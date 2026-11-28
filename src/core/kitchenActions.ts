@@ -560,11 +560,12 @@ export async function reconcileFinishedShopping(options: {
   createExpense?: boolean;
   currency?: string;
   itemIds?: string[];
-}): Promise<{ lotsCreated: number; totalSpent: number }> {
+}): Promise<{ lotsCreated: number; totalSpent: number; shoppingSessionId?: string }> {
   const settings = await getOrInitSettings();
   const now = new Date().toISOString();
   let lotsCreated = 0;
   let totalSpent = 0;
+  let shoppingSessionId: string | undefined;
 
   const selected = options.itemIds ? new Set(options.itemIds) : null;
   await batchApplyChanges('Finished Shopping — reconciled into Pantry Inventory', async () => {
@@ -573,25 +574,35 @@ export async function reconcileFinishedShopping(options: {
     ) as Array<LifeRecord<GroceryItemPayload>>;
 
     const changes: UndoEntry['changes'] = [];
+    const sessionId = groceries.length > 0 ? createId('shop') : undefined;
+    shoppingSessionId = sessionId;
+    const createdLotIds: string[] = [];
+    const itemSummaries: import('./types').ShoppingSessionPayload['itemSummaries'] = [];
+    const storesUsed = new Set<string>();
 
     for (const g of groceries) {
       const qty = g.payload.boughtQty ?? g.payload.quantity;
       const price = Number(g.payload.price || 0);
       if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price < 0) throw new Error(`Invalid checkout quantity or price for ${g.title}.`);
       totalSpent += price;
+      if (g.payload.store) storesUsed.add(g.payload.store);
 
-      // Mark grocery item done
+      // Mark grocery item done & tag with shoppingSessionId so subsequent receipt scans reconcile instead of doubling inventory
       const doneGrocery: LifeRecord<GroceryItemPayload> = {
         ...g,
         status: 'done',
         updatedAt: now,
         rev: g.rev + 1,
         deviceId: settings.deviceId,
+        payload: { ...g.payload, shoppingSessionId: sessionId },
       };
       changes.push({ recordId: g.id, before: g, after: doneGrocery });
 
       // Create new Pantry Lot
       const lotId = createId('lot');
+      createdLotIds.push(lotId);
+      const canon = g.payload.canonicalName || canonicalizeIngredientName(g.title);
+      const priceCents = Math.round(price * 100);
       const lotRec: LifeRecord<PantryLotPayload> = {
         id: lotId,
         workspaceId: g.workspaceId,
@@ -609,27 +620,43 @@ export async function reconcileFinishedShopping(options: {
         links: [{ targetId: g.id, targetType: 'grocery_item', relation: 'supply' }],
         payload: {
           ingredientName: g.title,
-          canonicalName: g.payload.canonicalName || canonicalizeIngredientName(g.title),
+          canonicalName: canon,
           quantity: qty,
+          purchasedQuantity: qty,
           unit: g.payload.unit,
           zone: g.payload.targetZone || 'Dry Pantry',
           purchaseDate: options.todayIso,
-          bestByDate: g.payload.expiryDate || addDaysIso(options.todayIso, 14),
+          bestByDate: g.payload.expiryDate || undefined,
+          expirationDateKind: g.payload.expiryDate ? 'user_entered' : 'unknown',
+          purchasePriceCents: priceCents > 0 ? priceCents : undefined,
+          currency: options.currency || settings.defaultCurrency || 'USD',
+          retailer: g.payload.store || undefined,
+          shoppingSessionId: sessionId,
         },
         rev: 1,
         deviceId: settings.deviceId,
       };
       changes.push({ recordId: lotId, before: null, after: lotRec });
+      itemSummaries.push({
+        groceryId: g.id,
+        title: g.title,
+        canonicalName: canon,
+        quantity: qty,
+        unit: g.payload.unit,
+        priceCents,
+        lotId,
+      });
       lotsCreated++;
     }
 
+    let expenseId: string | null = null;
     if (options.createExpense && totalSpent > 0) {
-      const expId = createId('exp');
+      expenseId = createId('exp');
       changes.push({
-        recordId: expId,
+        recordId: expenseId,
         before: null,
         after: {
-          id: expId,
+          id: expenseId,
           workspaceId: settings.activeWorkspaceId,
           type: 'expense',
           title: `Grocery Trip (${lotsCreated} items)`,
@@ -639,12 +666,14 @@ export async function reconcileFinishedShopping(options: {
           deletedAt: null,
           category: 'Groceries',
           tags: ['groceries'],
-          links: [],
+          links: sessionId ? [{ targetId: sessionId, targetType: 'shopping_session', relation: 'shopping_session' }] : [],
           payload: {
             amount: Number(totalSpent.toFixed(2)),
+            amountCents: Math.round(totalSpent * 100),
             currency: options.currency || settings.defaultCurrency || 'USD',
             date: options.todayIso,
             category: 'Groceries',
+            shoppingSessionId: sessionId,
           },
           rev: 1,
           deviceId: settings.deviceId,
@@ -652,10 +681,42 @@ export async function reconcileFinishedShopping(options: {
       });
     }
 
+    // Persist durable ShoppingSession record for duplicate-safe receipt reconciliation (§9 & §14)
+    if (sessionId && lotsCreated > 0) {
+      const storeLabel = storesUsed.size === 1 ? Array.from(storesUsed)[0] : 'Grocery Trip';
+      const sessionRec: LifeRecord<import('./types').ShoppingSessionPayload> = {
+        id: sessionId,
+        workspaceId: settings.activeWorkspaceId,
+        type: 'shopping_session',
+        title: `${storeLabel} Shopping Session (${options.todayIso})`,
+        status: 'done',
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        category: 'Groceries',
+        tags: ['shopping-session'],
+        links: expenseId ? [{ targetId: expenseId, targetType: 'expense', relation: 'expense' }] : [],
+        payload: {
+          date: options.todayIso,
+          store: storeLabel,
+          currency: options.currency || settings.defaultCurrency || 'USD',
+          totalSpentCents: Math.round(totalSpent * 100),
+          itemIds: groceries.map((g) => g.id),
+          createdLotIds,
+          expenseId,
+          reconciledReceiptId: null,
+          itemSummaries,
+        },
+        rev: 1,
+        deviceId: settings.deviceId,
+      };
+      changes.push({ recordId: sessionId, before: null, after: sessionRec });
+    }
+
     return changes;
   });
 
-  return { lotsCreated, totalSpent: Number(totalSpent.toFixed(2)) };
+  return { lotsCreated, totalSpent: Number(totalSpent.toFixed(2)), shoppingSessionId };
 }
 
 /**

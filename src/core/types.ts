@@ -80,6 +80,7 @@ export type NavView =
   | 'pantry'
   | 'meals'
   | 'shopping'
+  | 'receipts'
   | 'goals'
   | 'habits'
   | 'household'
@@ -202,7 +203,11 @@ export type RecordType =
   | 'photo_asset'
   | 'pdf_doc'
   | 'scanned_doc'
-  | 'file_folder';
+  | 'file_folder'
+  | 'receipt'
+  | 'product_catalog'
+  | 'product_alias'
+  | 'shopping_session';
 
 export interface EntityLink {
   targetId: string;
@@ -221,7 +226,11 @@ export interface EntityLink {
     | 'daily_source'
     | 'converted_to'
     | 'pdf_page'
-    | 'scanned_from';
+    | 'scanned_from'
+    | 'receipt'
+    | 'product'
+    | 'shopping_session'
+    | 'return_of';
   label?: string;
 }
 
@@ -690,12 +699,27 @@ export interface RecipePayload {
   variations?: string;
 }
 
+export type ExpirationDateKind =
+  | 'manufacturer_exp'
+  | 'best_by'
+  | 'use_by'
+  | 'user_entered'
+  | 'estimated'
+  | 'unknown';
+
+export interface PantryLotConsumptionEntry {
+  date: string;
+  qty: number;
+  source: 'cooking' | 'manual' | 'return' | 'adjustment';
+  note?: string;
+}
+
 export interface PantryLotPayload {
   ingredientName: string;
   canonicalName: string;
   quantity: number;
   unit: string;
-  zone: string; // Fridge | Freezer | Dry Pantry | Spice Rack | Countertop | Unassigned | custom
+  zone: string; // Fridge | Freezer | Dry Pantry | Spice Rack | Countertop | Garage | Household Storage | Unassigned | custom
   shelfBin?: string;
   parLevel?: number;
   reservedQty?: number;
@@ -705,9 +729,23 @@ export interface PantryLotPayload {
   thawDate?: string;
   bestByDate?: string;
   eatByDate?: string;
+  expirationDateKind?: ExpirationDateKind;
+  packagingDateBlobHash?: string;
   barcode?: string;
   isLeftover?: boolean;
   sourceRecipeId?: string;
+  // Receipt & Product Catalog traceability (strictly additive)
+  productId?: string;
+  receiptId?: string;
+  shoppingSessionId?: string;
+  purchasedQuantity?: number;
+  packageSize?: number;
+  packageUnit?: string;
+  purchasePriceCents?: number;
+  unitPriceCents?: number;
+  currency?: string;
+  retailer?: string;
+  consumedHistory?: PantryLotConsumptionEntry[];
   wasteLog?: Array<{ date: string; qty: number; reason: string }>;
 }
 
@@ -731,11 +769,271 @@ export interface GroceryItemPayload {
   store: string;
   checked: boolean;
   boughtQty?: number;
+  plannedQuantity?: number;
+  fulfilledQty?: number;
   price?: number;
+  actualPriceCents?: number;
   currency?: string;
   expiryDate?: string;
   targetZone?: string;
   sourceLabel?: string;
+  substitutedWith?: string;
+  receiptId?: string;
+  productId?: string;
+  shoppingSessionId?: string;
+}
+
+export interface ExpenseSplitCategory {
+  category: string;
+  amountCents: number;
+  itemCount: number;
+}
+
+export interface ExpensePayload {
+  amount: number;
+  amountCents?: number;
+  subtotalCents?: number;
+  taxCents?: number;
+  discountCents?: number;
+  depositCents?: number;
+  currency: string;
+  date: string;
+  category?: string;
+  merchant?: string;
+  paymentMethod?: string;
+  paymentMaskedId?: string;
+  receiptId?: string;
+  receiptBlobHashes?: string[];
+  shoppingSessionId?: string;
+  splitCategories?: ExpenseSplitCategory[];
+  linkedProductIds?: string[];
+  isRefund?: boolean;
+  notes?: string;
+}
+
+export interface ProductPurchaseEntry {
+  receiptId?: string;
+  date: string;
+  retailer: string;
+  quantity: number;
+  unit: string;
+  packageSize?: number;
+  packageUnit?: string;
+  unitPriceCents: number;
+  extendedPriceCents: number;
+  currency: string;
+  rawDescription?: string;
+  priceSource: 'receipt_history' | 'manual_entry';
+}
+
+export interface ProductCatalogPayload {
+  canonicalName: string;
+  canonicalIngredient: string;
+  brand?: string;
+  retailer?: string;
+  retailerDescription?: string;
+  sku?: string;
+  upc?: string;
+  category: string;
+  subcategory?: string;
+  packageSize?: number;
+  packageUnit?: string;
+  typicalZone?: string;
+  typicalShelfLifeDays?: number;
+  nutrition?: {
+    servingSize?: string;
+    calories?: number;
+    proteinG?: number;
+    carbsG?: number;
+    fatG?: number;
+    sodiumMg?: number;
+  };
+  ingredientsText?: string;
+  allergens?: string[];
+  dietaryClassifications?: string[];
+  imageBlobHash?: string;
+  preferredRetailer?: string;
+  minInventoryLevel?: number;
+  preferredPurchaseQty?: number;
+  linkedRecipeIds?: string[];
+  customAttributes?: Record<string, string | number | boolean>;
+  purchaseHistory: ProductPurchaseEntry[];
+}
+
+export interface ProductAliasPayload {
+  rawKey: string; // normalized uppercase receipt line key
+  rawExample: string; // verbatim receipt text sample
+  merchantScope?: string | null; // null/empty => applies across all merchants
+  normalizedName: string;
+  canonicalIngredient: string;
+  productId?: string | null;
+  category?: string;
+  expenseCategory?: string;
+  defaultZone?: string;
+  defaultUnit?: string;
+  packageSize?: number;
+  packageUnit?: string;
+  source: 'user' | 'builtin';
+  useCount: number;
+  lastUsedAt: string;
+}
+
+export type ReceiptLineAction =
+  | 'create_lot'
+  | 'add_existing_lot'
+  | 'create_product_and_lot'
+  | 'household_supply'
+  | 'record_only'
+  | 'exclude';
+
+export type ReceiptLineKind =
+  | 'item'
+  | 'weighted'
+  | 'multipack'
+  | 'discount'
+  | 'coupon'
+  | 'deposit'
+  | 'return';
+
+export interface ReceiptLineItem {
+  id: string;
+  rawDescriptions: string[];
+  rawLineNumbers: number[];
+  normalizedName: string;
+  canonicalIngredient: string;
+  kind: ReceiptLineKind;
+  sku?: string;
+  upc?: string;
+  quantity: number;
+  unit: string;
+  packageSize?: number;
+  packageUnit?: string;
+  unitPriceCents: number;
+  extendedPriceCents: number;
+  discountCents: number;
+  taxable?: boolean | null;
+  category: string; // e.g. Produce, Dairy & Eggs, Pantry, Household, Pet Supplies, Personal Care
+  expenseCategory: string; // Groceries, Household, Pet Supplies, Personal Care, Dining, Hardware, Other
+  confidence: number; // 0..100
+  uncertain: boolean;
+  uncertainReasons?: string[];
+  // Reconciliation planning
+  action: ReceiptLineAction;
+  matchedProductId?: string | null;
+  matchedPantryLotId?: string | null;
+  matchedGroceryId?: string | null;
+  matchedGroceryTitle?: string | null;
+  matchedGroceryPlannedQty?: number | null;
+  isSubstitution?: boolean;
+  targetZone: string;
+  shelfBin?: string;
+  expirationDate?: string;
+  expirationDateKind: ExpirationDateKind;
+  packagingDateBlobHash?: string;
+  rememberMapping: boolean;
+  returnedQty?: number;
+}
+
+export interface ReceiptImagePage {
+  id: string;
+  pageNumber: number;
+  originalBlobHash: string;
+  enhancedBlobHash?: string | null;
+  sourceKind: 'camera' | 'photo' | 'pdf' | 'clipboard' | 'existing_file';
+  corners: Array<[number, number]>;
+  rotationDeg: 0 | 90 | 180 | 270;
+  contrastBoost: number;
+  noiseReduction: boolean;
+  shadowReduction: boolean;
+  bwMode: boolean;
+  extractedText: string;
+  confidence: number;
+  engineUsed: 'tesseract-local' | 'gpu-paddleocr' | 'gpu-vlm' | 'pdf-text' | 'manual';
+  processingMs?: number;
+}
+
+export interface ReceiptAuditEntry {
+  at: string;
+  action: 'imported' | 'edited' | 'returned' | 'reversed' | 'reprocessed' | 'linked_session' | 'linked_expense';
+  summary: string;
+  warnings?: string[];
+}
+
+export interface ReceiptPayload {
+  status: 'draft' | 'imported' | 'partially_returned' | 'returned' | 'reversed';
+  isReturnReceipt?: boolean;
+  originalReceiptId?: string | null;
+  merchant: string;
+  storeLocation?: string;
+  storeNumber?: string;
+  transactionDate: string; // YYYY-MM-DD
+  transactionTime?: string; // HH:MM
+  transactionId?: string;
+  currency: string;
+  subtotalCents: number;
+  taxCents: number;
+  discountCents: number;
+  depositCents: number;
+  totalCents: number;
+  computedSubtotalCents: number;
+  computedTotalCents: number;
+  discrepancyCents: number;
+  reconciliationStatus: 'balanced' | 'discrepancy' | 'incomplete';
+  paymentMethod?: string;
+  paymentMaskedId?: string; // Strictly masked last-4 only (never full PAN/CVV!)
+  itemCount: number;
+  fieldConfidence: {
+    merchant: number;
+    date: number;
+    total: number;
+    overall: number;
+  };
+  pages: ReceiptImagePage[];
+  originalBlobHashes: string[];
+  enhancedBlobHashes: string[];
+  sourcePdfDocId?: string | null;
+  sourceScannedDocId?: string | null;
+  rawOcrText: string;
+  lines: ReceiptLineItem[];
+  // Durable deduplication & reconciliation links
+  importFingerprint: string;
+  lineFingerprint: string;
+  idempotencyKey: string;
+  createdLotIds: string[];
+  updatedLotAdjustments: Array<{ lotId: string; addedQty: number }>;
+  createdStorageItemIds: string[];
+  linkedGroceryIds: string[];
+  linkedProductIds: string[];
+  expenseId?: string | null;
+  expenseWasPreExisting?: boolean;
+  reconciledShoppingSessionId?: string | null;
+  warrantyUntil?: string;
+  returnDeadline?: string;
+  notes?: string;
+  folderId?: string | null;
+  favorite?: boolean;
+  archived?: boolean;
+  auditHistory: ReceiptAuditEntry[];
+}
+
+export interface ShoppingSessionPayload {
+  date: string;
+  store: string;
+  currency: string;
+  totalSpentCents: number;
+  itemIds: string[];
+  createdLotIds: string[];
+  expenseId?: string | null;
+  reconciledReceiptId?: string | null;
+  itemSummaries: Array<{
+    groceryId: string;
+    title: string;
+    canonicalName: string;
+    quantity: number;
+    unit: string;
+    priceCents: number;
+    lotId: string;
+  }>;
 }
 
 export interface DecorItemPayload {

@@ -44,10 +44,18 @@ export async function loadPdfJs() {
   if (!pdfjsConfigured) {
     pdfjsConfigured = true;
     try {
-      // Configure worker source cleanly when running in browser; gracefully disable if unavailable
-      const workerMod = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-      if (workerMod?.default && pdfjs.GlobalWorkerOptions) {
-        pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default;
+      const isNodeTest =
+        typeof process !== 'undefined' && Boolean(process.env?.VITEST || process.env?.NODE_ENV === 'test');
+      if (isNodeTest) {
+        if (pdfjs.GlobalWorkerOptions) {
+          pdfjs.GlobalWorkerOptions.workerSrc = 'pdfjs-dist/build/pdf.worker.min.mjs';
+        }
+      } else {
+        // Configure worker source cleanly when running in browser; gracefully disable if unavailable
+        const workerMod = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+        if (workerMod?.default && pdfjs.GlobalWorkerOptions) {
+          pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default;
+        }
       }
     } catch {
       // Worker URL optional — pdfjs falls back cleanly to main/fake worker in Node/test/offline contexts
@@ -123,50 +131,141 @@ export async function inspectPdfBytes(bytes: Uint8Array): Promise<PdfMetadataInf
 }
 
 /**
+ * Pure-JS fallback PDF text extractor using pdf-lib + fflate for runtimes where pdfjs-dist
+ * cannot initialize (e.g. older WebViews lacking Uint8Array.prototype.toHex or jsdom tests).
+ */
+async function extractPdfTextFallbackWithPdfLib(
+  bytes: Uint8Array
+): Promise<{ textByPage: Record<number, string>; scannedPages: number[]; pageCount: number }> {
+  const { PDFDocument, PDFName, PDFRawStream, PDFArray } = await loadPdfLib();
+  const { unzlibSync } = await import('fflate');
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const pages = doc.getPages();
+  const textByPage: Record<number, string> = {};
+  const scannedPages: number[] = [];
+
+  const decodeHexString = (hex: string): string => {
+    const clean = hex.replace(/\s+/g, '');
+    let out = '';
+    for (let i = 0; i + 1 < clean.length; i += 2) {
+      const code = parseInt(clean.slice(i, i + 2), 16);
+      if (Number.isFinite(code) && code >= 32 && code <= 126) out += String.fromCharCode(code);
+    }
+    return out;
+  };
+
+  const decodeLiteralString = (lit: string): string =>
+    lit.replace(/\\([()\\nrt])/g, (_m, ch: string) =>
+      ch === 'n' ? '\n' : ch === 'r' ? '\r' : ch === 't' ? '\t' : ch
+    );
+
+  const extractOperatorsText = (streamText: string): string => {
+    const chunks: string[] = [];
+    // Match <HEX> Tj, (LITERAL) Tj, and [(...) -10 (...)] TJ blocks
+    const re = /<([0-9A-Fa-f\s]+)>\s*Tj|\(((?:\\.|[^\\)])*)\)\s*Tj|\[([\s\S]*?)\]\s*TJ/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(streamText)) !== null) {
+      if (m[1]) {
+        chunks.push(decodeHexString(m[1]));
+      } else if (m[2]) {
+        chunks.push(decodeLiteralString(m[2]));
+      } else if (m[3]) {
+        let inner = '';
+        const subRe = /<([0-9A-Fa-f\s]+)>|\(((?:\\.|[^\\)])*)\)/g;
+        let sm: RegExpExecArray | null;
+        while ((sm = subRe.exec(m[3])) !== null) {
+          if (sm[1]) inner += decodeHexString(sm[1]);
+          else if (sm[2]) inner += decodeLiteralString(sm[2]);
+        }
+        if (inner) chunks.push(inner);
+      }
+    }
+    return chunks.join('\n').trim();
+  };
+
+  for (let i = 0; i < pages.length; i++) {
+    const contents = pages[i].node.get(PDFName.of('Contents'));
+    const refs =
+      contents instanceof PDFArray
+        ? Array.from({ length: contents.size() }, (_, idx) => contents.get(idx))
+        : contents
+          ? [contents]
+          : [];
+    const pageParts: string[] = [];
+    for (const ref of refs) {
+      const obj = doc.context.lookup(ref);
+      if (!(obj instanceof PDFRawStream)) continue;
+      let raw = obj.contents;
+      const filter = obj.dict.get(PDFName.of('Filter'));
+      const isFlate = filter?.toString().includes('FlateDecode');
+      if (isFlate) {
+        try {
+          raw = unzlibSync(raw);
+        } catch {
+          // keep raw if inflate fails
+        }
+      }
+      const txt = new TextDecoder('latin1').decode(raw);
+      const extracted = extractOperatorsText(txt);
+      if (extracted) pageParts.push(extracted);
+    }
+    const cleaned = pageParts.join('\n').trim();
+    textByPage[i + 1] = cleaned;
+    if (cleaned.length < 15) scannedPages.push(i + 1);
+  }
+
+  return { textByPage, scannedPages, pageCount: pages.length };
+}
+
+/**
  * Extracts native selectable text from every page via pdfjs-dist (1-based page index -> text).
  * Pages with empty/sparse text are flagged in `scannedPages` so users can run hybrid OCR on them!
  */
 export async function extractPdfTextByPage(
   bytes: Uint8Array
 ): Promise<{ textByPage: Record<number, string>; scannedPages: number[]; pageCount: number }> {
-  const pdfjs = await loadPdfJs();
-  const copy = new Uint8Array(bytes);
-  const loadingTask = pdfjs.getDocument({
-    data: copy,
-    useWorkerFetch: false,
-    disableFontFace: true,
-  });
   try {
-    const pdfDoc = await loadingTask.promise;
-    const textByPage: Record<number, string> = {};
-    const scannedPages: number[] = [];
+    const pdfjs = await loadPdfJs();
+    const copy = new Uint8Array(bytes);
+    const loadingTask = pdfjs.getDocument({
+      data: copy,
+      useWorkerFetch: false,
+      disableFontFace: true,
+    });
+    try {
+      const pdfDoc = await loadingTask.promise;
+      const textByPage: Record<number, string> = {};
+      const scannedPages: number[] = [];
 
-    for (let p = 1; p <= pdfDoc.numPages; p++) {
-      const page = await pdfDoc.getPage(p);
-      try {
-        const content = await page.getTextContent();
-        const parts: string[] = [];
-        for (const item of content.items as Array<{ str?: string; hasEOL?: boolean }>) {
-          if (typeof item.str === 'string') {
-            parts.push(item.str);
-            if (item.hasEOL) parts.push('\n');
-            else parts.push(' ');
+      for (let p = 1; p <= pdfDoc.numPages; p++) {
+        const page = await pdfDoc.getPage(p);
+        try {
+          const content = await page.getTextContent();
+          const parts: string[] = [];
+          for (const item of content.items as Array<{ str?: string; hasEOL?: boolean }>) {
+            if (typeof item.str === 'string') {
+              parts.push(item.str);
+              if (item.hasEOL) parts.push('\n');
+              else parts.push(' ');
+            }
           }
+          const cleaned = parts.join('').replace(/[ \t]+\n/g, '\n').replace(/\s{3,}/g, '  ').trim();
+          textByPage[p] = cleaned;
+          if (cleaned.length < 15) {
+            scannedPages.push(p);
+          }
+        } finally {
+          page.cleanup();
         }
-        const cleaned = parts.join('').replace(/[ \t]+\n/g, '\n').replace(/\s{3,}/g, '  ').trim();
-        textByPage[p] = cleaned;
-        if (cleaned.length < 15) {
-          scannedPages.push(p);
-        }
-      } finally {
-        page.cleanup();
       }
-    }
 
-    const pageCount = pdfDoc.numPages;
-    return { textByPage, scannedPages, pageCount };
-  } finally {
-    await loadingTask.destroy().catch(() => undefined);
+      const pageCount = pdfDoc.numPages;
+      return { textByPage, scannedPages, pageCount };
+    } finally {
+      await loadingTask.destroy().catch(() => undefined);
+    }
+  } catch {
+    return extractPdfTextFallbackWithPdfLib(bytes);
   }
 }
 

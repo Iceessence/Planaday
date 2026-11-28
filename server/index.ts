@@ -588,7 +588,15 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
   });
 
   app.post<{
-    Body: { imageBase64: string; mimeType?: string; shadowReduction?: boolean; contrastBoost?: number; priority?: string };
+    Body: {
+      imageBase64: string;
+      mimeType?: string;
+      shadowReduction?: boolean;
+      noiseReduction?: boolean;
+      bwMode?: boolean;
+      contrastBoost?: number;
+      priority?: string;
+    };
   }>('/api/gpu/enhance', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
     if (!req.body?.imageBase64) return reply.code(400).send({ ok: false, error: 'Missing imageBase64 payload' });

@@ -216,6 +216,8 @@ class EnhanceRequest(BaseModel):
     imageBase64: str
     mimeType: str = "image/png"
     shadowReduction: bool = True
+    noiseReduction: bool = True
+    bwMode: bool = False
     contrastBoost: int = 35
     priority: str = "normal"
 
@@ -385,19 +387,29 @@ async def run_ocr(req: OcrRequest, authorization: Optional[str] = Header(default
             raise HTTPException(status_code=500, detail=f"GPU OCR failed (recovered cleanly): {exc}")
 
 
-def _run_enhance_sync(raw: bytes, shadow_reduction: bool, contrast_boost: int) -> str:
+def _run_enhance_sync(
+    raw: bytes,
+    shadow_reduction: bool,
+    contrast_boost: int,
+    noise_reduction: bool = True,
+    bw_mode: bool = False,
+) -> Tuple[str, str]:
     from PIL import Image, ImageEnhance, ImageFilter, ImageOps  # type: ignore
 
     Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
-    img = Image.open(io.BytesIO(raw)).convert("RGB")
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+    if noise_reduction:
+        img = img.filter(ImageFilter.MedianFilter(size=3))
     if shadow_reduction:
         img = ImageOps.autocontrast(img, cutoff=2)
     factor = 1.0 + max(0, min(100, contrast_boost)) / 80.0
     img = ImageEnhance.Contrast(img).enhance(factor)
     img = img.filter(ImageFilter.SHARPEN)
+    if bw_mode:
+        img = img.convert("L").point(lambda p: 18 if p < 172 else 252).convert("RGB")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
-    return base64.b64encode(buf.getvalue()).decode("ascii")
+    return base64.b64encode(buf.getvalue()).decode("ascii"), "CPU (Pillow)"
 
 
 @app.post("/enhance")
@@ -416,7 +428,14 @@ async def run_enhance(req: EnhanceRequest, authorization: Optional[str] = Header
         job.status = "running"
         job.started_at = time.time()
         try:
-            encoded = await asyncio.to_thread(_run_enhance_sync, raw, req.shadowReduction, req.contrastBoost)
+            encoded, device_used = await asyncio.to_thread(
+                _run_enhance_sync,
+                raw,
+                req.shadowReduction,
+                req.contrastBoost,
+                req.noiseReduction,
+                req.bwMode,
+            )
             if job.canceled:
                 return {"ok": False, "jobId": job_id, "canceled": True}
             job.status = "completed"
@@ -427,7 +446,7 @@ async def run_enhance(req: EnhanceRequest, authorization: Optional[str] = Header
                 "jobId": job_id,
                 "imageBase64": encoded,
                 "mimeType": "image/png",
-                "deviceUsed": "CPU",
+                "deviceUsed": device_used,
                 "durationMs": round((time.perf_counter() - started) * 1000, 1),
             }
         except Exception as exc:

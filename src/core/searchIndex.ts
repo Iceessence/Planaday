@@ -19,6 +19,19 @@ const SEARCHABLE_TEXT_FIELDS = [
   'modelNumber',
   'combinedText',
   'fileName',
+  'merchant',
+  'storeLocation',
+  'transactionId',
+  'rawOcrText',
+  'canonicalName',
+  'canonicalIngredient',
+  'brand',
+  'retailer',
+  'retailerDescription',
+  'sku',
+  'upc',
+  'rawKey',
+  'normalizedName',
 ] as const;
 
 export function extractRecordSearchText(rec: LifeRecord): string {
@@ -50,6 +63,13 @@ export function extractRecordSearchText(rec: LifeRecord): string {
         if (item?.text) parts.push(item.text);
       }
     }
+    if (Array.isArray(p.lines)) {
+      for (const ln of p.lines as Array<{ normalizedName?: string; rawDescriptions?: string[]; category?: string }>) {
+        if (ln?.normalizedName) parts.push(ln.normalizedName);
+        if (Array.isArray(ln?.rawDescriptions)) parts.push(...ln.rawDescriptions);
+        if (ln?.category) parts.push(ln.category);
+      }
+    }
   }
   return parts.join(' ');
 }
@@ -57,6 +77,7 @@ export function extractRecordSearchText(rec: LifeRecord): string {
 export function resolveRecordJumpDate(rec: LifeRecord): string | null {
   const p = rec.payload as Record<string, unknown> | undefined;
   if (typeof p?.date === 'string') return p.date;
+  if (typeof p?.transactionDate === 'string') return p.transactionDate;
   if (typeof p?.startDate === 'string') return p.startDate;
   if (typeof p?.writtenForDate === 'string') return p.writtenForDate;
   if (typeof p?.sourcePlannerDate === 'string') return p.sourcePlannerDate;

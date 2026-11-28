@@ -154,6 +154,8 @@ export class GpuServiceBridge {
     imageBase64: string;
     mimeType?: string;
     shadowReduction?: boolean;
+    noiseReduction?: boolean;
+    bwMode?: boolean;
     contrastBoost?: number;
     priority?: string;
   }): Promise<Record<string, unknown>> {
