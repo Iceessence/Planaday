@@ -1,5 +1,4 @@
-import { useViewFormGuard } from '../../components/Common/viewSafety';
-import { scopeKey, withScopedRecords, useMinuteClock } from '../../components/Common/viewSafety';
+import { scopeKey, withScopedRecords, useMinuteClock, useViewActionGuard, useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -17,7 +16,8 @@ import {
   Timer,
   Trash2,
 } from 'lucide-react';
-import { useApp } from '../../core/AppContext';
+import { isRecordVisibleForProfile, useApp } from '../../core/AppContext';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { addDaysIso, formatDateLocalized, formatTimeDisplay } from '../../core/temporal';
 import { computeChoreFreshnessAtDate, expandRecurrenceDates } from '../../core/recurrence';
 import {
@@ -29,17 +29,18 @@ import {
 } from '../../core/planActions';
 import { scheduleMealWithPrepReminder } from '../../core/kitchenActions';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
-import { findCanonicalDailyNote, getNotesForPlannerDate, upsertCanonicalDailyNote } from '../../core/dailyNotes';
-import { createId, storeBlob } from '../../core/db';
+import { createIndependentDailyNote, DAILY_NOTES_MODES, findCanonicalDailyNote, getNotesForPlannerDate, getOrCreateDailyJournal } from '../../core/dailyNotes';
+import { createId, db, storeBlob } from '../../core/db';
 import { getDailyFact, getFactTopics } from '../../data/facts';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { WeatherCard } from '../../components/Common/WeatherCard';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
-import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { SafeInput, SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
 import type {
   CalendarEventPayload,
   ChorePayload,
   DailyNoteSectionDef,
+  DailyNotesMode,
   DiaryPayload,
   EventRetrospective,
   FoodLogPayload,
@@ -52,6 +53,9 @@ import type {
 
 const MOODS = ['Great', 'Good', 'Okay', 'Low', 'Rough'] as const;
 const OUTCOMES: Array<EventRetrospective['outcome']> = ['Great', 'Good', 'Okay', 'Tough'];
+const DAILY_NOTE_SAVE_LABELS: Record<LocalSaveState, string> = {
+  clean: '', unsaved: 'Unsaved changes', saving: 'Saving locally…', saved: 'Saved locally',
+};
 
 type QuickAddKind = 'event' | 'task' | 'chore' | 'meal' | 'timer' | 'note' | 'thought';
 
@@ -73,6 +77,10 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     startCountdownTimer,
   } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
+  const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
+  const [expandedDailyNote, setExpandedDailyNote] = useState<string | null>(null);
+  const [journalSaveState, setJournalSaveState] = useState<LocalSaveState>('clean');
+  const [dailyNoteSaveState, setDailyNoteSaveState] = useState<LocalSaveState>('clean');
 
   const nowDate = useMinuteClock(activeDate === logicalToday);
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -270,7 +278,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
 
   const diary: DiaryPayload = diaryRecord?.payload ?? { date: activeDate };
 
-  // v4.2.0 §4 Unified Daily Note: single canonical note record referenced by BOTH Today Spread & Daily Notes Archive!
+  const dailyNotesMode = settings.dailyNotesMode ?? 'both';
   const canonicalDailyNote = useMemo(
     () => findCanonicalDailyNote(records, activeDate),
     [records, activeDate]
@@ -280,9 +288,44 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     [records, activeDate]
   );
   const dailyNotesText = canonicalDailyNote?.payload.content ?? diary.dailyNotes ?? '';
+  const initialJournalKey = `today:${scopeKey(settings)}:${activeDate}:dailyNotes`;
+  const journalDraft = useLiveQuery(async () => {
+    const draft = await db.drafts.get(initialJournalKey);
+    return draft?.reason === 'error' || draft?.reason === 'interrupted' ? draft : undefined;
+  }, [initialJournalKey]);
+  const dailyNoteOptions = {
+    diaryRecordId: diaryRecord?.id ?? null,
+    workspaceId: settings.activeWorkspaceId,
+    ownerProfileId: settings.activeProfileId === 'all' ? null : settings.activeProfileId,
+  };
+  const journalScope = {
+    workspaceId: settings.activeWorkspaceId,
+    profileId: diary.dailyNotes ? diaryRecord?.ownerProfileId ?? settings.activeProfileId : settings.activeProfileId,
+  };
+  const journalSource = { diaryRecordId: diary.dailyNotes ? diaryRecord?.id : undefined };
+  const openNote = (id: string) => {
+    setSelectedNoteId(id);
+    setActiveView('notes');
+  };
 
-  const saveCanonicalDailyNotes = async (val: string) => {
-    await withScopedRecords(settings, 'note', fresh => upsertCanonicalDailyNote(fresh, activeDate, val, { diaryRecordId: diaryRecord?.id ?? null, workspaceId: settings.activeWorkspaceId, ownerProfileId: settings.activeProfileId === 'all' ? null : settings.activeProfileId }));
+  const saveNoteBody = async (id: string, value: string, previousValue: string) => {
+    const result = await updateRecord<NotePayload>(id, (current) => {
+      if (current.type !== 'note' || current.workspaceId !== dailyNoteOptions.workspaceId || current.deletedAt ||
+        !isRecordVisibleForProfile(current, settings.activeProfileId)) {
+        throw new Error('The note is unavailable. Your edit is kept in draft recovery.');
+      }
+      if ((current.payload.content ?? '') !== previousValue && current.payload.content !== value) {
+        pushToast('This note has a newer edit. Your draft is kept locally.', { tone: 'warn' });
+        throw new Error('The note has a newer edit');
+      }
+      return { ...current, payload: { ...current.payload, content: value } };
+    }, { skipUndo: true, skipRevision: true });
+    if (!result) throw new Error('The note is unavailable. Your edit is kept in draft recovery.');
+  };
+  const saveCanonicalDailyNotes = async (value: string, { previousValue }: { previousValue: string }) => {
+    if (canonicalDailyNote) return saveNoteBody(canonicalDailyNote.id, value, previousValue);
+    const { note, created } = await getOrCreateDailyJournal(activeDate, journalScope, value, journalSource);
+    if (!created && note.payload.content !== value) await saveNoteBody(note.id, value, previousValue);
   };
 
   const saveDiaryField = async (patch: Partial<DiaryPayload>) => {
@@ -396,21 +439,27 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
       const totalSec = Math.max(1, (quickDurationMin || 0) * 60 + (quickTimerSec || 0));
       await startCountdownTimer(text || 'Today Timer', totalSec, 'countdown');
     } else if (quickKind === 'note') {
-      await createRecord<NotePayload>(
-        'note',
-        text,
-        {
-          notebookId: 'nb_personal',
-          writtenForDate: activeDate,
-          sourcePlannerDate: activeDate,
-          isDailyNote: true,
-          dailyCategory: 'daily_specific',
-          content: `# ${text}\n`,
-          touchedDates: [activeDate],
-        },
-        { tags: ['daily-note'] }
-      );
-      pushToast(`Created daily note "${text}" for ${activeDate} (visible in Daily Notes Archive)`, { canUndo: true });
+      if (dailyNotesMode === 'journal') {
+        const journal = canonicalDailyNote ? { note: canonicalDailyNote, created: false }
+          : await getOrCreateDailyJournal(activeDate, journalScope, [dailyNotesText, text].filter(Boolean).join('\n\n'), journalSource);
+        if (!journal.created) {
+          const updated = await updateRecord<NotePayload>(journal.note.id, (current) => {
+            if (current.deletedAt || !isRecordVisibleForProfile(current, settings.activeProfileId)) {
+              throw new Error('The daily journal is no longer available.');
+            }
+            return {
+              ...current,
+              payload: { ...current.payload, content: [current.payload.content, text].filter(Boolean).join('\n\n') },
+            };
+          });
+          if (!updated) throw new Error('The daily journal is no longer available.');
+        }
+        pushToast('Added to the daily journal', { canUndo: !journal.created });
+      } else {
+        const note = await createIndependentDailyNote(activeDate, text, dailyNoteOptions, `# ${text}\n`);
+        setExpandedDailyNote(note.id);
+        pushToast('Daily note created', { canUndo: true });
+      }
     } else if (quickKind === 'thought') {
       await createRecord<ThoughtPayload>('thought', text.slice(0, 64), {
         content: text,
@@ -912,7 +961,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
               ['chore', '+ Chore'],
               ['meal', '+ Meal'],
               ['timer', '+ Timer'],
-              ['note', '+ Note'],
+              ['note', dailyNotesMode === 'journal' ? 'Add to journal' : '+ Note'],
               ['thought', '+ Thought'],
             ] as Array<[QuickAddKind, string]>
           ).map(([k, lbl]) => (
@@ -1322,57 +1371,108 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
         <section className="dp-paper-sheet dp-book-page dp-book-page-right dp-stack" data-paper={spreadPaper}>
           {renderDecorOverlay?.(`today:${activeDate}:right`)}
 
-          <div className="dp-section-title">
-            <span>Daily Notes &amp; Margin Scratchpad</span>
-            <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-              <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Unified with Notes · Zero Duplication</span>
-              {canonicalDailyNote && (
-                <button
-                  type="button"
-                  className="dp-btn dp-btn-sm"
-                  onClick={() => {
-                    setSelectedNoteId(canonicalDailyNote.id);
-                    setActiveView('notes');
-                  }}
-                >
-                  Open Full Note
-                </button>
-              )}
-              <button
-                type="button"
-                className="dp-btn dp-btn-sm"
-                onClick={() => openDailyNotesArchive(activeDate)}
-              >
-                📅 Daily Notes Archive →
+          <section className="dp-today-notes dp-stack" aria-labelledby="today-notes-heading">
+            <div className="dp-today-notes-toolbar">
+              <h2 id="today-notes-heading" className="dp-section-title">Daily Notes</h2>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => openDailyNotesArchive(activeDate)}>
+                <CalendarPlus size={14} aria-hidden="true" /> Open archive
               </button>
             </div>
-          </div>
-          <SafeTextarea
-            recordKey={`today:${scopeKey(settings)}:${activeDate}:dailyNotes`}
-            externalValue={dailyNotesText}
-            onCommit={saveCanonicalDailyNotes}
-            className="dp-textarea"
-            style={{ minHeight: 130, background: 'transparent' }}
-            placeholder="Jot freeform notes, meeting highlights, or sketches for today — automatically archived in Notes → Daily Notes…"
-          />
-          {dateLinkedNotes.length > 0 && (
-            <div className="dp-row" style={{ gap: 5, flexWrap: 'wrap', fontSize: '0.76rem' }}>
-              <span className="dp-muted">Notes for {activeDate}:</span>
-              {dateLinkedNotes.slice(0, 6).map((dn) => (
-                <button
-                  key={dn.id}
-                  type="button"
-                  className="dp-btn dp-btn-sm"
-                  onClick={() => {
-                    setSelectedNoteId(dn.id);
-                    setActiveView('notes');
-                  }}
-                >
-                  📝 {dn.title}
-                </button>
-              ))}
-            </div>
-          )}
+            <label className="dp-today-notes-mode">
+              <span>Daily Notes mode</span>
+              <select className="dp-select" value={dailyNotesMode} onChange={(event) => {
+                void patchSettings({ dailyNotesMode: event.target.value as DailyNotesMode })
+                  .catch(() => pushToast('Could not save the Daily Notes mode.', { tone: 'warn' }));
+              }}>
+                {DAILY_NOTES_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            {dailyNotesMode !== 'independent' && (
+              <div className="dp-today-note dp-stack">
+                <div className="dp-today-notes-toolbar">
+                  <h3>Daily journal</h3>
+                  {canonicalDailyNote && (
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => openNote(canonicalDailyNote.id)}>
+                      Open journal in Notes
+                    </button>
+                  )}
+                </div>
+                <SafeTextarea
+                  recordKey={canonicalDailyNote ? `${canonicalDailyNote.id}:body` : initialJournalKey}
+                  titleHint={`Daily journal · ${activeDate}`}
+                  externalValue={dailyNotesText}
+                  onCommit={saveCanonicalDailyNotes}
+                  onSaveStateChange={setJournalSaveState}
+                  aria-label="Daily journal"
+                  className="dp-textarea"
+                  style={{ minHeight: 130, background: 'transparent' }}
+                  placeholder="Write in your daily journal…"
+                />
+                <span role="status" className="dp-muted">{DAILY_NOTE_SAVE_LABELS[journalSaveState]}</span>
+                {journalDraft?.key === initialJournalKey && (
+                  <div className="dp-stack">
+                    <p role="status">There is a recoverable journal draft for this day.</p>
+                    <div className="dp-row" style={{ flexWrap: 'wrap' }}>
+                      <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('restore-journal', async () => {
+                        await saveCanonicalDailyNotes(journalDraft.content, { previousValue: dailyNotesText });
+                        await db.drafts.where(':id').equals(journalDraft.key)
+                          .filter(current => current.updatedAt === journalDraft.updatedAt && current.content === journalDraft.content).delete();
+                      })}>Apply recovered draft</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+            {dailyNotesMode !== 'journal' && (
+              <div className="dp-stack">
+                <div className="dp-today-notes-toolbar">
+                  <h3>{dailyNotesMode === 'both' ? 'Other notes' : 'Notes for this day'}</h3>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('daily-note-create', async () => {
+                    const note = await createIndependentDailyNote(activeDate, 'Untitled note', dailyNoteOptions);
+                    setExpandedDailyNote(note.id);
+                  })}>
+                    <Plus size={14} aria-hidden="true" /> New daily note
+                  </button>
+                </div>
+                {dateLinkedNotes
+                  .filter((note) => !note.payload.archived && note.status !== 'archived' && (dailyNotesMode !== 'both' || note.id !== canonicalDailyNote?.id))
+                  .map((note) => (
+                    <div className="dp-today-note dp-stack" key={note.id}>
+                      <div className="dp-today-notes-toolbar">
+                        <button type="button" className="dp-btn dp-btn-ghost dp-today-note-title"
+                          aria-expanded={expandedDailyNote === note.id} onClick={() =>
+                            setExpandedDailyNote((current) => current === note.id ? null : note.id)
+                          }>{note.title}</button>
+                        <button type="button" className="dp-btn dp-btn-sm"
+                          aria-label={`Open ${note.title} in Notes`} onClick={() => openNote(note.id)}>Open in Notes</button>
+                      </div>
+                      {expandedDailyNote === note.id && (
+                        <>
+                          <SafeInput
+                            recordKey={`${note.id}:title`} externalValue={note.title} aria-label="Daily note title"
+                            className="dp-input" onCommit={async (title) => {
+                              const result = await updateRecord<NotePayload>(note.id, current => {
+                                if (current.deletedAt || current.workspaceId !== settings.activeWorkspaceId ||
+                                  !isRecordVisibleForProfile(current, settings.activeProfileId)) throw new Error('The note is unavailable.');
+                                return { ...current, title: title.trim() || 'Untitled note' };
+                              });
+                              if (!result) throw new Error('The note is unavailable.');
+                            }}
+                          />
+                          <SafeTextarea
+                            recordKey={`${note.id}:body`} titleHint={note.title} externalValue={note.payload.content ?? ''}
+                            onCommit={(value, { previousValue }) => saveNoteBody(note.id, value, previousValue)} className="dp-textarea"
+                            onSaveStateChange={setDailyNoteSaveState}
+                            aria-label="Daily note content" placeholder="Write a note…"
+                          />
+                          <span role="status" className="dp-muted">{DAILY_NOTE_SAVE_LABELS[dailyNoteSaveState]}</span>
+                        </>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            )}
+          </section>
 
           {/* Unlimited Custom Daily Note Sections (Section 11.1) */}
           {customDailySections.length > 0 && (

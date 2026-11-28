@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { db } from '../../core/db';
 
 export type LocalSaveState = 'clean' | 'unsaved' | 'saving' | 'saved';
+type TextCommit = (nextValue: string, meta: { manual: boolean; recordKey: string; previousValue: string }) => Promise<void> | void;
 
 export interface UseBufferedTextOptions {
   recordKey: string; // e.g., `${recordId}:content` so switching records cleanly resets draft
   externalValue: string;
   debounceMs?: number;
   titleHint?: string;
-  onCommit: (nextValue: string, meta: { manual: boolean; recordKey?: string }) => Promise<void> | void;
+  onCommit: TextCommit;
 }
 
 export interface UseBufferedTextResult {
@@ -82,7 +83,7 @@ export function useBufferedText({ recordKey, externalValue, debounceMs = 650, ti
     const previous = commitQueues.get(key) ?? Promise.resolve();
     const work = previous.catch(() => undefined).then(async () => {
       try {
-        await commit(content, { manual, recordKey: key });
+        await commit(content, { manual, recordKey: key, previousValue: session.committed });
         session.committed = content;
         if (latestEdits.get(key) === revision) {
           latestEdits.delete(key);
@@ -204,7 +205,7 @@ export function useBufferedText({ recordKey, externalValue, debounceMs = 650, ti
 interface SafeTextareaProps extends Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'> {
   recordKey: string;
   externalValue: string;
-  onCommit: (nextValue: string, meta: { manual: boolean; recordKey?: string }) => Promise<void> | void;
+  onCommit: TextCommit;
   debounceMs?: number;
   titleHint?: string;
   autoGrow?: boolean;

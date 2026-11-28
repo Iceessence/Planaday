@@ -1,0 +1,32 @@
+{
+  "status": {
+    "ok": true,
+    "service": "planaday-gpu",
+    "version": "4.2.0",
+    "cudaAvailable": false,
+    "deviceName": "NVIDIA GeForce RTX 5080"
+  },
+  "engines": [
+    "nvidia-smi",
+    "pillow"
+  ],
+  "benchmark": {
+    "ok": true,
+    "deviceName": "NVIDIA GeForce RTX 5080",
+    "cudaAvailable": false,
+    "cpuMs": 3.213,
+    "gpuMs": null,
+    "gpuExecuted": false,
+    "workload": "Median of 7 warmed FP32 1024 \u00d7 1024 matrix products, excluding transfers",
+    "speedupFactor": null,
+    "vramTotalMb": 16303,
+    "memoryLimitMb": 6144
+  },
+  "enhancement": {
+    "deviceUsed": "CPU",
+    "size": [
+      32,
+      32
+    ]
+  }
+}

@@ -20,7 +20,7 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
-import { useApp, useSyncState } from '../../core/AppContext';
+import { isRecordVisibleForProfile, useApp, useSyncState } from '../../core/AppContext';
 import {
   createNamedNoteCheckpoint,
   createRecord,
@@ -28,16 +28,19 @@ import {
   softDeleteRecord,
   updateRecord,
 } from '../../core/repository';
-import { withScopedRecords } from '../../components/Common/viewSafety';
 import {
-  findCanonicalDailyNote,
   convertDailyNoteToTarget,
   DAILY_NOTE_CATEGORIES,
+  createIndependentDailyNote,
+  duplicateNote,
   isDailyArchiveNote,
-  upsertCanonicalDailyNote,
+  moveNoteToDate,
+  notePlannerDates,
+  getOrCreateDailyJournal,
   type DailyNoteCategory,
 } from '../../core/dailyNotes';
 import { db, getBlobObjectUrl, storeBlob } from '../../core/db';
+import { getRelatedRecords } from '../../core/relationships';
 import { DEFAULT_NOTEBOOKS } from '../../data/sampleData';
 import { extractInlineEntities } from '../../core/mindActions';
 import { ModalDialog } from '../../components/Common/ModalDialog';
@@ -61,6 +64,8 @@ export const NotesView: React.FC = () => {
     setSelectedNoteId,
     notesInitialTab,
     setNotesInitialTab,
+    setSelectedProjectId,
+    openPdfInStudio,
   } = useApp();
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
 
@@ -73,7 +78,9 @@ export const NotesView: React.FC = () => {
     if (notesInitialTab !== 'all') {
       setNotesTab(notesInitialTab);
       if (notesInitialTab === 'daily') {
-        setDailyCalendarMonth((activeDate || logicalToday).slice(0, 7));
+        const date = activeDate || logicalToday;
+        setDailyCalendarMonth(date.slice(0, 7));
+        setDailyDateFilter(date);
       }
       setNotesInitialTab('all');
     }
@@ -133,8 +140,7 @@ export const NotesView: React.FC = () => {
     const counts = new Map<string, number>();
     for (const n of dailyArchiveNotes) {
       if (n.payload.archived && !showArchived) continue;
-      const d = n.payload.sourcePlannerDate || n.payload.writtenForDate;
-      if (d) counts.set(d, (counts.get(d) ?? 0) + 1);
+      for (const date of notePlannerDates(n.payload)) counts.set(date, (counts.get(date) ?? 0) + 1);
     }
     return counts;
   }, [dailyArchiveNotes, showArchived]);
@@ -155,8 +161,7 @@ export const NotesView: React.FC = () => {
           if (cat !== dailyCategoryFilter) return false;
         }
         if (dailyDateFilter) {
-          const d = n.payload.sourcePlannerDate || n.payload.writtenForDate;
-          if (d !== dailyDateFilter) return false;
+          if (!notePlannerDates(n.payload).includes(dailyDateFilter)) return false;
         }
       }
       if (q) {
@@ -302,7 +307,7 @@ export const NotesView: React.FC = () => {
   );
 
   const commitContent = useCallback(
-    async (nextContent: string, meta: { manual: boolean; recordKey?: string }) => {
+    async (nextContent: string, meta: { manual: boolean; recordKey?: string; previousValue: string }) => {
       const targetId = meta?.recordKey ? meta.recordKey.split(':')[0] : activeNoteId;
       if (!targetId || targetId === 'none') return;
       // PD-010: Skip expensive regex scan on huge 50k+ char buffers during background debounce; run on manual save or normal notes
@@ -311,24 +316,30 @@ export const NotesView: React.FC = () => {
       const nowMs = Date.now();
       const lastRevMs = lastRevisionAtRef.current[targetId] ?? 0;
       const shouldSnapshotRevision = meta.manual || nowMs - lastRevMs >= 60_000;
-      if (shouldSnapshotRevision) {
-        lastRevisionAtRef.current[targetId] = nowMs;
-      }
-      await updateRecord<NotePayload>(
+      const result = await updateRecord<NotePayload>(
         targetId,
-        (cur) => ({
-          ...cur,
-          tags: entities ? entities.tags : cur.tags,
-          payload: {
-            ...cur.payload,
-            content: nextContent,
-            touchedDates: Array.from(new Set([...(cur.payload.touchedDates ?? []), logicalToday])),
-          },
-        }),
+        (cur) => {
+          if (cur.deletedAt) throw new Error('The note was moved to Trash.');
+          if ((cur.payload.content ?? '') !== meta.previousValue && cur.payload.content !== nextContent) {
+            pushToast('This note has a newer edit. Your draft is kept locally.', { tone: 'warn' });
+            throw new Error('The note has a newer edit');
+          }
+          return {
+            ...cur,
+            tags: entities ? entities.tags : cur.tags,
+            payload: {
+              ...cur.payload,
+              content: nextContent,
+              touchedDates: Array.from(new Set([...(cur.payload.touchedDates ?? []), logicalToday])),
+            },
+          };
+        },
         { skipUndo: true, skipRevision: !shouldSnapshotRevision }
       );
+      if (!result) throw new Error('The note is unavailable.');
+      if (shouldSnapshotRevision) lastRevisionAtRef.current[targetId] = nowMs;
     },
-    [activeNoteId, logicalToday]
+    [activeNoteId, logicalToday, pushToast]
   );
 
   const titleBuffer = useBufferedText({
@@ -348,14 +359,15 @@ export const NotesView: React.FC = () => {
   });
 
   // PF-55: Draft Recovery Inbox — surfaces any interrupted/failed local drafts bound to their original note ID
-  const recoveredDrafts = useLiveQuery(
-    async () => {
-      const all = await db.drafts.toArray();
-      return all.filter((d) => d.reason === 'interrupted' || d.reason === 'error');
-    },
-    [],
-    []
-  );
+  const localDrafts = useLiveQuery(() => db.drafts.toArray(), [], []);
+  const recoveredDrafts = useMemo(() => {
+    const visibleNotes = new Set(notes.map(note => note.id));
+    return localDrafts.filter(draft =>
+      visibleNotes.has(draft.recordId) &&
+      (draft.field === 'title' || draft.field === 'body') &&
+      (draft.reason === 'interrupted' || draft.reason === 'error')
+    );
+  }, [notes, localDrafts]);
 
   const handleManualSave = useCallback(async () => {
     await Promise.all([titleBuffer.flushNow(true), bodyBuffer.flushNow(true)]);
@@ -605,23 +617,10 @@ export const NotesView: React.FC = () => {
               ? `Waiting for sync (${syncState.pendingCount})`
               : 'Fully synchronized ✓';
 
-  // Automatic bidirectional EntityLink connections (Tasks, Projects, Diary, PDFs, Scans!)
-  const linkedRecords = useMemo(() => {
-    if (!activeNote) return [];
-    const byId = new Map(records.map((r) => [r.id, r]));
-    const out = new Map<string, { record: LifeRecord; relation: string }>();
-    for (const lnk of activeNote.links ?? []) {
-      const rec = byId.get(lnk.targetId);
-      if (rec) out.set(rec.id, { record: rec, relation: lnk.relation });
-    }
-    for (const r of records) {
-      if (r.id === activeNote.id) continue;
-      if ((r.links ?? []).some((l) => l.targetId === activeNote.id)) {
-        out.set(r.id, { record: r, relation: 'backlink' });
-      }
-    }
-    return Array.from(out.values());
-  }, [activeNote, records]);
+  const linkedRecords = useMemo(
+    () => activeNote ? getRelatedRecords(activeNote, records) : [],
+    [activeNote, records]
+  );
 
   // Month Calendar grid cells for Daily Notes Archive navigation (§4)
   const calendarMonthCells = useMemo(() => {
@@ -714,13 +713,19 @@ export const NotesView: React.FC = () => {
                 className="dp-btn dp-btn-primary dp-btn-sm"
                 onClick={guardAction('action-2', async () => {
                   const targetDate = dailyDateFilter || activeDate || logicalToday;
-                  const created = await withScopedRecords(settings, 'note', async fresh => findCanonicalDailyNote(fresh, targetDate) ?? await upsertCanonicalDailyNote(fresh, targetDate, '', { workspaceId: settings.activeWorkspaceId, ownerProfileId: settings.activeProfileId === 'all' ? null : settings.activeProfileId }));
+                  const options = { workspaceId: settings.activeWorkspaceId, ownerProfileId: settings.activeProfileId === 'all' ? null : settings.activeProfileId };
+                  const created = settings.dailyNotesMode === 'independent'
+                    ? await createIndependentDailyNote(targetDate, 'Untitled note', options)
+                    : (await getOrCreateDailyJournal(targetDate, {
+                      workspaceId: settings.activeWorkspaceId,
+                      profileId: settings.activeProfileId,
+                    })).note;
                   setSelectedNoteId(created.id);
                   setMobilePane('editor');
-                  pushToast(`Opened canonical Daily Note for ${targetDate}`);
+                  pushToast(`Opened note for ${targetDate}`);
                 })}
               >
-                + Open / Create Daily Note ({dailyDateFilter || activeDate || logicalToday})
+                {settings.dailyNotesMode === 'independent' ? 'New daily note' : 'Open daily journal'} ({dailyDateFilter || activeDate || logicalToday})
               </button>
             </div>
           </div>
@@ -815,29 +820,33 @@ export const NotesView: React.FC = () => {
                   <button
                     type="button"
                     className="dp-btn dp-btn-primary dp-btn-sm"
-                    onClick={async () => {
-                      if (d.field === 'title') {
-                        await updateRecord(d.recordId, { title: d.content });
-                      } else {
-                        await updateRecord<NotePayload>(d.recordId, (cur) => ({
-                          ...cur,
-                          payload: { ...cur.payload, content: d.content },
-                        }));
-                      }
-                      await db.drafts.delete(d.key);
+                    onClick={guardAction(`restore:${d.key}`, async () => {
+                      const result = await updateRecord<NotePayload>(d.recordId, (current) => {
+                        if (current.deletedAt || current.type !== 'note' || current.workspaceId !== settings.activeWorkspaceId ||
+                          !isRecordVisibleForProfile(current, settings.activeProfileId)) {
+                          throw new Error('The original note is unavailable in this profile.');
+                        }
+                        return d.field === 'title'
+                          ? { ...current, title: d.content }
+                          : { ...current, payload: { ...current.payload, content: d.content } };
+                      });
+                      if (!result) throw new Error('The original note is unavailable.');
+                      await db.drafts.where(':id').equals(d.key)
+                        .filter(current => current.updatedAt === d.updatedAt && current.content === d.content).delete();
                       setSelectedNoteId(d.recordId);
                       pushToast(`Restored draft into "${d.titleHint}"`, { tone: 'ok' });
-                    }}
+                    })}
                   >
                     Restore to Original Note
                   </button>
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm"
-                    onClick={async () => {
-                      await db.drafts.delete(d.key);
+                    onClick={guardAction(`discard:${d.key}`, async () => {
+                      await db.drafts.where(':id').equals(d.key)
+                        .filter(current => current.updatedAt === d.updatedAt && current.content === d.content).delete();
                       pushToast('Discarded recovered draft', { tone: 'info' });
-                    }}
+                    })}
                   >
                     Discard
                   </button>
@@ -1286,12 +1295,15 @@ export const NotesView: React.FC = () => {
                     className="dp-input"
                     style={{ width: 'auto', padding: '3px 6px' }}
                     value={activeNote.payload.writtenForDate}
-                    onChange={(e) =>
-                      void updateRecord<NotePayload>(activeNote.id, (c) => ({
-                        ...c,
-                        payload: { ...c.payload, writtenForDate: e.target.value },
-                      }))
-                    }
+                    onChange={(event) => {
+                      const date = event.target.value;
+                      if (!date && activeNote.payload.dailyRole === 'independent') return;
+                      void guardAction(`written-for:${activeNote.id}`, async () => {
+                        await updateRecord<NotePayload>(activeNote.id, current => ({
+                          ...current, payload: moveNoteToDate(current.payload, date),
+                        }));
+                      })();
+                    }}
                   />
                 </label>
                 <select
@@ -1328,6 +1340,61 @@ export const NotesView: React.FC = () => {
                   <strong>{wordCount.toLocaleString()}</strong> words · {charCount.toLocaleString()} chars · {paragraphCount} ¶ · ~{readTimeMin}m read
                 </span>
               </div>
+
+              <details className="dp-card" key={activeNote.id}>
+                <summary>Linked planner days</summary>
+                <div className="dp-stack">
+                  <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    {notePlannerDates(activeNote.payload).map((date) => (
+                      <div key={date} className="dp-row" style={{ gap: 4 }}>
+                        <button type="button" className="dp-btn dp-btn-sm" onClick={() => {
+                          setActiveDate(date);
+                          setActiveView('today');
+                        }}>{date}</button>
+                        {date !== activeNote.payload.writtenForDate && date !== activeNote.payload.sourcePlannerDate && (
+                          <button type="button" className="dp-btn dp-btn-sm" aria-label={`Unlink planner day ${date}`}
+                            onClick={guardAction(`unlink:${activeNote.id}:${date}`, async () => {
+                              await updateRecord<NotePayload>(activeNote.id, (current) => ({
+                                ...current,
+                                payload: { ...current.payload, touchedDates: (current.payload.touchedDates ?? []).filter(day => day !== date) },
+                              }));
+                            })}>Unlink</button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <form className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }} onSubmit={(event) => {
+                    event.preventDefault();
+                    const date = new FormData(event.currentTarget).get('plannerDay');
+                    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+                    void guardAction(`link-day:${activeNote.id}`, async () => {
+                      await updateRecord<NotePayload>(activeNote.id, (current) => {
+                        if (current.deletedAt || notePlannerDates(current.payload).includes(date)) return current;
+                        return { ...current, payload: { ...current.payload, touchedDates: [...(current.payload.touchedDates ?? []), date] } };
+                      });
+                    })();
+                  }}>
+                    <label>
+                      <span className="dp-muted">Link another day</span>
+                      <input className="dp-input" name="plannerDay" type="date" defaultValue={activeDate} required />
+                    </label>
+                    <button type="submit" className="dp-btn dp-btn-sm">Link day</button>
+                  </form>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction(`duplicate:${activeNote.id}`, async () => {
+                    await titleBuffer.flushNow();
+                    await bodyBuffer.flushNow();
+                    const latest = await db.records.get(activeNote.id) as LifeRecord<NotePayload> | undefined;
+                    if (!latest || latest.deletedAt || latest.workspaceId !== settings.activeWorkspaceId ||
+                      !isRecordVisibleForProfile(latest, settings.activeProfileId)) throw new Error('The original note is unavailable.');
+                    if (latest.title !== titleBuffer.value || latest.payload.content !== bodyBuffer.value) {
+                      throw new Error('Resolve the pending draft before duplicating the note.');
+                    }
+                    const copy = await duplicateNote(latest);
+                    setSelectedNoteId(copy.id);
+                    pushToast('Note duplicated', { canUndo: true });
+                  })}>Duplicate note</button>
+                </div>
+              </details>
 
               {/* §4 1-Click Daily Note Conversion & Promotion Bar (with automatic bidirectional backlinks) */}
               <div className="dp-row" style={{ gap: 5, flexWrap: 'wrap', fontSize: '0.76rem' }}>
@@ -1792,19 +1859,23 @@ export const NotesView: React.FC = () => {
                             <span className="dp-pill">{record.type}</span>{' '}
                             <span className="dp-muted">({relation})</span>
                           </div>
-                          <button
+                          {['note', 'task', 'project', 'diary', 'pdf_doc'].includes(record.type) && <button
                             type="button"
                             className="dp-btn dp-btn-sm"
+                            aria-label={`Open linked record ${record.title}`}
                             onClick={() => {
                               if (record.type === 'note') setSelectedNoteId(record.id);
                               else if (record.type === 'task') setActiveView('tasks');
-                              else if (record.type === 'project') setActiveView('projects');
+                              else if (record.type === 'project') {
+                                setSelectedProjectId(record.id);
+                                setActiveView('projects');
+                              }
                               else if (record.type === 'diary') setActiveView('diary');
-                              else if (record.type === 'pdf_doc') setActiveView('pdf_studio');
+                              else if (record.type === 'pdf_doc') openPdfInStudio(record.id);
                             }}
                           >
                             Open
-                          </button>
+                          </button>}
                         </div>
                       ))}
                     </>

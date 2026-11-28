@@ -21,6 +21,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from statistics import median
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, Header, HTTPException
@@ -164,7 +165,6 @@ def detect_gpu_hardware() -> Dict[str, Any]:
             if out:
                 parts = [p.strip() for p in out.splitlines()[0].split(",")]
                 if len(parts) >= 4:
-                    info["cudaAvailable"] = True
                     info["deviceName"] = parts[0]
                     info["vramTotalMb"] = int(float(parts[1]))
                     info["vramUsedMb"] = int(float(parts[2]))
@@ -174,9 +174,13 @@ def detect_gpu_hardware() -> Dict[str, Any]:
             pass
 
     try:
+        import paddle  # type: ignore
         import paddleocr  # type: ignore  # noqa: F401
 
         info["enginesAvailable"].append("paddleocr")
+        if paddle.is_compiled_with_cuda() and paddle.device.cuda.device_count() > 0:
+            info["cudaAvailable"] = True
+            info["enginesAvailable"].append("paddleocr-cuda")
     except Exception:
         pass
 
@@ -299,7 +303,7 @@ def _get_cached_paddle_ocr(paddle_lang: str, use_gpu: bool) -> Any:
         return engine
 
 
-def _run_paddle_ocr_sync(img_bytes: bytes, language: str, model: str, hw: Dict[str, Any]) -> Dict[str, Any]:
+def _run_paddle_ocr_sync(img_bytes: bytes, language: str, hw: Dict[str, Any]) -> Dict[str, Any]:
     import numpy as np  # type: ignore
     from PIL import Image  # type: ignore
 
@@ -307,7 +311,8 @@ def _run_paddle_ocr_sync(img_bytes: bytes, language: str, model: str, hw: Dict[s
     enforce_torch_vram_limit()
     lang_map = {"eng": "en", "spa": "es", "fra": "fr", "deu": "de", "chi_sim": "ch", "jpn": "japan"}
     paddle_lang = lang_map.get(language, "en")
-    ocr = _get_cached_paddle_ocr(paddle_lang, bool(hw["cudaAvailable"]))
+    use_gpu = "paddleocr-cuda" in hw["enginesAvailable"]
+    ocr = _get_cached_paddle_ocr(paddle_lang, use_gpu)
     img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
     result = ocr.ocr(np.array(img), cls=True)
     lines: List[str] = []
@@ -319,8 +324,8 @@ def _run_paddle_ocr_sync(img_bytes: bytes, language: str, model: str, hw: Dict[s
             for tok in txt.split():
                 words.append({"text": tok, "confidence": round(conf, 1)})
     text = "\n".join(lines).strip()
-    engine = "gpu-vlm" if model == "vlm_handwriting" else "gpu-paddleocr"
-    return {"text": text, "words": words, "engine": engine}
+    engine = "gpu-paddleocr" if use_gpu else "cpu-paddleocr"
+    return {"text": text, "words": words, "engine": engine, "deviceUsed": hw["deviceName"] if use_gpu else "CPU"}
 
 
 @app.post("/ocr")
@@ -342,7 +347,7 @@ async def run_ocr(req: OcrRequest, authorization: Optional[str] = Header(default
         try:
             hw = await asyncio.to_thread(detect_gpu_hardware)
             try:
-                ocr_out = await asyncio.to_thread(_run_paddle_ocr_sync, img_bytes, req.language, req.model, hw)
+                ocr_out = await asyncio.to_thread(_run_paddle_ocr_sync, img_bytes, req.language, hw)
             except ImportError:
                 job.status = "completed"
                 job.progress = 100
@@ -367,7 +372,7 @@ async def run_ocr(req: OcrRequest, authorization: Optional[str] = Header(default
                 "text": ocr_out["text"],
                 "words": ocr_out["words"],
                 "engine": ocr_out["engine"],
-                "deviceUsed": hw["deviceName"],
+                "deviceUsed": ocr_out["deviceUsed"],
                 "durationMs": round((time.perf_counter() - started) * 1000, 1),
             }
         except HTTPException:
@@ -422,6 +427,7 @@ async def run_enhance(req: EnhanceRequest, authorization: Optional[str] = Header
                 "jobId": job_id,
                 "imageBase64": encoded,
                 "mimeType": "image/png",
+                "deviceUsed": "CPU",
                 "durationMs": round((time.perf_counter() - started) * 1000, 1),
             }
         except Exception as exc:
@@ -455,43 +461,50 @@ async def run_embed(req: EmbedRequest, authorization: Optional[str] = Header(def
 
 
 def _run_benchmark_sync() -> Tuple[Dict[str, Any], float, Optional[float]]:
+    import numpy as np
+
     hw = detect_gpu_hardware()
     enforce_torch_vram_limit()
-
-    cpu_ms: float
-    gpu_ms: Optional[float] = None
+    random = np.random.default_rng(420)
+    left = random.standard_normal((1024, 1024), dtype=np.float32)
+    right = random.standard_normal((1024, 1024), dtype=np.float32)
     try:
         import torch  # type: ignore
+    except (ImportError, OSError):
+        torch = None
 
-        a_cpu = torch.randn((1024, 1024), dtype=torch.float32)
-        b_cpu = torch.randn((1024, 1024), dtype=torch.float32)
-        t0 = time.perf_counter()
-        _ = a_cpu @ b_cpu
-        cpu_ms = round((time.perf_counter() - t0) * 1000, 2)
+    def measure(operation: Any, sync: Any = None) -> float:
+        operation()
+        if sync:
+            sync()
+        samples = []
+        for _ in range(7):
+            started = time.perf_counter()
+            operation()
+            if sync:
+                sync()
+            samples.append((time.perf_counter() - started) * 1000)
+        return round(median(samples), 3)
 
-        if torch.cuda.is_available():
-            a_gpu = a_cpu.to("cuda")
-            b_gpu = b_cpu.to("cuda")
-            torch.cuda.synchronize()
-            t1 = time.perf_counter()
-            _ = a_gpu @ b_gpu
-            torch.cuda.synchronize()
-            gpu_ms = round((time.perf_counter() - t1) * 1000, 2)
-            del a_gpu, b_gpu
-            release_gpu_memory()
-    except Exception:
-        t0 = time.perf_counter()
-        acc = 0
-        for i in range(250_000):
-            acc += (i * 31) % 97
-        cpu_ms = round((time.perf_counter() - t0) * 1000, 2)
-    return hw, cpu_ms, gpu_ms
+    if torch is None:
+        return hw, measure(lambda: left @ right), None
+
+    a_cpu, b_cpu = torch.from_numpy(left), torch.from_numpy(right)
+    cpu_ms = measure(lambda: a_cpu @ b_cpu)
+    if "pytorch-cuda" not in hw["enginesAvailable"]:
+        return hw, cpu_ms, None
+    try:
+        a_gpu, b_gpu = a_cpu.to("cuda"), b_cpu.to("cuda")
+        return hw, cpu_ms, measure(lambda: a_gpu @ b_gpu, torch.cuda.synchronize)
+    except (RuntimeError, OSError):
+        return hw, cpu_ms, None
 
 
 @app.post("/benchmark")
 async def run_benchmark(authorization: Optional[str] = Header(default=None)) -> Dict[str, Any]:
     verify_internal_auth(authorization)
-    hw, cpu_ms, gpu_ms = await asyncio.to_thread(_run_benchmark_sync)
+    async with JOB_SEMAPHORE:
+        hw, cpu_ms, gpu_ms = await asyncio.to_thread(_run_benchmark_sync)
 
     speedup = round(cpu_ms / gpu_ms, 2) if gpu_ms and gpu_ms > 0 else None
     return {
@@ -500,6 +513,8 @@ async def run_benchmark(authorization: Optional[str] = Header(default=None)) -> 
         "cudaAvailable": hw["cudaAvailable"],
         "cpuMs": cpu_ms,
         "gpuMs": gpu_ms,
+        "gpuExecuted": gpu_ms is not None,
+        "workload": "Median of 7 warmed FP32 1024 × 1024 matrix products, excluding transfers",
         "speedupFactor": speedup,
         "vramTotalMb": hw["vramTotalMb"],
         "memoryLimitMb": hw["memoryLimitMb"],

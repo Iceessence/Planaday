@@ -281,6 +281,7 @@ export function createDefaultSettings(): AppSettings {
       { id: 'tt_admin', name: 'Admin & Email', defaultEstimateMin: 20, category: 'Work' },
       { id: 'tt_clean', name: 'Room Cleanup', defaultEstimateMin: 25, category: 'Chores' },
     ],
+    dailyNotesMode: 'both',
     customDailyNoteSections: [
       { id: 'sec_morning', title: 'Morning Thoughts', emoji: '🌅', visible: true, schedule: 'daily' },
       { id: 'sec_goals', title: "Today's Goals", emoji: '🎯', visible: true, schedule: 'daily' },

@@ -1,0 +1,34 @@
+[
+  {
+    "name": "firefox",
+    "width": 1440,
+    "height": 900,
+    "errors": [],
+    "version": "153.0",
+    "status": "pass"
+  },
+  {
+    "name": "firefox",
+    "width": 393,
+    "height": 852,
+    "errors": [],
+    "version": "153.0",
+    "status": "pass"
+  },
+  {
+    "name": "webkit",
+    "width": 1440,
+    "height": 900,
+    "errors": [],
+    "version": "26.5",
+    "status": "pass"
+  },
+  {
+    "name": "webkit",
+    "width": 393,
+    "height": 852,
+    "errors": [],
+    "version": "26.5",
+    "status": "pass"
+  }
+]

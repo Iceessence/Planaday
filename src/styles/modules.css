@@ -137,6 +137,64 @@
   color: var(--dp-muted);
 }
 
+.dp-today-notes {
+  gap: 12px;
+  min-width: 0;
+}
+
+.dp-today-notes-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dp-today-notes-toolbar h2,
+.dp-today-notes-toolbar h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.dp-today-notes-mode {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
+.dp-today-note {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius);
+  background: var(--dp-surface-2);
+}
+
+.dp-today-note-title {
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dp-today-notes .dp-btn {
+  min-height: 32px;
+}
+
+.dp-today-note > [role='status']:empty {
+  display: none;
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  :root .dp-today-notes .dp-btn,
+  :root .dp-today-notes .dp-select {
+    min-height: 44px;
+  }
+}
+
 .dp-section-title {
   font-family: var(--dp-font-heading);
   font-size: 1.05rem;

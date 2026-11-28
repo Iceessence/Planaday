@@ -1,7 +1,14 @@
+import { db } from './db';
+import { isRecordVisibleForProfile } from './recordVisibility';
 import { createRecord, updateRecord } from './repository';
 import type { DiaryPayload, EntityLink, LifeRecord, NotePayload, TaskPayload } from './types';
 
 export type DailyNoteCategory = NonNullable<NotePayload['dailyCategory']>;
+export const DAILY_NOTES_MODES = [
+  ['journal', 'Daily journal'],
+  ['independent', 'Independent notes'],
+  ['both', 'Journal and independent notes'],
+] as const;
 
 export const DAILY_NOTE_CATEGORIES: Array<{ id: DailyNoteCategory; label: string; emoji: string }> = [
   { id: 'daily_specific', label: 'Daily-Specific', emoji: '📅' },
@@ -15,7 +22,13 @@ export const DAILY_NOTE_CATEGORIES: Array<{ id: DailyNoteCategory; label: string
 export function isDailyArchiveNote(rec: LifeRecord): rec is LifeRecord<NotePayload> {
   if (rec.type !== 'note' || rec.deletedAt) return false;
   const p = rec.payload as NotePayload | undefined;
-  return Boolean(p?.isDailyNote || p?.sourcePlannerDate || p?.writtenForDate);
+  return Boolean(p?.isDailyNote || notePlannerDates(p).length);
+}
+
+export function notePlannerDates(payload: NotePayload | undefined): string[] {
+  return [...new Set([payload?.sourcePlannerDate, payload?.writtenForDate,
+    ...(Array.isArray(payload?.touchedDates) ? payload.touchedDates : [])]
+    .filter((date): date is string => typeof date === 'string' && date.length > 0))];
 }
 
 /**
@@ -30,12 +43,18 @@ export function findCanonicalDailyNote(
     (r): r is LifeRecord<NotePayload> =>
       r.type === 'note' &&
       !r.deletedAt &&
+      r.status !== 'archived' &&
+      !r.payload?.archived &&
       Boolean(r.payload?.isDailyNote) &&
+      r.payload.dailyRole !== 'independent' &&
       (r.payload.sourcePlannerDate === dateIso || r.payload.writtenForDate === dateIso)
   );
   if (candidates.length === 0) return undefined;
   // Prefer the oldest/primary canonical daily scratchpad for that date
-  return [...candidates].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+  return candidates.sort((a, b) =>
+    Number(b.payload.dailyRole === 'journal') - Number(a.payload.dailyRole === 'journal') ||
+    a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
+  )[0];
 }
 
 export function getNotesForPlannerDate(records: LifeRecord[], dateIso: string): Array<LifeRecord<NotePayload>> {
@@ -44,11 +63,86 @@ export function getNotesForPlannerDate(records: LifeRecord[], dateIso: string): 
       (r): r is LifeRecord<NotePayload> =>
         r.type === 'note' &&
         !r.deletedAt &&
-        (r.payload?.sourcePlannerDate === dateIso ||
-          r.payload?.writtenForDate === dateIso ||
-          (Array.isArray(r.payload?.touchedDates) && r.payload.touchedDates.includes(dateIso)))
+        notePlannerDates(r.payload).includes(dateIso)
     )
-    .sort((a, b) => Number(Boolean(b.payload.isDailyNote)) - Number(Boolean(a.payload.isDailyNote)) || b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) =>
+      Number(Boolean(b.payload.pinned)) - Number(Boolean(a.payload.pinned)) ||
+      Number(Boolean(b.payload.favorite)) - Number(Boolean(a.payload.favorite)) ||
+      b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)
+    );
+}
+
+interface DailyNoteOptions {
+  title?: string;
+  dailyCategory?: DailyNoteCategory;
+  notebookId?: string;
+  diaryRecordId?: string | null;
+  workspaceId?: string;
+  ownerProfileId?: string | null;
+  sharedWithAll?: boolean;
+  sharedWithProfileIds?: string[];
+  assigneeId?: string | null;
+}
+
+export function createIndependentDailyNote(dateIso: string, title: string, opts: DailyNoteOptions = {}, content = '') {
+  return createDatedNote(dateIso, content, 'independent', { ...opts, title });
+}
+
+export function moveNoteToDate(payload: NotePayload, date: string): NotePayload {
+  if (payload.dailyRole !== 'independent') return { ...payload, writtenForDate: date };
+  const otherDates = (payload.touchedDates ?? []).filter(day => day !== payload.sourcePlannerDate && day !== payload.writtenForDate);
+  return { ...payload, writtenForDate: date, sourcePlannerDate: date, touchedDates: [...new Set([...otherDates, date])] };
+}
+
+export function duplicateNote(note: LifeRecord<NotePayload>): Promise<LifeRecord<NotePayload>> {
+  return createRecord('note', `${note.title} (copy)`, {
+    ...note.payload,
+    archived: false,
+    dailyRole: note.payload.isDailyNote || note.payload.dailyRole ? 'independent' : undefined,
+  } satisfies NotePayload, {
+    workspaceId: note.workspaceId,
+    ownerProfileId: note.ownerProfileId ?? null,
+    sharedWithAll: note.sharedWithAll,
+    sharedWithProfileIds: note.sharedWithProfileIds,
+    assigneeId: note.assigneeId,
+    category: note.category,
+    color: note.color,
+    tags: note.tags,
+    links: note.links,
+  });
+}
+
+export function getOrCreateDailyJournal(
+  dateIso: string,
+  scope: { workspaceId: string; profileId: string },
+  initialContent?: string,
+  options: Pick<DailyNoteOptions, 'diaryRecordId'> = {}
+): Promise<{ note: LifeRecord<NotePayload>; created: boolean }> {
+  // The read and first write share an IndexedDB transaction across tabs.
+  return db.transaction('rw', [db.settings, db.records, db.outbox, db.revisions, db.undoStack, db.redoStack], async () => {
+    const rows = await db.records.where('[workspaceId+type]').equals([scope.workspaceId, 'note']).toArray();
+    const existing = findCanonicalDailyNote(rows.filter(row => isRecordVisibleForProfile(row, scope.profileId)), dateIso);
+    if (existing) return { note: existing, created: false };
+    const ownerProfileId = scope.profileId === 'all' ? null : scope.profileId;
+    const hasMatchingDiary = (row: LifeRecord) => row.type === 'diary' && row.workspaceId === scope.workspaceId &&
+      !row.deletedAt && row.payload?.date === dateIso && isRecordVisibleForProfile(row, scope.profileId);
+    const explicitDiary = options.diaryRecordId ? await db.records.get(options.diaryRecordId) : undefined;
+    let legacyDiary = explicitDiary && hasMatchingDiary(explicitDiary) ? explicitDiary : undefined;
+    if (!legacyDiary && initialContent === undefined) {
+      const diaries = await db.records.where('[workspaceId+type]').equals([scope.workspaceId, 'diary'])
+        .filter(row => hasMatchingDiary(row) && Boolean(row.payload.dailyNotes)).toArray();
+      legacyDiary = diaries.find(row => (row.ownerProfileId ?? null) === ownerProfileId) ?? diaries[0];
+    }
+    const note = await createDatedNote(dateIso, initialContent ?? legacyDiary?.payload.dailyNotes ?? '', 'journal', {
+      diaryRecordId: legacyDiary?.id,
+      workspaceId: scope.workspaceId,
+      ownerProfileId: legacyDiary ? legacyDiary.ownerProfileId ?? null : ownerProfileId,
+      sharedWithAll: legacyDiary?.sharedWithAll,
+      sharedWithProfileIds: legacyDiary?.sharedWithProfileIds,
+      assigneeId: legacyDiary?.assigneeId,
+    });
+    return { note, created: true };
+  });
 }
 
 /**
@@ -58,14 +152,7 @@ export async function upsertCanonicalDailyNote(
   records: LifeRecord[],
   dateIso: string,
   content: string,
-  opts?: {
-    title?: string;
-    dailyCategory?: DailyNoteCategory;
-    notebookId?: string;
-    diaryRecordId?: string | null;
-    workspaceId?: string;
-    ownerProfileId?: string | null;
-  }
+  opts?: DailyNoteOptions
 ): Promise<LifeRecord<NotePayload>> {
   const existing = findCanonicalDailyNote(records, dateIso);
   if (existing) {
@@ -89,6 +176,7 @@ export async function upsertCanonicalDailyNote(
             ...cur.payload,
             content,
             isDailyNote: true,
+            dailyRole: 'journal',
             sourcePlannerDate: cur.payload.sourcePlannerDate || dateIso,
             writtenForDate: cur.payload.writtenForDate || dateIso,
             dailyCategory: opts?.dailyCategory ?? cur.payload.dailyCategory ?? 'daily_specific',
@@ -102,6 +190,10 @@ export async function upsertCanonicalDailyNote(
     return updated ?? existing;
   }
 
+  return createDatedNote(dateIso, content, 'journal', opts);
+}
+
+function createDatedNote(dateIso: string, content: string, dailyRole: 'journal' | 'independent', opts?: DailyNoteOptions) {
   const initialLinks: EntityLink[] = opts?.diaryRecordId
     ? [{ targetId: opts.diaryRecordId, targetType: 'diary', relation: 'daily_source', label: `Daily Planner ${dateIso}` }]
     : [];
@@ -114,6 +206,7 @@ export async function upsertCanonicalDailyNote(
       writtenForDate: dateIso,
       sourcePlannerDate: dateIso,
       isDailyNote: true,
+      dailyRole,
       dailyCategory: opts?.dailyCategory ?? 'daily_specific',
       content,
       citations: [],
@@ -125,10 +218,13 @@ export async function upsertCanonicalDailyNote(
       category: 'Daily Notes',
       workspaceId: opts?.workspaceId,
       ownerProfileId: opts?.ownerProfileId,
+      sharedWithAll: opts?.sharedWithAll,
+      sharedWithProfileIds: opts?.sharedWithProfileIds,
+      assigneeId: opts?.assigneeId,
       tags: ['daily-note'],
       links: initialLinks,
     },
-    { skipUndo: true }
+    { skipUndo: dailyRole === 'journal' }
   );
 }
 
@@ -143,6 +239,22 @@ export async function convertDailyNoteToTarget(
   opts?: { notebookId?: string }
 ): Promise<{ createdOrUpdated: LifeRecord; summary: string }> {
   const dateIso = note.payload.sourcePlannerDate || note.payload.writtenForDate || new Date().toISOString().slice(0, 10);
+  // A conversion copies authored content. Keep the source audience even when
+  // the action is invoked from an all-profiles view.
+  const sharing = {
+    workspaceId: note.workspaceId,
+    ownerProfileId: note.ownerProfileId ?? null,
+    sharedWithAll: note.sharedWithAll ?? false,
+    sharedWithProfileIds: note.sharedWithProfileIds ?? [],
+    assigneeId: note.assigneeId ?? null,
+  };
+  const sameAudience = (target: LifeRecord<DiaryPayload>) =>
+    target.workspaceId === sharing.workspaceId &&
+    (target.ownerProfileId ?? null) === sharing.ownerProfileId &&
+    Boolean(target.sharedWithAll) === sharing.sharedWithAll &&
+    (target.assigneeId ?? null) === sharing.assigneeId &&
+    new Set(target.sharedWithProfileIds ?? []).size === new Set(sharing.sharedWithProfileIds).size &&
+    (target.sharedWithProfileIds ?? []).every(id => sharing.sharedWithProfileIds.includes(id));
 
   const appendBacklink = async (targetRec: LifeRecord, label: string) => {
     await updateRecord<NotePayload>(
@@ -174,6 +286,7 @@ export async function convertDailyNoteToTarget(
         sourceProvenance: `daily_note:${note.id}`,
       },
       {
+        ...sharing,
         doDate: dateIso,
         tags: Array.from(new Set([...(note.tags ?? []), 'from-daily-note'])),
         links: [{ targetId: note.id, targetType: 'note', relation: 'daily_source', label: note.title }],
@@ -195,6 +308,7 @@ export async function convertDailyNoteToTarget(
         milestones: [],
       },
       {
+        ...sharing,
         category: 'Projects',
         tags: Array.from(new Set([...(note.tags ?? []), 'from-daily-note'])),
         links: [{ targetId: note.id, targetType: 'note', relation: 'daily_source', label: note.title }],
@@ -206,11 +320,13 @@ export async function convertDailyNoteToTarget(
 
   if (target === 'diary') {
     const existingDiary = existingRecords.find(
-      (r): r is LifeRecord<DiaryPayload> => r.type === 'diary' && !r.deletedAt && r.payload?.date === dateIso
+      (r): r is LifeRecord<DiaryPayload> =>
+        r.type === 'diary' && !r.deletedAt && r.payload?.date === dateIso && sameAudience(r)
     );
     const snippet = (note.payload.content || note.title).trim();
     if (existingDiary) {
       const updated = await updateRecord<DiaryPayload>(existingDiary.id, (cur) => {
+        if (cur.deletedAt || !sameAudience(cur)) throw new Error('The diary’s sharing changed. Review it before retrying.');
         const prevNar = cur.payload.narrative ? `${cur.payload.narrative}\n\n` : '';
         const links = [...(cur.links ?? [])];
         if (!links.some((l) => l.targetId === note.id)) {
@@ -234,6 +350,7 @@ export async function convertDailyNoteToTarget(
       `Daily Reflection — ${dateIso}`,
       { date: dateIso, narrative: snippet },
       {
+        ...sharing,
         category: 'Diary',
         tags: ['reflection', 'from-daily-note'],
         links: [{ targetId: note.id, targetType: 'note', relation: 'daily_source', label: note.title }],

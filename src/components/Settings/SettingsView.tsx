@@ -36,6 +36,8 @@ import {
   syncPushConfigToServer,
 } from '../../core/nativeAlarms';
 import { PLANADAY_RELEASE } from '../../core/releaseInfo';
+import { DAILY_NOTES_MODES } from '../../core/dailyNotes';
+import type { DailyNotesMode } from '../../core/types';
 import { DEFAULT_GPU_CONFIG, DEFAULT_SYNC_POLICY } from '../../core/db';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
 
@@ -1704,8 +1706,8 @@ export const SettingsView: React.FC = () => {
                   <div className="dp-card" style={{ padding: 10, background: 'var(--dp-surface-2)', fontSize: '0.8rem' }}>
                     {gpuStatus.available ? (
                       <span>
-                        <strong>✓ GPU Online:</strong> {String(gpuStatus.deviceName ?? 'NVIDIA GPU')} · CUDA:{' '}
-                        {gpuStatus.cudaAvailable ? `Active (${String(gpuStatus.cudaVersion ?? 'detected')})` : 'CPU Fallback'} · VRAM:{' '}
+                        <strong>GPU service online</strong> · {String(gpuStatus.deviceName ?? 'Host')} · CUDA:{' '}
+                        {gpuStatus.cudaAvailable ? `Available (${String(gpuStatus.cudaVersion ?? 'runtime detected')})` : 'CPU fallback'} · VRAM:{' '}
                         {String(gpuStatus.vramUsedMb ?? 0)} / {String(gpuStatus.vramTotalMb ?? 0)} MB · Active Jobs:{' '}
                         {String(gpuStatus.activeJobs ?? 0)}
                       </span>
@@ -1720,7 +1722,8 @@ export const SettingsView: React.FC = () => {
                 {gpuBenchmark && gpuBenchmark.available !== false && (
                   <div className="dp-card" style={{ padding: 10, background: 'var(--dp-surface-2)', fontSize: '0.8rem' }}>
                     <strong>Benchmark ({String(gpuBenchmark.deviceName ?? 'Host')}):</strong> CPU: {String(gpuBenchmark.cpuMs ?? '—')} ms
-                    {gpuBenchmark.gpuMs != null ? ` · GPU: ${String(gpuBenchmark.gpuMs)} ms (${String(gpuBenchmark.speedupFactor ?? '—')}× speedup)` : ' · GPU CUDA unavailable on host'}
+                    {gpuBenchmark.gpuMs != null ? ` · GPU: ${String(gpuBenchmark.gpuMs)} ms (${String(gpuBenchmark.speedupFactor ?? '—')}× speedup)` : ' · No completed CUDA measurement'}
+                    {typeof gpuBenchmark.workload === 'string' && <div className="dp-muted">{gpuBenchmark.workload}</div>}
                   </div>
                 )}
               </div>
@@ -2109,6 +2112,15 @@ export const SettingsView: React.FC = () => {
             <label className="dp-stack" style={{ gap: 4 }}>
               <span>Daily Capacity Warning Threshold (hours)</span>
               <CommitRange  min={3} max={14} value={settings.dailyCapacityHours} onCommit={(next) => void patchSettings({ dailyCapacityHours: next })} />
+            </label>
+            <label className="dp-stack" style={{ gap: 4 }}>
+              <span>Daily Notes mode</span>
+              <select className="dp-select" value={settings.dailyNotesMode ?? 'both'} onChange={(event) => {
+                void patchSettings({ dailyNotesMode: event.target.value as DailyNotesMode })
+                  .catch(() => pushToast('Could not save the Daily Notes mode.', { tone: 'warn' }));
+              }}>
+                {DAILY_NOTES_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
             </label>
           </div>
 

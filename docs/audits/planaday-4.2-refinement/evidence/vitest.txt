@@ -1,0 +1,78 @@
+
+ RUN  v3.2.7 C:/Platz Apps/Planaday
+
+ ✓ tests/audit-references.test.ts (117 tests) 19ms
+ ✓ tests/expansion-v4.test.ts (6 tests) 30ms
+ ✓ tests/daily-notes-relationships.test.ts (6 tests) 50ms
+ ✓ tests/phase1.test.ts (4 tests) 59ms
+ ✓ tests/phase3.test.ts (2 tests) 62ms
+ ✓ tests/phases3-10.test.ts (5 tests) 45ms
+ ✓ tests/phase2.test.ts (4 tests) 75ms
+stdout | tests/phase1-reliability.test.ts > Phase 1 & Phase 2 — Sync Stress Coalescing, SQLite Backups, Mobile IME & Cursor Safety > coalesces 200 rapid note edits into 1 single outbox operation without bloating note revisions
+[Benchmark] 200 rapid note edits -> 1 outbox op in 185.9ms
+
+ ✓ tests/upgrades.test.ts (9 tests) 275ms
+ ✓ tests/phase0.test.ts (7 tests) 324ms
+ ✓ tests/phase4.test.ts (4 tests) 278ms
+stdout | tests/performance-benchmarks.test.ts > Planaday v4.2.0 §2 & §10 Performance Benchmarks > searches 100,000 records via InvertedSearchIndex with p95 < 300ms and <10ms incremental updates
+[BENCH-100K] build=723.5ms | p50=3.44ms | p95=19.70ms | max=19.70ms | incUpsert=0.22ms | vocab=100110
+
+ ✓ tests/integration-optimization-v42.test.tsx (5 tests) 451ms
+stdout | tests/performance-benchmarks.test.ts > Planaday v4.2.0 §2 & §10 Performance Benchmarks > executes 95%+ of common local CRUD actions under 100ms in IndexedDB
+[BENCH-LOCAL-CRUD] ops=100 | p50=1.16ms | p95=2.03ms
+
+ ✓ tests/performance-benchmarks.test.ts (3 tests) 968ms
+   ✓ Planaday v4.2.0 §2 & §10 Performance Benchmarks > searches 100,000 records via InvertedSearchIndex with p95 < 300ms and <10ms incremental updates  838ms
+stdout | tests/phase1-reliability.test.ts > Phase 1 & Phase 2 — Sync Stress Coalescing, SQLite Backups, Mobile IME & Cursor Safety > compacts a legacy 2,000-op backlog down to 1 op and syncs cleanly to live SQLite server
+[Benchmark] 2,000-op legacy backlog -> compacted to 1 op in 66.6ms, synced to SQLite in 39.0ms, backup verified (81920 bytes)
+
+ ✓ tests/v42-features.test.ts (5 tests) 555ms
+ ✓ tests/phase1-reliability.test.ts (5 tests) 732ms
+   ✓ Phase 1 & Phase 2 — Sync Stress Coalescing, SQLite Backups, Mobile IME & Cursor Safety > compacts a legacy 2,000-op backlog down to 1 op and syncs cleanly to live SQLite server  365ms
+ ✓ tests/ui-smoke.test.tsx (1 test) 2387ms
+   ✓ Full App UI Smoke & Zero-Stub Navigation Check > mounts App, completes 30-second onboarding with sample data, navigates all core views with zero localStorage  2386ms
+stderr | tests/repair-verification-v41.test.ts > Planaday v4.1.0 Repair Verification Suite (PD-001..PD-020, CONT-001..CONT-009, R-0005) > PD-011 / PD-012 / PD-013 / PD-019 / CAL-002: responsive studio split classes, zero unnamed buttons in Physical Planner & Files, and synchronous Flow Calendar Adaptive Text toggle
+An update to AppCoreProvider inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | tests/repair-verification-v41.test.ts > Planaday v4.1.0 Repair Verification Suite (PD-001..PD-020, CONT-001..CONT-009, R-0005) > PD-011 / PD-012 / PD-013 / PD-019 / CAL-002: responsive studio split classes, zero unnamed buttons in Physical Planner & Files, and synchronous Flow Calendar Adaptive Text toggle
+An update to AppCoreProvider inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | tests/repair-verification-v41.test.ts > Planaday v4.1.0 Repair Verification Suite (PD-001..PD-020, CONT-001..CONT-009, R-0005) > PD-011 / PD-012 / PD-013 / PD-019 / CAL-002: responsive studio split classes, zero unnamed buttons in Physical Planner & Files, and synchronous Flow Calendar Adaptive Text toggle
+An update to AppCoreProvider inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ✓ tests/repair-verification-v41.test.ts (14 tests) 2344ms
+   ✓ Planaday v4.1.0 Repair Verification Suite (PD-001..PD-020, CONT-001..CONT-009, R-0005) > PD-001 + PF-01: serializes 1,000 overlapping disjoint updates atomically with strictly monotonic revisions and zero lost fields  911ms
+   ✓ Planaday v4.1.0 Repair Verification Suite (PD-001..PD-020, CONT-001..CONT-009, R-0005) > PD-016 + PF-55: blurless record switch flushes Alpha draft strictly to Alpha and never overwrites Beta, with durable db.drafts recovery  334ms
+   ✓ Planaday v4.1.0 Repair Verification Suite (PD-001..PD-020, CONT-001..CONT-009, R-0005) > PD-011 / PD-012 / PD-013 / PD-019 / CAL-002: responsive studio split classes, zero unnamed buttons in Physical Planner & Files, and synchronous Flow Calendar Adaptive Text toggle  523ms
+
+ Test Files  16 passed (16)
+      Tests  197 passed (197)
+   Start at  12:48:32
+   Duration  5.20s (transform 3.01s, setup 1.33s, collect 8.47s, tests 8.66s, environment 21.86s, prepare 4.16s)

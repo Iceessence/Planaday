@@ -10,9 +10,10 @@ import {
   Table as TableIcon,
   Trash2,
 } from 'lucide-react';
-import { useApp } from '../../core/AppContext';
+import { isRecordVisibleForProfile, useApp } from '../../core/AppContext';
 import { createId } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { getRelatedRecords, projectAssetIds } from '../../core/relationships';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
 import { evaluateMathExpression } from '../../core/mathEngine';
 import type { LifeRecord } from '../../core/types';
@@ -57,7 +58,7 @@ const PROJECT_TEMPLATES = [
 ];
 
 export const ProjectsView: React.FC = () => {
-  const { records, pushToast, setActiveView } = useApp();
+  const { records, settings, pushToast, setActiveView, setSelectedNoteId, selectedProjectId, setSelectedProjectId } = useApp();
   
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
@@ -71,15 +72,15 @@ export const ProjectsView: React.FC = () => {
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     [records]
   );
-  const [selectedProjId, setSelectedProjId] = useState<string | null>(null);
   const activeProj: LifeRecord | null = useMemo(
-    () => projects.find((p) => p.id === selectedProjId) ?? projects[0] ?? null,
-    [projects, selectedProjId]
+    () => projects.find((p) => p.id === selectedProjectId) ?? projects[0] ?? null,
+    [projects, selectedProjectId]
   );
   const projPayload = activeProj?.payload as ProjectPayload | undefined;
   const [newProjName, setNewProjName] = useState('');
   const [newProjTpl, setNewProjTpl] = useState('custom');
   const [newMilestone, setNewMilestone] = useState('');
+  const [assetSearch, setAssetSearch] = useState('');
 
   // --- Custom Record Types State (§38.2) ---
   const schemas = useMemo(
@@ -109,15 +110,40 @@ export const ProjectsView: React.FC = () => {
     [entities, activeSchema?.id]
   );
 
-  const linkableRecords = useMemo(
-    () =>
-      records.filter(
-        (r) =>
-          !r.deletedAt &&
-          ['note', 'task', 'spreadsheet', 'presentation', 'kanban_board', 'whiteboard', 'code_project', 'game_project', 'book_project'].includes(r.type)
-      ),
-    [records]
-  );
+  const visibleRelations = useMemo(() => activeProj ? getRelatedRecords(activeProj, records) : [], [activeProj, records]);
+  const linkableRecords = useMemo(() => {
+    if (!activeProj) return [];
+    const existing = new Set(visibleRelations.map(({ record }) => record.id));
+    const query = assetSearch.trim().toLowerCase();
+    return records.filter(record => record.id !== activeProj.id && !existing.has(record.id) &&
+      record.workspaceId === activeProj.workspaceId && !record.deletedAt &&
+      ['note', 'task', 'event', 'goal', 'spreadsheet', 'presentation', 'pdf_doc', 'kanban_board',
+        'whiteboard', 'code_project', 'game_project', 'book_project', 'file_folder'].includes(record.type) &&
+      (!query || record.title.toLowerCase().includes(query)));
+  }, [records, activeProj, visibleRelations, assetSearch]);
+
+  const changeAssetLink = (projectId: string, target: LifeRecord, add: boolean) =>
+    guardAction(`asset:${projectId}:${target.id}`, async () => {
+      const updated = await updateRecord<ProjectPayload>(projectId, current => {
+        if (current.deletedAt || current.workspaceId !== target.workspaceId ||
+          !isRecordVisibleForProfile(current, settings.activeProfileId)) throw new Error('The project is unavailable.');
+        const links = current.links ?? [];
+        if (add) {
+          if (links.some(link => link.targetId === target.id) || projectAssetIds(current).includes(target.id)) return current;
+          return { ...current, links: [...links, {
+            targetId: target.id,
+            targetType: target.type,
+            relation: target.type === 'note' ? 'attached_note' : 'asset',
+          }] };
+        }
+        return {
+          ...current,
+          links: links.filter(link => link.targetId !== target.id || !['asset', 'attached_note'].includes(link.relation)),
+          payload: { ...current.payload, linkedRecordIds: (current.payload.linkedRecordIds ?? []).filter(id => id !== target.id) },
+        };
+      });
+      if (!updated) throw new Error('The project is unavailable.');
+    })();
 
   const createProject = async (parentProjectId: string | null = null) => {
     const tpl = PROJECT_TEMPLATES.find((t) => t.id === newProjTpl) ?? PROJECT_TEMPLATES[0];
@@ -131,7 +157,7 @@ export const ProjectsView: React.FC = () => {
       linkedRecordIds: [],
     });
     setNewProjName('');
-    setSelectedProjId(rec.id);
+    setSelectedProjectId(rec.id);
     pushToast(`Created ${parentProjectId ? 'subproject' : 'project'} "${title}"`, { tone: 'ok' });
   };
 
@@ -197,7 +223,7 @@ export const ProjectsView: React.FC = () => {
                 return (
                   <div
                     key={p.id}
-                    onClick={() => setSelectedProjId(p.id)}
+                    onClick={() => setSelectedProjectId(p.id)}
                     style={{
                       padding: '0.5rem 0.65rem',
                       marginLeft: pl.parentProjectId ? 14 : 0,
@@ -246,7 +272,7 @@ export const ProjectsView: React.FC = () => {
                     className="dp-btn"
                     onClick={guardAction('action-1', async () => {
                       await softDeleteRecord(activeProj.id);
-                      setSelectedProjId(null);
+                      setSelectedProjectId(null);
                       pushToast('Moved project to Trash', { tone: 'info' });
                     })}
                   >
@@ -323,39 +349,40 @@ export const ProjectsView: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
                   <h4 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.35rem' }}><Link2 size={15} /> Linked Planaday Assets</h4>
+                  <input className="dp-input" type="search" aria-label="Find a record to link"
+                    placeholder="Find a record to link…" value={assetSearch} onChange={event => setAssetSearch(event.target.value)} />
                   <select
                     className="dp-select"
+                    aria-label="Link existing record"
                     defaultValue=""
                     onChange={(e) => {
-                      if (!e.target.value) return;
-                      const rid = e.target.value;
-                      void mutateProject((p) => ({
-                        ...p,
-                        linkedRecordIds: Array.from(new Set([...(p.linkedRecordIds ?? []), rid])),
-                      }));
+                      const target = linkableRecords.find(record => record.id === e.target.value);
+                      if (target) void changeAssetLink(activeProj.id, target, true);
                       e.target.value = '';
                     }}
                   >
-                    <option value="">+ Link Note / Sheet / Deck / Board / Code…</option>
+                    <option value="">Link an existing record…</option>
                     {linkableRecords.slice(0, 60).map((r) => (
                       <option key={r.id} value={r.id}>[{r.type}] {r.title}</option>
                     ))}
                   </select>
                 </div>
+                {linkableRecords.length > 60 && <p className="dp-muted">Showing 60 of {linkableRecords.length} matches. Search to find a specific record.</p>}
                 <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  {(projPayload.linkedRecordIds ?? []).map((rid) => {
-                    const target = records.find((r) => r.id === rid);
-                    if (!target) return null;
+                  {visibleRelations.map(({ record: target, relation }) => {
+                    const removable = projectAssetIds(activeProj).includes(target.id);
                     return (
-                      <span key={rid} className="dp-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <span key={target.id} className="dp-badge" style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 5 }}>
                         [{target.type}] {target.title}
-                        <button
-                          type="button"
-                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0 }}
-                          onClick={() => void mutateProject((p) => ({ ...p, linkedRecordIds: p.linkedRecordIds.filter((x) => x !== rid) }))}
-                        >
-                          ×
-                        </button>
+                        {relation === 'backlink' && <span className="dp-muted">Backlink</span>}
+                        {target.type === 'note' && (
+                          <button type="button" className="dp-btn dp-btn-sm" aria-label={`Open linked note ${target.title}`}
+                            onClick={() => { setSelectedNoteId(target.id); setActiveView('notes'); }}>Open</button>
+                        )}
+                        {removable && (
+                          <button type="button" className="dp-btn dp-btn-sm" aria-label={`Unlink ${target.title}`}
+                            onClick={() => void changeAssetLink(activeProj.id, target, false)}>Unlink</button>
+                        )}
                       </span>
                     );
                   })}

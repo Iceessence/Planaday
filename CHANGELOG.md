@@ -4,6 +4,22 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [Unreleased] — November 28, 2026
+
+### Added
+
+- Today Spread has three Daily Notes modes: one journal, independent notes, or both. The setting is shared with Settings, and Today opens and edits the same records as Notes and the date-filtered archive.
+- Notes can link to another planner day, move independent notes, and duplicate a saved note while retaining references to its attachments and its sharing scope.
+- Projects supports searchable record linking and Notes backlinks. The backlink opens the exact project, and unlinking preserves both records.
+
+### Fixed
+
+- Opening a journal preserves legacy diary text and serializes first creation in IndexedDB. Additional notes stay distinct from the journal, with no six-item display cap.
+- Note body commits detect a newer saved body. The conflicting draft stays available for recovery in its workspace and profile. Note conversion carries forward the source sharing rules.
+- GPU diagnostics distinguish driver inventory, available runtime, CPU enhancement and measured CUDA execution. The CPU/GPU benchmark now compares the same warmed matrix operation.
+
+See the [refinement report](docs/audits/planaday-4.2-refinement/REFINEMENT_REPORT.md) for verified workflows and remaining scope.
+
 ## [4.2.0] — 2026-11-28 (108-File Upgrade Integration, Deep Performance Optimization & Security/GPU Hardening)
 - **108-File Upgrade Package Integration (`PLANADAY_INTEGRATION_MANIFEST.md`):** Verified SHA-256 checksums for `108/108` candidate files from `Planaday_Final_Upgrade_Package.zip` (`90` applied byte-exact, `18` merged with post-integration compatibility fixes and/or deep performance optimizations, `0` skipped, `0` features removed). Resolved 5 integration regressions + 1 native dialog violation (`labStats.ts` exact `pearsonR = 1.0` precision, `sync.ts`/`weather.ts` cross-realm `AbortSignal` fallback, `HouseholdHealthView.tsx` `${pills} doses left` formatting, `SpreadsheetView.tsx` accessible `ModalDialog`, unified `4.2.0` changelog version) and passed all `219/219` validation runner assertions.
 - **Deep Performance & Cold-Boot Optimization (`PLANADAY_PERFORMANCE_AUDIT.md`):**

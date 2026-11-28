@@ -18,6 +18,7 @@ services:
       dockerfile: Dockerfile
       args:
         BUILD_WITH_PADDLEOCR: ${BUILD_WITH_PADDLEOCR:-0}
+        BUILD_WITH_TORCH_CUDA: ${BUILD_WITH_TORCH_CUDA:-0}
     container_name: planaday-gpu
     restart: unless-stopped
     environment:

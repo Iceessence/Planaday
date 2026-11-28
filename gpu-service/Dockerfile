@@ -17,6 +17,13 @@ WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 RUN pip3 install --no-cache-dir -r /app/requirements.txt
 
+# Keep the default service small. Enable this build option for CUDA benchmarks
+# on Blackwell and other supported adapters.
+ARG BUILD_WITH_TORCH_CUDA=0
+RUN if [ "$BUILD_WITH_TORCH_CUDA" = "1" ]; then \
+      pip3 install --no-cache-dir --index-url https://download.pytorch.org/whl/cu128 'torch==2.7.1+cu128'; \
+    fi
+
 # Optionally pre-install GPU OCR weights if BUILD_WITH_PADDLEOCR=1
 ARG BUILD_WITH_PADDLEOCR=0
 RUN if [ "$BUILD_WITH_PADDLEOCR" = "1" ]; then \

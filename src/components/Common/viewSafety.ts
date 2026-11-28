@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { db } from '../../core/db';
+import { isRecordVisibleForProfile } from '../../core/recordVisibility';
 import type { AppSettings, LifeRecord, RecordType } from '../../core/types';
 
 /** Guard one form at a time, including rapid Enter presses before React rerenders. */
@@ -58,7 +59,7 @@ export async function withScopedRecords<T>(scope: ViewScope, type: RecordType, w
   const next = prior.catch(() => undefined).then(async () => {
     const profile = scope.activeProfileId;
     const rows = await db.records.where('[workspaceId+type]').equals([scope.activeWorkspaceId, type]).toArray();
-    return work(rows.filter(r => !r.deletedAt && (!profile || profile === 'all' || !r.ownerProfileId || r.ownerProfileId === profile || r.sharedWithAll || r.sharedWithProfileIds?.includes(profile) || r.assigneeId === profile)));
+    return work(rows.filter(r => !r.deletedAt && isRecordVisibleForProfile(r, profile)));
   });
   scopedWrites.set(key, next);
   try { return await next; } finally { if (scopedWrites.get(key) === next) scopedWrites.delete(key); }

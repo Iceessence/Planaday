@@ -1,0 +1,40 @@
+{
+  "status": {
+    "ok": true,
+    "service": "planaday-gpu",
+    "version": "4.2.0",
+    "cudaAvailable": true,
+    "deviceName": "NVIDIA GeForce RTX 5080"
+  },
+  "engines": [
+    "pytorch-cuda",
+    "pillow"
+  ],
+  "benchmark": {
+    "ok": true,
+    "deviceName": "NVIDIA GeForce RTX 5080",
+    "cudaAvailable": true,
+    "cpuMs": 2.042,
+    "gpuMs": 0.157,
+    "gpuExecuted": true,
+    "workload": "Median of 7 warmed FP32 1024 \u00d7 1024 matrix products, excluding transfers",
+    "speedupFactor": 13.01,
+    "vramTotalMb": 16275,
+    "memoryLimitMb": 6144
+  },
+  "enhancement": {
+    "deviceUsed": "CPU",
+    "size": [
+      32,
+      32
+    ]
+  },
+  "cudaProof": {
+    "torch": "2.7.1+cu128",
+    "cuda": "12.8",
+    "device": "NVIDIA GeForce RTX 5080",
+    "resultDevice": "cuda:0",
+    "eventTimeMs": 10.173919677734375,
+    "matchesCpu": true
+  }
+}

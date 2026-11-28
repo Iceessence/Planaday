@@ -14,6 +14,7 @@ import {
   type StorageHealth,
 } from './db';
 import { globalSearchIndex } from './searchIndex';
+import { isRecordVisibleForProfile } from './recordVisibility';
 import { computeLogicalDateIso, ensureTemporal } from './temporal';
 import { computeGuardedTheme, THEME_PRESETS } from '../data/themes';
 import {
@@ -74,15 +75,7 @@ export interface RunningTimer {
   customVolume?: number | null; // optional per-timer volume override (0..100)
 }
 
-export function isRecordVisibleForProfile(record: LifeRecord, activeProfileId: string): boolean {
-  if (!activeProfileId || activeProfileId === 'all') return true;
-  if (!record.ownerProfileId) return true; // shared household / legacy records stay visible
-  if (record.ownerProfileId === activeProfileId) return true;
-  if (record.sharedWithAll) return true;
-  if (record.sharedWithProfileIds?.includes(activeProfileId)) return true;
-  if (record.assigneeId === activeProfileId) return true;
-  return false;
-}
+export { isRecordVisibleForProfile } from './recordVisibility';
 
 interface AppContextValue {
   ready: boolean;
@@ -137,6 +130,8 @@ interface AppContextValue {
   notesInitialTab: 'all' | 'daily' | 'graph';
   setNotesInitialTab: (tab: 'all' | 'daily' | 'graph') => void;
   openDailyNotesArchive: (dateIso?: string) => void;
+  selectedProjectId: string | null;
+  setSelectedProjectId: (id: string | null) => void;
   selectedPdfId: string | null;
   setSelectedPdfId: (id: string | null) => void;
   openPdfInStudio: (pdfRecordId: string) => void;
@@ -297,6 +292,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [zenOpen, setZenOpen] = useState(false);
   const [zenFocusText, setZenFocusText] = useState('');
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [notesInitialTab, setNotesInitialTab] = useState<'all' | 'daily' | 'graph'>('all');
   const [selectedPdfId, setSelectedPdfId] = useState<string | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -1185,6 +1181,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       notesInitialTab,
       setNotesInitialTab,
       openDailyNotesArchive,
+      selectedProjectId,
+      setSelectedProjectId,
       selectedPdfId,
       setSelectedPdfId,
       openPdfInStudio,
@@ -1236,6 +1234,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       selectedNoteId,
       notesInitialTab,
       openDailyNotesArchive,
+      selectedProjectId,
       selectedPdfId,
       openPdfInStudio,
       selectedEventId,

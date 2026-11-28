@@ -1,0 +1,2152 @@
+{
+  "date": "2026-11-28",
+  "browser": "158.0.8127.88",
+  "samples": [
+    {
+      "build": "baseline",
+      "startupMs": [
+        216.80629999999996,
+        207.7883999999999,
+        206.95659999999998,
+        205.51330000000007,
+        218.58749999999964,
+        213.58179999999993,
+        208.29060000000027,
+        219.82110000000011,
+        222.69800000000032,
+        206.42280000000028
+      ],
+      "cachedTodayMs": [
+        29.54599999999982,
+        24.00099999999975,
+        20.93640000000005,
+        25.722600000000057,
+        21.56420000000071,
+        22.30159999999978,
+        21.258299999999508,
+        21.136500000000524,
+        22.440300000000207,
+        20.386000000000422
+      ]
+    },
+    {
+      "build": "final",
+      "startupMs": [
+        210.94670000000042,
+        211.172300000002,
+        208.4339,
+        203.2661999999982,
+        208.475400000003,
+        205.1330999999991,
+        198.96749999999884,
+        210.71169999999984,
+        212.9455999999991,
+        201.3648999999932
+      ],
+      "cachedTodayMs": [
+        23.087999999999738,
+        26.88799999999901,
+        19.934700000001612,
+        21.336200000005192,
+        24.786599999999453,
+        22.20409999999538,
+        23.430099999997765,
+        23.87960000000021,
+        22.391600000002654,
+        22.32470000000467
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "baseline eight linked alternatives",
+      "status": "fail as expected",
+      "rendered": 6
+    },
+    {
+      "name": "today modes, legacy and independent local persistence",
+      "status": "pass",
+      "details": {
+        "canonicalId": "note_4515f164-cabc-42f1-a8ea-5c1528993db4",
+        "otherLegacyNotes": 8,
+        "linkedDate": "2030-01-17"
+      }
+    },
+    {
+      "name": "stale note edit remains recoverable",
+      "status": "pass",
+      "details": {
+        "canonicalId": "note_4515f164-cabc-42f1-a8ea-5c1528993db4",
+        "retainedDraft": true
+      }
+    },
+    {
+      "name": "project and Notes share a relationship and unlink keeps both records",
+      "status": "pass",
+      "details": {
+        "project": "proj_f1d377ea-96c8-4fba-af47-56b88c33ecf1",
+        "note": "note_4515f164-cabc-42f1-a8ea-5c1528993db4",
+        "originalRecordRetained": true
+      }
+    },
+    {
+      "name": "layout desktop",
+      "status": "pass",
+      "details": {
+        "width": 1440,
+        "sectionWidth": 529,
+        "overflow": 0,
+        "pageOverflow": 0,
+        "smallestButton": 32
+      }
+    },
+    {
+      "name": "layout phone",
+      "status": "pass",
+      "details": {
+        "width": 390,
+        "sectionWidth": 344,
+        "overflow": 0,
+        "pageOverflow": 0,
+        "smallestButton": 44
+      }
+    },
+    {
+      "name": "layout narrow",
+      "status": "pass",
+      "details": {
+        "width": 320,
+        "sectionWidth": 274,
+        "overflow": 0,
+        "pageOverflow": 0,
+        "smallestButton": 44
+      }
+    },
+    {
+      "name": "offline reload and new daily note",
+      "status": "pass",
+      "details": {
+        "reloadAndEdit": true
+      }
+    }
+  ],
+  "routeSweep": [
+    {
+      "route": "All-in-One Scroll",
+      "width": 1440,
+      "height": 900,
+      "heading": "Sat, Nov 28, 2026",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 173
+    },
+    {
+      "route": "All-in-One Scroll",
+      "width": 320,
+      "height": 700,
+      "heading": "Sat, Nov 28, 2026",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 173
+    },
+    {
+      "route": "All-in-One Scroll",
+      "width": 390,
+      "height": 844,
+      "heading": "Sat, Nov 28, 2026",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 173
+    },
+    {
+      "route": "All-in-One Scroll",
+      "width": 844,
+      "height": 390,
+      "heading": "Sat, Nov 28, 2026",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 173
+    },
+    {
+      "route": "Quick Glance",
+      "width": 1440,
+      "height": 900,
+      "heading": "⚡ Quick Glance",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 22
+    },
+    {
+      "route": "Quick Glance",
+      "width": 320,
+      "height": 700,
+      "heading": "⚡ Quick Glance",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 22
+    },
+    {
+      "route": "Quick Glance",
+      "width": 390,
+      "height": 844,
+      "heading": "⚡ Quick Glance",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 22
+    },
+    {
+      "route": "Quick Glance",
+      "width": 844,
+      "height": 390,
+      "heading": "⚡ Quick Glance",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 22
+    },
+    {
+      "route": "Home",
+      "width": 1440,
+      "height": 900,
+      "heading": "Good afternoon · Planaday",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 24
+    },
+    {
+      "route": "Home",
+      "width": 320,
+      "height": 700,
+      "heading": "Good afternoon · Planaday",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 24
+    },
+    {
+      "route": "Home",
+      "width": 390,
+      "height": 844,
+      "heading": "Good afternoon · Planaday",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 24
+    },
+    {
+      "route": "Home",
+      "width": 844,
+      "height": 390,
+      "heading": "Good afternoon · Planaday",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 24
+    },
+    {
+      "route": "Today Spread",
+      "width": 1440,
+      "height": 900,
+      "heading": "Sat, Nov 28, 2026",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 78
+    },
+    {
+      "route": "Today Spread",
+      "width": 320,
+      "height": 700,
+      "heading": "Sat, Nov 28, 2026",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 78
+    },
+    {
+      "route": "Today Spread",
+      "width": 390,
+      "height": 844,
+      "heading": "Sat, Nov 28, 2026",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 78
+    },
+    {
+      "route": "Today Spread",
+      "width": 844,
+      "height": 390,
+      "heading": "Sat, Nov 28, 2026",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 78
+    },
+    {
+      "route": "Physical Planner",
+      "width": 1440,
+      "height": 900,
+      "heading": "Physical-Style Digital Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 34
+    },
+    {
+      "route": "Physical Planner",
+      "width": 320,
+      "height": 700,
+      "heading": "Physical-Style Digital Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 34
+    },
+    {
+      "route": "Physical Planner",
+      "width": 390,
+      "height": 844,
+      "heading": "Physical-Style Digital Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 34
+    },
+    {
+      "route": "Physical Planner",
+      "width": 844,
+      "height": 390,
+      "heading": "Physical-Style Digital Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 34
+    },
+    {
+      "route": "Week / Month / Year",
+      "width": 1440,
+      "height": 900,
+      "heading": "Period Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 16
+    },
+    {
+      "route": "Week / Month / Year",
+      "width": 320,
+      "height": 700,
+      "heading": "Period Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 16
+    },
+    {
+      "route": "Week / Month / Year",
+      "width": 390,
+      "height": 844,
+      "heading": "Period Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 16
+    },
+    {
+      "route": "Week / Month / Year",
+      "width": 844,
+      "height": 390,
+      "heading": "Period Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 16
+    },
+    {
+      "route": "Flow Calendar",
+      "width": 1440,
+      "height": 900,
+      "heading": "Flow Calendar",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 57
+    },
+    {
+      "route": "Flow Calendar",
+      "width": 320,
+      "height": 700,
+      "heading": "Flow Calendar",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 57
+    },
+    {
+      "route": "Flow Calendar",
+      "width": 390,
+      "height": 844,
+      "heading": "Flow Calendar",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 57
+    },
+    {
+      "route": "Flow Calendar",
+      "width": 844,
+      "height": 390,
+      "heading": "Flow Calendar",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 57
+    },
+    {
+      "route": "Task Calendar",
+      "width": 1440,
+      "height": 900,
+      "heading": "Intelligent Task Calendar",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 17
+    },
+    {
+      "route": "Task Calendar",
+      "width": 320,
+      "height": 700,
+      "heading": "Intelligent Task Calendar",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 17
+    },
+    {
+      "route": "Task Calendar",
+      "width": 390,
+      "height": 844,
+      "heading": "Intelligent Task Calendar",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 17
+    },
+    {
+      "route": "Task Calendar",
+      "width": 844,
+      "height": 390,
+      "heading": "Intelligent Task Calendar",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 17
+    },
+    {
+      "route": "Tasks",
+      "width": 1440,
+      "height": 900,
+      "heading": "Tasks & Nested Subtasks",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 28
+    },
+    {
+      "route": "Tasks",
+      "width": 320,
+      "height": 700,
+      "heading": "Tasks & Nested Subtasks",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 28
+    },
+    {
+      "route": "Tasks",
+      "width": 390,
+      "height": 844,
+      "heading": "Tasks & Nested Subtasks",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 28
+    },
+    {
+      "route": "Tasks",
+      "width": 844,
+      "height": 390,
+      "heading": "Tasks & Nested Subtasks",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 28
+    },
+    {
+      "route": "Chores",
+      "width": 1440,
+      "height": 900,
+      "heading": "Completion-Based Chores & Room Health",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 32
+    },
+    {
+      "route": "Chores",
+      "width": 320,
+      "height": 700,
+      "heading": "Completion-Based Chores & Room Health",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 32
+    },
+    {
+      "route": "Chores",
+      "width": 390,
+      "height": 844,
+      "heading": "Completion-Based Chores & Room Health",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 32
+    },
+    {
+      "route": "Chores",
+      "width": 844,
+      "height": 390,
+      "heading": "Completion-Based Chores & Room Health",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 32
+    },
+    {
+      "route": "History & Reviews",
+      "width": 1440,
+      "height": 900,
+      "heading": "Completion History, Chore Punctuality & Event Reviews",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "History & Reviews",
+      "width": 320,
+      "height": 700,
+      "heading": "Completion History, Chore Punctuality & Event Reviews",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "History & Reviews",
+      "width": 390,
+      "height": 844,
+      "heading": "Completion History, Chore Punctuality & Event Reviews",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "History & Reviews",
+      "width": 844,
+      "height": 390,
+      "heading": "Completion History, Chore Punctuality & Event Reviews",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Reports & Analytics",
+      "width": 1440,
+      "height": 900,
+      "heading": "Statistics, Reports & Historical Analytics",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 14
+    },
+    {
+      "route": "Reports & Analytics",
+      "width": 320,
+      "height": 700,
+      "heading": "Statistics, Reports & Historical Analytics",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 14
+    },
+    {
+      "route": "Reports & Analytics",
+      "width": 390,
+      "height": 844,
+      "heading": "Statistics, Reports & Historical Analytics",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 14
+    },
+    {
+      "route": "Reports & Analytics",
+      "width": 844,
+      "height": 390,
+      "heading": "Statistics, Reports & Historical Analytics",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 14
+    },
+    {
+      "route": "Life Events",
+      "width": 1440,
+      "height": 900,
+      "heading": "Life Events, Birthdays, Anniversaries & Countdowns",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 20
+    },
+    {
+      "route": "Life Events",
+      "width": 320,
+      "height": 700,
+      "heading": "Life Events, Birthdays, Anniversaries & Countdowns",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 20
+    },
+    {
+      "route": "Life Events",
+      "width": 390,
+      "height": 844,
+      "heading": "Life Events, Birthdays, Anniversaries & Countdowns",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 20
+    },
+    {
+      "route": "Life Events",
+      "width": 844,
+      "height": 390,
+      "heading": "Life Events, Birthdays, Anniversaries & Countdowns",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 20
+    },
+    {
+      "route": "Lab Management",
+      "width": 1440,
+      "height": 900,
+      "heading": "Laboratory Management Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 19
+    },
+    {
+      "route": "Lab Management",
+      "width": 320,
+      "height": 700,
+      "heading": "Laboratory Management Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 19
+    },
+    {
+      "route": "Lab Management",
+      "width": 390,
+      "height": 844,
+      "heading": "Laboratory Management Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 19
+    },
+    {
+      "route": "Lab Management",
+      "width": 844,
+      "height": 390,
+      "heading": "Laboratory Management Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 19
+    },
+    {
+      "route": "Calculator & Graph",
+      "width": 1440,
+      "height": 900,
+      "heading": "Mathematical & Analytical Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 44
+    },
+    {
+      "route": "Calculator & Graph",
+      "width": 320,
+      "height": 700,
+      "heading": "Mathematical & Analytical Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 44
+    },
+    {
+      "route": "Calculator & Graph",
+      "width": 390,
+      "height": 844,
+      "heading": "Mathematical & Analytical Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 44
+    },
+    {
+      "route": "Calculator & Graph",
+      "width": 844,
+      "height": 390,
+      "heading": "Mathematical & Analytical Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 44
+    },
+    {
+      "route": "Spreadsheets",
+      "width": 1440,
+      "height": 900,
+      "heading": "Integrated Spreadsheets",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 11
+    },
+    {
+      "route": "Spreadsheets",
+      "width": 320,
+      "height": 700,
+      "heading": "Integrated Spreadsheets",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 11
+    },
+    {
+      "route": "Spreadsheets",
+      "width": 390,
+      "height": 844,
+      "heading": "Integrated Spreadsheets",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 11
+    },
+    {
+      "route": "Spreadsheets",
+      "width": 844,
+      "height": 390,
+      "heading": "Integrated Spreadsheets",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 11
+    },
+    {
+      "route": "Presentations",
+      "width": 1440,
+      "height": 900,
+      "heading": "Presentation Creator",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Presentations",
+      "width": 320,
+      "height": 700,
+      "heading": "Presentation Creator",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Presentations",
+      "width": 390,
+      "height": 844,
+      "heading": "Presentation Creator",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Presentations",
+      "width": 844,
+      "height": 390,
+      "heading": "Presentation Creator",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Kanban Boards",
+      "width": 1440,
+      "height": 900,
+      "heading": "Universal Kanban Boards",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Kanban Boards",
+      "width": 320,
+      "height": 700,
+      "heading": "Universal Kanban Boards",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Kanban Boards",
+      "width": 390,
+      "height": 844,
+      "heading": "Universal Kanban Boards",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Kanban Boards",
+      "width": 844,
+      "height": 390,
+      "heading": "Universal Kanban Boards",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Whiteboard Canvas",
+      "width": 1440,
+      "height": 900,
+      "heading": "Infinite Whiteboard & Visual Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Whiteboard Canvas",
+      "width": 320,
+      "height": 700,
+      "heading": "Infinite Whiteboard & Visual Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Whiteboard Canvas",
+      "width": 390,
+      "height": 844,
+      "heading": "Infinite Whiteboard & Visual Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Whiteboard Canvas",
+      "width": 844,
+      "height": 390,
+      "heading": "Infinite Whiteboard & Visual Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Projects & Records",
+      "width": 1440,
+      "height": 900,
+      "heading": "Creative Projects & Custom Record Builder",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Projects & Records",
+      "width": 320,
+      "height": 700,
+      "heading": "Creative Projects & Custom Record Builder",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Projects & Records",
+      "width": 390,
+      "height": 844,
+      "heading": "Creative Projects & Custom Record Builder",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Projects & Records",
+      "width": 844,
+      "height": 390,
+      "heading": "Creative Projects & Custom Record Builder",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Game Dev Studio",
+      "width": 1440,
+      "height": 900,
+      "heading": "Game Development Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Game Dev Studio",
+      "width": 320,
+      "height": 700,
+      "heading": "Game Development Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Game Dev Studio",
+      "width": 390,
+      "height": 844,
+      "heading": "Game Development Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Game Dev Studio",
+      "width": 844,
+      "height": 390,
+      "heading": "Game Development Workspace",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Book Studio",
+      "width": 1440,
+      "height": 900,
+      "heading": "Book Writing & Story Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Book Studio",
+      "width": 320,
+      "height": 700,
+      "heading": "Book Writing & Story Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Book Studio",
+      "width": 390,
+      "height": 844,
+      "heading": "Book Writing & Story Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Book Studio",
+      "width": 844,
+      "height": 390,
+      "heading": "Book Writing & Story Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Code Sandbox",
+      "width": 1440,
+      "height": 900,
+      "heading": "Sandboxed Code & Testing Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Code Sandbox",
+      "width": 320,
+      "height": 700,
+      "heading": "Sandboxed Code & Testing Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Code Sandbox",
+      "width": 390,
+      "height": 844,
+      "heading": "Sandboxed Code & Testing Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Code Sandbox",
+      "width": 844,
+      "height": 390,
+      "heading": "Sandboxed Code & Testing Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 2
+    },
+    {
+      "route": "Camera & Photos",
+      "width": 1440,
+      "height": 900,
+      "heading": "Camera, Photo Library & Non-Destructive Editor",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 9
+    },
+    {
+      "route": "Camera & Photos",
+      "width": 320,
+      "height": 700,
+      "heading": "Camera, Photo Library & Non-Destructive Editor",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 9
+    },
+    {
+      "route": "Camera & Photos",
+      "width": 390,
+      "height": 844,
+      "heading": "Camera, Photo Library & Non-Destructive Editor",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 9
+    },
+    {
+      "route": "Camera & Photos",
+      "width": 844,
+      "height": 390,
+      "heading": "Camera, Photo Library & Non-Destructive Editor",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 9
+    },
+    {
+      "route": "Note Scanner & OCR",
+      "width": 1440,
+      "height": 900,
+      "heading": "Physical Note Scanner & Handwriting OCR Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Note Scanner & OCR",
+      "width": 320,
+      "height": 700,
+      "heading": "Physical Note Scanner & Handwriting OCR Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Note Scanner & OCR",
+      "width": 390,
+      "height": 844,
+      "heading": "Physical Note Scanner & Handwriting OCR Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Note Scanner & OCR",
+      "width": 844,
+      "height": 390,
+      "heading": "Physical Note Scanner & Handwriting OCR Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "PDF Reader & Editor",
+      "width": 1440,
+      "height": 900,
+      "heading": "Integrated PDF Reader, Editor & Secure Redaction Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 5
+    },
+    {
+      "route": "PDF Reader & Editor",
+      "width": 320,
+      "height": 700,
+      "heading": "Integrated PDF Reader, Editor & Secure Redaction Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 5
+    },
+    {
+      "route": "PDF Reader & Editor",
+      "width": 390,
+      "height": 844,
+      "heading": "Integrated PDF Reader, Editor & Secure Redaction Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 5
+    },
+    {
+      "route": "PDF Reader & Editor",
+      "width": 844,
+      "height": 390,
+      "heading": "Integrated PDF Reader, Editor & Secure Redaction Studio",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 5
+    },
+    {
+      "route": "Universal Files",
+      "width": 1440,
+      "height": 900,
+      "heading": "Universal Document & File Hub",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 59
+    },
+    {
+      "route": "Universal Files",
+      "width": 320,
+      "height": 700,
+      "heading": "Universal Document & File Hub",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 59
+    },
+    {
+      "route": "Universal Files",
+      "width": 390,
+      "height": 844,
+      "heading": "Universal Document & File Hub",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 59
+    },
+    {
+      "route": "Universal Files",
+      "width": 844,
+      "height": 390,
+      "heading": "Universal Document & File Hub",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 59
+    },
+    {
+      "route": "Notes & Graph",
+      "width": 1440,
+      "height": 900,
+      "heading": "Rich Block / Live-Markdown Notes, Daily Notes Archive & Knowledge Graph",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 86
+    },
+    {
+      "route": "Notes & Graph",
+      "width": 320,
+      "height": 700,
+      "heading": "Rich Block / Live-Markdown Notes, Daily Notes Archive & Knowledge Graph",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 86
+    },
+    {
+      "route": "Notes & Graph",
+      "width": 390,
+      "height": 844,
+      "heading": "Rich Block / Live-Markdown Notes, Daily Notes Archive & Knowledge Graph",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 86
+    },
+    {
+      "route": "Notes & Graph",
+      "width": 844,
+      "height": 390,
+      "heading": "Rich Block / Live-Markdown Notes, Daily Notes Archive & Knowledge Graph",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 86
+    },
+    {
+      "route": "Thought Inbox",
+      "width": 1440,
+      "height": 900,
+      "heading": "Thought Inbox & Selected-Passage Filing",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 33
+    },
+    {
+      "route": "Thought Inbox",
+      "width": 320,
+      "height": 700,
+      "heading": "Thought Inbox & Selected-Passage Filing",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 33
+    },
+    {
+      "route": "Thought Inbox",
+      "width": 390,
+      "height": 844,
+      "heading": "Thought Inbox & Selected-Passage Filing",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 33
+    },
+    {
+      "route": "Thought Inbox",
+      "width": 844,
+      "height": 390,
+      "heading": "Thought Inbox & Selected-Passage Filing",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 33
+    },
+    {
+      "route": "Diary & Mood",
+      "width": 1440,
+      "height": 900,
+      "heading": "Diary & Personal Reflection",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 110
+    },
+    {
+      "route": "Diary & Mood",
+      "width": 320,
+      "height": 700,
+      "heading": "Diary & Personal Reflection",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 110
+    },
+    {
+      "route": "Diary & Mood",
+      "width": 390,
+      "height": 844,
+      "heading": "Diary & Personal Reflection",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 110
+    },
+    {
+      "route": "Diary & Mood",
+      "width": 844,
+      "height": 390,
+      "heading": "Diary & Personal Reflection",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 110
+    },
+    {
+      "route": "Spaced Review",
+      "width": 1440,
+      "height": 900,
+      "heading": "Spaced-Repetition Review Deck",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Spaced Review",
+      "width": 320,
+      "height": 700,
+      "heading": "Spaced-Repetition Review Deck",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Spaced Review",
+      "width": 390,
+      "height": 844,
+      "heading": "Spaced-Repetition Review Deck",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Spaced Review",
+      "width": 844,
+      "height": 390,
+      "heading": "Spaced-Repetition Review Deck",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Clock & World",
+      "width": 1440,
+      "height": 900,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 24
+    },
+    {
+      "route": "Clock & World",
+      "width": 320,
+      "height": 700,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 24
+    },
+    {
+      "route": "Clock & World",
+      "width": 390,
+      "height": 844,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 24
+    },
+    {
+      "route": "Clock & World",
+      "width": 844,
+      "height": 390,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 24
+    },
+    {
+      "route": "Smart Alarms",
+      "width": 1440,
+      "height": 900,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 49
+    },
+    {
+      "route": "Smart Alarms",
+      "width": 320,
+      "height": 700,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 49
+    },
+    {
+      "route": "Smart Alarms",
+      "width": 390,
+      "height": 844,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 49
+    },
+    {
+      "route": "Smart Alarms",
+      "width": 844,
+      "height": 390,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 49
+    },
+    {
+      "route": "Timers & Pomodoro",
+      "width": 1440,
+      "height": 900,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 40
+    },
+    {
+      "route": "Timers & Pomodoro",
+      "width": 320,
+      "height": 700,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 40
+    },
+    {
+      "route": "Timers & Pomodoro",
+      "width": 390,
+      "height": 844,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 40
+    },
+    {
+      "route": "Timers & Pomodoro",
+      "width": 844,
+      "height": 390,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 40
+    },
+    {
+      "route": "Stopwatch & Ledger",
+      "width": 1440,
+      "height": 900,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Stopwatch & Ledger",
+      "width": 320,
+      "height": 700,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Stopwatch & Ledger",
+      "width": 390,
+      "height": 844,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Stopwatch & Ledger",
+      "width": 844,
+      "height": 390,
+      "heading": "Complete Time Suite",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Countdowns",
+      "width": 1440,
+      "height": 900,
+      "heading": "Life Events, Birthdays, Anniversaries & Countdowns",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 5
+    },
+    {
+      "route": "Countdowns",
+      "width": 320,
+      "height": 700,
+      "heading": "Life Events, Birthdays, Anniversaries & Countdowns",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 5
+    },
+    {
+      "route": "Countdowns",
+      "width": 390,
+      "height": 844,
+      "heading": "Life Events, Birthdays, Anniversaries & Countdowns",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 5
+    },
+    {
+      "route": "Countdowns",
+      "width": 844,
+      "height": 390,
+      "heading": "Life Events, Birthdays, Anniversaries & Countdowns",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 5
+    },
+    {
+      "route": "Recipes",
+      "width": 1440,
+      "height": 900,
+      "heading": "Recipe Library & Smart Clipper",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 13
+    },
+    {
+      "route": "Recipes",
+      "width": 320,
+      "height": 700,
+      "heading": "Recipe Library & Smart Clipper",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 13
+    },
+    {
+      "route": "Recipes",
+      "width": 390,
+      "height": 844,
+      "heading": "Recipe Library & Smart Clipper",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 13
+    },
+    {
+      "route": "Recipes",
+      "width": 844,
+      "height": 390,
+      "heading": "Recipe Library & Smart Clipper",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 13
+    },
+    {
+      "route": "Pantry Lots",
+      "width": 1440,
+      "height": 900,
+      "heading": "Lot-Based Pantry, Fridge & Freezer Inventory",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 25
+    },
+    {
+      "route": "Pantry Lots",
+      "width": 320,
+      "height": 700,
+      "heading": "Lot-Based Pantry, Fridge & Freezer Inventory",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 25
+    },
+    {
+      "route": "Pantry Lots",
+      "width": 390,
+      "height": 844,
+      "heading": "Lot-Based Pantry, Fridge & Freezer Inventory",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 25
+    },
+    {
+      "route": "Pantry Lots",
+      "width": 844,
+      "height": 390,
+      "heading": "Lot-Based Pantry, Fridge & Freezer Inventory",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 25
+    },
+    {
+      "route": "Meal Planner",
+      "width": 1440,
+      "height": 900,
+      "heading": "Weekly Meal Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 38
+    },
+    {
+      "route": "Meal Planner",
+      "width": 320,
+      "height": 700,
+      "heading": "Weekly Meal Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 38
+    },
+    {
+      "route": "Meal Planner",
+      "width": 390,
+      "height": 844,
+      "heading": "Weekly Meal Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 38
+    },
+    {
+      "route": "Meal Planner",
+      "width": 844,
+      "height": 390,
+      "heading": "Weekly Meal Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 38
+    },
+    {
+      "route": "Groceries",
+      "width": 1440,
+      "height": 900,
+      "heading": "Smart Aisle-Sorted Grocery List",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 20
+    },
+    {
+      "route": "Groceries",
+      "width": 320,
+      "height": 700,
+      "heading": "Smart Aisle-Sorted Grocery List",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 20
+    },
+    {
+      "route": "Groceries",
+      "width": 390,
+      "height": 844,
+      "heading": "Smart Aisle-Sorted Grocery List",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 20
+    },
+    {
+      "route": "Groceries",
+      "width": 844,
+      "height": 390,
+      "heading": "Smart Aisle-Sorted Grocery List",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 20
+    },
+    {
+      "route": "Goals",
+      "width": 1440,
+      "height": 900,
+      "heading": "Goals & Milestones",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Goals",
+      "width": 320,
+      "height": 700,
+      "heading": "Goals & Milestones",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Goals",
+      "width": 390,
+      "height": 844,
+      "heading": "Goals & Milestones",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Goals",
+      "width": 844,
+      "height": 390,
+      "heading": "Goals & Milestones",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Habits & Routines",
+      "width": 1440,
+      "height": 900,
+      "heading": "Gentle Habits & Step Routines",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 15
+    },
+    {
+      "route": "Habits & Routines",
+      "width": 320,
+      "height": 700,
+      "heading": "Gentle Habits & Step Routines",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 15
+    },
+    {
+      "route": "Habits & Routines",
+      "width": 390,
+      "height": 844,
+      "heading": "Gentle Habits & Step Routines",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 15
+    },
+    {
+      "route": "Habits & Routines",
+      "width": 844,
+      "height": 390,
+      "heading": "Gentle Habits & Step Routines",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 15
+    },
+    {
+      "route": "Household Fairness",
+      "width": 1440,
+      "height": 900,
+      "heading": "Household & Non-Punitive Effort Fairness",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 6
+    },
+    {
+      "route": "Household Fairness",
+      "width": 320,
+      "height": 700,
+      "heading": "Household & Non-Punitive Effort Fairness",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 6
+    },
+    {
+      "route": "Household Fairness",
+      "width": 390,
+      "height": 844,
+      "heading": "Household & Non-Punitive Effort Fairness",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 6
+    },
+    {
+      "route": "Household Fairness",
+      "width": 844,
+      "height": 390,
+      "heading": "Household & Non-Punitive Effort Fairness",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 6
+    },
+    {
+      "route": "People & Gifts",
+      "width": 1440,
+      "height": 900,
+      "heading": "People, Keep-in-Touch & Gift Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 9
+    },
+    {
+      "route": "People & Gifts",
+      "width": 320,
+      "height": 700,
+      "heading": "People, Keep-in-Touch & Gift Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 9
+    },
+    {
+      "route": "People & Gifts",
+      "width": 390,
+      "height": 844,
+      "heading": "People, Keep-in-Touch & Gift Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 9
+    },
+    {
+      "route": "People & Gifts",
+      "width": 844,
+      "height": 390,
+      "heading": "People, Keep-in-Touch & Gift Planner",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 9
+    },
+    {
+      "route": "Health & Meds",
+      "width": 1440,
+      "height": 900,
+      "heading": "Health, Medication & Fitness",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 27
+    },
+    {
+      "route": "Health & Meds",
+      "width": 320,
+      "height": 700,
+      "heading": "Health, Medication & Fitness",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 27
+    },
+    {
+      "route": "Health & Meds",
+      "width": 390,
+      "height": 844,
+      "heading": "Health, Medication & Fitness",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 27
+    },
+    {
+      "route": "Health & Meds",
+      "width": 844,
+      "height": 390,
+      "heading": "Health, Medication & Fitness",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 27
+    },
+    {
+      "route": "Finance & Bills",
+      "width": 1440,
+      "height": 900,
+      "heading": "Personal Finance, Bills, Budgets & Warranties",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 32
+    },
+    {
+      "route": "Finance & Bills",
+      "width": 320,
+      "height": 700,
+      "heading": "Personal Finance, Bills, Budgets & Warranties",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 32
+    },
+    {
+      "route": "Finance & Bills",
+      "width": 390,
+      "height": 844,
+      "heading": "Personal Finance, Bills, Budgets & Warranties",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 32
+    },
+    {
+      "route": "Finance & Bills",
+      "width": 844,
+      "height": 390,
+      "heading": "Personal Finance, Bills, Budgets & Warranties",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 32
+    },
+    {
+      "route": "Media & Hobbies",
+      "width": 1440,
+      "height": 900,
+      "heading": "Multi-Media Shelf & Hobby Projects",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Media & Hobbies",
+      "width": 320,
+      "height": 700,
+      "heading": "Multi-Media Shelf & Hobby Projects",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Media & Hobbies",
+      "width": 390,
+      "height": 844,
+      "heading": "Multi-Media Shelf & Hobby Projects",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Media & Hobbies",
+      "width": 844,
+      "height": 390,
+      "heading": "Multi-Media Shelf & Hobby Projects",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 7
+    },
+    {
+      "route": "Travel & Hosting",
+      "width": 1440,
+      "height": 900,
+      "heading": "Travel Itineraries, Smart Packing & Party Hosting",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Travel & Hosting",
+      "width": 320,
+      "height": 700,
+      "heading": "Travel Itineraries, Smart Packing & Party Hosting",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Travel & Hosting",
+      "width": 390,
+      "height": 844,
+      "heading": "Travel Itineraries, Smart Packing & Party Hosting",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Travel & Hosting",
+      "width": 844,
+      "height": 390,
+      "heading": "Travel Itineraries, Smart Packing & Party Hosting",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 10
+    },
+    {
+      "route": "Home, Pets & Bins",
+      "width": 1440,
+      "height": 900,
+      "heading": "Home Asset Vault, Vehicles, Pets, Plants & Storage Locator",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 12
+    },
+    {
+      "route": "Home, Pets & Bins",
+      "width": 320,
+      "height": 700,
+      "heading": "Home Asset Vault, Vehicles, Pets, Plants & Storage Locator",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 12
+    },
+    {
+      "route": "Home, Pets & Bins",
+      "width": 390,
+      "height": 844,
+      "heading": "Home Asset Vault, Vehicles, Pets, Plants & Storage Locator",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 12
+    },
+    {
+      "route": "Home, Pets & Bins",
+      "width": 844,
+      "height": 390,
+      "heading": "Home Asset Vault, Vehicles, Pets, Plants & Storage Locator",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 12
+    },
+    {
+      "route": "Custom Spaces",
+      "width": 1440,
+      "height": 900,
+      "heading": "Unlimited Custom Spaces",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Custom Spaces",
+      "width": 320,
+      "height": 700,
+      "heading": "Unlimited Custom Spaces",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Custom Spaces",
+      "width": 390,
+      "height": 844,
+      "heading": "Unlimited Custom Spaces",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Custom Spaces",
+      "width": 844,
+      "height": 390,
+      "heading": "Unlimited Custom Spaces",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Rituals & Contexts",
+      "width": 1440,
+      "height": 900,
+      "heading": "Planning Rituals, Context Modes & Layout Builder",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 29
+    },
+    {
+      "route": "Rituals & Contexts",
+      "width": 320,
+      "height": 700,
+      "heading": "Planning Rituals, Context Modes & Layout Builder",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 29
+    },
+    {
+      "route": "Rituals & Contexts",
+      "width": 390,
+      "height": 844,
+      "heading": "Planning Rituals, Context Modes & Layout Builder",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 29
+    },
+    {
+      "route": "Rituals & Contexts",
+      "width": 844,
+      "height": 390,
+      "heading": "Planning Rituals, Context Modes & Layout Builder",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 29
+    },
+    {
+      "route": "Insights & Heatmaps",
+      "width": 1440,
+      "height": 900,
+      "heading": "Honest Review Analytics & Heatmaps",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Insights & Heatmaps",
+      "width": 320,
+      "height": 700,
+      "heading": "Honest Review Analytics & Heatmaps",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Insights & Heatmaps",
+      "width": 390,
+      "height": 844,
+      "heading": "Honest Review Analytics & Heatmaps",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Insights & Heatmaps",
+      "width": 844,
+      "height": 390,
+      "heading": "Honest Review Analytics & Heatmaps",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 4
+    },
+    {
+      "route": "Automations",
+      "width": 1440,
+      "height": 900,
+      "heading": "Local Automation Engine & Optional Local/BYOK AI",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 6
+    },
+    {
+      "route": "Automations",
+      "width": 320,
+      "height": 700,
+      "heading": "Local Automation Engine & Optional Local/BYOK AI",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 6
+    },
+    {
+      "route": "Automations",
+      "width": 390,
+      "height": 844,
+      "heading": "Local Automation Engine & Optional Local/BYOK AI",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 6
+    },
+    {
+      "route": "Automations",
+      "width": 844,
+      "height": 390,
+      "heading": "Local Automation Engine & Optional Local/BYOK AI",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 6
+    },
+    {
+      "route": "Guide & Help",
+      "width": 1440,
+      "height": 900,
+      "heading": "Planaday Guide, Feature Directory & Changelog",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 42
+    },
+    {
+      "route": "Guide & Help",
+      "width": 320,
+      "height": 700,
+      "heading": "Planaday Guide, Feature Directory & Changelog",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 42
+    },
+    {
+      "route": "Guide & Help",
+      "width": 390,
+      "height": 844,
+      "heading": "Planaday Guide, Feature Directory & Changelog",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 42
+    },
+    {
+      "route": "Guide & Help",
+      "width": 844,
+      "height": 390,
+      "heading": "Planaday Guide, Feature Directory & Changelog",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 42
+    },
+    {
+      "route": "Trash (30d)",
+      "width": 1440,
+      "height": 900,
+      "heading": "30-Day Trash Bin",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Trash (30d)",
+      "width": 320,
+      "height": 700,
+      "heading": "30-Day Trash Bin",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Trash (30d)",
+      "width": 390,
+      "height": 844,
+      "heading": "30-Day Trash Bin",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Trash (30d)",
+      "width": 844,
+      "height": 390,
+      "heading": "30-Day Trash Bin",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 3
+    },
+    {
+      "route": "Settings & Themes",
+      "width": 1440,
+      "height": 900,
+      "heading": "Settings, Notifications, Family Profiles & Personalization",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 71
+    },
+    {
+      "route": "Settings & Themes",
+      "width": 320,
+      "height": 700,
+      "heading": "Settings, Notifications, Family Profiles & Personalization",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 71
+    },
+    {
+      "route": "Settings & Themes",
+      "width": 390,
+      "height": 844,
+      "heading": "Settings, Notifications, Family Profiles & Personalization",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 71
+    },
+    {
+      "route": "Settings & Themes",
+      "width": 844,
+      "height": 390,
+      "heading": "Settings, Notifications, Family Profiles & Personalization",
+      "stageOverflow": 0,
+      "documentOverflow": 0,
+      "controls": 71
+    }
+  ],
+  "errors": []
+}

@@ -433,6 +433,8 @@ export interface HabitPayload {
   pausedRanges?: Array<{ start: string; end: string; reason?: string }>;
 }
 
+export type DailyNotesMode = 'journal' | 'independent' | 'both';
+
 export interface NotePayload {
   notebookId: string;
   parentId?: string | null; // §29 Unlimited hierarchical nested notes (any depth!)
@@ -462,6 +464,7 @@ export interface NotePayload {
   bgColor?: string;
   // v4.2.0 Daily Notes Archive & Physical Scan OCR metadata (zero duplication!)
   isDailyNote?: boolean;
+  dailyRole?: 'journal' | 'independent';
   dailyCategory?: 'daily_specific' | 'general_knowledge' | 'ideas' | 'reminders' | 'research' | 'uncategorized';
   sourcePlannerDate?: string | null;
   promotedToKnowledgeAt?: string | null;
@@ -1102,6 +1105,7 @@ export interface AppSettings {
   reusableTaskTypes?: ReusableTaskTypeDef[];
   // Phase 4 Today, Quick Glance & Diary Customization
   customDailyNoteSections?: DailyNoteSectionDef[];
+  dailyNotesMode?: DailyNotesMode;
   todayUpcomingDays?: number;
   todayCompactMode?: boolean;
   diaryRatingScale?: { min: number; max: number; step: number };
