@@ -79,6 +79,16 @@ export default defineConfig({
             return 'scannerStudio';
           }
           if (
+            norm.includes('/src/modules/kitchen/ReceiptsView.tsx') ||
+            norm.includes('/src/modules/kitchen/ReceiptLibraryAndAnalytics.tsx') ||
+            norm.includes('/src/core/receiptMoney.ts') ||
+            norm.includes('/src/core/receiptParser.ts') ||
+            norm.includes('/src/core/productCatalog.ts') ||
+            norm.includes('/src/core/receiptReconciliation.ts')
+          ) {
+            return 'receiptStudio';
+          }
+          if (
             norm.includes('/src/core/mathEngine.ts') ||
             norm.includes('/src/core/spreadsheetEngine.ts') ||
             norm.includes('/src/modules/studio/CalculatorView.tsx') ||

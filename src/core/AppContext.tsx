@@ -78,6 +78,11 @@ export { isRecordVisibleForProfile } from './recordVisibility';
 
 type RecordOpenRequest = { type: 'note' | 'task' | 'project'; id: string };
 
+export interface ReceiptLaunchRequest {
+  tab?: 'scan' | 'library' | 'catalog' | 'analytics';
+  receiptId?: string | null;
+}
+
 interface AppContextValue {
   ready: boolean;
   settings: AppSettings;
@@ -138,6 +143,9 @@ interface AppContextValue {
   selectedPdfId: string | null;
   setSelectedPdfId: (id: string | null) => void;
   openPdfInStudio: (pdfRecordId: string) => void;
+  receiptLaunchRequest: ReceiptLaunchRequest | null;
+  openReceiptScanner: (req?: ReceiptLaunchRequest) => void;
+  clearReceiptLaunchRequest: () => void;
   selectedEventId: string | null;
   setSelectedEventId: (id: string | null) => void;
   openEventInCalendar: (eventId: string, dateIso?: string) => void;
@@ -299,6 +307,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [notesInitialTab, setNotesInitialTab] = useState<'all' | 'daily' | 'graph'>('all');
   const [selectedPdfId, setSelectedPdfId] = useState<string | null>(null);
+  const [receiptLaunchRequest, setReceiptLaunchRequest] = useState<ReceiptLaunchRequest | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [ringingAlarm, setRingingAlarm] = useState<LifeRecord | null>(null);
@@ -1063,6 +1072,15 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     setActiveView('pdf_studio');
   }, []);
 
+  const openReceiptScanner = useCallback((req: ReceiptLaunchRequest = { tab: 'scan' }) => {
+    setReceiptLaunchRequest(req);
+    setActiveView('receipts');
+  }, []);
+
+  const clearReceiptLaunchRequest = useCallback(() => {
+    setReceiptLaunchRequest(null);
+  }, []);
+
   const openCustomTab = useCallback((tabId: string) => {
     setActiveCustomTabId(tabId);
     setActiveView('custom_tab');
@@ -1191,6 +1209,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       selectedPdfId,
       setSelectedPdfId,
       openPdfInStudio,
+      receiptLaunchRequest,
+      openReceiptScanner,
+      clearReceiptLaunchRequest,
       selectedEventId,
       setSelectedEventId,
       openEventInCalendar,
@@ -1243,6 +1264,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       selectedProjectId,
       selectedPdfId,
       openPdfInStudio,
+      receiptLaunchRequest,
+      openReceiptScanner,
+      clearReceiptLaunchRequest,
       selectedEventId,
       openEventInCalendar,
       canInstallPwa,

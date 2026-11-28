@@ -47,7 +47,7 @@ export const GlobalSearchDialog: React.FC = () => {
     if (!em.calendar) h.push('event', 'timeblock');
     if (!em.events) h.push('life_event');
     if (!em.time) h.push('alarm', 'timer', 'interval_preset', 'countdown');
-    if (!em.kitchen) h.push('recipe', 'pantry_lot', 'pantry_zone', 'meal_plan', 'grocery_item', 'food_log');
+    if (!em.kitchen) h.push('recipe', 'pantry_lot', 'pantry_zone', 'meal_plan', 'grocery_item', 'food_log', 'receipt', 'product_catalog', 'product_alias', 'shopping_session');
     if (!em.household) h.push('household_member');
     if (!em.calculator) h.push('calc_saved');
     if (!em.spreadsheets) h.push('spreadsheet');

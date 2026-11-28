@@ -39,6 +39,7 @@ import {
   Plane,
   Plus,
   Presentation,
+  Receipt,
   Redo2,
   ScanLine,
   Search,
@@ -83,6 +84,7 @@ const TAB_LABELS: Record<string, { label: string; icon: React.ReactNode }> = {
   timers: { label: 'Timers', icon: <Timer size={20} /> },
   notes: { label: 'Notes', icon: <FileText size={20} /> },
   recipes: { label: 'Kitchen', icon: <ChefHat size={20} /> },
+  receipts: { label: 'Receipts', icon: <Receipt size={20} /> },
   all_in_one: { label: 'All', icon: <Layers size={20} /> },
 };
 
@@ -167,6 +169,7 @@ const DRAWER_GROUPS: DrawerGroup[] = [
       { view: 'meals', label: 'Meal Planner', icon: <Utensils size={16} />, moduleId: 'kitchen' },
       { view: 'shopping', label: 'Groceries', icon: <ShoppingCart size={16} />, moduleId: 'kitchen' },
       { view: 'pantry', label: 'Pantry Lots', icon: <Package size={16} />, moduleId: 'kitchen' },
+      { view: 'receipts', label: 'Receipts & Catalog', icon: <Receipt size={16} />, moduleId: 'kitchen' },
     ],
   },
   {

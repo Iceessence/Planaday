@@ -26,6 +26,7 @@ const DOC_TYPES: RecordType[] = [
   'photo_asset',
   'pdf_doc',
   'scanned_doc',
+  'receipt',
   'calc_saved',
   'lab_sample',
   'lab_research',
@@ -47,6 +48,7 @@ const TYPE_TO_VIEW: Partial<Record<RecordType, NavView>> = {
   photo_asset: 'photo_studio',
   pdf_doc: 'pdf_studio',
   scanned_doc: 'scanner',
+  receipt: 'receipts',
   calc_saved: 'calculator',
   lab_sample: 'lab',
   lab_research: 'lab',
@@ -58,7 +60,7 @@ interface FolderPayload {
 }
 
 export const FileManagerView: React.FC = () => {
-  const { records, setActiveView, setSelectedNoteId, openPdfInStudio, pushToast } = useApp();
+  const { records, setActiveView, setSelectedNoteId, openPdfInStudio, openReceiptScanner, pushToast } = useApp();
   
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
@@ -112,6 +114,10 @@ export const FileManagerView: React.FC = () => {
       openPdfInStudio(rec.id);
       return;
     }
+    if (rec.type === 'receipt') {
+      openReceiptScanner({ tab: 'library', receiptId: rec.id });
+      return;
+    }
     const target = TYPE_TO_VIEW[rec.type] ?? 'home';
     setActiveView(target);
   };
@@ -146,6 +152,9 @@ export const FileManagerView: React.FC = () => {
           </button>
           <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('scanner')}>
             📷 Scan Note
+          </button>
+          <button type="button" className="dp-btn dp-btn-sm" onClick={() => openReceiptScanner({ tab: 'scan' })}>
+            🧾 Scan Receipt
           </button>
         </div>
       </div>

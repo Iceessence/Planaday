@@ -40,6 +40,7 @@ import {
   Plane,
   Plus,
   Presentation,
+  Receipt,
   ScanLine,
   Settings,
   ShoppingCart,
@@ -189,6 +190,7 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
         { view: 'pantry', label: 'Pantry Lots', moduleId: 'kitchen', icon: <Package size={17} /> },
         { view: 'meals', label: 'Meal Planner', moduleId: 'kitchen', icon: <Utensils size={17} /> },
         { view: 'shopping', label: 'Groceries', moduleId: 'kitchen', icon: <ShoppingCart size={17} /> },
+        { view: 'receipts', label: 'Receipts & Catalog', moduleId: 'kitchen', icon: <Receipt size={17} /> },
       ],
     },
     {

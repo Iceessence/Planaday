@@ -61,6 +61,7 @@ const VIEW_TITLES: Record<NavView, string> = {
   pantry: 'Pantry',
   meals: 'Meals',
   shopping: 'Groceries',
+  receipts: 'Receipts & Catalog',
   goals: 'Goals',
   habits: 'Habits',
   household: 'Household',

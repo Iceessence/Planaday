@@ -1,6 +1,6 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { CheckCheck, Plus, ShoppingCart, Trash2 } from 'lucide-react';
+import { CheckCheck, Plus, Receipt, ScanLine, ShoppingCart, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import {
@@ -15,7 +15,7 @@ import type { GroceryItemPayload, LifeRecord } from '../../core/types';
 const STORES = ['All Stores', 'Local Market', 'Costco', 'Farmers Market', 'Hardware / Home'];
 
 export const GroceryView: React.FC = () => {
-  const { settings, records, logicalToday, pushToast } = useApp();
+  const { settings, records, logicalToday, pushToast, openReceiptScanner } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
   const [storeFilter, setStoreFilter] = useState('All Stores');
@@ -84,7 +84,21 @@ export const GroceryView: React.FC = () => {
             Multi-store filtering · Deduplicated net quantities · 1-Click Finished Shopping reconciliation to Pantry
           </p>
         </div>
-        <div className="dp-row">
+        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+          <button
+            type="button"
+            className="dp-btn dp-btn-primary dp-btn-sm"
+            onClick={() => openReceiptScanner({ tab: 'scan' })}
+          >
+            <ScanLine size={14} /> Scan Receipt
+          </button>
+          <button
+            type="button"
+            className="dp-btn dp-btn-sm"
+            onClick={() => openReceiptScanner({ tab: 'library' })}
+          >
+            <Receipt size={14} /> Receipts
+          </button>
           <button
             type="button"
             className="dp-btn dp-btn-sm"
@@ -228,6 +242,12 @@ export const GroceryView: React.FC = () => {
                       <strong>{item.payload.quantity} {item.payload.unit}</strong> {item.title}
                     </span>
                     <span className="dp-pill">{item.payload.store}</span>
+                    {item.payload.fulfilledQty ? (
+                      <span className="dp-pill highlight">Bought {item.payload.fulfilledQty} · {item.payload.quantity} left</span>
+                    ) : null}
+                    {item.payload.substitutedWith && (
+                      <span className="dp-pill">Sub: {item.payload.substitutedWith}</span>
+                    )}
                     {item.payload.sourceLabel && <span className="dp-muted" style={{ fontSize: '0.76rem' }}>({item.payload.sourceLabel})</span>}
                   </label>
 

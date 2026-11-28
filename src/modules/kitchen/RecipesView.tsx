@@ -21,15 +21,16 @@ import {
   generateNetGroceryItems,
   parseIngredientLine,
   parseRawRecipeText,
-  rankWhatCanIMake,
   scaleAndConvertIngredients,
 } from '../../core/kitchenActions';
+import { analyzeRecipesWithPantryAndPrices } from '../../core/productCatalog';
+import { formatCents } from '../../core/receiptMoney';
 import { COOKING_DENSITIES } from '../../data/densities';
 import { triggerBrowserDownload } from '../../core/backup';
 import { createId, getBlobObjectUrl, storeBlob } from '../../core/db';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import type { LifeRecord, PantryLotPayload, RecipePayload } from '../../core/types';
+import type { LifeRecord, PantryLotPayload, ProductCatalogPayload, RecipePayload } from '../../core/types';
 
 export const RecipesView: React.FC = () => {
   const { settings, records, logicalToday, pushToast, startCountdownTimer, setActiveView } = useApp();
@@ -43,6 +44,7 @@ export const RecipesView: React.FC = () => {
   const [recipeSortBy, setRecipeSortBy] = useState<'title' | 'time' | 'servings' | 'made'>('title');
   const [recipeSortDir, setRecipeSortDir] = useState<'asc' | 'desc'>('asc');
   const [showWhatCanIMake, setShowWhatCanIMake] = useState(false);
+  const [makeFilter, setMakeFilter] = useState<'all' | 'ready' | 'missing_1_2' | 'expiring' | 'recent'>('all');
   const [clipperOpen, setClipperOpen] = useState(false);
   const [clipUrl, setClipUrl] = useState('');
   const [clipText, setClipText] = useState('');
@@ -75,6 +77,10 @@ export const RecipesView: React.FC = () => {
   );
   const pantryLots = useMemo(
     () => records.filter((r) => r.type === 'pantry_lot') as Array<LifeRecord<PantryLotPayload>>,
+    [records]
+  );
+  const productCatalog = useMemo(
+    () => records.filter((r) => r.type === 'product_catalog' && !r.deletedAt) as Array<LifeRecord<ProductCatalogPayload>>,
     [records]
   );
 
@@ -159,10 +165,15 @@ export const RecipesView: React.FC = () => {
     [activeRecipe, targetServings, unitMode]
   );
 
-  const rankedMatches = useMemo(
-    () => showWhatCanIMake ? rankWhatCanIMake(recipes, pantryLots, logicalToday) : [],
-    [recipes, pantryLots, logicalToday, showWhatCanIMake]
-  );
+  const rankedMatches = useMemo(() => {
+    if (!showWhatCanIMake) return [];
+    const all = analyzeRecipesWithPantryAndPrices(recipes, pantryLots, productCatalog, logicalToday);
+    if (makeFilter === 'ready') return all.filter((m) => m.missingCount === 0);
+    if (makeFilter === 'missing_1_2') return all.filter((m) => m.missingCount >= 1 && m.missingCount <= 2);
+    if (makeFilter === 'expiring') return all.filter((m) => m.usesExpiringSoonCount > 0);
+    if (makeFilter === 'recent') return all.filter((m) => m.usesRecentlyPurchasedCount > 0);
+    return all;
+  }, [recipes, pantryLots, productCatalog, logicalToday, showWhatCanIMake, makeFilter]);
 
   const handleClipUrl = async () => {
     if (!clipUrl.trim()) return;
@@ -281,40 +292,96 @@ export const RecipesView: React.FC = () => {
       </div>
 
       {showWhatCanIMake ? (
-        <div className="dp-stack">
-          <h3>"What Can I Make?" — Matched Against Unexpired Pantry Lots</h3>
-          <div className="dp-grid-2">
-            {rankedMatches.map((m) => (
-              <div key={m.recipe.id} className="dp-card dp-stack" style={{ padding: 14, gap: 6 }}>
-                <div className="dp-between">
-                  <strong>{m.recipe.title}</strong>
-                  <span className="dp-pill highlight">{m.matchPct}% ready ({m.matchedCount}/{m.requiredCount})</span>
-                </div>
-                {m.usesExpiringSoonCount > 0 && (
-                  <span style={{ fontSize: '0.82rem', color: 'var(--dp-ok)', fontWeight: 600 }}>
-                    Uses {m.usesExpiringSoonCount} soon-to-expire pantry item(s)!
-                  </span>
-                )}
-                {m.missingIngredients.length > 0 && (
-                  <span className="dp-muted" style={{ fontSize: '0.8rem' }}>
-                    Missing: {m.missingIngredients.join(', ')}
-                  </span>
-                )}
-                <div className="dp-row">
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-sm"
-                    onClick={() => {
-                      setSelectedId(m.recipe.id);
-                      setShowWhatCanIMake(false);
-                    }}
-                  >
-                    Open Recipe
-                  </button>
-                </div>
-              </div>
-            ))}
+        <div className="dp-stack" style={{ gap: 10 }}>
+          <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <h3 style={{ margin: 0 }}>"What Can I Make?" — Live Pantry, Recent Receipts &amp; Cost Estimates</h3>
+            <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {(
+                [
+                  ['all', 'All Ranked'],
+                  ['ready', 'Ready Now (100%)'],
+                  ['missing_1_2', 'Missing 1–2'],
+                  ['expiring', 'Uses Expiring Soon'],
+                  ['recent', 'Uses Recent Purchases'],
+                ] as const
+              ).map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`dp-btn dp-btn-sm ${makeFilter === id ? 'dp-btn-primary' : ''}`}
+                  onClick={() => setMakeFilter(id)}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
           </div>
+          {rankedMatches.length === 0 ? (
+            <div className="dp-empty">
+              <strong>No recipes match this availability filter yet</strong>
+              <span className="dp-muted">Try "All Ranked" or scan a grocery receipt to update your pantry lots.</span>
+            </div>
+          ) : (
+            <div className="dp-grid-2">
+              {rankedMatches.map((m) => (
+                <div key={m.recipe.id} className="dp-card dp-stack" style={{ padding: 14, gap: 6 }}>
+                  <div className="dp-between">
+                    <strong>{m.recipe.title}</strong>
+                    <span className="dp-pill highlight">{m.matchPct}% ready ({m.matchedCount}/{m.requiredCount})</span>
+                  </div>
+                  <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    {m.usesExpiringSoonCount > 0 && (
+                      <span className="dp-pill" style={{ color: 'var(--dp-warn)', borderColor: 'var(--dp-warn)' }}>
+                        Uses {m.usesExpiringSoonCount} expiring soon
+                      </span>
+                    )}
+                    {m.usesRecentlyPurchasedCount > 0 && (
+                      <span className="dp-pill" style={{ color: 'var(--dp-ok)', borderColor: 'var(--dp-ok)' }}>
+                        Uses recently bought: {m.recentlyPurchasedMatches.slice(0, 3).join(', ')}
+                      </span>
+                    )}
+                    {m.estimatedCostCents !== null && (
+                      <span className="dp-pill" title={m.costBasisNote}>
+                        Est. Cost: {formatCents(m.estimatedCostCents, settings.defaultCurrency || 'USD')}
+                      </span>
+                    )}
+                  </div>
+                  {m.missingIngredients.length > 0 && (
+                    <span className="dp-muted" style={{ fontSize: '0.8rem' }}>
+                      Missing ({m.missingCount}): {m.missingIngredients.join(', ')}
+                    </span>
+                  )}
+                  <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      onClick={() => {
+                        setSelectedId(m.recipe.id);
+                        setShowWhatCanIMake(false);
+                      }}
+                    >
+                      Open Recipe
+                    </button>
+                    {m.missingCount > 0 && (
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        onClick={async () => {
+                          const added = await generateNetGroceryItems({
+                            recipeIds: [m.recipe.id],
+                            todayIso: logicalToday,
+                          });
+                          pushToast(`Added ${added} missing ingredient(s) to Grocery List`, { canUndo: true });
+                        }}
+                      >
+                        <ShoppingCart size={12} /> + Add Missing
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="dp-stack" style={{ gap: 12 }}>

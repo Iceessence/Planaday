@@ -1,6 +1,6 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useRef, useState } from 'react';
-import { Package, Plus, ScanBarcode, Snowflake, Trash2 } from 'lucide-react';
+import { Package, Plus, Receipt, ScanBarcode, ScanLine, Snowflake, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { canonicalizeIngredientName, computeLotFreshness } from '../../core/kitchenActions';
@@ -8,10 +8,10 @@ import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import type { LifeRecord, PantryLotPayload } from '../../core/types';
 
-const DEFAULT_ZONES = ['Fridge', 'Freezer', 'Dry Pantry', 'Spice Rack', 'Countertop', 'Unassigned'];
+const DEFAULT_ZONES = ['Fridge', 'Freezer', 'Dry Pantry', 'Spice Rack', 'Countertop', 'Garage', 'Household Storage', 'Unassigned'];
 
 export const PantryView: React.FC = () => {
-  const { settings, records, logicalToday, pushToast } = useApp();
+  const { settings, records, logicalToday, pushToast, openReceiptScanner } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const [zoneFilter, setZoneFilter] = useState('All');
   const [pantrySearch, setPantrySearch] = useState('');
@@ -101,6 +101,14 @@ export const PantryView: React.FC = () => {
           <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
             Multiple batches/lots per ingredient · Freshness badges · Fast +/− steppers · Freeze/Thaw & Waste log
           </p>
+        </div>
+        <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => openReceiptScanner({ tab: 'scan' })}>
+            <ScanLine size={14} /> Scan Receipt
+          </button>
+          <button type="button" className="dp-btn dp-btn-sm" onClick={() => openReceiptScanner({ tab: 'catalog' })}>
+            <Receipt size={14} /> Catalog &amp; Receipts
+          </button>
         </div>
       </div>
 
@@ -250,8 +258,21 @@ export const PantryView: React.FC = () => {
                   <span className="dp-pill" style={{ borderColor: badgeColor, color: badgeColor }}>
                     {fresh.status}
                     {fresh.daysLeft !== null ? ` (${fresh.daysLeft}d)` : ''}
+                    {lot.payload.expirationDateKind === 'estimated'
+                      ? ' · Est.'
+                      : lot.payload.expirationDateKind === 'manufacturer_exp'
+                        ? ' · Mfr Exp'
+                        : lot.payload.expirationDateKind === 'best_by'
+                          ? ' · Best By'
+                          : lot.payload.expirationDateKind === 'use_by'
+                            ? ' · Use By'
+                            : ''}
                   </span>
                   <span className="dp-pill">{lot.payload.zone}{lot.payload.shelfBin ? ` · ${lot.payload.shelfBin}` : ''}</span>
+                  {lot.payload.retailer && <span className="dp-pill">{lot.payload.retailer}</span>}
+                  {lot.payload.purchasePriceCents ? (
+                    <span className="dp-pill">${(lot.payload.purchasePriceCents / 100).toFixed(2)}</span>
+                  ) : null}
                   {lot.payload.parLevel ? <span className="dp-pill">Par: {lot.payload.parLevel}</span> : null}
                   {lot.payload.reservedQty ? <span className="dp-pill">Reserved: {lot.payload.reservedQty}</span> : null}
                 </div>
@@ -263,7 +284,14 @@ export const PantryView: React.FC = () => {
                   onClick={() =>
                     void updateRecord<PantryLotPayload>(lot.id, (c) => ({
                       ...c,
-                      payload: { ...c.payload, quantity: Math.max(0, Number((c.payload.quantity - 1).toFixed(2))) },
+                      payload: {
+                        ...c.payload,
+                        quantity: Math.max(0, Number((c.payload.quantity - 1).toFixed(2))),
+                        consumedHistory: [
+                          ...(c.payload.consumedHistory ?? []),
+                          { date: logicalToday, qty: Math.min(1, c.payload.quantity), source: 'manual' },
+                        ],
+                      },
                     }))
                   }
                 >

@@ -1,6 +1,6 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Plus, Receipt, ShieldCheck, Trash2, Wallet } from 'lucide-react';
+import { AlertTriangle, Plus, Receipt, ScanLine, ShieldCheck, Trash2, Wallet } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord } from '../../core/repository';
 import { addDaysIso, diffDaysIso } from '../../core/temporal';
@@ -21,7 +21,7 @@ export function sumByCurrency(items: Array<{ amount: number; currency: string }>
 }
 
 export const FinanceView: React.FC = () => {
-  const { settings, patchSettings, records, logicalToday, pushToast } = useApp();
+  const { settings, patchSettings, records, logicalToday, pushToast, openReceiptScanner } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'danger' }));
   
 
@@ -117,7 +117,13 @@ export const FinanceView: React.FC = () => {
             Manual no-bank-login ledger · Strict multi-currency separation · Free-trial 3-day warnings · 30-day wishlist cool-off
           </p>
         </div>
-        <div className="dp-row">
+        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+          <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => openReceiptScanner({ tab: 'scan' })}>
+            <ScanLine size={14} /> Scan Receipt
+          </button>
+          <button type="button" className="dp-btn dp-btn-sm" onClick={() => openReceiptScanner({ tab: 'library' })}>
+            <Receipt size={14} /> Receipt Library
+          </button>
           {Object.entries(monthlyBurnByCurrency).map(([cur, amt]) => (
             <span key={cur} className="dp-pill highlight">
               Burn: {cur} {amt.toFixed(2)}/mo ({(amt * 12).toFixed(0)}/yr)
@@ -323,15 +329,40 @@ export const FinanceView: React.FC = () => {
               <input list="dp-currencies" className="dp-input" style={{ width: 68 }} value={expCurrency} onChange={(e) => setExpCurrency(e.target.value.toUpperCase())} />
               <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">+ Log</button>
             </form>
-            {expenses.slice(0, 6).map((ex) => {
-              const ep = ex.payload as { amount?: number; currency?: string; date?: string };
+            {expenses.slice(0, 12).map((ex) => {
+              const ep = ex.payload as {
+                amount?: number;
+                currency?: string;
+                date?: string;
+                receiptId?: string;
+                isRefund?: boolean;
+                splitCategories?: Array<{ category: string; amountCents: number }>;
+              };
               return (
-                <div key={ex.id} className="dp-between" style={{ fontSize: '0.82rem' }}>
+                <div key={ex.id} className="dp-between" style={{ fontSize: '0.82rem', gap: 6, flexWrap: 'wrap' }}>
                   <span>
-                    <strong>{ex.title}</strong> <span className="dp-muted">({ex.category || 'General'} · {ep.date || logicalToday})</span>
+                    <strong>{ex.title}</strong>{' '}
+                    <span className="dp-muted">({ex.category || 'General'} · {ep.date || logicalToday})</span>
+                    {ep.splitCategories && ep.splitCategories.length > 1 && (
+                      <span className="dp-muted" style={{ marginLeft: 4, fontSize: '0.74rem' }}>
+                        [{ep.splitCategories.map((s) => `${s.category}: ${(s.amountCents / 100).toFixed(2)}`).join(', ')}]
+                      </span>
+                    )}
                   </span>
                   <div className="dp-row" style={{ gap: 6 }}>
-                    <span className="dp-pill">{ep.currency || 'USD'} {Number(ep.amount || 0).toFixed(2)}</span>
+                    {ep.receiptId && (
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        style={{ padding: '1px 6px', fontSize: '0.72rem' }}
+                        onClick={() => openReceiptScanner({ tab: 'library', receiptId: ep.receiptId })}
+                      >
+                        <Receipt size={11} /> Receipt
+                      </button>
+                    )}
+                    <span className="dp-pill" style={ep.isRefund ? { color: 'var(--dp-ok)' } : undefined}>
+                      {ep.currency || 'USD'} {Number(ep.amount || 0).toFixed(2)}
+                    </span>
                     <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete expense" onClick={() => void softDeleteRecord(ex.id)}>
                       <Trash2 size={12} />
                     </button>

@@ -34,6 +34,7 @@ const RecipesView = lazy(() => import('./modules/kitchen/RecipesView').then((m) 
 const PantryView = lazy(() => import('./modules/kitchen/PantryView').then((m) => ({ default: m.PantryView })));
 const MealsView = lazy(() => import('./modules/kitchen/MealsView').then((m) => ({ default: m.MealsView })));
 const GroceryView = lazy(() => import('./modules/kitchen/GroceryView').then((m) => ({ default: m.GroceryView })));
+const ReceiptsView = lazy(() => import('./modules/kitchen/ReceiptsView').then((m) => ({ default: m.ReceiptsView })));
 const HouseholdHealthView = lazy(() => import('./modules/life/HouseholdHealthView').then((m) => ({ default: m.HouseholdHealthView })));
 const FinanceView = lazy(() => import('./modules/life/FinanceView').then((m) => ({ default: m.FinanceView })));
 const LearningMediaView = lazy(() => import('./modules/life/LearningMediaView').then((m) => ({ default: m.LearningMediaView })));
@@ -117,6 +118,7 @@ const ActiveWorkspaceStage: React.FC = () => {
   if (activeView === 'pantry') return <PantryView />;
   if (activeView === 'meals') return <MealsView />;
   if (activeView === 'shopping') return <GroceryView />;
+  if (activeView === 'receipts') return <ReceiptsView />;
   if (activeView === 'household') return <HouseholdHealthView mode="household" />;
   if (activeView === 'health') return <HouseholdHealthView mode="health" />;
   if (activeView === 'finance') return <FinanceView />;

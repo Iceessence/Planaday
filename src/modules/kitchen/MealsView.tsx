@@ -9,7 +9,8 @@ import {
   scheduleMealWithPrepReminder,
 } from '../../core/kitchenActions';
 import { createRecord, softDeleteRecord } from '../../core/repository';
-import type { FoodLogPayload, LifeRecord, MealPlanPayload, PantryLotPayload, RecipePayload } from '../../core/types';
+import { analyzeRecipesWithPantryAndPrices } from '../../core/productCatalog';
+import type { FoodLogPayload, LifeRecord, MealPlanPayload, PantryLotPayload, ProductCatalogPayload, RecipePayload } from '../../core/types';
 
 const SLOTS: Array<MealPlanPayload['slot']> = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -138,6 +139,21 @@ export const MealsView: React.FC = () => {
   const recipes = useMemo(
     () => records.filter((r) => r.type === 'recipe') as Array<LifeRecord<RecipePayload>>,
     [records]
+  );
+  const pantryLots = useMemo(
+    () => records.filter((r) => r.type === 'pantry_lot' && !r.deletedAt) as Array<LifeRecord<PantryLotPayload>>,
+    [records]
+  );
+  const productCatalog = useMemo(
+    () => records.filter((r) => r.type === 'product_catalog' && !r.deletedAt) as Array<LifeRecord<ProductCatalogPayload>>,
+    [records]
+  );
+  const pantryMealSuggestions = useMemo(
+    () =>
+      analyzeRecipesWithPantryAndPrices(recipes, pantryLots, productCatalog, logicalToday)
+        .filter((m) => m.matchPct >= 60 || m.usesRecentlyPurchasedCount > 0 || m.usesExpiringSoonCount > 0)
+        .slice(0, 5),
+    [recipes, pantryLots, productCatalog, logicalToday]
   );
   const leftovers = useMemo(
     () =>
@@ -407,6 +423,28 @@ export const MealsView: React.FC = () => {
           <span className="dp-pill">Week est: {weekNutrition.cal} kcal · {weekNutrition.protein}g protein</span>
         )}
       </div>
+
+      {pantryMealSuggestions.length > 0 && (
+        <div className="dp-card dp-row" style={{ padding: 10, gap: 6, flexWrap: 'wrap', fontSize: '0.8rem' }}>
+          <strong>✨ Ready / Recent-Purchase Meal Options (click to select):</strong>
+          {pantryMealSuggestions.map((m) => (
+            <button
+              key={m.recipe.id}
+              type="button"
+              className={`dp-pill ${selectedRecipeId === m.recipe.id ? 'highlight' : ''}`}
+              style={{ cursor: 'pointer' }}
+              onClick={() => setSelectedRecipeId(m.recipe.id)}
+              title={
+                m.recentlyPurchasedMatches.length > 0
+                  ? `Uses recently purchased: ${m.recentlyPurchasedMatches.join(', ')}`
+                  : `${m.matchPct}% pantry ready`
+              }
+            >
+              {m.recipe.title} ({m.matchPct}%{m.usesRecentlyPurchasedCount > 0 ? ' · Fresh Buy' : ''}{m.usesExpiringSoonCount > 0 ? ' · Use Soon' : ''})
+            </button>
+          ))}
+        </div>
+      )}
 
       {(settings.customMealFavorites ?? []).length > 0 && (
         <div className="dp-row" style={{ fontSize: '0.82rem', gap: 6 }}>

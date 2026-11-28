@@ -598,3 +598,152 @@
 /* Allow studio grid children to shrink without forcing the full shell wider. */
 .dp-studio-split > *, .dp-studio-split-3 > * { min-width: 0; }
 .dp-fullscreen-overlay { overscroll-behavior: contain; }
+
+/* --- Intelligent Receipt Scanner, Responsive Table & Accessible Progress (§19) --- */
+.dp-receipt-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dp-receipt-review-split {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .dp-receipt-review-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dp-receipt-image-pane {
+  position: sticky;
+  top: 12px;
+  min-width: 0;
+}
+
+@media (max-width: 960px) {
+  .dp-receipt-image-pane {
+    position: static;
+  }
+}
+
+/* Native <progress> bar custom styling (separate -webkit- and -moz- rules per modern-web-guidance) */
+progress.dp-receipt-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  inline-size: 100%;
+  block-size: 10px;
+  --progress-bar-radius: 999px;
+  border-radius: var(--progress-bar-radius);
+  background: var(--dp-surface-2);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+progress.dp-receipt-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.dp-receipt-progress::-webkit-progress-value {
+  background: var(--dp-accent);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.25s;
+}
+
+progress.dp-receipt-progress::-moz-progress-bar {
+  background: var(--dp-accent);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.25s;
+}
+
+/* Container-query Responsive Receipt Review Table (desktop sticky headers -> mobile stacked cards) */
+.dp-receipt-table-wrap {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(640px, 75vh);
+  container-type: inline-size;
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius-md);
+  background: var(--dp-paper);
+}
+
+.dp-receipt-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.82rem;
+  --col-1: "Select";
+  --col-2: "Product & Raw Receipt Text";
+  --col-3: "Qty & Size";
+  --col-4: "Price";
+  --col-5: "Category & Storage";
+  --col-6: "Freshness / Expiry";
+  --col-7: "Action & Matches";
+}
+
+.dp-receipt-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--dp-surface-2);
+}
+
+.dp-receipt-table th,
+.dp-receipt-table td {
+  padding: 8px 7px;
+  border-bottom: 1px solid var(--dp-border);
+  vertical-align: top;
+  text-align: left;
+}
+
+.dp-receipt-table tbody tr.is-uncertain {
+  background: color-mix(in oklch, var(--dp-warn) 10%, transparent);
+}
+
+.dp-receipt-table tbody tr.is-excluded {
+  opacity: 0.55;
+}
+
+@container (width < 680px) {
+  .dp-receipt-table,
+  .dp-receipt-table thead,
+  .dp-receipt-table tbody,
+  .dp-receipt-table tr,
+  .dp-receipt-table th,
+  .dp-receipt-table td {
+    display: block;
+  }
+
+  .dp-receipt-table thead {
+    display: none;
+  }
+
+  .dp-receipt-table tr {
+    margin: 8px;
+    border: 1px solid var(--dp-border);
+    border-radius: var(--dp-radius-sm);
+    background: var(--dp-paper);
+    padding: 6px;
+  }
+
+  .dp-receipt-table td {
+    border-bottom: 1px dotted var(--dp-border);
+    padding: 6px 4px;
+  }
+
+  .dp-receipt-table td:last-child {
+    border-bottom: 0;
+  }
+
+  .dp-receipt-table td:nth-child(1)::before { content: var(--col-1) ": "; font-weight: 600; color: var(--dp-muted); }
+  .dp-receipt-table td:nth-child(2)::before { content: var(--col-2) ": "; font-weight: 600; color: var(--dp-muted); display: block; margin-bottom: 3px; }
+  .dp-receipt-table td:nth-child(3)::before { content: var(--col-3) ": "; font-weight: 600; color: var(--dp-muted); display: block; margin-bottom: 3px; }
+  .dp-receipt-table td:nth-child(4)::before { content: var(--col-4) ": "; font-weight: 600; color: var(--dp-muted); display: block; margin-bottom: 3px; }
+  .dp-receipt-table td:nth-child(5)::before { content: var(--col-5) ": "; font-weight: 600; color: var(--dp-muted); display: block; margin-bottom: 3px; }
+  .dp-receipt-table td:nth-child(6)::before { content: var(--col-6) ": "; font-weight: 600; color: var(--dp-muted); display: block; margin-bottom: 3px; }
+  .dp-receipt-table td:nth-child(7)::before { content: var(--col-7) ": "; font-weight: 600; color: var(--dp-muted); display: block; margin-bottom: 3px; }
+}

@@ -31,7 +31,12 @@ export function recordTypeToView(type: RecordType): NavView {
     case 'meal_plan':
       return 'meals';
     case 'grocery_item':
+    case 'shopping_session':
       return 'shopping';
+    case 'receipt':
+    case 'product_catalog':
+    case 'product_alias':
+      return 'receipts';
     case 'goal':
       return 'goals';
     case 'habit': case 'routine': return 'habits';
@@ -127,7 +132,7 @@ export function recordTypeToView(type: RecordType): NavView {
 export function useOpenRecord() {
   const {
     setActiveView, setActiveDate, setSelectedNoteId, setRecordToOpen, setSelectedProjectId,
-    openEventInCalendar, openPdfInStudio,
+    openEventInCalendar, openPdfInStudio, openReceiptScanner,
   } = useApp();
 
   return (record: LifeRecord) => {
@@ -140,6 +145,14 @@ export function useOpenRecord() {
     }
     if (record.type === 'pdf_doc') {
       openPdfInStudio(record.id);
+      return;
+    }
+    if (record.type === 'receipt') {
+      openReceiptScanner({ tab: 'library', receiptId: record.id });
+      return;
+    }
+    if (record.type === 'product_catalog' || record.type === 'product_alias') {
+      openReceiptScanner({ tab: 'catalog' });
       return;
     }
     if (record.type === 'note') setSelectedNoteId(record.id);
