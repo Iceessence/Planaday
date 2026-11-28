@@ -98,6 +98,7 @@ describe('Full App UI Smoke & Zero-Stub Navigation Check', () => {
       ['Recipes', 'Recipe Library & Smart Clipper'],
       ['Pantry Lots', 'Lot-Based Pantry'],
       ['Meal Planner', 'Weekly Meal Planner'],
+      ['Receipts & Catalog', 'Intelligent Receipt Scanner, Catalog & Reconciliation'],
       ['Groceries', 'Smart Aisle-Sorted Grocery List'],
       ['Automations', 'Local Automation Engine'],
       ['Guide & Help', 'Where Do I Find'],

@@ -25,10 +25,12 @@ The dramatic file-size difference between the Android APK and Windows Desktop `.
 ## 2. Exact Measured Build Footprint (`v4.2.0`, Post-Optimization)
 
 ### Client Application (`dist/` — Shipped Identically in Docker Web/PWA, Android APK, and Windows Desktop)
-- **Total Files:** `29` files
-- **Total Raw Size:** `4,255,166` bytes (`4.26 MB`)
-- **Total Gzipped Size (level 9):** `1,310,487` bytes (`1.31 MB`)
-- **Initial Cold-Boot Eager JS (parsed at startup):** **`624,165` bytes raw (`624.2 KB`) / `187,842` bytes gzip (`187.8 KB`)** — ONLY `index` (`13.2 KB`), `vendor` (`326.5 KB`), and `appCore` (`284.5 KB`), down **−22.6% raw** vs. pre-integration `f3f57d3` (`806.1 KB`) and **−52.9% raw** vs. `v4.1.0` (`1.32 MB`) with **0 circular chunks** and **0 lazy views preloaded**.
+- **Total Files:** `30` files
+- **Total Raw Size:** `4,465,260` bytes (`4.47 MB`)
+- **Total Gzipped Size (level 9):** `1,371,938` bytes (`1.37 MB`)
+- **Initial Cold-Boot Eager JS (parsed at startup):** **`631,180` bytes raw (`631.2 KB`) / `190,473` bytes gzip (`190.5 KB`)** — ONLY `index` (`13.5 KB`), `vendor` (`326.5 KB`), and `appCore` (`291.2 KB`), with **0 circular chunks** and **0 lazy views preloaded**.
+- **Intelligent Receipt Scanning & Product Catalog Chunk (`assets/receiptStudio-*.js`):** **`165.9 KB` raw (`47.5 KB` gz)** — loaded strictly on demand when opening Receipts, Product Catalog, or Kitchen pricing features.
+- **Source Modules Audited (`src/modules/`):** **`47` TypeScript/React module files**, **`37,749` lines of production code** (`0` stubs, `0` `localStorage`, `0` native `alert/confirm/prompt`, `0` `eval`, `0` Chrome 74 `?.`/`??` hits).
 - **All Other Chunks (`3.60 MB` raw) Load Strictly On-Demand (Lazy) & Precache Offline via `sw.js` (`offline-manifest.json`):**
 
 | Chunk File | Raw Size | Gzipped (L9) | Loaded When |

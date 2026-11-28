@@ -18,7 +18,22 @@ Preserved unmodified in `docs/audits/planaday-independent-review-continuation/`:
 
 ---
 
-## Developer Verification Log (`4.2.0` Post-108-File Integration & Hardening — 2026-11-28 — Pending Independent Verification)
+## Developer Verification Log (`4.2.0` Intelligent Receipt Scanning + Post-108-File Integration — 2026-11-28 — Pending Independent Verification)
+
+**Branch:** `integrate/final-upgrade-package` (checkpoint tag `checkpoint/pre-receipt-scanner-ca03c38`, pre-integration tag `backup/pre-final-upgrade-f3f57d3`)
+
+### 0. Intelligent Receipt Scanning & Inventory Reconciliation Suite (`tests/receipt-intelligence.test.tsx`) — **6/6 PASS (Developer-verified)**
+- **Multi-Retailer Parsing, All 7 §3 Abbreviations, Line Consolidation, Privacy Masking & Exact Cents:** Verified 22-line Trader Joe's receipt parsed in **`5.60 ms`**, consolidated 4× marinara (`$7.96`) + combined `6 @ 0.23` bananas + household broom routed to `storage_item`, stripped raw 16-digit PAN + CVV (`****9012`, `CVV: [MASKED]`), exact cent balance (`3332 === 3332`).
+- **Costco SKUs, Multipacks, Weighted Produce, Discounts, Returns & Exact Discrepancy:** Verified store `#0091`, SKU/multipack/weighted/return parsing, plural household routing (`PAPER TOWELS 12 CT` → `Household`), exact split-category cent allocation, and non-fudged `$2.00` discrepancy warning.
+- **Synthetic Shadowed/Noisy/Cropped Image Preprocessing, Digital PDF Receipt & Packaging Date OCR:** Verified 96×120 shadowed+noisy receipt preprocessed in **`11.26 ms`**, real `pdf-lib` PDF receipt extracted via `extractReceiptFromPdfBytes` (with resilient `pdf-lib`+`fflate` fallback), and `BEST BY`/`USE BY`/`EXP` packaging date extraction.
+- **Cross-Module Atomic Import (Pantry FEFO, Grocery Full/Partial, Finance Split, Learned Alias, Non-Destructive Multi-Retailer Catalog, Recipe Costing & Price Intelligence):** Verified 2+4=6 jars across distinct FEFO lots, full & partial grocery completion leaving unrelated items untouched, exact `1619¢` split expense, offline learned alias reuse on subsequent receipts, 2 distinct marinara brands linked by `canonicalIngredient`, recency-ordered strictly unit-converted recipe cost (`$2.79`), and `$/oz` comparable unit price.
+- **Duplicate Blocking, Finished Shopping Session Reconciliation, Atomic Rollback & Safe Compensating Reversal:** Verified mid-transaction fault injection leaks `0` records, `reconcileFinishedShopping` `shopping_session` reconciles with receipt without doubling pantry lots or expenses, duplicate receipt blocked transactionally, partial return logs refund & reduces remaining lot, and safe reversal after consumption reduces remaining qty to `0` with warning + 1-click Undo.
+- **Offline-First + Live SQLite Multi-Device Sync:** Verified receipt record, pantry lots, learned `product_alias`, and SHA-256 original image blob sync cleanly from Device A → live Fastify SQLite server → clean Device B.
+- **Full Suite Totals:** **`18/18` Vitest test files, `207/207` tests PASS** (including `37`-view `tests/ui-smoke.test.tsx`); `npm.cmd run typecheck` PASS (`0` errors); `npm.cmd run build` PASS (`1,934` modules, `30` dist files, `0` circular chunks, lazy `receiptStudio` `165.9 KB` raw / `47.5 KB` gz, cold-boot eager JS `631.2 KB` raw / `190.5 KB` gz); `py -m py_compile gpu-service/app.py` PASS; `docker compose config` PASS; `0` Chrome 74 hits, `0` `localStorage`, `0` native dialogs, `0` `eval`.
+
+---
+
+## Prior Developer Verification Log (`4.2.0` Post-108-File Integration & Hardening — 2026-11-28)
 
 **Branch:** `integrate/final-upgrade-package` (branched from `f3f57d3`; backup tag `backup/pre-final-upgrade-f3f57d3`)
 

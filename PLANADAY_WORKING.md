@@ -3,7 +3,18 @@
 **Last Updated:** 2026-11-28
 **Base Audited Revision:** `d82bdc73742e8982732b5e73d3c44d63e805d842` (`4.0.0`) → `bd96a55` (`4.1.0`) → `f3f57d3` (`4.2.0` pre-integration)
 **Current Active Branch:** `integrate/final-upgrade-package` (recoverable backup tag `backup/pre-final-upgrade-f3f57d3` + git bundle)
-**Current Completed Checkpoint:** Planaday `4.2.0` Post-108-File Integration, Optimization & Security Hardening Pass — **`108/108` files integrated** (`90` byte-exact, `18` merged/refined, `0` skipped), **`219/219` validation runner checks PASS**, **`15/15` Vitest files / `191/191` tests PASS**, cold-boot eager JS **`624.2 KB` raw / `187.8 KB` gz** (`−22.6%` vs. `f3f57d3`, `−52.9%` vs. `v4.1.0`), 100k-record search **`15.50 ms` p95**, incremental 4,200-cell spreadsheet single-edit **`6.02 ms` p95 (`−72.9%`)**.
+**Current Completed Checkpoint:** Planaday `4.2.0` — Intelligent Receipt Scanning, Product Catalog & Automated Inventory Reconciliation + 108-File Integration, Optimization & Hardening — **`18/18` Vitest files / `207/207` tests PASS**, `0` TypeScript errors, `0` circular chunks, lazy `receiptStudio` (`165.9 KB` raw / `47.5 KB` gz), cold-boot eager JS **`631.2 KB` raw / `190.5 KB` gz**, `47` module files (`37,749` lines, `0` stubs).
+
+---
+
+## Completed Checkpoint Summary (Intelligent Receipt Scanning & Inventory Reconciliation — 2026-11-28)
+
+1. **Core Engines (`src/core/receiptMoney.ts`, `receiptParser.ts`, `productCatalog.ts`, `receiptReconciliation.ts`, `pdfEngine.ts`, `kitchenActions.ts`):**
+   - Implemented decimal-safe integer-cent math & Hamilton exact split-category allocation, flexible multi-retailer receipt parser with PAN/CVV masking, bilateral noise reduction + Sobel/homography/shadow preprocessing, resilient `pdf-lib`+`fflate` PDF text fallback, offline learned `product_alias` dictionary, non-destructive multi-retailer `product_catalog`, explicit expiration date certainty kinds + packaging date OCR, multi-signal duplicate detection, Finished Shopping `shopping_session` linking, atomic `batchApplyChanges` confirmation, partial returns + safe compensating reversal, comparable unit prices (`$/oz`, `$/L`), explainable shopping recommendations, and strictly unit-converted recipe cost estimation.
+2. **5-Stage UI, Library, Catalog & Analytics (`src/modules/kitchen/ReceiptsView.tsx`, `ReceiptLibraryAndAnalytics.tsx`, `src/styles/modules.css`):**
+   - Built Capture → Process & OCR (native `<progress>` + cancel) → Desktop Side-by-Side / Mobile Container-Query Responsive Review Table → Preview Changes → Confirm & Summary, plus Receipt Library (thumbnails, OCR search, filters, return/reversal modals, CSV/JSON/Print export), Product Catalog & Learned Mappings manager, and Price Intelligence (SVG price chart + recommendations).
+3. **Cross-Module Integration:**
+   - Wired prominent **Scan Receipt** buttons and deep integration into `GroceryView.tsx`, `PantryView.tsx`, `FinanceView.tsx`, `RecipesView.tsx`, `MealsView.tsx`, `FileManagerView.tsx`, `Sidebar.tsx`, `MobileNav.tsx`, `TopBar.tsx`, `App.tsx`, `AppContext.tsx`, `recordNavigation.ts`, `searchIndex.ts`, `GlobalSearchDialog.tsx`, `gpu-service/app.py`, `server/gpuBridge.ts`, `server/index.ts`, and lazy `receiptStudio` chunk in `vite.config.ts`.
 
 ---
 
