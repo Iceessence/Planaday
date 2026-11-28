@@ -238,6 +238,60 @@
   outline-offset: 2px;
 }
 
+.dp-task-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dp-task-pager h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  scroll-margin-block-start: 16px;
+}
+
+.dp-task-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.dp-task-lane {
+  min-width: 0;
+  padding: 10px;
+  background: var(--dp-surface-2);
+}
+
+.dp-time-picker-title {
+  overflow-wrap: anywhere;
+}
+
+.dp-time-picker-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.dp-time-picker p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.dp-availability-row {
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.83rem;
+}
+
+.dp-availability-row > button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
 @media (max-width: 600px) {
   :root .dp-record-search-filters .dp-btn,
   .dp-record-search-filters > .dp-select,

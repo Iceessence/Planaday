@@ -2,14 +2,28 @@ import { useViewFormGuard, useViewActionGuard } from '../../components/Common/vi
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CalendarPlus, GripVertical, Pause, Play, Plus, Star, Timer, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
-import { completeActionAtomically, scheduleActionOnCalendar } from '../../core/planActions';
+import { batchApplyChanges, createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { completeActionAtomically } from '../../core/planActions';
 import { computeDurationAnalytics, computeLearnedTaskDurations, computeTaskAgeMetadata } from '../../core/taskScheduler';
-import { createId } from '../../core/db';
+import { createId, db, getOrInitSettings } from '../../core/db';
+import { isRecordVisibleForProfile } from '../../core/recordVisibility';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import type { DurationCompletionLog, LifeRecord, SubtaskItem, TaskPayload } from '../../core/types';
+import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
+
+const TASK_PAGE_SIZE = 30;
+const BOARD_PAGE_SIZE = 20;
+const BOARD_COLUMNS = [['backlog', 'Backlog'], ['next', 'Up next'], ['in_progress', 'In progress'], ['done', 'Done']] as const;
+type BoardColumn = NonNullable<TaskPayload['boardColumn']>;
+type Task = LifeRecord<TaskPayload>;
+const taskColumn = (task: Task): BoardColumn => task.status === 'done' ? 'done' : task.payload.boardColumn ?? 'next';
+
+function compareCustomOrder(a: Task, b: Task) {
+  return (a.payload.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.payload.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
+    a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+}
 
 function countSubtasks(list: SubtaskItem[]): { done: number; total: number } {
   let done = 0;
@@ -97,8 +111,12 @@ export const TasksView: React.FC = () => {
   const [taskSortBy, setTaskSortBy] = useState<'custom' | 'doDate' | 'dueDate' | 'priority' | 'estimate' | 'title' | 'created' | 'updated'>('custom');
   const [taskSortDir, setTaskSortDir] = useState<'asc' | 'desc'>('asc');
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
-  const focusTaskId = useRef<string | null>(null);
+  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
   const expandedCardRef = useRef<HTMLDivElement>(null);
+  const pageHeading = useRef<HTMLHeadingElement>(null);
+  const [listPage, setListPage] = useState(0);
+  const [boardLimits, setBoardLimits] = useState<Partial<Record<BoardColumn, number>>>({});
+  const [timeSlotRequest, setTimeSlotRequest] = useState<TaskTimeSlotRequest | null>(null);
   const [newSubText, setNewSubText] = useState('');
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
 
@@ -123,7 +141,7 @@ export const TasksView: React.FC = () => {
     const task = taskById.get(requestedTaskId);
     // A newly captured task may arrive through the live query after navigation.
     if (!task) return;
-    focusTaskId.current = task.id;
+    setFocusTaskId(task.id);
     setExpandedTaskId(task.id);
     setViewMode('list');
     setSmartFilter(task.status === 'done' ? 'completed' : 'all');
@@ -133,12 +151,6 @@ export const TasksView: React.FC = () => {
     setNewSubText('');
     setRecordToOpen(null);
   }, [requestedTaskId, taskById, setRecordToOpen]);
-  useEffect(() => {
-    if (!expandedTaskId || focusTaskId.current !== expandedTaskId || !expandedCardRef.current) return;
-    focusTaskId.current = null;
-    expandedCardRef.current.focus({ preventScroll: true });
-    expandedCardRef.current.scrollIntoView?.({ block: 'nearest' });
-  }, [expandedTaskId, requestedTaskId]);
   const activePinnedCount = useMemo(() => tasks.filter(x => x.payload.pinnedTop3Date === activeDate && x.status === 'active').length, [tasks, activeDate]);
   const learnedDurations = useMemo(() => computeLearnedTaskDurations(tasks), [tasks]);
   const durationStats = useMemo(() => computeDurationAnalytics(tasks, []), [tasks]);
@@ -167,10 +179,7 @@ export const TasksView: React.FC = () => {
     const dir = taskSortDir === 'asc' ? 1 : -1;
     return [...list].sort((a, b) => {
       if (taskSortBy === 'custom') {
-        const oa = a.payload.sortOrder ?? Number.MAX_SAFE_INTEGER;
-        const ob = b.payload.sortOrder ?? Number.MAX_SAFE_INTEGER;
-        if (oa !== ob) return (oa - ob) * dir;
-        return a.createdAt.localeCompare(b.createdAt) * dir;
+        return compareCustomOrder(a, b) * dir;
       }
       if (taskSortBy === 'title') return a.title.localeCompare(b.title) * dir;
       if (taskSortBy === 'priority') return ((priRank[b.priority || 'none'] ?? 0) - (priRank[a.priority || 'none'] ?? 0)) * dir;
@@ -182,6 +191,38 @@ export const TasksView: React.FC = () => {
     });
   }, [tasks, smartFilter, activeDate, logicalToday, taskSearch, priorityFilter, energyFilter, taskSortBy, taskSortDir]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / TASK_PAGE_SIZE));
+  const focusedIndex = focusTaskId ? filtered.findIndex(task => task.id === focusTaskId) : -1;
+  const page = focusedIndex < 0 ? Math.min(listPage, totalPages - 1) : Math.floor(focusedIndex / TASK_PAGE_SIZE);
+  const pageOffset = page * TASK_PAGE_SIZE;
+  const pagedTasks = filtered.slice(pageOffset, pageOffset + TASK_PAGE_SIZE);
+  const board = useMemo(() => {
+    const columns: Record<BoardColumn, Task[]> = { backlog: [], next: [], in_progress: [], done: [] };
+    if (viewMode === 'board') {
+      for (const task of filtered) columns[taskColumn(task)].push(task);
+    }
+    return columns;
+  }, [filtered, viewMode]);
+  useEffect(() => {
+    if (focusTaskId !== expandedTaskId || focusedIndex < 0 || !expandedCardRef.current) return;
+    expandedCardRef.current.focus({ preventScroll: true });
+    expandedCardRef.current.scrollIntoView?.({ block: 'nearest' });
+    setListPage(page);
+    setFocusTaskId(null);
+  }, [focusTaskId, expandedTaskId, focusedIndex, page]);
+
+  const resetPagination = () => {
+    setListPage(0);
+    setBoardLimits({});
+  };
+  const goToPage = (next: number) => {
+    setListPage(next);
+    requestAnimationFrame(() => {
+      pageHeading.current?.focus({ preventScroll: true });
+      pageHeading.current?.scrollIntoView?.({ block: 'nearest' });
+    });
+  };
+
   const reorderTasks = async (sourceId: string, targetId: string) => {
     if (sourceId === targetId) return;
     const ids = filtered.map((t) => t.id);
@@ -190,16 +231,32 @@ export const TasksView: React.FC = () => {
     if (fromIdx < 0 || toIdx < 0) return;
     ids.splice(fromIdx, 1);
     ids.splice(toIdx, 0, sourceId);
-    for (let i = 0; i < ids.length; i++) {
-      await updateRecord<TaskPayload>(
-        ids[i],
-        (c) => ({ ...c, payload: { ...c.payload, sortOrder: i } }),
-        { skipUndo: true }
-      );
-    }
+    await batchApplyChanges('Reordered tasks', async () => {
+      const currentSettings = await getOrInitSettings();
+      if (currentSettings.activeWorkspaceId !== settings.activeWorkspaceId || currentSettings.activeProfileId !== settings.activeProfileId) {
+        throw new Error('Your workspace or profile changed. Retry in the current view.');
+      }
+      const records = await db.records.where('[workspaceId+type]').equals([settings.activeWorkspaceId, 'task']).toArray() as Task[];
+      const done = smartFilter === 'completed';
+      const ordered = records.filter(task => !task.deletedAt && (task.status === 'done') === done &&
+        isRecordVisibleForProfile(task, settings.activeProfileId)).sort(compareCustomOrder);
+      const byId = new Map(ordered.map(task => [task.id, task]));
+      if (ids.some(id => !byId.has(id))) throw new Error('The task list changed. Retry the move.');
+      const affected = new Set(ids);
+      const stamp = new Date().toISOString();
+      let cursor = 0;
+      return ordered.flatMap((task, index) => {
+        const before = affected.has(task.id) ? byId.get(ids[cursor++])! : task;
+        if (before.payload.sortOrder === index) return [];
+        const after: Task = { ...before, payload: { ...before.payload, sortOrder: index },
+          updatedAt: stamp, rev: before.rev + 1, deviceId: currentSettings.deviceId,
+          fieldUpdatedAt: { ...before.fieldUpdatedAt, payload: stamp } };
+        return [{ recordId: before.id, before, after }];
+      });
+    });
     setTaskSortBy('custom');
     setTaskSortDir('asc');
-    pushToast('Saved custom task order!');
+    pushToast('Saved task order', { canUndo: true });
   };
 
   const openCompleteWithDuration = (t: LifeRecord<TaskPayload>) => {
@@ -348,7 +405,7 @@ export const TasksView: React.FC = () => {
     </div>
   );
 
-  const renderTaskCard = (t: LifeRecord<TaskPayload>, idxInList = 0) => {
+  const renderTaskCard = (t: Task, order: Task[], index: number) => {
     const subStats = countSubtasks(t.payload.subtasks ?? []);
     const isHardOverdue = Boolean(t.status === 'active' && t.dueDate && t.dueDate < logicalToday);
     const age = computeTaskAgeMetadata(t, logicalToday);
@@ -371,7 +428,9 @@ export const TasksView: React.FC = () => {
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          if (dragTaskId) void reorderTasks(dragTaskId, t.id);
+          if (dragTaskId && order.some(task => task.id === dragTaskId)) {
+            void guardAction('task-reorder', () => reorderTasks(dragTaskId, t.id))();
+          }
           setDragTaskId(null);
         }}
         className="dp-card dp-stack dp-task-card"
@@ -424,18 +483,20 @@ export const TasksView: React.FC = () => {
             <button
               type="button"
               className="dp-icon-btn"
+              aria-label={`Move ${t.title} up`}
               title="Move up"
-              disabled={idxInList === 0}
-              onClick={() => idxInList > 0 && void reorderTasks(t.id, filtered[idxInList - 1].id)}
+              disabled={index === 0}
+              onClick={guardAction('task-reorder', () => reorderTasks(t.id, order[index - 1].id))}
             >
               <ArrowUp size={12} />
             </button>
             <button
               type="button"
               className="dp-icon-btn"
+              aria-label={`Move ${t.title} down`}
               title="Move down"
-              disabled={idxInList >= filtered.length - 1}
-              onClick={() => idxInList < filtered.length - 1 && void reorderTasks(t.id, filtered[idxInList + 1].id)}
+              disabled={index >= order.length - 1}
+              onClick={guardAction('task-reorder', () => reorderTasks(t.id, order[index + 1].id))}
             >
               <ArrowDown size={12} />
             </button>
@@ -487,17 +548,15 @@ export const TasksView: React.FC = () => {
             >
               <Star size={14} fill={t.payload.pinnedTop3Date === activeDate ? 'currentColor' : 'none'} />
             </button>
-            <button
+            {t.status === 'active' && <button
               type="button"
               className="dp-icon-btn"
-              title="Schedule on Calendar Timeline"
-              onClick={async () => {
-                await scheduleActionOnCalendar(t.id, t.doDate || activeDate, '11:00', t.estimateMin ?? 30);
-                pushToast(`Scheduled "${t.title}" on Calendar`, { canUndo: true });
-              }}
+              title="Find time for this task"
+              aria-label={`Find time for ${t.title}`}
+              onClick={() => setTimeSlotRequest({ taskId: t.id, date: t.doDate || activeDate })}
             >
               <CalendarPlus size={14} />
-            </button>
+            </button>}
             <button
               type="button"
               className="dp-btn dp-btn-sm"
@@ -905,10 +964,10 @@ export const TasksView: React.FC = () => {
       {/* Easy Sort & Filter Bar for Tasks */}
       <SortFilterBar
         search={taskSearch}
-        onSearchChange={setTaskSearch}
+        onSearchChange={(value) => { setTaskSearch(value); resetPagination(); }}
         searchPlaceholder="Search tasks, #tags, notes…"
         sortBy={taskSortBy}
-        onSortByChange={(v) => setTaskSortBy(v as typeof taskSortBy)}
+        onSortByChange={(v) => { setTaskSortBy(v as typeof taskSortBy); resetPagination(); }}
         sortOptions={[
           { value: 'custom', label: 'Custom Drag Order' },
           { value: 'doDate', label: 'Do Date' },
@@ -920,7 +979,7 @@ export const TasksView: React.FC = () => {
           { value: 'updated', label: 'Last Modified' },
         ]}
         sortDir={taskSortDir}
-        onSortDirToggle={() => setTaskSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+        onSortDirToggle={() => { setTaskSortDir((d) => (d === 'asc' ? 'desc' : 'asc')); resetPagination(); }}
         chips={[
           { value: 'all', label: 'All Active' },
           { value: 'today', label: `Do Today (${activeDate})` },
@@ -929,12 +988,12 @@ export const TasksView: React.FC = () => {
           { value: 'completed', label: 'Completed' },
         ]}
         activeChip={smartFilter}
-        onChipChange={(v) => setSmartFilter(v as typeof smartFilter)}
+        onChipChange={(v) => { setSmartFilter(v as typeof smartFilter); resetPagination(); }}
         extraFilters={[
           {
             label: 'Filter by priority',
             value: priorityFilter,
-            onChange: (v) => setPriorityFilter(v as typeof priorityFilter),
+            onChange: (v) => { setPriorityFilter(v as typeof priorityFilter); resetPagination(); },
             options: [
               { value: 'all', label: 'All Priorities' },
               { value: 'urgent', label: 'Urgent' },
@@ -947,7 +1006,7 @@ export const TasksView: React.FC = () => {
           {
             label: 'Filter by energy',
             value: energyFilter,
-            onChange: (v) => setEnergyFilter(v as typeof energyFilter),
+            onChange: (v) => { setEnergyFilter(v as typeof energyFilter); resetPagination(); },
             options: [
               { value: 'all', label: 'All Energy' },
               { value: 'low', label: 'Low Energy' },
@@ -963,6 +1022,7 @@ export const TasksView: React.FC = () => {
           setSmartFilter('all');
           setPriorityFilter('all');
           setEnergyFilter('all');
+          resetPagination();
         }}
       />
 
@@ -972,17 +1032,40 @@ export const TasksView: React.FC = () => {
           <span className="dp-muted">Switch smart filters or capture a new task above.</span>
         </div>
       ) : viewMode === 'list' ? (
-        <div className="dp-stack">{filtered.map((t, i) => renderTaskCard(t, i))}</div>
-      ) : (
-        <div className="dp-grid-3">
-          {(['backlog', 'next', 'in_progress'] as const).map((col) => (
-            <div key={col} className="dp-card dp-stack" style={{ padding: 10, background: 'var(--dp-surface-2)' }}>
-              <strong style={{ textTransform: 'capitalize' }}>{col.replace('_', ' ')}</strong>
-              {filtered.filter((t) => (t.payload.boardColumn ?? 'next') === col).map((t, i) => renderTaskCard(t, i))}
+        <div className="dp-stack">
+          {totalPages > 1 && <nav className="dp-task-pager" aria-label="Task pages">
+            <h3 ref={pageHeading} tabIndex={-1}>Tasks {pageOffset + 1}–{pageOffset + pagedTasks.length} of {filtered.length}</h3>
+            <div className="dp-row">
+              <button type="button" className="dp-btn dp-btn-sm" disabled={page === 0}
+                onClick={() => goToPage(page - 1)}>Previous</button>
+              <button type="button" className="dp-btn dp-btn-sm" disabled={page + 1 >= totalPages}
+                onClick={() => goToPage(page + 1)}>Next</button>
             </div>
-          ))}
+          </nav>}
+          {pagedTasks.map((task, index) => renderTaskCard(task, filtered, pageOffset + index))}
+        </div>
+      ) : (
+        <div className="dp-task-board">
+          {BOARD_COLUMNS.filter(([column]) => smartFilter === 'completed' ? column === 'done' : column !== 'done' || board.done.length > 0)
+            .map(([column, label]) => {
+              const tasksInColumn = board[column];
+              const shown = boardLimits[column] ?? BOARD_PAGE_SIZE;
+              return (
+                <section key={column} className="dp-card dp-stack dp-task-lane" aria-label={label}>
+                  <div className="dp-between"><strong>{label}</strong><span className="dp-pill">{tasksInColumn.length}</span></div>
+                  {tasksInColumn.slice(0, shown).map((task, index) => renderTaskCard(task, tasksInColumn, index))}
+                  {tasksInColumn.length > shown && <button type="button" className="dp-btn dp-btn-sm"
+                    aria-label={`Show more ${label.toLowerCase()} tasks`}
+                    onClick={() => setBoardLimits(previous => ({ ...previous, [column]: shown + BOARD_PAGE_SIZE }))}>
+                    Show more ({tasksInColumn.length - shown})
+                  </button>}
+                </section>
+              );
+            })}
         </div>
       )}
+
+      {timeSlotRequest && <TaskTimeSlotDialog request={timeSlotRequest} onClose={() => setTimeSlotRequest(null)} />}
 
       {/* Duration & Distraction Completion Modal (Sections 9.5 & 9.6) */}
       <ModalDialog

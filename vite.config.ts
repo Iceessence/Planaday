@@ -96,6 +96,7 @@ export default defineConfig({
           // Exact cold-boot shell & core files only — prevents pulling lazy studios into eager preload!
           if (
             norm.includes('/src/core/AppContext.tsx') ||
+            norm.includes('/src/core/recordVisibility.ts') ||
             norm.includes('/src/core/db.ts') ||
             norm.includes('/src/core/repository.ts') ||
             norm.includes('/src/core/sync.ts') ||
@@ -120,6 +121,7 @@ export default defineConfig({
             norm.includes('/src/components/Common/QuickCaptureDialog.tsx') ||
             norm.includes('/src/components/Common/GlobalSearchDialog.tsx') ||
             norm.includes('/src/components/Common/CommandPalette.tsx') ||
+            norm.includes('/src/components/Common/recordNavigation.ts') ||
             norm.includes('/src/components/Settings/OnboardingModal.tsx') ||
             norm.includes('/src/modules/time/ZenSheetOverlay.tsx')
           ) {

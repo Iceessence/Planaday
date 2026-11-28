@@ -20,11 +20,12 @@ import { isRecordVisibleForProfile, useApp } from '../../core/AppContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDaysIso, formatDateLocalized, formatTimeDisplay } from '../../core/temporal';
 import { computeChoreFreshnessAtDate, expandRecurrenceDates } from '../../core/recurrence';
+import { availableTaskGaps, calendarDayAvailability, plannerClock, planningWindow } from '../../core/dayPlanning';
 import {
+  calendarBlockDuration,
   completeActionAtomically,
   findFreeTimeGaps,
   minutesToTime,
-  scheduleActionOnCalendar,
   timeToMinutes,
 } from '../../core/planActions';
 import { scheduleMealWithPrepReminder } from '../../core/kitchenActions';
@@ -36,6 +37,7 @@ import { ModalDialog } from '../../components/Common/ModalDialog';
 import { WeatherCard } from '../../components/Common/WeatherCard';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeInput, SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
+import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -81,6 +83,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   const [expandedDailyNote, setExpandedDailyNote] = useState<string | null>(null);
   const [journalSaveState, setJournalSaveState] = useState<LocalSaveState>('clean');
   const [dailyNoteSaveState, setDailyNoteSaveState] = useState<LocalSaveState>('clean');
+  const [timeSlotRequest, setTimeSlotRequest] = useState<TaskTimeSlotRequest | null>(null);
 
   const nowDate = useMinuteClock(activeDate === logicalToday);
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -98,8 +101,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   const [quickKind, setQuickKind] = useState<QuickAddKind>('event');
   const [quickTitle, setQuickTitle] = useState('');
   const [quickStartTime, setQuickStartTime] = useState(() => {
-    const n = new Date();
-    const rounded = Math.ceil((n.getHours() * 60 + n.getMinutes() + 15) / 15) * 15;
+    const n = plannerClock(new Date(), settings.defaultTimeZone);
+    const rounded = Math.ceil((n.minute + 15) / 15) * 15;
     return minutesToTime(Math.min(23 * 60, rounded));
   });
   const [quickDurationMin, setQuickDurationMin] = useState(45);
@@ -128,7 +131,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   const todayPhotoInputRef = React.useRef<HTMLInputElement | null>(null);
 
 
-  const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const clock = useMemo(() => plannerClock(nowDate, settings.defaultTimeZone), [nowDate, settings.defaultTimeZone]);
+  const nowMin = clock.minute;
   const isViewingToday = activeDate === logicalToday;
   const isPastDay = activeDate < logicalToday;
   const yesterday = addDaysIso(activeDate, -1);
@@ -240,30 +244,18 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     return { upcomingEvents: up, pastEvents: past };
   }, [dayEvents, isViewingToday, isPastDay, nowMin]);
 
-  const timedEvents = useMemo(() => dayEvents.filter((e) => e.payload.eventStatus !== 'canceled' && !e.payload.allDay && e.payload.startTime), [dayEvents]);
-
-  const plannedMinutes = timedEvents.reduce((sum, ev) => {
-    const s = timeToMinutes(ev.payload.startTime || '09:00');
-    const e = timeToMinutes(ev.payload.endTime || '10:00');
-    return sum + Math.max(15, e - s);
-  }, 0);
+  const availability = useMemo(() => calendarDayAvailability(allEvents, activeDate, settings.defaultTimeZone),
+    [allEvents, activeDate, settings.defaultTimeZone]);
+  const plannedMinutes = useMemo(() => 1440 - findFreeTimeGaps(availability.busy, 0, 1440, 1)
+    .reduce((sum, gap) => sum + gap.durationMin, 0), [availability]);
   const capacityMinutes = settings.dailyCapacityHours * 60;
   const overScheduled = plannedMinutes > capacityMinutes;
 
-  // Free Time Finder ONLY shows gaps AFTER current time when viewing Today (never earlier in the day!)
-  const freeGaps = useMemo(() => {
-    if (isPastDay) return [];
-    return findFreeTimeGaps(
-      timedEvents.map((e) => ({
-        startMin: timeToMinutes(e.payload.startTime || '09:00'),
-        endMin: timeToMinutes(e.payload.endTime || '10:00'),
-      })),
-      8 * 60,
-      22 * 60,
-      30,
-      isViewingToday ? nowMin : undefined
-    );
-  }, [timedEvents, isViewingToday, isPastDay, nowMin]);
+  const window = useMemo(() => planningWindow(settings), [settings.preferredDailyEndTime, settings.allowSchedulePastEndTime]);
+  const freeGaps = useMemo(() => availableTaskGaps(availability.busy, activeDate, clock, window, 30),
+    [availability, activeDate, clock, window]);
+  const unscheduledTasks = useMemo(() => todayTasks.filter(task =>
+    task.status === 'active' && !availability.linkedTaskIds.has(task.id)), [todayTasks, availability]);
 
   const { overdueChores, dueChores } = useMemo(() => {
     const overdueChores: typeof allChores = [], dueChores: typeof allChores = [];
@@ -1162,7 +1154,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           <div style={{ fontSize: '0.82rem' }}>
             <div className="dp-between" style={{ marginBottom: 4 }}>
               <span className="dp-muted">
-                Capacity: {(plannedMinutes / 60).toFixed(1)}h / {settings.dailyCapacityHours}h planned
+                Calendar load: {(plannedMinutes / 60).toFixed(1)}h / {settings.dailyCapacityHours}h capacity
               </span>
               {overScheduled && (
                 <span style={{ color: 'var(--dp-warn)', fontWeight: 600 }}>
@@ -1214,24 +1206,22 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           )}
 
           {/* Free Time Finder — ONLY shows remaining gaps AFTER current time on Today! */}
-          {!isPastDay && (
+          {activeDate >= clock.date && (
             <details className="dp-details" open={freeGaps.length > 0}>
               <summary>
                 Free Time Remaining ({freeGaps.length} open gap{freeGaps.length === 1 ? '' : 's'} ≥ 30m
-                {isViewingToday ? ` after ${formatTimeDisplay(minutesToTime(nowMin), settings.timeFormat)}` : ''})
+                {activeDate === clock.date ? ` after ${formatTimeDisplay(minutesToTime(nowMin), settings.timeFormat)}` : ''})
               </summary>
               {freeGaps.length === 0 ? (
                 <p className="dp-muted" style={{ margin: '8px 0 0', fontSize: '0.82rem' }}>
-                  No 30+ minute free gaps left before 10:00 PM.
+                  No 30+ minute opening before {window.end === 1440 ? 'midnight' : formatTimeDisplay(minutesToTime(window.end), settings.timeFormat)}.
                 </p>
               ) : (
                 <div className="dp-stack" style={{ gap: 6, marginTop: 8 }}>
-                  {freeGaps.slice(0, 4).map((g) => {
-                    const candidate = todayTasks.find(
-                      (t) => t.status === 'active' && (t.estimateMin ?? 30) <= g.durationMin
-                    );
+                  {freeGaps.map((g) => {
+                    const candidate = unscheduledTasks.find(t => calendarBlockDuration(t.estimateMin ?? 30) <= g.durationMin);
                     return (
-                      <div key={g.startMin} className="dp-between" style={{ fontSize: '0.83rem' }}>
+                      <div key={g.startMin} className="dp-between dp-availability-row">
                         <span>
                           {formatTimeDisplay(minutesToTime(g.startMin), settings.timeFormat)} –{' '}
                           {formatTimeDisplay(minutesToTime(g.endMin), settings.timeFormat)} ({g.durationMin}m free)
@@ -1240,17 +1230,9 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                           <button
                             type="button"
                             className="dp-btn dp-btn-sm"
-                            onClick={async () => {
-                              await scheduleActionOnCalendar(
-                                candidate.id,
-                                activeDate,
-                                minutesToTime(g.startMin),
-                                Math.min(g.durationMin, candidate.estimateMin ?? 30)
-                              );
-                              pushToast(`Scheduled "${candidate.title}" at ${formatTimeDisplay(minutesToTime(g.startMin), settings.timeFormat)}`, { canUndo: true });
-                            }}
+                            onClick={() => setTimeSlotRequest({ taskId: candidate.id, date: activeDate, start: g.startMin })}
                           >
-                            Slot "{candidate.title.slice(0, 22)}"
+                            Plan {candidate.title}
                           </button>
                         )}
                       </div>
@@ -1336,19 +1318,12 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                   >
                     <Star size={14} fill={t.payload.pinnedTop3Date === activeDate ? 'currentColor' : 'none'} />
                   </button>
-                  <button
-                    type="button"
-                    className="dp-icon-btn"
-                    title="Schedule onto next open time slot"
-                    aria-label="Schedule onto Timeline"
-                    onClick={async () => {
-                      const slotStart = freeGaps[0] ? minutesToTime(freeGaps[0].startMin) : minutesToTime(Math.min(22 * 60, nowMin + 15));
-                      await scheduleActionOnCalendar(t.id, activeDate, slotStart, t.estimateMin ?? 30);
-                      pushToast(`Time-blocked "${t.title}" at ${formatTimeDisplay(slotStart, settings.timeFormat)}`, { canUndo: true });
-                    }}
-                  >
-                    <CalendarPlus size={14} />
-                  </button>
+                  {availability.linkedTaskIds.has(t.id) ? <span className="dp-pill">Scheduled</span> :
+                    t.status === 'active' && <button type="button" className="dp-icon-btn"
+                      title="Find time for this task" aria-label={`Find time for ${t.title}`}
+                      onClick={() => setTimeSlotRequest({ taskId: t.id, date: activeDate })}>
+                      <CalendarPlus size={14} />
+                    </button>}
                   <button
                     type="button"
                     className="dp-icon-btn"
@@ -1366,6 +1341,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
             ))}
           </div>
         </section>
+
+        {timeSlotRequest && <TaskTimeSlotDialog request={timeSlotRequest} onClose={() => setTimeSlotRequest(null)} />}
 
         {/* RIGHT PAGE */}
         <section className="dp-paper-sheet dp-book-page dp-book-page-right dp-stack" data-paper={spreadPaper}>

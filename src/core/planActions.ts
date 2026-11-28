@@ -23,6 +23,10 @@ export function minutesToTime(totalMin: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+export function calendarBlockDuration(minutes: number): number {
+  return Math.max(15, Number.isFinite(minutes) ? Math.round(minutes) : 30);
+}
+
 /**
  * Drag-Anything-to-Timeline (Section 03.02):
  * Schedules any task, chore, habit, goal milestone, bill, or meal-prep step onto a calendar slot
@@ -40,7 +44,7 @@ export async function scheduleActionOnCalendar(
   const settings = await getOrInitSettings();
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) throw new Error("Invalid start time");
   const requested = durationMin ?? source.estimateMin ?? 30;
-  const dur = Math.max(15, Number.isFinite(requested) ? Math.round(requested) : 30);
+  const dur = calendarBlockDuration(requested);
   const endMinutes = timeToMinutes(startTime) + dur;
   const endTime = minutesToTime(endMinutes);
 
@@ -68,9 +72,14 @@ export async function scheduleActionOnCalendar(
       notes: milestoneId ? `Milestone:${milestoneId}` : undefined,
     },
     {
+      workspaceId: source.workspaceId,
+      ownerProfileId: source.ownerProfileId ?? null,
+      assigneeId: source.assigneeId,
+      sharedWithAll: source.sharedWithAll,
+      sharedWithProfileIds: source.sharedWithProfileIds,
       category: source.category ?? source.type,
       color: source.color ?? (source.type === 'chore' ? '#4f7a65' : '#a97434'),
-      tags: [...source.tags],
+      tags: [...(source.tags ?? [])],
       links: [{ targetId: source.id, targetType: source.type, relation: 'scheduled_from', label: source.title }],
     },
     { undoLabel: `Scheduled "${label}" on ${dateIso} ${startTime}` }
@@ -468,7 +477,8 @@ export function findFreeTimeGaps(
   if (effectiveStart >= workEndMin) return [];
 
   const sorted = [...dayEvents]
-    .filter((e) => e.endMin > effectiveStart && e.startMin < workEndMin)
+    .filter((e) => Number.isFinite(e.startMin) && Number.isFinite(e.endMin) &&
+      e.endMin > e.startMin && e.endMin > effectiveStart && e.startMin < workEndMin)
     .sort((a, b) => a.startMin - b.startMin);
 
   const gaps: Array<{ startMin: number; endMin: number; durationMin: number }> = [];
