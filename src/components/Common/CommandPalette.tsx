@@ -31,6 +31,7 @@ export const CommandPalette: React.FC = () => {
   } = useApp();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   const resultRefs = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => { if (!paletteOpen) { setQuery(''); setSelected(0); } }, [paletteOpen]);
@@ -158,9 +159,9 @@ export const CommandPalette: React.FC = () => {
     resultRefs.current.get(filtered[next].id)?.scrollIntoView({ block: 'nearest' });
   };
   return (
-    <ModalDialog open={paletteOpen} onClose={() => setPaletteOpen(false)} title="Command Palette (Ctrl/Cmd+K)">
+    <ModalDialog open={paletteOpen} onClose={() => setPaletteOpen(false)} title="Command Palette (Ctrl/Cmd+K)" initialFocusRef={inputRef}>
       <div className="dp-stack">
-        <input autoFocus className="dp-input" aria-label="Search commands"
+        <input ref={inputRef} className="dp-input" aria-label="Search commands"
           placeholder="Jump to a module, switch theme, start timer…" value={query}
           onChange={(e) => { setQuery(e.target.value); setSelected(0); }}
           onKeyDown={(e) => {

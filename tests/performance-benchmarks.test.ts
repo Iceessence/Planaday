@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { performance } from 'node:perf_hooks';
-import { InvertedSearchIndex } from '../src/core/searchIndex';
+import { browseSearchRecords, InvertedSearchIndex } from '../src/core/searchIndex';
 import { BoundedBlobUrlCache } from '../src/core/blobCache';
 import { db } from '../src/core/db';
 import { createRecord, updateRecord } from '../src/core/repository';
@@ -13,6 +13,27 @@ function percentile(sortedMs: number[], p: number): number {
 }
 
 describe('Planaday v4.2.0 §2 & §10 Performance Benchmarks', () => {
+  it('paginates recent records without reading off-page bodies', () => {
+    const readBodies = new Set<string>();
+    const date = '2026-11-27T12:00:00.000Z';
+    const records: LifeRecord[] = Array.from({ length: 30 }, (_, i) => {
+      const id = `recent-${String(i).padStart(2, '0')}`;
+      return {
+        id, workspaceId: 'ws_personal', type: i === 0 ? 'task' : 'note',
+        title: id, status: 'active', createdAt: date, updatedAt: date,
+        deletedAt: i === 1 ? date : null, tags: ['weekly'], links: [], rev: 1, deviceId: 'fixture',
+        get payload() { readBodies.add(id); return { content: 'Visible snippet' }; },
+      };
+    });
+    const result = browseSearchRecords(records, { hiddenTypes: ['task'], tag: 'WEEKLY' }, 2, 10);
+    const expectedIds = records.slice(12, 22).map(record => record.id);
+    expect(result.total).toBe(28);
+    expect(result.page).toBe(2);
+    expect(result.pageCount).toBe(3);
+    expect(result.hits.map(hit => hit.record.id)).toEqual(expectedIds);
+    expect([...readBodies]).toEqual(expectedIds);
+  });
+
   it('searches 100,000 records via InvertedSearchIndex with p95 < 300ms and <10ms incremental updates', () => {
     const RECORD_COUNT = 100_000;
     const topics = [

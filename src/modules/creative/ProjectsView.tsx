@@ -1,5 +1,5 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Database,
   FolderKanban,
@@ -58,11 +58,19 @@ const PROJECT_TEMPLATES = [
 ];
 
 export const ProjectsView: React.FC = () => {
-  const { records, settings, pushToast, setActiveView, setSelectedNoteId, selectedProjectId, setSelectedProjectId } = useApp();
+  const {
+    records, settings, pushToast, setActiveView, setSelectedNoteId, selectedProjectId, setSelectedProjectId,
+    recordToOpen, setRecordToOpen,
+  } = useApp();
   
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
   const [tab, setTab] = useState<'projects' | 'custom_types'>('projects');
+  useEffect(() => {
+    if (recordToOpen?.type !== 'project') return;
+    setTab('projects');
+    setRecordToOpen(null);
+  }, [recordToOpen, setRecordToOpen]);
 
   // --- Projects State ---
   const projects = useMemo(

@@ -1,5 +1,5 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CalendarPlus, GripVertical, Pause, Play, Plus, Star, Timer, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
@@ -72,7 +72,10 @@ const CHECKLIST_TEMPLATES: Record<string, string[]> = {
 };
 
 export const TasksView: React.FC = () => {
-  const { settings, patchSettings, records, activeDate, logicalToday, pushToast, setActiveView } = useApp();
+  const {
+    settings, patchSettings, records, activeDate, logicalToday, pushToast, setActiveView,
+    recordToOpen, setRecordToOpen,
+  } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
   const [title, setTitle] = useState('');
@@ -94,6 +97,8 @@ export const TasksView: React.FC = () => {
   const [taskSortBy, setTaskSortBy] = useState<'custom' | 'doDate' | 'dueDate' | 'priority' | 'estimate' | 'title' | 'created' | 'updated'>('custom');
   const [taskSortDir, setTaskSortDir] = useState<'asc' | 'desc'>('asc');
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const focusTaskId = useRef<string | null>(null);
+  const expandedCardRef = useRef<HTMLDivElement>(null);
   const [newSubText, setNewSubText] = useState('');
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
 
@@ -112,6 +117,28 @@ export const TasksView: React.FC = () => {
   );
 
   const taskById = useMemo(() => new Map(tasks.map(t => [t.id, t])), [tasks]);
+  const requestedTaskId = recordToOpen?.type === 'task' ? recordToOpen.id : null;
+  useEffect(() => {
+    if (!requestedTaskId) return;
+    const task = taskById.get(requestedTaskId);
+    // A newly captured task may arrive through the live query after navigation.
+    if (!task) return;
+    focusTaskId.current = task.id;
+    setExpandedTaskId(task.id);
+    setViewMode('list');
+    setSmartFilter(task.status === 'done' ? 'completed' : 'all');
+    setTaskSearch('');
+    setPriorityFilter('all');
+    setEnergyFilter('all');
+    setNewSubText('');
+    setRecordToOpen(null);
+  }, [requestedTaskId, taskById, setRecordToOpen]);
+  useEffect(() => {
+    if (!expandedTaskId || focusTaskId.current !== expandedTaskId || !expandedCardRef.current) return;
+    focusTaskId.current = null;
+    expandedCardRef.current.focus({ preventScroll: true });
+    expandedCardRef.current.scrollIntoView?.({ block: 'nearest' });
+  }, [expandedTaskId, requestedTaskId]);
   const activePinnedCount = useMemo(() => tasks.filter(x => x.payload.pinnedTop3Date === activeDate && x.status === 'active').length, [tasks, activeDate]);
   const learnedDurations = useMemo(() => computeLearnedTaskDurations(tasks), [tasks]);
   const durationStats = useMemo(() => computeDurationAnalytics(tasks, []), [tasks]);
@@ -335,6 +362,10 @@ export const TasksView: React.FC = () => {
     return (
       <div
         key={t.id}
+        ref={expanded ? expandedCardRef : undefined}
+        tabIndex={expanded ? -1 : undefined}
+        role={expanded ? 'group' : undefined}
+        aria-label={expanded ? t.title : undefined}
         draggable
         onDragStart={() => setDragTaskId(t.id)}
         onDragOver={(e) => e.preventDefault()}
@@ -343,7 +374,7 @@ export const TasksView: React.FC = () => {
           if (dragTaskId) void reorderTasks(dragTaskId, t.id);
           setDragTaskId(null);
         }}
-        className="dp-card dp-stack"
+        className="dp-card dp-stack dp-task-card"
         style={{
           padding: 12,
           gap: 8,

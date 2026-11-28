@@ -224,7 +224,7 @@ export const TopBar: React.FC = React.memo(() => {
           type="button"
           className="dp-btn dp-btn-sm dp-desktop-only"
           onClick={() => setSearchOpen(true)}
-          title="Global Fuzzy Search (/)"
+          title="Search Planaday (/)"
         >
           <Search size={15} />
           <span>Search</span>

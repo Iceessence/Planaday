@@ -1,124 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { ModalDialog } from './ModalDialog';
 import { useApp } from '../../core/AppContext';
-import { globalSearchIndex } from '../../core/searchIndex';
-import type { NavView, RecordType } from '../../core/types';
+import { browseSearchRecords, InvertedSearchIndex } from '../../core/searchIndex';
+import type { SearchHit } from '../../core/search';
+import type { LifeRecord, RecordType } from '../../core/types';
+import { useOpenRecord } from './recordNavigation';
 
-function recordTypeToView(type: RecordType): NavView {
-  switch (type) {
-    case 'event':
-    case 'timeblock':
-      return 'calendar';
-    case 'task':
-      return 'tasks';
-    case 'chore':
-      return 'chores';
-    case 'note':
-    case 'notebook':
-      return 'notes';
-    case 'thought':
-    case 'triage_item':
-      return 'thoughts';
-    case 'diary':
-      return 'diary';
-    case 'life_event':
-      return 'events';
-    case 'countdown':
-      return 'countdown';
-    case 'recipe':
-      return 'recipes';
-    case 'pantry_lot':
-    case 'pantry_zone':
-      return 'pantry';
-    case 'meal_plan':
-      return 'meals';
-    case 'grocery_item':
-      return 'shopping';
-    case 'goal':
-      return 'goals';
-    case 'habit': case 'routine': return 'habits';
-    case 'alarm': return 'alarms';
-    case 'timer': case 'interval_preset': return 'timers';
-    case 'medication': case 'workout': case 'wellness_log': return 'health';
-    case 'food_log': return 'meals';
-    case 'media_item': case 'hobby_project': return 'media';
-    case 'review_card': return 'learning';
-    case 'household_member': return 'household';
-    case 'custom_space': return 'spaces';
-    case 'automation_rule': return 'automations';
-    case 'planner_book': case 'planner_page': return 'digital_planner';
-    case 'period_reflection': return 'planner';
-    case 'quick_capture': return 'quick_glance';
-    case 'person':
-    case 'gift':
-      return 'people';
-    case 'home_asset':
-    case 'vehicle':
-    case 'pet_plant':
-    case 'storage_item':
-      return 'home_assets';
-    case 'bill':
-    case 'budget_envelope':
-    case 'expense':
-    case 'warranty':
-    case 'wishlist_item':
-      return 'finance';
-    case 'trip':
-    case 'party':
-    case 'packing_template':
-      return 'travel';
-    case 'calc_saved':
-      return 'calculator';
-    case 'spreadsheet':
-      return 'spreadsheets';
-    case 'presentation':
-      return 'presentations';
-    case 'project':
-    case 'custom_schema':
-    case 'custom_entity':
-      return 'projects';
-    case 'game_project':
-    case 'game_entity':
-      return 'game_dev';
-    case 'book_project':
-    case 'book_chapter':
-    case 'book_entity':
-      return 'book_writing';
-    case 'kanban_board':
-    case 'kanban_card':
-      return 'kanban';
-    case 'whiteboard':
-      return 'whiteboard';
-    case 'code_project':
-    case 'code_snippet':
-      return 'code_studio';
-    case 'photo_asset':
-      return 'photo_studio';
-    case 'pdf_doc':
-      return 'pdf_studio';
-    case 'scanned_doc':
-      return 'scanner';
-    case 'file_folder':
-      return 'files';
-    case 'lab_sample':
-    case 'lab_subcontract':
-    case 'lab_inventory':
-    case 'lab_order':
-    case 'lab_budget':
-    case 'lab_price_entry':
-    case 'lab_price_template':
-    case 'lab_research':
-    case 'lab_email_draft':
-    case 'lab_task':
-    case 'lab_meeting':
-    case 'lab_calibration':
-    case 'lab_wet_nir':
-    case 'lab_work_hour':
-    case 'lab_qms_item':
-      return 'lab';
-    default:
-      return 'today';
-  }
+const PAGE_SIZE = 20;
+const EMPTY_RESULTS = { hits: [], total: 0, page: 1, pageCount: 1 };
+
+function typeLabel(type: RecordType) {
+  if (type === 'pdf_doc') return 'PDF';
+  return type.replace(/_/g, ' ').replace(/\b\w/g, char => char.toUpperCase());
 }
 
 export const GlobalSearchDialog: React.FC = () => {
@@ -127,22 +21,17 @@ export const GlobalSearchDialog: React.FC = () => {
     setSearchOpen,
     records,
     settings,
-    setActiveView,
-    setActiveDate,
-    setSelectedNoteId,
-    openPdfInStudio,
   } = useApp();
+  const openRecord = useOpenRecord();
+  const resultsId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [tagFilter, setTagFilter] = useState('');
   const [page, setPage] = useState(1);
-  const [settledQuery, setSettledQuery] = useState(query);
-  useEffect(() => {
-    if (!searchOpen) return;
-    const timer = window.setTimeout(() => setSettledQuery(query), 140);
-    return () => window.clearTimeout(timer);
-  }, [query, searchOpen]);
-  const pending = query !== settledQuery;
+  const [cursor, setCursor] = useState(0);
+  const [composing, setComposing] = useState(false);
+  const indexRef = useRef<{ index: InvertedSearchIndex; records: LifeRecord[] } | null>(null);
 
   // Hide records belonging to toggled-off modules from search filters (Section 02.04)
   const hiddenTypes = useMemo<RecordType[]>(() => {
@@ -181,138 +70,192 @@ export const GlobalSearchDialog: React.FC = () => {
     if (!em.home_assets) h.push('home_asset', 'vehicle', 'pet_plant', 'storage_item');
     if (!em.media) h.push('media_item', 'hobby_project');
     if (!em.learning) h.push('review_card');
+    if (!em.digital_planner) h.push('planner_book', 'planner_page');
     return h;
   }, [settings.enabledModules]);
-
-  useMemo(() => { if (searchOpen) globalSearchIndex.syncFromArray(records); }, [searchOpen, records]);
-  const result = useMemo(() => {
-    if (!searchOpen) return { hits: [], total: 0, page: 1, pageCount: 1 };
-    return globalSearchIndex.search(
-      settledQuery,
-      {
-        types: typeFilter === 'all' ? undefined : [typeFilter as RecordType],
-        tag: tagFilter.trim().replace(/^#/, '') || undefined,
-        hiddenTypes,
-      },
-      page,
-      20
-    );
-  }, [searchOpen, records, settledQuery, typeFilter, tagFilter, hiddenTypes, page]);
 
   const types = useMemo(() => {
     if (!searchOpen) return [];
     const hidden = new Set(hiddenTypes);
-    return [...new Set(records.filter(r => !r.deletedAt && !hidden.has(r.type)).map(r => r.type))].sort();
+    const visibleTypes = new Set<RecordType>();
+    for (const record of records) {
+      if (!record.deletedAt && !hidden.has(record.type)) visibleTypes.add(record.type);
+    }
+    return [...visibleTypes].sort((a, b) => typeLabel(a).localeCompare(typeLabel(b)));
   }, [searchOpen, records, hiddenTypes]);
+  const currentType = types.includes(typeFilter as RecordType) ? typeFilter as RecordType : null;
+  const filter = useMemo(() => ({
+    types: currentType ? [currentType] : undefined,
+    tag: tagFilter.trim().replace(/^#/, '') || undefined,
+    hiddenTypes,
+  }), [currentType, tagFilter, hiddenTypes]);
+  const term = query.trim();
+  const request = useMemo(() => ({ records, term, filter, page }), [records, term, filter, page]);
+  const [response, setResponse] = useState<{
+    request: typeof request;
+    result: ReturnType<InvertedSearchIndex['search']>;
+  } | null>(null);
+
   useEffect(() => {
-    if (searchOpen && typeFilter !== 'all' && !types.includes(typeFilter as RecordType)) { setTypeFilter('all'); setPage(1); }
-  }, [searchOpen, types, typeFilter]);
+    indexRef.current = null;
+    setResponse(null);
+  }, [settings.activeWorkspaceId, settings.activeProfileId]);
+
+  useEffect(() => {
+    if (!searchOpen || !request.term || composing) return;
+    const timer = window.setTimeout(() => {
+      let cache = indexRef.current;
+      if (!cache) {
+        cache = { index: new InvertedSearchIndex(), records: [] };
+        indexRef.current = cache;
+      }
+      if (cache.records !== request.records) {
+        cache.index.syncFromArray(request.records);
+        cache.records = request.records;
+      }
+      setResponse({ request, result: cache.index.search(request.term, request.filter, request.page, PAGE_SIZE) });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [searchOpen, request, composing]);
+
+  const browsing = useMemo(() => searchOpen && !term
+    ? browseSearchRecords(records, filter, page, PAGE_SIZE)
+    : EMPTY_RESULTS, [searchOpen, term, records, filter, page]);
+  const pending = Boolean(term) && (composing || response?.request !== request);
+  const result = term ? (!pending && response ? response.result : EMPTY_RESULTS) : browsing;
+  const sameSearch = response?.request.records === records && response.request.term === term && response.request.filter === filter;
+  const pageCount = pending && sameSearch ? response.result.pageCount : result.pageCount;
+  const displayedPage = pending && sameSearch ? Math.min(page, pageCount) : result.page;
+  const active = Math.min(cursor, result.hits.length - 1);
+  const selected = result.hits[active];
+  const optionId = (index: number) => `${resultsId}-${index}`;
+  const changePage = (next: number) => { setPage(next); setCursor(0); };
+  const clear = () => {
+    setQuery('');
+    setTagFilter('');
+    setTypeFilter('all');
+    changePage(1);
+  };
+  const choose = (hit: SearchHit) => {
+    openRecord(hit.record);
+    setSearchOpen(false);
+  };
+  useEffect(() => {
+    if (searchOpen && typeFilter !== 'all' && !currentType) {
+      setTypeFilter('all');
+      setPage(1);
+      setCursor(0);
+    }
+  }, [searchOpen, currentType, typeFilter]);
   return (
-    <ModalDialog open={searchOpen} onClose={() => setSearchOpen(false)} title="Global Fuzzy Search" wide>
-      <div className="dp-stack">
-        <div className="dp-row" style={{ flexWrap: 'wrap' }}>
+    <ModalDialog open={searchOpen} onClose={() => { setComposing(false); setSearchOpen(false); }}
+      title="Search Planaday" wide initialFocusRef={searchInput}>
+      <div className="dp-record-search">
+        <div className="dp-record-search-field">
+          <Search aria-hidden="true" size={18} />
           <input
-            autoFocus
+            ref={searchInput}
             aria-label="Search all records"
             className="dp-input"
-            style={{ flex: 2 }}
-            placeholder="Typo-tolerant search across tasks, notes, recipes, pantry bins, storage…"
+            placeholder="Find tasks, notes, projects, and more…"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={!pending && result.hits.length > 0}
+            aria-controls={resultsId}
+            aria-activedescendant={!pending && selected ? optionId(active) : undefined}
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={() => setComposing(false)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              changePage(1);
+            }}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.keyCode === 229 || composing || pending || !selected) return;
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                choose(selected);
+              } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                const length = result.hits.length;
+                const next = (active + length + (event.key === 'ArrowDown' ? 1 : -1)) % length;
+                setCursor(next);
+                document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' });
+              }
             }}
           />
+        </div>
+        <div className="dp-record-search-filters">
           <select
             aria-label="Filter by record type"
             className="dp-select"
-            style={{ flex: 1, minWidth: 140 }}
-            value={typeFilter}
-            onChange={(e) => {
-              setTypeFilter(e.target.value);
-              setPage(1);
+            value={currentType ?? 'all'}
+            onChange={(event) => {
+              setTypeFilter(event.target.value);
+              changePage(1);
             }}
           >
-            <option value="all">All modules</option>
-            {types.map((type) => <option key={type} value={type}>{type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}</option>)}
+            <option value="all">All record types</option>
+            {types.map((type) => <option key={type} value={type}>{typeLabel(type)}</option>)}
           </select>
           <input
             className="dp-input"
-            style={{ width: 130 }}
             aria-label="Filter by tag"
-            placeholder="#tag filter"
+            placeholder="Filter by #tag"
             value={tagFilter}
-            onChange={(e) => {
-              setTagFilter(e.target.value);
-              setPage(1);
+            onChange={(event) => {
+              setTagFilter(event.target.value);
+              changePage(1);
             }}
           />
+          {(query || tagFilter || currentType) && <button type="button" className="dp-btn dp-btn-sm"
+            aria-label="Clear search and filters" onClick={clear}>Clear all</button>}
         </div>
 
-        <div className="dp-between" style={{ fontSize: '0.82rem' }}>
+        <div className="dp-record-search-status">
           <span className="dp-muted" role="status">
-            {pending ? 'Searching…' : `${result.total} matches (page ${result.page} of ${result.pageCount})`}
+            {pending ? 'Searching…' : !term && !filter.tag && !currentType
+              ? `Recently updated · ${result.total.toLocaleString()} records`
+              : `${result.total.toLocaleString()} ${result.total === 1 ? 'result' : 'results'}`}
           </span>
-          <div className="dp-row">
-            {(query || tagFilter || typeFilter !== 'all') && <button type="button" className="dp-btn dp-btn-sm" onClick={() => { setQuery(''); setTagFilter(''); setTypeFilter('all'); setPage(1); }}>Clear</button>}
-            <button
-              type="button"
-              className="dp-btn dp-btn-sm"
-              disabled={pending || result.page <= 1}
-              onClick={() => setPage(Math.max(1, result.page - 1))}
-            >
-              Prev
-            </button>
-            <button
-              type="button"
-              className="dp-btn dp-btn-sm"
-              disabled={pending || result.page >= result.pageCount}
-              onClick={() => setPage(Math.min(result.pageCount, result.page + 1))}
-            >
-              Next
-            </button>
-          </div>
+          {pageCount > 1 && <div className="dp-row">
+            <button type="button" className="dp-btn dp-btn-sm" aria-label="Previous results page"
+              aria-disabled={pending || displayedPage <= 1} onClick={() => {
+                if (!pending && displayedPage > 1) changePage(displayedPage - 1);
+              }}>Previous</button>
+            <span>{displayedPage} / {pageCount}</span>
+            <button type="button" className="dp-btn dp-btn-sm" aria-label="Next results page"
+              aria-disabled={pending || displayedPage >= pageCount} onClick={() => {
+                if (!pending && displayedPage < pageCount) changePage(displayedPage + 1);
+              }}>Next</button>
+          </div>}
         </div>
 
-        {pending ? <p className="dp-muted">Updating results…</p> : result.hits.length === 0 ? (
+        {!pending && result.hits.length === 0 && (
           <div className="dp-empty">
-            <p className="dp-muted">No matches for "{query}". Try a broader term or clear filters.</p>
-          </div>
-        ) : (
-          <div className="dp-stack" style={{ gap: 8, maxHeight: '52dvh', overflowY: 'auto' }}>
-            {result.hits.map((hit) => (
-              <button
-                key={hit.record.id}
-                type="button"
-                className="dp-card"
-                style={{ textAlign: 'start', cursor: 'pointer', padding: 12 }}
-                onClick={() => {
-                  if (hit.jumpDate) setActiveDate(hit.jumpDate);
-                  if (hit.record.type === 'note') setSelectedNoteId(hit.record.id);
-                  if (hit.record.type === 'pdf_doc') {
-                    openPdfInStudio(hit.record.id);
-                  } else {
-                    setActiveView(recordTypeToView(hit.record.type));
-                  }
-                  setSearchOpen(false);
-                }}
-              >
-                <div className="dp-between">
-                  <strong>{hit.record.title}</strong>
-                  <div className="dp-row">
-                    <span className="dp-pill">{hit.record.type}</span>
-                    {hit.jumpDate && <span className="dp-pill">📅 {hit.jumpDate}</span>}
-                  </div>
-                </div>
-                {hit.snippet && (
-                  <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.82rem' }}>
-                    {hit.snippet}
-                  </p>
-                )}
-              </button>
-            ))}
+            <p className="dp-muted">{term || currentType || filter.tag ? 'No matching records. Try a different search or filter.' : 'No searchable records in this workspace yet.'}</p>
           </div>
         )}
+        <div id={resultsId} role="listbox" aria-label="Search results" aria-busy={pending} className="dp-record-search-results">
+          {result.hits.map((hit, index) => {
+            const snippet = hit.snippet.startsWith(hit.record.title)
+              ? hit.snippet.slice(hit.record.title.length).trim() : hit.snippet;
+            return (
+              <div key={hit.record.id} id={optionId(index)} role="option" aria-selected={index === active}
+                className="dp-record-search-result" onClick={() => choose(hit)}>
+                <div className="dp-record-search-result-title">
+                  <strong>{hit.record.title || 'Untitled record'}</strong>
+                  <span className="dp-pill">{typeLabel(hit.record.type)}</span>
+                </div>
+                {(snippet || hit.jumpDate) && <div className="dp-record-search-result-detail dp-muted">
+                  {hit.jumpDate && <time dateTime={hit.jumpDate}>{hit.jumpDate}</time>}
+                  {snippet && <span>{snippet}</span>}
+                </div>}
+              </div>
+            );
+          })}
+        </div>
+        {selected && <span className="dp-record-search-keyboard dp-muted">↑ ↓ Select a result · Enter to open</span>}
       </div>
     </ModalDialog>
   );

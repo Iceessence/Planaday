@@ -8,12 +8,14 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ### Added
 
+- Search now supports arrow-key navigation and opens matching tasks, calendar events and projects directly. Quick Capture can save and open a new task, event or note in one step.
 - Today Spread has three Daily Notes modes: one journal, independent notes, or both. The setting is shared with Settings, and Today opens and edits the same records as Notes and the date-filtered archive.
 - Notes can link to another planner day, move independent notes, and duplicate a saved note while retaining references to its attachments and its sharing scope.
 - Projects supports searchable record linking and Notes backlinks. The backlink opens the exact project, and unlinking preserves both records.
 
 ### Fixed
 
+- Search, Quick Capture and Command Palette put focus on their inputs when opened. Search indexes full record text on demand, while browsing recent records reads only the snippets on the visible page.
 - Opening a journal preserves legacy diary text and serializes first creation in IndexedDB. Additional notes stay distinct from the journal, with no six-item display cap.
 - Note body commits detect a newer saved body. The conflicting draft stays available for recovery in its workspace and profile. Note conversion carries forward the source sharing rules.
 - GPU diagnostics distinguish driver inventory, available runtime, CPU enhancement and measured CUDA execution. The CPU/GPU benchmark now compares the same warmed matrix operation.

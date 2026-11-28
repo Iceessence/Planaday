@@ -13,7 +13,6 @@ import {
   updateSettings,
   type StorageHealth,
 } from './db';
-import { globalSearchIndex } from './searchIndex';
 import { isRecordVisibleForProfile } from './recordVisibility';
 import { computeLogicalDateIso, ensureTemporal } from './temporal';
 import { computeGuardedTheme, THEME_PRESETS } from '../data/themes';
@@ -77,6 +76,8 @@ export interface RunningTimer {
 
 export { isRecordVisibleForProfile } from './recordVisibility';
 
+type RecordOpenRequest = { type: 'note' | 'task' | 'project'; id: string };
+
 interface AppContextValue {
   ready: boolean;
   settings: AppSettings;
@@ -127,6 +128,8 @@ interface AppContextValue {
   isModuleEnabled: (mod: ModuleId) => boolean;
   selectedNoteId: string | null;
   setSelectedNoteId: (id: string | null) => void;
+  recordToOpen: RecordOpenRequest | null;
+  setRecordToOpen: (request: RecordOpenRequest | null) => void;
   notesInitialTab: 'all' | 'daily' | 'graph';
   setNotesInitialTab: (tab: 'all' | 'daily' | 'graph') => void;
   openDailyNotesArchive: (dateIso?: string) => void;
@@ -292,6 +295,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [zenOpen, setZenOpen] = useState(false);
   const [zenFocusText, setZenFocusText] = useState('');
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [recordToOpen, setRecordToOpen] = useState<RecordOpenRequest | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [notesInitialTab, setNotesInitialTab] = useState<'all' | 'daily' | 'graph'>('all');
   const [selectedPdfId, setSelectedPdfId] = useState<string | null>(null);
@@ -479,11 +483,6 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     () => allWorkspaceRecords.filter((r) => isRecordVisibleForProfile(r, settings.activeProfileId)),
     [allWorkspaceRecords, settings.activeProfileId]
   );
-
-  // Incrementally keep the inverted FTS index in sync with active workspace records (O(changed) only)
-  useEffect(() => {
-    globalSearchIndex.syncFromArray(records);
-  }, [records]);
 
   // Pre-memoized active slices with referential stability so unrelated edits never cascade into timers/alarms/notifications
   const rawActiveAlarms = useMemo(
@@ -1095,12 +1094,15 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           target.isContentEditable);
 
       const mod = e.ctrlKey || e.metaKey;
+      const dialogOpen = Boolean(document.querySelector('dialog[open]'));
       if (mod && e.key.toLowerCase() === 'k') {
+        if (dialogOpen && !paletteOpen) return;
         e.preventDefault();
         setPaletteOpen((v) => !v);
         return;
       }
 
+      if (dialogOpen) return;
       if (mod && !inInput && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) void redo();
@@ -1124,11 +1126,12 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       } else if (e.key.toLowerCase() === 't') {
         e.preventDefault();
         setActiveDate(logicalToday);
+        setActiveView('today');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [logicalToday, undo, redo, zenOpen]);
+  }, [logicalToday, undo, redo, zenOpen, paletteOpen]);
 
   const canInstallPwa = Boolean(installPrompt);
   const contextValue = useMemo<AppContextValue>(
@@ -1178,6 +1181,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       isModuleEnabled,
       selectedNoteId,
       setSelectedNoteId,
+      recordToOpen,
+      setRecordToOpen,
       notesInitialTab,
       setNotesInitialTab,
       openDailyNotesArchive,
@@ -1232,6 +1237,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       dismissTimer,
       isModuleEnabled,
       selectedNoteId,
+      recordToOpen,
       notesInitialTab,
       openDailyNotesArchive,
       selectedProjectId,

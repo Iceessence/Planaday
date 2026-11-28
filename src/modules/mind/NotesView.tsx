@@ -44,6 +44,7 @@ import { getRelatedRecords } from '../../core/relationships';
 import { DEFAULT_NOTEBOOKS } from '../../data/sampleData';
 import { extractInlineEntities } from '../../core/mindActions';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { useOpenRecord } from '../../components/Common/recordNavigation';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { computeLineDiff, useBufferedText } from '../../components/Common/SafeTextEditor';
@@ -62,11 +63,12 @@ export const NotesView: React.FC = () => {
     pushToast,
     selectedNoteId,
     setSelectedNoteId,
+    recordToOpen,
+    setRecordToOpen,
     notesInitialTab,
     setNotesInitialTab,
-    setSelectedProjectId,
-    openPdfInStudio,
   } = useApp();
+  const openRecord = useOpenRecord();
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
 
   const [notesTab, setNotesTab] = useState<'all' | 'daily' | 'graph'>(notesInitialTab);
@@ -93,6 +95,12 @@ export const NotesView: React.FC = () => {
   const [noteSortDir, setNoteSortDir] = useState<'asc' | 'desc'>('desc');
   const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'graph'>('edit');
   const [mobilePane, setMobilePane] = useState<'list' | 'editor'>('editor');
+  useEffect(() => {
+    if (recordToOpen?.type !== 'note') return;
+    setMobilePane('editor');
+    setViewMode('edit');
+    setRecordToOpen(null);
+  }, [recordToOpen, setRecordToOpen]);
   const [revisionsOpen, setRevisionsOpen] = useState(false);
   const [revisions, setRevisions] = useState<RevisionRecord[]>([]);
   const [diffRevId, setDiffRevId] = useState<string | null>(null);
@@ -1859,20 +1867,11 @@ export const NotesView: React.FC = () => {
                             <span className="dp-pill">{record.type}</span>{' '}
                             <span className="dp-muted">({relation})</span>
                           </div>
-                          {['note', 'task', 'project', 'diary', 'pdf_doc'].includes(record.type) && <button
+                          {['note', 'task', 'project', 'event', 'diary', 'pdf_doc'].includes(record.type) && <button
                             type="button"
                             className="dp-btn dp-btn-sm"
                             aria-label={`Open linked record ${record.title}`}
-                            onClick={() => {
-                              if (record.type === 'note') setSelectedNoteId(record.id);
-                              else if (record.type === 'task') setActiveView('tasks');
-                              else if (record.type === 'project') {
-                                setSelectedProjectId(record.id);
-                                setActiveView('projects');
-                              }
-                              else if (record.type === 'diary') setActiveView('diary');
-                              else if (record.type === 'pdf_doc') openPdfInStudio(record.id);
-                            }}
+                            onClick={() => openRecord(record)}
                           >
                             Open
                           </button>}

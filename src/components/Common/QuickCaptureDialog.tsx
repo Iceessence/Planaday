@@ -9,12 +9,14 @@ import type {
   ChorePayload,
   GroceryItemPayload,
   HabitPayload,
+  LifeRecord,
   NotePayload,
   RecipePayload,
   RecordType,
   TaskPayload,
   ThoughtPayload,
 } from '../../core/types';
+import { useOpenRecord } from './recordNavigation';
 
 export const QuickCaptureDialog: React.FC = () => {
   const {
@@ -26,8 +28,10 @@ export const QuickCaptureDialog: React.FC = () => {
     startCountdownTimer,
     setActiveView,
   } = useApp();
+  const openRecord = useOpenRecord();
 
   const [input, setInput] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -36,6 +40,9 @@ export const QuickCaptureDialog: React.FC = () => {
   const parsed = useMemo(() => parseQuickCapture(input, logicalToday), [input, logicalToday]);
   const requestedType = overrideType === 'auto' ? parsed.targetType : overrideType;
   const finalType = requestedType === 'person' ? 'thought' : requestedType;
+  const canSaveAndOpen = (finalType === 'note' && settings.enabledModules.notes) ||
+    (finalType === 'task' && settings.enabledModules.tasks) ||
+    (finalType === 'event' && settings.enabledModules.calendar);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,7 +50,10 @@ export const QuickCaptureDialog: React.FC = () => {
     savingRef.current = true;
     setSaving(true);
     setError('');
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    const openAfterSave = canSaveAndOpen && submitter?.getAttribute('value') === 'open';
     try {
+      let created: LifeRecord | undefined;
 
       if (finalType === 'timer') {
         const totalSec = parsed.durationSec ?? (parsed.durationMin ? parsed.durationMin * 60 : 15 * 60);
@@ -55,7 +65,7 @@ export const QuickCaptureDialog: React.FC = () => {
       }
 
       if (finalType === 'task') {
-        await createRecord<TaskPayload>(
+        created = await createRecord<TaskPayload>(
           'task',
           parsed.title,
           { subtasks: [], boardColumn: 'next', sourceProvenance: 'quick_capture' },
@@ -74,7 +84,7 @@ export const QuickCaptureDialog: React.FC = () => {
         const endTotal = h * 60 + m + dur;
         const endH = String(Math.floor(endTotal / 60) % 24).padStart(2, '0');
         const endM = String(endTotal % 60).padStart(2, '0');
-        await createRecord<CalendarEventPayload>(
+        created = await createRecord<CalendarEventPayload>(
           'event',
           parsed.title,
           {
@@ -143,7 +153,7 @@ export const QuickCaptureDialog: React.FC = () => {
           { tags: parsed.tags }
         );
       } else if (finalType === 'note') {
-        await createRecord<NotePayload>(
+        created = await createRecord<NotePayload>(
           'note',
           parsed.title,
           {
@@ -181,6 +191,7 @@ export const QuickCaptureDialog: React.FC = () => {
       setInput('');
       setOverrideType('auto');
       setQuickCaptureOpen(false);
+      if (openAfterSave && created) openRecord(created);
     } catch {
       setError('Capture could not be saved. Your input is still here. Check storage and try again.');
     } finally {
@@ -196,6 +207,7 @@ export const QuickCaptureDialog: React.FC = () => {
       dismissible={!saving}
       title="Universal Quick Capture"
       sheet
+      initialFocusRef={inputRef}
     >
       <form className="dp-stack" onSubmit={handleSave}>
         <label className="dp-stack" style={{ gap: 6 }}>
@@ -204,7 +216,7 @@ export const QuickCaptureDialog: React.FC = () => {
             <code>r:</code> recipe, <code>g:</code> grocery, <code>n:</code> note, <code>timer 15m</code>)
           </span>
           <input
-            autoFocus
+            ref={inputRef}
             disabled={saving}
             aria-label="Quick capture text"
             className="dp-input"
@@ -239,7 +251,7 @@ export const QuickCaptureDialog: React.FC = () => {
                 <option value="timer">Timer</option>
               </select>
             </div>
-            <div className="dp-row" style={{ fontSize: '0.84rem' }}>
+            <div className="dp-row" style={{ flexWrap: 'wrap', overflowWrap: 'anywhere', fontSize: '0.84rem' }}>
               <span className="dp-pill highlight">{finalType}</span>
               <span>
                 <strong>{parsed.title}</strong>
@@ -282,13 +294,16 @@ export const QuickCaptureDialog: React.FC = () => {
           >
             Open Triage / Thought Inbox
           </button>
-          <div className="dp-row">
+          <div className="dp-row" style={{ flexWrap: 'wrap' }}>
             <button type="button" disabled={saving} className="dp-btn" onClick={() => setQuickCaptureOpen(false)}>
               Cancel
             </button>
             <button type="submit" disabled={saving || !input.trim()} className="dp-btn dp-btn-primary">
               {saving ? 'Saving…' : 'Save Capture'}
             </button>
+            {canSaveAndOpen && input.trim() && (
+              <button type="submit" value="open" disabled={saving} className="dp-btn">Save &amp; open</button>
+            )}
           </div>
         </div>
       </form>

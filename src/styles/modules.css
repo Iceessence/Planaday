@@ -137,6 +137,119 @@
   color: var(--dp-muted);
 }
 
+.dp-record-search {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dp-record-search-field {
+  position: relative;
+}
+
+.dp-record-search-field > svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--dp-muted);
+  pointer-events: none;
+}
+
+.dp-record-search-field .dp-input {
+  padding-inline-start: 38px;
+  min-height: 44px;
+}
+
+.dp-record-search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dp-record-search-filters > .dp-select,
+.dp-record-search-filters > .dp-input {
+  flex: 1 1 135px;
+  min-width: 0;
+}
+
+.dp-record-search-status,
+.dp-record-search-result-title,
+.dp-record-search-result-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+
+.dp-record-search-status,
+.dp-record-search-result-title {
+  justify-content: space-between;
+}
+
+.dp-record-search-status,
+.dp-record-search-keyboard {
+  font-size: 0.82rem;
+}
+
+.dp-record-search-status button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dp-record-search-results {
+  max-height: min(47vh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--dp-radius);
+}
+
+.dp-record-search-results:empty {
+  display: none;
+}
+
+.dp-record-search-result {
+  cursor: pointer;
+  min-height: 48px;
+  padding: 9px 12px;
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius);
+  background: var(--dp-surface);
+  overflow-wrap: anywhere;
+}
+
+.dp-record-search-result + .dp-record-search-result {
+  margin-block-start: 5px;
+}
+
+.dp-record-search-result[aria-selected='true'],
+.dp-record-search-result:hover {
+  border-color: var(--dp-accent);
+  background: var(--dp-surface-2);
+}
+
+.dp-record-search-result-detail {
+  margin-block-start: 4px;
+  font-size: 0.82rem;
+}
+
+.dp-task-card:focus-visible {
+  outline: 2px solid var(--dp-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  :root .dp-record-search-filters .dp-btn,
+  .dp-record-search-filters > .dp-select,
+  .dp-record-search-filters > .dp-input {
+    min-height: 44px;
+  }
+
+  .dp-record-search-keyboard {
+    display: none;
+  }
+}
+
 .dp-today-notes {
   gap: 12px;
   min-width: 0;

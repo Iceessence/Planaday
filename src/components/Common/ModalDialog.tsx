@@ -8,6 +8,7 @@ interface ModalDialogProps {
   wide?: boolean;
   sheet?: boolean;
   footer?: React.ReactNode;
+  initialFocusRef?: React.RefObject<HTMLElement | null>;
   children: React.ReactNode;
   /** Disable implicit dismissal for critical workflows; explicit actions remain available. */
   dismissible?: boolean;
@@ -15,7 +16,7 @@ interface ModalDialogProps {
 
 // Unmount closed content while explicitly closing the native dialog to restore focus.
 export const ModalDialog: React.FC<ModalDialogProps> = ({
-  open, onClose, title, wide, sheet, footer, children, dismissible = true,
+  open, onClose, title, wide, sheet, footer, children, dismissible = true, initialFocusRef,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef(onClose);
@@ -27,7 +28,10 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
     const dialog = dialogRef.current;
     if (!open || !dialog) return;
     closing.current = false;
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      dialog.showModal();
+      initialFocusRef?.current?.focus({ preventScroll: true });
+    }
     const handleNativeClose = () => {
       if (!dialog.open && !closing.current) {
         closing.current = true;
@@ -39,7 +43,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
       dialog.removeEventListener('close', handleNativeClose);
       if (dialog.open) dialog.close();
     };
-  }, [open]);
+  }, [open, initialFocusRef]);
   const requestClose = () => {
     if (!dismissible || closing.current) return;
     closeRef.current();

@@ -64,6 +64,40 @@ export function resolveRecordJumpDate(rec: LifeRecord): string | null {
   return rec.doDate ?? rec.dueDate ?? null;
 }
 
+function recordFilter(filter: SearchFilter) {
+  const hidden = new Set(filter.hiddenTypes);
+  const types = filter.types?.length ? new Set(filter.types) : null;
+  const category = filter.category?.toLowerCase();
+  const tag = filter.tag?.toLowerCase();
+  return (record: LifeRecord, jumpDate?: string | null) =>
+    !record.deletedAt && !hidden.has(record.type) && (!types || types.has(record.type)) &&
+    (!category || record.category?.toLowerCase() === category) &&
+    (!tag || (record.tags ?? []).some(value => value.toLowerCase() === tag)) &&
+    (!filter.assigneeId || record.assigneeId === filter.assigneeId) &&
+    (!filter.date || (jumpDate === undefined ? resolveRecordJumpDate(record) : jumpDate) === filter.date);
+}
+
+function recentFirst(a: LifeRecord, b: LifeRecord): number {
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** Browse by metadata and read body text only for records on the visible page. */
+export function browseSearchRecords(records: LifeRecord[], filter: SearchFilter, page: number, pageSize: number) {
+  const matches = recordFilter(filter);
+  const sorted = records.filter(record => matches(record)).sort(recentFirst);
+  const total = sorted.length;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const current = Math.min(Math.max(1, page), pageCount);
+  const hits: SearchHit[] = sorted.slice((current - 1) * pageSize, current * pageSize).map(record => ({
+    record,
+    score: 1,
+    snippet: extractRecordSearchText(record).slice(0, 140),
+    jumpDate: resolveRecordJumpDate(record),
+  }));
+  return { hits, total, page: current, pageCount };
+}
+
 /**
  * Fast ASCII/Unicode alphanumeric tokenizer with zero regex split overhead on hot loops.
  */
@@ -400,28 +434,13 @@ export class InvertedSearchIndex {
       .split(/\s+/)
       .filter((t) => t.length > 0);
 
-    const hiddenSet = filter.hiddenTypes && filter.hiddenTypes.length > 0 ? new Set<RecordType>(filter.hiddenTypes) : null;
-    const typeSet = filter.types && filter.types.length > 0 ? new Set<RecordType>(filter.types) : null;
-    const filterCatLower = filter.category ? filter.category.toLowerCase() : null;
-    const filterTagLower = filter.tag ? filter.tag.toLowerCase() : null;
-
-    const passesFilter = (doc: IndexedDoc): boolean => {
-      const rec = doc.record;
-      if (rec.deletedAt) return false;
-      if (hiddenSet && hiddenSet.has(rec.type)) return false;
-      if (typeSet && !typeSet.has(rec.type)) return false;
-      if (filterCatLower && (rec.category?.toLowerCase() ?? '') !== filterCatLower) return false;
-      if (filterTagLower && !(rec.tags ?? []).some((t) => t.toLowerCase() === filterTagLower)) return false;
-      if (filter.assigneeId && rec.assigneeId !== filter.assigneeId) return false;
-      if (filter.date && doc.jumpDate !== filter.date) return false;
-      return true;
-    };
+    const matches = recordFilter(filter);
 
     const matched: Array<{ doc: IndexedDoc; score: number }> = [];
 
     if (queryTokens.length === 0) {
       for (const doc of this.docs.values()) {
-        if (!passesFilter(doc)) continue;
+        if (!matches(doc.record, doc.jumpDate)) continue;
         matched.push({ doc, score: 1 });
       }
     } else {
@@ -445,7 +464,7 @@ export class InvertedSearchIndex {
           if (!allMatch) continue;
 
           const doc = this.docs.get(slot);
-          if (!doc || !passesFilter(doc)) continue;
+          if (!doc || !matches(doc.record, doc.jumpDate)) continue;
 
           // Title match boost
           for (let i = 0; i < queryTokens.length; i++) {
@@ -458,12 +477,7 @@ export class InvertedSearchIndex {
     }
 
     // Direct lexicographical ISO-8601 comparison avoids costly Intl.Collator overhead on 100k+ hits.
-    matched.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      const ua = a.doc.record.updatedAt;
-      const ub = b.doc.record.updatedAt;
-      return ua < ub ? 1 : ua > ub ? -1 : 0;
-    });
+    matched.sort((a, b) => b.score - a.score || recentFirst(a.doc.record, b.doc.record));
 
     const total = matched.length;
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -498,5 +512,3 @@ export class InvertedSearchIndex {
     };
   }
 }
-
-export const globalSearchIndex = new InvertedSearchIndex();
