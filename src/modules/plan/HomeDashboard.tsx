@@ -45,6 +45,7 @@ export const HomeDashboard: React.FC = () => {
     setActiveDate,
     setActiveView,
     openEventInCalendar,
+    openPeriodSpread,
     setQuickCaptureOpen,
     runningTimers,
     startCountdownTimer,
@@ -231,8 +232,14 @@ export const HomeDashboard: React.FC = () => {
             Today&apos;s Momentum ({completedDayTargets}/{totalDayTargets || 1} core targets)
           </strong>
           <div className="dp-row" style={{ gap: 6 }}>
-            <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setActiveView('today')}>
+            <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setActiveView('calendar')}>
+              <Calendar size={14} /> Flow Calendar
+            </button>
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('today')}>
               Open Today Spread
+            </button>
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => openPeriodSpread('week', activeDate)}>
+              Week / Month / Year
             </button>
             <button type="button" className="dp-btn dp-btn-sm" onClick={() => setQuickCaptureOpen(true)}>
               <Plus size={14} /> Quick Capture

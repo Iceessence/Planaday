@@ -238,11 +238,22 @@ export const DigitalPlannerView: React.FC = () => {
     return { backgroundColor: pg.paperColor };
   };
 
+  const isLightHex = (hex: string): boolean => {
+    const clean = (hex || '').replace('#', '').trim();
+    if (clean.length !== 6) return true;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return true;
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 145;
+  };
+
   const renderPageInterior = (pg: PlannerPageDef, idx: number) => (
     <div
       key={pg.id}
       style={{
         ...renderPaperBg(pg),
+        color: isLightHex(pg.paperColor) ? '#221c15' : '#f4f0e8',
         position: 'relative',
         minHeight: bookPayload.orientation === 'portrait' ? 540 : 420,
         padding: 18,
