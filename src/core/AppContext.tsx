@@ -1146,6 +1146,65 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     }
   }, [activeEvents, logicalToday, settings.notificationsEnabled, settings.notificationPrefs]);
 
+  // Schedule native Capacitor alerts for today's Due Chores & Medication Reminders
+  useEffect(() => {
+    const prefs = settings.notificationPrefs;
+    if (!settings.notificationsEnabled || !prefs.enabled) return;
+    const nowMs = Date.now();
+    if (prefs.notifyChores && activeChores.length > 0) {
+      const digestChores = activeChores.filter(
+        (c) => !c.payload.paused && c.payload.notifyEnabled !== false && !c.payload.customReminderTime && c.payload.nextDueDate <= logicalToday
+      );
+      if (digestChores.length > 0 && prefs.choreReminderTime) {
+        const [ch, cm] = prefs.choreReminderTime.split(':').map(Number);
+        const fire = new Date();
+        fire.setHours(ch || 9, cm || 0, 0, 0);
+        if (fire.getTime() > nowMs) {
+          void scheduleNativeNotification(
+            `chores-digest-${logicalToday}`,
+            `${digestChores.length} Chore${digestChores.length === 1 ? '' : 's'} Due Today`,
+            digestChores.slice(0, 3).map((c) => c.title).join(', '),
+            fire.getTime()
+          );
+        }
+      }
+      for (const c of activeChores) {
+        if (c.payload.paused || c.payload.notifyEnabled === false || !c.payload.customReminderTime || c.payload.nextDueDate > logicalToday) continue;
+        const [ch, cm] = c.payload.customReminderTime.split(':').map(Number);
+        const fire = new Date();
+        fire.setHours(ch || 9, cm || 0, 0, 0);
+        if (fire.getTime() > nowMs) {
+          void scheduleNativeNotification(
+            `chore-${c.id}-${logicalToday}`,
+            `Chore Reminder: ${c.title}`,
+            `Due today in ${c.payload.room}`,
+            fire.getTime()
+          );
+        }
+      }
+    }
+    if (prefs.notifyAlarms && activeMeds.length > 0) {
+      for (const m of activeMeds) {
+        const mp = m.payload as { dose?: string; timeOfDay?: string; secondTimeOfDay?: string; reminderEnabled?: boolean; skippedLog?: Array<{ date: string }> };
+        if (mp.reminderEnabled === false) continue;
+        if ((mp.skippedLog ?? []).some((s) => s.date === logicalToday)) continue;
+        for (const medTime of [mp.timeOfDay, mp.secondTimeOfDay].filter((t): t is string => Boolean(t))) {
+          const [mh, mm] = medTime.split(':').map(Number);
+          const fire = new Date();
+          fire.setHours(mh || 8, mm || 0, 0, 0);
+          if (fire.getTime() > nowMs) {
+            void scheduleNativeNotification(
+              `med-${m.id}-${logicalToday}-${medTime}`,
+              `Medication Reminder: ${m.title}`,
+              `Time to take ${mp.dose || 'your dose'} (${medTime})`,
+              fire.getTime()
+            );
+          }
+        }
+      }
+    }
+  }, [activeChores, activeMeds, logicalToday, settings.notificationsEnabled, settings.notificationPrefs]);
+
   const setActiveView = useCallback((nextView: NavView) => {
     setActiveViewRaw((prevView) => {
       if (prevView !== nextView) {

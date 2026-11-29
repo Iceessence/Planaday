@@ -8,8 +8,7 @@
   },
   "plugins": {
     "LocalNotifications": {
-      "iconColor": "#a97434",
-      "sound": "default"
+      "iconColor": "#a97434"
     }
   }
 }

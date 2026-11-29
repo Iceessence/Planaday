@@ -32,8 +32,11 @@ import { compactOutbox, wipeSampleData } from '../../core/repository';
 import { applyOnboardingPreset, ONBOARDING_PRESETS } from '../../data/sampleData';
 import { audioEngine } from '../../core/audio';
 import {
+  checkNativeExactAlarmStatus,
   detectRuntimePlatform,
+  openNativeExactAlarmSettings,
   requestAlarmNotificationPermission,
+  sendNativeImmediateNotification,
   syncPushConfigToServer,
 } from '../../core/nativeAlarms';
 import { PLANADAY_RELEASE } from '../../core/releaseInfo';
@@ -134,8 +137,14 @@ export const SettingsView: React.FC = () => {
   } = useApp();
 
   const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'sync' | 'export' | 'schedule'>('theme');
+  const [exactAlarmStatus, setExactAlarmStatus] = useState<'granted' | 'denied' | 'unsupported'>('unsupported');
   const [addMobileTabKey, setAddMobileTabKey] = useState<string>('today');
   const [dragMobileIdx, setDragMobileIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (tab !== 'notifications') return;
+    void checkNativeExactAlarmStatus().then(setExactAlarmStatus);
+  }, [tab]);
   const [newWsName, setNewWsName] = useState('');
   const [newProfName, setNewProfName] = useState('');
   const [newProfEmoji, setNewProfEmoji] = useState('😊');
@@ -333,16 +342,43 @@ export const SettingsView: React.FC = () => {
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
             <div className="dp-between">
               <h4><Bell size={16} /> Master Notification &amp; Sound Controls</h4>
-              <button
-                type="button"
-                className="dp-btn dp-btn-primary dp-btn-sm"
-                onClick={async () => {
-                  const ok = await requestAlarmNotificationPermission();
-                  pushToast(ok ? 'OS Notifications enabled!' : 'Browser denied notification permission — check site settings.');
-                }}
-              >
-                Enable OS / Lock-Screen Notifications
-              </button>
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-primary dp-btn-sm"
+                  onClick={async () => {
+                    const ok = await requestAlarmNotificationPermission();
+                    const exact = await checkNativeExactAlarmStatus();
+                    setExactAlarmStatus(exact);
+                    pushToast(
+                      ok
+                        ? exact === 'denied'
+                          ? 'OS Notifications enabled! Tap "Allow Exact Alarms" next for locked-screen precision.'
+                          : 'OS Notifications enabled!'
+                        : 'Notification permission denied — check Android App Info → Notifications.'
+                    );
+                  }}
+                >
+                  Enable OS / Lock-Screen Notifications
+                </button>
+                {detectRuntimePlatform().platform === 'capacitor-native' && exactAlarmStatus !== 'unsupported' && (
+                  <button
+                    type="button"
+                    className={`dp-btn dp-btn-sm ${exactAlarmStatus === 'granted' ? '' : 'dp-btn-primary'}`}
+                    onClick={async () => {
+                      const next = await openNativeExactAlarmSettings();
+                      setExactAlarmStatus(next);
+                      pushToast(
+                        next === 'granted'
+                          ? 'Exact Alarms enabled for locked-screen alerts!'
+                          : 'Opened Android Alarms & Reminders setting — toggle Planaday ON.'
+                      );
+                    }}
+                  >
+                    {exactAlarmStatus === 'granted' ? 'Exact Alarms ✓' : 'Allow Exact Alarms'}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="dp-row" style={{ gap: 16 }}>
@@ -402,27 +438,75 @@ export const SettingsView: React.FC = () => {
                   onChange={(e) => updateNotif({ quietHoursEnd: e.target.value })}
                 />
               </div>
-              <button
-                type="button"
-                className="dp-btn dp-btn-sm"
-                onClick={() => {
-                  if (np.soundEnabled && np.volume > 0) audioEngine.playChime(np.chimeStyle, np.volume / 100);
-                  if (np.osPushEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                    try {
-                      new Notification('Planaday Test Alert', { body: 'Notifications and sound are working on this device!' });
-                    } catch {
-                      // fallback toast below
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={async () => {
+                    if (np.soundEnabled && np.volume > 0) audioEngine.playChime(np.chimeStyle, np.volume / 100);
+                    const isNative = detectRuntimePlatform().platform === 'capacitor-native';
+                    if (isNative) {
+                      const ok = await requestAlarmNotificationPermission();
+                      if (!ok) {
+                        pushToast('Android notification permission is off — enable Notifications in App Info.', { tone: 'warn' });
+                        return;
+                      }
+                      const sent = await sendNativeImmediateNotification(
+                        'Planaday Test Alert',
+                        'Android OS notifications and sound are working on this phone!',
+                        0
+                      );
+                      pushToast(
+                        sent
+                          ? '🔔 Native Android notification sent! Pull down your notification bar.'
+                          : 'Could not schedule native Android notification — check App Info → Notifications.',
+                        { tone: sent ? 'info' : 'warn' }
+                      );
+                      return;
                     }
-                  }
-                  pushToast(
-                    np.soundEnabled
-                      ? '🔔 Test notification fired! (Check OS banner & volume)'
-                      : '🔔 Test notification fired (sound chime is muted in settings).'
-                  );
-                }}
-              >
-                🔔 Send Test Notification
-              </button>
+                    if (np.osPushEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                      try {
+                        new Notification('Planaday Test Alert', { body: 'Notifications and sound are working on this device!' });
+                      } catch {
+                        // fallback toast below
+                      }
+                    }
+                    pushToast(
+                      np.soundEnabled
+                        ? '🔔 Test notification fired! (Check OS banner & volume)'
+                        : '🔔 Test notification fired (sound chime is muted in settings).'
+                    );
+                  }}
+                >
+                  🔔 Send Test Notification
+                </button>
+                {detectRuntimePlatform().platform === 'capacitor-native' && (
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={async () => {
+                      const ok = await requestAlarmNotificationPermission();
+                      if (!ok) {
+                        pushToast('Enable Android notification permission first.', { tone: 'warn' });
+                        return;
+                      }
+                      const sent = await sendNativeImmediateNotification(
+                        'Planaday Lock-Screen Test',
+                        'Locked-screen background notifications are working!',
+                        5000
+                      );
+                      pushToast(
+                        sent
+                          ? '🔒 Lock your screen now — test alert will arrive in 5 seconds!'
+                          : 'Could not schedule 5-second test alert.',
+                        { tone: sent ? 'info' : 'warn' }
+                      );
+                    }}
+                  >
+                    🔒 Test Lock-Screen (5s)
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="dp-grid-2" style={{ gap: 12 }}>

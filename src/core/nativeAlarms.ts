@@ -5,28 +5,50 @@ import { audioEngine } from './audio';
 import { getOrInitSettings } from './db';
 import type { ChimeStyle, NotificationPreferences } from './types';
 
+export const PLANADAY_ALERT_CHANNEL_ID = 'planaday_alerts';
+
 export interface NativeBridgeInfo {
   platform: 'capacitor-native' | 'electron-desktop' | 'web-pwa';
   canWakeWhenBrowserClosed: boolean;
+}
+
+interface CapacitorLocalNotificationItem {
+  id: number;
+  title: string;
+  body: string;
+  channelId?: string;
+  schedule?: { at: Date; allowWhileIdle?: boolean };
+  sound?: string;
 }
 
 interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
   Plugins?: {
     LocalNotifications?: {
+      checkPermissions?: () => Promise<{ display: string }>;
       requestPermissions: () => Promise<{ display: string }>;
-      schedule: (opts: {
-        notifications: Array<{
-          id: number;
-          title: string;
-          body: string;
-          schedule: { at: Date; allowWhileIdle?: boolean };
-          sound?: string;
-        }>;
+      createChannel?: (channel: {
+        id: string;
+        name: string;
+        description?: string;
+        importance?: 1 | 2 | 3 | 4 | 5;
+        visibility?: -1 | 0 | 1;
+        vibration?: boolean;
+        lights?: boolean;
+        lightColor?: string;
       }) => Promise<void>;
+      checkExactNotificationSetting?: () => Promise<{ exact_alarm: 'granted' | 'denied' | string }>;
+      changeExactNotificationSetting?: () => Promise<{ exact_alarm: 'granted' | 'denied' | string }>;
+      schedule: (opts: { notifications: CapacitorLocalNotificationItem[] }) => Promise<void>;
       cancel: (opts: { notifications: Array<{ id: number }> }) => Promise<void>;
     };
   };
+}
+
+let channelReadyPromise: Promise<void> | null = null;
+
+export function __resetNativeNotificationChannelStateForTests(): void {
+  channelReadyPromise = null;
 }
 
 function getCapacitor(): CapacitorGlobal | null {
@@ -53,10 +75,63 @@ function hashIdToInt(str: string): number {
   return Math.abs(h % 2000000000) + 1;
 }
 
+/**
+ * Creates a High-Importance, Lock-Screen-Visible Android 8+ notification channel once per session.
+ * Omitting `sound` uses Android's system default notification tone cleanly without requiring a custom res/raw file.
+ */
+export async function ensureNativeNotificationChannel(): Promise<void> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!plugin?.createChannel) return;
+  if (!channelReadyPromise) {
+    channelReadyPromise = plugin
+      .createChannel({
+        id: PLANADAY_ALERT_CHANNEL_ID,
+        name: 'Planaday Alerts & Timers',
+        description: 'High-priority alarms, timers, calendar events, chores, and medication reminders',
+        importance: 5, // MAX: heads-up banner + sound + wake
+        visibility: 1, // PUBLIC: show on lock screen
+        vibration: true,
+        lights: true,
+        lightColor: '#a97434',
+      })
+      .catch(() => {
+        // Non-fatal (e.g. iOS or older WebView); allow retry later
+        channelReadyPromise = null;
+      });
+  }
+  await channelReadyPromise;
+}
+
+export async function checkNativeExactAlarmStatus(): Promise<'granted' | 'denied' | 'unsupported'> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!plugin?.checkExactNotificationSetting) return 'unsupported';
+  try {
+    const res = await plugin.checkExactNotificationSetting();
+    return res.exact_alarm === 'granted' ? 'granted' : 'denied';
+  } catch {
+    return 'unsupported';
+  }
+}
+
+export async function openNativeExactAlarmSettings(): Promise<'granted' | 'denied' | 'unsupported'> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!plugin?.changeExactNotificationSetting) return 'unsupported';
+  try {
+    const res = await plugin.changeExactNotificationSetting();
+    return res.exact_alarm === 'granted' ? 'granted' : 'denied';
+  } catch {
+    return 'unsupported';
+  }
+}
+
 export async function requestAlarmNotificationPermission(): Promise<boolean> {
   const cap = getCapacitor();
   if (cap?.isNativePlatform?.() && cap.Plugins?.LocalNotifications) {
     try {
+      await ensureNativeNotificationChannel();
       const perm = await cap.Plugins.LocalNotifications.requestPermissions();
       return perm.display === 'granted';
     } catch {
@@ -66,7 +141,12 @@ export async function requestAlarmNotificationPermission(): Promise<boolean> {
   if (typeof Notification !== 'undefined') {
     if (Notification.permission === 'granted') return true;
     if (Notification.permission !== 'denied') {
-      try { const res = await Notification.requestPermission(); return res === 'granted'; } catch { return false; }
+      try {
+        const res = await Notification.requestPermission();
+        return res === 'granted';
+      } catch {
+        return false;
+      }
     }
   }
   return false;
@@ -74,7 +154,9 @@ export async function requestAlarmNotificationPermission(): Promise<boolean> {
 
 /**
  * Schedules a real OS-level native alarm/timer/event notification on Android/iOS (Capacitor)
- * so alerts fire even when Chrome/the app is closed and the screen is locked.
+ * so alerts fire even when the app is closed and the screen is locked.
+ * Automatically falls back to inexact scheduling if Android 14+ blocks `allowWhileIdle` before
+ * the user grants "Alarms & reminders" permission.
  */
 export async function scheduleNativeNotification(
   id: string,
@@ -84,15 +166,35 @@ export async function scheduleNativeNotification(
 ): Promise<boolean> {
   if (!Number.isFinite(fireAtMs) || fireAtMs <= Date.now()) return false;
   const cap = getCapacitor();
-  if (cap?.isNativePlatform?.() && cap.Plugins?.LocalNotifications) {
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!plugin) return false;
+  await ensureNativeNotificationChannel();
+  const notifId = hashIdToInt(id);
+  try {
+    await plugin.schedule({
+      notifications: [
+        {
+          id: notifId,
+          title,
+          body,
+          channelId: PLANADAY_ALERT_CHANNEL_ID,
+          schedule: { at: new Date(fireAtMs), allowWhileIdle: true },
+        },
+      ],
+    });
+    return true;
+  } catch {
+    // Android 14+ throws SecurityException when SCHEDULE_EXACT_ALARM is not granted yet.
+    // Retry without allowWhileIdle so the reminder still delivers instead of silently dropping!
     try {
-      await cap.Plugins.LocalNotifications.schedule({
+      await plugin.schedule({
         notifications: [
           {
-            id: hashIdToInt(id),
+            id: notifId,
             title,
             body,
-            schedule: { at: new Date(fireAtMs), allowWhileIdle: true },
+            channelId: PLANADAY_ALERT_CHANNEL_ID,
+            schedule: { at: new Date(fireAtMs) },
           },
         ],
       });
@@ -101,7 +203,41 @@ export async function scheduleNativeNotification(
       return false;
     }
   }
-  return false;
+}
+
+/**
+ * Fires an immediate (or short-delay lock-screen test) native Android/iOS OS notification.
+ * Returns true if handed to Capacitor LocalNotifications cleanly.
+ */
+export async function sendNativeImmediateNotification(
+  title: string,
+  body: string,
+  delayMs = 0
+): Promise<boolean> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!plugin) return false;
+  await ensureNativeNotificationChannel();
+  const notifId = hashIdToInt(`now:${Date.now()}:${title}`);
+  if (delayMs > 0) {
+    return scheduleNativeNotification(`delay:${notifId}`, title, body, Date.now() + delayMs);
+  }
+  try {
+    await plugin.schedule({
+      notifications: [
+        {
+          id: notifId,
+          title,
+          body,
+          channelId: PLANADAY_ALERT_CHANNEL_ID,
+        },
+      ],
+    });
+    return true;
+  } catch {
+    // Some Android versions prefer an explicit +500ms schedule timestamp over omitted schedule
+    return scheduleNativeNotification(`immed:${notifId}`, title, body, Date.now() + 500);
+  }
 }
 
 export async function cancelNativeNotification(id: string): Promise<void> {
@@ -129,11 +265,18 @@ export function fireLocalAlert(
   if (prefs?.soundEnabled !== false && vol01 > 0) {
     audioEngine.playChime(style, vol01);
   }
-  if (prefs?.osPushEnabled !== false && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-    try {
-      new Notification(title, { body, icon: '/icons/icon.svg' });
-    } catch {
-      // fallback to in-app chime/toast
+  if (prefs?.osPushEnabled !== false) {
+    const cap = getCapacitor();
+    if (cap?.isNativePlatform?.() && cap.Plugins?.LocalNotifications) {
+      void sendNativeImmediateNotification(title, body, 0);
+      return;
+    }
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        new Notification(title, { body, icon: '/icons/icon.svg' });
+      } catch {
+        // fallback to in-app chime/toast
+      }
     }
   }
 }
@@ -178,14 +321,16 @@ export async function syncPushConfigToServer(
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-    const res = await fetch(`${base}/api/push-config`, {
-      method: 'POST',
-      headers,
-      signal: controller.signal,
-      body: JSON.stringify(body),
-    });
-    return res.ok;
-    } finally { clearTimeout(timeout); }
+      const res = await fetch(`${base}/api/push-config`, {
+        method: 'POST',
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify(body),
+      });
+      return res.ok;
+    } finally {
+      clearTimeout(timeout);
+    }
   } catch {
     return false;
   }
