@@ -475,16 +475,18 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     };
   }, []);
 
-  // Live reactive queries from IndexedDB (Unified Life Graph)
-  const allRecordsIncludingTrash = useLiveQuery(() => db.records.toArray(), []) ?? EMPTY_RECORDS;
+  // Selective indexed queries from IndexedDB (eliminates global full-table toArray() fan-out across workspaces)
+  const workspaceRecordsAll =
+    useLiveQuery(
+      () => db.records.where('workspaceId').equals(settings.activeWorkspaceId).toArray(),
+      [settings.activeWorkspaceId]
+    ) ?? EMPTY_RECORDS;
   const openConflicts = useLiveQuery(() => db.syncConflicts.filter((c) => !c.resolved).toArray(), []) ?? EMPTY_CONFLICTS;
+  const allRecordsIncludingTrash = workspaceRecordsAll;
 
   const allWorkspaceRecords = useMemo(
-    () =>
-      allRecordsIncludingTrash.filter(
-        (r) => !r.deletedAt && r.workspaceId === settings.activeWorkspaceId
-      ),
-    [allRecordsIncludingTrash, settings.activeWorkspaceId]
+    () => workspaceRecordsAll.filter((r) => !r.deletedAt),
+    [workspaceRecordsAll]
   );
 
   // Respect active Family Member Profile (shows member's own items + shared/important household items)
@@ -520,21 +522,21 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const rawTrashedRecords = useMemo(
     () =>
-      allRecordsIncludingTrash.filter(
+      workspaceRecordsAll.filter(
         (r) =>
           Boolean(r.deletedAt) &&
-          r.workspaceId === settings.activeWorkspaceId &&
           isRecordVisibleForProfile(r, settings.activeProfileId)
       ),
-    [allRecordsIncludingTrash, settings.activeWorkspaceId, settings.activeProfileId]
+    [workspaceRecordsAll, settings.activeProfileId]
   );
   const trashedRecords = useStableRecordSlice(rawTrashedRecords);
 
-  // Timers persisted in IndexedDB so concurrent countdowns reconstruct accurately across reload
-  const rawActiveTimerRecords = useMemo(
-    () => allRecordsIncludingTrash.filter((r) => r.type === 'timer' && !r.deletedAt && r.status === 'active'),
-    [allRecordsIncludingTrash]
-  );
+  // Timers persisted in IndexedDB across workspaces via selective `type` index so concurrent countdowns survive switch/reload
+  const rawActiveTimerRecords =
+    useLiveQuery(
+      () => db.records.where('type').equals('timer').filter((r) => !r.deletedAt && r.status === 'active').toArray(),
+      []
+    ) ?? EMPTY_RECORDS;
   const stableActiveTimerRecords = useStableRecordSlice(rawActiveTimerRecords);
   const runningTimers = useMemo<RunningTimer[]>(() => {
     return stableActiveTimerRecords.map((r) => {

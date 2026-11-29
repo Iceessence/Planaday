@@ -137,6 +137,16 @@ export async function completeActionAtomically(
 
     if (target.type === 'chore') {
       const cp = target.payload as unknown as ChorePayload;
+      const completionKey = `${target.id}:${options.completedDateIso}`;
+      const existingCompletions = cp.completions ?? [];
+      if (
+        existingCompletions.some(
+          (c) => (c.completionId && c.completionId === completionKey) || c.completedDate === options.completedDateIso
+        )
+      ) {
+        // Idempotent guard against duplicate rapid double-clicks / synced completion replay on the same date
+        return changes;
+      }
       const scheduledDue = cp.nextDueDate || options.completedDateIso;
       const daysDelta = diffDaysIso(scheduledDue, options.completedDateIso);
       const wasOnTime = daysDelta <= 0;
@@ -155,9 +165,10 @@ export async function completeActionAtomically(
           usageCount: 0,
           checklist: (cp.checklist ?? []).map((c) => ({ ...c, done: false })),
           completions: [
-            ...(cp.completions ?? []),
+            ...existingCompletions,
             {
               id: createId('cmp'),
+              completionId: completionKey,
               completedAt: now,
               completedDate: options.completedDateIso,
               scheduledDueDate: scheduledDue,

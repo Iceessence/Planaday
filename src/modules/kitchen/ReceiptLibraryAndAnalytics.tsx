@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
-import { getBlobObjectUrl } from '../../core/db';
+import { useBlobUrl } from '../../core/useBlobUrl';
 import { triggerBrowserDownload } from '../../core/backup';
 import { canonicalizeIngredientName, inferAisle } from '../../core/kitchenActions';
 import {
@@ -42,33 +42,9 @@ import type {
   ReceiptPayload,
 } from '../../core/types';
 
-// --- Owned Thumbnail Hook (safe with BoundedBlobUrlCache, zero memory leaks) ---
+// --- Reference-counted Thumbnail Hook (zero premature revocation or memory leaks) ---
 const ReceiptThumb: React.FC<{ blobHash?: string; alt: string; size?: number }> = ({ blobHash, alt, size = 56 }) => {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    let owned: string | null = null;
-    if (!blobHash) {
-      setUrl(null);
-      return;
-    }
-    void getBlobObjectUrl(blobHash, false, true)
-      .then((u) => {
-        if (!alive) {
-          if (u) URL.revokeObjectURL(u);
-          return;
-        }
-        owned = u;
-        setUrl(u);
-      })
-      .catch(() => {
-        if (alive) setUrl(null);
-      });
-    return () => {
-      alive = false;
-      if (owned) URL.revokeObjectURL(owned);
-    };
-  }, [blobHash]);
+  const { url } = useBlobUrl(blobHash, true);
 
   if (!url) {
     return (
@@ -131,7 +107,6 @@ export const ReceiptLibraryPanel: React.FC<{
   const [dateTo, setDateTo] = useState('');
   const [sortBy, setSortBy] = useState<'date' | 'total' | 'merchant'>('date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
-  const [fullImgUrl, setFullImgUrl] = useState<string | null>(null);
 
   // Return & Reversal Modals
   const [returnModalReceipt, setReturnModalReceipt] = useState<LifeRecord<ReceiptPayload> | null>(null);
@@ -188,33 +163,9 @@ export const ReceiptLibraryPanel: React.FC<{
     setImgPageIdx(0);
   }, [activeReceipt?.id]);
 
-  useEffect(() => {
-    let alive = true;
-    let owned: string | null = null;
-    const hashes = activeReceipt?.payload.originalBlobHashes ?? [];
-    const safeIdx = Math.min(imgPageIdx, Math.max(0, hashes.length - 1));
-    const hash = hashes[safeIdx];
-    if (!hash) {
-      setFullImgUrl(null);
-      return;
-    }
-    void getBlobObjectUrl(hash, false, true)
-      .then((u) => {
-        if (!alive) {
-          if (u) URL.revokeObjectURL(u);
-          return;
-        }
-        owned = u;
-        setFullImgUrl(u);
-      })
-      .catch(() => {
-        if (alive) setFullImgUrl(null);
-      });
-    return () => {
-      alive = false;
-      if (owned) URL.revokeObjectURL(owned);
-    };
-  }, [activeReceipt?.id, imgPageIdx, activeReceipt?.payload.originalBlobHashes?.length]);
+  const activeReceiptHashes = activeReceipt?.payload.originalBlobHashes ?? [];
+  const safeImgIdx = Math.min(imgPageIdx, Math.max(0, activeReceiptHashes.length - 1));
+  const { url: fullImgUrl } = useBlobUrl(activeReceiptHashes[safeImgIdx], false);
 
   const spendingByCurrency = useMemo(() => {
     const map = new Map<string, number>();

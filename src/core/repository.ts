@@ -132,13 +132,13 @@ export async function createRecord<P = Record<string, unknown>>(
   type: RecordType,
   title: string,
   payload: P,
-  extra: Partial<Omit<LifeRecord<P>, 'id' | 'type' | 'title' | 'payload'>> = {},
+  extra: Partial<Omit<LifeRecord<P>, 'type' | 'title' | 'payload'>> = {},
   options: SaveOptions = {}
 ): Promise<LifeRecord<P>> {
   const settings = await getOrInitSettings();
   const now = new Date().toISOString();
   const record: LifeRecord<P> = {
-    id: createId(type.slice(0, 4)),
+    id: extra.id ?? createId(type.slice(0, 4)),
     workspaceId: extra.workspaceId ?? settings.activeWorkspaceId,
     type,
     title,

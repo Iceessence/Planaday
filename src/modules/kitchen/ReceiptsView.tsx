@@ -27,7 +27,8 @@ import {
   X,
 } from 'lucide-react';
 import { useApp, useSyncState } from '../../core/AppContext';
-import { createId, db, getBlobObjectUrl, storeBlob } from '../../core/db';
+import { createId, db, storeBlob } from '../../core/db';
+import { useBlobUrl } from '../../core/useBlobUrl';
 import { detectDocumentBounds, runHybridOcr, type Point2D } from '../../core/documentScanner';
 import {
   extractReceiptFromPdfBytes,
@@ -177,7 +178,7 @@ export const ReceiptsView: React.FC = () => {
   const [pages, setPages] = useState<ReceiptImagePage[]>([]);
   const [activePageIdx, setActivePageIdx] = useState(0);
   const [showEnhanced, setShowEnhanced] = useState(true);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewDecodeError, setPreviewDecodeError] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [existingFileModalOpen, setExistingFileModalOpen] = useState(false);
   const [sourcePdfDocId, setSourcePdfDocId] = useState<string | null>(null);
@@ -282,34 +283,12 @@ export const ReceiptsView: React.FC = () => {
 
   const activePage = pages[Math.min(activePageIdx, Math.max(0, pages.length - 1))] ?? null;
 
-  // Owned Blob URL preview for active captured page
-  useEffect(() => {
-    let alive = true;
-    let owned: string | null = null;
-    const hash = showEnhanced
-      ? activePage?.enhancedBlobHash || activePage?.originalBlobHash
-      : activePage?.originalBlobHash;
-    if (!hash) {
-      setPreviewUrl(null);
-      return;
-    }
-    void getBlobObjectUrl(hash, false, true)
-      .then((u) => {
-        if (!alive) {
-          if (u) URL.revokeObjectURL(u);
-          return;
-        }
-        owned = u;
-        setPreviewUrl(u);
-      })
-      .catch(() => {
-        if (alive) setPreviewUrl(null);
-      });
-    return () => {
-      alive = false;
-      if (owned) URL.revokeObjectURL(owned);
-    };
-  }, [activePage?.originalBlobHash, activePage?.enhancedBlobHash, showEnhanced]);
+  // Reference-counted ObjectURL lease for active captured page (+ HEIC fallback notice)
+  const activePageHash = showEnhanced
+    ? activePage?.enhancedBlobHash || activePage?.originalBlobHash
+    : activePage?.originalBlobHash;
+  const { url: previewUrl, isHeic: previewIsHeic } = useBlobUrl(activePageHash, false);
+  useEffect(() => { setPreviewDecodeError(false); }, [activePageHash]);
 
   // Live financial reconciliation calculation (never silently fudged! — §5)
   const financeRecon = useMemo(() => calculateReceiptTotals(lines, {
@@ -1297,12 +1276,19 @@ export const ReceiptsView: React.FC = () => {
                   </div>
 
                   <div className="dp-card dp-stack" style={{ padding: 12, gap: 6, alignItems: 'center' }}>
-                    {previewUrl ? (
+                    {previewUrl && !previewDecodeError ? (
                       <img
                         src={previewUrl}
                         alt={`Receipt page ${activePage.pageNumber}`}
+                        onError={() => setPreviewDecodeError(true)}
                         style={{ maxWidth: '100%', maxHeight: 420, objectFit: 'contain', borderRadius: 6 }}
                       />
+                    ) : previewIsHeic || previewDecodeError ? (
+                      <div className="dp-banner warn" role="status" style={{ fontSize: '0.82rem' }}>
+                        <span>
+                          Original {previewIsHeic ? 'HEIC/HEIF' : 'image'} file is safely saved in Planaday storage, but this browser cannot natively decode the image preview. Use the optional GPU OCR worker, or convert to JPEG/PNG / paste receipt text below.
+                        </span>
+                      </div>
                     ) : (
                       <div className="dp-muted" style={{ padding: 24 }}>
                         {activePage.sourceKind === 'pdf' ? 'PDF receipt queued — ready for text extraction.' : 'Loading receipt preview…'}
@@ -1468,12 +1454,17 @@ export const ReceiptsView: React.FC = () => {
                         {showEnhanced ? 'Enhanced' : 'Original'}
                       </button>
                     </div>
-                    {previewUrl ? (
+                    {previewUrl && !previewDecodeError ? (
                       <img
                         src={previewUrl}
                         alt="Scanned receipt reference"
+                        onError={() => setPreviewDecodeError(true)}
                         style={{ width: '100%', maxHeight: 460, objectFit: 'contain', borderRadius: 6, border: '1px solid var(--dp-border)' }}
                       />
+                    ) : previewIsHeic || previewDecodeError ? (
+                      <div className="dp-banner warn" role="status" style={{ fontSize: '0.78rem' }}>
+                        HEIC / unsupported browser image preview preserved safely in storage. Use GPU OCR or edit extracted text below.
+                      </div>
                     ) : (
                       <div className="dp-muted" style={{ fontSize: '0.8rem' }}>PDF / text receipt reference</div>
                     )}

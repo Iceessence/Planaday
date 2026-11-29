@@ -1,0 +1,436 @@
+{
+  "mode": "before",
+  "capturedAt": "2026-11-29T05:04:40.909Z",
+  "browser": "Chrome/158.0.8127.88",
+  "runs": [
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "coldReadyMs": 1029.5,
+      "initialHeading": "Sat, Nov 28, 2026",
+      "pageErrors": [],
+      "consoleErrors": [],
+      "routeMetrics": [
+        {
+          "id": "calendar",
+          "clicked": "sidebar",
+          "navMs": 390.8,
+          "docOverflow": false,
+          "scrollWidth": 1425,
+          "clientWidth": 1425,
+          "heading": "Flow Calendar",
+          "domNodes": 840,
+          "mainTextLen": 1289
+        },
+        {
+          "id": "today",
+          "clicked": "sidebar",
+          "navMs": 396.7,
+          "docOverflow": false,
+          "scrollWidth": 1425,
+          "clientWidth": 1425,
+          "heading": "Sat, Nov 28, 2026",
+          "domNodes": 847,
+          "mainTextLen": 1602
+        },
+        {
+          "id": "planner",
+          "clicked": "sidebar",
+          "navMs": 386.1,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Period Planner",
+          "domNodes": 597,
+          "mainTextLen": 228
+        },
+        {
+          "id": "notes",
+          "clicked": "sidebar",
+          "navMs": 397.1,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Rich Block / Live-Markdown Notes, Daily Notes Archive & Knowledge Graph",
+          "domNodes": 641,
+          "mainTextLen": 551
+        },
+        {
+          "id": "tasks",
+          "clicked": "sidebar",
+          "navMs": 397.8,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Tasks & Nested Subtasks",
+          "domNodes": 662,
+          "mainTextLen": 722
+        },
+        {
+          "id": "chores",
+          "clicked": "sidebar",
+          "navMs": 392.2,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Completion-Based Chores & Room Health",
+          "domNodes": 689,
+          "mainTextLen": 752
+        },
+        {
+          "id": "home",
+          "clicked": "sidebar",
+          "navMs": 390.6,
+          "docOverflow": false,
+          "scrollWidth": 1425,
+          "clientWidth": 1425,
+          "heading": "Good evening · Planaday",
+          "domNodes": 700,
+          "mainTextLen": 797
+        },
+        {
+          "id": "quick_glance",
+          "clicked": "sidebar",
+          "navMs": 384.8,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "⚡ Quick Glance",
+          "domNodes": 724,
+          "mainTextLen": 825
+        },
+        {
+          "id": "digital_planner",
+          "clicked": "sidebar",
+          "navMs": 384.1,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Physical-Style Digital Planner",
+          "domNodes": 725,
+          "mainTextLen": 651
+        },
+        {
+          "id": "task_calendar",
+          "clicked": "sidebar",
+          "navMs": 384.5,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Intelligent Task Calendar",
+          "domNodes": 634,
+          "mainTextLen": 1018
+        },
+        {
+          "id": "goals",
+          "clicked": "sidebar",
+          "navMs": 385.3,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Goals & Milestones",
+          "domNodes": 588,
+          "mainTextLen": 188
+        },
+        {
+          "id": "habits",
+          "clicked": "sidebar",
+          "navMs": 384.7,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Gentle Habits & Step Routines",
+          "domNodes": 619,
+          "mainTextLen": 456
+        },
+        {
+          "id": "diary",
+          "clicked": "sidebar",
+          "navMs": 384.7,
+          "docOverflow": false,
+          "scrollWidth": 1425,
+          "clientWidth": 1425,
+          "heading": "Diary & Personal Reflection",
+          "domNodes": 895,
+          "mainTextLen": 1879
+        },
+        {
+          "id": "thoughts",
+          "clicked": "sidebar",
+          "navMs": 384.4,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Thought Inbox & Selected-Passage Filing",
+          "domNodes": 645,
+          "mainTextLen": 615
+        },
+        {
+          "id": "recipes",
+          "clicked": "sidebar",
+          "navMs": 385,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Recipe Library & Smart Clipper",
+          "domNodes": 612,
+          "mainTextLen": 344
+        },
+        {
+          "id": "meals",
+          "clicked": "sidebar",
+          "navMs": 384.4,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Weekly Meal Planner",
+          "domNodes": 719,
+          "mainTextLen": 637
+        },
+        {
+          "id": "shopping",
+          "clicked": "sidebar",
+          "navMs": 385.4,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Smart Aisle-Sorted Grocery List",
+          "domNodes": 653,
+          "mainTextLen": 532
+        },
+        {
+          "id": "pantry",
+          "clicked": "sidebar",
+          "navMs": 385.8,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Lot-Based Pantry, Fridge & Freezer Inventory",
+          "domNodes": 684,
+          "mainTextLen": 524
+        },
+        {
+          "id": "receipts",
+          "clicked": "sidebar",
+          "navMs": 384.4,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Intelligent Receipt Scanner, Catalog & Reconciliation",
+          "domNodes": 637,
+          "mainTextLen": 823
+        },
+        {
+          "id": "finance",
+          "clicked": false,
+          "navMs": 385.1,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Intelligent Receipt Scanner, Catalog & Reconciliation",
+          "domNodes": 637,
+          "mainTextLen": 823
+        },
+        {
+          "id": "lab",
+          "clicked": "sidebar",
+          "navMs": 384.9,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Laboratory Management Workspace",
+          "domNodes": 660,
+          "mainTextLen": 812
+        },
+        {
+          "id": "calculator",
+          "clicked": "sidebar",
+          "navMs": 385.6,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Mathematical & Analytical Workspace",
+          "domNodes": 695,
+          "mainTextLen": 502
+        },
+        {
+          "id": "spreadsheets",
+          "clicked": "sidebar",
+          "navMs": 385.3,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Integrated Spreadsheets",
+          "domNodes": 604,
+          "mainTextLen": 600
+        },
+        {
+          "id": "presentations",
+          "clicked": "sidebar",
+          "navMs": 384.2,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Presentation Creator",
+          "domNodes": 576,
+          "mainTextLen": 261
+        },
+        {
+          "id": "kanban",
+          "clicked": "sidebar",
+          "navMs": 385.9,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Universal Kanban Boards",
+          "domNodes": 623,
+          "mainTextLen": 349
+        },
+        {
+          "id": "whiteboard",
+          "clicked": "sidebar",
+          "navMs": 385.6,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Infinite Whiteboard & Visual Workspace",
+          "domNodes": 578,
+          "mainTextLen": 301
+        },
+        {
+          "id": "projects",
+          "clicked": "sidebar",
+          "navMs": 384.5,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Creative Projects & Custom Record Builder",
+          "domNodes": 603,
+          "mainTextLen": 502
+        },
+        {
+          "id": "pdf_studio",
+          "clicked": "sidebar",
+          "navMs": 386.2,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Integrated PDF Reader, Editor & Secure Redaction Studio",
+          "domNodes": 605,
+          "mainTextLen": 598
+        },
+        {
+          "id": "files",
+          "clicked": "sidebar",
+          "navMs": 385.2,
+          "docOverflow": false,
+          "scrollWidth": 1440,
+          "clientWidth": 1440,
+          "heading": "Universal Document & File Hub",
+          "domNodes": 618,
+          "mainTextLen": 575
+        },
+        {
+          "id": "settings",
+          "clicked": "sidebar",
+          "navMs": 385,
+          "docOverflow": false,
+          "scrollWidth": 1425,
+          "clientWidth": 1425,
+          "heading": "Settings, Notifications, Family Profiles & Personalization",
+          "domNodes": 790,
+          "mainTextLen": 2000
+        }
+      ]
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "coldReadyMs": 948.2,
+      "initialHeading": "Sat, Nov 28, 2026",
+      "pageErrors": [],
+      "consoleErrors": [],
+      "routeMetrics": [
+        {
+          "id": "calendar",
+          "clicked": "mobile-tab",
+          "navMs": 383.5,
+          "docOverflow": false,
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "heading": "Flow Calendar",
+          "domNodes": 840,
+          "mainTextLen": 1289
+        },
+        {
+          "id": "notes",
+          "clicked": "mobile-more",
+          "navMs": 540.6,
+          "docOverflow": false,
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "heading": "Rich Block / Live-Markdown Notes, Daily Notes Archive & Knowledge Graph",
+          "domNodes": 641,
+          "mainTextLen": 521
+        },
+        {
+          "id": "tasks",
+          "clicked": "mobile-tab",
+          "navMs": 386,
+          "docOverflow": false,
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "heading": "Tasks & Nested Subtasks",
+          "domNodes": 662,
+          "mainTextLen": 722
+        },
+        {
+          "id": "chores",
+          "clicked": "mobile-more",
+          "navMs": 538.5,
+          "docOverflow": false,
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "heading": "Completion-Based Chores & Room Health",
+          "domNodes": 689,
+          "mainTextLen": 752
+        },
+        {
+          "id": "today",
+          "clicked": "mobile-tab",
+          "navMs": 399.4,
+          "docOverflow": false,
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "heading": "Sat, Nov 28, 2026",
+          "domNodes": 848,
+          "mainTextLen": 1602
+        },
+        {
+          "id": "planner",
+          "clicked": "mobile-more",
+          "navMs": 551.2,
+          "docOverflow": false,
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "heading": "Period Planner",
+          "domNodes": 598,
+          "mainTextLen": 228
+        },
+        {
+          "id": "settings",
+          "clicked": "mobile-more",
+          "navMs": 551.3,
+          "docOverflow": false,
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "heading": "Settings, Notifications, Family Profiles & Personalization",
+          "domNodes": 781,
+          "mainTextLen": 2000
+        }
+      ]
+    }
+  ]
+}

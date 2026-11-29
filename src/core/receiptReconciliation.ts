@@ -1349,6 +1349,7 @@ export async function confirmReceiptImport(
       lines: updatedLines,
       importFingerprint,
       lineFingerprint,
+      importKey: previous?.importKey ?? importKey,
       idempotencyKey: previous?.idempotencyKey ?? importKey,
       createdLotIds,
       updatedLotAdjustments,

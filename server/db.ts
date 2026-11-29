@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 export interface ServerLifeRecord {
   id: string;
   workspaceId: string;
+  ownerProfileId?: string | null;
   type: string;
   title: string;
   status: string;
@@ -15,6 +16,24 @@ export interface ServerLifeRecord {
   rev: number;
   deviceId: string;
   [key: string]: unknown;
+}
+
+function computeServerDedupeKey(rec: ServerLifeRecord): string | null {
+  if (rec.deletedAt) return null;
+  const payload = (rec.payload ?? {}) as Record<string, unknown>;
+  const profile = rec.ownerProfileId ? String(rec.ownerProfileId) : 'shared';
+  if (rec.type === 'note' && payload.isDailyNote && payload.dailyRole !== 'independent') {
+    const dt = String(payload.sourcePlannerDate || payload.writtenForDate || '').trim();
+    if (dt) return `journal:${profile}:${dt}`;
+  }
+  if (rec.type === 'period_reflection' && typeof payload.periodKey === 'string' && payload.periodKey) {
+    return `prefl:${profile}:${payload.periodKey}`;
+  }
+  if (rec.type === 'receipt' && payload.status !== 'draft' && payload.status !== 'reversed') {
+    const key = String(payload.importKey || payload.idempotencyKey || '').trim();
+    if (key) return `receipt:${profile}:${key}`;
+  }
+  return null;
 }
 
 export interface IncomingOp {
@@ -73,6 +92,16 @@ export class SyncDatabase {
       INSERT OR IGNORE INTO sync_meta (key, value) VALUES ('seq', '0');
       INSERT OR IGNORE INTO sync_meta (key, value) VALUES ('sync_epoch', '1');
     `);
+    // Safe additive schema upgrade for profile metadata & semantic dedupe key (backwards compatible with existing /data/dayplana.sqlite)
+    const cols = this.db.prepare('PRAGMA table_info(records)').all() as Array<{ name: string }>;
+    const colNames = new Set(cols.map((c) => c.name));
+    if (!colNames.has('owner_profile_id')) {
+      this.db.exec('ALTER TABLE records ADD COLUMN owner_profile_id TEXT');
+    }
+    if (!colNames.has('dedupe_key')) {
+      this.db.exec('ALTER TABLE records ADD COLUMN dedupe_key TEXT');
+    }
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_records_dedupe ON records(workspace_id, type, dedupe_key, deleted_at)');
     if (!this.getMeta('server_id')) {
       this.setMeta('server_id', `srv_${crypto.randomUUID()}`);
     }
@@ -124,11 +153,16 @@ export class SyncDatabase {
     const checkOp = this.db.prepare('SELECT 1 FROM applied_ops WHERE op_id = ?');
     const markOp = this.db.prepare('INSERT OR IGNORE INTO applied_ops (op_id, applied_at) VALUES (?, ?)');
     const getRec = this.db.prepare('SELECT rev, device_id, json_data FROM records WHERE id = ?');
+    const getByDedupe = this.db.prepare(
+      'SELECT id, device_id, json_data FROM records WHERE workspace_id = ? AND type = ? AND dedupe_key = ? AND deleted_at IS NULL AND id != ?'
+    );
     const upsertRec = this.db.prepare(`
-      INSERT INTO records (id, workspace_id, type, rev, seq, device_id, updated_at, deleted_at, json_data)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO records (id, workspace_id, owner_profile_id, dedupe_key, type, rev, seq, device_id, updated_at, deleted_at, json_data)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         workspace_id = excluded.workspace_id,
+        owner_profile_id = excluded.owner_profile_id,
+        dedupe_key = excluded.dedupe_key,
         type = excluded.type,
         rev = excluded.rev,
         seq = excluded.seq,
@@ -165,6 +199,21 @@ export class SyncDatabase {
           continue;
         }
 
+        const wsId = op.record.workspaceId || 'ws_personal';
+        const dedupeKey = computeServerDedupeKey(op.record);
+        if (!existing && dedupeKey) {
+          const dupRow = getByDedupe.get(wsId, op.record.type || 'note', dedupeKey, op.record.id) as
+            | { id: string; device_id: string; json_data: string }
+            | undefined;
+          if (dupRow && dupRow.device_id !== deviceId) {
+            const serverRecord = JSON.parse(dupRow.json_data) as ServerLifeRecord;
+            conflicts.push({ recordId: op.record.id, serverRecord });
+            for (const oid of allOpIds) markOp.run(oid, now);
+            acceptedOpIds.push(...allOpIds);
+            continue;
+          }
+        }
+
         const seq = this.nextSeq();
         const nextRev = existing ? Math.max(existing.rev + 1, op.record.rev) : op.record.rev;
         const stored: ServerLifeRecord = {
@@ -175,7 +224,9 @@ export class SyncDatabase {
 
         upsertRec.run(
           stored.id,
-          stored.workspaceId || 'ws_personal',
+          wsId,
+          stored.ownerProfileId ?? null,
+          dedupeKey,
           stored.type || 'note',
           stored.rev,
           seq,

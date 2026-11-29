@@ -17,7 +17,7 @@ import type {
 } from './types';
 import { THEME_PRESETS } from '../data/themes';
 import { getSystemTimeZone } from './temporal';
-import { blobUrlCache } from './blobCache';
+import { blobUrlCache, type BlobUrlLease } from './blobCache';
 
 export interface SearchIndexEntry {
   recordId: string;
@@ -522,6 +522,28 @@ export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSe
   });
 }
 
+export interface DeviceLocalPrefs {
+  id: 'device-prefs';
+  mobilePrimaryTabs?: string[];
+  mobileNavCustomLabels?: Record<string, string>;
+  sidebarWidthPx?: number;
+  sidebarCollapsed?: boolean;
+}
+
+export async function getDevicePrefs(): Promise<DeviceLocalPrefs> {
+  const existing = (await db.settings.get('device-prefs')) as unknown as DeviceLocalPrefs | undefined;
+  return existing ?? { id: 'device-prefs' };
+}
+
+export async function saveDevicePrefs(patch: Partial<Omit<DeviceLocalPrefs, 'id'>>): Promise<DeviceLocalPrefs> {
+  return db.transaction('rw', db.settings, async () => {
+    const existing = await getDevicePrefs();
+    const next: DeviceLocalPrefs = { ...existing, ...patch, id: 'device-prefs' };
+    await db.settings.put(next as unknown as AppSettings);
+    return next;
+  });
+}
+
 // --- Storage Persistence & Quota Monitoring (Section 15.01) ---
 
 export interface StorageHealth {
@@ -721,4 +743,22 @@ export async function getBlobObjectUrl(hash: string, preferThumb = false, owned 
     const target = preferThumb && rec.thumbBlob ? rec.thumbBlob : new Blob([rec.data ?? rec.blob ?? new ArrayBuffer(0)], { type: rec.mimeType });
     return { blob: target, byteSize: rec.size };
   });
+}
+
+export async function acquireBlobObjectUrl(hash: string, preferThumb = false): Promise<BlobUrlLease> {
+  const cacheKey = `${hash}:${preferThumb ? 'thumb' : 'full'}`;
+  return blobUrlCache.acquire(cacheKey, async () => {
+    const rec = await db.blobs.get(hash);
+    if (!rec) return null;
+    const target = preferThumb && rec.thumbBlob
+      ? rec.thumbBlob
+      : new Blob([rec.data ?? rec.blob ?? new ArrayBuffer(0)], { type: rec.mimeType });
+    return { blob: target, byteSize: rec.size };
+  });
+}
+
+export function isHeicMimeOrName(mimeType?: string | null, name?: string | null): boolean {
+  const m = String(mimeType ?? '').toLowerCase();
+  const n = String(name ?? '').toLowerCase();
+  return m.includes('heic') || m.includes('heif') || n.endsWith('.heic') || n.endsWith('.heif');
 }

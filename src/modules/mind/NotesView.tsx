@@ -39,7 +39,8 @@ import {
   getOrCreateDailyJournal,
   type DailyNoteCategory,
 } from '../../core/dailyNotes';
-import { db, getBlobObjectUrl, storeBlob } from '../../core/db';
+import { db, storeBlob } from '../../core/db';
+import { useBlobUrls } from '../../core/useBlobUrl';
 import { getRelatedRecords } from '../../core/relationships';
 import { DEFAULT_NOTEBOOKS } from '../../data/sampleData';
 import { extractInlineEntities } from '../../core/mindActions';
@@ -108,7 +109,6 @@ export const NotesView: React.FC = () => {
   const [sketchOpen, setSketchOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [autocompleteQuery, setAutocompleteQuery] = useState<string | null>(null);
-  const [blobUrls, setBlobUrls] = useState<Record<string, string>>({});
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [newNotebookName, setNewNotebookName] = useState('');
   const [notePageIdx, setNotePageIdx] = useState(0);
@@ -283,40 +283,25 @@ export const NotesView: React.FC = () => {
     if (newNote && noteById.has(newNote.id)) setNewNote(null);
   }, [newNote, noteById]);
 
-  // Own URLs for the active note so unrelated LRU eviction cannot invalidate visible attachments.
-  useEffect(() => {
-    let active = true;
-    setBlobUrls({});
-    setLightboxUrl(null);
-    const owned = new Set<string>();
-    const ids = [
+  // Reference-counted ObjectURL leases for active note attachments (never evicted while visible)
+  const activeAttachmentHashes = useMemo(
+    () => [
       ...(activeNote?.payload.attachmentBlobIds ?? []),
       ...(activeNote?.payload.voiceMemoBlobIds ?? []),
       ...(activeNote?.payload.sketchBlobId ? [activeNote.payload.sketchBlobId] : []),
       ...(activeNote?.payload.ocrSourceBlobIds ?? []),
-    ];
-    (async () => {
-      const next: Record<string, string> = {};
-      for (const h of new Set(ids)) {
-        const u = await getBlobObjectUrl(h, false, true);
-        if (!active) { if (u) URL.revokeObjectURL(u); break; }
-        if (u) { owned.add(u); next[h] = u; }
-      }
-      if (active) {
-        setBlobUrls(next);
-      }
-    })().catch(() => { if (active) setBlobUrls({}); });
-    return () => {
-      active = false;
-      owned.forEach(url => URL.revokeObjectURL(url));
-    };
-  }, [
-    activeNote?.id,
-    activeNote?.payload.attachmentBlobIds?.join(','),
-    activeNote?.payload.voiceMemoBlobIds?.join(','),
-    activeNote?.payload.sketchBlobId,
-    activeNote?.payload.ocrSourceBlobIds?.join(','),
-  ]);
+    ],
+    [
+      activeNote?.payload.attachmentBlobIds,
+      activeNote?.payload.voiceMemoBlobIds,
+      activeNote?.payload.sketchBlobId,
+      activeNote?.payload.ocrSourceBlobIds,
+    ]
+  );
+  const blobUrls = useBlobUrls(activeAttachmentHashes, false);
+  useEffect(() => {
+    setLightboxUrl(null);
+  }, [activeNote?.id]);
 
   // IME-safe, cursor-preserving, RECORD-BOUND title & body commits (eliminates PD-016 cross-note overwrite!)
   const activeNoteId = activeNote?.id ?? null;

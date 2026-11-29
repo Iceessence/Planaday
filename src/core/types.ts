@@ -331,6 +331,7 @@ export interface TaskPayload {
 
 export interface ChoreCompletionEntry {
   id: string;
+  completionId?: string;
   completedAt: string; // ISO
   completedDate: string; // YYYY-MM-DD
   scheduledDueDate?: string; // YYYY-MM-DD when it was due
@@ -476,6 +477,8 @@ export interface NotePayload {
   dailyRole?: 'journal' | 'independent';
   dailyCategory?: 'daily_specific' | 'general_knowledge' | 'ideas' | 'reminders' | 'research' | 'uncategorized';
   sourcePlannerDate?: string | null;
+  dailySortOrderByDate?: Record<string, number>;
+  periodKey?: string; // optional canonical period scope e.g. week:YYYY-MM-DD, month:YYYY-MM, year:YYYY
   promotedToKnowledgeAt?: string | null;
   ocrSourceBlobIds?: string[];
   ocrConfidence?: number | null;
@@ -998,6 +1001,7 @@ export interface ReceiptPayload {
   // Durable deduplication & reconciliation links
   importFingerprint: string;
   lineFingerprint: string;
+  importKey?: string;
   idempotencyKey: string;
   createdLotIds: string[];
   updatedLotAdjustments: Array<{ lotId: string; addedQty: number }>;
@@ -1449,7 +1453,20 @@ export interface AppSettings {
   customFactsDeck: Array<{ id: number; topic: string; text: string }>;
   // Modules & navigation
   enabledModules: Record<ModuleId, boolean>;
-  mobilePrimaryTabs: NavView[]; // 4 primary bottom tabs
+  startupView?: NavView;
+  calendarDateClickAction?: 'open_day' | 'preview';
+  spreadPreferences?: {
+    dailyLayout?: 'open_book' | 'focused' | 'compact';
+    weeklyLayout?: 'grid' | 'cards' | 'agenda';
+    monthlyLayout?: 'grid' | 'split' | 'agenda';
+    yearlyLayout?: 'months' | 'pixels' | 'milestones';
+    visibleSections?: Record<string, boolean>;
+  };
+  mobilePrimaryTabs: string[]; // 2..5 primary bottom tabs (NavView | custom:<id>) + permanent More
+  mobileNavCustomLabels?: Record<string, string>;
+  mobileNavFavorites?: string[];
+  mobileNavRecentViews?: string[];
+  mobileNavScope?: 'synced' | 'device';
   activeContextModeId: string | null;
   lowEnergyMode: boolean;
   onboardingCompleted: boolean;

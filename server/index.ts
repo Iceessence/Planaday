@@ -389,9 +389,21 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     const pulled = syncDb.pullSince(Number.isFinite(since) ? since : 0);
     const allowed = req.principal?.allowedWorkspaces;
     const isScoped = Boolean(allowed && allowed.length > 0);
-    const records = isScoped
+    const rawProfileHeader = req.headers['x-planaday-profile-id'];
+    const profileFilter = typeof rawProfileHeader === 'string' && rawProfileHeader.trim() && rawProfileHeader.trim() !== 'all'
+      ? rawProfileHeader.trim()
+      : null;
+    const wsFiltered = isScoped
       ? pulled.records.filter((r) => allowed!.includes(r.workspaceId))
       : pulled.records;
+    const records = profileFilter
+      ? wsFiltered.filter((r) => {
+          const sharedAll = Boolean((r as { sharedWithAll?: boolean }).sharedWithAll);
+          const sharedIds = (r as { sharedWithProfileIds?: string[] }).sharedWithProfileIds;
+          const owner = r.ownerProfileId ?? null;
+          return owner === null || owner === profileFilter || sharedAll || (Array.isArray(sharedIds) && sharedIds.includes(profileFilter));
+        })
+      : wsFiltered;
     const identity = syncDb.getServerIdentity();
     return reply.send({
       seq: pulled.seq,
