@@ -40,6 +40,7 @@ import { PLANADAY_RELEASE } from '../../core/releaseInfo';
 import { DAILY_NOTES_MODES } from '../../core/dailyNotes';
 import type { DailyNotesMode } from '../../core/types';
 import { DEFAULT_GPU_CONFIG, DEFAULT_SYNC_POLICY } from '../../core/db';
+import { DEFAULT_MOBILE_PRIMARY_TABS, MOBILE_NAV_LABEL_MAP } from '../Shell/MobileNav';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
 
 const PAPER_OPTIONS: Array<{ id: PaperMaterial; label: string }> = [
@@ -122,6 +123,8 @@ export const SettingsView: React.FC = () => {
   const {
     settings,
     patchSettings,
+    devicePrefs,
+    patchDevicePrefs,
     triggerSyncNow,
     openConflicts,
     storageHealth,
@@ -131,6 +134,8 @@ export const SettingsView: React.FC = () => {
   } = useApp();
 
   const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'sync' | 'export' | 'schedule'>('theme');
+  const [addMobileTabKey, setAddMobileTabKey] = useState<string>('today');
+  const [dragMobileIdx, setDragMobileIdx] = useState<number | null>(null);
   const [newWsName, setNewWsName] = useState('');
   const [newProfName, setNewProfName] = useState('');
   const [newProfEmoji, setNewProfEmoji] = useState('😊');
@@ -1139,45 +1144,293 @@ export const SettingsView: React.FC = () => {
             </label>
           </div>
 
-          {/* Phone Bottom Navigation Bar Customizer */}
-          <div className="dp-card dp-stack" style={{ padding: 14 }}>
-            <h4>Phone Bottom Tab Bar (Pick Your 4 Favorite Quick Tabs)</h4>
-            <p className="dp-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
-              Choose which 4 tabs appear along the bottom of your phone app next to Menu.
-            </p>
-            <div className="dp-grid-2" style={{ gap: 8 }}>
-              {[0, 1, 2, 3].map((slotIdx) => (
-                <label key={slotIdx} className="dp-between" style={{ fontSize: '0.84rem' }}>
-                  <span className="dp-muted">Phone Tab #{slotIdx + 1}</span>
-                  <select
-                    className="dp-select"
-                    style={{ width: 'auto' }}
-                    value={settings.mobilePrimaryTabs[slotIdx] ?? 'today'}
-                    onChange={(e) => {
-                      const next = [...settings.mobilePrimaryTabs];
-                      next[slotIdx] = e.target.value as NavView;
-                      void patchSettings({ mobilePrimaryTabs: next });
-                    }}
-                  >
-                    <option value="home">Home</option>
-                    <option value="quick_glance">Quick Glance</option>
-                    <option value="today">Today</option>
-                    <option value="digital_planner">Physical Planner</option>
-                    <option value="calendar">Calendar</option>
-                    <option value="task_calendar">Task Calendar</option>
-                    <option value="tasks">Tasks</option>
-                    <option value="chores">Chores</option>
-                    <option value="lab">Lab Workspace</option>
-                    <option value="reports">Reports</option>
-                    <option value="timers">Timers</option>
-                    <option value="notes">Notes</option>
-                    <option value="recipes">Kitchen</option>
-                    <option value="all_in_one">All-in-One</option>
-                  </select>
-                </label>
-              ))}
+          {/* Planning Hub & Startup Preferences */}
+          <div className="dp-card dp-stack" style={{ padding: 14, gap: 10 }}>
+            <h4>Planning Hub &amp; Startup Preferences</h4>
+            <div className="dp-grid-2" style={{ gap: 10 }}>
+              <label className="dp-stack" style={{ gap: 4, fontSize: '0.84rem' }}>
+                <span className="dp-muted">Startup Landing View</span>
+                <select
+                  aria-label="Startup Landing View"
+                  className="dp-select"
+                  value={settings.startupView ?? 'calendar'}
+                  onChange={(e) => void patchSettings({ startupView: e.target.value as NavView })}
+                >
+                  <option value="calendar">Flow Calendar (Recommended Hub)</option>
+                  <option value="today">Today / Daily Spread</option>
+                  <option value="planner">Week / Month / Year</option>
+                  <option value="home">Home Dashboard</option>
+                  <option value="notes">Notes &amp; Graph</option>
+                  <option value="tasks">Tasks</option>
+                  <option value="chores">Chores</option>
+                  <option value="quick_glance">Quick Glance</option>
+                </select>
+              </label>
+              <label className="dp-stack" style={{ gap: 4, fontSize: '0.84rem' }}>
+                <span className="dp-muted">Calendar Date Click Action</span>
+                <select
+                  aria-label="Calendar Date Click Action"
+                  className="dp-select"
+                  value={settings.calendarDateClickAction ?? 'open_day'}
+                  onChange={(e) =>
+                    void patchSettings({ calendarDateClickAction: e.target.value as 'open_day' | 'preview' })
+                  }
+                >
+                  <option value="open_day">Open Daily Spread (Single Click)</option>
+                  <option value="preview">Open Quick Day Agenda Preview</option>
+                </select>
+              </label>
             </div>
           </div>
+
+          {/* Android & Mobile Bottom Navigation Bar Customizer */}
+          {(() => {
+            const scope = settings.mobileNavScope === 'device' ? 'device' : 'synced';
+            const rawList = scope === 'device' && devicePrefs.mobilePrimaryTabs?.length
+              ? devicePrefs.mobilePrimaryTabs
+              : settings.mobilePrimaryTabs;
+            const pinnedTabs = (rawList?.length ? rawList : [...DEFAULT_MOBILE_PRIMARY_TABS]).slice(0, 5);
+            const customLabels = scope === 'device'
+              ? (devicePrefs.mobileNavCustomLabels ?? {})
+              : (settings.mobileNavCustomLabels ?? {});
+            const writeTabs = (nextTabs: string[], nextLabels?: Record<string, string>) => {
+              if (scope === 'device') {
+                void patchDevicePrefs({
+                  mobilePrimaryTabs: nextTabs,
+                  ...(nextLabels !== undefined ? { mobileNavCustomLabels: nextLabels } : {}),
+                });
+              } else {
+                void patchSettings({
+                  mobilePrimaryTabs: nextTabs,
+                  ...(nextLabels !== undefined ? { mobileNavCustomLabels: nextLabels } : {}),
+                });
+              }
+            };
+            const availableChoices: Array<{ key: string; label: string }> = [
+              ...Object.entries(MOBILE_NAV_LABEL_MAP).map(([view, label]) => ({ key: view, label })),
+              ...settings.customTabs.map((ct) => ({ key: `custom:${ct.id}`, label: `${ct.emoji} ${ct.name}` })),
+            ].filter((c) => !pinnedTabs.includes(c.key));
+            const labelFor = (key: string) => {
+              if (customLabels[key]?.trim()) return customLabels[key].trim();
+              if (key.startsWith('custom:')) {
+                const ct = settings.customTabs.find((x) => x.id === key.slice(7));
+                return ct?.name ?? 'Custom Tab';
+              }
+              return MOBILE_NAV_LABEL_MAP[key] ?? key;
+            };
+            const effectiveAddKey = availableChoices.some((c) => c.key === addMobileTabKey)
+              ? addMobileTabKey
+              : (availableChoices[0]?.key ?? '');
+
+            return (
+              <div className="dp-card dp-stack" style={{ padding: 14, gap: 10 }}>
+                <div className="dp-between" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <div>
+                    <h4 style={{ margin: 0 }}>Android &amp; Mobile Bottom Navigation</h4>
+                    <p className="dp-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+                      Customize 2–5 pinned quick tabs. &ldquo;More&rdquo; stays permanently available on the right so every module remains reachable.
+                    </p>
+                  </div>
+                  <div className="dp-row" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      className={`dp-btn dp-btn-sm ${scope === 'synced' ? 'dp-btn-primary' : ''}`}
+                      onClick={() => void patchSettings({ mobileNavScope: 'synced' })}
+                    >
+                      Synced Across Devices
+                    </button>
+                    <button
+                      type="button"
+                      className={`dp-btn dp-btn-sm ${scope === 'device' ? 'dp-btn-primary' : ''}`}
+                      onClick={() => {
+                        void patchSettings({ mobileNavScope: 'device' });
+                        if (!devicePrefs.mobilePrimaryTabs?.length) {
+                          void patchDevicePrefs({
+                            mobilePrimaryTabs: [...pinnedTabs],
+                            mobileNavCustomLabels: { ...customLabels },
+                          });
+                        }
+                      }}
+                    >
+                      This Device Only
+                    </button>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      onClick={() => {
+                        writeTabs([...DEFAULT_MOBILE_PRIMARY_TABS], {});
+                        pushToast('Reset mobile bottom bar to Calendar, Notes, Tasks, Chores + More');
+                      }}
+                    >
+                      Reset Defaults
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live Mobile Bottom Bar Preview */}
+                <div
+                  aria-label="Live mobile bottom navigation preview"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: `repeat(${pinnedTabs.length + 1}, minmax(0, 1fr))`,
+                    gap: 4,
+                    padding: '8px 6px',
+                    borderRadius: 12,
+                    border: '1px solid var(--dp-border)',
+                    background: 'var(--dp-surface-2)',
+                    textAlign: 'center',
+                    fontSize: '0.76rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  {pinnedTabs.map((key, idx) => (
+                    <div
+                      key={key}
+                      style={{
+                        padding: '6px 4px',
+                        borderRadius: 8,
+                        background: idx === 0 ? 'color-mix(in oklch, var(--dp-accent) 16%, transparent)' : 'var(--dp-paper)',
+                        color: idx === 0 ? 'var(--dp-accent)' : 'var(--dp-ink)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {labelFor(key)}
+                    </div>
+                  ))}
+                  <div
+                    style={{
+                      padding: '6px 4px',
+                      borderRadius: 8,
+                      border: '1px dashed var(--dp-border)',
+                      color: 'var(--dp-muted)',
+                    }}
+                  >
+                    More (Locked)
+                  </div>
+                </div>
+
+                {/* Pinned Tab Rows (Reorder + Rename + Remove) */}
+                <div className="dp-stack" style={{ gap: 6 }}>
+                  {pinnedTabs.map((key, idx) => {
+                    const defaultLabel = key.startsWith('custom:')
+                      ? (settings.customTabs.find((x) => x.id === key.slice(7))?.name ?? 'Custom Tab')
+                      : (MOBILE_NAV_LABEL_MAP[key] ?? key);
+                    return (
+                      <div
+                        key={key}
+                        draggable
+                        onDragStart={() => setDragMobileIdx(idx)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => {
+                          if (dragMobileIdx === null || dragMobileIdx === idx) return;
+                          const next = [...pinnedTabs];
+                          const [moved] = next.splice(dragMobileIdx, 1);
+                          next.splice(idx, 0, moved);
+                          setDragMobileIdx(null);
+                          writeTabs(next);
+                        }}
+                        className="dp-between"
+                        style={{
+                          padding: '6px 8px',
+                          borderRadius: 8,
+                          border: '1px solid var(--dp-border)',
+                          background: 'var(--dp-surface-2)',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div className="dp-row" style={{ gap: 8, flex: '1 1 220px' }}>
+                          <span className="dp-pill">#{idx + 1}</span>
+                          <strong style={{ fontSize: '0.82rem' }}>{defaultLabel}</strong>
+                          <input
+                            className="dp-input"
+                            style={{ width: 130, padding: '4px 8px', fontSize: '0.8rem' }}
+                            aria-label={`Custom label for ${defaultLabel}`}
+                            placeholder="Short label…"
+                            value={customLabels[key] ?? ''}
+                            onChange={(e) => {
+                              const nextLabels = { ...customLabels };
+                              if (e.target.value) nextLabels[key] = e.target.value;
+                              else delete nextLabels[key];
+                              writeTabs(pinnedTabs, nextLabels);
+                            }}
+                          />
+                        </div>
+                        <div className="dp-row" style={{ gap: 4 }}>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            aria-label={`Move ${defaultLabel} left`}
+                            disabled={idx === 0}
+                            onClick={() => {
+                              const next = [...pinnedTabs];
+                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                              writeTabs(next);
+                            }}
+                          >
+                            ←
+                          </button>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            aria-label={`Move ${defaultLabel} right`}
+                            disabled={idx === pinnedTabs.length - 1}
+                            onClick={() => {
+                              const next = [...pinnedTabs];
+                              [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                              writeTabs(next);
+                            }}
+                          >
+                            →
+                          </button>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-danger dp-btn-sm"
+                            aria-label={`Remove ${defaultLabel} from mobile bar`}
+                            disabled={pinnedTabs.length <= 2}
+                            onClick={() => {
+                              if (pinnedTabs.length <= 2) return;
+                              writeTabs(pinnedTabs.filter((x) => x !== key));
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Add Tab Bar (up to 5 pinned + More) */}
+                <div className="dp-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <select
+                    aria-label="Choose tab to add to mobile bottom bar"
+                    className="dp-select"
+                    style={{ width: 'auto', minWidth: 200 }}
+                    value={effectiveAddKey}
+                    onChange={(e) => setAddMobileTabKey(e.target.value)}
+                  >
+                    {availableChoices.map((choice) => (
+                      <option key={choice.key} value={choice.key}>{choice.label}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-primary dp-btn-sm"
+                    disabled={pinnedTabs.length >= 5 || !effectiveAddKey}
+                    onClick={() => {
+                      if (!effectiveAddKey || pinnedTabs.length >= 5 || pinnedTabs.includes(effectiveAddKey)) return;
+                      writeTabs([...pinnedTabs, effectiveAddKey]);
+                    }}
+                  >
+                    <Plus size={14} /> Add Tab ({pinnedTabs.length}/5)
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Phase 6: Creation Disclosure Mode & Schedule-Based Automatic Workspace Layouts (Sections 18.3 & 18.4) */}
           <div className="dp-card dp-stack" style={{ padding: 14, gap: 10 }}>

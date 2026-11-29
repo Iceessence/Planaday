@@ -46,6 +46,7 @@ import {
   Settings,
   ShoppingCart,
   Sparkles,
+  Star,
   Sun,
   Target,
   Timer,
@@ -236,13 +237,99 @@ const DRAWER_GROUPS: DrawerGroup[] = [
   },
 ];
 
+export const DEFAULT_MOBILE_PRIMARY_TABS = ['calendar', 'notes', 'tasks', 'chores'] as const;
+
+export const MOBILE_NAV_LABEL_MAP: Record<string, string> = {
+  home: 'Home',
+  quick_glance: 'Quick Glance',
+  today: 'Today Spread',
+  digital_planner: 'Physical Planner',
+  planner: 'Week / Month / Year',
+  calendar: 'Flow Calendar',
+  task_calendar: 'Task Calendar',
+  tasks: 'Tasks',
+  chores: 'Chores',
+  history: 'History & Reviews',
+  goals: 'Goals',
+  habits: 'Habits',
+  notes: 'Notes',
+  thoughts: 'Thought Inbox',
+  diary: 'Diary',
+  events: 'Life Events',
+  countdown: 'Countdowns',
+  clock: 'Clock',
+  alarms: 'Alarms',
+  timers: 'Timers',
+  stopwatch: 'Stopwatch',
+  recipes: 'Recipes',
+  pantry: 'Pantry',
+  meals: 'Meals',
+  shopping: 'Groceries',
+  receipts: 'Receipts',
+  household: 'Household',
+  health: 'Health',
+  finance: 'Finance',
+  learning: 'Spaced Review',
+  media: 'Media',
+  travel: 'Travel',
+  people: 'People',
+  home_assets: 'Home & Assets',
+  lab: 'Lab Workspace',
+  reports: 'Reports',
+  calculator: 'Calculator',
+  spreadsheets: 'Spreadsheets',
+  presentations: 'Presentations',
+  projects: 'Projects',
+  game_dev: 'Game Dev',
+  book_writing: 'Book Studio',
+  kanban: 'Kanban',
+  whiteboard: 'Whiteboard',
+  code_studio: 'Code Sandbox',
+  photo_studio: 'Photos',
+  scanner: 'Scanner',
+  pdf_studio: 'PDF Studio',
+  files: 'Files',
+  spaces: 'Spaces',
+  rituals: 'Rituals',
+  insights: 'Insights',
+  automations: 'Automations',
+  guide: 'Guide',
+  settings: 'Settings',
+  trash: 'Trash',
+  all_in_one: 'All-in-One',
+};
+
+export function resolveMobilePinnedTabs(
+  rawTabs: readonly string[] | undefined,
+  allowedViews: Set<string>,
+  customTabIds: Set<string>,
+): string[] {
+  const isValid = (key: string) =>
+    key.startsWith('custom:') ? customTabIds.has(key.slice(7)) : allowedViews.has(key);
+  const picked: string[] = [];
+  for (const key of rawTabs ?? DEFAULT_MOBILE_PRIMARY_TABS) {
+    if (isValid(key) && !picked.includes(key)) picked.push(key);
+    if (picked.length >= 5) break;
+  }
+  if (picked.length < 2) {
+    for (const fallback of [...DEFAULT_MOBILE_PRIMARY_TABS, 'today', 'home', 'tasks', ...allowedViews]) {
+      if (isValid(fallback) && !picked.includes(fallback)) picked.push(fallback);
+      if (picked.length >= 2) break;
+    }
+  }
+  return picked;
+}
+
 export const MobileNav: React.FC = () => {
   const {
     activeView,
+    activeCustomTabId,
     setActiveView,
     openCustomTab,
     settings,
     patchSettings,
+    devicePrefs,
+    recentViews,
     isModuleEnabled,
     setQuickCaptureOpen,
     mobileMenuOpen,
@@ -260,11 +347,18 @@ export const MobileNav: React.FC = () => {
   const visibleGroups = useMemo(() => DRAWER_GROUPS.map((g) => ({ ...g, items: g.items.filter((it) =>
     (!it.moduleId || isModuleEnabled(it.moduleId)) && !settings.hiddenSidebarViews.includes(it.view))
   })).filter((g) => g.items.length), [isModuleEnabled, settings.enabledModules, settings.hiddenSidebarViews]);
+  const useDeviceScope = settings.mobileNavScope === 'device';
+  const activeCustomLabels = useDeviceScope && devicePrefs.mobileNavCustomLabels
+    ? devicePrefs.mobileNavCustomLabels
+    : (settings.mobileNavCustomLabels ?? {});
+  const customTabMap = useMemo(() => new Map(settings.customTabs.map((ct) => [ct.id, ct])), [settings.customTabs]);
   const primaryTabs = useMemo(() => {
-    const allowed = new Set(visibleGroups.flatMap((g) => g.items.map((it) => it.view)));
-    return Array.from(new Set([...settings.mobilePrimaryTabs, 'home', 'today', 'calendar', 'tasks', ...allowed] as NavView[]))
-      .filter((view) => allowed.has(view)).slice(0, 4);
-  }, [settings.mobilePrimaryTabs, visibleGroups]);
+    const allowed = new Set<string>(visibleGroups.flatMap((g) => g.items.map((it) => it.view)));
+    const rawList = useDeviceScope && devicePrefs.mobilePrimaryTabs?.length
+      ? devicePrefs.mobilePrimaryTabs
+      : settings.mobilePrimaryTabs;
+    return resolveMobilePinnedTabs(rawList, allowed, new Set(customTabMap.keys()));
+  }, [visibleGroups, useDeviceScope, devicePrefs.mobilePrimaryTabs, settings.mobilePrimaryTabs, customTabMap]);
   useEffect(() => { if (!mobileMenuOpen) setMenuQuery(''); }, [mobileMenuOpen]);
 
   const filteredGroups = useMemo(() => {
@@ -279,11 +373,50 @@ export const MobileNav: React.FC = () => {
     menuQuery.trim().toLowerCase().split(/\s+/).every((word) => `${ct.name} ${ct.emoji}`.toLowerCase().includes(word))) : [],
     [settings.customTabs, menuQuery, mobileMenuOpen]);
 
+  const favoriteKeys = settings.mobileNavFavorites ?? [];
+  const toggleFavorite = (key: string) => {
+    const next = favoriteKeys.includes(key)
+      ? favoriteKeys.filter((k) => k !== key)
+      : [...favoriteKeys, key];
+    void patchSettings({ mobileNavFavorites: next });
+  };
+
   const navigate = (v: NavView) => {
     setActiveView(v);
     setMobileMenuOpen(false);
     setMenuQuery('');
   };
+
+  const navigateKey = (key: string) => {
+    if (key.startsWith('custom:')) {
+      openCustomTab(key.slice(7));
+      setMobileMenuOpen(false);
+      setMenuQuery('');
+      return;
+    }
+    navigate(key as NavView);
+  };
+
+  const renderKeyMeta = (key: string): { label: string; icon: React.ReactNode } => {
+    if (key.startsWith('custom:')) {
+      const ct = customTabMap.get(key.slice(7));
+      const baseLabel = ct?.name ?? 'Custom';
+      return {
+        label: activeCustomLabels[key]?.trim() || baseLabel,
+        icon: <span style={{ fontSize: '1.05rem', lineHeight: 1 }}>{ct?.emoji || '✨'}</span>,
+      };
+    }
+    const meta = TAB_LABELS[key] ?? { label: MOBILE_NAV_LABEL_MAP[key] ?? key, icon: <Sun size={20} /> };
+    return {
+      label: activeCustomLabels[key]?.trim() || meta.label,
+      icon: meta.icon,
+    };
+  };
+
+  const recentChips = useMemo(
+    () => (recentViews ?? []).filter((v) => v !== activeView).slice(0, 5),
+    [recentViews, activeView],
+  );
 
   return (
     <>
@@ -296,17 +429,23 @@ export const MobileNav: React.FC = () => {
         <Plus size={26} />
       </button>
 
-      <nav className="dp-mobile-nav" aria-label="Mobile Primary Tabs">
-        {primaryTabs.map((view) => {
-          const meta = TAB_LABELS[view] ?? { label: view, icon: <Sun size={20} /> };
-          const isActive = activeView === view;
+      <nav
+        className="dp-mobile-nav"
+        aria-label="Mobile quick bar"
+        style={{ '--dp-mobile-tab-count': String(primaryTabs.length + 1) } as React.CSSProperties}
+      >
+        {primaryTabs.map((key) => {
+          const meta = renderKeyMeta(key);
+          const isActive = key.startsWith('custom:')
+            ? activeView === 'custom_tab' && activeCustomTabId === key.slice(7)
+            : activeView === key;
           return (
             <button
-              key={view}
+              key={key}
               type="button"
               className={`dp-mobile-tab ${isActive ? 'active' : ''}`}
               aria-current={isActive ? 'page' : undefined}
-              onClick={() => navigate(view)}
+              onClick={() => navigateKey(key)}
             >
               <span className="dp-mobile-tab-pill">{meta.icon}</span>
               <span>{meta.label}</span>
@@ -316,6 +455,7 @@ export const MobileNav: React.FC = () => {
         <button
           type="button"
           className={`dp-mobile-tab ${mobileMenuOpen ? 'active' : ''}`}
+          aria-label="More navigation menu"
           aria-expanded={mobileMenuOpen}
           aria-haspopup="dialog"
           onClick={() => setMobileMenuOpen(true)}
@@ -323,13 +463,41 @@ export const MobileNav: React.FC = () => {
           <span className="dp-mobile-tab-pill">
             <Menu size={20} />
           </span>
-          <span>Menu</span>
+          <span>More</span>
         </button>
       </nav>
 
       {/* Rich Native-Feeling Categorized Mobile App Drawer */}
       <ModalDialog open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} title={`${settings.plannerTitle} Navigation`} sheet>
         <div className="dp-stack" style={{ gap: 14 }}>
+          {/* Top Pinned Settings & Quick Actions Row */}
+          <div className="dp-row" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className={`dp-btn dp-btn-sm ${activeView === 'settings' ? 'dp-btn-primary' : ''}`}
+              onClick={() => navigate('settings')}
+            >
+              <Settings size={14} /> Settings &amp; Sync
+            </button>
+            <button
+              type="button"
+              className="dp-btn dp-btn-sm"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setQuickCaptureOpen(true);
+              }}
+            >
+              <Plus size={14} /> Quick Capture
+            </button>
+            <button
+              type="button"
+              className="dp-btn dp-btn-sm"
+              onClick={() => navigate('planner')}
+            >
+              <CalendarDays size={14} /> Week / Month / Year
+            </button>
+          </div>
+
           {/* Quick Search inside Drawer */}
           <div className="dp-row">
             <Search size={16} className="dp-muted" />
@@ -342,6 +510,50 @@ export const MobileNav: React.FC = () => {
               onChange={(e) => setMenuQuery(e.target.value)}
             />
           </div>
+
+          {/* Favorites & Recently Used */}
+          {!menuQuery && favoriteKeys.length > 0 && (
+            <div className="dp-stack" style={{ gap: 6 }}>
+              <strong style={{ fontSize: '0.76rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--dp-muted)' }}>
+                ★ Favorites
+              </strong>
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                {favoriteKeys.map((fk) => {
+                  const meta = renderKeyMeta(fk);
+                  return (
+                    <button
+                      key={fk}
+                      type="button"
+                      className="dp-chip"
+                      onClick={() => navigateKey(fk)}
+                    >
+                      {meta.icon} <span>{meta.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!menuQuery && recentChips.length > 0 && (
+            <div className="dp-stack" style={{ gap: 6 }}>
+              <strong style={{ fontSize: '0.76rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--dp-muted)' }}>
+                Recently Used
+              </strong>
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                {recentChips.map((rv) => (
+                  <button
+                    key={rv}
+                    type="button"
+                    className="dp-chip"
+                    onClick={() => navigate(rv)}
+                  >
+                    {MOBILE_NAV_LABEL_MAP[rv] ?? rv}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Workspace & Family Profile Switchers right in mobile drawer */}
           {!menuQuery && (
@@ -483,23 +695,39 @@ export const MobileNav: React.FC = () => {
                 </strong>
               </div>
               <div className="dp-mobile-tile-grid">
-                {group.items.map((item) => (
-                  <button
-                    key={item.view}
-                    type="button"
-                    className={`dp-btn ${activeView === item.view ? 'dp-btn-primary' : ''}`}
-                    style={{
-                      justifyContent: 'flex-start',
-                      minHeight: 44,
-                      borderInlineStart: activeView === item.view ? undefined : `3px solid ${group.color}`,
-                    }}
-                    aria-current={activeView === item.view ? 'page' : undefined}
-                    onClick={() => navigate(item.view)}
-                  >
-                    {item.icon}
-                    <span>{item.label}</span>
-                  </button>
-                ))}
+                {group.items.map((item) => {
+                  const starred = favoriteKeys.includes(item.view);
+                  return (
+                    <div key={item.view} className="dp-row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                      <button
+                        type="button"
+                        className={`dp-btn ${activeView === item.view ? 'dp-btn-primary' : ''}`}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          justifyContent: 'flex-start',
+                          minHeight: 44,
+                          borderInlineStart: activeView === item.view ? undefined : `3px solid ${group.color}`,
+                        }}
+                        aria-current={activeView === item.view ? 'page' : undefined}
+                        onClick={() => navigate(item.view)}
+                      >
+                        {item.icon}
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        aria-label={starred ? `Unpin ${item.label} from mobile favorites` : `Pin ${item.label} to mobile favorites`}
+                        aria-pressed={starred}
+                        title={starred ? 'Remove from Favorites' : 'Pin to Favorites'}
+                        onClick={() => toggleFavorite(item.view)}
+                      >
+                        <Star size={14} fill={starred ? 'currentColor' : 'none'} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ))}
