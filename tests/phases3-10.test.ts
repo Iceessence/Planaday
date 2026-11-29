@@ -270,7 +270,7 @@ describe('Phases 3–10 — Task Calendar, Duration/Distraction, Lab Wet/NIR Sta
     expect(PLANADAY_CHANGELOG.some((c) => c.version === '3.0.0')).toBe(true);
     expect(PLANADAY_CHANGELOG.some((c) => c.version === '4.0.0')).toBe(true);
     expect(PLANADAY_CHANGELOG.some((c) => c.version === '4.1.0')).toBe(true);
-    expect(PLANADAY_CHANGELOG[0].version).toBe('4.2.0');
+    expect(PLANADAY_CHANGELOG[0].version).toBe('5.0.0');
     expect(window.localStorage.length).toBe(0);
   });
 });

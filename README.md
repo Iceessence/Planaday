@@ -1,11 +1,13 @@
-# Dayplana — Edition 2 Tactile All-in-One Life Planner
+# Planaday 5.0 — Tactile All-in-One Life Planner
 
 Dayplana merges the warmth, calm, and spatial joy of a beloved physical paper planner (dot-grid, kraft paper, college-ruled, open-book spine shadow, binder tabs, freeform stickers, washi tape, rubber stamps, and stylus ink) with the speed and connectivity of an offline-first digital life OS.
+
+See the [deployment and update guide](docs/deployment/README.md) for Dockge, Android, Windows, and device pairing.
 
 ## Architecture & Core Non-Negotiables
 - **Unified Life Graph**: Single authoritative record store (`IndexedDB` via Dexie locally + `node:sqlite` WAL in Docker) — never duplicates lists across Today, Tasks, Chores, Calendar, Notes, Diary, or Kitchen.
 - **Zero `localStorage` & Zero Word Limits**: All records, 100k+ word notes, revisions, and content-addressed binary blobs (photos, PDFs, voice memos, custom stickers) live in IndexedDB + Blob store locally and `/data` in Docker.
-- **Zero Friction & Zero Security Overhead**: No accounts, passwords, encryption barriers, or blocking browser `alert()`/`confirm()`/`prompt()` popups.
+- **Offline Planning and Device Pairing**: Local planning works without an account. Self-hosted sync supports an owner passphrase and individual device pairing.
 - **Bundled 100% Offline**: All **208 built-in stickers** (16 categories × 13 exact Unicode codepoints), **40 Science & Technology learning facts**, and the **Appendix B Cooking Density Table** work offline out of the box.
 
 ## Three Seamless Operating Modes

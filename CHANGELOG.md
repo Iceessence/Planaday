@@ -4,9 +4,12 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
-## [Unreleased] — November 28, 2026
+## [5.0.0] — November 28, 2026
 
 ### Added
+
+- Undated tasks from Quick Capture land in the Tasks Inbox. Choose **Plan for today** while capturing, or select **Plan today** in the Inbox. Hard due dates stay independent of planned dates.
+- The [deployment and update guide](docs/deployment/README.md) covers Dockge, Android signing, Windows packaging, backups, and device pairing.
 
 - Tasks and Today share a calendar time picker. It offers openings that fit the requested duration and checks the workspace calendar again when the user confirms.
 - Search now supports arrow-key navigation and opens matching tasks, calendar events and projects directly. Quick Capture can save and open a new task, event or note in one step.
@@ -15,6 +18,11 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 - Projects supports searchable record linking and Notes backlinks. The backlink opens the exact project, and unlinking preserves both records.
 
 ### Fixed
+
+- Task search defers list filtering while you type. Attachment sync streams record discovery and uploads one payload at a time.
+- New Notes open on the newly saved record and focus its title. Moving a task out of the Inbox returns focus to the selected filter.
+- The offline installation caches the PDF rendering worker so the reader can open during a disconnected session.
+- Local and GitHub Android builds share configuration that validates Local Notifications registration.
 
 - Long task lists render one page at a time. Search opens the page containing the selected task, Board reordering uses the correct lane neighbor, and completed tasks have a Done lane.
 - Search, Quick Capture and Command Palette put focus on their inputs when opened. Search indexes full record text on demand, while browsing recent records reads only the snippets on the visible page.

@@ -39,7 +39,7 @@ os.makedirs(MODEL_CACHE_DIR, exist_ok=True)
 os.environ.setdefault("HF_HOME", os.path.join(MODEL_CACHE_DIR, "hf"))
 os.environ.setdefault("PADDLEX_HOME", os.path.join(MODEL_CACHE_DIR, "paddlex"))
 
-app = FastAPI(title="Planaday GPU Acceleration Service", version="4.2.0")
+app = FastAPI(title="Planaday GPU Acceleration Service", version="5.0.0")
 
 
 @dataclass
@@ -233,7 +233,7 @@ def health() -> Dict[str, Any]:
     return {
         "ok": True,
         "service": "planaday-gpu",
-        "version": "4.2.0",
+        "version": app.version,
         "cudaAvailable": hw["cudaAvailable"],
         "deviceName": hw["deviceName"],
     }

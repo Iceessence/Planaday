@@ -340,6 +340,17 @@ export interface ServerTestResult {
   error?: string;
 }
 
+export function formatServerTestResult(result: ServerTestResult): string {
+  const address = result.normalizedUrl || 'Same origin';
+  if (!result.ok) return `✕ ${address} — ${result.error}`;
+  const details = [`${result.latencyMs}ms`];
+  if (result.version) details.push(`Planaday ${result.version}`);
+  if (result.setupRequired) details.push('Owner setup needed');
+  else if (result.authEnabled) details.push('Authentication on');
+  if (result.recordCount !== undefined) details.push(`${result.recordCount} records`);
+  return `✓ ${address} — Connected (${details.join(' · ')})`;
+}
+
 export async function testServerConnection(rawUrl: string, fetchImpl: typeof fetch = fetch): Promise<ServerTestResult> {
   const normalizedUrl = normalizeServerUrl(rawUrl);
   const started = Date.now();
@@ -581,13 +592,19 @@ interface SyncPassResult {
   yieldedBlobTransfers: number;
 }
 
-async function selectedBlobHashes(policy?: Partial<SyncPolicyConfig>): Promise<Set<string> | null> {
-  const ids = policy?.selectiveWorkspaceIds ?? [];
-  if (!ids.length) return null;
-  const records = await db.records.where('workspaceId').anyOf(ids).toArray();
+async function collectReferencedBlobHashes(workspaceIds: string[], includeDeleted: boolean): Promise<Set<string>> {
+  const records = workspaceIds.length ? db.records.where('workspaceId').anyOf(workspaceIds) : db.records.toCollection();
   const hashes = new Set<string>();
-  for (const rec of records) for (const hash of extractReferencedBlobHashes(rec)) hashes.add(hash);
+  await records.each(record => {
+    if (!includeDeleted && record.deletedAt) return;
+    for (const hash of extractReferencedBlobHashes(record)) hashes.add(hash);
+  });
   return hashes;
+}
+
+async function selectedBlobHashes(policy?: Partial<SyncPolicyConfig>): Promise<Set<string> | null> {
+  const workspaceIds = policy?.selectiveWorkspaceIds ?? [];
+  return workspaceIds.length ? collectReferencedBlobHashes(workspaceIds, true) : null;
 }
 
 async function uploadUnsyncedBlobs(
@@ -600,17 +617,22 @@ async function uploadUnsyncedBlobs(
   const verified: BlobTransferReceipt[] = [];
   const failed: BlobTransferReceipt[] = [];
   let yielded = 0;
-  const unsyncedBlobs = await db.blobs.filter((b) => !b.synced && (!scopeHashes || scopeHashes.has(b.hash.toLowerCase()))).toArray();
+  // Keep the queue as keys. Large attachments are read individually just before upload.
+  const unsyncedHashes = await db.blobs
+    .filter(b => !b.synced && (!scopeHashes || scopeHashes.has(b.hash.toLowerCase())))
+    .primaryKeys();
 
-  for (let i = 0; i < unsyncedBlobs.length; i++) {
+  for (let i = 0; i < unsyncedHashes.length; i++) {
     // §3: Deprioritize/yield non-urgent heavy blob uploads if the user resumes active interaction
     if (allowYieldOnActivity && i > 0 && isUserActivelyInteracting(2500)) {
-      yielded = unsyncedBlobs.length - i;
+      yielded = unsyncedHashes.length - i;
       break;
     }
-    const blobRec = unsyncedBlobs[i];
+    const hash = unsyncedHashes[i];
     const now = new Date().toISOString();
     try {
+      const blobRec = await db.blobs.get(hash);
+      if (!blobRec || blobRec.synced) continue;
       const buf = blobRec.data
         ? await blobToArrayBuffer(blobRec.data)
         : blobRec.blob
@@ -625,8 +647,11 @@ async function uploadUnsyncedBlobs(
         body: buf,
       });
       if (res.ok) {
-        // Use full put() rather than partial update() so cross-realm ArrayBuffer payloads are never stripped by deepClone
-        await db.blobs.put({ ...blobRec, data: buf, synced: true });
+        await db.transaction('rw', db.blobs, async () => {
+          const current = await db.blobs.get(hash);
+          // Keep a newer local entry's metadata and avoid recreating a locally removed attachment.
+          if (current && !current.synced) await db.blobs.put({ ...current, data: buf, synced: true });
+        });
         verified.push({ hash: blobRec.hash, direction: 'upload', status: 'verified', at: now });
       } else {
         failed.push({
@@ -639,7 +664,7 @@ async function uploadUnsyncedBlobs(
       }
     } catch (err) {
       failed.push({
-        hash: blobRec.hash,
+        hash,
         direction: 'upload',
         status: 'failed',
         error: err instanceof Error ? err.message : 'Blob upload network failure',
@@ -655,23 +680,13 @@ async function downloadMissingReferencedBlobs(
   authToken: string | undefined,
   fetchImpl: typeof fetch,
   allowYieldOnActivity = false,
-  scopeHashes: Set<string> | null = null
+  workspaceIds: string[] = []
 ): Promise<{ verified: BlobTransferReceipt[]; failed: BlobTransferReceipt[]; yielded: number }> {
   const verified: BlobTransferReceipt[] = [];
   const failed: BlobTransferReceipt[] = [];
   let yielded = 0;
 
-  // Inspect all non-deleted records for referenced attachment hashes not yet stored locally (PD-002)
-  const allRecs = await db.records.toArray();
-  const neededHashes = new Set<string>();
-  for (const rec of allRecs) {
-    if (rec.deletedAt) continue;
-    for (const h of extractReferencedBlobHashes(rec)) {
-      if (!scopeHashes || scopeHashes.has(h)) neededHashes.add(h);
-    }
-  }
-
-  const hashList = Array.from(neededHashes);
+  const hashList = Array.from(await collectReferencedBlobHashes(workspaceIds, false));
   let downloadedThisPass = 0;
   for (let i = 0; i < hashList.length; i++) {
     const hash = hashList[i];
@@ -946,7 +961,7 @@ async function syncAgainstBase(
   });
 
   // 6. PD-002: Download & SHA-256 verify every attachment referenced by pulled/local records!
-  const dl = await downloadMissingReferencedBlobs(base, settings.syncAuthToken, fetchImpl, allowYieldOnActivity, await selectedBlobHashes(settings.syncPolicy));
+  const dl = await downloadMissingReferencedBlobs(base, settings.syncAuthToken, fetchImpl, allowYieldOnActivity, settings.syncPolicy?.selectiveWorkspaceIds);
   verifiedReceipts.push(...dl.verified);
 
   return {

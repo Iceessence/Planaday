@@ -29,6 +29,7 @@ interface SortFilterBarProps {
   onSortDirToggle: () => void;
   chips?: FilterChipOption[];
   activeChip?: string;
+  activeChipRef?: React.Ref<HTMLButtonElement>;
   onChipChange?: (val: string) => void;
   extraFilters?: ExtraSelectFilter[];
   totalCount: number;
@@ -47,6 +48,7 @@ export const SortFilterBar: React.FC<SortFilterBarProps> = ({
   onSortDirToggle,
   chips,
   activeChip,
+  activeChipRef,
   onChipChange,
   extraFilters,
   totalCount,
@@ -171,6 +173,7 @@ export const SortFilterBar: React.FC<SortFilterBarProps> = ({
           {chips.map((chip) => (
             <button
               key={chip.value}
+              ref={activeChip === chip.value ? activeChipRef : undefined}
               type="button"
               className="dp-chip"
               data-active={activeChip === chip.value}

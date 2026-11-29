@@ -36,10 +36,13 @@ export const QuickCaptureDialog: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [overrideType, setOverrideType] = useState<RecordType | 'timer' | 'auto'>('auto');
+  const [planTaskToday, setPlanTaskToday] = useState(false);
 
   const parsed = useMemo(() => parseQuickCapture(input, logicalToday), [input, logicalToday]);
   const requestedType = overrideType === 'auto' ? parsed.targetType : overrideType;
   const finalType = requestedType === 'person' ? 'thought' : requestedType;
+  const chooseTaskDate = finalType === 'task' && !parsed.date && !parsed.recurrence;
+  const taskDate = parsed.date ?? (parsed.recurrence || planTaskToday ? logicalToday : null);
   const canSaveAndOpen = (finalType === 'note' && settings.enabledModules.notes) ||
     (finalType === 'task' && settings.enabledModules.tasks) ||
     (finalType === 'event' && settings.enabledModules.calendar);
@@ -60,6 +63,7 @@ export const QuickCaptureDialog: React.FC = () => {
         await startCountdownTimer(parsed.title, totalSec, 'countdown');
         setInput('');
         setOverrideType('auto');
+        setPlanTaskToday(false);
         setQuickCaptureOpen(false);
         return;
       }
@@ -70,7 +74,7 @@ export const QuickCaptureDialog: React.FC = () => {
           parsed.title,
           { subtasks: [], boardColumn: 'next', sourceProvenance: 'quick_capture' },
           {
-            doDate: parsed.date ?? logicalToday,
+            doDate: taskDate,
             estimateMin: parsed.durationMin ?? null,
             tags: parsed.tags,
             recurrence: parsed.recurrence ?? null,
@@ -187,9 +191,11 @@ export const QuickCaptureDialog: React.FC = () => {
         );
       }
 
-      pushToast(`Captured ${finalType}: ${parsed.title}`, { canUndo: true });
+      pushToast(finalType === 'task' && !taskDate ? `Added to Tasks Inbox: ${parsed.title}`
+        : `Captured ${finalType}: ${parsed.title}`, { canUndo: true });
       setInput('');
       setOverrideType('auto');
+      setPlanTaskToday(false);
       setQuickCaptureOpen(false);
       if (openAfterSave && created) openRecord(created);
     } catch {
@@ -277,6 +283,20 @@ export const QuickCaptureDialog: React.FC = () => {
               <p className="dp-muted" style={{ margin: '8px 0 0', fontSize: '0.8rem' }}>
                 Note: {parsed.ambiguousNotes.join(' ')}
               </p>
+            )}
+            {chooseTaskDate && (
+              <label className="dp-stack" style={{ marginTop: 10, gap: 4 }}>
+                <span>Task plan</span>
+                <select
+                  className="dp-select"
+                  disabled={saving}
+                  value={planTaskToday ? 'today' : 'inbox'}
+                  onChange={e => setPlanTaskToday(e.target.value === 'today')}
+                >
+                  <option value="inbox">Tasks Inbox</option>
+                  <option value="today">Plan for today</option>
+                </select>
+              </label>
             )}
           </div>
         )}

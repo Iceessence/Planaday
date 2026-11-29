@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { PLANADAY_RELEASE } from './src/core/releaseInfo';
 
 /**
  * PD-009 / PF-05: Emits dist/offline-manifest.json containing every built JS/CSS/HTML chunk
@@ -21,15 +22,15 @@ function planadayOfflineManifestPlugin(): Plugin {
           const full = path.join(dir, entry.name);
           if (entry.isDirectory()) {
             walk(full, rel);
-          } else if (/\.(js|css|svg|png|webp|woff2|webmanifest|html)$/i.test(entry.name)) {
+          } else if (/\.(m?js|css|svg|png|webp|woff2|webmanifest|html)$/i.test(entry.name)) {
             assets.add(`/${rel.replace(/\\/g, '/')}`);
           }
         }
       };
       walk(distDir);
       const manifest = {
-        version: '4.2.0',
-        buildId: `planaday-4.2.0-${Date.now().toString(36)}`,
+        version: PLANADAY_RELEASE.version,
+        buildId: `planaday-${PLANADAY_RELEASE.version}-${Date.now().toString(36)}`,
         generatedAt: new Date().toISOString(),
         assets: Array.from(assets).sort(),
       };

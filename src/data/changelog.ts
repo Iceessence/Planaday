@@ -14,6 +14,29 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.0',
+    date: '2026-11-28',
+    title: 'Tasks Inbox, lighter attachment sync, and coordinated app updates',
+    highlights: [
+      'Quick Capture sends undated tasks to Tasks Inbox. Choose Plan for today in the capture dialog, or move a task to Today from the Inbox.',
+      'The Inbox shows active tasks without a planned date. Planning a task for today preserves its hard due date.',
+      'Includes receipt scanning, calendar time suggestions, searchable project links, and Daily Notes improvements.',
+    ],
+    bugFixes: [
+      'New Notes stay bound to the newly created record during the transition into the editor.',
+      'After planning an Inbox task, keyboard focus returns to the selected filter.',
+      'Android packaging registers the Local Notifications plugin for native reminders.',
+    ],
+    performanceAndSync: [
+      'Task search defers filtering and sorting so the input stays responsive.',
+      'Attachment sync queues keys and reads upload payloads individually. Download discovery streams matching records.',
+      'Offline installation caches the PDF renderer worker with the rest of the application.',
+    ],
+    mobileAndUx: ['Android and Windows builds use the same version as the web app and sync server.'],
+    storageAndData: ['Existing local data, backups, sync protocol 2, and server storage mounts carry forward.'],
+    knownLimitations: ['An in-place sideloaded Android update still requires the signing key used by the installed app.'],
+  },
+  {
     version: '4.2.0',
     date: '2026-11-28',
     title: 'Integrated 108-File Upgrade Pass, Deep Performance Optimization, Security/GPU Hardening, Activity-Aware Sync, Daily Notes Archive, Note Scanner/OCR & PDF Studio',

@@ -17,7 +17,7 @@ import { GpuServiceBridge } from './gpuBridge.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const PLANADAY_SERVER_VERSION = '4.2.0';
+export const PLANADAY_SERVER_VERSION = '5.0.0';
 export const PLANADAY_SYNC_PROTOCOL_VERSION = 2;
 
 const ALLOWED_BLOB_MIME_RE =

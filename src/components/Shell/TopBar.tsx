@@ -16,7 +16,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useApp, useSyncState } from '../../core/AppContext';
-import { normalizeServerUrl, testServerConnection } from '../../core/sync';
+import { formatServerTestResult, normalizeServerUrl, testServerConnection } from '../../core/sync';
 import { ModalDialog } from '../Common/ModalDialog';
 import type { NavView } from '../../core/types';
 
@@ -153,9 +153,7 @@ export const TopBar: React.FC = React.memo(() => {
       setPrimaryInput(normPrimary); setFallbackInput(normFallback);
       const targets = Array.from(new Set([normPrimary, normFallback].filter(Boolean)));
       const results = await Promise.all((targets.length ? targets : ['']).map((url) => testServerConnection(url)));
-      setTestMsg(results.map((r) => r.ok
-        ? `✓ ${r.normalizedUrl || 'Same origin'} — Connected (${r.latencyMs}ms · ${r.recordCount ?? 0} records)`
-        : `✕ ${r.normalizedUrl || 'Same origin'} — ${r.error}`).join('\n'));
+      setTestMsg(results.map(formatServerTestResult).join('\n'));
       if (!results.some((r) => r.ok)) {
         setTestMsg((msg) => `${msg}\nExisting settings retained. Check the address and try again.`);
         return;

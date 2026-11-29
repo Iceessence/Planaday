@@ -114,6 +114,10 @@ export const NotesView: React.FC = () => {
   const [notePageIdx, setNotePageIdx] = useState(0);
   const [collapsedNodes, setCollapsedNodes] = useState<Record<string, boolean>>({});
   const [showArchived, setShowArchived] = useState(false);
+  const [creatingNote, setCreatingNote] = useState(false);
+  const [newNote, setNewNote] = useState<LifeRecord<NotePayload> | null>(null);
+  const creationLock = useRef(false);
+  const newTitleRef = useRef<HTMLInputElement>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -262,10 +266,22 @@ export const NotesView: React.FC = () => {
     [noteById]
   );
 
-  const activeNote = useMemo(
-    () => notes.find((n) => n.id === selectedNoteId) ?? visibleNotes[0] ?? null,
-    [notes, selectedNoteId, visibleNotes]
-  );
+  // Keep the new editor bound to its saved record while the live query catches up.
+  const openingNewNote = newNote?.id === selectedNoteId && newNote.workspaceId === settings.activeWorkspaceId &&
+    isRecordVisibleForProfile(newNote, settings.activeProfileId);
+  const activeNote = creatingNote ? null : (selectedNoteId ? noteById.get(selectedNoteId) : undefined) ??
+    (openingNewNote ? newNote : visibleNotes[0]) ?? null;
+
+  useEffect(() => {
+    if (!openingNewNote) return;
+    const title = newTitleRef.current;
+    title?.focus({ preventScroll: true });
+    title?.select();
+  }, [openingNewNote, newNote?.id]);
+
+  useEffect(() => {
+    if (newNote && noteById.has(newNote.id)) setNewNote(null);
+  }, [newNote, noteById]);
 
   // Own URLs for the active note so unrelated LRU eviction cannot invalidate visible attachments.
   useEffect(() => {
@@ -395,25 +411,34 @@ export const NotesView: React.FC = () => {
   }, [handleManualSave]);
 
   const handleCreateNote = async (parentId: string | null = null) => {
+    if (creationLock.current) return;
+    creationLock.current = true;
+    setCreatingNote(true);
     const parentNote = parentId ? noteById.get(parentId) : null;
     const nb = parentNote?.payload.notebookId ?? (activeNotebook === 'all' ? 'nb_personal' : activeNotebook);
-    const created = await createRecord<NotePayload>('note', parentId ? 'Untitled Sub-Note' : 'Untitled Note', {
-      notebookId: nb,
-      parentId,
-      writtenForDate: logicalToday,
-      content: '',
-      citations: [],
-      attachmentBlobIds: [],
-      voiceMemoBlobIds: [],
-      touchedDates: [logicalToday],
-    });
-    if (parentId) {
-      setCollapsedNodes((prev) => ({ ...prev, [parentId]: false }));
+    try {
+      const created = await createRecord<NotePayload>('note', parentId ? 'Untitled Sub-Note' : 'Untitled Note', {
+        notebookId: nb,
+        parentId,
+        writtenForDate: logicalToday,
+        content: '',
+        citations: [],
+        attachmentBlobIds: [],
+        voiceMemoBlobIds: [],
+        touchedDates: [logicalToday],
+      });
+      if (parentId) setCollapsedNodes(prev => ({ ...prev, [parentId]: false }));
+      setNewNote(created);
+      setSelectedNoteId(created.id);
+      setViewMode('edit');
+      setMobilePane('editor');
+      pushToast(parentId ? 'Created nested sub-note' : 'Created new note', { canUndo: true });
+    } catch {
+      pushToast('Could not create the note. Try again.', { tone: 'warn' });
+    } finally {
+      creationLock.current = false;
+      setCreatingNote(false);
     }
-    setSelectedNoteId(created.id);
-    setViewMode('edit');
-    setMobilePane('editor');
-    pushToast(parentId ? 'Created nested sub-note' : 'Created new note', { canUndo: true });
   };
 
   const handleDuplicateSubtree = async (root: LifeRecord<NotePayload>) => {
@@ -1121,7 +1146,7 @@ export const NotesView: React.FC = () => {
           </div>
 
           {/* Note Editor Canvas */}
-          {activeNote ? (
+          {creatingNote ? <p className="dp-split-detail dp-card" role="status">Creating note…</p> : activeNote ? (
             <div className="dp-split-detail dp-card dp-stack" style={{ padding: 14 }}>
               {/* Mobile-only Back to Notes List toggle + Save & Sync Status Strip */}
               <div className="dp-between" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -1156,6 +1181,7 @@ export const NotesView: React.FC = () => {
 
               <div className="dp-between" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <input
+                  ref={newTitleRef}
                   className="dp-input"
                   style={{ fontSize: '1.15rem', fontFamily: 'var(--dp-font-heading)', fontWeight: 700, flex: '1 1 200px' }}
                   value={titleBuffer.value}
@@ -1479,7 +1505,7 @@ export const NotesView: React.FC = () => {
                   hidden
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) void handleAttachFile(f);
+                    if (f) void guardAction('note-attachment', () => handleAttachFile(f))();
                     e.target.value = '';
                   }}
                 />

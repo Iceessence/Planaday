@@ -21,6 +21,7 @@ import {
 } from '../../core/backup';
 import {
   fetchServerStorageInfo,
+  formatServerTestResult,
   normalizeServerUrl,
   resolveConflict,
   testServerConnection,
@@ -1373,7 +1374,7 @@ export const SettingsView: React.FC = () => {
                     setSyncPrimaryDraft(normP); setSyncFallbackDraft(normF);
                     const urls = Array.from(new Set([normP, normF].filter(Boolean)));
                     const results = await Promise.all((urls.length ? urls : ['']).map((url) => testServerConnection(url)));
-                    const report = results.map((r) => r.ok ? `✓ ${r.normalizedUrl || 'Same origin'} — Connected (${r.latencyMs}ms · ${r.recordCount ?? 0} records)` : `✕ ${r.normalizedUrl || 'Same origin'} — ${r.error}`);
+                    const report = results.map(formatServerTestResult);
                     setSyncTestOutput(report.join('\n'));
                     if (!results.some((r) => r.ok)) { setSyncTestOutput((msg) => `${msg}\nExisting settings retained.`); return; }
                     const changed = normP !== savedBase || normF !== normalizeServerUrl(settings.syncFallbackUrl || '');

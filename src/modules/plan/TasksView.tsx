@@ -1,5 +1,5 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CalendarPlus, GripVertical, Pause, Play, Plus, Star, Timer, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { batchApplyChanges, createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
@@ -19,6 +19,7 @@ const BOARD_COLUMNS = [['backlog', 'Backlog'], ['next', 'Up next'], ['in_progres
 type BoardColumn = NonNullable<TaskPayload['boardColumn']>;
 type Task = LifeRecord<TaskPayload>;
 const taskColumn = (task: Task): BoardColumn => task.status === 'done' ? 'done' : task.payload.boardColumn ?? 'next';
+const isInboxTask = (task: Task) => task.status === 'active' && !task.deletedAt && !task.doDate;
 
 function compareCustomOrder(a: Task, b: Task) {
   return (a.payload.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.payload.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
@@ -104,8 +105,9 @@ export const TasksView: React.FC = () => {
   const [shareFamily, setShareFamily] = useState(false);
   const [markImportant, setMarkImportant] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
-  const [smartFilter, setSmartFilter] = useState<'all' | 'today' | 'low_quick' | 'overdue_hard' | 'completed'>('all');
+  const [smartFilter, setSmartFilter] = useState<'all' | 'inbox' | 'today' | 'low_quick' | 'overdue_hard' | 'completed'>('all');
   const [taskSearch, setTaskSearch] = useState('');
+  const deferredTaskSearch = useDeferredValue(taskSearch);
   const [priorityFilter, setPriorityFilter] = useState<'all' | 'urgent' | 'high' | 'medium' | 'low' | 'none'>('all');
   const [energyFilter, setEnergyFilter] = useState<'all' | 'low' | 'medium' | 'high'>('all');
   const [taskSortBy, setTaskSortBy] = useState<'custom' | 'doDate' | 'dueDate' | 'priority' | 'estimate' | 'title' | 'created' | 'updated'>('custom');
@@ -114,6 +116,7 @@ export const TasksView: React.FC = () => {
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
   const expandedCardRef = useRef<HTMLDivElement>(null);
   const pageHeading = useRef<HTMLHeadingElement>(null);
+  const activeFilterButton = useRef<HTMLButtonElement>(null);
   const [listPage, setListPage] = useState(0);
   const [boardLimits, setBoardLimits] = useState<Partial<Record<BoardColumn, number>>>({});
   const [timeSlotRequest, setTimeSlotRequest] = useState<TaskTimeSlotRequest | null>(null);
@@ -144,7 +147,7 @@ export const TasksView: React.FC = () => {
     setFocusTaskId(task.id);
     setExpandedTaskId(task.id);
     setViewMode('list');
-    setSmartFilter(task.status === 'done' ? 'completed' : 'all');
+    setSmartFilter(task.status === 'done' ? 'completed' : isInboxTask(task) ? 'inbox' : 'all');
     setTaskSearch('');
     setPriorityFilter('all');
     setEnergyFilter('all');
@@ -154,14 +157,16 @@ export const TasksView: React.FC = () => {
   const activePinnedCount = useMemo(() => tasks.filter(x => x.payload.pinnedTop3Date === activeDate && x.status === 'active').length, [tasks, activeDate]);
   const learnedDurations = useMemo(() => computeLearnedTaskDurations(tasks), [tasks]);
   const durationStats = useMemo(() => computeDurationAnalytics(tasks, []), [tasks]);
+  const inboxCount = useMemo(() => tasks.filter(isInboxTask).length, [tasks]);
 
   const filtered = useMemo(() => {
-    const q = taskSearch.trim().toLowerCase();
+    const q = deferredTaskSearch.trim().toLowerCase();
     const list = tasks.filter((t) => {
       if (smartFilter === 'completed') {
         if (t.status !== 'done') return false;
       } else {
         if (t.status === 'done') return false;
+        if (smartFilter === 'inbox' && !isInboxTask(t)) return false;
         if (smartFilter === 'today' && t.doDate !== activeDate) return false;
         if (smartFilter === 'low_quick' && !(t.energy === 'low' && (t.estimateMin ?? 30) <= 15)) return false;
         // Only a missed HARD dueDate triggers overdue (Section 09.01)
@@ -177,7 +182,7 @@ export const TasksView: React.FC = () => {
     });
     const priRank: Record<string, number> = { urgent: 4, high: 3, medium: 2, low: 1, none: 0 };
     const dir = taskSortDir === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
+    return list.sort((a, b) => {
       if (taskSortBy === 'custom') {
         return compareCustomOrder(a, b) * dir;
       }
@@ -189,7 +194,7 @@ export const TasksView: React.FC = () => {
       if (taskSortBy === 'updated') return a.updatedAt.localeCompare(b.updatedAt) * dir;
       return (a.doDate || '9999-12-31').localeCompare(b.doDate || '9999-12-31') * dir;
     });
-  }, [tasks, smartFilter, activeDate, logicalToday, taskSearch, priorityFilter, energyFilter, taskSortBy, taskSortDir]);
+  }, [tasks, smartFilter, activeDate, logicalToday, deferredTaskSearch, priorityFilter, energyFilter, taskSortBy, taskSortDir]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / TASK_PAGE_SIZE));
   const focusedIndex = focusTaskId ? filtered.findIndex(task => task.id === focusTaskId) : -1;
@@ -221,6 +226,21 @@ export const TasksView: React.FC = () => {
       pageHeading.current?.focus({ preventScroll: true });
       pageHeading.current?.scrollIntoView?.({ block: 'nearest' });
     });
+  };
+
+  const planForToday = async (taskId: string) => {
+    let moved = false;
+    const planned = await updateRecord<TaskPayload>(taskId, current => {
+      if (!isInboxTask(current)) return current;
+      moved = true;
+      return { ...current, doDate: logicalToday };
+    });
+    if (!planned || !moved) {
+      pushToast('This task is no longer available in the Inbox.', { tone: 'warn' });
+      return;
+    }
+    pushToast(`Planned "${planned.title}" for today`, { canUndo: true });
+    activeFilterButton.current?.focus({ preventScroll: true });
   };
 
   const reorderTasks = async (sourceId: string, targetId: string) => {
@@ -548,6 +568,12 @@ export const TasksView: React.FC = () => {
             >
               <Star size={14} fill={t.payload.pinnedTop3Date === activeDate ? 'currentColor' : 'none'} />
             </button>
+            {smartFilter === 'inbox' && <button
+              type="button"
+              className="dp-btn dp-btn-sm"
+              aria-label={`Plan ${t.title} for today`}
+              onClick={guardAction('task-plan-today', () => planForToday(t.id))}
+            >Plan today</button>}
             {t.status === 'active' && <button
               type="button"
               className="dp-icon-btn"
@@ -982,12 +1008,14 @@ export const TasksView: React.FC = () => {
         onSortDirToggle={() => { setTaskSortDir((d) => (d === 'asc' ? 'desc' : 'asc')); resetPagination(); }}
         chips={[
           { value: 'all', label: 'All Active' },
+          { value: 'inbox', label: `Inbox (${inboxCount})` },
           { value: 'today', label: `Do Today (${activeDate})` },
           { value: 'low_quick', label: 'Low Energy ≤ 15m' },
           { value: 'overdue_hard', label: 'Missed Hard Due' },
           { value: 'completed', label: 'Completed' },
         ]}
         activeChip={smartFilter}
+        activeChipRef={activeFilterButton}
         onChipChange={(v) => { setSmartFilter(v as typeof smartFilter); resetPagination(); }}
         extraFilters={[
           {
@@ -1028,8 +1056,10 @@ export const TasksView: React.FC = () => {
 
       {filtered.length === 0 ? (
         <div className="dp-empty">
-          <strong>No matching tasks</strong>
-          <span className="dp-muted">Switch smart filters or capture a new task above.</span>
+          <strong>{smartFilter === 'inbox' && inboxCount === 0 ? 'Inbox is clear' : 'No matching tasks'}</strong>
+          <span className="dp-muted">{smartFilter === 'inbox' && inboxCount === 0
+            ? 'Tasks without a planned date appear here.'
+            : 'Change the filters or capture a new task above.'}</span>
         </div>
       ) : viewMode === 'list' ? (
         <div className="dp-stack">

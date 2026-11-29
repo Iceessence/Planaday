@@ -2,7 +2,7 @@
 // Precaches core shell AND every build-versioned JS/CSS lazy studio chunk listed in /offline-manifest.json
 // so previously unvisited workspaces open reliably when offline.
 const CACHE_PREFIX = 'planaday-build-';
-const FALLBACK_CACHE = 'planaday-build-4.2.0';
+const FALLBACK_CACHE = 'planaday-build-5.0.0';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -96,8 +96,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Immutable content-hashed static assets: Cache-First with background fill
+  // Imports and workers can add an Origin header that differs from the precache
+  // request. Hashed build assets are identical for every same-origin caller.
+  const matchOptions = url.pathname.startsWith('/assets/') ? { ignoreVary: true } : undefined;
   event.respondWith(
-    caches.match(req).then((cached) => {
+    caches.match(req, matchOptions).then((cached) => {
       if (cached) return cached;
       return fetch(req)
         .then(async (res) => {

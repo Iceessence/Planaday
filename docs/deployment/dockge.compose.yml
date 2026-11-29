@@ -1,0 +1,25 @@
+services:
+  dayplana:
+    image: "${PLANADAY_IMAGE:?Set PLANADAY_IMAGE in the stack .env}"
+    pull_policy: never
+    container_name: dayplana
+    restart: unless-stopped
+    user: "3000:3000"
+    ports:
+      - "3000:3000"
+    environment:
+      DATA_DIR: /data
+      PLANADAY_AUTH_REQUIRED: "true"
+      TZ: America/Los_Angeles
+    volumes:
+      - dayplana_db:/data
+      - type: bind
+        source: "${PLANADAY_BLOBS_DIR:-/mnt/Home_Storage/Platz_Home/Server_Files/Dayplana/blobs}"
+        target: /data/blobs
+        bind:
+          create_host_path: false
+
+volumes:
+  dayplana_db:
+    external: true
+    name: "${PLANADAY_DB_VOLUME:?Set PLANADAY_DB_VOLUME to the existing Docker volume name}"

@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('dayplanaDesktop', {
   isDesktop: true,
   platform: process.platform,
-  version: '4.2.0',
+  version: '5.0.0',
   openNewWindow: () => ipcRenderer.invoke('planaday:new-window'),
   printCurrentWindow: () => ipcRenderer.invoke('planaday:print'),
   onOpenFile: (callback) => {

@@ -42,83 +42,17 @@ jobs:
 
       - name: Install web deps, run verification gate & build Planaday PWA
         run: |
-          npm ci || npm install
+          npm ci
           npm run typecheck
           npm test
           npm run build:client
 
-      - name: Add Capacitor 7 Android + Local Notifications (for lock-screen alarms)
+      - name: Generate and configure Planaday Android
         run: |
-          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/local-notifications@7
+          npm install --save-exact @capacitor/core@7.6.10 @capacitor/cli@7.6.10 @capacitor/android@7.6.10 @capacitor/local-notifications@7.0.7
           npx cap add android
           npx cap sync android
-
-      - name: Configure Android 4.2.0 version, R8 release shrinking, permissions & PDF/Image intent filters
-        run: |
-          node -e '
-            const fs = require("fs");
-            const path = require("path");
-            const xmlDir = "android/app/src/main/res/xml";
-            fs.mkdirSync(xmlDir, { recursive: true });
-            fs.writeFileSync(
-              path.join(xmlDir, "network_security_config.xml"),
-              `<?xml version="1.0" encoding="utf-8"?>\n<network-security-config>\n  <base-config cleartextTrafficPermitted="true">\n    <trust-anchors>\n      <certificates src="system" />\n    </trust-anchors>\n  </base-config>\n</network-security-config>\n`
-            );
-            const p = "android/app/src/main/AndroidManifest.xml";
-            let xml = fs.readFileSync(p, "utf8");
-            const perms = [
-              "android.permission.INTERNET",
-              "android.permission.ACCESS_NETWORK_STATE",
-              "android.permission.POST_NOTIFICATIONS",
-              "android.permission.SCHEDULE_EXACT_ALARM",
-              "android.permission.RECEIVE_BOOT_COMPLETED",
-              "android.permission.VIBRATE",
-              "android.permission.WAKE_LOCK",
-              "android.permission.CAMERA"
-            ].filter((perm) => !xml.includes(perm))
-             .map((perm) => `<uses-permission android:name="${perm}" />`)
-             .join("\n    ");
-            const camFeature = xml.includes("android.hardware.camera")
-              ? ""
-              : `<uses-feature android:name="android.hardware.camera" android:required="false" />`;
-            if (perms || camFeature) {
-              xml = xml.replace("<application", [perms, camFeature].filter(Boolean).join("\n    ") + "\n    <application");
-            }
-            if (!xml.includes("usesCleartextTraffic")) {
-              xml = xml.replace("<application", "<application android:usesCleartextTraffic=\"true\" android:networkSecurityConfig=\"@xml/network_security_config\"");
-            }
-            if (!xml.includes("application/pdf")) {
-              const pdfAndScanIntents = `
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:mimeType="application/pdf" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/pdf" />
-            </intent-filter>`;
-              xml = xml.replace("</activity>", pdfAndScanIntents + "\n        </activity>");
-            }
-            fs.writeFileSync(p, xml);
-
-            // Update versionCode / versionName to 4.2.0 & enable R8 shrinking on release builds
-            const gradlePath = "android/app/build.gradle";
-            if (fs.existsSync(gradlePath)) {
-              let g = fs.readFileSync(gradlePath, "utf8");
-              g = g.replace(/versionCode\s+\d+/, "versionCode 420");
-              g = g.replace(/versionName\s+"[^"]+"/, "versionName \"4.2.0\"");
-              g = g.replace(/minifyEnabled\s+false/, "minifyEnabled true\n            shrinkResources true");
-              fs.writeFileSync(gradlePath, g);
-            }
-          '
+          node scripts/configure-android.mjs
 
       - name: Build Android Debug APK
         working-directory: android
@@ -133,7 +67,7 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Build Signed Android App Bundle (.aab) for Google Play (Optional, Secret-Gated)
-        if: ${{ inputs.build_release_aab == true && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: inputs.build_release_aab
         working-directory: android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -141,16 +75,23 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release-keystore.jks
+          for variable in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!variable}" ]; then
+              echo "::error::Configure the $variable repository secret before requesting a signed bundle."
+              exit 1
+            fi
+          done
+          keystore="$(mktemp --suffix=.jks)"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
           ./gradlew bundleRelease --no-daemon \
-            -Pandroid.injected.signing.store.file="$PWD/release-keystore.jks" \
+            -Pandroid.injected.signing.store.file="$keystore" \
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-          rm -f release-keystore.jks
 
       - name: Upload Signed Android App Bundle (.aab)
-        if: ${{ inputs.build_release_aab == true && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: inputs.build_release_aab
         uses: actions/upload-artifact@v4
         with:
           name: Planaday-Android-Release-AAB
@@ -169,7 +110,7 @@ jobs:
 
       - name: Run verification gate & build Planaday web bundle
         run: |
-          npm ci || npm install
+          npm ci
           npm run typecheck
           npm test
           npm run build:client

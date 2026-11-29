@@ -520,7 +520,7 @@ describe('Planaday v4.1.0 Repair Verification Suite (PD-001..PD-020, CONT-001..C
     }
   });
 
-  it('R-0005 + PD-017: serializes concurrent calendarPrefs updates cleanly and matches authoritative v4.1.0 release identity', async () => {
+  it('R-0005 + PD-017: serializes concurrent calendarPrefs updates and checks the release identity', async () => {
     const base = await getOrInitSettings();
     await Promise.all([
       updateSettings({ calendarPrefs: { ...base.calendarPrefs!, intervalMin: 1 } }),
@@ -529,7 +529,7 @@ describe('Planaday v4.1.0 Repair Verification Suite (PD-001..PD-020, CONT-001..C
     const after = await getOrInitSettings();
     expect(after.calendarPrefs?.intervalMin).toBe(1);
     expect(after.calendarPrefs?.adaptiveText).toBe(false);
-    expect(PLANADAY_RELEASE.version).toBe('4.2.0');
+    expect(PLANADAY_RELEASE.version).toBe('5.0.0');
     expect(PLANADAY_RELEASE.indexedDbName).toBe('dayplana-v2');
   });
 
