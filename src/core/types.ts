@@ -1004,6 +1004,7 @@ export interface ReceiptPayload {
   createdStorageItemIds: string[];
   linkedGroceryIds: string[];
   linkedProductIds: string[];
+  lineEffects?: Record<string, { lotId?: string; storageItemId?: string; groceryId?: string }>;
   expenseId?: string | null;
   expenseWasPreExisting?: boolean;
   reconciledShoppingSessionId?: string | null;

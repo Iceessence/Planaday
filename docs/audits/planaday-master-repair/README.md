@@ -7,7 +7,7 @@ The baseline is Planaday **5.0.0**, commit `d11d18be5231ff95e40d30110825bf8b6de4
 | Brief | Status and evidence |
 | --- | --- |
 | §120 Baseline | Clean lockfile install, 215 baseline tests and production build verified on a disposable checkout. Browser receipt reproduction and parser measurements captured. Repository-wide feature inventory, scale baselines and visual baselines are in progress. |
-| §121 Critical repairs | Receipt payment-line parsing, discrepancy confirmation, local receipt profile checks and the Chromium toast crash are repaired. Receipt reprocessing can still duplicate linked inventory and expense effects. Two-device duplicates, attachment leases, remaining data integrity and security paths are open. |
+| §121 Critical repairs | Receipt payment-line parsing, discrepancy confirmation, local receipt profile checks, the Chromium toast crash and receipt reprocessing duplication are repaired. Two-device duplicates, attachment leases, remaining data integrity and security paths are open. |
 | §122 Unified planning | Open. Inspect the current Flow Calendar, Today Spread and Period Planner as views of the existing records before changing date navigation, period aggregation, preferences or state restoration. |
 | §123 Calendar, Notes, Tasks and Chores | Open. Verify and complete record workflows, unlimited independent notes and per-date order, recurrence, concurrent completion and contextual links across all four modules. |
 | §124 Secondary modules | Open. Review every existing tab, subtab and control. Carry forward previous runtime evidence only for the workflows and revisions it demonstrates. |
@@ -28,7 +28,15 @@ The candidate passed 218 tests and built both the client and server. Chromium 15
 
 Baseline receipt parser p95 was 0.194 ms for the 26-line reconstruction and 3.824 ms for 505 lines. Candidate p95 was 0.103 ms and 3.924 ms in the same process. These are text parser measurements. Cold startup, OCR, memory, native UI and application-wide performance are separate acceptance checks.
 
-## Files changed in this checkpoint
+## Receipt corrections checkpoint
+
+In **Receipts & Catalog → Receipt Library**, open a saved receipt and select **Edit / Reprocess**. Edit the receipt, open **Preview Inventory & Finance Changes**, and select **Save corrections**. A correction updates the existing finance, pantry, grocery, household and catalog records as applicable. The confirmation screen offers **Undo correction** while the action is current and its records still match the saved state.
+
+Chromium 158 verified that reopening and saving an unchanged receipt preserved all records, pending sync operations and undo entries. A quantity correction moved the receipt and linked expense from **$72.24** to **$74.23** and adjusted the original pantry lot from four to five. The undo action restored the previous values. A 390 px browser session retained the saved discrepancy reason and saved a new receipt note. The client and server production build, all **221 tests**, and Docker Compose configuration validation passed. [Browser evidence](evidence/receipt-browser-results.json)
+
+Purchased quantities already assigned to inventory or groceries can be corrected in place. These saved destinations are fixed during correction. Automated tests cover consumption and refunds, shopping-session purchases, earlier receipts, stale editors and rollback. Recovery for duplicate records from older builds, two independent offline imports of the same receipt, and native-device verification remain open.
+
+## Files changed in the first checkpoint
 
 | File | Change |
 | --- | --- |

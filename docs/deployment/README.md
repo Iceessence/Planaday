@@ -274,3 +274,19 @@ The YAML above supports ordinary CPU and offline use. If you set up NVIDIA Conta
 ## Verification for this revision
 
 See [the feature check](FEATURE-CHECK-5.0.md) for what was exercised. Use the release checksums to verify copied files. The production Docker mount inspection, deployment, and Android signing with the key used on your phone are performed in your environment.
+
+### Build the 5.0.0 receipt corrections candidate
+
+The local branch `codex/planaday-master-repair` contains the receipt corrections. Use the same commit for the server, Windows and Android. To get its full revision and create the server archive on Windows, run this in PowerShell.
+
+~~~powershell
+$source = 'C:\Platz Apps\Planaday'
+$revision = git -C $source rev-parse 'codex/planaday-master-repair^{commit}'
+$shortRevision = $revision.Substring(0, 12)
+$archiveName = "planaday-5.0.0-$shortRevision-source.tar.gz"
+$archive = Join-Path $env:USERPROFILE "Downloads\$archiveName"
+git -C $source archive --format=tar.gz --prefix=planaday-5.0.0/ -o $archive $revision
+Get-FileHash $archive -Algorithm SHA256
+~~~
+
+Copy that archive to the Dockge host, compare its `sha256sum` to the PowerShell hash, and use it as `ARCHIVE` in section 2. Set `NEW_IMAGE` to `planaday-local:5.0.0-<short-revision>`, substituting the PowerShell value of `$shortRevision`. Use the resulting image tag as `PLANADAY_IMAGE` in Dockge. For Windows and Android, use the same `$revision` in section 3 with a fresh build directory, then continue through sections 4–6. Preserve the desktop app's existing user-data directory and use the installed Android app's signing key and a higher version code for an in-place update. [Candidate verification](../audits/planaday-master-repair/README.md#receipt-corrections-checkpoint)

@@ -46,6 +46,7 @@ import {
   type ConfirmReceiptImportResult,
 } from '../../core/receiptReconciliation';
 import { normalizeServerUrl } from '../../core/sync';
+import { performUndo } from '../../core/repository';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import {
@@ -159,7 +160,6 @@ export const ReceiptsView: React.FC = () => {
     logicalToday,
     pushToast,
     setActiveView,
-    undo,
     receiptLaunchRequest,
     clearReceiptLaunchRequest,
   } = useApp();
@@ -182,7 +182,8 @@ export const ReceiptsView: React.FC = () => {
   const [existingFileModalOpen, setExistingFileModalOpen] = useState(false);
   const [sourcePdfDocId, setSourcePdfDocId] = useState<string | null>(null);
   const [sourceScannedDocId, setSourceScannedDocId] = useState<string | null>(null);
-  const [reprocessingReceiptId, setReprocessingReceiptId] = useState<string | null>(null);
+  const [reprocessingReceipt, setReprocessingReceipt] = useState<LifeRecord<ReceiptPayload> | null>(null);
+  const reprocessingReceiptId = reprocessingReceipt?.id ?? null;
 
   // Stage 2: OCR & Recognition Progress State
   const [ocrEngineMode, setOcrEngineMode] = useState<'auto' | 'local' | 'gpu' | 'manual'>('auto');
@@ -241,20 +242,6 @@ export const ReceiptsView: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const pkgPhotoInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Apply launch requests from Grocery / Pantry / Finance / File Manager
-  useEffect(() => {
-    if (!receiptLaunchRequest) return;
-    if (receiptLaunchRequest.tab) setTopTab(receiptLaunchRequest.tab);
-    if (receiptLaunchRequest.receiptId) {
-      setLibraryReceiptId(receiptLaunchRequest.receiptId);
-      setTopTab('library');
-    }
-    if (receiptLaunchRequest.tab === 'scan') {
-      setStage(1);
-    }
-    clearReceiptLaunchRequest();
-  }, [receiptLaunchRequest, clearReceiptLaunchRequest]);
 
   // Derived workspace records for matching
   const aliases = useMemo(
@@ -345,7 +332,8 @@ export const ReceiptsView: React.FC = () => {
         excludeReceiptId: reprocessingReceiptId,
       },
       records
-    );
+    ).filter(warning => warning.recordId !== reprocessingReceipt?.payload.expenseId &&
+      warning.recordId !== reprocessingReceipt?.payload.reconciledShoppingSessionId);
   }, [
     merchant,
     storeNumber,
@@ -357,6 +345,7 @@ export const ReceiptsView: React.FC = () => {
     pages,
     lines,
     reprocessingReceiptId,
+    reprocessingReceipt,
     records,
   ]);
 
@@ -815,7 +804,17 @@ export const ReceiptsView: React.FC = () => {
   // Reprocess an existing receipt from Receipt Library into Stage 3
   const handleReprocessFromLibrary = (rec: LifeRecord<ReceiptPayload>) => {
     const p = rec.payload;
-    setReprocessingReceiptId(rec.id);
+    setReprocessingReceipt(rec);
+    setImportSummary(null);
+    setAllowDuplicateOverride(false);
+    setParseWarnings([]);
+    setLineCategoryFilter('all');
+    setUncertainOnly(false);
+    setDiscrepancyOverrideReason(p.auditHistory.filter(entry => entry.action !== 'returned').at(-1)?.warnings
+      ?.find(warning => warning.startsWith('Total discrepancy override: '))?.slice('Total discrepancy override: '.length) ?? '');
+    setCreateExpense(Boolean(p.expenseId));
+    setLinkExistingExpenseId(p.expenseId ?? '');
+    setReconcileShoppingSessionId(p.reconciledShoppingSessionId ?? '');
     setPages(p.pages ?? []);
     setRawOcrText(p.rawOcrText ?? '');
     setMerchant(p.merchant);
@@ -846,7 +845,7 @@ export const ReceiptsView: React.FC = () => {
   };
 
   // Reset scanner for a brand new receipt
-  const resetScanner = () => {
+  const resetScanner = useCallback(() => {
     setPages([]);
     setActivePageIdx(0);
     setRawOcrText('');
@@ -856,6 +855,7 @@ export const ReceiptsView: React.FC = () => {
     setTransactionDate(logicalToday);
     setTransactionTime('');
     setTransactionId('');
+    setCurrency(settings.defaultCurrency || 'USD');
     setPaymentMethod('');
     setPaymentMaskedId('');
     setSubtotalCents(0);
@@ -875,15 +875,28 @@ export const ReceiptsView: React.FC = () => {
     setSelectedLineIds(new Set());
     setParseWarnings([]);
     setOcrNotice(null);
+    setCreateExpense(true);
     setLinkExistingExpenseId('');
     setReconcileShoppingSessionId('');
     setAllowDuplicateOverride(false);
-    setReprocessingReceiptId(null);
+    setReprocessingReceipt(null);
     setSourcePdfDocId(null);
     setSourceScannedDocId(null);
     setImportSummary(null);
     setStage(1);
-  };
+  }, [logicalToday, settings.defaultCurrency]);
+
+  // Apply launch requests from Grocery / Pantry / Finance / File Manager.
+  useEffect(() => {
+    if (!receiptLaunchRequest) return;
+    if (receiptLaunchRequest.tab) setTopTab(receiptLaunchRequest.tab);
+    if (receiptLaunchRequest.tab === 'scan') resetScanner();
+    if (receiptLaunchRequest.receiptId) {
+      setLibraryReceiptId(receiptLaunchRequest.receiptId);
+      setTopTab('library');
+    }
+    clearReceiptLaunchRequest();
+  }, [receiptLaunchRequest, clearReceiptLaunchRequest, resetScanner]);
 
   // Update a single line safely
   const updateLine = (lineId: string, updater: (cur: ReceiptLineItem) => ReceiptLineItem) => {
@@ -899,12 +912,22 @@ export const ReceiptsView: React.FC = () => {
       }),
     [lines, lineCategoryFilter, uncertainOnly]
   );
+  const lockedLineIds = useMemo(() => {
+    const previous = reprocessingReceipt?.payload;
+    return new Set(previous?.lines.filter(line => {
+      const effect = previous.lineEffects?.[line.id];
+      if (previous.lineEffects) return Boolean(effect?.lotId || effect?.storageItemId || effect?.groceryId || line.returnedQty);
+      return line.action !== 'exclude' && (line.action !== 'record_only' || Boolean(line.returnedQty ||
+        previous.reconciledShoppingSessionId || (line.matchedGroceryId && previous.linkedGroceryIds.includes(line.matchedGroceryId))));
+    }).map(line => line.id));
+  }, [reprocessingReceipt]);
 
   // Stage 5 Atomic Commit
   const handleConfirmImport = guardAction('confirm-receipt', async () => {
     if (printedTotalCents === null) throw new Error('Enter the transaction total before confirming.');
     const res = await confirmReceiptImport({
       receiptId: reprocessingReceiptId ?? undefined,
+      receiptRevision: reprocessingReceipt?.rev,
       merchant: merchant.trim() || 'Unknown Merchant',
       storeLocation: storeLocation.trim() || undefined,
       storeNumber: storeNumber.trim() || undefined,
@@ -941,10 +964,10 @@ export const ReceiptsView: React.FC = () => {
     });
     setImportSummary(res);
     setStage(5);
-    pushToast(
-      `Reconciled receipt! ${res.lotsCreated} lot(s) added, ${res.groceryCompletedCount} grocery item(s) completed, ${formatCents(res.totalSpentCents, currency)} logged.`,
-      { canUndo: true, tone: 'ok' }
-    );
+    pushToast(reprocessingReceipt
+      ? res.changed ? 'Receipt corrections saved.' : 'Receipt is already up to date.'
+      : `Receipt saved. ${res.lotsCreated} lot(s) added and ${res.groceryCompletedCount} grocery item(s) completed.`,
+    { tone: 'ok' });
   });
 
   const highSeverityDuplicate = duplicateWarnings.some(
@@ -1012,7 +1035,9 @@ export const ReceiptsView: React.FC = () => {
                 key={num}
                 type="button"
                 className={`dp-btn dp-btn-sm ${stage === num ? 'dp-btn-primary' : ''}`}
-                disabled={num === 5 && !importSummary}
+                aria-current={stage === num ? 'step' : undefined}
+                disabled={(num === 5 && !importSummary) || (num < 5 && Boolean(importSummary)) ||
+                  (num < 3 && Boolean(reprocessingReceipt))}
                 onClick={() => {
                   if (num <= 4 || importSummary) setStage(num);
                 }}
@@ -1360,6 +1385,9 @@ export const ReceiptsView: React.FC = () => {
           {/* STAGE 3 — INTERACTIVE RECEIPT REVIEW SCREEN (§6) */}
           {stage === 3 && (
             <div className="dp-stack" style={{ gap: 12 }}>
+              {reprocessingReceipt && (
+                <p className="dp-muted">Correct this saved receipt in place. Keep the destinations for items already added to pantry, household storage, or groceries.</p>
+              )}
               {/* Duplicate & Session Reconciliation Alert Banner (§9, §14) */}
               {duplicateWarnings.length > 0 && (
                 <div className="dp-banner danger" role="alert" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
@@ -1380,7 +1408,7 @@ export const ReceiptsView: React.FC = () => {
                             Inspect Prior Import
                           </button>
                         )}
-                        {w.kind === 'shopping_session' && (
+                        {w.kind === 'shopping_session' && !reprocessingReceipt && (
                           <button
                             type="button"
                             className={`dp-btn dp-btn-sm ${reconcileShoppingSessionId === w.recordId ? 'dp-btn-primary' : ''}`}
@@ -1391,7 +1419,7 @@ export const ReceiptsView: React.FC = () => {
                             {reconcileShoppingSessionId === w.recordId ? '✓ Reconciling Session (No Duplicate Lots)' : 'Reconcile Shopping Session'}
                           </button>
                         )}
-                        {w.kind === 'existing_expense' && (
+                        {w.kind === 'existing_expense' && !reprocessingReceipt && (
                           <button
                             type="button"
                             className={`dp-btn dp-btn-sm ${linkExistingExpenseId === w.recordId ? 'dp-btn-primary' : ''}`}
@@ -1589,7 +1617,7 @@ export const ReceiptsView: React.FC = () => {
                       onChange={(e) => {
                         const act = e.target.value as ReceiptLineAction | '';
                         if (!act || selectedLineIds.size === 0) return;
-                        setLines((prev) => prev.map((l) => (selectedLineIds.has(l.id) ? { ...l, action: act } : l)));
+                        setLines((prev) => prev.map(l => selectedLineIds.has(l.id) && !lockedLineIds.has(l.id) ? { ...l, action: act } : l));
                         e.target.value = '';
                       }}
                     >
@@ -1750,6 +1778,7 @@ export const ReceiptsView: React.FC = () => {
                                 />
                                 <input
                                   aria-label={`Unit for ${line.normalizedName}`}
+                                  disabled={lockedLineIds.has(line.id)}
                                   className="dp-input"
                                   style={{ width: 54, padding: '3px 4px' }}
                                   value={line.unit}
@@ -1883,6 +1912,7 @@ export const ReceiptsView: React.FC = () => {
                               <div className="dp-stack" style={{ gap: 3 }}>
                                 <select
                                   aria-label={`Import action for ${line.normalizedName}`}
+                                  disabled={lockedLineIds.has(line.id)}
                                   className="dp-select"
                                   style={{ padding: '3px 5px', fontSize: '0.76rem' }}
                                   value={line.action}
@@ -1899,9 +1929,10 @@ export const ReceiptsView: React.FC = () => {
                                   <option value="record_only">Record Purchase Only</option>
                                   <option value="exclude">Exclude from Processing</option>
                                 </select>
-                                {activeGroceries.length > 0 && (
+                                {(activeGroceries.length > 0 || line.matchedGroceryId) && (
                                   <select
                                     aria-label={`Match grocery list item for ${line.normalizedName}`}
+                                    disabled={lockedLineIds.has(line.id)}
                                     className="dp-select"
                                     style={{ padding: '2px 4px', fontSize: '0.72rem' }}
                                     value={line.matchedGroceryId || ''}
@@ -1917,6 +1948,9 @@ export const ReceiptsView: React.FC = () => {
                                     }}
                                   >
                                     <option value="">No Grocery List Match</option>
+                                    {line.matchedGroceryId && !activeGroceries.some(g => g.id === line.matchedGroceryId) && (
+                                      <option value={line.matchedGroceryId}>{line.matchedGroceryTitle || 'Saved grocery item'}</option>
+                                    )}
                                     {activeGroceries.map((g) => (
                                       <option key={g.id} value={g.id}>
                                         Grocery: {g.title} ({g.payload.quantity} {g.payload.unit})
@@ -1938,6 +1972,7 @@ export const ReceiptsView: React.FC = () => {
                                   type="button"
                                   className="dp-icon-btn"
                                   aria-label={`Remove line ${line.normalizedName}`}
+                                  disabled={lockedLineIds.has(line.id)}
                                   style={{ alignSelf: 'flex-end', width: 24, height: 24 }}
                                   onClick={() => setLines((prev) => prev.filter((l) => l.id !== line.id))}
                                 >
@@ -1961,14 +1996,19 @@ export const ReceiptsView: React.FC = () => {
                   )}
 
                   <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
-                    <button type="button" className="dp-btn" onClick={() => setStage(1)}>
-                      <ArrowLeft size={14} /> Back to Capture
+                    <button type="button" className="dp-btn" onClick={() => {
+                      if (reprocessingReceipt) {
+                        resetScanner();
+                        setTopTab('library');
+                      } else setStage(1);
+                    }}>
+                      <ArrowLeft size={14} /> {reprocessingReceipt ? 'Cancel correction' : 'Back to Capture'}
                     </button>
                     <button
                       type="button"
                       className="dp-btn dp-btn-primary"
                       disabled={lines.filter((l) => l.action !== 'exclude').length === 0}
-                      onClick={() => { setDiscrepancyOverrideReason(''); setStage(4); }}
+                      onClick={() => setStage(4)}
                     >
                       Preview Inventory &amp; Finance Changes <ArrowRight size={14} />
                     </button>
@@ -2031,6 +2071,12 @@ export const ReceiptsView: React.FC = () => {
               </div>
 
               <div className="dp-grid-2" style={{ gap: 12 }}>
+                {reprocessingReceipt ? (
+                  <div className="dp-card dp-stack" style={{ padding: 14, gap: 6 }}>
+                    <strong><Package size={15} /> Saved Inventory &amp; Grocery Items</strong>
+                    <p className="dp-muted">Quantity edits adjust the remaining stock for the original purchase and preserve recorded consumption and returns.</p>
+                  </div>
+                ) : (
                 <div className="dp-card dp-stack" style={{ padding: 14, gap: 6 }}>
                   <strong><Package size={15} /> Pantry &amp; Household Changes</strong>
                   <span className="dp-muted" style={{ fontSize: '0.8rem' }}>
@@ -2058,10 +2104,15 @@ export const ReceiptsView: React.FC = () => {
                     </div>
                   ))}
                 </div>
+                )}
 
                 <div className="dp-card dp-stack" style={{ padding: 14, gap: 8 }}>
-                  <strong><ShoppingCart size={15} /> Grocery List &amp; <Wallet size={15} /> Finance Preview</strong>
-                  {preview.groceryCompletions.length > 0 ? (
+                  <strong><Wallet size={15} /> {reprocessingReceipt ? 'Finance & Receipt Details' : 'Grocery List & Finance Preview'}</strong>
+                  {reprocessingReceipt ? (
+                    <span className="dp-muted">{reprocessingReceipt.payload.expenseId
+                      ? 'The original linked expense stays with this receipt.'
+                      : 'This receipt has no linked expense.'}</span>
+                  ) : preview.groceryCompletions.length > 0 ? (
                     <div className="dp-stack" style={{ gap: 4 }}>
                       {preview.groceryCompletions.map((g) => (
                         <div key={g.groceryId} style={{ fontSize: '0.82rem', padding: '4px 6px', background: 'var(--dp-surface-2)', borderRadius: 4 }}>
@@ -2078,11 +2129,11 @@ export const ReceiptsView: React.FC = () => {
                   )}
 
                   <div style={{ borderTop: '1px dotted var(--dp-border)', paddingTop: 8 }} className="dp-stack">
-                    <label className="dp-row" style={{ gap: 6, fontSize: '0.84rem' }}>
+                    {!reprocessingReceipt && <label className="dp-row" style={{ gap: 6, fontSize: '0.84rem' }}>
                       <input type="checkbox" checked={createExpense} onChange={(e) => setCreateExpense(e.target.checked)} />
                       <strong>Record Finance Expense Transaction</strong>
-                    </label>
-                    {existingExpenses.length > 0 && (
+                    </label>}
+                    {!reprocessingReceipt && existingExpenses.length > 0 && (
                       <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
                         <span className="dp-muted">Or link to an existing Finance expense (prevents duplicates):</span>
                         <select
@@ -2122,6 +2173,7 @@ export const ReceiptsView: React.FC = () => {
                   </div>
                   <input
                     className="dp-input"
+                    aria-label="Receipt notes"
                     placeholder="Optional notes for Receipt Library…"
                     value={receiptNotes}
                     onChange={(e) => setReceiptNotes(e.target.value)}
@@ -2140,7 +2192,8 @@ export const ReceiptsView: React.FC = () => {
                     (financeRecon.status === 'discrepancy' && !discrepancyOverrideReason.trim())}
                   onClick={() => void handleConfirmImport()}
                 >
-                  <CheckCheck size={15} /> {financeRecon.status === 'discrepancy' ? 'Confirm with difference' : 'Confirm & Reconcile Atomically'}
+                  <CheckCheck size={15} /> {financeRecon.status === 'discrepancy' ? 'Confirm with difference'
+                    : reprocessingReceipt ? 'Save corrections' : 'Confirm & Reconcile Atomically'}
                 </button>
               </div>
             </div>
@@ -2151,19 +2204,26 @@ export const ReceiptsView: React.FC = () => {
             <div className="dp-card dp-stack" style={{ padding: 18, gap: 12 }}>
               <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <CheckCircle2 size={20} style={{ color: 'var(--dp-ok)' }} /> Receipt Reconciled &amp; Saved Atomically
+                  <CheckCircle2 size={20} style={{ color: 'var(--dp-ok)' }} /> {reprocessingReceipt
+                    ? importSummary.changed ? 'Receipt corrections saved' : 'Receipt is already up to date'
+                    : 'Receipt Reconciled & Saved Atomically'}
                 </h3>
-                <button
+                {importSummary.undoEntryId && <button
                   type="button"
                   className="dp-btn dp-btn-sm"
                   onClick={async () => {
-                    await undo();
+                    const result = await performUndo(importSummary.undoEntryId ?? undefined);
+                    if (!result.ok) {
+                      pushToast('This receipt action is no longer the most recent change, or its records have changed.', { tone: 'warn' });
+                      return;
+                    }
                     resetScanner();
-                    pushToast('Undid entire receipt import cleanly');
+                    setTopTab('library');
+                    pushToast(reprocessingReceipt ? 'Receipt correction undone.' : 'Receipt import undone.');
                   }}
                 >
-                  <Undo2 size={14} /> 1-Click Undo Import
-                </button>
+                  <Undo2 size={14} /> {reprocessingReceipt ? 'Undo correction' : 'Undo import'}
+                </button>}
               </div>
 
               <div className="dp-grid-3" style={{ gap: 10 }}>
@@ -2177,7 +2237,7 @@ export const ReceiptsView: React.FC = () => {
                 </div>
                 <div className="dp-card dp-stack" style={{ padding: 10, gap: 2 }}>
                   <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Inventory Lots Updated</span>
-                  <strong>{importSummary.lotsCreated} created · {importSummary.lotsUpdated} incremented{importSummary.householdSuppliesAdded > 0 ? ` · ${importSummary.householdSuppliesAdded} household` : ''}</strong>
+                  <strong>{importSummary.lotsCreated} created · {importSummary.lotsUpdated} updated{importSummary.householdSuppliesAdded > 0 ? ` · ${importSummary.householdSuppliesAdded} household` : ''}</strong>
                 </div>
                 <div className="dp-card dp-stack" style={{ padding: 10, gap: 2 }}>
                   <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Grocery List Reconciliation</span>
@@ -2187,7 +2247,8 @@ export const ReceiptsView: React.FC = () => {
                   <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Finance Transaction</span>
                   <strong>
                     {importSummary.expenseId
-                      ? importSummary.expenseLinkedExisting
+                      ? reprocessingReceipt ? 'Original linked expense'
+                        : importSummary.expenseLinkedExisting
                         ? 'Linked to existing expense ✓'
                         : 'Created itemized expense ✓'
                       : 'Not recorded'}

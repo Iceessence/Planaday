@@ -399,11 +399,11 @@ export const ReceiptLibraryPanel: React.FC<{
                   </div>
                 </div>
                 <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => onReprocessReceipt(activeReceipt)}>
-                    <RefreshCw size={13} /> Edit / Reprocess
-                  </button>
                   {activeReceipt.payload.status !== 'reversed' && (
                     <>
+                      <button type="button" className="dp-btn dp-btn-sm" onClick={() => onReprocessReceipt(activeReceipt)}>
+                        <RefreshCw size={13} /> Edit / Reprocess
+                      </button>
                       <button
                         type="button"
                         className="dp-btn dp-btn-sm"

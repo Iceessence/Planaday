@@ -273,7 +273,7 @@ export async function updateRecord<P = Record<string, unknown>>(
 export async function batchApplyChanges(
   label: string,
   mutator: () => Promise<Array<{ recordId: string; before: LifeRecord | null; after: LifeRecord | null }>>,
-  options: { skipUndo?: boolean; skipOutbox?: boolean } = {}
+  options: { skipUndo?: boolean; skipOutbox?: boolean; undoEntryId?: string } = {}
 ): Promise<void> {
   const wrote = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.revisions, db.settings, db.timeLedger], async () => {
     const changes = await mutator();
@@ -298,7 +298,7 @@ export async function batchApplyChanges(
         if (!options.skipOutbox) await enqueueOutbox({ ...ch.before, deletedAt: now, updatedAt: now, rev: ch.before.rev + 1 }, ch.before.rev);
       }
     }
-    if (!options.skipUndo) await pushUndoEntry({ id: createId('undo'), label, timestamp: now, changes });
+    if (!options.skipUndo) await pushUndoEntry({ id: options.undoEntryId ?? createId('undo'), label, timestamp: now, changes });
     return true;
   });
   if (wrote) notify();
@@ -516,10 +516,17 @@ export async function runOrphanBlobGC(): Promise<number> {
 
 // --- 20-Step Global Undo & Redo ---
 
-export async function performUndo(): Promise<{ ok: boolean; label?: string }> {
+export async function performUndo(expectedEntryId?: string): Promise<{ ok: boolean; label?: string }> {
   const result = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.settings], async () => {
   const latest = await db.undoStack.orderBy('timestamp').last();
   if (!latest) return { ok: false };
+  if (expectedEntryId) {
+    if (latest.id !== expectedEntryId) return { ok: false };
+    const current = await db.records.bulkGet(latest.changes.map(change => change.recordId));
+    if (latest.changes.some((change, index) => JSON.stringify(change.after) !== JSON.stringify(current[index] ?? null))) {
+      return { ok: false };
+    }
+  }
 
   const settings = await getOrInitSettings();
   const now = new Date().toISOString();

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, storeBlob, updateSettings } from '../src/core/db';
-import { createRecord, performUndo, updateRecord } from '../src/core/repository';
+import { createRecord, performRedo, performUndo, updateRecord } from '../src/core/repository';
 import { createBlankPdfBytes } from '../src/core/pdfEngine';
 import { reconcileFinishedShopping } from '../src/core/kitchenActions';
 import { runSyncCycle } from '../src/core/sync';
@@ -115,6 +115,123 @@ describe('Planaday Intelligent Receipt Scanning, Reconciliation & Inventory Mana
     expect(receipt?.payload).toMatchObject({ computedTotalCents: 399, totalCents: 799, discrepancyCents: 400, reconciliationStatus: 'discrepancy' });
     expect((receipt?.payload as unknown as ReceiptPayload).auditHistory.at(-1)?.warnings)
       .toContain('Total discrepancy override: A packaging fee is missing from the scan.');
+  });
+
+  it('treats reconfirming an unchanged receipt as a no-op for current and legacy receipts', async () => {
+    const options = importOptions();
+    const [line] = options.lines;
+    options.lines = [{ ...line, action: 'create_lot', rememberMapping: true }];
+    const first = await confirmReceiptImport(options);
+    expect(first.lotsCreated).toBe(1);
+    for (const legacy of [false, true]) {
+      if (legacy) {
+        const receipt = (await db.records.get(first.receiptId)) as LifeRecord<ReceiptPayload>;
+        delete receipt.payload.lineEffects;
+        await db.records.put(receipt);
+      }
+      const records = await db.records.toArray();
+      const pending = await db.outbox.toArray();
+      const undo = await db.undoStack.toArray();
+      const repeated = await confirmReceiptImport({ ...options, receiptId: first.receiptId });
+      expect(repeated).toMatchObject({ changed: false, undoEntryId: null, lotsCreated: 0, expenseId: first.expenseId });
+      expect(await db.records.toArray()).toEqual(records);
+      expect(await db.outbox.toArray()).toEqual(pending);
+      expect(await db.undoStack.toArray()).toEqual(undo);
+    }
+  });
+
+  it('corrects stock, grocery fulfillment, purchase history and the same expense while preserving consumption and refunds', async () => {
+    const grocery = await createRecord<GroceryItemPayload>('grocery_item', 'Organic Oats', {
+      canonicalName: 'organic oats', quantity: 5, unit: 'item', aisle: '', store: '', checked: false,
+      plannedQuantity: 5, fulfilledQty: 1,
+    });
+    const options = importOptions({ subtotalCents: 1596, totalCents: 1596 });
+    const [line] = options.lines;
+    options.lines = [{ ...line, quantity: 4, extendedPriceCents: 1596, action: 'create_lot', matchedGroceryId: grocery.id }];
+    const first = await confirmReceiptImport(options);
+    const receipt = (await db.records.get(first.receiptId)) as LifeRecord<ReceiptPayload>;
+    const [lotId] = receipt.payload.createdLotIds;
+    await updateRecord<PantryLotPayload>(lotId, lot => ({
+      ...lot, payload: { ...lot.payload, quantity: 3, consumedHistory: [{ date: '2026-11-28', qty: 1, source: 'cooking' }] },
+    }));
+    const returned = await recordReceiptReturn({
+      originalReceiptId: receipt.id, returnDate: '2026-11-29', returnReceiptBlobHash: 'original-return-photo',
+      returnedItems: [{ lineId: line.id, returnQty: 1, refundCents: 399 }],
+    });
+    const afterReturn = (await db.records.get(receipt.id)) as LifeRecord<ReceiptPayload>;
+    const [savedLine] = afterReturn.payload.lines;
+    const change = {
+      ...options, receiptId: receipt.id, receiptRevision: afterReturn.rev, totalCents: 1197, subtotalCents: 1197,
+      lines: [{ ...savedLine, quantity: 3, extendedPriceCents: 1197 }], notes: 'Corrected the purchase quantity',
+    };
+    const beforeRecords = await db.records.toArray();
+    const beforeOutbox = await db.outbox.toArray();
+    await expect(confirmReceiptImport({ ...change, __injectFaultAfterStaging: true })).rejects.toThrow(/injected atomic/i);
+    expect(await db.records.toArray()).toEqual(beforeRecords);
+    expect(await db.outbox.toArray()).toEqual(beforeOutbox);
+    const amended = await confirmReceiptImport(change);
+    expect(amended).toMatchObject({ changed: true, lotsCreated: 0, lotsUpdated: 1, expenseId: first.expenseId });
+    const corrected = (await db.records.get(receipt.id)) as LifeRecord<ReceiptPayload>;
+    expect(corrected.payload).toMatchObject({
+      status: 'partially_returned', totalCents: 1197, createdLotIds: [lotId],
+      expenseId: first.expenseId, originalBlobHashes: ['original-return-photo'],
+      lines: [{ id: line.id, quantity: 3, returnedQty: 1 }],
+    });
+    expect(corrected.payload.auditHistory.map(entry => entry.action)).toEqual(['imported', 'returned', 'reprocessed']);
+    expect((await db.records.get(lotId))?.payload).toMatchObject({
+      quantity: 1, purchasedQuantity: 3, consumedHistory: [{ source: 'cooking', qty: 1 }, { source: 'return', qty: 1 }],
+    });
+    expect(await db.records.get(grocery.id)).toMatchObject({ status: 'active', payload: { quantity: 1, fulfilledQty: 4 } });
+    expect((await db.records.get(first.expenseId!))?.payload).toMatchObject({ amountCents: 1197, receiptId: receipt.id });
+    expect((await db.records.get(returned.refundExpenseId!))?.payload).toMatchObject({ amountCents: -399 });
+    expect((await db.records.get(savedLine.matchedProductId!))?.payload.purchaseHistory)
+      .toEqual([expect.objectContaining({ receiptId: receipt.id, quantity: 3, extendedPriceCents: 1197 })]);
+    await expect(confirmReceiptImport(change)).rejects.toThrow(/changed while you were editing/i);
+    const unsafe = { ...change, receiptRevision: corrected.rev, totalCents: 399,
+      lines: [{ ...savedLine, quantity: 1, extendedPriceCents: 399 }] };
+    await expect(confirmReceiptImport(unsafe)).rejects.toThrow(/exceeds remaining pantry stock/i);
+    expect(await performUndo(amended.undoEntryId!)).toMatchObject({ ok: true });
+    expect((await db.records.get(lotId))?.payload).toMatchObject({ quantity: 2, purchasedQuantity: 4 });
+    expect((await db.records.get(first.expenseId!))?.payload).toMatchObject({ amountCents: 1596 });
+    expect(await performRedo()).toMatchObject({ ok: true });
+    expect((await db.records.get(lotId))?.payload).toMatchObject({ quantity: 1, purchasedQuantity: 3 });
+    const laterLot = await db.records.get(lotId);
+    await db.records.put({ ...laterLot!, rev: laterLot!.rev + 1 });
+    expect(await performUndo(amended.undoEntryId!)).toMatchObject({ ok: false });
+  });
+
+  it('updates household records and increments an existing lot only by the corrected quantity difference', async () => {
+    const pantry = await createRecord<PantryLotPayload>('pantry_lot', 'Organic Oats', {
+      ingredientName: 'Organic Oats', canonicalName: 'organic oats', quantity: 4, purchasedQuantity: 4,
+      unit: 'item', zone: 'Dry Pantry',
+    });
+    const options = importOptions({ subtotalCents: 1297, totalCents: 1297, createExpense: false });
+    const [base] = options.lines;
+    options.lines = [
+      { ...base, quantity: 2, extendedPriceCents: 798, action: 'add_existing_lot', matchedPantryLotId: pantry.id },
+      { ...base, id: 'soap', normalizedName: 'Hand Soap', canonicalIngredient: 'hand soap', rawDescriptions: ['HAND SOAP'],
+        action: 'household_supply', targetZone: 'Household Storage', quantity: 1, unitPriceCents: 499, extendedPriceCents: 499 },
+    ];
+    const first = await confirmReceiptImport(options);
+    const receipt = (await db.records.get(first.receiptId)) as LifeRecord<ReceiptPayload>;
+    const [stockId] = receipt.payload.createdStorageItemIds;
+    const unrelated = await confirmReceiptImport(importOptions({ transactionDate: '2026-11-30', createExpense: false }));
+    const corrected = await confirmReceiptImport({
+      ...options, receiptId: receipt.id, subtotalCents: 2195, totalCents: 2195, createExpense: true,
+      lines: receipt.payload.lines.map(line => {
+        const quantity = line.id === 'soap' ? 2 : 3;
+        return { ...line, quantity, extendedPriceCents: quantity * line.unitPriceCents };
+      }),
+    });
+    expect(corrected).toMatchObject({ expenseId: null, householdSuppliesAdded: 0, lotsCreated: 0, lotsUpdated: 1 });
+    expect((await db.records.get(stockId))?.payload).toMatchObject({ quantity: 2, purchasePriceCents: 998 });
+    expect((await db.records.get(pantry.id))?.payload).toMatchObject({ quantity: 7, purchasedQuantity: 7 });
+    expect((await db.records.get(receipt.id))?.payload.updatedLotAdjustments).toEqual([{ lotId: pantry.id, addedQty: 3 }]);
+    const productId = receipt.payload.lines[0].matchedProductId!;
+    expect((await db.records.get(productId))?.payload.purchaseHistory).toEqual([
+      expect.objectContaining({ receiptId: receipt.id, quantity: 3 }),
+      expect.objectContaining({ receiptId: unrelated.receiptId, quantity: 1 }),
+    ]);
   });
 
   it('rejects private receipt links and excludes private catalog records from automatic matching', async () => {
@@ -742,6 +859,24 @@ describe('Planaday Intelligent Receipt Scanning, Reconciliation & Inventory Mana
         createExpense: true,
       })
     ).rejects.toThrow(/Duplicate receipt detected/);
+
+    const sessionReceipt = (await db.records.get(reconciledSummary.receiptId)) as LifeRecord<ReceiptPayload>;
+    const shoppingSessionId = finished.shoppingSessionId!;
+    const previousSession = (await db.records.get(shoppingSessionId))!;
+    const [sessionLotId] = previousSession.payload.createdLotIds;
+    const previousQuantity = (await db.records.get(sessionLotId))!.payload.quantity;
+    const correctedSession = await confirmReceiptImport(importOptions({
+      receiptId: sessionReceipt.id, merchant: 'Safeway', transactionId: 'SF-9001', totalCents: 649, subtotalCents: 649,
+      lines: [{ ...sessionReceipt.payload.lines[0], unitPriceCents: 649, extendedPriceCents: 649 }],
+    }));
+    expect(correctedSession).toMatchObject({
+      lotsCreated: 0, expenseId: reconciledSummary.expenseId, expenseLinkedExisting: true,
+      reconciledShoppingSessionId: shoppingSessionId,
+    });
+    expect((await db.records.get(sessionLotId))?.payload).toMatchObject({ quantity: previousQuantity, purchasePriceCents: 649 });
+    expect((await db.records.get(shoppingSessionId))?.payload).toMatchObject({ totalSpentCents: 649, reconciledReceiptId: sessionReceipt.id });
+    expect((await db.records.get(reconciledSummary.expenseId!))?.payload).toMatchObject({ amountCents: 649 });
+    expect(await db.records.where('type').equals('expense').count()).toBe(1);
 
     // 4. Partial Return & Safe Compensating Reversal after consumption (§16)
     const imp = await confirmReceiptImport({
