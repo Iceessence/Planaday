@@ -1,6 +1,6 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import { useMinuteClock } from '../../components/Common/viewSafety';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -20,8 +20,9 @@ import {
 import { useApp } from '../../core/AppContext';
 import { createId, storeBlob } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
-import { computeChoreFreshnessAtDate } from '../../core/recurrence';
-import { formatDateLocalized, formatTimeDisplay } from '../../core/temporal';
+import { computeChoreFreshnessAtDate, expandRecurrenceDates } from '../../core/recurrence';
+import { addDaysIso, diffDaysIso, formatDateLocalized, formatTimeDisplay, getZonedClockParts } from '../../core/temporal';
+import { minutesToTime, timeToMinutes } from '../../core/planActions';
 import { WeatherCard } from '../../components/Common/WeatherCard';
 import { ClockWidget, CLOCK_DESIGN_OPTIONS } from '../../components/Common/ClockWidget';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
@@ -98,18 +99,38 @@ export const QuickGlanceView: React.FC = () => {
   };
 
   const now = useMinuteClock();
-  const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const [liveTickMs, setLiveTickMs] = useState(() => Date.now());
+  const hasTickingTimer = runningTimers.some((t) => t.targetEndMs !== null);
+  useEffect(() => {
+    if (!hasTickingTimer) return;
+    setLiveTickMs(Date.now());
+    const id = window.setInterval(() => setLiveTickMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasTickingTimer]);
+  const zonedNow = getZonedClockParts(now, settings.defaultTimeZone);
+  const nowHHMM = `${String(zonedNow.hour).padStart(2, '0')}:${String(zonedNow.minute).padStart(2, '0')}`;
 
-  // 1. Next Single Upcoming Event
+  // 1. Next Single Upcoming Event (expands recurring & multi-day events over next 30 days)
   const nextEvent = useMemo(() => {
-    const evs = (records.filter((r) => r.type === 'event' && r.status === 'active') as Array<LifeRecord<CalendarEventPayload>>)
-      .filter((e) => e.payload.eventStatus !== 'canceled' && ((e.payload.endDate || e.payload.startDate) > logicalToday || ((e.payload.endDate || e.payload.startDate) === logicalToday && (e.payload.allDay || (e.payload.endTime || '23:59') >= nowHHMM))))
-      .sort((a, b) =>
-        `${a.payload.startDate} ${a.payload.startTime || '00:00'}`.localeCompare(
-          `${b.payload.startDate} ${b.payload.startTime || '00:00'}`
-        )
-      );
-    return evs[0] ?? null;
+    const horizonEnd = addDaysIso(logicalToday, 30);
+    const candidates: Array<{ ev: LifeRecord<CalendarEventPayload>; occDate: string }> = [];
+    for (const ev of records.filter((r) => r.type === 'event' && r.status === 'active') as Array<LifeRecord<CalendarEventPayload>>) {
+      if (ev.payload.eventStatus === 'canceled') continue;
+      const span = Math.max(0, diffDaysIso(ev.payload.startDate, ev.payload.endDate || ev.payload.startDate));
+      const starts = ev.recurrence
+        ? expandRecurrenceDates(ev.payload.startDate, ev.recurrence, { rangeStart: addDaysIso(logicalToday, -span), rangeEnd: horizonEnd, maxCount: 24 })
+        : [ev.payload.startDate];
+      for (const st of starts) {
+        const fin = addDaysIso(st, span);
+        if (fin < logicalToday) continue;
+        if (fin === logicalToday && !ev.payload.allDay && (ev.payload.endTime || '23:59') < nowHHMM) continue;
+        candidates.push({ ev, occDate: st < logicalToday ? logicalToday : st });
+      }
+    }
+    candidates.sort((a, b) =>
+      `${a.occDate} ${a.ev.payload.startTime || '00:00'}`.localeCompare(`${b.occDate} ${b.ev.payload.startTime || '00:00'}`)
+    );
+    return candidates[0]?.ev ?? null;
   }, [records, logicalToday, nowHHMM]);
 
   // 2. Single Recommended Chore (lowest freshness / most overdue)
@@ -228,11 +249,13 @@ export const QuickGlanceView: React.FC = () => {
       }
       pushToast('Added to today’s Diary!');
     } else if (activeAction === 'event') {
+      const startTotal = timeToMinutes(nowHHMM);
+      const endTotal = startTotal + 60;
       await createRecord<CalendarEventPayload>('event', txt, {
         startDate: logicalToday,
-        endDate: logicalToday,
+        endDate: endTotal >= 1440 ? addDaysIso(logicalToday, 1) : logicalToday,
         startTime: nowHHMM,
-        endTime: `${String(Math.min(23, Number(nowHHMM.slice(0, 2)) + 1)).padStart(2, '0')}:${nowHHMM.slice(3)}`,
+        endTime: minutesToTime(endTotal % 1440),
         allDay: false,
         floating: false,
         timeZone: settings.defaultTimeZone,
@@ -585,14 +608,21 @@ export const QuickGlanceView: React.FC = () => {
               <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" onClick={() => setActiveView('timers')}>Timers</button>
             </div>
             {runningTimers.length > 0 ? (
-              runningTimers.slice(0, 2).map((t) => (
-                <div key={t.id} className="dp-between" style={{ fontSize: '0.84rem' }}>
-                  <strong>{t.label}</strong>
-                  <span className="dp-pill highlight">
-                    {t.targetEndMs ? `${Math.max(0, Math.ceil((t.targetEndMs - Date.now()) / 1000))}s` : 'Paused'}
-                  </span>
-                </div>
-              ))
+              runningTimers.slice(0, 2).map((t) => {
+                const sec = t.kind === 'stopwatch'
+                  ? t.targetEndMs !== null ? Math.max(0, Math.floor((liveTickMs - t.targetEndMs) / 1000)) : t.remainingSecWhenPaused
+                  : t.targetEndMs !== null ? Math.max(0, Math.ceil((t.targetEndMs - liveTickMs) / 1000)) : t.remainingSecWhenPaused;
+                const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+                const ss = String(sec % 60).padStart(2, '0');
+                return (
+                  <div key={t.id} className="dp-between" style={{ fontSize: '0.84rem' }}>
+                    <strong>{t.label}</strong>
+                    <span className="dp-pill highlight" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                      {t.targetEndMs !== null ? `${mm}:${ss}` : `Paused (${mm}:${ss})`}
+                    </span>
+                  </div>
+                );
+              })
             ) : (
               <button type="button" className="dp-btn dp-btn-sm" onClick={() => void startCountdownTimer('Focus Sprint', 25 * 60)}>
                 Start 25m Focus Timer

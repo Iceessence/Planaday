@@ -239,6 +239,40 @@ export function resolveAnnualFloatingDate(
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+export function getZonedClockParts(
+  now: Date,
+  timeZone: string = getSystemTimeZone()
+): { hour: number; minute: number; second: number; minutesOfDay: number } {
+  try {
+    const parts = getDateFormatter('en-US', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(now);
+    const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? now.getHours()) % 24;
+    const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? now.getMinutes());
+    const second = Number(parts.find((p) => p.type === 'second')?.value ?? now.getSeconds());
+    return { hour, minute, second, minutesOfDay: hour * 60 + minute };
+  } catch {
+    return {
+      hour: now.getHours(),
+      minute: now.getMinutes(),
+      second: now.getSeconds(),
+      minutesOfDay: now.getHours() * 60 + now.getMinutes(),
+    };
+  }
+}
+
+export function shiftCalendarMonth(dateIso: string, deltaMonths: number): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + deltaMonths, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
 export const COMMON_TIMEZONES = [
   'UTC',
   'America/Los_Angeles',

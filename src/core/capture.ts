@@ -43,11 +43,15 @@ const WEEKDAY_MAP: Record<string, number> = {
  * - "timer 15m Pasta boiling"
  * - "r: Lemon Herb Pasta"
  */
-export function parseQuickCapture(rawInput: string, logicalToday: string): ParsedCapture {
+export function parseQuickCapture(
+  rawInput: string,
+  logicalToday: string,
+  overrideType?: RecordType | 'timer' | 'auto'
+): ParsedCapture {
   let text = rawInput.trim();
   const ambiguousNotes: string[] = [];
-  let targetType: RecordType | 'timer' = 'thought';
-  let explicitPrefix = false;
+  let targetType: RecordType | 'timer' = overrideType && overrideType !== 'auto' ? overrideType : 'thought';
+  let explicitPrefix = Boolean(overrideType && overrideType !== 'auto');
 
   // Prefix parsing
   const prefixMatch = text.match(/^(t:|task:|e:|event:|c:|chore:|r:|recipe:|n:|note:|g:|grocery:|h:|habit:|cd:|countdown:|p:|person:|timer\s+)/i);

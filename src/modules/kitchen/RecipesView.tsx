@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ChefHat,
   Download,
+  Edit3,
   Flame,
   Globe,
   Play,
@@ -55,6 +56,18 @@ export const RecipesView: React.FC = () => {
   const [unitMode, setUnitMode] = useState<'original' | 'metric' | 'us'>('original');
   const [densityDrawerOpen, setDensityDrawerOpen] = useState(false);
   const [heroUrl, setHeroUrl] = useState<string | null>(null);
+  const [editingRecipe, setEditingRecipe] = useState<{
+    id: string | null;
+    title: string;
+    cuisine: string;
+    difficulty: 'easy' | 'medium' | 'hard';
+    servings: number;
+    prepMin: number;
+    cookMin: number;
+    dietaryText: string;
+    ingredientsText: string;
+    stepsText: string;
+  } | null>(null);
 
   // Hands-Free Cooking Mode snapshot state (Section 11.03)
   const [cookingSession, setCookingSession] = useState<{
@@ -148,7 +161,9 @@ export const RecipesView: React.FC = () => {
       if (e.code === 'Space' && !finishOpen && !e.repeat && !(e.target instanceof HTMLElement && (e.target.closest('input, textarea, select, button, [contenteditable=true]')))) {
         e.preventDefault();
         setCookingSession((prev) =>
-          prev ? { ...prev, stepIdx: Math.min(prev.snapshot.steps.length - 1, prev.stepIdx + 1) } : null
+          prev && prev.snapshot.steps.length > 0
+            ? { ...prev, stepIdx: Math.min(prev.snapshot.steps.length - 1, prev.stepIdx + 1) }
+            : prev
         );
       }
     };
@@ -358,6 +373,7 @@ export const RecipesView: React.FC = () => {
                       onClick={() => {
                         setSelectedId(m.recipe.id);
                         setShowWhatCanIMake(false);
+                        setMobileRecipePane('detail');
                       }}
                     >
                       Open Recipe
@@ -510,6 +526,48 @@ export const RecipesView: React.FC = () => {
                   >
                     <ShoppingCart size={14} /> + Net Groceries
                   </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() =>
+                      setEditingRecipe({
+                        id: activeRecipe.id,
+                        title: activeRecipe.title,
+                        cuisine: activeRecipe.payload.cuisine || 'Home Cooking',
+                        difficulty: activeRecipe.payload.difficulty || 'medium',
+                        servings: activeRecipe.payload.servings || 4,
+                        prepMin: activeRecipe.payload.prepMin || 0,
+                        cookMin: activeRecipe.payload.cookMin || 0,
+                        dietaryText: (activeRecipe.payload.dietaryBadges ?? []).join(', '),
+                        ingredientsText: (activeRecipe.payload.ingredients ?? [])
+                          .map((i) => `${i.quantity} ${i.unit} ${i.name}${i.prepText ? `, ${i.prepText}` : ''}`)
+                          .join('\n'),
+                        stepsText: (activeRecipe.payload.steps ?? []).map((s) => s.text).join('\n'),
+                      })
+                    }
+                  >
+                    <Edit3 size={14} /> Edit Recipe
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() =>
+                      setEditingRecipe({
+                        id: null,
+                        title: '',
+                        cuisine: 'Home Cooking',
+                        difficulty: 'easy',
+                        servings: 4,
+                        prepMin: 10,
+                        cookMin: 20,
+                        dietaryText: '',
+                        ingredientsText: '2 cups flour\n1 cup milk\n2 item eggs',
+                        stepsText: 'Whisk ingredients together.\nCook for 10 minutes until golden.',
+                      })
+                    }
+                  >
+                    <Plus size={14} /> New Blank
+                  </button>
                   <button type="button" className="dp-icon-btn" title="Print recipe card" onClick={() => window.print()}>
                     <Printer size={15} />
                   </button>
@@ -532,7 +590,42 @@ export const RecipesView: React.FC = () => {
               </div>
 
               {heroUrl ? (
-                <img src={heroUrl} alt={activeRecipe.title} style={{ maxHeight: 220, objectFit: 'cover', borderRadius: 10 }} />
+                <div className="dp-stack" style={{ gap: 6 }}>
+                  <img src={heroUrl} alt={activeRecipe.title} style={{ maxHeight: 220, objectFit: 'cover', borderRadius: 10 }} />
+                  <div className="dp-row" style={{ gap: 6 }}>
+                    <label className="dp-btn dp-btn-sm">
+                      Replace Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          const stored = await storeBlob(f, f.name);
+                          await updateRecord<RecipePayload>(activeRecipe.id, (c) => ({
+                            ...c,
+                            payload: { ...c.payload, heroBlobId: stored.hash },
+                          }));
+                          pushToast('Updated hero photo');
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      onClick={() =>
+                        void updateRecord<RecipePayload>(activeRecipe.id, (c) => ({
+                          ...c,
+                          payload: { ...c.payload, heroBlobId: undefined },
+                        }))
+                      }
+                    >
+                      Remove Photo
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <label className="dp-btn dp-btn-sm" style={{ alignSelf: 'flex-start' }}>
                   + Add Hero Photo (stored in Blob store)
@@ -685,26 +778,134 @@ export const RecipesView: React.FC = () => {
 
       {/* Bundled Appendix B Cooking Density Reference Modal */}
       <ModalDialog open={densityDrawerOpen} onClose={() => setDensityDrawerOpen(false)} title="Bundled Cooking Density Reference (Appendix B)" wide>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
-          <thead>
-            <tr style={{ borderBottom: '2px solid var(--dp-border)', textAlign: 'left' }}>
-              <th style={{ padding: 8 }}>Ingredient</th>
-              <th style={{ padding: 8 }}>Grams / US Cup</th>
-              <th style={{ padding: 8 }}>Density</th>
-              <th style={{ padding: 8 }}>Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            {COOKING_DENSITIES.map((d) => (
-              <tr key={d.id} style={{ borderBottom: '1px solid var(--dp-border)' }}>
-                <td style={{ padding: 8 }}><strong>{d.ingredient}</strong></td>
-                <td style={{ padding: 8 }}>{d.gramsPerCup} g / cup</td>
-                <td style={{ padding: 8 }}>{d.densityGPerMl.toFixed(2)} g/ml</td>
-                <td style={{ padding: 8 }} className="dp-muted">{d.notes}</td>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
+            <thead>
+              <tr style={{ borderBottom: '2px solid var(--dp-border)', textAlign: 'left' }}>
+                <th style={{ padding: 8 }}>Ingredient</th>
+                <th style={{ padding: 8 }}>Grams / US Cup</th>
+                <th style={{ padding: 8 }}>Density</th>
+                <th style={{ padding: 8 }}>Notes</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {COOKING_DENSITIES.map((d) => (
+                <tr key={d.id} style={{ borderBottom: '1px solid var(--dp-border)' }}>
+                  <td style={{ padding: 8 }}><strong>{d.ingredient}</strong></td>
+                  <td style={{ padding: 8 }}>{d.gramsPerCup} g / cup</td>
+                  <td style={{ padding: 8 }}>{d.densityGPerMl.toFixed(2)} g/ml</td>
+                  <td style={{ padding: 8 }} className="dp-muted">{d.notes}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </ModalDialog>
+
+      {/* Structured Create / Edit Recipe Modal */}
+      <ModalDialog
+        open={Boolean(editingRecipe)}
+        onClose={() => setEditingRecipe(null)}
+        title={editingRecipe?.id ? 'Edit Recipe' : 'Create New Recipe'}
+        wide
+      >
+        {editingRecipe && (
+          <form
+            className="dp-stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editingRecipe.title.trim()) return;
+              const parsedIngredients = editingRecipe.ingredientsText
+                .split(/\r?\n/)
+                .map((l) => l.trim())
+                .filter(Boolean)
+                .map(parseIngredientLine);
+              const parsedSteps = editingRecipe.stepsText
+                .split(/\r?\n/)
+                .map((l) => l.trim())
+                .filter(Boolean)
+                .map((text, idx) => {
+                  const minMatch = text.match(/(\d+)\s*(?:min|mins|minute|minutes)\b/i);
+                  return { id: createId('stp'), order: idx + 1, text, durationMin: minMatch ? Number(minMatch[1]) : undefined };
+                });
+              const dietaryBadges = editingRecipe.dietaryText.split(',').map((s) => s.trim()).filter(Boolean);
+              if (editingRecipe.id) {
+                await updateRecord<RecipePayload>(editingRecipe.id, (c) => ({
+                  ...c,
+                  title: editingRecipe.title.trim(),
+                  payload: {
+                    ...c.payload,
+                    cuisine: editingRecipe.cuisine.trim() || 'Home Cooking',
+                    difficulty: editingRecipe.difficulty,
+                    servings: Math.max(1, editingRecipe.servings),
+                    prepMin: Math.max(0, editingRecipe.prepMin),
+                    cookMin: Math.max(0, editingRecipe.cookMin),
+                    dietaryBadges,
+                    ingredients: parsedIngredients,
+                    steps: parsedSteps,
+                  },
+                }));
+                pushToast(`Saved changes to "${editingRecipe.title.trim()}"`, { canUndo: true });
+              } else {
+                const created = await createRecord<RecipePayload>('recipe', editingRecipe.title.trim(), {
+                  cuisine: editingRecipe.cuisine.trim() || 'Home Cooking',
+                  mealTypes: ['Dinner'],
+                  dietaryBadges,
+                  allergens: [],
+                  servings: Math.max(1, editingRecipe.servings),
+                  prepMin: Math.max(0, editingRecipe.prepMin),
+                  cookMin: Math.max(0, editingRecipe.cookMin),
+                  restMin: 0,
+                  difficulty: editingRecipe.difficulty,
+                  rating: 0,
+                  madeCount: 0,
+                  equipment: [],
+                  ingredients: parsedIngredients,
+                  steps: parsedSteps,
+                });
+                setSelectedId(created.id);
+                setMobileRecipePane('detail');
+                pushToast(`Created recipe "${created.title}"`, { canUndo: true });
+              }
+              setEditingRecipe(null);
+            }}
+          >
+            <input className="dp-input" required placeholder="Recipe title…" value={editingRecipe.title} onChange={(e) => setEditingRecipe({ ...editingRecipe, title: e.target.value })} />
+            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <input className="dp-input" style={{ flex: 1, minWidth: 120 }} placeholder="Cuisine (Italian, Mexican…)" value={editingRecipe.cuisine} onChange={(e) => setEditingRecipe({ ...editingRecipe, cuisine: e.target.value })} />
+              <select className="dp-select" style={{ width: 'auto' }} value={editingRecipe.difficulty} onChange={(e) => setEditingRecipe({ ...editingRecipe, difficulty: e.target.value as 'easy' | 'medium' | 'hard' })}>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Servings:</span>
+                <input type="number" min={1} className="dp-input" style={{ width: 64 }} value={editingRecipe.servings} onChange={(e) => setEditingRecipe({ ...editingRecipe, servings: Number(e.target.value) || 1 })} />
+              </label>
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Prep(m):</span>
+                <input type="number" min={0} className="dp-input" style={{ width: 64 }} value={editingRecipe.prepMin} onChange={(e) => setEditingRecipe({ ...editingRecipe, prepMin: Number(e.target.value) || 0 })} />
+              </label>
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Cook(m):</span>
+                <input type="number" min={0} className="dp-input" style={{ width: 64 }} value={editingRecipe.cookMin} onChange={(e) => setEditingRecipe({ ...editingRecipe, cookMin: Number(e.target.value) || 0 })} />
+              </label>
+            </div>
+            <input className="dp-input" placeholder="Dietary badges (comma separated, e.g. Vegetarian, Gluten-Free)" value={editingRecipe.dietaryText} onChange={(e) => setEditingRecipe({ ...editingRecipe, dietaryText: e.target.value })} />
+            <label className="dp-stack" style={{ gap: 4 }}>
+              <span className="dp-muted" style={{ fontSize: '0.82rem' }}>Ingredients (one per line, e.g. &ldquo;2 cups flour&rdquo; or &ldquo;1 lb chicken, diced&rdquo;)</span>
+              <textarea className="dp-textarea" style={{ minHeight: 110 }} value={editingRecipe.ingredientsText} onChange={(e) => setEditingRecipe({ ...editingRecipe, ingredientsText: e.target.value })} />
+            </label>
+            <label className="dp-stack" style={{ gap: 4 }}>
+              <span className="dp-muted" style={{ fontSize: '0.82rem' }}>Instructions / Steps (one per line — durations like &ldquo;15 minutes&rdquo; auto-create step timers!)</span>
+              <textarea className="dp-textarea" style={{ minHeight: 110 }} value={editingRecipe.stepsText} onChange={(e) => setEditingRecipe({ ...editingRecipe, stepsText: e.target.value })} />
+            </label>
+            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="dp-btn" onClick={() => setEditingRecipe(null)}>Cancel</button>
+              <button type="submit" className="dp-btn dp-btn-primary">Save Recipe</button>
+            </div>
+          </form>
+        )}
       </ModalDialog>
 
       {/* Hands-Free Cooking Mode Fullscreen Overlay (Section 11.03) */}

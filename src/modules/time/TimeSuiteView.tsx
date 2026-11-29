@@ -47,6 +47,23 @@ export interface StopwatchLap {
   lapMs: number;
 }
 
+// Persist live Stopwatch, Laps & Pinned Cities across tab switches (never wiped on StudioBoundary remount!)
+const persistedTimeState: {
+  swRunning: boolean;
+  swStartEpochMs: number | null;
+  swBaseMs: number;
+  swLaps: StopwatchLap[];
+  swLastNotifiedStep: number;
+  pinnedZones: string[] | null;
+} = {
+  swRunning: false,
+  swStartEpochMs: null,
+  swBaseMs: 0,
+  swLaps: [],
+  swLastNotifiedStep: 0,
+  pinnedZones: null,
+};
+
 export function formatStopwatchMs(ms: number): string {
   const safe = Math.max(0, Math.floor(ms));
   const h = Math.floor(safe / 3600000);
@@ -115,12 +132,17 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
   const [now, setNow] = useState(() => new Date());
   const [nightstandOpen, setNightstandOpen] = useState(false);
   const [burnInShift, setBurnInShift] = useState({ x: 0, y: 0 });
-  const [pinnedZones, setPinnedZones] = useState<string[]>([
-    settings.defaultTimeZone,
-    'America/New_York',
-    'Europe/London',
-    'Asia/Tokyo',
-  ]);
+  const [pinnedZones, setPinnedZones] = useState<string[]>(() =>
+    persistedTimeState.pinnedZones ?? [
+      settings.defaultTimeZone,
+      'America/New_York',
+      'Europe/London',
+      'Asia/Tokyo',
+    ]
+  );
+  useEffect(() => {
+    persistedTimeState.pinnedZones = pinnedZones;
+  }, [pinnedZones]);
   const [addZoneVal, setAddZoneVal] = useState('Europe/Berlin');
   const [sliderMinutes, setSliderMinutes] = useState(14 * 60); // 14:00 local
 
@@ -160,14 +182,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
   const [pomoShort, setPomoShort] = useState(5);
   const [pomoLong, setPomoLong] = useState(15);
   const [pomoInterrupt, setPomoInterrupt] = useState('');
-  const [soundVols, setSoundVols] = useState<Record<SoundscapeChannel, number>>({
-    brown: 0,
-    pink: 0,
-    white: 0,
-    rain: 0,
-    cafe: 0,
-    lofi: 0,
-  });
+  const [soundVols, setSoundVols] = useState<Record<SoundscapeChannel, number>>(() => audioEngine.getChannelVolumes());
   const [intervalName, setIntervalName] = useState('HIIT / Study Circuit');
   const [intervalStepsText, setIntervalStepsText] = useState('Warmup:3, Focus:20, Stretch:5');
   const [activeIntervalRun, setActiveIntervalRun] = useState<{
@@ -178,13 +193,20 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     endMs: number;
   } | null>(null);
 
-  // Precision Stopwatch state (HH:MM:SS.cc) + customizable milestone notifications
-  const [swRunning, setSwRunning] = useState(false);
-  const [swElapsedMs, setSwElapsedMs] = useState(0);
-  const [swLaps, setSwLaps] = useState<StopwatchLap[]>([]);
-  const swStartRef = useRef<number | null>(null);
-  const swBaseRef = useRef<number>(0);
-  const swLastNotifiedStepRef = useRef<number>(0);
+  // Precision Stopwatch state (HH:MM:SS.cc) — backed by epoch timestamp so tab switches never wipe running time or laps!
+  const [swRunning, setSwRunning] = useState<boolean>(() => persistedTimeState.swRunning);
+  const [swElapsedMs, setSwElapsedMs] = useState<number>(() =>
+    persistedTimeState.swRunning && persistedTimeState.swStartEpochMs !== null
+      ? persistedTimeState.swBaseMs + (Date.now() - persistedTimeState.swStartEpochMs)
+      : persistedTimeState.swBaseMs
+  );
+  const [swLaps, setSwLaps] = useState<StopwatchLap[]>(() => persistedTimeState.swLaps);
+  const swStartRef = useRef<number | null>(persistedTimeState.swStartEpochMs);
+  const swBaseRef = useRef<number>(persistedTimeState.swBaseMs);
+  const swLastNotifiedStepRef = useRef<number>(persistedTimeState.swLastNotifiedStep);
+  useEffect(() => {
+    persistedTimeState.swLaps = swLaps;
+  }, [swLaps]);
 
   const timeLedger = useLiveQuery(() => db.timeLedger.orderBy('startedAt').reverse().filter(entry => entry.workspaceId === settings.activeWorkspaceId).limit(40).toArray(), [settings.activeWorkspaceId]) ?? [];
   const alarms = useMemo(() => records.filter((r) => r.type === 'alarm'), [records]);
@@ -294,12 +316,13 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     const intervalMin = settings.notificationPrefs.stopwatchIntervalMin;
     const tick = () => {
       if (swStartRef.current !== null) {
-        const curMs = swBaseRef.current + (performance.now() - swStartRef.current);
+        const curMs = swBaseRef.current + (Date.now() - swStartRef.current);
         setSwElapsedMs(curMs);
         if (settings.notificationPrefs.notifyStopwatch && intervalMin > 0) {
           const step = Math.floor(curMs / (intervalMin * 60_000));
           if (step > 0 && step > swLastNotifiedStepRef.current) {
             swLastNotifiedStepRef.current = step;
+            persistedTimeState.swLastNotifiedStep = step;
             notifyUser(
               'stopwatch',
               `Stopwatch Milestone: ${step * intervalMin}m`,
@@ -326,8 +349,22 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       const nowMs = Date.now();
       const { idx, endMs, complete, remSec } = advanceIntervalClock(prev.steps, prev.idx, prev.endMs, nowMs);
       if (complete) {
-        intervalRef.current = null; setActiveIntervalRun(null);
-        audioEngine.playChime('complete'); audioEngine.speakStep(`${prev.name} complete`); return;
+        intervalRef.current = null;
+        setActiveIntervalRun(null);
+        const totalSec = prev.steps.reduce((s, st) => s + st.sec, 0);
+        void db.timeLedger.put({
+          id: createId('tlog'),
+          workspaceId: settings.activeWorkspaceId,
+          sourceType: 'interval',
+          label: prev.name,
+          startedAt: new Date(nowMs - totalSec * 1000).toISOString(),
+          endedAt: new Date(nowMs).toISOString(),
+          activeSeconds: totalSec,
+          date: logicalToday,
+        });
+        audioEngine.playChime('complete');
+        audioEngine.speakStep(`${prev.name} complete`);
+        return;
       }
       if (idx !== prev.idx) { audioEngine.playChime('bell'); audioEngine.speakStep(`Next: ${prev.steps[idx].label}`); }
       if (idx !== prev.idx || remSec !== prev.remSec) {
@@ -1368,12 +1405,34 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                   Long Break ({pomoLong}m)
                 </button>
               </div>
-              <input
-                className="dp-input"
-                placeholder="Interruption note (park distractions here without breaking flow)…"
-                value={pomoInterrupt}
-                onChange={(e) => setPomoInterrupt(e.target.value)}
-              />
+              <form
+                className="dp-row"
+                style={{ gap: 6 }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const note = pomoInterrupt.trim();
+                  if (!note) return;
+                  await createRecord(
+                    'thought',
+                    note.slice(0, 64),
+                    { content: `[Pomodoro Interruption] ${note}`, source: 'keyboard' },
+                    { tags: ['pomodoro', 'interruption'] }
+                  );
+                  setPomoInterrupt('');
+                  pushToast('Parked interruption into Thought Inbox — stay in flow!', { canUndo: true });
+                }}
+              >
+                <input
+                  className="dp-input"
+                  style={{ flex: 1 }}
+                  placeholder="Interruption note (press Enter to park in Thought Inbox)…"
+                  value={pomoInterrupt}
+                  onChange={(e) => setPomoInterrupt(e.target.value)}
+                />
+                <button type="submit" className="dp-btn dp-btn-sm" disabled={!pomoInterrupt.trim()}>
+                  Park Note
+                </button>
+              </form>
             </div>
           </div>
 
@@ -1515,11 +1574,19 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 className="dp-btn dp-btn-primary"
                 onClick={() => {
                   if (swRunning) {
-                    swBaseRef.current = swElapsedMs;
+                    const cur = swStartRef.current !== null ? swBaseRef.current + (Date.now() - swStartRef.current) : swElapsedMs;
+                    swBaseRef.current = cur;
                     swStartRef.current = null;
+                    persistedTimeState.swBaseMs = cur;
+                    persistedTimeState.swStartEpochMs = null;
+                    persistedTimeState.swRunning = false;
+                    setSwElapsedMs(cur);
                     setSwRunning(false);
                   } else {
-                    swStartRef.current = performance.now();
+                    const started = Date.now();
+                    swStartRef.current = started;
+                    persistedTimeState.swStartEpochMs = started;
+                    persistedTimeState.swRunning = true;
                     setSwRunning(true);
                   }
                 }}
@@ -1562,6 +1629,11 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                   swStartRef.current = null;
                   swBaseRef.current = 0;
                   swLastNotifiedStepRef.current = 0;
+                  persistedTimeState.swRunning = false;
+                  persistedTimeState.swStartEpochMs = null;
+                  persistedTimeState.swBaseMs = 0;
+                  persistedTimeState.swLastNotifiedStep = 0;
+                  persistedTimeState.swLaps = [];
                   setSwElapsedMs(0);
                   setSwLaps([]);
                 }}
@@ -1654,10 +1726,16 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
         <div className="dp-fullscreen-overlay dp-nightstand" role="dialog" aria-label="Nightstand Standby Clock">
           <div style={{ transform: `translate(${burnInShift.x}px, ${burnInShift.y}px)`, transition: 'transform 1s ease' }}>
             <div style={{ fontSize: 'clamp(3.4rem, 12vw, 7.5rem)', fontFamily: 'var(--dp-font-mono)', fontWeight: 700, letterSpacing: '0.04em' }}>
-              {now.toLocaleTimeString(settings.locale, { hour: '2-digit', minute: '2-digit', hour12: settings.timeFormat === '12h' })}
+              {now.toLocaleTimeString(settings.locale, { timeZone: settings.defaultTimeZone, hour: '2-digit', minute: '2-digit', hour12: settings.timeFormat === '12h' })}
             </div>
             <div style={{ opacity: 0.7, fontSize: '1.1rem', marginBottom: 20 }}>
-              {logicalToday} · {alarms.find((a) => (a.payload as { enabled?: boolean }).enabled)?.title || 'No active alarm'}
+              {logicalToday} · {(() => {
+                const next = alarms
+                  .map((a) => ({ a, tr: computeNextAlarmTrigger(a.payload as Record<string, unknown>, now) }))
+                  .filter((x) => x.tr !== null)
+                  .sort((x, y) => x.tr!.nextFireMs - y.tr!.nextFireMs)[0];
+                return next ? `Next: ${next.a.title}` : 'No active alarm';
+              })()}
             </div>
             <button type="button" className="dp-btn" onClick={() => setNightstandOpen(false)}>
               Exit Nightstand

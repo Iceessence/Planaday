@@ -1,6 +1,6 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { CheckCheck, Plus, Receipt, ScanLine, ShoppingCart, Trash2 } from 'lucide-react';
+import { CheckCheck, Edit3, Plus, Receipt, ScanLine, ShoppingCart, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import {
@@ -10,6 +10,7 @@ import {
   reconcileFinishedShopping,
 } from '../../core/kitchenActions';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
+import { ModalDialog } from '../../components/Common/ModalDialog';
 import type { GroceryItemPayload, LifeRecord } from '../../core/types';
 
 const STORES = ['All Stores', 'Local Market', 'Costco', 'Farmers Market', 'Hardware / Home'];
@@ -28,6 +29,14 @@ export const GroceryView: React.FC = () => {
   const [newItemUnit, setNewItemUnit] = useState('item');
   const [newItemStore, setNewItemStore] = useState('Local Market');
   const [logExpenseOnCheckout, setLogExpenseOnCheckout] = useState(true);
+  const [editingItem, setEditingItem] = useState<{
+    id: string;
+    title: string;
+    quantity: number;
+    unit: string;
+    aisle: string;
+    store: string;
+  } | null>(null);
 
   const allActiveItems = useMemo(
     () =>
@@ -72,6 +81,13 @@ export const GroceryView: React.FC = () => {
   }, [items, grocSortDir]);
 
   const checkedCount = items.filter((i) => i.payload.checked).length;
+  const cartEstimatedTotal = useMemo(
+    () =>
+      items
+        .filter((i) => i.payload.checked && typeof i.payload.price === 'number' && Number.isFinite(i.payload.price))
+        .reduce((sum, i) => sum + Number(i.payload.price || 0), 0),
+    [items]
+  );
 
   return (
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-5)' }}>
@@ -129,7 +145,8 @@ export const GroceryView: React.FC = () => {
               );
             })}
           >
-            <CheckCheck size={15} /> Finish Visible Checked Items ({checkedCount}) → Pantry
+            <CheckCheck size={15} /> Finish Checked ({checkedCount}
+            {cartEstimatedTotal > 0 ? ` · $${cartEstimatedTotal.toFixed(2)}` : ''}) → Pantry
           </button>
         </div>
       </div>
@@ -184,10 +201,28 @@ export const GroceryView: React.FC = () => {
             </button>
           ))}
         </div>
-        <label className="dp-row" style={{ fontSize: '0.84rem' }}>
-          <input type="checkbox" checked={logExpenseOnCheckout} onChange={(e) => setLogExpenseOnCheckout(e.target.checked)} />
-          <span>Link checkout total to Finance expenses</span>
-        </label>
+        <div className="dp-row" style={{ gap: 8 }}>
+          {items.length > 0 && (
+            <button
+              type="button"
+              className="dp-btn dp-btn-sm"
+              onClick={async () => {
+                const target = checkedCount < items.length;
+                for (const it of items) {
+                  if (it.payload.checked !== target) {
+                    await updateRecord<GroceryItemPayload>(it.id, (c) => ({ ...c, payload: { ...c.payload, checked: target } }), { skipUndo: true });
+                  }
+                }
+              }}
+            >
+              {checkedCount < items.length ? 'Check All' : 'Uncheck All'}
+            </button>
+          )}
+          <label className="dp-row" style={{ fontSize: '0.84rem' }}>
+            <input type="checkbox" checked={logExpenseOnCheckout} onChange={(e) => setLogExpenseOnCheckout(e.target.checked)} />
+            <span>Link checkout total to Finance expenses</span>
+          </label>
+        </div>
       </div>
 
       {/* Easy Sort & Filter Bar for Groceries */}
@@ -252,6 +287,32 @@ export const GroceryView: React.FC = () => {
                   </label>
 
                   <div className="dp-row" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      aria-label={`Decrease quantity for ${item.title}`}
+                      onClick={() =>
+                        void updateRecord<GroceryItemPayload>(item.id, (c) => ({
+                          ...c,
+                          payload: { ...c.payload, quantity: Math.max(0.5, Number(((c.payload.quantity || 1) - 1).toFixed(2))) },
+                        }), { skipUndo: true })
+                      }
+                    >
+                      −
+                    </button>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      aria-label={`Increase quantity for ${item.title}`}
+                      onClick={() =>
+                        void updateRecord<GroceryItemPayload>(item.id, (c) => ({
+                          ...c,
+                          payload: { ...c.payload, quantity: Number(((c.payload.quantity || 1) + 1).toFixed(2)) },
+                        }), { skipUndo: true })
+                      }
+                    >
+                      +
+                    </button>
                     <input
                       aria-label={`Price for ${item.title}`}
                       type="number"
@@ -271,6 +332,24 @@ export const GroceryView: React.FC = () => {
                       value={item.payload.expiryDate ?? ''}
                       onChange={(e) => { const expiryDate = e.target.value; void updateRecord<GroceryItemPayload>(item.id, c => ({ ...c, payload: { ...c.payload, expiryDate } }), { skipUndo: true }).catch(error => pushToast(String(error), { tone: 'warn' })); }}
                     />
+                    <button
+                      type="button"
+                      className="dp-icon-btn"
+                      title="Edit grocery item"
+                      aria-label={`Edit ${item.title}`}
+                      onClick={() =>
+                        setEditingItem({
+                          id: item.id,
+                          title: item.title,
+                          quantity: item.payload.quantity || 1,
+                          unit: item.payload.unit || 'item',
+                          aisle: item.payload.aisle || 'Pantry',
+                          store: item.payload.store || 'Local Market',
+                        })
+                      }
+                    >
+                      <Edit3 size={14} />
+                    </button>
                     <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(item.id)}>
                       <Trash2 size={14} />
                     </button>
@@ -281,6 +360,47 @@ export const GroceryView: React.FC = () => {
           ))}
         </div>
       )}
+
+      <ModalDialog open={Boolean(editingItem)} onClose={() => setEditingItem(null)} title="Edit Grocery Item">
+        {editingItem && (
+          <form
+            className="dp-stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editingItem.title.trim()) return;
+              await updateRecord<GroceryItemPayload>(editingItem.id, (c) => ({
+                ...c,
+                title: editingItem.title.trim(),
+                payload: {
+                  ...c.payload,
+                  canonicalName: canonicalizeIngredientName(editingItem.title),
+                  quantity: Math.max(0.25, editingItem.quantity),
+                  unit: editingItem.unit.trim() || 'item',
+                  aisle: editingItem.aisle.trim() || inferAisle(editingItem.title),
+                  store: editingItem.store.trim() || 'Local Market',
+                },
+              }));
+              setEditingItem(null);
+              pushToast('Updated grocery item', { canUndo: true });
+            }}
+          >
+            <input className="dp-input" value={editingItem.title} onChange={(e) => setEditingItem({ ...editingItem, title: e.target.value })} placeholder="Item name" />
+            <div className="dp-row">
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Qty:</span>
+                <input type="number" step={0.5} min={0.25} className="dp-input" style={{ width: 80 }} value={editingItem.quantity} onChange={(e) => setEditingItem({ ...editingItem, quantity: Number(e.target.value) || 1 })} />
+              </label>
+              <input list="dp-groc-units" className="dp-input" style={{ width: 100 }} value={editingItem.unit} onChange={(e) => setEditingItem({ ...editingItem, unit: e.target.value })} placeholder="unit" />
+              <input list="dp-groc-stores" className="dp-input" style={{ flex: 1 }} value={editingItem.store} onChange={(e) => setEditingItem({ ...editingItem, store: e.target.value })} placeholder="Store" />
+            </div>
+            <input className="dp-input" value={editingItem.aisle} onChange={(e) => setEditingItem({ ...editingItem, aisle: e.target.value })} placeholder="Aisle (Produce, Dairy & Eggs, Pantry…)" />
+            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="dp-btn" onClick={() => setEditingItem(null)}>Cancel</button>
+              <button type="submit" className="dp-btn dp-btn-primary">Save Item</button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
     </div>
   );
 };

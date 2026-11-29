@@ -67,24 +67,58 @@ const TAB_LABELS: Record<string, { label: string; icon: React.ReactNode }> = {
   quick_glance: { label: 'Glance', icon: <Zap size={20} /> },
   today: { label: 'Today', icon: <Sun size={20} /> },
   digital_planner: { label: 'Planner', icon: <NotebookPen size={20} /> },
+  planner: { label: 'Periods', icon: <CalendarDays size={20} /> },
   calendar: { label: 'Calendar', icon: <Calendar size={20} /> },
   task_calendar: { label: 'Task Cal', icon: <Clock size={20} /> },
   tasks: { label: 'Tasks', icon: <CheckSquare size={20} /> },
   chores: { label: 'Chores', icon: <Sparkles size={20} /> },
+  history: { label: 'History', icon: <BarChart3 size={20} /> },
+  goals: { label: 'Goals', icon: <Target size={20} /> },
+  habits: { label: 'Habits', icon: <Flame size={20} /> },
+  notes: { label: 'Notes', icon: <FileText size={20} /> },
+  thoughts: { label: 'Thoughts', icon: <Lightbulb size={20} /> },
+  diary: { label: 'Diary', icon: <Feather size={20} /> },
+  events: { label: 'Events', icon: <Gift size={20} /> },
+  countdown: { label: 'Count', icon: <Hourglass size={20} /> },
+  clock: { label: 'Clock', icon: <Clock size={20} /> },
+  alarms: { label: 'Alarms', icon: <AlarmClock size={20} /> },
+  timers: { label: 'Timers', icon: <Timer size={20} /> },
+  stopwatch: { label: 'Watch', icon: <Watch size={20} /> },
+  recipes: { label: 'Recipes', icon: <ChefHat size={20} /> },
+  pantry: { label: 'Pantry', icon: <Package size={20} /> },
+  meals: { label: 'Meals', icon: <Utensils size={20} /> },
+  shopping: { label: 'Grocery', icon: <ShoppingCart size={20} /> },
+  receipts: { label: 'Receipts', icon: <Receipt size={20} /> },
+  household: { label: 'Home', icon: <Users size={20} /> },
+  health: { label: 'Health', icon: <Activity size={20} /> },
+  finance: { label: 'Finance', icon: <Wallet size={20} /> },
+  learning: { label: 'Learn', icon: <Compass size={20} /> },
+  media: { label: 'Media', icon: <Film size={20} /> },
+  travel: { label: 'Travel', icon: <Plane size={20} /> },
+  people: { label: 'People', icon: <HeartHandshake size={20} /> },
+  home_assets: { label: 'Assets', icon: <Wrench size={20} /> },
   lab: { label: 'Lab', icon: <FlaskConical size={20} /> },
   reports: { label: 'Reports', icon: <PieChart size={20} /> },
   calculator: { label: 'Calc', icon: <Calculator size={20} /> },
   spreadsheets: { label: 'Sheets', icon: <FileSpreadsheet size={20} /> },
+  presentations: { label: 'Decks', icon: <Presentation size={20} /> },
+  projects: { label: 'Projects', icon: <FolderKanban size={20} /> },
+  game_dev: { label: 'Game', icon: <Gamepad2 size={20} /> },
+  book_writing: { label: 'Books', icon: <BookOpen size={20} /> },
   kanban: { label: 'Kanban', icon: <Columns3 size={20} /> },
   whiteboard: { label: 'Board', icon: <PenTool size={20} /> },
+  code_studio: { label: 'Code', icon: <Code2 size={20} /> },
   photo_studio: { label: 'Photos', icon: <Camera size={20} /> },
   scanner: { label: 'Scan', icon: <ScanLine size={20} /> },
   pdf_studio: { label: 'PDFs', icon: <FileText size={20} /> },
   files: { label: 'Files', icon: <Folder size={20} /> },
-  timers: { label: 'Timers', icon: <Timer size={20} /> },
-  notes: { label: 'Notes', icon: <FileText size={20} /> },
-  recipes: { label: 'Kitchen', icon: <ChefHat size={20} /> },
-  receipts: { label: 'Receipts', icon: <Receipt size={20} /> },
+  spaces: { label: 'Spaces', icon: <Layers size={20} /> },
+  rituals: { label: 'Rituals', icon: <LayoutDashboard size={20} /> },
+  insights: { label: 'Insights', icon: <BarChart3 size={20} /> },
+  automations: { label: 'Auto', icon: <Zap size={20} /> },
+  guide: { label: 'Guide', icon: <BookOpen size={20} /> },
+  settings: { label: 'Settings', icon: <Settings size={20} /> },
+  trash: { label: 'Trash', icon: <Trash2 size={20} /> },
   all_in_one: { label: 'All', icon: <Layers size={20} /> },
 };
 
@@ -375,7 +409,7 @@ export const MobileNav: React.FC = () => {
               <strong style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--dp-muted)' }}>
                 My Custom Tabs
               </strong>
-              <div className="dp-grid-2" style={{ gap: 8 }}>
+              <div className="dp-mobile-tile-grid">
                 {matchingCustom.map((ct) => (
                   <button
                     key={ct.id}
@@ -448,7 +482,7 @@ export const MobileNav: React.FC = () => {
                   {group.title}
                 </strong>
               </div>
-              <div className="dp-grid-2" style={{ gap: 8 }}>
+              <div className="dp-mobile-tile-grid">
                 {group.items.map((item) => (
                   <button
                     key={item.view}

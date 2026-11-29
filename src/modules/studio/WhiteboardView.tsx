@@ -71,7 +71,7 @@ interface WhiteboardPayload {
 type ToolMode = 'select' | 'pan' | 'pen' | 'highlighter' | 'marker' | 'eraser' | 'connect';
 
 export const WhiteboardView: React.FC = () => {
-  const { records, pushToast } = useApp();
+  const { records, pushToast, setActiveView, setSelectedNoteId, setSelectedProjectId, setRecordToOpen } = useApp();
   
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
@@ -243,6 +243,7 @@ export const WhiteboardView: React.FC = () => {
             <span style={{ width: 1, height: 20, background: 'var(--dp-border)', margin: '0 4px' }} />
 
             <button type="button" className="dp-btn" onClick={() => void addNode('sticky')}><StickyNote size={13} /> Sticky</button>
+            <button type="button" className="dp-btn" onClick={() => void addNode('text')}>T Text</button>
             <button type="button" className="dp-btn" onClick={() => void addNode('frame')}>▢ Frame</button>
             <button type="button" className="dp-btn" onClick={() => void addNode('equation')}><Sigma size={13} /> Eq</button>
             <button type="button" className="dp-btn" onClick={() => void addNode('code')}><Code size={13} /> Code</button>
@@ -266,7 +267,7 @@ export const WhiteboardView: React.FC = () => {
             </select>
 
             <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
-              <button type="button" className="dp-btn" onClick={() => void mutateBoard((p) => ({ ...p, strokes: strokes.slice(0, -1) }))} title="Undo last stroke"><RotateCcw size={13} /></button>
+              <button type="button" className="dp-btn" onClick={() => void mutateBoard((p) => ({ ...p, strokes: (p.strokes ?? []).slice(0, -1) }))} title="Undo last stroke"><RotateCcw size={13} /></button>
               <button type="button" className={`dp-btn ${showGrid ? 'dp-btn-primary' : ''}`} onClick={() => setShowGrid((g) => !g)}><Grid size={13} /></button>
               <button type="button" className={`dp-btn ${snapGrid ? 'dp-btn-primary' : ''}`} onClick={() => setSnapGrid((s) => !s)}>Snap</button>
               <button type="button" className="dp-btn" onClick={() => setZoom((z) => Math.max(0.25, +(z - 0.15).toFixed(2)))}><ZoomOut size={13} /></button>
@@ -379,6 +380,18 @@ export const WhiteboardView: React.FC = () => {
                         markerEnd="url(#wbArrow)"
                         onClick={() => tool === 'eraser' && void mutateBoard((p) => ({ ...p, edges: (p.edges ?? []).filter((x) => x.id !== ed.id) }))}
                       />
+                      {ed.label && (
+                        <text
+                          x={(x1 + x2) / 2}
+                          y={(y1 + y2) / 2 - 6}
+                          textAnchor="middle"
+                          fontSize={11}
+                          fill="var(--dp-ink)"
+                          style={{ pointerEvents: 'none', paintOrder: 'stroke', stroke: 'var(--dp-paper)', strokeWidth: 3 }}
+                        >
+                          {ed.label}
+                        </text>
+                      )}
                     </g>
                   );
                 })}
@@ -450,7 +463,7 @@ export const WhiteboardView: React.FC = () => {
                           style={{
                             width: '100%',
                             height: '100%',
-                            color: nd.kind === 'code' ? '#f4f6fb' : '#1e1b18',
+                            color: nd.kind === 'code' ? '#f4f6fb' : nd.kind === 'frame' ? 'var(--dp-ink)' : '#1e1b18',
                             fontFamily: nd.kind === 'code' ? 'monospace' : nd.kind === 'equation' ? 'serif' : 'inherit',
                             fontSize: nd.kind === 'sticker' ? 38 : 13,
                             whiteSpace: 'pre-wrap',
@@ -478,24 +491,25 @@ export const WhiteboardView: React.FC = () => {
                 bottom: 10,
                 width: 130,
                 height: 82,
-                background: 'rgba(255,255,255,0.88)',
+                background: 'var(--dp-paper)',
+                opacity: 0.92,
                 border: '1px solid var(--dp-border)',
                 borderRadius: 6,
                 padding: 4,
                 pointerEvents: 'none',
               }}
             >
-              <div style={{ fontSize: 9, color: '#555', marginBottom: 2 }}>Minimap ({nodes.length} nodes)</div>
+              <div style={{ fontSize: 9, color: 'var(--dp-muted)', marginBottom: 2 }}>Minimap ({nodes.length} nodes)</div>
               <svg viewBox="-200 -200 1200 800" style={{ width: '100%', height: 60 }}>
                 {nodes.map((n) => (
-                  <rect key={n.id} x={n.x} y={n.y} width={n.w} height={n.h} fill="#3b6ea5" opacity={0.75} />
+                  <rect key={n.id} x={n.x} y={n.y} width={n.w} height={n.h} fill="var(--dp-accent)" opacity={0.75} />
                 ))}
               </svg>
             </div>
           </div>
 
           {/* Selected Node Editor & Bookmarked Canvas Locations */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '0.75rem' }}>
             <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <strong style={{ fontSize: '0.84rem' }}>Selected Node Inspector</strong>
               {selectedNode ? (
@@ -507,7 +521,7 @@ export const WhiteboardView: React.FC = () => {
                     onChange={(e) =>
                       void mutateBoard((p) => ({
                         ...p,
-                        nodes: nodes.map((n) => (n.id === selectedNode.id ? { ...n, text: e.target.value } : n)),
+                        nodes: (p.nodes ?? []).map((n) => (n.id === selectedNode.id ? { ...n, text: e.target.value } : n)),
                       }))
                     }
                   />
@@ -518,20 +532,38 @@ export const WhiteboardView: React.FC = () => {
                       onChange={(e) =>
                         void mutateBoard((p) => ({
                           ...p,
-                          nodes: nodes.map((n) => (n.id === selectedNode.id ? { ...n, color: e.target.value } : n)),
+                          nodes: (p.nodes ?? []).map((n) => (n.id === selectedNode.id ? { ...n, color: e.target.value } : n)),
                         }))
                       }
                     />
-                    <label style={{ fontSize: '0.74rem' }}>W <input className="dp-input" type="number" value={selectedNode.w} onChange={(e) => void mutateBoard((p) => ({ ...p, nodes: nodes.map((n) => (n.id === selectedNode.id ? { ...n, w: Number(e.target.value) } : n)) }))} style={{ width: 65 }} /></label>
-                    <label style={{ fontSize: '0.74rem' }}>H <input className="dp-input" type="number" value={selectedNode.h} onChange={(e) => void mutateBoard((p) => ({ ...p, nodes: nodes.map((n) => (n.id === selectedNode.id ? { ...n, h: Number(e.target.value) } : n)) }))} style={{ width: 65 }} /></label>
+                    <label style={{ fontSize: '0.74rem' }}>W <input className="dp-input" type="number" value={selectedNode.w} onChange={(e) => void mutateBoard((p) => ({ ...p, nodes: (p.nodes ?? []).map((n) => (n.id === selectedNode.id ? { ...n, w: Number(e.target.value) } : n)) }))} style={{ width: 65 }} /></label>
+                    <label style={{ fontSize: '0.74rem' }}>H <input className="dp-input" type="number" value={selectedNode.h} onChange={(e) => void mutateBoard((p) => ({ ...p, nodes: (p.nodes ?? []).map((n) => (n.id === selectedNode.id ? { ...n, h: Number(e.target.value) } : n)) }))} style={{ width: 65 }} /></label>
+                    {selectedNode.linkedRecordId && (() => {
+                      const linked = records.find((r) => r.id === selectedNode.linkedRecordId && !r.deletedAt);
+                      if (!linked) return null;
+                      return (
+                        <button
+                          type="button"
+                          className="dp-btn dp-btn-primary"
+                          onClick={() => {
+                            if (linked.type === 'note') { setSelectedNoteId(linked.id); setActiveView('notes'); }
+                            else if (linked.type === 'project') { setSelectedProjectId(linked.id); setActiveView('projects'); }
+                            else if (linked.type === 'task') { setRecordToOpen({ id: linked.id, type: 'task' }); setActiveView('tasks'); }
+                            else if (linked.type === 'spreadsheet') { setActiveView('spreadsheets'); }
+                          }}
+                        >
+                          Open Linked {linked.type}
+                        </button>
+                      );
+                    })()}
                     <button
                       type="button"
                       className="dp-btn"
                       onClick={() => {
                         void mutateBoard((p) => ({
                           ...p,
-                          nodes: nodes.filter((n) => n.id !== selectedNode.id),
-                          edges: edges.filter((ed) => ed.fromId !== selectedNode.id && ed.toId !== selectedNode.id),
+                          nodes: (p.nodes ?? []).filter((n) => n.id !== selectedNode.id),
+                          edges: (p.edges ?? []).filter((ed) => ed.fromId !== selectedNode.id && ed.toId !== selectedNode.id),
                         }));
                         setSelectedNodeId(null);
                       }}
@@ -554,7 +586,7 @@ export const WhiteboardView: React.FC = () => {
                   className="dp-btn"
                   onClick={() => {
                     const name = bookmarkName.trim() || `View ${bookmarks.length + 1}`;
-                    void mutateBoard((p) => ({ ...p, bookmarks: [...bookmarks, { id: createId('bm'), name, panX: pan.x, panY: pan.y, zoom }] }));
+                    void mutateBoard((p) => ({ ...p, bookmarks: [...(p.bookmarks ?? []), { id: createId('bm'), name, panX: pan.x, panY: pan.y, zoom }] }));
                     setBookmarkName('');
                   }}
                 >

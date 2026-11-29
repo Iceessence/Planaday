@@ -198,7 +198,15 @@ export const CodeStudioView: React.FC = () => {
           <span className="dp-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <ShieldCheck size={12} /> Null-Origin Sandbox (PD-005)
           </span>
-          <select className="dp-select" value={activeProj?.id ?? ''} onChange={(e) => setSelectedProjId(e.target.value)}>
+          <select
+            className="dp-select"
+            value={activeProj?.id ?? ''}
+            onChange={(e) => {
+              setSelectedProjId(e.target.value);
+              setRunResult(null);
+              setTestResults([]);
+            }}
+          >
             {projects.length === 0 && <option value="">No code projects</option>}
             {projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
           </select>
@@ -239,7 +247,7 @@ export const CodeStudioView: React.FC = () => {
                   const name = newFileName.trim() || `file${files.length + 1}.js`;
                   const ext = name.split('.').pop()?.toLowerCase();
                   const lang =
-                    ext === 'ts' ? 'typescript' : ext === 'html' ? 'html' : ext === 'py' ? 'python' : ext === 'cs' ? 'csharp' : ext === 'cpp' || ext === 'c' ? 'cpp' : ext === 'rs' ? 'rust' : ext === 'go' ? 'go' : ext === 'sql' ? 'sql' : ext === 'lua' ? 'lua' : ext === 'verse' ? 'verse' : 'javascript';
+                    ext === 'ts' || ext === 'tsx' ? 'typescript' : ext === 'html' || ext === 'htm' ? 'html' : ext === 'py' ? 'python' : ext === 'cs' ? 'csharp' : ext === 'cpp' || ext === 'c' || ext === 'h' ? 'cpp' : ext === 'rs' ? 'rust' : ext === 'go' ? 'go' : ext === 'java' ? 'java' : ext === 'sql' ? 'sql' : ext === 'lua' ? 'lua' : ext === 'verse' ? 'verse' : 'javascript';
                   const nf: CodeFile = { id: createId('cf'), name, language: lang, content: `// ${name}\n` };
                   void mutateProj((p) => ({ ...p, files: [...p.files, nf], activeFileId: nf.id }));
                   setNewFileName('');
@@ -352,8 +360,14 @@ export const CodeStudioView: React.FC = () => {
                 className="dp-btn"
                 onClick={() => {
                   if (!findText) return;
-                  void updateActiveFile({ content: activeFile.content.split(findText).join(replaceText) });
-                  pushToast(`Replaced all occurrences of "${findText}"`, { tone: 'ok' });
+                  const parts = activeFile.content.split(findText);
+                  const count = parts.length - 1;
+                  if (count === 0) {
+                    pushToast(`No occurrences of "${findText}" found`, { tone: 'info' });
+                    return;
+                  }
+                  void updateActiveFile({ content: parts.join(replaceText) });
+                  pushToast(`Replaced ${count} occurrence${count === 1 ? '' : 's'} of "${findText}"`, { tone: 'ok' });
                 }}
               >
                 Replace All
@@ -390,6 +404,19 @@ export const CodeStudioView: React.FC = () => {
               <textarea
                 value={activeFile.content}
                 onChange={(e) => void updateActiveFile({ content: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Tab') {
+                    e.preventDefault();
+                    const el = e.currentTarget;
+                    const start = el.selectionStart;
+                    const end = el.selectionEnd;
+                    const nextVal = `${activeFile.content.slice(0, start)}  ${activeFile.content.slice(end)}`;
+                    void updateActiveFile({ content: nextVal });
+                    requestAnimationFrame(() => {
+                      el.selectionStart = el.selectionEnd = start + 2;
+                    });
+                  }
+                }}
                 spellCheck={false}
                 rows={Math.max(14, Math.min(28, lineCount + 2))}
                 style={{

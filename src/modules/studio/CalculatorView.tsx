@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  RotateCw,
   Ruler,
   Sigma,
   Trash2,
@@ -70,7 +71,7 @@ function toFractionApprox(val: number, maxDen = 1000): string {
 }
 
 export const CalculatorView: React.FC = () => {
-  const { records, pushToast, setActiveView, setSelectedNoteId } = useApp();
+  const { records, logicalToday, pushToast, setActiveView, setSelectedNoteId } = useApp();
   
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
@@ -217,12 +218,12 @@ export const CalculatorView: React.FC = () => {
     const rec = await createRecord('note', title, {
       content: markdown,
       notebookId: 'nb_personal',
-      writtenForDate: new Date().toISOString().slice(0, 10),
+      writtenForDate: logicalToday,
       pinned: false,
       citations: [],
       attachmentBlobIds: [],
       voiceMemoBlobIds: [],
-      touchedDates: [new Date().toISOString().slice(0, 10)],
+      touchedDates: [logicalToday],
     });
     setSelectedNoteId(rec.id);
     setActiveView('notes');
@@ -287,7 +288,7 @@ export const CalculatorView: React.FC = () => {
   const primaryAnalysis = useMemo(() => {
     if (tab !== 'graph' || graphDim !== '2d' || !primarySeries || primarySeries.mode !== 'cartesian') return null;
     try {
-      const ctx = { angleUnit: 'rad' as AngleUnit, vars: graphVars, userFns };
+      const ctx = { angleUnit, vars: graphVars, userFns };
       const yAt = evaluateMathExpression(primarySeries.expr, { ...ctx, vars: { ...graphVars, x: inspectX } });
       const deriv = numericalDerivative(primarySeries.expr, inspectX, ctx);
       const integ = numericalIntegral(primarySeries.expr, intA, intB, ctx);
@@ -308,31 +309,49 @@ export const CalculatorView: React.FC = () => {
     } catch {
       return null;
     }
-  }, [tab, graphDim, primarySeries, graphVars, userFns, inspectX, intA, intB, xMin, xMax]);
+  }, [tab, graphDim, primarySeries, angleUnit, graphVars, userFns, inspectX, intA, intB, xMin, xMax]);
 
   const graphPaths = useMemo(() => {
     if (tab !== 'graph' || graphDim !== '2d') return [];
-    const ctxBase = { angleUnit: 'rad' as AngleUnit, vars: graphVars, userFns };
+    const ctxBase = { angleUnit, vars: graphVars, userFns };
+    const ySpan = Math.max(1e-6, yMax - yMin);
     return seriesList
       .filter((s) => s.visible)
       .map((s) => {
-        const pts: Array<{ sx: number; sy: number }> = [];
+        const segments: Array<Array<{ sx: number; sy: number }>> = [];
+        let curSeg: Array<{ sx: number; sy: number }> = [];
+        const flushSeg = () => {
+          if (curSeg.length > 0) {
+            segments.push(curSeg);
+            curSeg = [];
+          }
+        };
         try {
           if (s.mode === 'cartesian' || s.mode === 'ineq_gt' || s.mode === 'ineq_lt') {
             const steps = 240;
+            let prevY: number | null = null;
             for (let i = 0; i <= steps; i++) {
               const x = xMin + ((xMax - xMin) * i) / steps;
               const y = evaluateMathExpression(s.expr, { ...ctxBase, vars: { ...graphVars, x } });
               if (Number.isFinite(y) && Math.abs(y) < 1e4) {
-                pts.push({ sx: mapX(x), sy: mapY(y) });
+                if (prevY !== null && Math.abs(y - prevY) > ySpan * 4) {
+                  flushSeg();
+                }
+                curSeg.push({ sx: mapX(x), sy: mapY(y) });
+                prevY = y;
+              } else {
+                flushSeg();
+                prevY = null;
               }
             }
           } else if (s.mode === 'polar') {
             for (let i = 0; i <= 240; i++) {
               const t = (Math.PI * 2 * i) / 240;
               const r = evaluateMathExpression(s.expr, { ...ctxBase, vars: { ...graphVars, t, theta: t, x: t } });
-              if (Number.isFinite(r)) {
-                pts.push({ sx: mapX(r * Math.cos(t)), sy: mapY(r * Math.sin(t)) });
+              if (Number.isFinite(r) && Math.abs(r) < 1e4) {
+                curSeg.push({ sx: mapX(r * Math.cos(t)), sy: mapY(r * Math.sin(t)) });
+              } else {
+                flushSeg();
               }
             }
           } else if (s.mode === 'parametric') {
@@ -341,22 +360,34 @@ export const CalculatorView: React.FC = () => {
               const x = evaluateMathExpression(s.expr, { ...ctxBase, vars: { ...graphVars, t } });
               const y = evaluateMathExpression(s.exprY || 'sin(t)', { ...ctxBase, vars: { ...graphVars, t } });
               if (Number.isFinite(x) && Number.isFinite(y)) {
-                pts.push({ sx: mapX(x), sy: mapY(y) });
+                curSeg.push({ sx: mapX(x), sy: mapY(y) });
+              } else {
+                flushSeg();
               }
             }
           }
         } catch {
           // ignore malformed curve while user types
         }
-        const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.sx.toFixed(1)},${p.sy.toFixed(1)}`).join(' ');
+        flushSeg();
+        const d = segments
+          .map((seg) => seg.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.sx.toFixed(1)},${p.sy.toFixed(1)}`).join(' '))
+          .join(' ');
+        const allPts = segments.flat();
         let shadeD = '';
-        if (pts.length >= 2 && (s.mode === 'ineq_gt' || s.mode === 'ineq_lt')) {
+        if (allPts.length >= 2 && (s.mode === 'ineq_gt' || s.mode === 'ineq_lt')) {
           const edgeY = s.mode === 'ineq_gt' ? 0 : graphHeight;
-          shadeD = `${d} L${pts[pts.length - 1].sx.toFixed(1)},${edgeY} L${pts[0].sx.toFixed(1)},${edgeY} Z`;
+          shadeD = segments
+            .filter((seg) => seg.length >= 2)
+            .map((seg) => {
+              const segD = seg.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.sx.toFixed(1)},${p.sy.toFixed(1)}`).join(' ');
+              return `${segD} L${seg[seg.length - 1].sx.toFixed(1)},${edgeY} L${seg[0].sx.toFixed(1)},${edgeY} Z`;
+            })
+            .join(' ');
         }
         return { series: s, d, shadeD };
       });
-  }, [tab, graphDim, seriesList, xMin, xMax, yMin, yMax, graphVars, userFns]);
+  }, [tab, graphDim, seriesList, angleUnit, xMin, xMax, yMin, yMax, graphVars, userFns]);
 
   // --- 3D Surface Wireframe Projection ---
   const surfaceLines = useMemo(() => {
@@ -529,6 +560,29 @@ export const CalculatorView: React.FC = () => {
             >
               <RotateCcw size={14} />
             </button>
+            <button
+              type="button"
+              className="dp-btn"
+              title="Redo"
+              disabled={redoStack.length === 0}
+              onClick={() => {
+                const next = redoStack[redoStack.length - 1];
+                setUndoStack((u) => [...u, expr]);
+                setRedoStack((r) => r.slice(0, -1));
+                setExpr(next);
+              }}
+            >
+              <RotateCw size={14} />
+            </button>
+            <button
+              type="button"
+              className="dp-btn"
+              title="Backspace"
+              disabled={!expr}
+              onClick={() => setExprTracked(expr.slice(0, -1))}
+            >
+              ⌫
+            </button>
             <button type="button" className="dp-btn" onClick={() => setExprTracked('')}>
               C
             </button>
@@ -635,7 +689,7 @@ export const CalculatorView: React.FC = () => {
 
       {/* === STANDARD KEYPAD & HISTORY === */}
       {tab === 'standard' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '0.9rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '0.9rem' }}>
           <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
             <h4 style={{ margin: '0 0 0.25rem' }}>Keypad</h4>
             {stdButtons.map((row, rIdx) => (
@@ -707,7 +761,7 @@ export const CalculatorView: React.FC = () => {
 
       {/* === SCIENTIFIC + LABORATORY ANALYTICAL MODE === */}
       {tab === 'scientific' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '0.9rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: '0.9rem' }}>
           <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             <h4 style={{ margin: 0 }}>Functions & Scientific Constants</h4>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
@@ -737,8 +791,29 @@ export const CalculatorView: React.FC = () => {
             <h4 style={{ margin: '0.5rem 0 0.15rem' }}>Custom Variables & User Functions</h4>
             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
               {Object.entries(customVars).map(([k, v]) => (
-                <span key={k} className="dp-badge" style={{ cursor: 'pointer' }} onClick={() => setExprTracked(`${expr}${k}`)}>
-                  {k}={v}
+                <span key={k} className="dp-badge" style={{ gap: 4 }}>
+                  <span style={{ cursor: 'pointer' }} onClick={() => setExprTracked(`${expr}${k}`)}>{k}={v}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove variable ${k}`}
+                    style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, lineHeight: 1, color: 'inherit' }}
+                    onClick={() => setCustomVars((prev) => { const next = { ...prev }; delete next[k]; return next; })}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              {Object.entries(userFns).map(([fnName, fnDef]) => (
+                <span key={fnName} className="dp-badge" style={{ gap: 4 }}>
+                  <span style={{ cursor: 'pointer' }} onClick={() => setExprTracked(`${expr}${fnName}(`)}>{fnName}({fnDef.param})={fnDef.expr}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove function ${fnName}`}
+                    style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, lineHeight: 1, color: 'inherit' }}
+                    onClick={() => setUserFns((prev) => { const next = { ...prev }; delete next[fnName]; return next; })}
+                  >
+                    ×
+                  </button>
                 </span>
               ))}
             </div>
@@ -878,7 +953,7 @@ export const CalculatorView: React.FC = () => {
 
       {/* === 2D & 3D GRAPHING CALCULATOR (§26.3) === */}
       {tab === 'graph' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: '0.9rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: '0.9rem' }}>
           <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
               <div style={{ display: 'flex', gap: '0.3rem' }}>
@@ -1126,13 +1201,24 @@ export const CalculatorView: React.FC = () => {
             </button>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.5rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.5rem', alignItems: 'end' }}>
             <label style={{ fontSize: '0.78rem' }}>Amount<input className="dp-input" type="number" value={fxAmount} onChange={(e) => setFxAmount(Number(e.target.value))} /></label>
             <label style={{ fontSize: '0.78rem' }}>From
               <select className="dp-select" value={fxFrom} onChange={(e) => setFxFrom(e.target.value)}>
                 {Object.keys(fxRates).map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </label>
+            <button
+              type="button"
+              className="dp-btn"
+              onClick={() => {
+                const tmp = fxFrom;
+                setFxFrom(fxTo);
+                setFxTo(tmp);
+              }}
+            >
+              ⇄ Swap
+            </button>
             <label style={{ fontSize: '0.78rem' }}>To
               <select className="dp-select" value={fxTo} onChange={(e) => setFxTo(e.target.value)}>
                 {Object.keys(fxRates).map((c) => <option key={c} value={c}>{c}</option>)}

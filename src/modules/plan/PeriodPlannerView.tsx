@@ -220,59 +220,79 @@ export const PeriodPlannerView: React.FC = () => {
           </div>
           {monthAgendaMode ? (
             <div className="dp-stack" style={{ gap: 6 }}>
-              {monthGrid
-                .filter((c) => c.inMonth)
-                .map(({ iso }) => {
-                  const evs = eventsOnDate(iso);
-                  if (evs.length === 0) return null;
+              {(() => {
+                const rows = monthGrid
+                  .filter((c) => c.inMonth)
+                  .map(({ iso }) => ({ iso, evs: eventsOnDate(iso) }))
+                  .filter((x) => x.evs.length > 0);
+                if (rows.length === 0) {
                   return (
-                    <div key={iso} className="dp-card dp-between" style={{ padding: 10 }}>
-                      <strong>{iso}</strong>
-                      <div className="dp-row">
-                        {evs.map((e) => (
-                          <span key={e.id} className="dp-pill">{e.title}</span>
-                        ))}
-                      </div>
+                    <div className="dp-empty">
+                      <strong>No events scheduled this month</strong>
+                      <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setActiveView('calendar')}>
+                        Open Flow Calendar
+                      </button>
+                    </div>
+                  );
+                }
+                return rows.map(({ iso, evs }) => (
+                  <div key={iso} className="dp-card dp-between" style={{ padding: 10 }}>
+                    <strong>{iso}</strong>
+                    <div className="dp-row">
+                      {evs.map((e) => (
+                        <span key={e.id} className="dp-pill">{e.title}</span>
+                      ))}
+                    </div>
+                  </div>
+                ));
+              })()}
+            </div>
+          ) : (
+            <div>
+              <div className="dp-month-weekdays">
+                {(settings.weekStartsOn === 1
+                  ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+                  : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+                ).map((wd) => (
+                  <div key={wd} className="dp-month-weekday">{wd}</div>
+                ))}
+              </div>
+              <div className="dp-month-grid" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
+                {monthGrid.map(({ iso, inMonth }) => {
+                  const evs = eventsOnDate(iso);
+                  return (
+                    <div
+                      key={iso}
+                      className={`dp-month-cell ${inMonth ? '' : 'outside'} ${iso === logicalToday ? 'today' : ''}`}
+                      onClick={() => {
+                        setActiveDate(iso);
+                        setActiveView('today');
+                      }}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <strong style={{ fontSize: '0.8rem' }}>{Number(iso.slice(8, 10))}</strong>
+                      {evs.slice(0, 3).map((e) => (
+                        <div
+                          key={e.id}
+                          style={{
+                            fontSize: '0.72rem',
+                            padding: '1px 5px',
+                            borderRadius: 4,
+                            background: e.color || 'var(--dp-accent)',
+                            color: '#fff',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {e.title}
+                        </div>
+                      ))}
+                      {evs.length > 3 && <span className="dp-muted" style={{ fontSize: '0.7rem' }}>+{evs.length - 3} more</span>}
                     </div>
                   );
                 })}
-            </div>
-          ) : (
-            <div className="dp-month-grid">
-              {monthGrid.map(({ iso, inMonth }) => {
-                const evs = eventsOnDate(iso);
-                return (
-                  <div
-                    key={iso}
-                    className={`dp-month-cell ${inMonth ? '' : 'outside'} ${iso === logicalToday ? 'today' : ''}`}
-                    onClick={() => {
-                      setActiveDate(iso);
-                      setActiveView('today');
-                    }}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <strong style={{ fontSize: '0.8rem' }}>{Number(iso.slice(8, 10))}</strong>
-                    {evs.slice(0, 3).map((e) => (
-                      <div
-                        key={e.id}
-                        style={{
-                          fontSize: '0.72rem',
-                          padding: '1px 5px',
-                          borderRadius: 4,
-                          background: e.color || 'var(--dp-accent)',
-                          color: '#fff',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {e.title}
-                      </div>
-                    ))}
-                    {evs.length > 3 && <span className="dp-muted" style={{ fontSize: '0.7rem' }}>+{evs.length - 3} more</span>}
-                  </div>
-                );
-              })}
+              </div>
             </div>
           )}
         </div>
@@ -295,7 +315,7 @@ export const PeriodPlannerView: React.FC = () => {
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(12px, 1fr))', gap: 3 }}>
-              {Array.from({ length: 365 }, (_, i) => {
+              {Array.from({ length: 366 }, (_, i) => {
                 const iso = addDaysIso(`${yearNum}-01-01`, i);
                 if (Number(iso.slice(0, 4)) !== yearNum) return null;
                 const d = diaryByDate.get(iso);
@@ -326,8 +346,23 @@ export const PeriodPlannerView: React.FC = () => {
           <div className="dp-grid-3">
             {Array.from({ length: 12 }, (_, mIdx) => {
               const mm = String(mIdx + 1).padStart(2, '0');
-              const monthPrefix = `${yearNum}-${mm}`;
-              const count = events.filter((e) => e.payload.startDate.startsWith(monthPrefix)).length;
+              const monthStart = `${yearNum}-${mm}-01`;
+              const lastDay = new Date(Date.UTC(yearNum, mIdx + 1, 0)).getUTCDate();
+              const monthEnd = `${yearNum}-${mm}-${String(lastDay).padStart(2, '0')}`;
+              let count = 0;
+              for (const ev of events) {
+                if (ev.payload.eventStatus === 'canceled' || ev.status === 'canceled') continue;
+                const span = Math.max(0, diffDaysIso(ev.payload.startDate, ev.payload.endDate || ev.payload.startDate));
+                if (ev.recurrence) {
+                  count += expandRecurrenceDates(ev.payload.startDate, ev.recurrence, {
+                    rangeStart: addDaysIso(monthStart, -span),
+                    rangeEnd: monthEnd,
+                    maxCount: 64,
+                  }).filter((occ) => addDaysIso(occ, span) >= monthStart && occ <= monthEnd).length;
+                } else if (ev.payload.startDate <= monthEnd && (ev.payload.endDate || ev.payload.startDate) >= monthStart) {
+                  count++;
+                }
+              }
               return (
                 <button
                   key={mm}
@@ -335,11 +370,11 @@ export const PeriodPlannerView: React.FC = () => {
                   className="dp-card dp-between"
                   style={{ cursor: 'pointer', padding: 12 }}
                   onClick={() => {
-                    setActiveDate(`${monthPrefix}-01`);
+                    setActiveDate(monthStart);
                     setPeriodTab('month');
                   }}
                 >
-                  <strong>{formatDateLocalized(`${monthPrefix}-01`, settings.locale, { month: 'long' })}</strong>
+                  <strong>{formatDateLocalized(monthStart, settings.locale, { month: 'long' })}</strong>
                   <span className="dp-pill">{count} events</span>
                 </button>
               );
@@ -351,34 +386,46 @@ export const PeriodPlannerView: React.FC = () => {
       {periodTab === 'agenda' && (
         <div className="dp-stack">
           <h3>Next 30 Days Agenda & Availability</h3>
-          {agendaDates.map((d) => {
-            const evs = eventsOnDate(d);
-            if (evs.length === 0) return null;
-            const gaps = findFreeTimeGaps(
-              evs
-                .filter((e) => !e.payload.allDay && e.payload.startTime)
-                .map((e) => ({
-                  startMin: timeToMinutes(e.payload.startTime!),
-                  endMin: timeToMinutes(e.payload.endTime || '10:00'),
-                }))
-            );
-            return (
-              <div key={d} className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
-                <div className="dp-between">
-                  <strong>{formatDateLocalized(d, settings.locale)}</strong>
-                  <span className="dp-muted" style={{ fontSize: '0.8rem' }}>
-                    Next open slot: {gaps[0] ? `${minutesToTime(gaps[0].startMin)} (${gaps[0].durationMin}m)` : 'Full'}
-                  </span>
+          {(() => {
+            const agendaRows = agendaDates.map((d) => ({ d, evs: eventsOnDate(d) })).filter((x) => x.evs.length > 0);
+            if (agendaRows.length === 0) {
+              return (
+                <div className="dp-empty">
+                  <strong>No events in the next 30 days</strong>
+                  <span className="dp-muted">Add events or time-blocks in Flow Calendar to see your upcoming agenda and free slots.</span>
+                  <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setActiveView('calendar')}>
+                    Open Flow Calendar
+                  </button>
                 </div>
-                {evs.map((e) => (
-                  <div key={e.id} className="dp-between" style={{ fontSize: '0.88rem' }}>
-                    <span>{e.payload.emoji || '📌'} {e.title}</span>
-                    <span className="dp-pill">{e.payload.allDay ? 'All day' : `${e.payload.startTime}–${e.payload.endTime}`}</span>
+              );
+            }
+            return agendaRows.map(({ d, evs }) => {
+              const gaps = findFreeTimeGaps(
+                evs
+                  .filter((e) => !e.payload.allDay && e.payload.startTime)
+                  .map((e) => ({
+                    startMin: timeToMinutes(e.payload.startTime!),
+                    endMin: timeToMinutes(e.payload.endTime || '10:00'),
+                  }))
+              );
+              return (
+                <div key={d} className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
+                  <div className="dp-between">
+                    <strong>{formatDateLocalized(d, settings.locale)}</strong>
+                    <span className="dp-muted" style={{ fontSize: '0.8rem' }}>
+                      Next open slot: {gaps[0] ? `${minutesToTime(gaps[0].startMin)} (${gaps[0].durationMin}m)` : 'Full'}
+                    </span>
                   </div>
-                ))}
-              </div>
-            );
-          })}
+                  {evs.map((e) => (
+                    <div key={e.id} className="dp-between" style={{ fontSize: '0.88rem' }}>
+                      <span>{e.payload.emoji || '📌'} {e.title}</span>
+                      <span className="dp-pill">{e.payload.allDay ? 'All day' : `${e.payload.startTime}–${e.payload.endTime}`}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            });
+          })()}
         </div>
       )}
 

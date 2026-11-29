@@ -1,9 +1,10 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { Cake, Gift, Hourglass, Plus, Trash2 } from 'lucide-react';
+import { Cake, Edit3, Gift, Hourglass, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { diffDaysIso, resolveAnnualFloatingDate } from '../../core/temporal';
+import { ModalDialog } from '../../components/Common/ModalDialog';
 import type { LifeRecord } from '../../core/types';
 
 const OCCASION_CATEGORIES = [
@@ -40,6 +41,19 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
   // Standalone countdown creator
   const [cdTitle, setCdTitle] = useState('');
   const [cdDate, setCdDate] = useState(logicalToday);
+
+  // Edit modals for Occasions & Countdowns
+  const [editingOccasion, setEditingOccasion] = useState<{
+    id: string;
+    title: string;
+    category: string;
+    month: number;
+    day: number;
+    birthYear: string;
+    feb29Policy: 'feb28' | 'mar1' | 'skip';
+    giftIdeas: string;
+  } | null>(null);
+  const [editingCountdown, setEditingCountdown] = useState<{ id: string; title: string; targetDate: string } | null>(null);
 
   const lifeEvents = useMemo(() => records.filter((r) => r.type === 'life_event'), [records]);
   const standaloneCountdowns = useMemo(() => records.filter((r) => r.type === 'countdown'), [records]);
@@ -220,6 +234,26 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                   <div className="dp-row">
                     <button
                       type="button"
+                      className="dp-icon-btn"
+                      title="Edit occasion"
+                      aria-label={`Edit ${ev.title}`}
+                      onClick={() =>
+                        setEditingOccasion({
+                          id: ev.id,
+                          title: ev.title,
+                          category: ev.category || 'Birthday',
+                          month: p.month || 1,
+                          day: p.day || 1,
+                          birthYear: p.birthYear ? String(p.birthYear) : '',
+                          feb29Policy: p.feb29Policy ?? 'feb28',
+                          giftIdeas: p.giftIdeas || '',
+                        })
+                      }
+                    >
+                      <Edit3 size={14} />
+                    </button>
+                    <button
+                      type="button"
                       className="dp-btn dp-btn-sm"
                       onClick={() => void updateRecord(ev.id, (c: LifeRecord) => ({ ...c, payload: { ...c.payload, muted: !p.muted } }))}
                     >
@@ -258,9 +292,20 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                   <div className="dp-between">
                     <span className="dp-pill">{c.source}</span>
                     {c.standalone && (
-                      <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(c.id)}>
-                        <Trash2 size={14} />
-                      </button>
+                      <div className="dp-row" style={{ gap: 4 }}>
+                        <button
+                          type="button"
+                          className="dp-icon-btn"
+                          title="Edit countdown"
+                          aria-label={`Edit ${c.title}`}
+                          onClick={() => setEditingCountdown({ id: c.id, title: c.title, targetDate: c.targetDate })}
+                        >
+                          <Edit3 size={13} />
+                        </button>
+                        <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(c.id)}>
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     )}
                   </div>
                   <strong>{c.title}</strong>
@@ -274,6 +319,89 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
           </div>
         </div>
       )}
+
+      <ModalDialog open={Boolean(editingOccasion)} onClose={() => setEditingOccasion(null)} title="Edit Life Event / Occasion">
+        {editingOccasion && (
+          <form
+            className="dp-stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editingOccasion.title.trim()) return;
+              if (!validMonthDay(editingOccasion.month, editingOccasion.day)) {
+                pushToast('Enter a valid month and day.', { tone: 'warn' });
+                return;
+              }
+              await updateRecord(editingOccasion.id, (cur) => ({
+                ...cur,
+                title: editingOccasion.title.trim(),
+                category: editingOccasion.category.trim() || 'Other',
+                payload: {
+                  ...cur.payload,
+                  month: editingOccasion.month,
+                  day: editingOccasion.day,
+                  birthYear: editingOccasion.birthYear.trim() ? Number(editingOccasion.birthYear) : null,
+                  feb29Policy: editingOccasion.feb29Policy,
+                  giftIdeas: editingOccasion.giftIdeas.trim() || undefined,
+                },
+              }));
+              setEditingOccasion(null);
+              pushToast('Updated occasion', { canUndo: true });
+            }}
+          >
+            <input className="dp-input" value={editingOccasion.title} onChange={(e) => setEditingOccasion({ ...editingOccasion, title: e.target.value })} placeholder="Title" />
+            <div className="dp-row">
+              <input list="dp-occasion-cats" className="dp-input" style={{ flex: 1 }} value={editingOccasion.category} onChange={(e) => setEditingOccasion({ ...editingOccasion, category: e.target.value })} placeholder="Category" />
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Mo:</span>
+                <input type="number" min={1} max={12} className="dp-input" style={{ width: 60 }} value={editingOccasion.month} onChange={(e) => setEditingOccasion({ ...editingOccasion, month: Number(e.target.value) || 1 })} />
+              </label>
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Day:</span>
+                <input type="number" min={1} max={31} className="dp-input" style={{ width: 60 }} value={editingOccasion.day} onChange={(e) => setEditingOccasion({ ...editingOccasion, day: Number(e.target.value) || 1 })} />
+              </label>
+            </div>
+            <div className="dp-row">
+              <input type="number" className="dp-input" style={{ width: 140 }} placeholder="Birth year (optional)" value={editingOccasion.birthYear} onChange={(e) => setEditingOccasion({ ...editingOccasion, birthYear: e.target.value })} />
+              <select className="dp-select" style={{ width: 'auto', flex: 1 }} value={editingOccasion.feb29Policy} onChange={(e) => setEditingOccasion({ ...editingOccasion, feb29Policy: e.target.value as 'feb28' | 'mar1' | 'skip' })}>
+                <option value="feb28">Feb 29 → Feb 28</option>
+                <option value="mar1">Feb 29 → Mar 1</option>
+                <option value="skip">Feb 29 → Skip</option>
+              </select>
+            </div>
+            <input className="dp-input" placeholder="Gift ideas…" value={editingOccasion.giftIdeas} onChange={(e) => setEditingOccasion({ ...editingOccasion, giftIdeas: e.target.value })} />
+            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="dp-btn" onClick={() => setEditingOccasion(null)}>Cancel</button>
+              <button type="submit" className="dp-btn dp-btn-primary">Save Occasion</button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
+
+      <ModalDialog open={Boolean(editingCountdown)} onClose={() => setEditingCountdown(null)} title="Edit Countdown">
+        {editingCountdown && (
+          <form
+            className="dp-stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editingCountdown.title.trim()) return;
+              await updateRecord(editingCountdown.id, (cur) => ({
+                ...cur,
+                title: editingCountdown.title.trim(),
+                payload: { ...cur.payload, targetDate: editingCountdown.targetDate },
+              }));
+              setEditingCountdown(null);
+              pushToast('Updated countdown', { canUndo: true });
+            }}
+          >
+            <input className="dp-input" value={editingCountdown.title} onChange={(e) => setEditingCountdown({ ...editingCountdown, title: e.target.value })} placeholder="Countdown title" />
+            <input type="date" className="dp-input" value={editingCountdown.targetDate} onChange={(e) => setEditingCountdown({ ...editingCountdown, targetDate: e.target.value })} />
+            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="dp-btn" onClick={() => setEditingCountdown(null)}>Cancel</button>
+              <button type="submit" className="dp-btn dp-btn-primary">Save Countdown</button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
     </div>
   );
 };

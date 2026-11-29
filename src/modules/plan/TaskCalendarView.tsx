@@ -7,7 +7,7 @@ import { CalendarPlus, Check, Clock, Plus, RefreshCw, Sparkles, Trash2 } from 'l
 import { useApp } from '../../core/AppContext';
 import { createId } from '../../core/db';
 import { createRecord, updateRecord } from '../../core/repository';
-import { addDaysIso, formatDateLocalized, formatTimeDisplay } from '../../core/temporal';
+import { addDaysIso, formatDateLocalized, formatTimeDisplay, getZonedClockParts } from '../../core/temporal';
 import {
   computeDynamicTaskSchedule,
   computeTaskAgeMetadata,
@@ -58,7 +58,7 @@ export const TaskCalendarView: React.FC = () => {
 
   const dayEvents = useMemo(
     () =>
-      (records.filter((r) => r.type === 'event' && r.status === 'active') as Array<LifeRecord<CalendarEventPayload>>).flatMap(ev => {
+      (records.filter((r) => r.type === 'event' && r.status === 'active' && (r.payload as CalendarEventPayload).eventStatus !== 'canceled') as Array<LifeRecord<CalendarEventPayload>>).flatMap(ev => {
         if (!ev.recurrence) return ev.payload.startDate <= activeDate && (ev.payload.endDate || ev.payload.startDate) >= activeDate ? [ev] : [];
         const span = Math.max(0, diffDaysIso(ev.payload.startDate, ev.payload.endDate || ev.payload.startDate));
         return expandRecurrenceDates(ev.payload.startDate, ev.recurrence, { rangeStart: addDaysIso(activeDate, -span), rangeEnd: activeDate }).map(date => ({ ...ev, payload: { ...ev.payload, startDate: date, endDate: addDaysIso(date, span) } }));
@@ -73,10 +73,10 @@ export const TaskCalendarView: React.FC = () => {
 
   const nowMin = useMemo(() => {
     if (activeDate === logicalToday) {
-      return tickNow.getHours() * 60 + tickNow.getMinutes();
+      return getZonedClockParts(tickNow, settings.defaultTimeZone).minutesOfDay;
     }
     return 8 * 60; // Future/past planning day starts at 8:00 AM
-  }, [activeDate, logicalToday, tickNow.getHours(), tickNow.getMinutes()]);
+  }, [activeDate, logicalToday, tickNow, settings.defaultTimeZone]);
 
   const schedule = useMemo(
     () =>
@@ -424,8 +424,23 @@ export const TaskCalendarView: React.FC = () => {
                           className="dp-icon-btn"
                           title="Copy to main Flow Calendar"
                           onClick={async () => {
-                            await scheduleActionOnCalendar(blk.task.id, activeDate, blk.startTime, blk.durationMin);
-                            pushToast(`Placed "${blk.task.title}" onto main Calendar at ${blk.startTime}`);
+                            const existing = dayEvents.find((ev) => ev.payload.linkedActionId === blk.task.id);
+                            if (existing) {
+                              await updateRecord<CalendarEventPayload>(existing.id, (c) => ({
+                                ...c,
+                                payload: {
+                                  ...c.payload,
+                                  startDate: activeDate,
+                                  endDate: activeDate,
+                                  startTime: blk.startTime,
+                                  endTime: blk.endTime,
+                                },
+                              }));
+                              pushToast(`Updated "${blk.task.title}" block on main Calendar (${blk.startTime})`);
+                            } else {
+                              await scheduleActionOnCalendar(blk.task.id, activeDate, blk.startTime, blk.durationMin);
+                              pushToast(`Placed "${blk.task.title}" onto main Calendar at ${blk.startTime}`);
+                            }
                           }}
                         >
                           <CalendarPlus size={14} />

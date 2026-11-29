@@ -277,9 +277,23 @@ function evaluateBounded(expr: string, ctx: EvalContext, budget: { remaining: nu
 
   const parsePostfix = (): number => {
     let val = parsePrimary();
-    while (peek()?.type === 'op' && peek()!.val === '!') {
-      consume();
-      val = factorial(val);
+    while (peek()?.type === 'op') {
+      const opVal = peek()!.val;
+      if (opVal === '!') {
+        consume();
+        val = factorial(val);
+        continue;
+      }
+      if (opVal === '%') {
+        const after = tokens[pos + 1];
+        // Treat '%' as postfix percentage (/100) unless followed by a primary operand (binary modulo e.g. 10 % 3)
+        if (!after || after.type === 'op' || after.type === 'rparen' || after.type === 'comma') {
+          consume();
+          val = val / 100;
+          continue;
+        }
+      }
+      break;
     }
     return val;
   };

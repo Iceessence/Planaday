@@ -57,7 +57,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import type { ModuleId, NavView } from '../../core/types';
+import { computeChoreFreshnessAtDate } from '../../core/recurrence';
+import type { ChorePayload, ModuleId, NavView } from '../../core/types';
 
 interface NavEntry {
   view: NavView;
@@ -102,8 +103,8 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
       if (r.status !== 'active') continue;
       if (r.type === 'task') openTasksCount++;
       if (r.type === 'chore') {
-        const due = (r.payload as { nextDueDate?: string }).nextDueDate;
-        if (due && due <= logicalToday) dueChoresCount++;
+        const status = computeChoreFreshnessAtDate(r.payload as ChorePayload, logicalToday).status;
+        if (status === 'overdue' || status === 'due_today') dueChoresCount++;
       }
     }
     return { openTasksCount, dueChoresCount };

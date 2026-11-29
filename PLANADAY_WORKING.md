@@ -1,9 +1,30 @@
 # PLANADAY — Active Working Ledger (`PLANADAY_WORKING.md`)
 
 **Last Updated:** 2026-11-28
-**Base Audited Revision:** `d82bdc73742e8982732b5e73d3c44d63e805d842` (`4.0.0`) → `bd96a55` (`4.1.0`) → `f3f57d3` (`4.2.0` pre-integration)
-**Current Active Branch:** `integrate/final-upgrade-package` (recoverable backup tag `backup/pre-final-upgrade-f3f57d3` + git bundle)
-**Current Completed Checkpoint:** Planaday `4.2.0` — Intelligent Receipt Scanning, Product Catalog & Automated Inventory Reconciliation + 108-File Integration, Optimization & Hardening — **`18/18` Vitest files / `207/207` tests PASS**, `0` TypeScript errors, `0` circular chunks, lazy `receiptStudio` (`165.9 KB` raw / `47.5 KB` gz), cold-boot eager JS **`631.2 KB` raw / `190.5 KB` gz**, `47` module files (`37,749` lines, `0` stubs).
+**Base Audited Revision:** `d82bdc73742e8982732b5e73d3c44d63e805d842` (`4.0.0`) → `bd96a55` (`4.1.0`) → `f3f57d3` (`4.2.0`) → `04f3b5c` (`5.0.0`)
+**Current Active Branch:** `codex/planaday-plan-the-day` (synchronized to `main` for release `5.0.0`)
+**Current Completed Checkpoint:** Planaday `5.0.0` — Complete Human-Audit Feature Verification, UX Polish & Bug-Repair Pass across all 56 modules, Shell, CSS tokens, Core Planning, Mind/Time, Kitchen OS, Finance/Life, Laboratory, Studios & Settings — **`20/20` Vitest suites / `215/215` tests PASS**, `0` TypeScript errors, `0` Chrome 74 syntax hits, `0` `localStorage`, `0` native browser dialogs, `0` `eval`.
+
+---
+
+## Completed Checkpoint Summary (Planaday `5.0.0` Human-Audit & Full Feature Completion Pass — 2026-11-28)
+
+1. **Batch 1 — App-Wide CSS, Top-Layer Toasts, Shell, Trash, Capture & Search:**
+   - Defined missing CSS design tokens (`--dp-surface`, `--dp-paper-alt`, `--dp-radius`) and component classes (`.dp-badge`, `.dp-chip`, `.dp-grid-4`, `.dp-presenter-split`, `.dp-pdf-spread`, `.dp-month-weekdays`, `.dp-mobile-tile-grid`), moved mobile cascade rules cleanly after base grids, and fixed portrait mobile selectors.
+   - Upgraded `ToastStack` to progressive top-layer `popover="manual"` (Chrome 74 fixed fallback), semantic `role="region" aria-label="Notifications"`, always-mounted live region, and feature-detected `document.ariaNotify()`.
+   - Scoped `trashedRecords` strictly to active workspace + profile; added bulk Restore Visible & Empty Workspace Trash; added count-up `'stopwatch'` timers to `AppContext`/`MiniBar`; completed `QuickCapture`, `CommandPalette`, `MobileNav`, `GlobalSearchDialog`, and genuine Minimalist Focus preset.
+2. **Batch 2 — Core Planning (`FlowCalendarView`, `PeriodPlannerView`, `TodaySpread`, `HomeDashboard`, `QuickGlanceView`, `TasksView`, `TaskCalendarView`, `ChoresView`, `GoalsHabitsView`):**
+   - Full recurring event patch edits & scoped recurring deletes (`this`/`following`/`series`), calendar layer selector, live timezone-aware now-line, exact `shiftCalendarMonth`, 366-day leap-year Pixels, persistent Task stopwatches & cross-column Kanban drag-and-drop, `usage_counter` chore triggering + checklists, and mobile tap-friendly Excuse Rest Days + Goal/Habit/Routine editors.
+3. **Batch 3 — Mind, Time & Physical Digital Planner:**
+   - Fixed Notes `[[WikiLink]]` draft wipe & upgraded Markdown Preview; added Diary date picker & audio playback; fixed Thought Inbox mobile selection & 1-tap filing; added Life Events edit modals; persisted Stopwatch, World Clock, and Soundscape volumes across tab switches; replaced static Physical Planner month/habit placeholders with real live data.
+4. **Batch 4 — Kitchen OS (`PantryView`, `GroceryView`, `RecipesView`, `MealsView`, `ReceiptsView`, `ReceiptLibraryAndAnalytics`):**
+   - Full Edit modals for Pantry lots, Grocery items (with cart subtotal & check-all), and Recipes (plus blank recipe creator); mobile Meal Planner move/slot actions & serving-scaled nutrition; Receipt preprocessing cache invalidation, `canonicalIngredient` sync, multi-page image pager, and editable Product Catalog.
+5. **Batch 5 — Finance, Health, Travel/Home, Learning, Spaces & Files:**
+   - Finance monthly envelope budgeting with `splitCategories` receipt apportionment, Edit modals for Bills/Envelopes/Expenses, 1-tap Paid/Bought actions, and default currency; Medication Dose History & Edit modal; editable Trip itineraries/packing, Party RSVPs, and Vehicle service logs; persisted Daily Rituals & Custom Space checklists; safe File Manager folder deletion.
+6. **Batch 6 — Lab, PDF Studio, Document Scanner, Studios, Custom Tabs & Settings:**
+   - Valid `WorkbookPayload` for Scanner & PDF table exports; removable pending PDF annotations/redactions & revision page-count restore; Lab Calibration Pass/Fail/Out-of-Service audit log & Email Draft split-pane; Custom Tab 1-tap Habit/Alarm toggles; All-in-One custom tab routing & v4/v5 modules; Guide Directory search & entries; Spreadsheet chart/pull/dark-mode fixes; Calculator unary `%`, Redo/Backspace, discontinuity-aware 2D graph & Currency Swap; Presentation theme ink sync & mobile presenter split; Kanban card editor & column-delete migration; Whiteboard stale-closure fixes, edge labels, dark-mode minimap & linked-record opening; Photo Studio non-destructive copy export/delete; Book Studio chapter ordering & `\b` continuity regex; Game Dev dynamic skill tree SVG; Settings currency/timezone controls & debounced `CommitRange` sync sliders.
+7. **Regression Suite (`tests/human-audit-v5.test.tsx`):**
+   - Added 7 targeted automated tests covering QuickCapture overrides, `mathEngine` unary `%` vs modulo, `shiftCalendarMonth`/`getZonedClockParts`, `usage_counter` chores, recurring event edit/delete scopes, Scanner-to-Spreadsheet `WorkbookPayload` + `lab_research` `validationStatus`, and workspace-scoped Trash + accessible `ToastStack`.
 
 ---
 

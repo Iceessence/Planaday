@@ -176,7 +176,7 @@ export const KanbanView: React.FC = () => {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          <select className="dp-select" value={activeBoardId} onChange={(e) => setActiveBoardId(e.target.value)}>
+          <select className="dp-select" value={activeBoardId} onChange={(e) => { setActiveBoardId(e.target.value); setNewCardCol(''); }}>
             <option value="live_tasks">⚡ Live Planaday Tasks & Chores ({liveTasks.length})</option>
             {customBoards.map((b) => <option key={b.id} value={b.id}>📋 {b.title}</option>)}
           </select>
@@ -196,6 +196,7 @@ export const KanbanView: React.FC = () => {
                 ],
               });
               setNewBoardName('');
+              setNewCardCol('');
               setActiveBoardId(rec.id);
               pushToast(`Created board "${title}"`, { tone: 'ok' });
             })}
@@ -327,7 +328,18 @@ export const KanbanView: React.FC = () => {
                           type="button"
                           className="dp-btn"
                           style={{ padding: '1px 4px' }}
-                          onClick={() => void mutateBoard((p) => ({ ...p, columns: p.columns.filter((x) => x.id !== col.id) }))}
+                          title="Delete column (moves cards to first remaining column)"
+                          onClick={async () => {
+                            const fallbackCol = columns.find((x) => x.id !== col.id);
+                            if (fallbackCol) {
+                              const orphaned = cardsByColumn.get(col.id) ?? [];
+                              for (const item of orphaned) {
+                                await moveRecordToColumn(item.rec.id, fallbackCol.id);
+                              }
+                            }
+                            await mutateBoard((p) => ({ ...p, columns: p.columns.filter((x) => x.id !== col.id) }));
+                            if (newCardCol === col.id) setNewCardCol('');
+                          }}
                         >
                           <Trash2 size={11} />
                         </button>
@@ -398,9 +410,59 @@ export const KanbanView: React.FC = () => {
                           </button>
                         </div>
 
-                        {/* Expanded Checklist & Comments for Custom Cards */}
+                        {/* Expanded Details, Checklist & Comments for Custom Cards */}
                         {isOpen && !isLiveMode && (
                           <div style={{ borderTop: '1px dashed var(--dp-border)', paddingTop: '0.4rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.78rem' }}>
+                            <input
+                              className="dp-input"
+                              aria-label="Edit card title"
+                              value={it.rec.title}
+                              onChange={(e) => void updateRecord(it.rec.id, { title: e.target.value })}
+                            />
+                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                              <select
+                                aria-label="Card priority"
+                                className="dp-select"
+                                style={{ flex: 1 }}
+                                value={it.priority}
+                                onChange={(e) =>
+                                  void updateRecord<KanbanCardPayload>(it.rec.id, (c) => ({
+                                    ...c,
+                                    payload: { ...c.payload, priority: e.target.value as KanbanCardPayload['priority'] },
+                                  }))
+                                }
+                              >
+                                <option value="low">Low</option>
+                                <option value="medium">Medium</option>
+                                <option value="high">High</option>
+                                <option value="urgent">Urgent</option>
+                              </select>
+                              <input
+                                type="date"
+                                aria-label="Card due date"
+                                className="dp-input"
+                                style={{ flex: 1 }}
+                                value={it.dueDate}
+                                onChange={(e) =>
+                                  void updateRecord<KanbanCardPayload>(it.rec.id, (c) => ({
+                                    ...c,
+                                    payload: { ...c.payload, dueDate: e.target.value || undefined },
+                                  }))
+                                }
+                              />
+                            </div>
+                            <textarea
+                              className="dp-textarea"
+                              rows={2}
+                              placeholder="Card notes…"
+                              value={(it.rec.payload as KanbanCardPayload).notes ?? ''}
+                              onChange={(e) =>
+                                void updateRecord<KanbanCardPayload>(it.rec.id, (c) => ({
+                                  ...c,
+                                  payload: { ...c.payload, notes: e.target.value },
+                                }))
+                              }
+                            />
                             <div style={{ display: 'flex', gap: 4 }}>
                               <input className="dp-input" placeholder="Add subtask..." value={subtaskText} onChange={(e) => setSubtaskText(e.target.value)} style={{ flex: 1 }} />
                               <button
@@ -475,8 +537,41 @@ export const KanbanView: React.FC = () => {
         </div>
       )}
 
-      {/* === LIST & TABLE VIEWS === */}
-      {viewMode !== 'kanban' && (
+      {/* === LIST VIEW (Grouped by Stage) === */}
+      {viewMode === 'list' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+          {columns.map((col) => {
+            const colItems = cardsByColumn.get(col.id) ?? [];
+            return (
+              <div key={col.id} className="dp-card" style={{ borderLeft: `4px solid ${col.color}`, display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                <strong style={{ fontSize: '0.9rem' }}>{col.title} ({colItems.length})</strong>
+                {colItems.length === 0 ? (
+                  <span className="dp-muted" style={{ fontSize: '0.8rem' }}>No cards in this stage.</span>
+                ) : (
+                  colItems.map((it) => (
+                    <div key={it.rec.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '0.4rem 0.55rem', background: 'var(--dp-paper-alt)', borderRadius: 'var(--dp-radius)', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: '0.85rem' }}>{it.rec.title}</strong>
+                        {it.priority && it.priority !== 'none' && <span className="dp-badge">{it.priority}</span>}
+                        {it.dueDate && <span className="dp-badge">📅 {it.dueDate}</span>}
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <select className="dp-select" value={it.columnId} onChange={(e) => void moveRecordToColumn(it.rec.id, e.target.value)}>
+                          {columns.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+                        </select>
+                        <button type="button" className="dp-btn" onClick={() => void softDeleteRecord(it.rec.id)}><Trash2 size={12} /></button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* === TABLE VIEW === */}
+      {viewMode === 'table' && (
         <div className="dp-card" style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
             <thead>

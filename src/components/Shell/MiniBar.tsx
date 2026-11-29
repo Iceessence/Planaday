@@ -17,7 +17,7 @@ function formatCountdown(sec: number): string {
 }
 
 export const MiniBar: React.FC = React.memo(() => {
-  const { runningTimers, toggleTimerPause, extendTimer, dismissTimer, records, setActiveView, pushToast } = useApp();
+  const { runningTimers, toggleTimerPause, extendTimer, dismissTimer, records, settings, setActiveView, pushToast } = useApp();
   const [nowMs, setNowMs] = useState(() => Date.now());
   const busyRef = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
@@ -59,14 +59,20 @@ export const MiniBar: React.FC = React.memo(() => {
     catch { pushToast('Timer action failed. Please try again.', { tone: 'warn' }); }
     finally { busyRef.current.delete(id); setBusyIds(new Set(busyRef.current)); }
   };
-  if (runningTimers.length === 0 && activeAlarms.length === 0) return null;
+  if (runningTimers.length === 0 && !nextAlarm) return null;
 
   return (
     <div className="dp-minibar" role="region" aria-label="Active Timers and Next Alarm Mini-Bar">
       {runningTimers.map((t) => {
-        const remSec =
-          t.targetEndMs !== null ? (t.targetEndMs - nowMs) / 1000 : t.remainingSecWhenPaused;
-        const overdue = remSec < 0;
+        const isStopwatch = t.kind === 'stopwatch';
+        const remSec = isStopwatch
+          ? t.targetEndMs !== null
+            ? (nowMs - t.targetEndMs) / 1000
+            : t.remainingSecWhenPaused
+          : t.targetEndMs !== null
+            ? (t.targetEndMs - nowMs) / 1000
+            : t.remainingSecWhenPaused;
+        const overdue = !isStopwatch && remSec < 0;
         return (
           <div key={t.id} className={`dp-minibar-chip ${overdue ? 'overdue' : ''}`}>
             <Timer size={14} />
@@ -74,49 +80,49 @@ export const MiniBar: React.FC = React.memo(() => {
             <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatCountdown(remSec)}</span>
             <button
               type="button"
-              className="dp-icon-btn"
-              style={{ width: 22, height: 22 }}
+              className="dp-icon-btn dp-minibar-action"
               aria-label={t.targetEndMs !== null ? `Pause ${t.label}` : `Resume ${t.label}`}
               disabled={busyIds.has(t.id)}
               onClick={() => void run(t.id, () => toggleTimerPause(t.id))}
             >
-              {t.targetEndMs !== null ? <Pause size={12} /> : <Play size={12} />}
+              {t.targetEndMs !== null ? <Pause size={13} /> : <Play size={13} />}
             </button>
+            {!isStopwatch && (
+              <>
+                <button
+                  type="button"
+                  className="dp-icon-btn dp-minibar-action"
+                  title="Add 10 seconds"
+                  disabled={busyIds.has(t.id)}
+                  onClick={() => void run(t.id, () => extendTimer(t.id, 10))}
+                >
+                  +10s
+                </button>
+                <button
+                  type="button"
+                  className="dp-icon-btn dp-minibar-action"
+                  title="Add 1 minute"
+                  disabled={busyIds.has(t.id)}
+                  onClick={() => void run(t.id, () => extendTimer(t.id, 60))}
+                >
+                  +1m
+                </button>
+              </>
+            )}
             <button
               type="button"
-              className="dp-icon-btn"
-              style={{ width: 30, height: 22, fontSize: '0.68rem' }}
-              title="Add 10 seconds"
-              disabled={busyIds.has(t.id)}
-              onClick={() => void run(t.id, () => extendTimer(t.id, 10))}
-            >
-              +10s
-            </button>
-            <button
-              type="button"
-              className="dp-icon-btn"
-              style={{ width: 28, height: 22, fontSize: '0.68rem' }}
-              title="Add 1 minute"
-              disabled={busyIds.has(t.id)}
-              onClick={() => void run(t.id, () => extendTimer(t.id, 60))}
-            >
-              +1m
-            </button>
-            <button
-              type="button"
-              className="dp-icon-btn"
-              style={{ width: 22, height: 22 }}
+              className="dp-icon-btn dp-minibar-action"
               aria-label="Finish and log timer"
               disabled={busyIds.has(t.id)}
               onClick={() => void run(t.id, () => dismissTimer(t.id))}
             >
-              <X size={12} />
+              <X size={13} />
             </button>
           </div>
         );
       })}
 
-      {activeAlarms.length > 0 && (
+      {nextAlarm && (
         <button
           type="button"
           className="dp-minibar-chip"
@@ -125,7 +131,7 @@ export const MiniBar: React.FC = React.memo(() => {
         >
           <AlarmClock size={14} />
           <span>
-            {nextAlarm ? `Next Alarm: ${nextAlarm.record.title} (${new Date(nextAlarm.nextFireMs).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })})` : 'No upcoming alarm'}
+            {`Next Alarm: ${nextAlarm.record.title} (${new Date(nextAlarm.nextFireMs).toLocaleString(settings.locale || undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: settings.timeFormat !== '24h' })})`}
           </span>
         </button>
       )}

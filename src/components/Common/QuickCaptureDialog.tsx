@@ -38,9 +38,8 @@ export const QuickCaptureDialog: React.FC = () => {
   const [overrideType, setOverrideType] = useState<RecordType | 'timer' | 'auto'>('auto');
   const [planTaskToday, setPlanTaskToday] = useState(false);
 
-  const parsed = useMemo(() => parseQuickCapture(input, logicalToday), [input, logicalToday]);
-  const requestedType = overrideType === 'auto' ? parsed.targetType : overrideType;
-  const finalType = requestedType === 'person' ? 'thought' : requestedType;
+  const parsed = useMemo(() => parseQuickCapture(input, logicalToday, overrideType), [input, logicalToday, overrideType]);
+  const finalType = overrideType === 'auto' ? parsed.targetType : overrideType;
   const chooseTaskDate = finalType === 'task' && !parsed.date && !parsed.recurrence;
   const taskDate = parsed.date ?? (parsed.recurrence || planTaskToday ? logicalToday : null);
   const canSaveAndOpen = (finalType === 'note' && settings.enabledModules.notes) ||
@@ -157,14 +156,28 @@ export const QuickCaptureDialog: React.FC = () => {
           { tags: parsed.tags }
         );
       } else if (finalType === 'note') {
+        const cleanBody = parsed.title.trim();
+        const firstLine = cleanBody.split(/\r?\n/)[0].slice(0, 72);
         created = await createRecord<NotePayload>(
           'note',
-          parsed.title,
+          firstLine || 'Quick Note',
           {
             notebookId: 'nb_personal',
             writtenForDate: parsed.date ?? logicalToday,
-            content: '',
+            content: cleanBody.length > firstLine.length || cleanBody.includes('\n') ? cleanBody : '',
             touchedDates: [logicalToday],
+          },
+          { tags: parsed.tags }
+        );
+      } else if (finalType === 'person') {
+        created = await createRecord(
+          'person',
+          parsed.title,
+          {
+            keepInTouchDays: 14,
+            nextReachOutDate: addDaysIso(logicalToday, 14),
+            favoriteCoffee: '',
+            sizes: '',
           },
           { tags: parsed.tags }
         );

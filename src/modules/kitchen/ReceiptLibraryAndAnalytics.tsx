@@ -183,10 +183,17 @@ export const ReceiptLibraryPanel: React.FC<{
     [filtered, selectedId]
   );
 
+  const [imgPageIdx, setImgPageIdx] = useState(0);
+  useEffect(() => {
+    setImgPageIdx(0);
+  }, [activeReceipt?.id]);
+
   useEffect(() => {
     let alive = true;
     let owned: string | null = null;
-    const hash = activeReceipt?.payload.originalBlobHashes?.[0];
+    const hashes = activeReceipt?.payload.originalBlobHashes ?? [];
+    const safeIdx = Math.min(imgPageIdx, Math.max(0, hashes.length - 1));
+    const hash = hashes[safeIdx];
     if (!hash) {
       setFullImgUrl(null);
       return;
@@ -207,7 +214,7 @@ export const ReceiptLibraryPanel: React.FC<{
       alive = false;
       if (owned) URL.revokeObjectURL(owned);
     };
-  }, [activeReceipt?.id, activeReceipt?.payload.originalBlobHashes?.[0]]);
+  }, [activeReceipt?.id, imgPageIdx, activeReceipt?.payload.originalBlobHashes?.length]);
 
   const spendingByCurrency = useMemo(() => {
     const map = new Map<string, number>();
@@ -447,7 +454,14 @@ export const ReceiptLibraryPanel: React.FC<{
               {fullImgUrl && (
                 <details className="dp-details">
                   <summary>View Original Preserved Receipt Image ({activeReceipt.payload.originalBlobHashes.length} file(s))</summary>
-                  <div style={{ marginTop: 8 }}>
+                  <div className="dp-stack" style={{ marginTop: 8, gap: 6 }}>
+                    {activeReceipt.payload.originalBlobHashes.length > 1 && (
+                      <div className="dp-row" style={{ gap: 6 }}>
+                        <button type="button" className="dp-btn dp-btn-sm" disabled={imgPageIdx <= 0} onClick={() => setImgPageIdx((i) => Math.max(0, i - 1))}>← Prev Page</button>
+                        <span className="dp-muted" style={{ fontSize: '0.8rem' }}>Page {imgPageIdx + 1} of {activeReceipt.payload.originalBlobHashes.length}</span>
+                        <button type="button" className="dp-btn dp-btn-sm" disabled={imgPageIdx >= activeReceipt.payload.originalBlobHashes.length - 1} onClick={() => setImgPageIdx((i) => Math.min(activeReceipt.payload.originalBlobHashes.length - 1, i + 1))}>Next Page →</button>
+                      </div>
+                    )}
                     <img
                       src={fullImgUrl}
                       alt={`Original receipt from ${activeReceipt.payload.merchant}`}
@@ -874,12 +888,58 @@ export const ProductCatalogPanel: React.FC = () => {
 
                   <div className="dp-grid-2" style={{ gap: 8, fontSize: '0.82rem' }}>
                     <label className="dp-stack" style={{ gap: 3 }}>
+                      <span className="dp-muted">Product Display Name</span>
+                      <input
+                        className="dp-input"
+                        key={`${activeProduct.id}-title`}
+                        defaultValue={activeProduct.payload.canonicalName || activeProduct.title}
+                        onBlur={(e) => {
+                          const val = e.target.value.trim();
+                          if (!val) return;
+                          void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({
+                            ...c,
+                            title: val,
+                            payload: { ...c.payload, canonicalName: val },
+                          }));
+                          pushToast('Updated product name');
+                        }}
+                      />
+                    </label>
+                    <label className="dp-stack" style={{ gap: 3 }}>
+                      <span className="dp-muted">Category &amp; Typical Storage Zone</span>
+                      <div className="dp-row" style={{ gap: 4 }}>
+                        <input
+                          className="dp-input"
+                          style={{ flex: 1 }}
+                          key={`${activeProduct.id}-cat`}
+                          defaultValue={activeProduct.payload.category || 'Pantry'}
+                          onBlur={(e) => {
+                            const val = e.target.value.trim() || 'Pantry';
+                            void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, category: val, payload: { ...c.payload, category: val } }));
+                          }}
+                        />
+                        <input
+                          className="dp-input"
+                          style={{ flex: 1 }}
+                          key={`${activeProduct.id}-zone`}
+                          defaultValue={activeProduct.payload.typicalZone || 'Dry Pantry'}
+                          onBlur={(e) => {
+                            const val = e.target.value.trim() || 'Dry Pantry';
+                            void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, typicalZone: val } }));
+                          }}
+                        />
+                      </div>
+                    </label>
+                    <label className="dp-stack" style={{ gap: 3 }}>
                       <span className="dp-muted">Brand</span>
                       <input
                         className="dp-input"
                         key={`${activeProduct.id}-brand`}
                         defaultValue={activeProduct.payload.brand || ''}
-                        onBlur={(e) => void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, brand: e.target.value.trim() || undefined } }))}
+                        onBlur={(e) => {
+                          void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, brand: e.target.value.trim() || undefined } }));
+                          pushToast('Saved brand');
+                        }}
                       />
                     </label>
                     <label className="dp-stack" style={{ gap: 3 }}>
@@ -888,7 +948,11 @@ export const ProductCatalogPanel: React.FC = () => {
                         className="dp-input"
                         key={`${activeProduct.id}-ret`}
                         defaultValue={activeProduct.payload.preferredRetailer || activeProduct.payload.retailer || ''}
-                        onBlur={(e) => void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, preferredRetailer: e.target.value.trim() || undefined } }))}
+                        onBlur={(e) => {
+                          const val = e.target.value.trim() || undefined;
+                          void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, preferredRetailer: val, retailer: val ?? c.payload.retailer } }));
+                          pushToast('Saved preferred retailer');
+                        }}
                       />
                     </label>
                     <label className="dp-stack" style={{ gap: 3 }}>

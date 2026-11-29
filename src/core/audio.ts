@@ -103,6 +103,14 @@ const RINGTONE_PATTERNS: Record<AlarmRingtoneId, ToneDef[]> = {
 class OfflineAudioEngine {
   private ctx: AudioContext | null = null;
   private channels = new Map<SoundscapeChannel, { stop: () => void; gain: GainNode }>();
+  private channelVolumes: Record<SoundscapeChannel, number> = {
+    brown: 0,
+    pink: 0,
+    white: 0,
+    rain: 0,
+    cafe: 0,
+    lofi: 0,
+  };
   private alarmIntervalId: number | null = null;
   private activeHtmlAudio: HTMLAudioElement | null = null;
   private activeObjectUrl: string | null = null;
@@ -315,8 +323,13 @@ class OfflineAudioEngine {
     }
   }
 
+  public getChannelVolumes(): Record<SoundscapeChannel, number> {
+    return { ...this.channelVolumes };
+  }
+
   public setChannelVolume(channel: SoundscapeChannel, volume: number) {
     const clamped = Math.max(0, Math.min(1, volume));
+    this.channelVolumes[channel] = clamped <= 0.005 ? 0 : clamped;
     const existing = this.channels.get(channel);
 
     if (clamped <= 0.005) {

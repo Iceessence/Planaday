@@ -1,13 +1,16 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Flame, Play, Plus, Target, Trash2 } from 'lucide-react';
+import { CalendarPlus, Edit3, Flame, Plane, Play, Plus, Target, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { scheduleActionOnCalendar } from '../../core/planActions';
 import { addDaysIso } from '../../core/temporal';
 import { createId } from '../../core/db';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
+import { ModalDialog } from '../../components/Common/ModalDialog';
 import type { GoalPayload, HabitPayload, LifeRecord } from '../../core/types';
+
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function computeHabitStats(habit: HabitPayload, todayIso: string) {
   let streak = 0;
@@ -47,8 +50,24 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
   // Habit creator
   const [habitTitle, setHabitTitle] = useState('');
   const [habitSchedule, setHabitSchedule] = useState<HabitPayload['scheduleType']>('daily');
+  const [habitWeeklyTarget, setHabitWeeklyTarget] = useState(5);
+  const [habitSelectedDays, setHabitSelectedDays] = useState<number[]>([1, 3, 5]);
   const [habitUnit, setHabitUnit] = useState('min');
   const [habitTargetQty, setHabitTargetQty] = useState(15);
+  const [excuseTapMode, setExcuseTapMode] = useState(false);
+
+  // Edit modals (Goal / Habit / Routine)
+  const [editingGoal, setEditingGoal] = useState<{ id: string; title: string; targetDate: string } | null>(null);
+  const [editingHabit, setEditingHabit] = useState<{
+    id: string;
+    title: string;
+    scheduleType: HabitPayload['scheduleType'];
+    weeklyTarget: number;
+    selectedDays: number[];
+    unit: string;
+    targetQuantity: number;
+  } | null>(null);
+  const [editingRoutine, setEditingRoutine] = useState<{ id: string; title: string; stepsText: string } | null>(null);
 
   // Routine creator
   const [routineTitle, setRoutineTitle] = useState('');
@@ -176,6 +195,15 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                     <button
                       type="button"
                       className="dp-icon-btn"
+                      title="Edit goal"
+                      aria-label={`Edit ${g.title}`}
+                      onClick={() => setEditingGoal({ id: g.id, title: g.title, targetDate: g.payload.targetDate || logicalToday })}
+                    >
+                      <Edit3 size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="dp-icon-btn"
                       title="Move goal to Trash"
                       aria-label={`Delete ${g.title}`}
                       onClick={async () => {
@@ -269,6 +297,38 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
             );
           })}
         </div>
+
+        <ModalDialog open={Boolean(editingGoal)} onClose={() => setEditingGoal(null)} title="Edit Goal">
+          {editingGoal && (
+            <form
+              className="dp-stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!editingGoal.title.trim()) return;
+                await updateRecord<GoalPayload>(editingGoal.id, (c) => ({
+                  ...c,
+                  title: editingGoal.title.trim(),
+                  payload: { ...c.payload, targetDate: editingGoal.targetDate || undefined },
+                }));
+                setEditingGoal(null);
+                pushToast('Updated goal', { canUndo: true });
+              }}
+            >
+              <label className="dp-stack" style={{ gap: 4 }}>
+                <span className="dp-muted">Goal Title</span>
+                <input className="dp-input" value={editingGoal.title} onChange={(e) => setEditingGoal({ ...editingGoal, title: e.target.value })} />
+              </label>
+              <label className="dp-stack" style={{ gap: 4 }}>
+                <span className="dp-muted">Target Date</span>
+                <input type="date" className="dp-input" value={editingGoal.targetDate} onChange={(e) => setEditingGoal({ ...editingGoal, targetDate: e.target.value })} />
+              </label>
+              <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="dp-btn" onClick={() => setEditingGoal(null)}>Cancel</button>
+                <button type="submit" className="dp-btn dp-btn-primary">Save Goal</button>
+              </div>
+            </form>
+          )}
+        </ModalDialog>
       </div>
     );
   }
@@ -283,13 +343,14 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
       </p>
 
       <form
-        className="dp-row"
+        className="dp-stack"
         onSubmit={guardForm('form-2', async (e) => {
           e.preventDefault();
           if (!habitTitle.trim()) return;
           await createRecord<HabitPayload>('habit', habitTitle.trim(), {
             scheduleType: habitSchedule,
-            weeklyTarget: 5,
+            weeklyTarget: habitSchedule === 'weekly_target' ? Math.max(1, Math.min(7, habitWeeklyTarget)) : 5,
+            selectedDays: habitSchedule === 'selected_days' ? habitSelectedDays : undefined,
             unit: habitUnit,
             targetQuantity: habitTargetQty,
             logs: {},
@@ -298,31 +359,71 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           pushToast('Habit added', { canUndo: true });
         })}
       >
-        <input className="dp-input" style={{ flex: 2 }} placeholder="New gentle habit…" value={habitTitle} onChange={(e) => setHabitTitle(e.target.value)} />
-        <select aria-label="Schedule" className="dp-select" style={{ width: 'auto' }} value={habitSchedule} onChange={(e) => setHabitSchedule(e.target.value as HabitPayload['scheduleType'])}>
-          <option value="daily">Daily</option>
-          <option value="weekly_target">Weekly Target (1–7)</option>
-          <option value="selected_days">Selected Days</option>
-        </select>
-        <label className="dp-row" style={{ gap: 4 }}>
-          <span className="dp-muted" style={{ fontSize: '0.82rem' }}>Goal:</span>
-          <input type="number" min={1} className="dp-input" style={{ width: 68 }} value={habitTargetQty} onChange={(e) => setHabitTargetQty(Number(e.target.value) || 1)} />
-        </label>
-        <input list="dp-habit-units" className="dp-input" style={{ width: 96 }} value={habitUnit} onChange={(e) => setHabitUnit(e.target.value)} placeholder="unit…" aria-label="Habit unit" />
-        <datalist id="dp-habit-units">
-          <option value="min" />
-          <option value="hrs" />
-          <option value="pages" />
-          <option value="cups" />
-          <option value="steps" />
-          <option value="reps" />
-          <option value="miles" />
-          <option value="times" />
-        </datalist>
-        <button type="submit" className="dp-btn dp-btn-primary">
-          <Plus size={15} /> Add Habit
-        </button>
+        <div className="dp-row">
+          <input className="dp-input" style={{ flex: 2 }} placeholder="New gentle habit…" value={habitTitle} onChange={(e) => setHabitTitle(e.target.value)} />
+          <select aria-label="Schedule" className="dp-select" style={{ width: 'auto' }} value={habitSchedule} onChange={(e) => setHabitSchedule(e.target.value as HabitPayload['scheduleType'])}>
+            <option value="daily">Daily</option>
+            <option value="weekly_target">Weekly Target (1–7)</option>
+            <option value="selected_days">Selected Days</option>
+          </select>
+          {habitSchedule === 'weekly_target' && (
+            <label className="dp-row" style={{ gap: 4 }}>
+              <input type="number" min={1} max={7} className="dp-input" style={{ width: 58 }} value={habitWeeklyTarget} onChange={(e) => setHabitWeeklyTarget(Math.max(1, Math.min(7, Number(e.target.value) || 1)))} />
+              <span className="dp-muted" style={{ fontSize: '0.8rem' }}>/wk</span>
+            </label>
+          )}
+          <label className="dp-row" style={{ gap: 4 }}>
+            <span className="dp-muted" style={{ fontSize: '0.82rem' }}>Goal:</span>
+            <input type="number" min={1} className="dp-input" style={{ width: 68 }} value={habitTargetQty} onChange={(e) => setHabitTargetQty(Number(e.target.value) || 1)} />
+          </label>
+          <input list="dp-habit-units" className="dp-input" style={{ width: 96 }} value={habitUnit} onChange={(e) => setHabitUnit(e.target.value)} placeholder="unit…" aria-label="Habit unit" />
+          <datalist id="dp-habit-units">
+            <option value="min" />
+            <option value="hrs" />
+            <option value="pages" />
+            <option value="cups" />
+            <option value="steps" />
+            <option value="reps" />
+            <option value="miles" />
+            <option value="times" />
+          </datalist>
+          <button type="submit" className="dp-btn dp-btn-primary">
+            <Plus size={15} /> Add Habit
+          </button>
+        </div>
+        {habitSchedule === 'selected_days' && (
+          <div className="dp-row" style={{ gap: 5 }}>
+            <span className="dp-muted" style={{ fontSize: '0.8rem' }}>Days:</span>
+            {WEEKDAY_NAMES.map((name, idx) => {
+              const on = habitSelectedDays.includes(idx);
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  className={`dp-chip ${on ? 'active' : ''}`}
+                  onClick={() =>
+                    setHabitSelectedDays((prev) => (prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx].sort()))
+                  }
+                >
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </form>
+
+      <div className="dp-between" style={{ fontSize: '0.82rem', flexWrap: 'wrap', gap: 6 }}>
+        <span className="dp-muted">Tap any day chip to mark Done (or toggle Rest/Travel Excuse mode for touchscreens).</span>
+        <button
+          type="button"
+          className={`dp-btn dp-btn-sm ${excuseTapMode ? 'dp-btn-primary' : ''}`}
+          aria-pressed={excuseTapMode}
+          onClick={() => setExcuseTapMode((v) => !v)}
+        >
+          <Plane size={13} /> {excuseTapMode ? 'Excuse Day Mode: ON (Tap Days to Excuse)' : 'Excuse Travel / Rest Days'}
+        </button>
+      </div>
 
       <SortFilterBar
         search={ghSearch}
@@ -367,6 +468,31 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                 <div className="dp-row" style={{ gap: 6 }}>
                   <span className="dp-pill highlight">🔥 {stats.streak}d streak</span>
                   <span className="dp-pill">28d consistency: {stats.consistency28}%</span>
+                  {h.payload.scheduleType === 'weekly_target' && (
+                    <span className="dp-pill">{h.payload.weeklyTarget ?? 5}×/wk</span>
+                  )}
+                  {h.payload.scheduleType === 'selected_days' && h.payload.selectedDays?.length ? (
+                    <span className="dp-pill">{h.payload.selectedDays.map((d) => WEEKDAY_NAMES[d]).join('/')}</span>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="dp-icon-btn"
+                    title="Edit habit"
+                    aria-label={`Edit ${h.title}`}
+                    onClick={() =>
+                      setEditingHabit({
+                        id: h.id,
+                        title: h.title,
+                        scheduleType: h.payload.scheduleType || 'daily',
+                        weeklyTarget: h.payload.weeklyTarget ?? 5,
+                        selectedDays: h.payload.selectedDays ?? [1, 3, 5],
+                        unit: h.payload.unit || 'times',
+                        targetQuantity: h.payload.targetQuantity ?? 1,
+                      })
+                    }
+                  >
+                    <Edit3 size={14} />
+                  </button>
                   <button
                     type="button"
                     className="dp-icon-btn"
@@ -383,19 +509,22 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
               <div className="dp-row" style={{ gap: 6 }}>
                 {last7Days.map((d) => {
                   const log = h.payload.logs?.[d];
-                  const done = Boolean(log && log.value > 0);
+                  const val = log?.value ?? 0;
+                  const targetQty = h.payload.targetQuantity ?? 1;
+                  const done = val > 0;
                   const excused = Boolean(log?.excused);
                   return (
                     <button
                       key={d}
                       type="button"
                       className={`dp-btn dp-btn-sm ${done ? 'dp-btn-primary' : ''}`}
-                      title={`${d}: click to toggle; Shift+click to excuse travel/rest day`}
+                      title={`${d}: ${excuseTapMode ? 'tap to toggle rest/travel excuse' : 'tap to toggle done (or Shift+click / turn on Excuse Mode to excuse)'}`}
                       onClick={(e) => {
                         void updateRecord<HabitPayload>(h.id, (c) => {
                           const nextLogs = { ...(c.payload.logs ?? {}) };
-                          if (e.shiftKey) {
-                            nextLogs[d] = { value: 0, excused: !excused };
+                          if (e.shiftKey || excuseTapMode) {
+                            if (excused) delete nextLogs[d];
+                            else nextLogs[d] = { value: 0, excused: true };
                           } else if (done) {
                             delete nextLogs[d];
                           } else {
@@ -405,10 +534,27 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                         });
                       }}
                     >
-                      {d.slice(5)} {done ? '✓' : excused ? '✈' : '·'}
+                      {d.slice(5)} {done ? (targetQty > 1 && val < targetQty ? `${val}/${targetQty}` : '✓') : excused ? '✈' : '·'}
                     </button>
                   );
                 })}
+                {(h.payload.targetQuantity ?? 1) > 1 && (
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    title="Log partial +1 progress for today"
+                    onClick={() =>
+                      void updateRecord<HabitPayload>(h.id, (c) => {
+                        const nextLogs = { ...(c.payload.logs ?? {}) };
+                        const curVal = nextLogs[logicalToday]?.value ?? 0;
+                        nextLogs[logicalToday] = { value: curVal + 1 };
+                        return { ...c, payload: { ...c.payload, logs: nextLogs } };
+                      })
+                    }
+                  >
+                    +1 {h.payload.unit || ''} ({h.payload.logs?.[logicalToday]?.value ?? 0}/{h.payload.targetQuantity})
+                  </button>
+                )}
               </div>
             </div>
           );
@@ -453,30 +599,145 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                   {steps.map((s) => `${s.name} (${s.minutes}m)`).join(' → ')}
                 </div>
               </div>
-              <div className="dp-row" style={{ gap: 6 }}>
-                <button
-                  type="button"
-                  className="dp-btn dp-btn-primary dp-btn-sm"
-                  onClick={() => void startCountdownTimer(rt.title, totalMin * 60, 'interval', rt.id)}
-                >
-                  <Play size={13} /> Run ({totalMin}m)
-                </button>
-                <button
-                  type="button"
-                  className="dp-icon-btn"
-                  title="Move routine to Trash"
-                  onClick={async () => {
-                    await softDeleteRecord(rt.id);
-                    pushToast(`Moved routine "${rt.title}" to Trash`, { canUndo: true });
-                  }}
-                >
-                  <Trash2 size={14} />
-                </button>
+                <div className="dp-row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-primary dp-btn-sm"
+                    onClick={() => void startCountdownTimer(rt.title, totalMin * 60, 'interval', rt.id)}
+                  >
+                    <Play size={13} /> Run ({totalMin}m)
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-icon-btn"
+                    title="Edit routine"
+                    aria-label={`Edit ${rt.title}`}
+                    onClick={() =>
+                      setEditingRoutine({
+                        id: rt.id,
+                        title: rt.title,
+                        stepsText: steps.map((s) => `${s.name} (${s.minutes}m)`).join(', '),
+                      })
+                    }
+                  >
+                    <Edit3 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-icon-btn"
+                    title="Move routine to Trash"
+                    onClick={async () => {
+                      await softDeleteRecord(rt.id);
+                      pushToast(`Moved routine "${rt.title}" to Trash`, { canUndo: true });
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+
+        <ModalDialog open={Boolean(editingHabit)} onClose={() => setEditingHabit(null)} title="Edit Habit">
+          {editingHabit && (
+            <form
+              className="dp-stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!editingHabit.title.trim()) return;
+                await updateRecord<HabitPayload>(editingHabit.id, (c) => ({
+                  ...c,
+                  title: editingHabit.title.trim(),
+                  payload: {
+                    ...c.payload,
+                    scheduleType: editingHabit.scheduleType,
+                    weeklyTarget: editingHabit.weeklyTarget,
+                    selectedDays: editingHabit.scheduleType === 'selected_days' ? editingHabit.selectedDays : undefined,
+                    unit: editingHabit.unit.trim() || 'times',
+                    targetQuantity: Math.max(1, editingHabit.targetQuantity),
+                  },
+                }));
+                setEditingHabit(null);
+                pushToast('Updated habit', { canUndo: true });
+              }}
+            >
+              <input className="dp-input" value={editingHabit.title} onChange={(e) => setEditingHabit({ ...editingHabit, title: e.target.value })} placeholder="Habit name" />
+              <div className="dp-row">
+                <select className="dp-select" style={{ width: 'auto' }} value={editingHabit.scheduleType} onChange={(e) => setEditingHabit({ ...editingHabit, scheduleType: e.target.value as HabitPayload['scheduleType'] })}>
+                  <option value="daily">Daily</option>
+                  <option value="weekly_target">Weekly Target (1–7)</option>
+                  <option value="selected_days">Selected Days</option>
+                </select>
+                {editingHabit.scheduleType === 'weekly_target' && (
+                  <input type="number" min={1} max={7} className="dp-input" style={{ width: 68 }} value={editingHabit.weeklyTarget} onChange={(e) => setEditingHabit({ ...editingHabit, weeklyTarget: Math.max(1, Math.min(7, Number(e.target.value) || 1)) })} />
+                )}
+                <input type="number" min={1} className="dp-input" style={{ width: 76 }} value={editingHabit.targetQuantity} onChange={(e) => setEditingHabit({ ...editingHabit, targetQuantity: Math.max(1, Number(e.target.value) || 1) })} />
+                <input className="dp-input" style={{ width: 96 }} value={editingHabit.unit} onChange={(e) => setEditingHabit({ ...editingHabit, unit: e.target.value })} placeholder="unit" />
+              </div>
+              {editingHabit.scheduleType === 'selected_days' && (
+                <div className="dp-row" style={{ gap: 5 }}>
+                  {WEEKDAY_NAMES.map((name, idx) => {
+                    const on = editingHabit.selectedDays.includes(idx);
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        className={`dp-chip ${on ? 'active' : ''}`}
+                        onClick={() =>
+                          setEditingHabit({
+                            ...editingHabit,
+                            selectedDays: on ? editingHabit.selectedDays.filter((x) => x !== idx) : [...editingHabit.selectedDays, idx].sort(),
+                          })
+                        }
+                      >
+                        {name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="dp-btn" onClick={() => setEditingHabit(null)}>Cancel</button>
+                <button type="submit" className="dp-btn dp-btn-primary">Save Habit</button>
+              </div>
+            </form>
+          )}
+        </ModalDialog>
+
+        <ModalDialog open={Boolean(editingRoutine)} onClose={() => setEditingRoutine(null)} title="Edit Routine">
+          {editingRoutine && (
+            <form
+              className="dp-stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!editingRoutine.title.trim()) return;
+                const parsedSteps = editingRoutine.stepsText
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+                  .map((s) => {
+                    const m = s.match(/\((\d+)m\)/i);
+                    return { name: s.replace(/\(\d+m\)/i, '').trim(), minutes: m ? Number(m[1]) : 5 };
+                  });
+                await updateRecord(editingRoutine.id, (c) => ({
+                  ...c,
+                  title: editingRoutine.title.trim(),
+                  payload: { ...c.payload, steps: parsedSteps },
+                }));
+                setEditingRoutine(null);
+                pushToast('Updated routine', { canUndo: true });
+              }}
+            >
+              <input className="dp-input" value={editingRoutine.title} onChange={(e) => setEditingRoutine({ ...editingRoutine, title: e.target.value })} placeholder="Routine name" />
+              <textarea className="dp-textarea" value={editingRoutine.stepsText} onChange={(e) => setEditingRoutine({ ...editingRoutine, stepsText: e.target.value })} placeholder="Step 1 (5m), Step 2 (10m)…" />
+              <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" className="dp-btn" onClick={() => setEditingRoutine(null)}>Cancel</button>
+                <button type="submit" className="dp-btn dp-btn-primary">Save Routine</button>
+              </div>
+            </form>
+          )}
+        </ModalDialog>
       </div>
-    </div>
-  );
-};
+    );
+  };

@@ -115,14 +115,17 @@ export const BookStudioView: React.FC = () => {
     const chars = bookEntities.filter((e) => (e.payload as BookEntityPayload).kind === 'character');
     const arcs = bookEntities.filter((e) => (e.payload as BookEntityPayload).kind === 'arc');
 
-    const chapterText = chapters.map(chap => ({ chap, text: ((chap.payload as BookChapterPayload).content ?? '').toLowerCase() }));
+    const chapterText = chapters.map(chap => ({ chap, text: (chap.payload as BookChapterPayload).content ?? '' }));
     for (const ch of chars) {
       const cp = ch.payload as BookEntityPayload;
       if (cp.deathChapterOrder && cp.deathChapterOrder > 0) {
-        const nameLower = ch.title.toLowerCase();
+        const cleanName = ch.title.trim();
+        const nameRegex = cleanName.length >= 2
+          ? new RegExp(`\\b${cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
+          : null;
         for (const { chap, text: txt } of chapterText) {
           const ord = (chap.payload as BookChapterPayload).order;
-          if (ord > cp.deathChapterOrder && nameLower.length >= 2 && txt.includes(nameLower)) {
+          if (ord > cp.deathChapterOrder && nameRegex && nameRegex.test(txt)) {
             alerts.push({
               severity: 'warn',
               message: `Character "${ch.title}" has death marked at Chapter ${cp.deathChapterOrder}, yet appears in Chapter ${ord} ("${chap.title}"). Verify if flashback or continuity error.`,
@@ -261,8 +264,35 @@ export const BookStudioView: React.FC = () => {
                 <AlertTriangle size={13} /> Continuity ({continuityAlerts.length})
               </button>
             </div>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', fontSize: '0.8rem' }}>
-              {bPayload.seriesName && <span className="dp-badge">Series: {bPayload.seriesName} #{bPayload.bookNumber}</span>}
+            <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.8rem' }}>
+              <input
+                className="dp-input"
+                aria-label="Edit book title"
+                style={{ width: 150, padding: '3px 7px', fontWeight: 600 }}
+                value={activeBook.title}
+                onChange={(e) => void updateRecord(activeBook.id, { title: e.target.value })}
+              />
+              <input
+                className="dp-input"
+                aria-label="Edit series name"
+                placeholder="Series…"
+                style={{ width: 110, padding: '3px 7px' }}
+                value={bPayload.seriesName}
+                onChange={(e) => void updateRecord<BookProjectPayload>(activeBook.id, (c) => ({ ...c, payload: { ...c.payload, seriesName: e.target.value } }))}
+              />
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <span className="dp-muted">Goal:</span>
+                <input
+                  type="number"
+                  min={1000}
+                  step={1000}
+                  aria-label="Target word count"
+                  className="dp-input"
+                  style={{ width: 82, padding: '3px 6px' }}
+                  value={bPayload.targetWords}
+                  onChange={(e) => void updateRecord<BookProjectPayload>(activeBook.id, (c) => ({ ...c, payload: { ...c.payload, targetWords: Math.max(1000, Number(e.target.value) || 60000) } }))}
+                />
+              </label>
               <span className="dp-badge">
                 <strong>{totalBookWords.toLocaleString()}</strong> / {bPayload.targetWords.toLocaleString()} words ({Math.min(100, Math.round((totalBookWords / Math.max(1, bPayload.targetWords)) * 100))}%)
               </span>
@@ -279,9 +309,10 @@ export const BookStudioView: React.FC = () => {
                       type="button"
                       className="dp-btn"
                       onClick={guardAction('action-3', async () => {
-                        const ch = await createRecord<BookChapterPayload>('book_chapter', `Chapter ${chapters.length + 1}`, {
+                        const nextOrder = chapters.reduce((m, c) => Math.max(m, (c.payload as BookChapterPayload).order ?? 0), 0) + 1;
+                        const ch = await createRecord<BookChapterPayload>('book_chapter', `Chapter ${nextOrder}`, {
                           bookId: activeBook.id,
-                          order: chapters.length + 1,
+                          order: nextOrder,
                           partName: 'Part I',
                           povCharacter: '',
                           status: 'outline',

@@ -95,6 +95,30 @@ const FEATURE_DIRECTORY: FeatureDirectoryEntry[] = [
     keywords: 'camera photo library editor crop filter rotate non-destructive albums images',
   },
   {
+    title: 'Intelligent Receipt Scanning & Grocery Reconciliation',
+    view: 'receipts',
+    category: 'Kitchen',
+    where: 'Kitchen → Receipts & Spending · Scan Receipt buttons in Groceries / Pantry / Finance',
+    summary: 'Capture multi-page physical receipts, PDFs, screenshots, or clipboard images; run OCR & item parsing; match against your shopping list & pantry; update inventory and log split Finance expenses with warranty/return reminders.',
+    keywords: 'receipt scan ocr grocery reconciliation pantry inventory finance expense price history store warranty return',
+  },
+  {
+    title: 'Document Scanner & Handwriting OCR Studio',
+    view: 'scanner',
+    category: 'Create & Math',
+    where: 'Create & Math → Document Scanner',
+    summary: 'Scan physical notebooks, whiteboard diagrams, and forms with automatic perspective crop, shadow cleanup, offline or GPU-accelerated OCR, and 1-click filing to Notes, Tasks, Lab Research, Spreadsheets, or PDF Studio.',
+    keywords: 'scanner ocr handwriting camera whiteboard perspective crop scan document',
+  },
+  {
+    title: 'Integrated PDF Reader, Editor & Secure Redaction Studio',
+    view: 'pdf_studio',
+    category: 'Create & Math',
+    where: 'Create & Math → PDF Studio',
+    summary: 'Inspect, annotate, fill AcroForms, reorder/rotate/merge/split pages, convert tables to Spreadsheets, burn permanent redactions, and restore preserved PDF revisions.',
+    keywords: 'pdf reader editor annotate highlight redact merge split acroform table spreadsheet',
+  },
+  {
     title: 'Universal Document & File Hub',
     view: 'files',
     category: 'Create & Math',
@@ -420,6 +444,15 @@ export const GuideView: React.FC = () => {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        {filteredDirectory.length === 0 ? (
+          <div className="dp-empty">
+            <strong>No matching features for &ldquo;{query}&rdquo;</strong>
+            <span className="dp-muted">Try searching broader keywords like &ldquo;receipt&rdquo;, &ldquo;calendar&rdquo;, &ldquo;alarm&rdquo;, &ldquo;lab&rdquo;, or &ldquo;sync&rdquo;.</span>
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setQuery('')}>
+              Clear Search
+            </button>
+          </div>
+        ) : (
         <div className="dp-grid-2" style={{ gap: 10 }}>
           {filteredDirectory.map((item) => (
             <button
@@ -444,6 +477,7 @@ export const GuideView: React.FC = () => {
             </button>
           ))}
         </div>
+        )}
       </div>
 
       {/* Key Concepts Explained Clearly */}

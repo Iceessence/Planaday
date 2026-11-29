@@ -20,7 +20,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import { addDaysIso, diffDaysIso, formatDateLocalized, formatTimeDisplay } from '../../core/temporal';
+import { addDaysIso, diffDaysIso, formatDateLocalized, formatTimeDisplay, getZonedClockParts } from '../../core/temporal';
 import { computeChoreFreshnessAtDate, expandRecurrenceDates } from '../../core/recurrence';
 import { completeActionAtomically, timeToMinutes } from '../../core/planActions';
 import { createRecord, updateRecord } from '../../core/repository';
@@ -55,9 +55,10 @@ export const HomeDashboard: React.FC = () => {
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
 
   const now = useMinuteClock();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const clockParts = getZonedClockParts(now, settings.defaultTimeZone);
+  const nowMin = clockParts.minutesOfDay;
   const greeting =
-    now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
+    clockParts.hour < 12 ? 'Good morning' : clockParts.hour < 18 ? 'Good afternoon' : 'Good evening';
 
   const activeProfile =
     settings.activeProfileId === 'all'
@@ -103,52 +104,78 @@ export const HomeDashboard: React.FC = () => {
     return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
   }, [allWorkspaceRecords, logicalToday, twoWeeksEnd, settings.familyProfiles]);
 
-  // Upcoming commitments within next 7 days
+  // Upcoming commitments within next 7 days (including multi-day spans!)
   const weekEnd = addDaysIso(activeDate, 6);
   const upcomingEvents = useMemo(() => {
-    return events
-      .filter(ev => ev.status === 'active' && ev.payload.eventStatus !== 'canceled')
-      .flatMap((ev) => {
-        const dates = expandRecurrenceDates(ev.payload.startDate, ev.recurrence, {
-          rangeStart: activeDate,
-          rangeEnd: weekEnd,
-          maxCount: 14,
-        });
-        return dates.map((d) => ({ ev, date: d }));
-      })
-      .filter(({ ev, date }) => {
-        if (date !== logicalToday || ev.payload.allDay || !ev.payload.startTime) return true;
-        const endM = timeToMinutes(ev.payload.endTime || ev.payload.startTime);
-        return endM > nowMin;
-      })
+    const out: Array<{ ev: LifeRecord<CalendarEventPayload>; date: string }> = [];
+    for (const ev of events) {
+      if (ev.status !== 'active' || ev.payload.eventStatus === 'canceled') continue;
+      const span = Math.max(0, diffDaysIso(ev.payload.startDate, ev.payload.endDate || ev.payload.startDate));
+      const starts = ev.recurrence
+        ? expandRecurrenceDates(ev.payload.startDate, ev.recurrence, {
+            rangeStart: addDaysIso(activeDate, -span),
+            rangeEnd: weekEnd,
+            maxCount: 20,
+          })
+        : [ev.payload.startDate];
+      for (const st of starts) {
+        const fin = addDaysIso(st, span);
+        if (fin < activeDate || st > weekEnd) continue;
+        const clampedDate = st < activeDate ? activeDate : st;
+        if (clampedDate === logicalToday && !ev.payload.allDay && ev.payload.startTime && fin === logicalToday) {
+          const endM = timeToMinutes(ev.payload.endTime || ev.payload.startTime);
+          if (endM <= nowMin) continue;
+        }
+        out.push({ ev, date: clampedDate });
+      }
+    }
+    return out
       .sort((a, b) => a.date.localeCompare(b.date) || (a.ev.payload.startTime || '').localeCompare(b.ev.payload.startTime || ''))
       .slice(0, 8);
   }, [events, activeDate, weekEnd, logicalToday, nowMin]);
 
-  // Right Now / Next Up Hero Event for today
+  // Right Now / Next Up Hero Event for logicalToday (stays visible even while browsing another date)
   const nextUpToday = useMemo(() => {
-    const todayEvs = upcomingEvents.filter((x) => x.date === logicalToday && !x.ev.payload.allDay && x.ev.payload.startTime);
-    if (todayEvs.length === 0) return null;
-    const item = todayEvs[0];
-    const startM = timeToMinutes(item.ev.payload.startTime || '09:00');
-    const endM = timeToMinutes(item.ev.payload.endTime || '10:00');
+    const todayTimed: Array<LifeRecord<CalendarEventPayload>> = [];
+    for (const ev of events) {
+      if (ev.status !== 'active' || ev.payload.eventStatus === 'canceled' || ev.payload.allDay || !ev.payload.startTime) continue;
+      const span = Math.max(0, diffDaysIso(ev.payload.startDate, ev.payload.endDate || ev.payload.startDate));
+      const starts = ev.recurrence
+        ? expandRecurrenceDates(ev.payload.startDate, ev.recurrence, { rangeStart: addDaysIso(logicalToday, -span), rangeEnd: logicalToday, maxCount: 14 })
+        : [ev.payload.startDate];
+      const hitsToday = starts.some((s) => s <= logicalToday && addDaysIso(s, span) >= logicalToday);
+      if (!hitsToday) continue;
+      const endM = timeToMinutes(ev.payload.endTime || ev.payload.startTime);
+      if (endM > nowMin) todayTimed.push(ev);
+    }
+    todayTimed.sort((a, b) => (a.payload.startTime || '').localeCompare(b.payload.startTime || ''));
+    const ev = todayTimed[0];
+    if (!ev) return null;
+    const startM = timeToMinutes(ev.payload.startTime || '09:00');
+    const endM = timeToMinutes(ev.payload.endTime || '10:00');
     const isNow = nowMin >= startM && nowMin < endM;
     const minsUntil = Math.max(0, startM - nowMin);
     const durMin = Math.max(5, endM - startM);
-    return { ev: item.ev, isNow, minsUntil, durMin };
-  }, [upcomingEvents, logicalToday, nowMin]);
+    return { ev, isNow, minsUntil, durMin };
+  }, [events, logicalToday, nowMin]);
 
   const overdueTasks = activeTasks.filter((t) => t.dueDate && t.dueDate < logicalToday);
-  const { overdueChores, dueChores } = useMemo(() => {
+  const { overdueChores, dueChores, choresDoneOnDate } = useMemo(() => {
     const overdueChores: typeof chores = [], dueChores: typeof chores = [];
-    for (const c of chores) { const status = computeChoreFreshnessAtDate(c.payload, activeDate).status; if (status === 'overdue') overdueChores.push(c); else if (status === 'due_today') dueChores.push(c); }
-    return { overdueChores, dueChores };
+    let choresDoneOnDate = 0;
+    for (const c of chores) {
+      if ((c.payload.completions ?? []).some((cmp) => cmp.completedDate === activeDate)) choresDoneOnDate++;
+      const status = computeChoreFreshnessAtDate(c.payload, activeDate).status;
+      if (status === 'overdue') overdueChores.push(c);
+      else if (status === 'due_today') dueChores.push(c);
+    }
+    return { overdueChores, dueChores, choresDoneOnDate };
   }, [chores, activeDate]);
   const actionableChores = [...overdueChores, ...dueChores];
 
   const habitsDoneToday = habits.filter((h) => (h.payload.logs?.[activeDate]?.value ?? 0) > 0).length;
-  const totalDayTargets = todayTasks.length + actionableChores.length + habits.length;
-  const completedDayTargets = todayTasksDone + habitsDoneToday;
+  const totalDayTargets = todayTasks.length + actionableChores.length + choresDoneOnDate + habits.length;
+  const completedDayTargets = todayTasksDone + choresDoneOnDate + habitsDoneToday;
   const dayProgressPct = totalDayTargets > 0 ? Math.min(100, Math.round((completedDayTargets / totalDayTargets) * 100)) : 0;
 
   const nextAlarm = useMemo(() => alarms.map(a => ({ alarm: a, trigger: computeNextAlarmTrigger(a.payload, now) })).filter(a => a.trigger !== null).sort((a,b) => a.trigger!.nextFireMs - b.trigger!.nextFireMs)[0]?.alarm, [alarms, nowMin, logicalToday]);
@@ -414,7 +441,7 @@ export const HomeDashboard: React.FC = () => {
                       type="button"
                       className="dp-btn dp-btn-primary dp-btn-sm"
                       onClick={async () => {
-                        await completeActionAtomically(c.id, { completedDateIso: logicalToday });
+                        await completeActionAtomically(c.id, { completedDateIso: activeDate });
                         pushToast(`Completed chore "${c.title}"!`, { canUndo: true });
                       }}
                     >
@@ -497,7 +524,11 @@ export const HomeDashboard: React.FC = () => {
               <span className="dp-row">
                 <AlarmClock size={14} /> Next Alarm: <strong>{nextAlarm.title}</strong>
               </span>
-              <span className="dp-pill">{(nextAlarm.payload as { time?: string }).time}</span>
+              <span className="dp-pill">
+                {(nextAlarm.payload as { time?: string }).time
+                  ? formatTimeDisplay((nextAlarm.payload as { time?: string }).time!, settings.timeFormat)
+                  : ''}
+              </span>
             </div>
           )}
 

@@ -49,9 +49,24 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
   const [aiProposal, setAiProposal] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
 
-  // Ritual step tracker
+  // Ritual step tracker — persisted in IndexedDB per logicalToday via period_reflection record!
   const [ritualTab, setRitualTab] = useState<'morning' | 'evening' | 'weekly'>('morning');
-  const [ritualChecked, setRitualChecked] = useState<Record<string, boolean>>({});
+  const ritualKey = `ritual:${logicalToday}`;
+  const ritualRec = useMemo(
+    () => records.find((r) => r.type === 'period_reflection' && (r.payload as { periodKey?: string }).periodKey === ritualKey),
+    [records, ritualKey]
+  );
+  const ritualChecked: Record<string, boolean> =
+    ((ritualRec?.payload as { checked?: Record<string, boolean> } | undefined)?.checked) ?? {};
+  const toggleRitualStep = async (stepKey: string, checked: boolean) => {
+    const next = { ...ritualChecked, [stepKey]: checked };
+    if (ritualRec) {
+      await updateRecord(ritualRec.id, (c) => ({ ...c, payload: { ...c.payload, checked: next } }), { skipUndo: true });
+    } else {
+      await createRecord('period_reflection', `Rituals ${logicalToday}`, { periodKey: ritualKey, checked: next }, {}, { skipUndo: true });
+    }
+  };
+  const [spaceCheckInput, setSpaceCheckInput] = useState<Record<string, string>>({});
 
   const spaces = useMemo(() => records.filter((r) => r.type === 'custom_space'), [records]);
   const rules = useMemo(
@@ -113,7 +128,8 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
 
         <div className="dp-grid-2">
           {spaces.map((sp) => {
-            const p = sp.payload as { scope: string; notes: string };
+            const p = sp.payload as { scope: string; notes: string; checklist?: Array<{ id: string; text: string; done: boolean }> };
+            const items = p.checklist ?? [];
             return (
               <div key={sp.id} className="dp-card dp-stack" style={{ padding: 14 }}>
                 <div className="dp-between">
@@ -139,6 +155,88 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
                   value={p.notes ?? ''}
                   onChange={(e) => void updateRecord(sp.id, (c) => ({ ...c, payload: { ...c.payload, notes: e.target.value } }), { skipUndo: true })}
                 />
+                <div className="dp-stack" style={{ gap: 4 }}>
+                  <strong style={{ fontSize: '0.8rem' }}>Checklist ({items.filter((x) => x.done).length}/{items.length})</strong>
+                  {items.map((it) => (
+                    <div key={it.id} className="dp-between" style={{ fontSize: '0.84rem' }}>
+                      <label className="dp-row" style={{ cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={it.done}
+                          onChange={() =>
+                            void updateRecord(sp.id, (c) => ({
+                              ...c,
+                              payload: {
+                                ...c.payload,
+                                checklist: ((c.payload as { checklist?: typeof items }).checklist ?? []).map((x) =>
+                                  x.id === it.id ? { ...x, done: !x.done } : x
+                                ),
+                              },
+                            }))
+                          }
+                        />
+                        <span style={{ textDecoration: it.done ? 'line-through' : undefined }}>{it.text}</span>
+                      </label>
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        style={{ width: 22, height: 22 }}
+                        onClick={() =>
+                          void updateRecord(sp.id, (c) => ({
+                            ...c,
+                            payload: {
+                              ...c.payload,
+                              checklist: ((c.payload as { checklist?: typeof items }).checklist ?? []).filter((x) => x.id !== it.id),
+                            },
+                          }))
+                        }
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                  <div className="dp-row" style={{ gap: 4 }}>
+                    <input
+                      className="dp-input"
+                      style={{ flex: 1, fontSize: '0.82rem', padding: '4px 8px' }}
+                      placeholder="Add checklist item…"
+                      value={spaceCheckInput[sp.id] ?? ''}
+                      onChange={(e) => setSpaceCheckInput((prev) => ({ ...prev, [sp.id]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter') return;
+                        e.preventDefault();
+                        const txt = (spaceCheckInput[sp.id] ?? '').trim();
+                        if (!txt) return;
+                        setSpaceCheckInput((prev) => ({ ...prev, [sp.id]: '' }));
+                        void updateRecord(sp.id, (c) => ({
+                          ...c,
+                          payload: {
+                            ...c.payload,
+                            checklist: [...(((c.payload as { checklist?: typeof items }).checklist) ?? []), { id: `sc_${Date.now()}`, text: txt, done: false }],
+                          },
+                        }));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      onClick={() => {
+                        const txt = (spaceCheckInput[sp.id] ?? '').trim();
+                        if (!txt) return;
+                        setSpaceCheckInput((prev) => ({ ...prev, [sp.id]: '' }));
+                        void updateRecord(sp.id, (c) => ({
+                          ...c,
+                          payload: {
+                            ...c.payload,
+                            checklist: [...(((c.payload as { checklist?: typeof items }).checklist) ?? []), { id: `sc_${Date.now()}`, text: txt, done: false }],
+                          },
+                        }));
+                      }}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
               </div>
             );
           })}
@@ -233,7 +331,7 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
             const key = `${ritualTab}-${i}`;
             return (
               <label key={key} className="dp-row" style={{ cursor: 'pointer' }}>
-                <input type="checkbox" checked={Boolean(ritualChecked[key])} onChange={(e) => setRitualChecked((p) => ({ ...p, [key]: e.target.checked }))} />
+                <input type="checkbox" checked={Boolean(ritualChecked[key])} onChange={(e) => void toggleRitualStep(key, e.target.checked)} />
                 <span style={{ textDecoration: ritualChecked[key] ? 'line-through' : undefined }}>{step}</span>
               </label>
             );

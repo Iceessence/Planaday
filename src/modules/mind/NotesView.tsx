@@ -547,6 +547,7 @@ export const NotesView: React.FC = () => {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!voiceMounted.current) { stream.getTracks().forEach(t => t.stop()); return; }
+      const targetNoteId = activeNote.id;
       const mr = new MediaRecorder(stream);
       const chunks: Blob[] = [];
       mr.ondataavailable = (e) => {
@@ -558,7 +559,7 @@ export const NotesView: React.FC = () => {
         const blob = new Blob(chunks, { type: mr.mimeType || chunks[0]?.type || 'audio/webm' });
         const extension = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
         const stored = await storeBlob(blob, `voice-${Date.now()}.${extension}`);
-        await updateRecord<NotePayload>(activeNote.id, (cur) => ({
+        await updateRecord<NotePayload>(targetNoteId, (cur) => ({
           ...cur,
           payload: {
             ...cur.payload,
@@ -1478,9 +1479,6 @@ export const NotesView: React.FC = () => {
               {/* Rich Block Toolbar */}
               <div className="dp-row" style={{ gap: 5, borderBottom: '1px dashed var(--dp-border)', paddingBottom: 8 }}>
                 <button type="button" className="dp-btn dp-btn-sm" onClick={() => insertSnippet('\n## Heading\n')}>H2</button>
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => insertSnippet('**bold**')}>B</button>
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => insertSnippet('_italic_')}>I</button>
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => insertSnippet('==highlight==')}>Mark</button>
                 <button type="button" className="dp-btn dp-btn-sm" onClick={() => insertSnippet('\n- [ ] Action item\n')}>
                   <CheckSquare size={13} /> Checklist
                 </button>
@@ -1667,7 +1665,7 @@ export const NotesView: React.FC = () => {
                         type="button"
                         className="dp-btn dp-btn-sm"
                         onClick={() => {
-                          const next = (activeNote.payload.content ?? '').replace(/\[\[([^[\]]*)$/, `[[${n.title}]] `);
+                          const next = bodyBuffer.value.replace(/\[\[([^[\]]*)$/, `[[${n.title}]] `);
                           handleContentChange(next);
                           setAutocompleteQuery(null);
                         }}
@@ -1698,7 +1696,7 @@ export const NotesView: React.FC = () => {
                   minHeight: 320,
                   fontFamily: fontMap[activeNote.payload.fontFamily ?? 'inherit'],
                   lineHeight: activeNote.payload.lineSpacing ?? 1.75,
-                  fontSize: `max(16px, ${activeNote.payload.fontSizePx ?? 16}px)`,
+                  fontSize: `${activeNote.payload.fontSizePx ?? 16}px`,
                   textAlign: activeNote.payload.textAlign ?? 'left',
                   color: activeNote.payload.textColor || undefined,
                   backgroundColor: activeNote.payload.bgColor || undefined,
@@ -1765,13 +1763,51 @@ export const NotesView: React.FC = () => {
                       </div>
                     )}
                     <div className={pres === 'spread' ? 'dp-grid-2' : 'dp-stack'} style={{ gap: 12 }}>
-                      {pagesToShow.map((pageText, pIdx) => (
+                      {pagesToShow.map((pageText, pIdx) => {
+                        const renderInlineRich = (text: string): React.ReactNode[] => {
+                          const tokenRe = /(\*\*[^*]+\*\*|~~[^~]+~~|==[^=]+==|`[^`]+`|\[\[[^\]]+\]\]|\*[^*]+\*|_[^_]+_)/g;
+                          const out: React.ReactNode[] = [];
+                          let last = 0;
+                          let m: RegExpExecArray | null;
+                          let k = 0;
+                          while ((m = tokenRe.exec(text)) !== null) {
+                            if (m.index > last) out.push(text.slice(last, m.index));
+                            const tok = m[0];
+                            if (tok.startsWith('**')) out.push(<strong key={k++}>{tok.slice(2, -2)}</strong>);
+                            else if (tok.startsWith('~~')) out.push(<s key={k++}>{tok.slice(2, -2)}</s>);
+                            else if (tok.startsWith('==')) out.push(<mark key={k++} style={{ background: 'var(--dp-highlight)', color: 'var(--dp-on-highlight)', padding: '0 3px', borderRadius: 3 }}>{tok.slice(2, -2)}</mark>);
+                            else if (tok.startsWith('`')) out.push(<code key={k++} style={{ background: 'var(--dp-surface-2)', padding: '1px 4px', borderRadius: 4 }}>{tok.slice(1, -1)}</code>);
+                            else if (tok.startsWith('[[')) {
+                              const linkTitle = tok.slice(2, -2).trim();
+                              const target = notes.find((n) => n.title.toLowerCase() === linkTitle.toLowerCase());
+                              out.push(
+                                <button
+                                  key={k++}
+                                  type="button"
+                                  className="dp-btn dp-btn-ghost dp-btn-sm"
+                                  style={{ display: 'inline', padding: '0 4px', textDecoration: 'underline', color: 'var(--dp-accent)' }}
+                                  onClick={() => target && setSelectedNoteId(target.id)}
+                                >
+                                  {linkTitle}
+                                </button>
+                              );
+                            } else out.push(<em key={k++}>{tok.slice(1, -1)}</em>);
+                            last = m.index + tok.length;
+                          }
+                          if (last < text.length) out.push(text.slice(last));
+                          return out;
+                        };
+                        const pageStartOffset = rawPages
+                          .slice(0, safePageIdx + pIdx)
+                          .reduce((acc, pg) => acc + pg.split(/\r?\n/).length + 1, 0);
+                        return (
                         <div key={pIdx} className="dp-card dp-stack" style={{ ...noteStyle, padding: 14, minHeight: 300 }}>
                           {pageText.split(/\r?\n/).map((line, idx) => {
                             const checkMatch = line.match(/^(\s*)-\s+\[([ xX])\]\s+(.*)$/);
                             if (checkMatch) {
                               const checked = checkMatch[2].toLowerCase() === 'x';
                               const label = checkMatch[3];
+                              const exactLineIdx = pageStartOffset + idx;
                               return (
                                 <div key={idx} className="dp-between" style={{ marginInlineStart: checkMatch[1].length * 8 }}>
                                   <label className="dp-row" style={{ cursor: 'pointer' }}>
@@ -1780,14 +1816,14 @@ export const NotesView: React.FC = () => {
                                       checked={checked}
                                       onChange={() => {
                                         const lines = bodyBuffer.value.split(/\r?\n/);
-                                        const globalIdx = lines.indexOf(line);
-                                        if (globalIdx >= 0) {
-                                          lines[globalIdx] = `${checkMatch[1]}- [${checked ? ' ' : 'x'}] ${label}`;
+                                        const targetIdx = lines[exactLineIdx] === line ? exactLineIdx : lines.indexOf(line);
+                                        if (targetIdx >= 0) {
+                                          lines[targetIdx] = `${checkMatch[1]}- [${checked ? ' ' : 'x'}] ${label}`;
                                           handleContentChange(lines.join('\n'));
                                         }
                                       }}
                                     />
-                                    <span style={{ textDecoration: checked ? 'line-through' : undefined }}>{label}</span>
+                                    <span style={{ textDecoration: checked ? 'line-through' : undefined }}>{renderInlineRich(label)}</span>
                                   </label>
                                   <button
                                     type="button"
@@ -1807,14 +1843,16 @@ export const NotesView: React.FC = () => {
                                 </div>
                               );
                             }
-                            if (line.startsWith('# ')) return <h2 key={idx} style={{ margin: '4px 0' }}>{line.slice(2)}</h2>;
-                            if (line.startsWith('## ')) return <h3 key={idx} style={{ margin: '4px 0' }}>{line.slice(3)}</h3>;
-                            if (line.startsWith('> ')) return <blockquote key={idx} style={{ margin: 0, paddingInlineStart: 12, borderInlineStart: '3px solid var(--dp-accent)' }}>{line.slice(2)}</blockquote>;
+                            if (line.startsWith('### ')) return <h4 key={idx} style={{ margin: '4px 0' }}>{renderInlineRich(line.slice(4))}</h4>;
+                            if (line.startsWith('## ')) return <h3 key={idx} style={{ margin: '4px 0' }}>{renderInlineRich(line.slice(3))}</h3>;
+                            if (line.startsWith('# ')) return <h2 key={idx} style={{ margin: '4px 0' }}>{renderInlineRich(line.slice(2))}</h2>;
+                            if (line.startsWith('> ')) return <blockquote key={idx} style={{ margin: 0, paddingInlineStart: 12, borderInlineStart: '3px solid var(--dp-accent)' }}>{renderInlineRich(line.slice(2))}</blockquote>;
                             if (line.trim() === '---') return <hr key={idx} style={{ border: 'none', borderTop: '1px solid var(--dp-border)', margin: '8px 0' }} />;
-                            return <p key={idx} style={{ margin: '2px 0' }}>{line || '\u00A0'}</p>;
+                            return <p key={idx} style={{ margin: '2px 0' }}>{line ? renderInlineRich(line) : '\u00A0'}</p>;
                           })}
                         </div>
-                      ))}
+                      );
+                      })}
                     </div>
                   </div>
                 );

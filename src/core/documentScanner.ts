@@ -660,28 +660,49 @@ export async function saveScanToPlanadayTarget(
     );
   } else if (target === 'spreadsheet') {
     const detected = extractTableFromOcrText(text);
-    const cells: Record<string, string> = {};
+    const sheetCells: Record<string, { raw: string; bold?: boolean }> = {};
+    let maxRow = 1;
+    let maxCol = 1;
     if (detected) {
+      maxCol = Math.max(4, detected.headers.length);
+      maxRow = Math.max(12, detected.rows.length + 2);
       detected.headers.forEach((h, c) => {
         const col = String.fromCharCode(65 + Math.min(25, c));
-        cells[`${col}1`] = h;
+        sheetCells[`${col}1`] = { raw: h, bold: true };
       });
       detected.rows.forEach((row, r) => {
         row.forEach((val, c) => {
           const col = String.fromCharCode(65 + Math.min(25, c));
-          cells[`${col}${r + 2}`] = val;
+          sheetCells[`${col}${r + 2}`] = { raw: val };
         });
       });
     } else {
-      text.split(/\r?\n/).forEach((ln, r) => {
-        cells[`A${r + 1}`] = ln;
+      const textLines = text.split(/\r?\n/).slice(0, 100);
+      maxRow = Math.max(12, textLines.length + 2);
+      maxCol = 6;
+      textLines.forEach((ln, r) => {
+        sheetCells[`A${r + 1}`] = { raw: ln };
       });
     }
+    const sheetId = `sh_scan_${Date.now()}`;
     created = await createRecord<Record<string, unknown>>(
       'spreadsheet',
       title,
       {
-        cells,
+        sheets: [
+          {
+            id: sheetId,
+            name: 'Scanned Table',
+            rows: maxRow,
+            cols: maxCol,
+            cells: sheetCells,
+            freezeHeader: true,
+            namedRanges: {},
+          },
+        ],
+        activeSheetId: sheetId,
+        charts: [],
+        revisions: [],
         csvPreview: detected?.csv ?? text,
         sourceScanId: scanRecord.id,
         attachmentBlobIds: originalBlobIds,
@@ -694,6 +715,7 @@ export async function saveScanToPlanadayTarget(
       title,
       {
         notes: text,
+        validationStatus: 'draft',
         verifiedByManualReview: true,
         ocrConfidence: p.avgConfidence,
         attachmentBlobIds: allBlobIds,

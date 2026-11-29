@@ -363,39 +363,131 @@ export const DigitalPlannerView: React.FC = () => {
           </svg>
         </div>
       ) : pg.template === 'monthly' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 3, fontSize: '0.72rem' }}>
-          {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <div key={i} style={{ textAlign: 'center', fontWeight: 700 }}>{d}</div>)}
-          {Array.from({ length: 35 }, (_, i) => (
-            <div key={i} style={{ minHeight: 38, border: '1px solid var(--dp-border)', borderRadius: 4, padding: 3 }}>
-              <span className="dp-muted">{i < 31 ? i + 1 : ''}</span>
+        (() => {
+          const [yr, mo] = activeDate.split('-').map(Number);
+          const firstIso = `${yr}-${String(mo).padStart(2, '0')}-01`;
+          const firstDow = new Date(Date.UTC(yr, (mo || 1) - 1, 1)).getUTCDay();
+          const lead = settings.weekStartsOn === 1 ? (firstDow === 0 ? 6 : firstDow - 1) : firstDow;
+          const headers = settings.weekStartsOn === 1 ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+          const allEvs = records.filter((r) => r.type === 'event' && r.status === 'active' && (r.payload as CalendarEventPayload).eventStatus !== 'canceled') as Array<LifeRecord<CalendarEventPayload>>;
+          const startDateObj = new Date(Date.UTC(yr, (mo || 1) - 1, 1 - lead));
+          const cells = Array.from({ length: 42 }, (_, idx) => {
+            const d = new Date(startDateObj.getTime() + idx * 86_400_000);
+            const iso = d.toISOString().slice(0, 10);
+            const inMonth = d.getUTCMonth() + 1 === mo;
+            const dayEvs = allEvs.filter((ev) => ev.payload.startDate <= iso && (ev.payload.endDate || ev.payload.startDate) >= iso);
+            return { iso, dayNum: d.getUTCDate(), inMonth, dayEvs };
+          });
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 3, fontSize: '0.72rem' }}>
+              {headers.map((d, i) => <div key={i} style={{ textAlign: 'center', fontWeight: 700 }}>{d}</div>)}
+              {cells.map((c) => (
+                <div
+                  key={c.iso}
+                  style={{
+                    minHeight: 42,
+                    border: c.iso === activeDate ? '1.5px solid var(--dp-accent)' : '1px solid var(--dp-border)',
+                    borderRadius: 4,
+                    padding: 3,
+                    opacity: c.inMonth ? 1 : 0.45,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <strong className="dp-muted" style={{ fontSize: '0.7rem' }}>{c.dayNum}</strong>
+                  {c.dayEvs.slice(0, 2).map((ev) => (
+                    <div key={ev.id} style={{ fontSize: '0.62rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: ev.color || 'var(--dp-accent)' }}>
+                      • {ev.title}
+                    </div>
+                  ))}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          );
+        })()
       ) : pg.template === 'habit_grid' ? (
-        <div className="dp-stack" style={{ gap: 4, fontSize: '0.76rem' }}>
-          {['Hydration', 'Exercise', 'Reading', 'Sleep 8h', 'Mindfulness'].map((h) => (
-            <div key={h} className="dp-between" style={{ padding: '4px 6px', borderBottom: '1px dashed var(--dp-border)' }}>
-              <strong>{h}</strong>
-              <div className="dp-row" style={{ gap: 3 }}>
-                {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, di) => (
-                  <span key={di} style={{ width: 18, height: 18, borderRadius: 4, border: '1px solid var(--dp-border)', display: 'grid', placeItems: 'center', fontSize: '0.66rem' }}>{d}</span>
-                ))}
+        (() => {
+          const liveHabits = records.filter((r) => r.type === 'habit' && r.status === 'active') as Array<LifeRecord<import('../../core/types').HabitPayload>>;
+          const days7 = Array.from({ length: 7 }, (_, i) => {
+            const base = new Date(`${activeDate}T12:00:00Z`);
+            base.setUTCDate(base.getUTCDate() - (6 - i));
+            return base.toISOString().slice(0, 10);
+          });
+          if (liveHabits.length === 0) {
+            return (
+              <div className="dp-muted" style={{ fontSize: '0.8rem', padding: 8, border: '1px dashed var(--dp-border)', borderRadius: 6 }}>
+                Add habits in the Habits tab to check them off directly inside this planner grid.
               </div>
+            );
+          }
+          return (
+            <div className="dp-stack" style={{ gap: 4, fontSize: '0.76rem' }}>
+              {liveHabits.slice(0, 10).map((h) => (
+                <div key={h.id} className="dp-between" style={{ padding: '4px 6px', borderBottom: '1px dashed var(--dp-border)', gap: 6 }}>
+                  <strong style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.title}</strong>
+                  <div className="dp-row" style={{ gap: 3, flexWrap: 'nowrap' }}>
+                    {days7.map((dIso) => {
+                      const done = (h.payload.logs?.[dIso]?.value ?? 0) > 0;
+                      return (
+                        <button
+                          key={dIso}
+                          type="button"
+                          title={`${h.title} — ${dIso}`}
+                          onClick={() =>
+                            void updateRecord(h.id, (cur) => {
+                              const logs = { ...((cur.payload as { logs?: Record<string, { value: number }> }).logs ?? {}) };
+                              if (done) delete logs[dIso];
+                              else logs[dIso] = { value: (cur.payload as { targetQuantity?: number }).targetQuantity ?? 1 };
+                              return { ...cur, payload: { ...cur.payload, logs } };
+                            })
+                          }
+                          style={{
+                            width: 22,
+                            height: 22,
+                            padding: 0,
+                            borderRadius: 4,
+                            border: '1px solid var(--dp-border)',
+                            background: done ? 'var(--dp-accent)' : 'transparent',
+                            color: done ? 'var(--dp-on-accent)' : 'inherit',
+                            cursor: 'pointer',
+                            fontSize: '0.66rem',
+                          }}
+                        >
+                          {done ? '✓' : dIso.slice(8)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          );
+        })()
       ) : null}
 
-      {/* Optional Live Planaday Data Overlay (when user turns on syncLiveData!) */}
+      {/* Optional Live Planaday Data Overlay (interactive checkboxes + chores!) */}
       {pg.syncLiveData && (pg.template === 'daily' || pg.template === 'weekly') && (
-        <div className="dp-grid-2" style={{ gap: 8, fontSize: '0.78rem', padding: 8, borderRadius: 6, background: 'rgba(255,255,255,0.45)', border: '1px dashed var(--dp-border)' }}>
-          <div>
+        <div className="dp-grid-2" style={{ gap: 8, fontSize: '0.78rem', padding: 8, borderRadius: 6, background: 'color-mix(in oklch, var(--dp-paper) 75%, transparent)', border: '1px dashed var(--dp-border)' }}>
+          <div className="dp-stack" style={{ gap: 3 }}>
             <strong>📅 Events ({liveEvents.length})</strong>
-            {liveEvents.slice(0, 4).map((e) => <div key={e.id}>{e.payload.startTime || 'All day'} · {e.title}</div>)}
+            {liveEvents.length === 0 ? <span className="dp-muted">No events scheduled</span> : liveEvents.slice(0, 5).map((e) => (
+              <div key={e.id}>{e.payload.startTime || 'All day'} · {e.title}</div>
+            ))}
           </div>
-          <div>
+          <div className="dp-stack" style={{ gap: 3 }}>
             <strong>✅ Tasks ({liveTasks.length}) &amp; 🧹 Chores ({liveChores.length})</strong>
-            {liveTasks.slice(0, 4).map((t) => <div key={t.id}>☐ {t.title}</div>)}
+            {liveTasks.slice(0, 4).map((t) => (
+              <label key={t.id} className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={t.status === 'done'}
+                  onChange={() => void updateRecord(t.id, { status: t.status === 'done' ? 'active' : 'done' })}
+                />
+                <span style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined }}>{t.title}</span>
+              </label>
+            ))}
+            {liveChores.slice(0, 3).map((ch) => (
+              <div key={ch.id} className="dp-muted">🧹 {ch.title} ({ch.payload.room})</div>
+            ))}
           </div>
         </div>
       )}

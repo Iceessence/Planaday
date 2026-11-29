@@ -748,16 +748,34 @@ export const PresentationView: React.FC = () => {
               />
             </label>
             <label style={{ fontSize: '0.76rem' }}>
+              Slide Title
+              <input
+                className="dp-input"
+                value={activeSlide.title}
+                onChange={(e) => void mutateActiveSlide((s) => ({ ...s, title: e.target.value }))}
+              />
+            </label>
+            <label style={{ fontSize: '0.76rem' }}>
               Theme
               <select
                 className="dp-select"
                 value={payload.theme}
                 onChange={(e) => {
+                  const prevTh = SLIDE_THEMES[payload.theme] ?? SLIDE_THEMES.paper;
                   const th = SLIDE_THEMES[e.target.value] ?? SLIDE_THEMES.paper;
                   void mutateDeck((p) => ({
                     ...p,
                     theme: e.target.value,
-                    slides: p.slides.map((s) => ({ ...s, background: th.bg })),
+                    slides: p.slides.map((s) => ({
+                      ...s,
+                      background: th.bg,
+                      elements: s.elements.map((el) => {
+                        if (el.kind === 'shape' || el.kind === 'code') return el;
+                        if (el.textColor === prevTh.fg) return { ...el, textColor: th.fg };
+                        if (el.textColor === prevTh.accent) return { ...el, textColor: th.accent };
+                        return el;
+                      }),
+                    })),
                   }));
                 }}
               >
@@ -877,7 +895,10 @@ export const PresentationView: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ flex: 1, display: 'grid', gridTemplateColumns: presenterView ? '2fr 1fr' : '1fr', gap: '1rem', minHeight: 0 }}>
+          <div
+            className={presenterView ? 'dp-presenter-split' : undefined}
+            style={{ flex: 1, display: 'grid', gridTemplateColumns: presenterView ? undefined : '1fr', gap: '1rem', minHeight: 0 }}
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <div
                 style={{

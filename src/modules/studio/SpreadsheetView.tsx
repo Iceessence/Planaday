@@ -318,8 +318,8 @@ export const SpreadsheetView: React.FC = () => {
         ...records
           .filter((r) => r.type === 'lab_inventory' && !r.deletedAt)
           .map((item) => {
-            const p = item.payload as { category?: string; quantity?: number; unit?: string; reorderThreshold?: number };
-            return [item.title, p.category ?? '', String(p.quantity ?? 0), p.unit ?? '', String(p.reorderThreshold ?? 0)];
+            const p = item.payload as { category?: string; quantity?: number; unit?: string; minStock?: number; reorderThreshold?: number };
+            return [item.title, p.category ?? '', String(p.quantity ?? 0), p.unit ?? '', String(p.minStock ?? p.reorderThreshold ?? 0)];
           }),
       ];
     } else if (source === 'diary') {
@@ -360,13 +360,19 @@ export const SpreadsheetView: React.FC = () => {
       } satisfies WorkbookPayload);
       setSelectedId(rec.id);
     } else {
-      await mutatePayload((p) => ({
-        ...p,
-        linkedSource: source,
-        lastSyncedAt: nowIso,
-        sheets: [...p.sheets.filter((s) => s.name !== sheetName), liveSheet],
-        activeSheetId: liveSheet.id,
-      }));
+      await mutatePayload((p) => {
+        const existing = p.sheets.find((s) => s.name === sheetName);
+        const mergedSheet = existing ? { ...liveSheet, id: existing.id } : liveSheet;
+        return {
+          ...p,
+          linkedSource: source,
+          lastSyncedAt: nowIso,
+          sheets: existing
+            ? p.sheets.map((s) => (s.id === existing.id ? mergedSheet : s))
+            : [...p.sheets, mergedSheet],
+          activeSheetId: mergedSheet.id,
+        };
+      });
     }
     pushToast(`Synced ${rows.length - 1} rows from ${sheetName}`, { tone: 'ok' });
   };
@@ -763,7 +769,7 @@ export const SpreadsheetView: React.FC = () => {
                                 padding: '0.32rem 0.42rem',
                                 fontWeight: cell?.bold ? 700 : 400,
                                 fontStyle: cell?.italic ? 'italic' : 'normal',
-                                color: ev?.error ? 'var(--dp-danger)' : cell?.color || 'var(--dp-ink)',
+                                color: ev?.error ? 'var(--dp-danger)' : cell?.color || (cell?.bgColor ? '#1f1a17' : 'var(--dp-ink)'),
                                 textAlign: cell?.align ?? (typeof ev?.value === 'number' ? 'right' : 'left'),
                                 outline: 'none',
                                 fontSize: '0.82rem',
@@ -856,13 +862,18 @@ export const SpreadsheetView: React.FC = () => {
                 const pts: Array<{ label: string; value: number }> = [];
                 for (let r = 1; r < sh.rows; r++) {
                   const lbl = String(shEval[cellKey(ch.labelCol, r)]?.value ?? '').trim();
-                  const val = Number(shEval[cellKey(ch.valueCol, r)]?.value);
+                  const rawVal = shEval[cellKey(ch.valueCol, r)]?.value;
+                  if (rawVal === '' || rawVal === undefined || rawVal === null) continue;
+                  const val = Number(rawVal);
                   if (lbl && Number.isFinite(val) && !/^total|mean|average|sd$/i.test(lbl)) {
                     pts.push({ label: lbl, value: val });
                   }
                 }
                 const maxV = pts.reduce((max, p) => Math.max(max, Math.abs(p.value)), 1);
-                const sumV = Math.max(1, pts.reduce((s, p) => s + Math.max(0, p.value), 0));
+                const minPlotV = pts.reduce((min, p) => Math.min(min, p.value), 0);
+                const maxPlotV = pts.reduce((max, p) => Math.max(max, p.value), 0);
+                const plotSpan = Math.max(1e-6, maxPlotV - minPlotV);
+                const sumV = Math.max(1e-6, pts.reduce((s, p) => s + Math.max(0, p.value), 0));
                 const palette = ['#3b6ea5', '#c96f53', '#4f7a65', '#6b5ca5', '#b47438', '#2f7a78'];
 
                 return (
@@ -899,7 +910,11 @@ export const SpreadsheetView: React.FC = () => {
                             const col = palette[i % palette.length];
                             return (
                               <g key={i}>
-                                <path d={`M${cx},${cy} L${x0},${y0} A${r},${r} 0 ${large} 1 ${x1},${y1} Z`} fill={col} />
+                                {frac >= 0.9999 ? (
+                                  <circle cx={cx} cy={cy} r={r} fill={col} />
+                                ) : frac > 0 ? (
+                                  <path d={`M${cx},${cy} L${x0},${y0} A${r},${r} 0 ${large} 1 ${x1},${y1} Z`} fill={col} />
+                                ) : null}
                                 <rect x={150} y={14 + i * 18} width={10} height={10} fill={col} />
                                 <text x={165} y={23 + i * 18} fontSize={10} fill="var(--dp-ink)">{p.label.slice(0, 14)} ({(frac * 100).toFixed(0)}%)</text>
                               </g>
@@ -919,15 +934,17 @@ export const SpreadsheetView: React.FC = () => {
                             ))
                           : ch.type === 'line' || ch.type === 'area' || ch.type === 'scatter'
                           ? (() => {
+                              const zeroY = 128 - ((0 - minPlotV) / plotSpan) * 106;
                               const coords = pts.map((p, i) => ({
                                 x: 24 + (i / Math.max(1, pts.length - 1)) * 276,
-                                y: 128 - (Math.max(0, p.value) / maxV) * 106,
+                                y: 128 - ((p.value - minPlotV) / plotSpan) * 106,
                                 label: p.label,
                               }));
                               const lineD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x},${c.y}`).join(' ');
-                              const areaD = `${lineD} L${coords[coords.length - 1].x},128 L${coords[0].x},128 Z`;
+                              const areaD = `${lineD} L${coords[coords.length - 1].x},${zeroY} L${coords[0].x},${zeroY} Z`;
                               return (
                                 <g>
+                                  <line x1={20} y1={zeroY} x2={304} y2={zeroY} stroke="var(--dp-border)" strokeDasharray="3 3" strokeWidth={1} />
                                   {ch.type === 'area' && <path d={areaD} fill={ch.color || '#3b6ea5'} opacity={0.22} />}
                                   {ch.type !== 'scatter' && <path d={lineD} fill="none" stroke={ch.color || '#3b6ea5'} strokeWidth={2.2} />}
                                   {coords.map((c, i) => (
@@ -939,17 +956,20 @@ export const SpreadsheetView: React.FC = () => {
                                 </g>
                               );
                             })()
-                          : pts.slice(0, 10).map((p, i) => {
-                              const bw = Math.min(36, 260 / pts.length - 6);
-                              const bx = 22 + i * (276 / pts.length);
-                              const bh = (Math.abs(p.value) / maxV) * 105;
-                              return (
-                                <g key={i}>
-                                  <rect x={bx} y={125 - bh} width={bw} height={bh} fill={palette[i % palette.length]} rx={2} />
-                                  <text x={bx + bw / 2} y={140} fontSize={8} textAnchor="middle" fill="var(--dp-ink)">{p.label.slice(0, 7)}</text>
-                                </g>
-                              );
-                            })}
+                          : (() => {
+                              const colPts = pts.slice(0, 10);
+                              return colPts.map((p, i) => {
+                                const bw = Math.max(8, Math.min(36, 260 / colPts.length - 6));
+                                const bx = 22 + i * (276 / colPts.length);
+                                const bh = (Math.abs(p.value) / maxV) * 105;
+                                return (
+                                  <g key={i}>
+                                    <rect x={bx} y={125 - bh} width={bw} height={bh} fill={palette[i % palette.length]} rx={2} />
+                                    <text x={bx + bw / 2} y={140} fontSize={8} textAnchor="middle" fill="var(--dp-ink)">{p.label.slice(0, 7)}</text>
+                                  </g>
+                                );
+                              });
+                            })()}
                       </svg>
                     )}
                   </div>

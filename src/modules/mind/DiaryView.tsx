@@ -147,17 +147,26 @@ export const DiaryView: React.FC = () => {
   const last28 = useMemo(() => Array.from({ length: 28 }, (_, i) => addDaysIso(logicalToday, i - 27)), [logicalToday]);
   const byDate = useMemo(() => new Map(diaries.map((d) => [d.payload.date, d.payload])), [diaries]);
 
-  // Load photo thumbnails from IndexedDB blobs cleanly (revoking created ObjectURLs on unmount)
-  useEffect(() => {
-    const hashes = new Set<string>();
-    for (const p of entry.photos ?? []) hashes.add(p.blobHash);
+  // Load photo & audio attachments from IndexedDB blobs cleanly (keyed by hash string so typing never flickers thumbnails!)
+  const photoHashesKey = useMemo(() => {
+    const list: string[] = [];
+    for (const p of entry.photos ?? []) list.push(p.blobHash);
+    for (const h of entry.mediaBlobIds ?? []) list.push(h);
     if (showPhotoTimeline) {
       for (const d of diaries.slice(0, 60)) {
-        for (const p of d.payload.photos ?? []) hashes.add(p.blobHash);
+        for (const p of d.payload.photos ?? []) list.push(p.blobHash);
       }
     }
+    return Array.from(new Set(list)).sort().join(',');
+  }, [entry.photos, entry.mediaBlobIds, showPhotoTimeline, diaries]);
+
+  useEffect(() => {
+    const hashes = photoHashesKey ? photoHashesKey.split(',') : [];
+    if (hashes.length === 0) {
+      setPhotoUrls({});
+      return;
+    }
     let alive = true;
-    setPhotoUrls({});
     const created: string[] = [];
     (async () => {
       const next: Record<string, string> = {};
@@ -176,7 +185,7 @@ export const DiaryView: React.FC = () => {
       alive = false;
       created.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [entry.photos, showPhotoTimeline, diaries]);
+  }, [photoHashesKey]);
 
   // Trend series for Diary History & Trends chart (Section 13.4)
   const trendSeries = useMemo(() => {
@@ -212,6 +221,14 @@ export const DiaryView: React.FC = () => {
           <button type="button" className="dp-btn dp-btn-sm" aria-label="Previous day" title="Previous day" onClick={() => setActiveDate(addDaysIso(activeDate, -1))}>←</button>
           <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveDate(logicalToday)}>Today</button>
           <button type="button" className="dp-btn dp-btn-sm" aria-label="Next day" title="Next day" onClick={() => setActiveDate(addDaysIso(activeDate, 1))}>→</button>
+          <input
+            type="date"
+            aria-label="Jump to diary date"
+            className="dp-input"
+            style={{ width: 'auto', padding: '4px 8px' }}
+            value={activeDate}
+            onChange={(e) => e.target.value && setActiveDate(e.target.value)}
+          />
           <button type="button" className="dp-btn dp-btn-sm" onClick={() => void saveDiary({ blankMode: !entry.blankMode })}>
             {entry.blankMode ? 'Structured Mode' : 'Blank Narrative Mode'}
           </button>
@@ -761,8 +778,13 @@ export const DiaryView: React.FC = () => {
             <button
               type="button"
               className="dp-btn dp-btn-primary dp-btn-sm"
-              onClick={() => {
-                void saveDiary({});
+              onClick={async () => {
+                // Flush any focused textarea/input before saving so typed edits are guaranteed persisted!
+                if (document.activeElement instanceof HTMLElement && (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT')) {
+                  document.activeElement.blur();
+                }
+                await new Promise((r) => window.setTimeout(r, 20));
+                await saveDiary({});
                 pushToast('Saved Diary entry locally');
               }}
             >
@@ -813,6 +835,36 @@ export const DiaryView: React.FC = () => {
           style={{ minHeight: 180, lineHeight: 1.7 }}
           placeholder="Write freely without limits…"
         />
+        {(() => {
+          const photoHashSet = new Set((entry.photos ?? []).map((p) => p.blobHash));
+          const audioHashes = (entry.mediaBlobIds ?? []).filter((h) => !photoHashSet.has(h));
+          if (audioHashes.length === 0) return null;
+          return (
+            <div className="dp-stack" style={{ gap: 6, marginTop: 6 }}>
+              <strong style={{ fontSize: '0.82rem' }}>🎙️ Audio Recordings ({audioHashes.length})</strong>
+              {audioHashes.map((hash, idx) => (
+                <div key={hash} className="dp-row" style={{ gap: 8, alignItems: 'center' }}>
+                  {photoUrls[hash] ? (
+                    <audio controls src={photoUrls[hash]} style={{ maxWidth: '100%' }} />
+                  ) : (
+                    <span className="dp-muted" style={{ fontSize: '0.8rem' }}>Loading audio #{idx + 1}…</span>
+                  )}
+                  <button
+                    type="button"
+                    className="dp-icon-btn"
+                    title="Remove audio attachment"
+                    aria-label={`Remove audio recording ${idx + 1}`}
+                    onClick={() =>
+                      void saveDiary({ mediaBlobIds: (entry.mediaBlobIds ?? []).filter((h) => h !== hash) })
+                    }
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
       </label>
 
       {/* Multiple entries per day support */}

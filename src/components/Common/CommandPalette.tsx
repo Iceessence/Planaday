@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ModalDialog } from './ModalDialog';
 import { useApp } from '../../core/AppContext';
 import { THEME_PRESETS } from '../../data/themes';
-import type { NavView } from '../../core/types';
+import type { ModuleId, NavView } from '../../core/types';
 
 interface PaletteAction {
   id: string;
@@ -16,6 +16,8 @@ export const CommandPalette: React.FC = () => {
     paletteOpen,
     setPaletteOpen,
     setActiveView,
+    openCustomTab,
+    isModuleEnabled,
     setQuickCaptureOpen,
     setSearchOpen,
     setZenOpen,
@@ -37,45 +39,72 @@ export const CommandPalette: React.FC = () => {
   useEffect(() => { if (!paletteOpen) { setQuery(''); setSelected(0); } }, [paletteOpen]);
 
   const actions = useMemo<PaletteAction[]>(() => {
-    const navItems: Array<[NavView, string]> = [
+    const navItems: Array<[NavView, string, ModuleId?]> = [
       ['all_in_one', 'Go to All-in-One Scroll (Every Tab on One Page)'],
       ['home', 'Go to Home Dashboard'],
       ['today', 'Go to Today Open-Book Spread'],
-      ['calendar', 'Go to Flow Calendar'],
-      ['tasks', 'Go to Tasks'],
-      ['chores', 'Go to Chores'],
+      ['calendar', 'Go to Flow Calendar', 'calendar'],
+      ['tasks', 'Go to Tasks', 'tasks'],
+      ['chores', 'Go to Chores', 'chores'],
       ['history', 'Go to Completion History & Event Reviews'],
-      ['notes', 'Go to Rich Notes & Knowledge Graph'],
-      ['thoughts', 'Go to Thought Inbox'],
-      ['diary', 'Go to Diary & Reflection'],
-      ['events', 'Go to Birthdays & Life Events'],
-      ['clock', 'Go to Clock & World Clock Slider'],
-      ['alarms', 'Go to Smart Alarms'],
-      ['timers', 'Go to Timers, Pomodoro & Soundscapes'],
-      ['stopwatch', 'Go to Stopwatch & Time Ledger'],
-      ['recipes', 'Go to Kitchen Recipes'],
-      ['pantry', 'Go to Lot-Based Pantry Inventory'],
-      ['meals', 'Go to Meal Planner'],
-      ['shopping', 'Go to Smart Grocery List'],
-      ['goals', 'Go to Goals & Milestones'],
-      ['habits', 'Go to Habits & Routines'],
+      ['notes', 'Go to Rich Notes & Knowledge Graph', 'notes'],
+      ['thoughts', 'Go to Thought Inbox', 'thoughts'],
+      ['diary', 'Go to Diary & Reflection', 'diary'],
+      ['events', 'Go to Birthdays & Life Events', 'events'],
+      ['clock', 'Go to Clock & World Clock Slider', 'time'],
+      ['alarms', 'Go to Smart Alarms', 'time'],
+      ['timers', 'Go to Timers, Pomodoro & Soundscapes', 'time'],
+      ['stopwatch', 'Go to Stopwatch & Time Ledger', 'time'],
+      ['recipes', 'Go to Kitchen Recipes', 'kitchen'],
+      ['pantry', 'Go to Lot-Based Pantry Inventory', 'kitchen'],
+      ['meals', 'Go to Meal Planner', 'kitchen'],
+      ['shopping', 'Go to Smart Grocery List', 'kitchen'],
+      ['receipts', 'Go to Receipts, Catalog & Price Analytics', 'kitchen'],
+      ['goals', 'Go to Goals & Milestones', 'goals'],
+      ['habits', 'Go to Habits & Routines', 'habits'],
       ['rituals', 'Go to Planning Rituals'],
       ['insights', 'Go to Insights & Heatmaps'],
       ['automations', 'Go to Local Automations'],
       ['guide', 'Go to App Guide & Documentation'],
       ['trash', 'Go to 30-Day Trash Bin'],
       ['settings', 'Go to Settings & Theme Studio'],
-      ['quick_glance', 'Go to Quick Glance'], ['digital_planner', 'Go to Digital Planner'],
-      ['planner', 'Go to Planner'], ['task_calendar', 'Go to Task Calendar'], ['reports', 'Go to Reports'],
-      ['learning', 'Go to Learning'], ['countdown', 'Go to Countdown'], ['household', 'Go to Household'],
-      ['people', 'Go to People'], ['health', 'Go to Health'], ['finance', 'Go to Finance'],
-      ['media', 'Go to Media'], ['travel', 'Go to Travel'], ['home_assets', 'Go to Home Assets'],
-      ['lab', 'Go to Laboratory'], ['calculator', 'Go to Calculator'], ['spreadsheets', 'Go to Spreadsheets'],
-      ['presentations', 'Go to Presentations'], ['projects', 'Go to Projects'], ['game_dev', 'Go to Game Development'],
-      ['book_writing', 'Go to Book Writing'], ['kanban', 'Go to Kanban'], ['whiteboard', 'Go to Whiteboard'],
-      ['code_studio', 'Go to Code Studio'], ['photo_studio', 'Go to Photo Studio'], ['files', 'Go to Files'],
-      ['scanner', 'Go to Note Scanner & OCR'], ['pdf_studio', 'Go to PDF Reader & Editor'], ['spaces', 'Go to Spaces'],
+      ['quick_glance', 'Go to Quick Glance', 'quick_glance'],
+      ['digital_planner', 'Go to Digital Planner', 'digital_planner'],
+      ['planner', 'Go to Week / Month / Year Planner', 'calendar'],
+      ['task_calendar', 'Go to Task Calendar', 'task_calendar'],
+      ['reports', 'Go to Reports & Analytics', 'reports'],
+      ['learning', 'Go to Learning', 'learning'],
+      ['countdown', 'Go to Countdowns', 'events'],
+      ['household', 'Go to Household', 'household'],
+      ['people', 'Go to People', 'people'],
+      ['health', 'Go to Health & Medications', 'health'],
+      ['finance', 'Go to Finance', 'finance'],
+      ['media', 'Go to Media & Hobbies', 'media'],
+      ['travel', 'Go to Travel & Packing', 'travel'],
+      ['home_assets', 'Go to Home Assets & Vehicles', 'home_assets'],
+      ['lab', 'Go to Laboratory', 'lab'],
+      ['calculator', 'Go to Calculator', 'calculator'],
+      ['spreadsheets', 'Go to Spreadsheets', 'spreadsheets'],
+      ['presentations', 'Go to Presentations', 'presentations'],
+      ['projects', 'Go to Projects', 'projects'],
+      ['game_dev', 'Go to Game Development', 'game_dev'],
+      ['book_writing', 'Go to Book Writing', 'book_writing'],
+      ['kanban', 'Go to Kanban', 'kanban'],
+      ['whiteboard', 'Go to Whiteboard', 'whiteboard'],
+      ['code_studio', 'Go to Code Studio', 'code_studio'],
+      ['photo_studio', 'Go to Photo Studio', 'photo_studio'],
+      ['files', 'Go to Files', 'files'],
+      ['scanner', 'Go to Note Scanner & OCR', 'scanner'],
+      ['pdf_studio', 'Go to PDF Reader & Editor', 'pdf_studio'],
+      ['spaces', 'Go to Custom Spaces'],
     ];
+    const enabledNavItems = navItems.filter(([, , mod]) => !mod || isModuleEnabled(mod));
+    const customTabActions: PaletteAction[] = (settings.customTabs ?? []).map((ct) => ({
+      id: `custom-tab-${ct.id}`,
+      group: 'Custom Tabs',
+      label: `Go to ${ct.emoji || '✨'} ${ct.name}`,
+      run: () => openCustomTab(ct.id),
+    }));
 
     const list: PaletteAction[] = [
       { id: 'act-capture', group: 'Quick Actions', label: 'New Quick Capture (N)', run: () => setQuickCaptureOpen(true) },
@@ -93,12 +122,13 @@ export const CommandPalette: React.FC = () => {
       { id: 'act-undo', group: 'History', label: 'Undo Last Action (Ctrl/Cmd+Z)', run: () => undo() },
       { id: 'act-redo', group: 'History', label: 'Redo Last Action (Ctrl/Cmd+Shift+Z)', run: () => redo() },
       { id: 'act-sync', group: 'Sync', label: 'Run Sync Cycle Now', run: () => triggerSyncNow() },
-      ...navItems.map(([view, label]) => ({
+      ...enabledNavItems.map(([view, label]) => ({
         id: `nav-${view}`,
         group: 'Navigate',
         label,
         run: () => setActiveView(view),
       })),
+      ...customTabActions,
       ...THEME_PRESETS.map((preset) => ({
         id: `theme-${preset.id}`,
         group: 'Themes',
@@ -115,11 +145,14 @@ export const CommandPalette: React.FC = () => {
     return list;
   }, [
     setActiveView,
+    openCustomTab,
+    isModuleEnabled,
     setQuickCaptureOpen,
     setSearchOpen,
     setZenOpen,
     patchSettings,
     settings.lowEnergyMode,
+    settings.customTabs,
     startCountdownTimer,
     undo,
     redo,

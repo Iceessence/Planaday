@@ -647,7 +647,7 @@ export async function confirmReceiptImport(
               payload: {
                 ...cur.payload,
                 normalizedName: line.normalizedName,
-                canonicalIngredient: line.canonicalIngredient,
+                canonicalIngredient: line.canonicalIngredient || canonicalizeIngredientName(line.normalizedName),
                 productId,
                 category: line.category,
                 expenseCategory: line.expenseCategory,
@@ -679,7 +679,7 @@ export async function confirmReceiptImport(
                 rawExample: line.rawDescriptions[0],
                 merchantScope: opts.merchant,
                 normalizedName: line.normalizedName,
-                canonicalIngredient: line.canonicalIngredient,
+                canonicalIngredient: line.canonicalIngredient || canonicalizeIngredientName(line.normalizedName),
                 productId,
                 category: line.category,
                 expenseCategory: line.expenseCategory,

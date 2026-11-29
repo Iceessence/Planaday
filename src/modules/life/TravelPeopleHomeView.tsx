@@ -40,6 +40,9 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
   const [petPlantCare, setPetPlantCare] = useState('');
   const [vehicleName, setVehicleName] = useState('');
   const [vehicleMileage, setVehicleMileage] = useState(45000);
+  const [newPackItem, setNewPackItem] = useState<Record<string, string>>({});
+  const [newRsvpName, setNewRsvpName] = useState<Record<string, string>>({});
+  const [vehicleServiceLog, setVehicleServiceLog] = useState<Record<string, { mileage: string; note: string }>>({});
 
   const trips = useMemo(() => records.filter((r) => r.type === 'trip'), [records]);
   const parties = useMemo(() => records.filter((r) => r.type === 'party'), [records]);
@@ -126,28 +129,88 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                     </button>
                   </div>
                 </div>
-                <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>{p.itinerary}</p>
+                <textarea
+                  className="dp-textarea"
+                  style={{ minHeight: 54, fontSize: '0.84rem' }}
+                  placeholder="Flights, lodging confirmations, itinerary…"
+                  defaultValue={p.itinerary || ''}
+                  onBlur={(e) => {
+                    if (e.target.value !== p.itinerary) {
+                      void updateRecord(tr.id, (c) => ({ ...c, payload: { ...c.payload, itinerary: e.target.value } }));
+                    }
+                  }}
+                />
                 <div className="dp-stack" style={{ gap: 4 }}>
                   {(p.packing ?? []).map((pk, idx) => (
-                    <label key={idx} className="dp-row" style={{ cursor: 'pointer', fontSize: '0.86rem' }}>
-                      <input
-                        type="checkbox"
-                        checked={pk.packed}
-                        onChange={() =>
+                    <div key={idx} className="dp-between" style={{ fontSize: '0.86rem' }}>
+                      <label className="dp-row" style={{ cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={pk.packed}
+                          onChange={() =>
+                            void updateRecord(tr.id, (c) => ({
+                              ...c,
+                              payload: {
+                                ...c.payload,
+                                packing: ((c.payload as typeof p).packing ?? []).map((x, i) => (i === idx ? { ...x, packed: !x.packed } : x)),
+                              },
+                            }))
+                          }
+                        />
+                        <span style={{ textDecoration: pk.packed ? 'line-through' : undefined }}>
+                          {pk.item} × {pk.qty}
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        style={{ width: 22, height: 22 }}
+                        onClick={() =>
                           void updateRecord(tr.id, (c) => ({
                             ...c,
-                            payload: {
-                              ...c.payload,
-                              packing: p.packing.map((x, i) => (i === idx ? { ...x, packed: !x.packed } : x)),
-                            },
+                            payload: { ...c.payload, packing: ((c.payload as typeof p).packing ?? []).filter((_, i) => i !== idx) },
                           }))
                         }
-                      />
-                      <span style={{ textDecoration: pk.packed ? 'line-through' : undefined }}>
-                        {pk.item} × {pk.qty}
-                      </span>
-                    </label>
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </div>
                   ))}
+                  <div className="dp-row" style={{ gap: 4, marginTop: 4 }}>
+                    <input
+                      className="dp-input"
+                      style={{ flex: 1, fontSize: '0.82rem', padding: '4px 8px' }}
+                      placeholder="+ Add custom packing item (e.g., Passport)…"
+                      value={newPackItem[tr.id] ?? ''}
+                      onChange={(e) => setNewPackItem((prev) => ({ ...prev, [tr.id]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter') return;
+                        e.preventDefault();
+                        const item = (newPackItem[tr.id] ?? '').trim();
+                        if (!item) return;
+                        setNewPackItem((prev) => ({ ...prev, [tr.id]: '' }));
+                        void updateRecord(tr.id, (c) => ({
+                          ...c,
+                          payload: { ...c.payload, packing: [...(((c.payload as typeof p).packing) ?? []), { item, qty: 1, packed: false }] },
+                        }));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      onClick={() => {
+                        const item = (newPackItem[tr.id] ?? '').trim();
+                        if (!item) return;
+                        setNewPackItem((prev) => ({ ...prev, [tr.id]: '' }));
+                        void updateRecord(tr.id, (c) => ({
+                          ...c,
+                          payload: { ...c.payload, packing: [...(((c.payload as typeof p).packing) ?? []), { item, qty: 1, packed: false }] },
+                        }));
+                      }}
+                    >
+                      + Add
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -175,16 +238,65 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Create Party</button>
           </form>
           {parties.map((pt) => {
-            const p = pt.payload as { guestCount: number };
+            const p = pt.payload as { guestCount: number; dietaryNotes?: string; rsvps?: Array<{ name: string; status: 'Going' | 'Maybe' | 'Declined' }> };
+            const rsvps = p.rsvps ?? [];
+            const goingCount = rsvps.filter((r) => r.status === 'Going').length;
             return (
-              <div key={pt.id} className="dp-between" style={{ padding: 8, background: 'var(--dp-surface-2)', borderRadius: 6 }}>
-                <strong>{pt.title} ({p.guestCount} guests — recipe scale factor {(p.guestCount / 4).toFixed(1)}×)</strong>
-                <div className="dp-row">
-                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void updateRecord(pt.id, (c) => ({ ...c, payload: { ...c.payload, guestCount: Math.max(1, p.guestCount - 1) } }))}>−1 Guest</button>
-                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void updateRecord(pt.id, (c) => ({ ...c, payload: { ...c.payload, guestCount: p.guestCount + 1 } }))}>+1 Guest</button>
-                  <button type="button" className="dp-icon-btn" title="Delete party" onClick={() => void softDeleteRecord(pt.id)}>
-                    <Trash2 size={14} />
-                  </button>
+              <div key={pt.id} className="dp-stack" style={{ padding: 10, background: 'var(--dp-surface-2)', borderRadius: 6, gap: 6 }}>
+                <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  <strong>{pt.title} ({p.guestCount} guests · {goingCount} RSVPs going · scale {(p.guestCount / 4).toFixed(1)}×)</strong>
+                  <div className="dp-row">
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => void updateRecord(pt.id, (c) => ({ ...c, payload: { ...c.payload, guestCount: Math.max(1, p.guestCount - 1) } }))}>−1 Guest</button>
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => void updateRecord(pt.id, (c) => ({ ...c, payload: { ...c.payload, guestCount: p.guestCount + 1 } }))}>+1 Guest</button>
+                    <button type="button" className="dp-icon-btn" title="Delete party" onClick={() => void softDeleteRecord(pt.id)}>
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+                <input
+                  className="dp-input"
+                  style={{ fontSize: '0.8rem', padding: '4px 8px' }}
+                  placeholder="Dietary notes (e.g., 2 gluten-free, 1 nut allergy)…"
+                  defaultValue={p.dietaryNotes && p.dietaryNotes !== 'None' ? p.dietaryNotes : ''}
+                  onBlur={(e) => void updateRecord(pt.id, (c) => ({ ...c, payload: { ...c.payload, dietaryNotes: e.target.value.trim() || 'None' } }))}
+                />
+                <div className="dp-row" style={{ gap: 5, flexWrap: 'wrap' }}>
+                  {rsvps.map((r, idx) => (
+                    <button
+                      key={`${r.name}-${idx}`}
+                      type="button"
+                      className={`dp-chip ${r.status === 'Going' ? 'active' : ''}`}
+                      title="Click to cycle Going / Maybe / Declined"
+                      onClick={() => {
+                        const order: Array<'Going' | 'Maybe' | 'Declined'> = ['Going', 'Maybe', 'Declined'];
+                        const nextStatus = order[(order.indexOf(r.status) + 1) % order.length];
+                        void updateRecord(pt.id, (c) => ({
+                          ...c,
+                          payload: { ...c.payload, rsvps: rsvps.map((x, i) => (i === idx ? { ...x, status: nextStatus } : x)) },
+                        }));
+                      }}
+                    >
+                      {r.name}: {r.status}
+                    </button>
+                  ))}
+                  <input
+                    className="dp-input"
+                    style={{ width: 145, fontSize: '0.78rem', padding: '3px 7px' }}
+                    placeholder="+ Guest RSVP…"
+                    value={newRsvpName[pt.id] ?? ''}
+                    onChange={(e) => setNewRsvpName((prev) => ({ ...prev, [pt.id]: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      const nm = (newRsvpName[pt.id] ?? '').trim();
+                      if (!nm) return;
+                      setNewRsvpName((prev) => ({ ...prev, [pt.id]: '' }));
+                      void updateRecord(pt.id, (c) => ({
+                        ...c,
+                        payload: { ...c.payload, rsvps: [...rsvps, { name: nm, status: 'Going' as const }] },
+                      }));
+                    }}
+                  />
                 </div>
               </div>
             );
@@ -438,16 +550,63 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save</button>
           </form>
           {vehicles.map((v) => {
-            const p = v.payload as { mileage: number; nextOilChangeMileage: number };
+            const p = v.payload as { mileage: number; nextOilChangeMileage: number; serviceHistory?: Array<{ date: string; mileage: number; note: string }> };
+            const draft = vehicleServiceLog[v.id] ?? { mileage: String(p.mileage), note: '' };
             return (
-              <div key={v.id} className="dp-between" style={{ fontSize: '0.86rem' }}>
-                <strong>{v.title}</strong>
-                <div className="dp-row" style={{ gap: 6 }}>
-                  <span className="dp-pill">{p.mileage.toLocaleString()} mi · Next oil: {p.nextOilChangeMileage.toLocaleString()} mi</span>
-                  <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete vehicle" onClick={() => void softDeleteRecord(v.id)}>
-                    <Trash2 size={12} />
+              <div key={v.id} className="dp-stack" style={{ padding: 8, background: 'var(--dp-surface-2)', borderRadius: 6, gap: 6, fontSize: '0.84rem' }}>
+                <div className="dp-between">
+                  <strong>{v.title}</strong>
+                  <div className="dp-row" style={{ gap: 6 }}>
+                    <span className="dp-pill">{p.mileage.toLocaleString()} mi · Next oil: {p.nextOilChangeMileage.toLocaleString()} mi</span>
+                    <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete vehicle" onClick={() => void softDeleteRecord(v.id)}>
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+                <div className="dp-row" style={{ gap: 4 }}>
+                  <input
+                    type="number"
+                    className="dp-input"
+                    style={{ width: 92, padding: '3px 6px', fontSize: '0.78rem' }}
+                    placeholder="Mileage"
+                    value={draft.mileage}
+                    onChange={(e) => setVehicleServiceLog((prev) => ({ ...prev, [v.id]: { ...draft, mileage: e.target.value } }))}
+                  />
+                  <input
+                    className="dp-input"
+                    style={{ flex: 1, padding: '3px 6px', fontSize: '0.78rem' }}
+                    placeholder="Service note (e.g., Oil change + tire rotation)"
+                    value={draft.note}
+                    onChange={(e) => setVehicleServiceLog((prev) => ({ ...prev, [v.id]: { ...draft, note: e.target.value } }))}
+                  />
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={async () => {
+                      const mi = Number(draft.mileage) || p.mileage;
+                      const note = draft.note.trim() || 'Mileage update';
+                      const isOil = /oil/i.test(note);
+                      await updateRecord(v.id, (c) => ({
+                        ...c,
+                        payload: {
+                          ...c.payload,
+                          mileage: mi,
+                          nextOilChangeMileage: isOil ? mi + 5000 : p.nextOilChangeMileage,
+                          serviceHistory: [{ date: logicalToday, mileage: mi, note }, ...(p.serviceHistory ?? [])].slice(0, 20),
+                        },
+                      }));
+                      setVehicleServiceLog((prev) => ({ ...prev, [v.id]: { mileage: String(mi), note: '' } }));
+                      pushToast(`Logged service for ${v.title}`);
+                    }}
+                  >
+                    + Log Service
                   </button>
                 </div>
+                {(p.serviceHistory ?? []).slice(0, 3).map((sh, i) => (
+                  <div key={i} className="dp-muted" style={{ fontSize: '0.75rem' }}>
+                    {sh.date} @ {sh.mileage.toLocaleString()} mi — {sh.note}
+                  </div>
+                ))}
               </div>
             );
           })}

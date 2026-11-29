@@ -1,11 +1,12 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { Activity, Bell, Check, Dumbbell, Pill, Plus, RefreshCw, SkipForward, Trash2, Users } from 'lucide-react';
+import { Activity, Bell, Check, Dumbbell, Edit3, Pill, Plus, RefreshCw, SkipForward, Trash2, Users } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { addDaysIso, diffDaysIso, formatTimeDisplay } from '../../core/temporal';
 import { evaluateAutomations } from '../../core/automations';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
+import { ModalDialog } from '../../components/Common/ModalDialog';
 import type { ChorePayload, LifeRecord, TaskPayload } from '../../core/types';
 
 export interface MedicationPayload {
@@ -124,6 +125,18 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
   const [medFilter, setMedFilter] = useState<'all' | 'refill_due' | 'taken_today' | 'remaining_today'>('all');
   const [medSortBy, setMedSortBy] = useState<'time' | 'doses' | 'refillDate' | 'name'>('time');
   const [medSortDir, setMedSortDir] = useState<'asc' | 'desc'>('asc');
+  const [editingMed, setEditingMed] = useState<{
+    id: string;
+    title: string;
+    dose: string;
+    frequency: string;
+    timeOfDay: string;
+    secondTimeOfDay: string;
+    foodNote: string;
+    pillsRemaining: number;
+    refillByDate: string;
+    refillAlertDoses: number;
+  } | null>(null);
 
   // Workout & Wellness state
   const [workoutTitle, setWorkoutTitle] = useState('');
@@ -603,6 +616,29 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
                   <button
                     type="button"
                     className="dp-icon-btn"
+                    title="Edit medication"
+                    aria-label={`Edit ${m.title}`}
+                    onClick={() =>
+                      setEditingMed({
+                        id: m.id,
+                        title: m.title,
+                        dose: p.dose || '1 dose',
+                        frequency: p.frequency || 'Once daily',
+                        timeOfDay: p.timeOfDay || '08:00',
+                        secondTimeOfDay: p.secondTimeOfDay || '',
+                        foodNote: p.foodNote || '',
+                        pillsRemaining: remaining,
+                        refillByDate: p.refillByDate || addDaysIso(logicalToday, 30),
+                        refillAlertDoses: p.refillAlertDoses ?? 7,
+                      })
+                    }
+                  >
+                    <Edit3 size={14} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="dp-icon-btn"
                     title="Move medication to Trash"
                     aria-label={`Delete ${m.title}`}
                     onClick={guardAction('action-3', async () => {
@@ -615,54 +651,52 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
                 </div>
               </div>
 
-              {/* Recent Taken / Skipped Log & Refill Supply Customizer */}
-              {((p.takenLog?.length ?? 0) > 0 || (p.skippedLog?.length ?? 0) > 0) && (
-                <details className="dp-details">
-                  <summary style={{ fontSize: '0.78rem' }}>
-                    Dose History ({p.takenLog?.length ?? 0} taken · {p.skippedLog?.length ?? 0} skipped) &amp; Refill Settings
-                  </summary>
-                  <div className="dp-stack" style={{ marginTop: 8, gap: 6, fontSize: '0.8rem' }}>
-                    <div className="dp-row" style={{ gap: 8 }}>
-                      <label className="dp-row" style={{ gap: 4 }}>
-                        <span className="dp-muted">Refill amount:</span>
-                        <input
-                          type="number"
-                          min={1}
-                          className="dp-input"
-                          style={{ width: 64, padding: '2px 6px' }}
-                          value={refillAddQty[m.id] ?? 30}
-                          onChange={(e) => setRefillAddQty((prev) => ({ ...prev, [m.id]: Math.max(1, Number(e.target.value) || 30) }))}
-                        />
-                        <span className="dp-muted">doses</span>
-                      </label>
-                      <label className="dp-row" style={{ gap: 4 }}>
-                        <span className="dp-muted">Refill By Date:</span>
-                        <input
-                          type="date"
-                          className="dp-input"
-                          style={{ width: 'auto', padding: '2px 6px' }}
-                          value={p.refillByDate || ''}
-                          onChange={(e) =>
-                            void updateRecord(m.id, (c) => ({ ...c, payload: { ...c.payload, refillByDate: e.target.value } }))
-                          }
-                        />
-                      </label>
-                    </div>
-                    <div className="dp-row" style={{ gap: 5 }}>
-                      {(p.takenLog ?? []).slice(-6).reverse().map((t, idx) => (
-                        <span key={`t-${idx}`} className="dp-pill">
-                          ✓ {t.date} @ {t.timeHHMM ? formatTimeDisplay(t.timeHHMM, settings.timeFormat) : new Date(t.takenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                        </span>
-                      ))}
-                      {(p.skippedLog ?? []).slice(-4).reverse().map((s, idx) => (
-                        <span key={`s-${idx}`} className="dp-pill">
-                          ⏭ Skipped {s.date}
-                        </span>
-                      ))}
-                    </div>
+              {/* Recent Taken / Skipped Log & Refill Supply Customizer — always accessible! */}
+              <details className="dp-details">
+                <summary style={{ fontSize: '0.78rem' }}>
+                  Dose History ({p.takenLog?.length ?? 0} taken · {p.skippedLog?.length ?? 0} skipped) &amp; Refill Settings
+                </summary>
+                <div className="dp-stack" style={{ marginTop: 8, gap: 6, fontSize: '0.8rem' }}>
+                  <div className="dp-row" style={{ gap: 8 }}>
+                    <label className="dp-row" style={{ gap: 4 }}>
+                      <span className="dp-muted">Refill amount:</span>
+                      <input
+                        type="number"
+                        min={1}
+                        className="dp-input"
+                        style={{ width: 64, padding: '2px 6px' }}
+                        value={refillAddQty[m.id] ?? 30}
+                        onChange={(e) => setRefillAddQty((prev) => ({ ...prev, [m.id]: Math.max(1, Number(e.target.value) || 30) }))}
+                      />
+                      <span className="dp-muted">doses</span>
+                    </label>
+                    <label className="dp-row" style={{ gap: 4 }}>
+                      <span className="dp-muted">Refill By Date:</span>
+                      <input
+                        type="date"
+                        className="dp-input"
+                        style={{ width: 'auto', padding: '2px 6px' }}
+                        value={p.refillByDate || ''}
+                        onChange={(e) =>
+                          void updateRecord(m.id, (c) => ({ ...c, payload: { ...c.payload, refillByDate: e.target.value } }))
+                        }
+                      />
+                    </label>
                   </div>
-                </details>
-              )}
+                  <div className="dp-row" style={{ gap: 5 }}>
+                    {(p.takenLog ?? []).slice(-6).reverse().map((t, idx) => (
+                      <span key={`t-${idx}`} className="dp-pill">
+                        ✓ {t.date} @ {t.timeHHMM ? formatTimeDisplay(t.timeHHMM, settings.timeFormat) : new Date(t.takenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                      </span>
+                    ))}
+                    {(p.skippedLog ?? []).slice(-4).reverse().map((s, idx) => (
+                      <span key={`s-${idx}`} className="dp-pill">
+                        ⏭ Skipped {s.date}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </details>
             </div>
           );
         })}
@@ -764,6 +798,70 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           })}
         </div>
       </div>
+
+      <ModalDialog open={Boolean(editingMed)} onClose={() => setEditingMed(null)} title="Edit Medication">
+        {editingMed && (
+          <form
+            className="dp-stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editingMed.title.trim()) return;
+              await updateRecord<MedicationPayload>(editingMed.id, (c) => ({
+                ...c,
+                title: editingMed.title.trim(),
+                payload: {
+                  ...c.payload,
+                  dose: editingMed.dose.trim() || '1 dose',
+                  frequency: editingMed.frequency.trim() || 'Once daily',
+                  timeOfDay: editingMed.timeOfDay || '08:00',
+                  secondTimeOfDay: editingMed.secondTimeOfDay || undefined,
+                  foodNote: editingMed.foodNote.trim() || undefined,
+                  pillsRemaining: Math.max(0, editingMed.pillsRemaining),
+                  refillByDate: editingMed.refillByDate,
+                  refillAlertDoses: Math.max(1, editingMed.refillAlertDoses),
+                },
+              }));
+              setEditingMed(null);
+              pushToast('Updated medication', { canUndo: true });
+            }}
+          >
+            <input className="dp-input" value={editingMed.title} onChange={(e) => setEditingMed({ ...editingMed, title: e.target.value })} placeholder="Medication name" />
+            <div className="dp-row">
+              <input list="dp-med-doses" className="dp-input" style={{ flex: 1 }} value={editingMed.dose} onChange={(e) => setEditingMed({ ...editingMed, dose: e.target.value })} placeholder="Dose" />
+              <input list="dp-med-freqs" className="dp-input" style={{ flex: 1 }} value={editingMed.frequency} onChange={(e) => setEditingMed({ ...editingMed, frequency: e.target.value })} placeholder="Frequency" />
+            </div>
+            <div className="dp-row">
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">1st Time:</span>
+                <input type="time" className="dp-input" style={{ width: 118 }} value={editingMed.timeOfDay} onChange={(e) => setEditingMed({ ...editingMed, timeOfDay: e.target.value })} />
+              </label>
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">2nd Time:</span>
+                <input type="time" className="dp-input" style={{ width: 118 }} value={editingMed.secondTimeOfDay} onChange={(e) => setEditingMed({ ...editingMed, secondTimeOfDay: e.target.value })} />
+              </label>
+            </div>
+            <div className="dp-row">
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Supply:</span>
+                <input type="number" min={0} className="dp-input" style={{ width: 72 }} value={editingMed.pillsRemaining} onChange={(e) => setEditingMed({ ...editingMed, pillsRemaining: Math.max(0, Number(e.target.value) || 0) })} />
+              </label>
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Refill by:</span>
+                <input type="date" className="dp-input" style={{ width: 'auto' }} value={editingMed.refillByDate} onChange={(e) => setEditingMed({ ...editingMed, refillByDate: e.target.value })} />
+              </label>
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Alert ≤</span>
+                <input type="number" min={1} className="dp-input" style={{ width: 60 }} value={editingMed.refillAlertDoses} onChange={(e) => setEditingMed({ ...editingMed, refillAlertDoses: Math.max(1, Number(e.target.value) || 7) })} />
+              </label>
+            </div>
+            <input list="dp-med-notes" className="dp-input" value={editingMed.foodNote} onChange={(e) => setEditingMed({ ...editingMed, foodNote: e.target.value })} placeholder="Food / timing note" />
+            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="dp-btn" onClick={() => setEditingMed(null)}>Cancel</button>
+              <button type="submit" className="dp-btn dp-btn-primary">Save Medication</button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
     </div>
   );
 };

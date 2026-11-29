@@ -21,11 +21,15 @@ export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
       'Quick Capture sends undated tasks to Tasks Inbox. Choose Plan for today in the capture dialog, or move a task to Today from the Inbox.',
       'The Inbox shows active tasks without a planned date. Planning a task for today preserves its hard due date.',
       'Includes receipt scanning, calendar time suggestions, searchable project links, and Daily Notes improvements.',
+      'Complete 5.0.0 human-audit polish across all 56 modules: full Edit modals (Pantry, Groceries, Recipes, Finance Bills/Envelopes/Expenses, Medications, Goals/Habits/Routines, Life Events), scoped recurring Calendar edits & deletes, persistent Task stopwatches, monthly split-category Finance budgets, interactive Physical Planner live grids, Document Scanner & PDF Studio table-to-spreadsheet conversion, Lab Calibration pass/fail audit history, and unary % support in Calculator.',
     ],
     bugFixes: [
       'New Notes stay bound to the newly created record during the transition into the editor.',
       'After planning an Inbox task, keyboard focus returns to the selected filter.',
       'Android packaging registers the Local Notifications plugin for native reminders.',
+      'Defined missing CSS tokens and classes (--dp-paper-alt, --dp-radius, .dp-badge, .dp-chip, .dp-grid-4) and fixed mobile portrait layout cascades across studios.',
+      'Upgraded Toast notifications to progressive top-layer popover="manual" with accessible live-region and ariaNotify announcements, and scoped Trash strictly to the active workspace and profile.',
+      'Fixed Notes [[WikiLink]] insertion preserving unsaved drafts, Custom Tab 1-tap Habit/Alarm toggles, Kanban column-delete card migration, Whiteboard stale closures & dark-mode minimap, Spreadsheet negative/single-slice charts, and Settings currency/timezone controls.',
     ],
     performanceAndSync: [
       'Task search defers filtering and sorting so the input stays responsive.',

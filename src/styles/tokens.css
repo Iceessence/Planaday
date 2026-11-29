@@ -8,6 +8,8 @@
   --dp-canvas: #efe9dc;
   --dp-paper: #faf6ee;
   --dp-surface-2: #f2ebdc;
+  --dp-surface: var(--dp-paper);
+  --dp-paper-alt: var(--dp-surface-2);
   --dp-ink: #2a241d;
   --dp-muted: #6b5f50;
   --dp-accent: #a97434;
@@ -40,6 +42,7 @@
   --dp-space-4: 18px;
   --dp-space-5: 24px;
   --dp-radius-sm: 6px;
+  --dp-radius: var(--dp-radius-sm);
   --dp-radius-md: 11px;
   --dp-radius-lg: 16px;
 

@@ -225,6 +225,17 @@ export function computeChoreFreshnessAtDate(chore: ChorePayload, asOfDateIso: st
     return { freshnessPct: 100, status: 'paused', effectiveDueDate: chore.nextDueDate };
   }
 
+  // Usage-counter chores trigger due_today immediately once usageCount reaches usageTarget!
+  if (chore.choreMode === 'usage_counter') {
+    const target = Math.max(1, chore.usageTarget ?? 5);
+    const current = Math.max(0, chore.usageCount ?? 0);
+    if (current >= target) {
+      return { freshnessPct: 15, status: 'due_today', effectiveDueDate: asOfDateIso };
+    }
+    const pct = Math.min(100, Math.max(25, Math.round(((target - current) / target) * 100)));
+    return { freshnessPct: pct, status: target - current === 1 ? 'due_soon' : 'fresh', effectiveDueDate: chore.nextDueDate };
+  }
+
   // Reconstruct historical state strictly from completion ledger entries on/before asOfDateIso
   const lastDone = (chore.completions ?? []).reduce<string | null>((latest, c) => c.completedDate <= asOfDateIso && (!latest || c.completedDate > latest) ? c.completedDate : latest, chore.lastCompletedDate && chore.lastCompletedDate <= asOfDateIso ? chore.lastCompletedDate : null);
   const interval = Math.max(1, chore.intervalDays || 7);

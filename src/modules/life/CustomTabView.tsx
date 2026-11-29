@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createId } from '../../core/db';
-import { createRecord } from '../../core/repository';
+import { createRecord, updateRecord } from '../../core/repository';
 import { completeActionAtomically, minutesToTime } from '../../core/planActions';
 import { formatTimeDisplay } from '../../core/temporal';
 import { ALARM_RINGTONES } from '../../core/audio';
@@ -51,13 +51,17 @@ const WIDGET_TYPES: Array<{ type: CustomWidgetType; emoji: string; label: string
 
 const BUILTIN_TABS: Array<{ view: NavView; label: string; emoji: string }> = [
   { view: 'home', label: 'Home Dashboard', emoji: '🏠' },
+  { view: 'quick_glance', label: 'Quick Glance', emoji: '⚡' },
   { view: 'today', label: 'Today Spread', emoji: '📖' },
   { view: 'calendar', label: 'Flow Calendar', emoji: '📅' },
+  { view: 'task_calendar', label: 'Task Calendar', emoji: '🧭' },
   { view: 'planner', label: 'Week / Month / Year', emoji: '🗓️' },
+  { view: 'digital_planner', label: 'Physical Planner', emoji: '📒' },
   { view: 'all_in_one', label: 'All-in-One Scroll', emoji: '📜' },
   { view: 'tasks', label: 'Tasks', emoji: '✅' },
   { view: 'chores', label: 'Chores', emoji: '🧹' },
   { view: 'history', label: 'History & Reviews', emoji: '🏆' },
+  { view: 'reports', label: 'Reports & Analytics', emoji: '📊' },
   { view: 'alarms', label: 'Smart Alarms', emoji: '⏰' },
   { view: 'timers', label: 'Timers & Pomodoro', emoji: '⏱️' },
   { view: 'stopwatch', label: 'Stopwatch & Ledger', emoji: '⏱️' },
@@ -65,16 +69,33 @@ const BUILTIN_TABS: Array<{ view: NavView; label: string; emoji: string }> = [
   { view: 'notes', label: 'Notes & Graph', emoji: '📝' },
   { view: 'thoughts', label: 'Thought Inbox', emoji: '💡' },
   { view: 'diary', label: 'Diary & Mood', emoji: '📓' },
+  { view: 'events', label: 'Life Events & Countdowns', emoji: '🎉' },
   { view: 'recipes', label: 'Recipes', emoji: '🍳' },
   { view: 'pantry', label: 'Pantry Lots', emoji: '🥫' },
   { view: 'meals', label: 'Meal Planner', emoji: '🍽️' },
   { view: 'shopping', label: 'Groceries', emoji: '🛒' },
+  { view: 'receipts', label: 'Receipts & Spending', emoji: '🧾' },
   { view: 'goals', label: 'Goals', emoji: '🎯' },
   { view: 'habits', label: 'Habits & Routines', emoji: '🔥' },
   { view: 'health', label: 'Health & Meds', emoji: '💊' },
   { view: 'finance', label: 'Finance & Bills', emoji: '💰' },
   { view: 'people', label: 'People & Gifts', emoji: '👥' },
   { view: 'travel', label: 'Travel & Trips', emoji: '✈️' },
+  { view: 'home_assets', label: 'Home Assets & Bins', emoji: '🏡' },
+  { view: 'lab', label: 'Lab Management', emoji: '🧪' },
+  { view: 'calculator', label: 'Calculator & Graph', emoji: '🧮' },
+  { view: 'spreadsheets', label: 'Spreadsheets', emoji: '📈' },
+  { view: 'presentations', label: 'Presentations', emoji: '📽️' },
+  { view: 'kanban', label: 'Kanban Boards', emoji: '🗂️' },
+  { view: 'whiteboard', label: 'Whiteboard Canvas', emoji: '🎨' },
+  { view: 'pdf_studio', label: 'PDF Studio', emoji: '📄' },
+  { view: 'scanner', label: 'Document Scanner', emoji: '📷' },
+  { view: 'files', label: 'Universal Files', emoji: '📁' },
+  { view: 'projects', label: 'Projects & Records', emoji: '🚀' },
+  { view: 'game_dev', label: 'Game Dev Studio', emoji: '🎮' },
+  { view: 'book_writing', label: 'Book Studio', emoji: '📚' },
+  { view: 'code_studio', label: 'Code Sandbox', emoji: '💻' },
+  { view: 'photo_studio', label: 'Camera & Photos', emoji: '🖼️' },
   { view: 'guide', label: 'Guide & Help', emoji: '❓' },
   { view: 'settings', label: 'Settings & Sync', emoji: '⚙️' },
 ];
@@ -676,7 +697,7 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                             aria-label="Choose a Planaday tab to open"
                             className="dp-select"
                             style={{ flex: '1 1 190px' }}
-                            value={pickTabTarget[w.id] ?? 'today'}
+                            value={pickTabTarget[w.id] ?? 'view:today'}
                             onChange={(e) => setPickTabTarget((p) => ({ ...p, [w.id]: e.target.value }))}
                           >
                             <optgroup label="Built-In Planner Tabs">
@@ -907,7 +928,9 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                             {
                               doDate: logicalToday,
                               tags: w.filterTag ? [w.filterTag.toLowerCase()] : [],
-                              priority: (w.filterPriority as TaskPayload extends never ? never : 'medium') || 'medium',
+                              priority: (w.filterPriority as 'urgent' | 'high' | 'medium' | 'low' | undefined) || 'medium',
+                              sharedWithAll: Boolean(w.onlySharedImportant),
+                              isImportant: Boolean(w.onlySharedImportant),
                             }
                           );
                           setTaskInputs((p) => ({ ...p, [w.id]: '' }));
@@ -981,11 +1004,28 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                         const p = normalizeAlarmPayload(a.payload as Record<string, unknown>);
                         const nxt = computeNextAlarmTrigger(a.payload as Record<string, unknown>);
                         return (
-                          <div key={a.id} className="dp-between" style={{ padding: '6px 8px', background: 'var(--dp-surface-2)', borderRadius: 6 }}>
-                            <span>
-                              <strong style={{ fontFamily: 'var(--dp-font-mono)' }}>{p.time}</strong> · {a.title}{' '}
-                              {nxt && <span className="dp-muted" style={{ fontSize: '0.75rem' }}>({nxt.countdownText})</span>}
-                            </span>
+                          <div key={a.id} className="dp-between" style={{ padding: '6px 8px', background: 'var(--dp-surface-2)', borderRadius: 6, opacity: p.enabled ? 1 : 0.65 }}>
+                            <label className="dp-row" style={{ gap: 8, cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={p.enabled}
+                                aria-label={`Enable alarm ${a.title}`}
+                                onChange={() =>
+                                  void updateRecord<Record<string, unknown>>(a.id, (cur) => ({
+                                    ...cur,
+                                    payload: { ...cur.payload, enabled: !p.enabled },
+                                  }))
+                                }
+                              />
+                              <span>
+                                <strong style={{ fontFamily: 'var(--dp-font-mono)' }}>{formatTimeDisplay(p.time, settings.timeFormat)}</strong> · {a.title}{' '}
+                                {p.enabled && nxt ? (
+                                  <span className="dp-muted" style={{ fontSize: '0.75rem' }}>({nxt.countdownText})</span>
+                                ) : (
+                                  <span className="dp-muted" style={{ fontSize: '0.75rem' }}>(Off)</span>
+                                )}
+                              </span>
+                            </label>
                             <button type="button" className="dp-btn dp-btn-sm" onClick={() => triggerAlarmRing(a)}>
                               ▶ Ring
                             </button>
@@ -1001,24 +1041,42 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
 
                 {/* HABITS STRIP WIDGET */}
                 {w.type === 'habits' && (
-                  <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-                    {allHabits.length === 0 ? (
-                      <span className="dp-muted" style={{ fontSize: '0.84rem' }}>No habits yet.</span>
-                    ) : (
-                      allHabits.slice(0, limit).map((h) => {
-                        const done = Boolean(h.payload.logs?.[logicalToday]?.value);
-                        return (
-                          <button
-                            key={h.id}
-                            type="button"
-                            className={`dp-btn dp-btn-sm ${done ? 'dp-btn-primary' : ''}`}
-                            onClick={() => setActiveView('habits')}
-                          >
-                            {done ? '✓' : '○'} {h.title}
-                          </button>
-                        );
-                      })
-                    )}
+                  <div className="dp-stack" style={{ gap: 8 }}>
+                    <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                      {allHabits.length === 0 ? (
+                        <span className="dp-muted" style={{ fontSize: '0.84rem' }}>No habits yet.</span>
+                      ) : (
+                        allHabits.slice(0, limit).map((h) => {
+                          const done = Boolean(h.payload.logs?.[logicalToday]?.value);
+                          return (
+                            <button
+                              key={h.id}
+                              type="button"
+                              className={`dp-btn dp-btn-sm ${done ? 'dp-btn-primary' : ''}`}
+                              aria-pressed={done}
+                              title="Tap to toggle today's completion"
+                              onClick={async () => {
+                                await updateRecord<HabitPayload>(h.id, (cur) => {
+                                  const logs = { ...(cur.payload.logs ?? {}) };
+                                  if (logs[logicalToday]?.value) {
+                                    delete logs[logicalToday];
+                                  } else {
+                                    logs[logicalToday] = { value: cur.payload.targetQuantity || 1 };
+                                  }
+                                  return { ...cur, payload: { ...cur.payload, logs } };
+                                });
+                                pushToast(done ? `Unchecked "${h.title}"` : `Checked off "${h.title}" ✓`, { tone: done ? 'info' : 'ok' });
+                              }}
+                            >
+                              {done ? '✓' : '○'} {h.title}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                    <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setActiveView('habits')}>
+                      Manage Habits →
+                    </button>
                   </div>
                 )}
 

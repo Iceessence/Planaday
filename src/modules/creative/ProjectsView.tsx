@@ -60,8 +60,43 @@ const PROJECT_TEMPLATES = [
 export const ProjectsView: React.FC = () => {
   const {
     records, settings, pushToast, setActiveView, setSelectedNoteId, selectedProjectId, setSelectedProjectId,
-    recordToOpen, setRecordToOpen,
+    openPdfInStudio, openEventInCalendar, recordToOpen, setRecordToOpen,
   } = useApp();
+
+  const openLinkedRecord = (target: LifeRecord) => {
+    if (target.type === 'note') {
+      setSelectedNoteId(target.id);
+      setActiveView('notes');
+    } else if (target.type === 'pdf_doc') {
+      openPdfInStudio(target.id);
+    } else if (target.type === 'event') {
+      const sd = (target.payload as { startDate?: string })?.startDate;
+      openEventInCalendar(target.id, sd);
+    } else if (target.type === 'project') {
+      setSelectedProjectId(target.id);
+      setActiveView('projects');
+    } else {
+      const viewMap: Partial<Record<LifeRecord['type'], Parameters<typeof setActiveView>[0]>> = {
+        task: 'tasks',
+        goal: 'goals',
+        spreadsheet: 'spreadsheets',
+        presentation: 'presentations',
+        kanban_board: 'kanban',
+        whiteboard: 'whiteboard',
+        code_project: 'code_studio',
+        game_project: 'game_dev',
+        book_project: 'book_writing',
+        file_folder: 'files',
+      };
+      const dest = viewMap[target.type];
+      if (dest) {
+        if (target.type === 'task') {
+          setRecordToOpen({ id: target.id, type: 'task' });
+        }
+        setActiveView(dest);
+      }
+    }
+  };
   
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
@@ -383,10 +418,14 @@ export const ProjectsView: React.FC = () => {
                       <span key={target.id} className="dp-badge" style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 5 }}>
                         [{target.type}] {target.title}
                         {relation === 'backlink' && <span className="dp-muted">Backlink</span>}
-                        {target.type === 'note' && (
-                          <button type="button" className="dp-btn dp-btn-sm" aria-label={`Open linked note ${target.title}`}
-                            onClick={() => { setSelectedNoteId(target.id); setActiveView('notes'); }}>Open</button>
-                        )}
+                        <button
+                          type="button"
+                          className="dp-btn dp-btn-sm"
+                          aria-label={`Open linked ${target.type} ${target.title}`}
+                          onClick={() => openLinkedRecord(target)}
+                        >
+                          Open
+                        </button>
                         {removable && (
                           <button type="button" className="dp-btn dp-btn-sm" aria-label={`Unlink ${target.title}`}
                             onClick={() => void changeAssetLink(activeProj.id, target, false)}>Unlink</button>

@@ -197,7 +197,24 @@ export const FileManagerView: React.FC = () => {
                 >
                   {fp.parentFolderId ? '↳ ' : '📂 '} {f.title}
                 </button>
-                <button type="button" className="dp-btn" aria-label={`Delete folder ${f.title}`} title="Delete folder" onClick={() => void softDeleteRecord(f.id)}><Trash2 size={11} /></button>
+                <button
+                  type="button"
+                  className="dp-btn"
+                  aria-label={`Delete folder ${f.title}`}
+                  title="Delete folder"
+                  onClick={async () => {
+                    for (const d of docs) {
+                      if ((d.payload as { folderId?: string | null }).folderId === f.id) {
+                        await updateRecord(d.id, (c) => ({ ...c, payload: { ...(c.payload as Record<string, unknown>), folderId: null } }), { skipUndo: true });
+                      }
+                    }
+                    if (activeFolderId === f.id) setActiveFolderId('all');
+                    await softDeleteRecord(f.id);
+                    pushToast(`Moved folder "${f.title}" to Trash (documents kept in All Folders)`, { canUndo: true });
+                  }}
+                >
+                  <Trash2 size={11} />
+                </button>
               </div>
             );
           })}

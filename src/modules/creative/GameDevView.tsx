@@ -239,22 +239,35 @@ export const GameDevView: React.FC = () => {
                     <input className="dp-input" placeholder="Prerequisite skill name" value={entityPrereq} onChange={(e) => setEntityPrereq(e.target.value)} style={{ width: 165 }} />
                   )}
                 </div>
-                <div style={{ display: 'flex', gap: '0.35rem' }}>
-                  <input
-                    className="dp-input"
-                    placeholder={tab === 'logic' ? 'Pseudo-code, state machine rule, or Verse/C#/GDScript snippet...' : 'Description, stats, loot table, or lore notes...'}
-                    value={entityDetails}
-                    onChange={(e) => setEntityDetails(e.target.value)}
-                    style={{ flex: 1, fontFamily: tab === 'logic' ? 'monospace' : 'inherit' }}
-                  />
+                <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'flex-start' }}>
+                  {tab === 'logic' ? (
+                    <textarea
+                      className="dp-textarea"
+                      rows={3}
+                      placeholder="Pseudo-code, state machine rule, or Verse/C#/GDScript snippet..."
+                      value={entityDetails}
+                      onChange={(e) => setEntityDetails(e.target.value)}
+                      style={{ flex: 1, fontFamily: 'monospace' }}
+                    />
+                  ) : (
+                    <input
+                      className="dp-input"
+                      placeholder="Description, stats, loot table, or lore notes..."
+                      value={entityDetails}
+                      onChange={(e) => setEntityDetails(e.target.value)}
+                      style={{ flex: 1 }}
+                    />
+                  )}
                   <button type="button" className="dp-btn dp-btn-primary" onClick={guardAction('entity-create', () => addEntity(defaultK))}>
                     <Plus size={13} /> Add
                   </button>
                 </div>
 
                 {/* Visual Interactive Skill Tree SVG (§31.4) */}
-                {tab === 'skills' && list.length > 0 && (
-                  <svg viewBox="0 0 640 190" style={{ width: '100%', height: 190, background: 'var(--dp-paper-alt)', borderRadius: 'var(--dp-radius)', border: '1px solid var(--dp-border)' }}>
+                {tab === 'skills' && list.length > 0 && (() => {
+                  const treeH = Math.max(190, Math.ceil(list.length / 5) * 76 + 44);
+                  return (
+                  <svg viewBox={`0 0 640 ${treeH}`} style={{ width: '100%', height: treeH, background: 'var(--dp-paper-alt)', borderRadius: 'var(--dp-radius)', border: '1px solid var(--dp-border)' }}>
                     {list.map((sk, idx) => {
                       const cx = 75 + (idx % 5) * 120;
                       const cy = 48 + Math.floor(idx / 5) * 76;
@@ -274,7 +287,8 @@ export const GameDevView: React.FC = () => {
                       );
                     })}
                   </svg>
-                )}
+                  );
+                })()}
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '0.5rem' }}>
                   {list.map((ent) => {

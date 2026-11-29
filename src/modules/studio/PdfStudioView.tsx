@@ -1056,17 +1056,48 @@ export const PdfStudioView: React.FC = () => {
                   const pNum = activeDoc.payload.currentPage;
                   const txt = activeDoc.payload.extractedTextByPage?.[pNum] || '';
                   const tbl = extractTableFromOcrText(txt);
-                  const cells: Record<string, string> = {};
+                  const sheetCells: Record<string, { raw: string; bold?: boolean }> = {};
+                  let maxRows = 12;
+                  let maxCols = 6;
                   if (tbl) {
-                    tbl.headers.forEach((h, c) => (cells[`${String.fromCharCode(65 + Math.min(25, c))}1`] = h));
-                    tbl.rows.forEach((row, r) => row.forEach((v, c) => (cells[`${String.fromCharCode(65 + Math.min(25, c))}${r + 2}`] = v)));
+                    maxCols = Math.max(4, tbl.headers.length);
+                    maxRows = Math.max(12, tbl.rows.length + 2);
+                    tbl.headers.forEach((h, c) => {
+                      sheetCells[`${String.fromCharCode(65 + Math.min(25, c))}1`] = { raw: h, bold: true };
+                    });
+                    tbl.rows.forEach((row, r) =>
+                      row.forEach((v, c) => {
+                        sheetCells[`${String.fromCharCode(65 + Math.min(25, c))}${r + 2}`] = { raw: v };
+                      })
+                    );
                   } else {
-                    txt.split(/\r?\n/).slice(0, 50).forEach((ln, r) => (cells[`A${r + 1}`] = ln));
+                    const textLines = txt.split(/\r?\n/).slice(0, 50);
+                    maxRows = Math.max(12, textLines.length + 2);
+                    textLines.forEach((ln, r) => {
+                      sheetCells[`A${r + 1}`] = { raw: ln };
+                    });
                   }
+                  const sheetId = `sh_pdf_${Date.now()}`;
                   await createRecord(
                     'spreadsheet',
                     `${activeDoc.title} Table (p.${pNum})`,
-                    { cells, csvPreview: tbl?.csv ?? txt },
+                    {
+                      sheets: [
+                        {
+                          id: sheetId,
+                          name: `Page ${pNum}`,
+                          rows: maxRows,
+                          cols: maxCols,
+                          cells: sheetCells,
+                          freezeHeader: true,
+                          namedRanges: {},
+                        },
+                      ],
+                      activeSheetId: sheetId,
+                      charts: [],
+                      revisions: [],
+                      csvPreview: tbl?.csv ?? txt,
+                    },
                     { links: [{ targetId: activeDoc.id, targetType: 'pdf_doc', relation: 'pdf_page', label: `${activeDoc.title}#page=${pNum}` }] }
                   );
                   pushToast(`Extracted Page ${pNum} table to Spreadsheets!`);
@@ -1442,11 +1473,27 @@ export const PdfStudioView: React.FC = () => {
                         type="button"
                         className="dp-btn dp-btn-sm"
                         onClick={async () => {
+                          const blob = await db.blobs.get(rev.blobHash);
+                          let restoredPages = activeDoc.payload.pageCount;
+                          if (blob?.data) {
+                            try {
+                              const info = await inspectPdfBytes(new Uint8Array(blob.data));
+                              restoredPages = Math.max(1, info.pageCount);
+                            } catch {
+                              // Keep previous page count if bytes cannot be inspected
+                            }
+                          }
                           await updateRecord<PdfDocPayload>(activeDoc.id, (cur) => ({
                             ...cur,
-                            payload: { ...cur.payload, activeBlobHash: rev.blobHash },
+                            payload: {
+                              ...cur.payload,
+                              activeBlobHash: rev.blobHash,
+                              pageCount: restoredPages,
+                              currentPage: Math.min(cur.payload.currentPage, restoredPages),
+                            },
                           }));
-                          pushToast(`Restored "${rev.label}"`);
+                          setRenderedPages({});
+                          pushToast(`Restored "${rev.label}" (${restoredPages} page${restoredPages === 1 ? '' : 's'})`, { tone: 'ok' });
                         }}
                       >
                         Restore Version
@@ -1459,35 +1506,35 @@ export const PdfStudioView: React.FC = () => {
 
             {/* Center Interactive PDF Page Viewport */}
             <div
-              className="dp-card"
+              className={`dp-card ${activeDoc.payload.viewMode === 'spread' ? 'dp-pdf-spread' : ''}`}
               style={{
                 padding: 14,
                 minHeight: 480,
                 background: 'var(--dp-surface-2)',
                 display: 'grid',
-                gridTemplateColumns: activeDoc.payload.viewMode === 'spread' ? 'repeat(2, minmax(0, 1fr))' : '1fr',
+                gridTemplateColumns: activeDoc.payload.viewMode === 'spread' ? undefined : '1fr',
                 gap: 14,
                 alignItems: 'start',
-                justifyItems: 'center',
-                overflowAuto: 'auto',
-              } as React.CSSProperties}
+                justifyItems: activeDoc.payload.zoom > 1 ? 'start' : 'center',
+                overflow: 'auto',
+              }}
             >
               {visiblePageNumbers.map((pageNum) => {
                 const pageAnns = (activeDoc.payload.annotations ?? []).filter((a) => a.pageIndex === pageNum - 1);
                 const pageReds = (activeDoc.payload.pendingRedactions ?? []).filter((r) => r.pageIndex === pageNum - 1);
                 const imgSrc = renderedPages[pageNum];
                 const extractedTxt = activeDoc.payload.extractedTextByPage?.[pageNum] ?? '';
+                const z = activeDoc.payload.zoom || 1;
 
                 return (
+                  <div key={pageNum} className="dp-stack" style={{ gap: 6, width: z > 1 ? Math.round(680 * z) : '100%', maxWidth: z > 1 ? 'none' : 760 }}>
                   <div
-                    key={pageNum}
                     onPointerDown={(e) => handlePagePointerDown(pageNum, e)}
                     onPointerMove={handlePagePointerMove}
                     onPointerUp={() => handlePagePointerUp(pageNum)}
                     style={{
                       position: 'relative',
                       width: '100%',
-                      maxWidth: 760,
                       background: '#fff',
                       color: '#1b1b1b',
                       borderRadius: 6,
@@ -1630,6 +1677,54 @@ export const PdfStudioView: React.FC = () => {
                         />
                       )}
                     </svg>
+                  </div>
+                  {(pageAnns.length > 0 || pageReds.length > 0) && (
+                    <div className="dp-row" style={{ flexWrap: 'wrap', gap: 5, fontSize: '0.74rem' }}>
+                      {pageAnns.map((ann) => (
+                        <span key={ann.id} className="dp-pill" style={{ gap: 4 }}>
+                          <span style={{ width: 8, height: 8, borderRadius: 99, background: ann.color, display: 'inline-block' }} />
+                          {ann.kind}{ann.text ? `: ${ann.text.slice(0, 18)}` : ''}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${ann.kind} annotation`}
+                            style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, lineHeight: 1, color: 'inherit' }}
+                            onClick={() =>
+                              void updateRecord<PdfDocPayload>(activeDoc.id, (cur) => ({
+                                ...cur,
+                                payload: {
+                                  ...cur.payload,
+                                  annotations: (cur.payload.annotations ?? []).filter((a) => a.id !== ann.id),
+                                },
+                              }))
+                            }
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                      {pageReds.map((red, rIdx) => (
+                        <span key={red.id} className="dp-pill" style={{ gap: 4, borderColor: 'var(--dp-danger)', color: 'var(--dp-danger)' }}>
+                          Redaction #{rIdx + 1}
+                          <button
+                            type="button"
+                            aria-label={`Remove redaction ${rIdx + 1}`}
+                            style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, lineHeight: 1, color: 'inherit' }}
+                            onClick={() =>
+                              void updateRecord<PdfDocPayload>(activeDoc.id, (cur) => ({
+                                ...cur,
+                                payload: {
+                                  ...cur.payload,
+                                  pendingRedactions: (cur.payload.pendingRedactions ?? []).filter((r) => r.id !== red.id),
+                                },
+                              }))
+                            }
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   </div>
                 );
               })}

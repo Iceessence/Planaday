@@ -1,5 +1,5 @@
-import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
-import { diffDaysIso } from '../../core/temporal';
+import { useViewFormGuard, useViewActionGuard, useMinuteClock } from '../../components/Common/viewSafety';
+import { diffDaysIso, getZonedClockParts, shiftCalendarMonth } from '../../core/temporal';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -24,6 +24,7 @@ import {
 } from '../../core/temporal';
 import { expandRecurrenceDates, previewNextOccurrences } from '../../core/recurrence';
 import {
+  applyRecurringEventDelete,
   applyRecurringEventEdit,
   completeActionAtomically,
   layoutDayEvents,
@@ -32,6 +33,7 @@ import {
   timeToMinutes,
   type OverlapMode,
   type RecurringEditScope,
+  type RecurringEventPatch,
 } from '../../core/planActions';
 import { exportEventsToIcs, parseIcsCalendar } from '../../core/ics';
 import { triggerBrowserDownload } from '../../core/backup';
@@ -174,11 +176,14 @@ export const FlowCalendarView: React.FC = () => {
   const [pendingScopeEdit, setPendingScopeEdit] = useState<{
     masterId: string;
     occDate: string;
-    patch: Partial<CalendarEventPayload> & { title?: string };
+    mode: 'edit' | 'delete';
+    patch?: RecurringEventPatch;
   } | null>(null);
 
   // Live drag-to-resize state for timed events (R-0007)
   const [resizingPreview, setResizingPreview] = useState<{ eventId: string; occDate: string; endMin: number } | null>(null);
+  const nowClock = useMinuteClock();
+  const longPressFiredRef = useRef(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const icsInputRef = useRef<HTMLInputElement | null>(null);
@@ -371,13 +376,18 @@ export const FlowCalendarView: React.FC = () => {
   };
 
   const openNewEvent = (dateIso: string, timeStr = '09:00') => {
+    const startMin = timeToMinutes(timeStr);
+    const endTotal = startMin + 60;
+    const endIso = endTotal >= 1440 ? addDaysIso(dateIso, 1) : dateIso;
+    const endClock = minutesToTime(endTotal % 1440);
     setEditingId(null);
     setEditingOccDate(dateIso);
     setTitle('');
     setStartDate(dateIso);
-    setEndDate(dateIso);
+    setEndDate(endIso);
     setStartTime(timeStr);
-    setEndTime(minutesToTime(timeToMinutes(timeStr) + 60));
+    setEndTime(endClock);
+    setSelectedCalId(calendars.find((c) => c.visible)?.id || 'cal_personal');
     setColor('#a97434');
     setCategory('Personal');
     setAllDay(false);
@@ -409,13 +419,17 @@ export const FlowCalendarView: React.FC = () => {
   };
 
   const openEditEvent = (ev: LifeRecord<CalendarEventPayload>, occDate: string) => {
+    const spanDays = Math.max(0, diffDaysIso(ev.payload.startDate, ev.payload.endDate || ev.payload.startDate));
+    const effectiveStart = ev.recurrence ? occDate : ev.payload.startDate;
+    const effectiveEnd = addDaysIso(effectiveStart, spanDays);
     setEditingId(ev.id);
     setEditingOccDate(occDate);
     setTitle(ev.title);
-    setStartDate(occDate);
-    setEndDate(ev.payload.endDate === ev.payload.startDate ? occDate : ev.payload.endDate);
+    setStartDate(effectiveStart);
+    setEndDate(effectiveEnd);
     setStartTime(ev.payload.startTime || '09:00');
     setEndTime(ev.payload.endTime || '10:00');
+    setSelectedCalId(ev.payload.calendarId || 'cal_personal');
     setColor(ev.color || '#a97434');
     setCategory(ev.category || 'Personal');
     setAllDay(ev.payload.allDay);
@@ -543,7 +557,21 @@ export const FlowCalendarView: React.FC = () => {
       const existing = events.find((ev) => ev.id === editingId);
       if (existing?.recurrence) {
         setEditorOpen(false);
-        setPendingScopeEdit({ masterId: editingId, occDate: editingOccDate, patch: { ...payload, title: title.trim() } });
+        setPendingScopeEdit({
+          masterId: editingId,
+          occDate: editingOccDate,
+          mode: 'edit',
+          patch: {
+            ...payload,
+            title: title.trim(),
+            color,
+            category,
+            recurrence: builtRecurrence,
+            sharedWithAll,
+            sharedWithProfileIds,
+            isImportant,
+          },
+        });
         return;
       }
       await updateRecord<CalendarEventPayload>(
@@ -604,7 +632,7 @@ export const FlowCalendarView: React.FC = () => {
     };
 
     if (ev.recurrence) {
-      setPendingScopeEdit({ masterId: ev.id, occDate, patch });
+      setPendingScopeEdit({ masterId: ev.id, occDate, mode: 'edit', patch });
       return;
     }
 
@@ -669,7 +697,7 @@ export const FlowCalendarView: React.FC = () => {
               className="dp-btn dp-btn-sm"
               aria-label="Previous calendar period"
               title="Previous period"
-              onClick={() => setActiveDate(addDaysIso(activeDate, calendarMode === 'month' ? -30 : -rangeDays))}
+              onClick={() => setActiveDate(calendarMode === 'month' ? shiftCalendarMonth(activeDate, -1) : addDaysIso(activeDate, -rangeDays))}
             >
               ←
             </button>
@@ -681,7 +709,7 @@ export const FlowCalendarView: React.FC = () => {
               className="dp-btn dp-btn-sm"
               aria-label="Next calendar period"
               title="Next period"
-              onClick={() => setActiveDate(addDaysIso(activeDate, calendarMode === 'month' ? 30 : rangeDays))}
+              onClick={() => setActiveDate(calendarMode === 'month' ? shiftCalendarMonth(activeDate, 1) : addDaysIso(activeDate, rangeDays))}
             >
               →
             </button>
@@ -1507,9 +1535,9 @@ export const FlowCalendarView: React.FC = () => {
                     }
                   }}
                 >
-                  {/* Live Now line on today's column */}
+                  {/* Live Now line on today's column (timezone-aware, ticks every minute) */}
                   {d === logicalToday && (() => {
-                    const curM = new Date().getHours() * 60 + new Date().getMinutes();
+                    const curM = getZonedClockParts(nowClock, settings.defaultTimeZone).minutesOfDay;
                     if (curM < visibleStartMin || curM > visibleStartMin + visibleTotalMin) return null;
                     return (
                       <div
@@ -1586,7 +1614,9 @@ export const FlowCalendarView: React.FC = () => {
                           }}
                           onTouchStart={() => {
                             // Touch-safe 350ms long-press activation; movement cancels so scrolling stays fluid
+                            longPressFiredRef.current = false;
                             longPressTimerRef.current = window.setTimeout(() => {
+                              longPressFiredRef.current = true;
                               setSelectedIds((prev) => new Set(prev).add(pos.event.id));
                             }, 350);
                           }}
@@ -1618,6 +1648,10 @@ export const FlowCalendarView: React.FC = () => {
                           }}
                           onClick={(e) => {
                             e.stopPropagation();
+                            if (longPressFiredRef.current) {
+                              longPressFiredRef.current = false;
+                              return;
+                            }
                             if (e.shiftKey) {
                               setSelectedIds((prev) => {
                                 const next = new Set(prev);
@@ -1670,12 +1704,13 @@ export const FlowCalendarView: React.FC = () => {
                               let latestEndMin = origEndMin;
 
                               const commitEnd = (targetEndMin: number) => {
-                                const clamped = Math.max(pos.startMin + minDur, Math.min(24 * 60, targetEndMin));
+                                const clamped = Math.max(pos.startMin + minDur, Math.min(24 * 60 - 1, targetEndMin));
                                 const nextEnd = minutesToTime(clamped);
                                 if (pos.event.recurrence) {
                                   setPendingScopeEdit({
                                     masterId: pos.event.id,
                                     occDate: pos.occurrenceDate,
+                                    mode: 'edit',
                                     patch: { endTime: nextEnd },
                                   });
                                 } else {
@@ -1879,7 +1914,16 @@ export const FlowCalendarView: React.FC = () => {
                   key={d}
                   type="button"
                   className="dp-btn dp-btn-sm"
-                  onClick={() => setEndTime(minutesToTime(timeToMinutes(startTime) + d))}
+                  onClick={() => {
+                    const endTot = timeToMinutes(startTime) + d;
+                    if (endTot >= 1440) {
+                      setEndDate(addDaysIso(startDate, Math.floor(endTot / 1440)));
+                      setEndTime(minutesToTime(endTot % 1440));
+                    } else {
+                      setEndDate(startDate);
+                      setEndTime(minutesToTime(endTot));
+                    }
+                  }}
                 >
                   {d}m
                 </button>
@@ -1892,6 +1936,29 @@ export const FlowCalendarView: React.FC = () => {
               ⚠️ {dstCheck.warning} Will resolve safely to {dstCheck.resolvedTime}.
             </div>
           )}
+
+          {/* Calendar Layer Selector */}
+          <label className="dp-row" style={{ gap: 8 }}>
+            <span className="dp-muted" style={{ fontSize: '0.82rem' }}>Calendar Layer:</span>
+            <select
+              aria-label="Calendar layer"
+              className="dp-select"
+              style={{ width: 'auto', flex: 1 }}
+              value={selectedCalId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedCalId(nextId);
+                const layer = calendars.find((c) => c.id === nextId);
+                if (layer && !editingId) setColor(layer.color);
+              }}
+            >
+              {calendars.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.emoji} {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
 
           {/* Visual Selectable Event Category Chips + Custom Category Creator */}
           <div className="dp-stack" style={{ gap: 6 }}>
@@ -2241,6 +2308,12 @@ export const FlowCalendarView: React.FC = () => {
                   type="button"
                   className="dp-btn dp-btn-danger"
                   onClick={async () => {
+                    const existing = events.find((ev) => ev.id === editingId);
+                    if (existing?.recurrence) {
+                      setEditorOpen(false);
+                      setPendingScopeEdit({ masterId: editingId, occDate: editingOccDate, mode: 'delete' });
+                      return;
+                    }
                     await softDeleteRecord(editingId);
                     setEditorOpen(false);
                     pushToast('Moved event to Trash', { canUndo: true });
@@ -2300,10 +2373,12 @@ export const FlowCalendarView: React.FC = () => {
       <ModalDialog
         open={Boolean(pendingScopeEdit)}
         onClose={() => setPendingScopeEdit(null)}
-        title="Edit Recurring Event — Choose Scope"
+        title={pendingScopeEdit?.mode === 'delete' ? 'Delete Recurring Event — Choose Scope' : 'Edit Recurring Event — Choose Scope'}
       >
         <p className="dp-muted" style={{ margin: 0 }}>
-          Apply this change to just this occurrence ({pendingScopeEdit?.occDate}), this and all following occurrences, or the entire series?
+          {pendingScopeEdit?.mode === 'delete'
+            ? `Remove just this occurrence (${pendingScopeEdit?.occDate}), this and all following occurrences, or the entire series?`
+            : `Apply this change to just this occurrence (${pendingScopeEdit?.occDate}), this and all following occurrences, or the entire series?`}
         </p>
         <div className="dp-stack">
           {(
@@ -2316,17 +2391,23 @@ export const FlowCalendarView: React.FC = () => {
             <button
               key={scope}
               type="button"
-              className="dp-btn"
+              className={`dp-btn ${pendingScopeEdit?.mode === 'delete' && scope === 'series' ? 'dp-btn-danger' : ''}`}
               onClick={async () => {
                 if (!pendingScopeEdit) return;
-                await applyRecurringEventEdit(
-                  pendingScopeEdit.masterId,
-                  pendingScopeEdit.occDate,
-                  scope,
-                  pendingScopeEdit.patch
-                );
-                setPendingScopeEdit(null);
-                pushToast(`Updated recurring event (${label})`, { canUndo: true });
+                if (pendingScopeEdit.mode === 'delete') {
+                  await applyRecurringEventDelete(pendingScopeEdit.masterId, pendingScopeEdit.occDate, scope);
+                  setPendingScopeEdit(null);
+                  pushToast(`Removed recurring event (${label})`, { canUndo: true });
+                } else if (pendingScopeEdit.patch) {
+                  await applyRecurringEventEdit(
+                    pendingScopeEdit.masterId,
+                    pendingScopeEdit.occDate,
+                    scope,
+                    pendingScopeEdit.patch
+                  );
+                  setPendingScopeEdit(null);
+                  pushToast(`Updated recurring event (${label})`, { canUndo: true });
+                }
               }}
             >
               {label}

@@ -45,8 +45,8 @@ export const GlobalSearchDialog: React.FC = () => {
     if (!em.thoughts) h.push('thought', 'triage_item');
     if (!em.diary) h.push('diary');
     if (!em.calendar) h.push('event', 'timeblock');
-    if (!em.events) h.push('life_event');
-    if (!em.time) h.push('alarm', 'timer', 'interval_preset', 'countdown');
+    if (!em.events) h.push('life_event', 'countdown');
+    if (!em.time) h.push('alarm', 'timer', 'interval_preset');
     if (!em.kitchen) h.push('recipe', 'pantry_lot', 'pantry_zone', 'meal_plan', 'grocery_item', 'food_log', 'receipt', 'product_catalog', 'product_alias', 'shopping_session');
     if (!em.household) h.push('household_member');
     if (!em.calculator) h.push('calc_saved');
@@ -95,6 +95,16 @@ export const GlobalSearchDialog: React.FC = () => {
     request: typeof request;
     result: ReturnType<InvertedSearchIndex['search']>;
   } | null>(null);
+
+  useEffect(() => {
+    if (!searchOpen) {
+      setQuery('');
+      setTagFilter('');
+      setTypeFilter('all');
+      setPage(1);
+      setCursor(0);
+    }
+  }, [searchOpen]);
 
   useEffect(() => {
     indexRef.current = null;

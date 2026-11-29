@@ -1,6 +1,6 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Check, Download, Pause, Pencil, Play, Plus } from 'lucide-react';
+import { CalendarPlus, Check, Download, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { computeChoreFreshnessAtDate, computeRoomHealthSummary } from '../../core/recurrence';
@@ -524,15 +524,17 @@ export const ChoresView: React.FC = () => {
                     type="button"
                     className="dp-btn dp-btn-sm"
                     onClick={async () => {
+                      const base = c.payload.nextDueDate > logicalToday ? c.payload.nextDueDate : logicalToday;
+                      const nextSnooze = addDaysIso(base, 2);
                       await updateRecord<ChorePayload>(c.id, (cur) => ({
                         ...cur,
                         payload: {
                           ...cur.payload,
-                          snoozedUntil: addDaysIso(logicalToday, 2),
+                          snoozedUntil: nextSnooze,
                           snoozeReason: 'Snoozed +2d',
                         },
                       }));
-                      pushToast(`Snoozed "${c.title}" for 2 days`, { canUndo: true });
+                      pushToast(`Snoozed "${c.title}" until ${nextSnooze}`, { canUndo: true });
                     }}
                   >
                     Snooze +2d
@@ -655,6 +657,69 @@ export const ChoresView: React.FC = () => {
                       <option value="elapsed_hours">Elapsed Hours</option>
                       <option value="seasonal">Active Seasons</option>
                     </select>
+                    {c.payload.choreMode === 'usage_counter' && (
+                      <label className="dp-row" style={{ gap: 4 }}>
+                        <span className="dp-muted">Target uses:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={500}
+                          className="dp-input"
+                          style={{ width: 64 }}
+                          value={c.payload.usageTarget ?? 5}
+                          onChange={(e) =>
+                            void updateRecord<ChorePayload>(c.id, (cur) => ({
+                              ...cur,
+                              payload: { ...cur.payload, usageTarget: Math.max(1, Number(e.target.value) || 1) },
+                            }))
+                          }
+                        />
+                      </label>
+                    )}
+                    {c.payload.choreMode === 'elapsed_hours' && (
+                      <label className="dp-row" style={{ gap: 4 }}>
+                        <span className="dp-muted">Every:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={720}
+                          className="dp-input"
+                          style={{ width: 64 }}
+                          value={c.payload.elapsedHoursTarget ?? 48}
+                          onChange={(e) =>
+                            void updateRecord<ChorePayload>(c.id, (cur) => ({
+                              ...cur,
+                              payload: { ...cur.payload, elapsedHoursTarget: Math.max(1, Number(e.target.value) || 24) },
+                            }))
+                          }
+                        />
+                        <span className="dp-muted">hrs</span>
+                      </label>
+                    )}
+                    {c.payload.choreMode === 'seasonal' && (
+                      <div className="dp-row" style={{ gap: 4 }}>
+                        {(['spring', 'summer', 'fall', 'winter'] as const).map((season) => {
+                          const active = (c.payload.activeSeasons ?? []).includes(season);
+                          return (
+                            <button
+                              key={season}
+                              type="button"
+                              className={`dp-chip ${active ? 'active' : ''}`}
+                              style={{ textTransform: 'capitalize' }}
+                              onClick={() =>
+                                void updateRecord<ChorePayload>(c.id, (cur) => {
+                                  const prev = cur.payload.activeSeasons ?? [];
+                                  const next = prev.includes(season) ? prev.filter((s) => s !== season) : [...prev, season];
+                                  return { ...cur, payload: { ...cur.payload, activeSeasons: next } };
+                                })
+                              }
+                            >
+                              {season}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     <select
                       aria-label="Edit chore energy"
                       className="dp-select"
@@ -792,6 +857,68 @@ export const ChoresView: React.FC = () => {
                       <span>★ Important</span>
                     </label>
                   </div>
+                  {/* Interactive Chore Checklist Steps */}
+                  <div className="dp-stack" style={{ gap: 5, borderTop: '1px dotted var(--dp-border)', paddingTop: 8 }}>
+                    <strong style={{ fontSize: '0.8rem' }}>Checklist Steps ({(c.payload.checklist ?? []).filter((s) => s.done).length}/{(c.payload.checklist ?? []).length})</strong>
+                    {(c.payload.checklist ?? []).map((step) => (
+                      <div key={step.id} className="dp-between" style={{ fontSize: '0.84rem' }}>
+                        <label className="dp-row" style={{ cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={step.done}
+                            onChange={() =>
+                              void updateRecord<ChorePayload>(c.id, (cur) => ({
+                                ...cur,
+                                payload: {
+                                  ...cur.payload,
+                                  checklist: (cur.payload.checklist ?? []).map((x) => (x.id === step.id ? { ...x, done: !x.done } : x)),
+                                },
+                              }))
+                            }
+                          />
+                          <span style={{ textDecoration: step.done ? 'line-through' : undefined }}>{step.text}</span>
+                        </label>
+                        <button
+                          type="button"
+                          className="dp-icon-btn"
+                          style={{ width: 22, height: 22 }}
+                          aria-label={`Remove step ${step.text}`}
+                          onClick={() =>
+                            void updateRecord<ChorePayload>(c.id, (cur) => ({
+                              ...cur,
+                              payload: {
+                                ...cur.payload,
+                                checklist: (cur.payload.checklist ?? []).filter((x) => x.id !== step.id),
+                              },
+                            }))
+                          }
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))}
+                    <div className="dp-row" style={{ gap: 6 }}>
+                      <input
+                        className="dp-input"
+                        style={{ flex: 1, fontSize: '0.82rem', padding: '4px 8px' }}
+                        placeholder="Add checklist step and press Enter…"
+                        onKeyDown={(e) => {
+                          if (e.key !== 'Enter') return;
+                          e.preventDefault();
+                          const val = e.currentTarget.value.trim();
+                          if (!val) return;
+                          e.currentTarget.value = '';
+                          void updateRecord<ChorePayload>(c.id, (cur) => ({
+                            ...cur,
+                            payload: {
+                              ...cur.payload,
+                              checklist: [...(cur.payload.checklist ?? []), { id: `chk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, text: val, done: false }],
+                            },
+                          }));
+                        }}
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
               <div className="dp-progress-track">
@@ -799,13 +926,19 @@ export const ChoresView: React.FC = () => {
                   className="dp-progress-fill"
                   style={{
                     width: `${state.freshnessPct}%`,
-                    background: state.status === 'overdue' ? 'var(--dp-danger)' : state.status === 'due_today' ? 'var(--dp-warn)' : 'var(--dp-ok)',
+                    background: state.status === 'paused' ? 'var(--dp-muted)' : state.status === 'overdue' ? 'var(--dp-danger)' : state.status === 'due_today' ? 'var(--dp-warn)' : 'var(--dp-ok)',
                   }}
                 />
               </div>
             </div>
           );
         })}
+        {filtered.length === 0 && (
+          <div className="dp-empty">
+            <strong>No chores match these filters</strong>
+            <span className="dp-muted">Add a recurring chore above or reset filters to view all rooms.</span>
+          </div>
+        )}
       </div>
     </div>
   );

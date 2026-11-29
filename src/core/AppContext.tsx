@@ -67,7 +67,7 @@ export interface RunningTimer {
   durationSec: number;
   targetEndMs: number | null; // null when paused
   remainingSecWhenPaused: number;
-  kind: 'countdown' | 'pomodoro' | 'interval' | 'cooking';
+  kind: 'countdown' | 'pomodoro' | 'interval' | 'cooking' | 'stopwatch';
   linkedRecordId?: string | null;
   startedAtIso: string;
   customSound?: string; // optional per-timer sound override
@@ -519,8 +519,14 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const activeMeds = useStableRecordSlice(rawActiveMeds);
 
   const rawTrashedRecords = useMemo(
-    () => allRecordsIncludingTrash.filter((r) => Boolean(r.deletedAt)),
-    [allRecordsIncludingTrash]
+    () =>
+      allRecordsIncludingTrash.filter(
+        (r) =>
+          Boolean(r.deletedAt) &&
+          r.workspaceId === settings.activeWorkspaceId &&
+          isRecordVisibleForProfile(r, settings.activeProfileId)
+      ),
+    [allRecordsIncludingTrash, settings.activeWorkspaceId, settings.activeProfileId]
   );
   const trashedRecords = useStableRecordSlice(rawTrashedRecords);
 
@@ -753,10 +759,11 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       linkedRecordId: string | null = null,
       opts?: { customSound?: string; customVolume?: number | null }
     ) => {
-      if (!Number.isFinite(durationSec) || durationSec <= 0) throw new Error('Invalid timer duration');
-      const safeSec = Math.max(1, Math.round(durationSec));
+      const isStopwatch = kind === 'stopwatch';
+      if (!isStopwatch && (!Number.isFinite(durationSec) || durationSec <= 0)) throw new Error('Invalid timer duration');
+      const safeSec = isStopwatch ? 0 : Math.max(1, Math.round(durationSec));
       const now = Date.now();
-      const targetEndMs = now + safeSec * 1000;
+      const targetEndMs = isStopwatch ? now : now + safeSec * 1000;
       const id = createId('tmr');
       const nowIso = new Date(now).toISOString();
       const rec: LifeRecord = {
@@ -783,14 +790,18 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         rev: 1,
         deviceId: settings.deviceId,
       };
-      await batchApplyChanges('Started timer', async () => [{ recordId: id, before: null, after: rec }], { skipUndo: true });
-      if (settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
+      await batchApplyChanges(isStopwatch ? 'Started live timer' : 'Started timer', async () => [{ recordId: id, before: null, after: rec }], { skipUndo: true });
+      if (!isStopwatch && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
         await scheduleNativeNotification(id, `Timer Done: ${label}`, `Your Planaday timer "${label}" finished!`, targetEndMs);
       }
-      const mins = Math.floor(safeSec / 60);
-      const secs = safeSec % 60;
-      const fmt = mins > 0 ? `${mins}m${secs ? ` ${secs}s` : ''}` : `${secs}s`;
-      pushToast(`Started timer: ${label} (${fmt})`);
+      if (isStopwatch) {
+        pushToast(`Started live timer: ${label}`);
+      } else {
+        const mins = Math.floor(safeSec / 60);
+        const secs = safeSec % 60;
+        const fmt = mins > 0 ? `${mins}m${secs ? ` ${secs}s` : ''}` : `${secs}s`;
+        pushToast(`Started timer: ${label} (${fmt})`);
+      }
       return id;
     },
     [settings.activeWorkspaceId, settings.deviceId, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers, pushToast]
@@ -801,11 +812,20 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       if (rec.type !== 'timer' || rec.deletedAt || rec.status !== 'active') return rec;
       const p = rec.payload;
       const now = Date.now();
+      if (p.kind === 'stopwatch') {
+        return {
+          ...rec,
+          payload: p.targetEndMs !== null
+            ? { ...p, targetEndMs: null, remainingSecWhenPaused: Math.max(0, Math.round((now - p.targetEndMs) / 1000)) }
+            : { ...p, targetEndMs: now - Math.max(0, p.remainingSecWhenPaused) * 1000 },
+        };
+      }
       return { ...rec, payload: p.targetEndMs !== null
         ? { ...p, targetEndMs: null, remainingSecWhenPaused: Math.max(0, Math.ceil((p.targetEndMs - now) / 1000)) }
         : { ...p, targetEndMs: now + Math.max(1, p.remainingSecWhenPaused) * 1000 } };
     }, { skipUndo: true });
     if (!updated || updated.type !== 'timer' || updated.status !== 'active' || updated.deletedAt) return;
+    if (updated.payload.kind === 'stopwatch') return;
     if (updated.payload.targetEndMs === null) await cancelNativeNotification(timerId);
     else if (settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
       await scheduleNativeNotification(timerId, `Timer Done: ${updated.title}`, `Your Planaday timer "${updated.title}" finished!`, updated.payload.targetEndMs);
@@ -832,11 +852,12 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       if (!rec || rec.deletedAt || rec.type !== 'timer' || rec.status !== 'active') return [];
       const p = rec.payload as unknown as RunningTimer;
       const now = Date.now();
-      const remaining = p.targetEndMs === null ? p.remainingSecWhenPaused : Math.max(0, Math.ceil((p.targetEndMs - now) / 1000));
-      const activeSeconds = Math.max(0, Math.min(p.durationSec, p.durationSec - remaining));
+      const activeSeconds = p.kind === 'stopwatch'
+        ? Math.max(0, p.targetEndMs === null ? p.remainingSecWhenPaused : Math.round((now - p.targetEndMs) / 1000))
+        : Math.max(0, Math.min(p.durationSec, p.durationSec - (p.targetEndMs === null ? p.remainingSecWhenPaused : Math.max(0, Math.ceil((p.targetEndMs - now) / 1000)))));
       const timestamp = new Date(now).toISOString();
       await db.timeLedger.put({ id: createId('tlog'), workspaceId: rec.workspaceId,
-        sourceType: p.kind === 'pomodoro' ? 'pomodoro' : p.kind === 'interval' ? 'interval' : 'timer',
+        sourceType: p.kind === 'pomodoro' ? 'pomodoro' : p.kind === 'interval' ? 'interval' : p.kind === 'stopwatch' ? 'stopwatch' : 'timer',
         label: rec.title, linkedRecordId: p.linkedRecordId ?? null, startedAt: p.startedAtIso || rec.createdAt,
         endedAt: timestamp, activeSeconds, date: logicalToday });
       return [{ recordId: rec.id, before: rec, after: { ...rec, status: 'done', updatedAt: timestamp, rev: rec.rev + 1, deviceId: settings.deviceId } }];
@@ -859,6 +880,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       // 1. Timers (honors per-timer customSound & customVolume overrides!)
       if (prefs.notifyTimers && runningTimers.length > 0) {
         for (const t of runningTimers) {
+          if (t.kind === 'stopwatch') continue;
           if (t.targetEndMs !== null && t.targetEndMs <= nowMs && nowMs - t.targetEndMs < 15000) {
             const key = `tmr:${t.id}:${t.targetEndMs}`;
             if (!firedAlertsRef.current.has(key)) {

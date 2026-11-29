@@ -200,6 +200,7 @@ export const LabWorkspaceView: React.FC = () => {
   const [calDue, setCalDue] = useState(logicalToday);
   const [calCriteria, setCalCriteria] = useState('±0.0005 g');
   const [editingCalId, setEditingCalId] = useState<string | null>(null);
+  const [calEditStatus, setCalEditStatus] = useState<'passed' | 'failed' | 'out_of_service'>('passed');
   const [calEditResult, setCalEditResult] = useState('');
   const [calEditReason, setCalEditReason] = useState('');
 
@@ -1042,35 +1043,80 @@ export const LabWorkspaceView: React.FC = () => {
             <textarea className="dp-textarea" rows={4} placeholder="Draft email body…" value={emBody} onChange={(e) => setEmBody(e.target.value)} />
           </form>
 
-          {selectedEmail && (
-            <div className="dp-card dp-stack" style={{ padding: 12, gap: 8 }}>
-              <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
-                <strong>[{selectedEmail.payload.category}] {selectedEmail.payload.subject}</strong>
-                <div className="dp-row" style={{ gap: 6 }}>
+          <div className="dp-studio-split">
+            <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
+              <strong style={{ fontSize: '0.84rem' }}>Saved Drafts ({emails.length})</strong>
+              {emails.length === 0 ? (
+                <span className="dp-muted" style={{ fontSize: '0.8rem' }}>No saved drafts yet. Compose one above.</span>
+              ) : (
+                emails.map((em) => (
                   <button
+                    key={em.id}
                     type="button"
-                    className="dp-btn dp-btn-sm"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(`Subject: ${selectedEmail.payload.subject}\n\n${selectedEmail.payload.body}`);
-                      pushToast('Copied email draft to clipboard!');
-                    }}
+                    className={`dp-btn dp-btn-sm ${selectedEmail?.id === em.id ? 'dp-btn-primary' : ''}`}
+                    style={{ justifyContent: 'flex-start', textAlign: 'start' }}
+                    onClick={() => setSelectedEmailId(em.id)}
                   >
-                    <Copy size={13} /> Copy Email
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      [{em.payload.category}] {em.payload.subject || em.title}
+                    </span>
                   </button>
-                  <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(selectedEmail.id)}><Trash2 size={13} /></button>
-                </div>
-              </div>
-              <SafeTextarea
-                recordKey={`lab_email:${selectedEmail.id}`}
-                externalValue={selectedEmail.payload.body ?? ''}
-                onCommit={(val) => {
-                  void updateRecord(selectedEmail.id, (c) => ({ ...c, payload: { ...c.payload, body: val } }), { skipUndo: true });
-                }}
-                className="dp-textarea"
-                rows={6}
-              />
+                ))
+              )}
             </div>
-          )}
+            {selectedEmail ? (
+              <div className="dp-card dp-stack" style={{ padding: 12, gap: 8 }}>
+                <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  <strong>[{selectedEmail.payload.category}] {selectedEmail.payload.subject}</strong>
+                  <div className="dp-row" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(`To: ${selectedEmail.payload.recipient || ''}\nSubject: ${selectedEmail.payload.subject}\n\n${selectedEmail.payload.body}`);
+                        pushToast('Copied email draft to clipboard!');
+                      }}
+                    >
+                      <Copy size={13} /> Copy Email
+                    </button>
+                    <button type="button" className="dp-icon-btn" title="Delete email draft" onClick={() => void softDeleteRecord(selectedEmail.id)}><Trash2 size={13} /></button>
+                  </div>
+                </div>
+                <div className="dp-row" style={{ gap: 6 }}>
+                  <input
+                    className="dp-input"
+                    style={{ flex: 1, fontSize: '0.82rem' }}
+                    key={`${selectedEmail.id}-to`}
+                    defaultValue={selectedEmail.payload.recipient ?? ''}
+                    placeholder="Recipient…"
+                    onBlur={(e) => void updateRecord(selectedEmail.id, (c) => ({ ...c, payload: { ...c.payload, recipient: e.target.value } }), { skipUndo: true })}
+                  />
+                  <input
+                    className="dp-input"
+                    style={{ flex: 2, fontSize: '0.82rem' }}
+                    key={`${selectedEmail.id}-subj`}
+                    defaultValue={selectedEmail.payload.subject ?? selectedEmail.title}
+                    placeholder="Subject…"
+                    onBlur={(e) => void updateRecord(selectedEmail.id, (c) => ({ ...c, title: e.target.value.trim() || c.title, payload: { ...c.payload, subject: e.target.value } }), { skipUndo: true })}
+                  />
+                </div>
+                <SafeTextarea
+                  recordKey={`lab_email:${selectedEmail.id}`}
+                  externalValue={selectedEmail.payload.body ?? ''}
+                  onCommit={(val) => {
+                    void updateRecord(selectedEmail.id, (c) => ({ ...c, payload: { ...c.payload, body: val } }), { skipUndo: true });
+                  }}
+                  className="dp-textarea"
+                  rows={6}
+                />
+              </div>
+            ) : (
+              <div className="dp-empty">
+                <strong>Select or create an email draft</strong>
+                <span className="dp-muted">All laboratory client, vendor, and employee drafts live safely offline.</span>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1318,6 +1364,7 @@ export const LabWorkspaceView: React.FC = () => {
                       className="dp-btn dp-btn-primary dp-btn-sm"
                       onClick={() => {
                         setEditingCalId(c.id);
+                        setCalEditStatus(p.status === 'failed' || p.status === 'out_of_service' ? p.status : 'passed');
                         setCalEditResult(p.resultSummary || 'PASS within spec');
                         setCalEditReason('');
                       }}
@@ -1329,6 +1376,17 @@ export const LabWorkspaceView: React.FC = () => {
                 </div>
                 {editingCalId === c.id && (
                   <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6, padding: 8, background: 'var(--dp-surface-2)', borderRadius: 6 }}>
+                    <select
+                      aria-label="Calibration outcome status"
+                      className="dp-select"
+                      style={{ width: 'auto' }}
+                      value={calEditStatus}
+                      onChange={(e) => setCalEditStatus(e.target.value as 'passed' | 'failed' | 'out_of_service')}
+                    >
+                      <option value="passed">PASSED (Advance Next Due)</option>
+                      <option value="failed">FAILED (Keep Due / Action Needed)</option>
+                      <option value="out_of_service">OUT OF SERVICE</option>
+                    </select>
                     <input className="dp-input" style={{ flex: 1 }} placeholder="Measured result / pass-fail…" value={calEditResult} onChange={(e) => setCalEditResult(e.target.value)} />
                     <input className="dp-input" style={{ flex: 1 }} placeholder="Revision / corrective action note…" value={calEditReason} onChange={(e) => setCalEditReason(e.target.value)} />
                     <button
@@ -1339,28 +1397,43 @@ export const LabWorkspaceView: React.FC = () => {
                           ...cur,
                           payload: {
                             ...cur.payload,
-                            status: 'passed',
+                            status: calEditStatus,
                             completionDate: logicalToday,
-                            scheduledDate: addDaysIso(logicalToday, Number(cur.payload.intervalDays) || 30),
+                            scheduledDate:
+                              calEditStatus === 'passed'
+                                ? addDaysIso(logicalToday, Number(cur.payload.intervalDays) || 30)
+                                : cur.payload.scheduledDate,
                             resultSummary: calEditResult.trim(),
                             revisions: [
                               ...(Array.isArray(cur.payload.revisions) ? cur.payload.revisions : []),
                               {
                                 timestamp: new Date().toISOString(),
                                 previousResult: cur.payload.resultSummary || '(initial)',
-                                newResult: calEditResult.trim(),
+                                newResult: `[${calEditStatus.toUpperCase()}] ${calEditResult.trim()}`,
                                 reason: calEditReason.trim() || 'Logged calibration verification',
                               },
                             ],
                           },
                         }));
                         setEditingCalId(null);
-                        pushToast('Saved calibration result & preserved immutable revision history!');
+                        pushToast(`Saved calibration (${calEditStatus.toUpperCase()}) & preserved immutable revision history!`);
                       }}
                     >
                       Save (Preserve History)
                     </button>
                   </div>
+                )}
+                {(p.revisions?.length ?? 0) > 0 && (
+                  <details className="dp-details">
+                    <summary style={{ fontSize: '0.76rem' }}>Immutable Audit Revision Log ({p.revisions.length})</summary>
+                    <div className="dp-stack" style={{ gap: 4, marginTop: 6, fontSize: '0.76rem' }}>
+                      {p.revisions.slice().reverse().map((rev: { timestamp: string; previousResult: string; newResult: string; reason: string }, rIdx: number) => (
+                        <div key={rIdx} className="dp-muted">
+                          <strong>{new Date(rev.timestamp).toLocaleString()}</strong>: {rev.previousResult} → <strong>{rev.newResult}</strong> ({rev.reason})
+                        </div>
+                      ))}
+                    </div>
+                  </details>
                 )}
               </div>
             );

@@ -37,6 +37,7 @@ import {
   sanitizeReceiptTextForPrivacy,
 } from '../../core/receiptParser';
 import { enrichReceiptLines } from '../../core/productCatalog';
+import { canonicalizeIngredientName } from '../../core/kitchenActions';
 import { formatCents, fromCents, multiplyCents, sumCents, toCents } from '../../core/receiptMoney';
 import {
   buildReceiptImportPreview,
@@ -856,6 +857,11 @@ export const ReceiptsView: React.FC = () => {
     setDepositCents(p.depositCents);
     setPrintedTotalCents(p.totalCents);
     setIsReturnReceipt(Boolean(p.isReturnReceipt));
+    setWarrantyUntil(p.warrantyUntil || '');
+    setReturnDeadline(p.returnDeadline || '');
+    setReceiptNotes(p.notes || '');
+    setSourcePdfDocId(p.sourcePdfDocId ?? null);
+    setSourceScannedDocId(p.sourceScannedDocId ?? null);
     setFieldConfidence(p.fieldConfidence);
     setLines(structuredClone(p.lines));
     setSelectedLineIds(new Set(p.lines.map((l) => l.id)));
@@ -882,6 +888,12 @@ export const ReceiptsView: React.FC = () => {
     setDepositCents(0);
     setPrintedTotalCents(0);
     setIsReturnReceipt(false);
+    setWarrantyUntil('');
+    setReturnDeadline('');
+    setReceiptNotes('');
+    setFieldConfidence({ merchant: 0, date: 0, total: 0, overall: 0 });
+    setLineCategoryFilter('all');
+    setUncertainOnly(false);
     setLines([]);
     setSelectedLineIds(new Set());
     setParseWarnings([]);
@@ -1186,7 +1198,7 @@ export const ReceiptsView: React.FC = () => {
                               setPages((prev) =>
                                 prev.map((pg, idx) =>
                                   idx === activePageIdx
-                                    ? { ...pg, rotationDeg: (((pg.rotationDeg + 90) % 360) as 0 | 90 | 180 | 270) }
+                                    ? { ...pg, rotationDeg: (((pg.rotationDeg + 90) % 360) as 0 | 90 | 180 | 270), enhancedBlobHash: undefined }
                                     : pg
                                 )
                               )
@@ -1200,7 +1212,7 @@ export const ReceiptsView: React.FC = () => {
                               checked={activePage.shadowReduction}
                               onChange={(e) =>
                                 setPages((prev) =>
-                                  prev.map((pg, idx) => (idx === activePageIdx ? { ...pg, shadowReduction: e.target.checked } : pg))
+                                  prev.map((pg, idx) => (idx === activePageIdx ? { ...pg, shadowReduction: e.target.checked, enhancedBlobHash: undefined } : pg))
                                 )
                               }
                             />
@@ -1212,7 +1224,7 @@ export const ReceiptsView: React.FC = () => {
                               checked={activePage.noiseReduction}
                               onChange={(e) =>
                                 setPages((prev) =>
-                                  prev.map((pg, idx) => (idx === activePageIdx ? { ...pg, noiseReduction: e.target.checked } : pg))
+                                  prev.map((pg, idx) => (idx === activePageIdx ? { ...pg, noiseReduction: e.target.checked, enhancedBlobHash: undefined } : pg))
                                 )
                               }
                             />
@@ -1224,7 +1236,7 @@ export const ReceiptsView: React.FC = () => {
                               checked={activePage.bwMode}
                               onChange={(e) =>
                                 setPages((prev) =>
-                                  prev.map((pg, idx) => (idx === activePageIdx ? { ...pg, bwMode: e.target.checked } : pg))
+                                  prev.map((pg, idx) => (idx === activePageIdx ? { ...pg, bwMode: e.target.checked, enhancedBlobHash: undefined } : pg))
                                 )
                               }
                             />
@@ -1240,7 +1252,7 @@ export const ReceiptsView: React.FC = () => {
                             value={activePage.contrastBoost}
                             onChange={(e) =>
                               setPages((prev) =>
-                                prev.map((pg, idx) => (idx === activePageIdx ? { ...pg, contrastBoost: Number(e.target.value) } : pg))
+                                prev.map((pg, idx) => (idx === activePageIdx ? { ...pg, contrastBoost: Number(e.target.value), enhancedBlobHash: undefined } : pg))
                               )
                             }
                           />
@@ -1713,6 +1725,7 @@ export const ReceiptsView: React.FC = () => {
                                   updateLine(line.id, (c) => ({
                                     ...c,
                                     normalizedName: e.target.value,
+                                    canonicalIngredient: canonicalizeIngredientName(e.target.value),
                                     rememberMapping: true,
                                   }))
                                 }

@@ -1,11 +1,12 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Plus, Receipt, ScanLine, ShieldCheck, Trash2, Wallet } from 'lucide-react';
+import { AlertTriangle, Check, Edit3, Plus, Receipt, ScanLine, ShieldCheck, Trash2, Wallet } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import { createRecord, softDeleteRecord } from '../../core/repository';
-import { addDaysIso, diffDaysIso } from '../../core/temporal';
+import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { addDaysIso, diffDaysIso, shiftCalendarMonth } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
+import { ModalDialog } from '../../components/Common/ModalDialog';
 
 /**
  * Multi-currency accumulator — NEVER silently sums mixed currencies! (Section 13.03)
@@ -29,11 +30,30 @@ export const FinanceView: React.FC = () => {
   // Bill / subscription form
   const [billTitle, setBillTitle] = useState('');
   const [billAmount, setBillAmount] = useState(14.99);
-  const [billCurrency, setBillCurrency] = useState('USD');
+  const [billCurrency, setBillCurrency] = useState(settings.defaultCurrency || 'USD');
   const [billCadence, setBillCadence] = useState<'monthly' | 'annual'>('monthly');
   const [billDue, setBillDue] = useState(addDaysIso(logicalToday, 5));
   const [billAutopay, setBillAutopay] = useState(true);
   const [billFreeTrial, setBillFreeTrial] = useState(false);
+
+  // Envelope budget month scope & expense search/pagination
+  const [budgetMonth, setBudgetMonth] = useState<string>(() => logicalToday.slice(0, 7)); // 'YYYY-MM' or 'all'
+  const [expSearch, setExpSearch] = useState('');
+  const [showAllExpenses, setShowAllExpenses] = useState(false);
+
+  // Edit modals for Bills, Envelopes & Expenses
+  const [editingBill, setEditingBill] = useState<{
+    id: string;
+    title: string;
+    amount: number;
+    currency: string;
+    cadence: 'monthly' | 'annual';
+    dueDate: string;
+    autopay: boolean;
+    isFreeTrial: boolean;
+  } | null>(null);
+  const [editingEnvelope, setEditingEnvelope] = useState<{ id: string; title: string; limit: number; currency: string } | null>(null);
+  const [editingExpense, setEditingExpense] = useState<{ id: string; title: string; category: string; amount: number; currency: string; date: string } | null>(null);
 
   // Envelope budget form
   const [envCategory, setEnvCategory] = useState('Groceries');
@@ -79,7 +99,25 @@ export const FinanceView: React.FC = () => {
     });
   }, [bills, billSearch, billFilter, billSortBy, billSortDir]);
   const envelopes = useMemo(() => records.filter((r) => r.type === 'budget_envelope'), [records]);
-  const expenses = useMemo(() => records.filter((r) => r.type === 'expense'), [records]);
+  const expenses = useMemo(
+    () =>
+      [...records.filter((r) => r.type === 'expense')].sort((a, b) =>
+        String((b.payload as { date?: string }).date || b.createdAt).localeCompare(
+          String((a.payload as { date?: string }).date || a.createdAt)
+        )
+      ),
+    [records]
+  );
+  const scopedExpenses = useMemo(() => {
+    const q = expSearch.trim().toLowerCase();
+    return expenses.filter((ex) => {
+      const ep = ex.payload as { date?: string; currency?: string };
+      const dt = ep.date || ex.createdAt.slice(0, 10);
+      if (budgetMonth !== 'all' && !dt.startsWith(budgetMonth)) return false;
+      if (q && !`${ex.title} ${ex.category || ''} ${dt}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [expenses, budgetMonth, expSearch]);
   const warranties = useMemo(() => records.filter((r) => r.type === 'warranty'), [records]);
   const wishlist = useMemo(() => records.filter((r) => r.type === 'wishlist_item'), [records]);
 
@@ -245,6 +283,48 @@ export const FinanceView: React.FC = () => {
               <div className="dp-row">
                 <span className="dp-pill">{p.autopay ? 'Autopay' : 'Manual'}</span>
                 {p.isFreeTrial && <span className="dp-pill highlight">Free Trial</span>}
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  title="Mark paid: advance next due date and log expense"
+                  onClick={async () => {
+                    const nextDue = shiftCalendarMonth(p.dueDate || logicalToday, p.cadence === 'annual' ? 12 : 1);
+                    await updateRecord(b.id, (c) => ({
+                      ...c,
+                      dueDate: nextDue,
+                      payload: { ...c.payload, dueDate: nextDue },
+                    }));
+                    await createRecord(
+                      'expense',
+                      `${b.title} (Bill Paid)`,
+                      { amount: p.amount, currency: p.currency || 'USD', date: logicalToday },
+                      { category: 'Utilities' }
+                    );
+                    pushToast(`Marked "${b.title}" paid & advanced due date → ${nextDue}`, { canUndo: true });
+                  }}
+                >
+                  <Check size={12} /> Paid
+                </button>
+                <button
+                  type="button"
+                  className="dp-icon-btn"
+                  title="Edit bill"
+                  aria-label={`Edit ${b.title}`}
+                  onClick={() =>
+                    setEditingBill({
+                      id: b.id,
+                      title: b.title,
+                      amount: Number(p.amount) || 0,
+                      currency: p.currency || 'USD',
+                      cadence: p.cadence === 'annual' ? 'annual' : 'monthly',
+                      dueDate: p.dueDate || logicalToday,
+                      autopay: Boolean(p.autopay),
+                      isFreeTrial: Boolean(p.isFreeTrial),
+                    })
+                  }
+                >
+                  <Edit3 size={13} />
+                </button>
                 <button type="button" className="dp-btn dp-btn-danger dp-btn-sm" onClick={() => void softDeleteRecord(b.id)}>Trash</button>
               </div>
             </div>
@@ -255,7 +335,26 @@ export const FinanceView: React.FC = () => {
       {/* Envelope Budgets & Expenses */}
       <div className="dp-grid-2">
         <div className="dp-card dp-stack">
-          <h4>Envelope Budgets</h4>
+          <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+            <h4>Envelope Budgets</h4>
+            <div className="dp-row" style={{ gap: 4, fontSize: '0.8rem' }}>
+              <input
+                type="month"
+                aria-label="Budget month"
+                className="dp-input"
+                style={{ width: 'auto', padding: '3px 7px' }}
+                value={budgetMonth === 'all' ? logicalToday.slice(0, 7) : budgetMonth}
+                onChange={(e) => e.target.value && setBudgetMonth(e.target.value)}
+              />
+              <button
+                type="button"
+                className={`dp-btn dp-btn-sm ${budgetMonth === 'all' ? 'dp-btn-primary' : ''}`}
+                onClick={() => setBudgetMonth((m) => (m === 'all' ? logicalToday.slice(0, 7) : 'all'))}
+              >
+                {budgetMonth === 'all' ? 'Showing All-Time' : 'All-Time'}
+              </button>
+            </div>
+          </div>
           <form
             className="dp-row"
             onSubmit={guardForm('form-2', async (e) => {
@@ -279,13 +378,29 @@ export const FinanceView: React.FC = () => {
 
           {envelopes.map((env) => {
             const p = env.payload as { limit: number; currency: string };
-            const spent = expenses
-              .filter(
-                (ex) =>
-                  (ex.category || '').toLowerCase() === env.title.toLowerCase() &&
-                  ((ex.payload as { currency?: string }).currency || 'USD') === p.currency
-              )
-              .reduce((s, ex) => s + Number((ex.payload as { amount?: number }).amount || 0), 0);
+            const envCatLower = env.title.toLowerCase();
+            // Apportion splitCategories accurately across envelopes AND scope to the selected month!
+            const spent = expenses.reduce((sum, ex) => {
+              const ep = ex.payload as {
+                amount?: number;
+                currency?: string;
+                date?: string;
+                splitCategories?: Array<{ category: string; amountCents: number }>;
+              };
+              if ((ep.currency || 'USD') !== p.currency) return sum;
+              const dt = ep.date || ex.createdAt.slice(0, 10);
+              if (budgetMonth !== 'all' && !dt.startsWith(budgetMonth)) return sum;
+              if (ep.splitCategories && ep.splitCategories.length > 0) {
+                const splitCents = ep.splitCategories
+                  .filter((sc) => sc.category.toLowerCase() === envCatLower)
+                  .reduce((s, sc) => s + sc.amountCents, 0);
+                return sum + splitCents / 100;
+              }
+              if ((ex.category || '').toLowerCase() === envCatLower) {
+                return sum + Number(ep.amount || 0);
+              }
+              return sum;
+            }, 0);
             const pct = p.limit > 0 ? Math.min(100, Math.round((spent / p.limit) * 100)) : 0;
             return (
               <div key={env.id} className="dp-stack" style={{ gap: 4 }}>
@@ -293,6 +408,16 @@ export const FinanceView: React.FC = () => {
                   <strong>{env.title}</strong>
                   <div className="dp-row" style={{ gap: 6 }}>
                     <span>{p.currency} {spent.toFixed(2)} / {p.limit.toFixed(2)}</span>
+                    <button
+                      type="button"
+                      className="dp-icon-btn"
+                      style={{ width: 22, height: 22 }}
+                      title="Edit budget envelope"
+                      aria-label={`Edit ${env.title} budget`}
+                      onClick={() => setEditingEnvelope({ id: env.id, title: env.title, limit: p.limit, currency: p.currency || 'USD' })}
+                    >
+                      <Edit3 size={12} />
+                    </button>
                     <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete budget envelope" onClick={() => void softDeleteRecord(env.id)}>
                       <Trash2 size={12} />
                     </button>
@@ -307,7 +432,18 @@ export const FinanceView: React.FC = () => {
 
           {/* Quick Expense Logger */}
           <div style={{ borderTop: '1px dashed var(--dp-border)', paddingTop: 10 }} className="dp-stack">
-            <strong style={{ fontSize: '0.88rem' }}>Log Expense Against Budget ({expenses.length})</strong>
+            <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+              <strong style={{ fontSize: '0.88rem' }}>
+                Expenses ({scopedExpenses.length}{budgetMonth !== 'all' ? ` in ${budgetMonth}` : ''})
+              </strong>
+              <input
+                className="dp-input"
+                style={{ width: 170, padding: '3px 8px', fontSize: '0.8rem' }}
+                placeholder="Search expenses…"
+                value={expSearch}
+                onChange={(e) => setExpSearch(e.target.value)}
+              />
+            </div>
             <form
               className="dp-row"
               onSubmit={guardForm('form-3', async (e) => {
@@ -329,7 +465,7 @@ export const FinanceView: React.FC = () => {
               <input list="dp-currencies" className="dp-input" style={{ width: 68 }} value={expCurrency} onChange={(e) => setExpCurrency(e.target.value.toUpperCase())} />
               <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">+ Log</button>
             </form>
-            {expenses.slice(0, 12).map((ex) => {
+            {(showAllExpenses ? scopedExpenses : scopedExpenses.slice(0, 15)).map((ex) => {
               const ep = ex.payload as {
                 amount?: number;
                 currency?: string;
@@ -363,6 +499,25 @@ export const FinanceView: React.FC = () => {
                     <span className="dp-pill" style={ep.isRefund ? { color: 'var(--dp-ok)' } : undefined}>
                       {ep.currency || 'USD'} {Number(ep.amount || 0).toFixed(2)}
                     </span>
+                    <button
+                      type="button"
+                      className="dp-icon-btn"
+                      style={{ width: 22, height: 22 }}
+                      title="Edit expense"
+                      aria-label={`Edit ${ex.title}`}
+                      onClick={() =>
+                        setEditingExpense({
+                          id: ex.id,
+                          title: ex.title,
+                          category: ex.category || 'General',
+                          amount: Number(ep.amount || 0),
+                          currency: ep.currency || 'USD',
+                          date: ep.date || logicalToday,
+                        })
+                      }
+                    >
+                      <Edit3 size={12} />
+                    </button>
                     <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete expense" onClick={() => void softDeleteRecord(ex.id)}>
                       <Trash2 size={12} />
                     </button>
@@ -370,6 +525,11 @@ export const FinanceView: React.FC = () => {
                 </div>
               );
             })}
+            {scopedExpenses.length > 15 && (
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => setShowAllExpenses((v) => !v)}>
+                {showAllExpenses ? 'Show Recent 15' : `Show All ${scopedExpenses.length} Expenses`}
+              </button>
+            )}
           </div>
         </div>
 
@@ -410,7 +570,7 @@ export const FinanceView: React.FC = () => {
               if (!wishItem.trim()) return;
               await createRecord('wishlist_item', wishItem.trim(), {
                 price: wishPrice,
-                currency: 'USD',
+                currency: settings.defaultCurrency || 'USD',
                 coolOffUntil: addDaysIso(logicalToday, 30),
               });
               setWishItem('');
@@ -425,13 +585,25 @@ export const FinanceView: React.FC = () => {
             <button type="submit" className="dp-btn dp-btn-sm">+ Wish</button>
           </form>
           {wishlist.map((w) => {
-            const p = w.payload as { price: number; coolOffUntil: string };
+            const p = w.payload as { price: number; currency?: string; coolOffUntil: string };
             const rem = diffDaysIso(logicalToday, p.coolOffUntil);
             return (
               <div key={w.id} className="dp-between" style={{ fontSize: '0.84rem' }}>
-                <span>{w.title} (${p.price})</span>
+                <span>{w.title} ({p.currency || settings.defaultCurrency || 'USD'} {p.price})</span>
                 <div className="dp-row" style={{ gap: 6 }}>
                   <span className="dp-pill">{rem > 0 ? `${rem}d cool-off left` : 'Cool-off complete ✓'}</span>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    title="Mark purchased & log expense"
+                    onClick={async () => {
+                      await createRecord('expense', w.title, { amount: p.price, currency: p.currency || settings.defaultCurrency || 'USD', date: logicalToday }, { category: 'Wishlist' });
+                      await softDeleteRecord(w.id);
+                      pushToast(`Purchased "${w.title}" and logged expense`, { canUndo: true });
+                    }}
+                  >
+                    Bought
+                  </button>
                   <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete wishlist item" onClick={() => void softDeleteRecord(w.id)}>
                     <Trash2 size={12} />
                   </button>
@@ -441,6 +613,114 @@ export const FinanceView: React.FC = () => {
           })}
         </div>
       </div>
+
+      <ModalDialog open={Boolean(editingBill)} onClose={() => setEditingBill(null)} title="Edit Bill / Subscription">
+        {editingBill && (
+          <form
+            className="dp-stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editingBill.title.trim()) return;
+              await updateRecord(editingBill.id, (c) => ({
+                ...c,
+                title: editingBill.title.trim(),
+                dueDate: editingBill.dueDate,
+                payload: {
+                  ...c.payload,
+                  amount: editingBill.amount,
+                  currency: editingBill.currency,
+                  cadence: editingBill.cadence,
+                  dueDate: editingBill.dueDate,
+                  autopay: editingBill.autopay,
+                  isFreeTrial: editingBill.isFreeTrial,
+                },
+              }));
+              setEditingBill(null);
+              pushToast('Updated bill', { canUndo: true });
+            }}
+          >
+            <input className="dp-input" value={editingBill.title} onChange={(e) => setEditingBill({ ...editingBill, title: e.target.value })} placeholder="Bill title" />
+            <div className="dp-row">
+              <input type="number" step={0.01} className="dp-input" style={{ width: 100 }} value={editingBill.amount} onChange={(e) => setEditingBill({ ...editingBill, amount: Number(e.target.value) || 0 })} />
+              <input list="dp-currencies" className="dp-input" style={{ width: 78 }} value={editingBill.currency} onChange={(e) => setEditingBill({ ...editingBill, currency: e.target.value.toUpperCase() })} />
+              <select className="dp-select" style={{ width: 'auto' }} value={editingBill.cadence} onChange={(e) => setEditingBill({ ...editingBill, cadence: e.target.value as 'monthly' | 'annual' })}>
+                <option value="monthly">Monthly</option>
+                <option value="annual">Annual</option>
+              </select>
+              <input type="date" className="dp-input" style={{ width: 'auto' }} value={editingBill.dueDate} onChange={(e) => setEditingBill({ ...editingBill, dueDate: e.target.value })} />
+            </div>
+            <div className="dp-row">
+              <label className="dp-row"><input type="checkbox" checked={editingBill.autopay} onChange={(e) => setEditingBill({ ...editingBill, autopay: e.target.checked })} /> Autopay</label>
+              <label className="dp-row"><input type="checkbox" checked={editingBill.isFreeTrial} onChange={(e) => setEditingBill({ ...editingBill, isFreeTrial: e.target.checked })} /> Free Trial</label>
+            </div>
+            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="dp-btn" onClick={() => setEditingBill(null)}>Cancel</button>
+              <button type="submit" className="dp-btn dp-btn-primary">Save Bill</button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
+
+      <ModalDialog open={Boolean(editingEnvelope)} onClose={() => setEditingEnvelope(null)} title="Edit Budget Envelope">
+        {editingEnvelope && (
+          <form
+            className="dp-stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editingEnvelope.title.trim()) return;
+              await updateRecord(editingEnvelope.id, (c) => ({
+                ...c,
+                title: editingEnvelope.title.trim(),
+                payload: { ...c.payload, limit: Math.max(0, editingEnvelope.limit), currency: editingEnvelope.currency },
+              }));
+              setEditingEnvelope(null);
+              pushToast('Updated budget envelope', { canUndo: true });
+            }}
+          >
+            <input className="dp-input" value={editingEnvelope.title} onChange={(e) => setEditingEnvelope({ ...editingEnvelope, title: e.target.value })} placeholder="Category" />
+            <div className="dp-row">
+              <input type="number" step={1} min={0} className="dp-input" style={{ flex: 1 }} value={editingEnvelope.limit} onChange={(e) => setEditingEnvelope({ ...editingEnvelope, limit: Number(e.target.value) || 0 })} />
+              <input list="dp-currencies" className="dp-input" style={{ width: 84 }} value={editingEnvelope.currency} onChange={(e) => setEditingEnvelope({ ...editingEnvelope, currency: e.target.value.toUpperCase() })} />
+            </div>
+            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="dp-btn" onClick={() => setEditingEnvelope(null)}>Cancel</button>
+              <button type="submit" className="dp-btn dp-btn-primary">Save Envelope</button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
+
+      <ModalDialog open={Boolean(editingExpense)} onClose={() => setEditingExpense(null)} title="Edit Expense">
+        {editingExpense && (
+          <form
+            className="dp-stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editingExpense.title.trim()) return;
+              await updateRecord(editingExpense.id, (c) => ({
+                ...c,
+                title: editingExpense.title.trim(),
+                category: editingExpense.category.trim() || 'General',
+                payload: { ...c.payload, amount: editingExpense.amount, currency: editingExpense.currency, date: editingExpense.date },
+              }));
+              setEditingExpense(null);
+              pushToast('Updated expense', { canUndo: true });
+            }}
+          >
+            <input className="dp-input" value={editingExpense.title} onChange={(e) => setEditingExpense({ ...editingExpense, title: e.target.value })} placeholder="Merchant / description" />
+            <div className="dp-row">
+              <input list="dp-budget-cats" className="dp-input" style={{ flex: 1 }} value={editingExpense.category} onChange={(e) => setEditingExpense({ ...editingExpense, category: e.target.value })} placeholder="Category" />
+              <input type="number" step={0.01} className="dp-input" style={{ width: 96 }} value={editingExpense.amount} onChange={(e) => setEditingExpense({ ...editingExpense, amount: Number(e.target.value) || 0 })} />
+              <input list="dp-currencies" className="dp-input" style={{ width: 74 }} value={editingExpense.currency} onChange={(e) => setEditingExpense({ ...editingExpense, currency: e.target.value.toUpperCase() })} />
+              <input type="date" className="dp-input" style={{ width: 'auto' }} value={editingExpense.date} onChange={(e) => setEditingExpense({ ...editingExpense, date: e.target.value })} />
+            </div>
+            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="dp-btn" onClick={() => setEditingExpense(null)}>Cancel</button>
+              <button type="submit" className="dp-btn dp-btn-primary">Save Expense</button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
     </div>
   );
 };

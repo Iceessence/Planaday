@@ -1,12 +1,13 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useRef, useState } from 'react';
-import { Package, Plus, Receipt, ScanBarcode, ScanLine, Snowflake, Trash2 } from 'lucide-react';
+import { Edit3, Package, Plus, Receipt, ScanBarcode, ScanLine, ShoppingCart, Snowflake, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
-import { canonicalizeIngredientName, computeLotFreshness } from '../../core/kitchenActions';
+import { canonicalizeIngredientName, computeLotFreshness, inferAisle } from '../../core/kitchenActions';
 import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import type { LifeRecord, PantryLotPayload } from '../../core/types';
+import { ModalDialog } from '../../components/Common/ModalDialog';
+import type { GroceryItemPayload, LifeRecord, PantryLotPayload } from '../../core/types';
 
 const DEFAULT_ZONES = ['Fridge', 'Freezer', 'Dry Pantry', 'Spice Rack', 'Countertop', 'Garage', 'Household Storage', 'Unassigned'];
 
@@ -27,6 +28,17 @@ export const PantryView: React.FC = () => {
   const [bestByDate, setBestByDate] = useState(addDaysIso(logicalToday, 14));
   const [barcode, setBarcode] = useState('');
   const [newZoneName, setNewZoneName] = useState('');
+  const [editingLot, setEditingLot] = useState<{
+    id: string;
+    ingredientName: string;
+    quantity: number;
+    unit: string;
+    zone: string;
+    shelfBin: string;
+    bestByDate: string;
+    parLevel: number;
+    barcode: string;
+  } | null>(null);
 
   const customZones = useMemo(
     () => records.filter((r) => r.type === 'pantry_zone'),
@@ -185,11 +197,35 @@ export const PantryView: React.FC = () => {
 
       {/* Storage Zones Filter + Custom Zone Creator (with safe delete cascade to "Unassigned") */}
       <div className="dp-row" style={{ gap: 6 }}>
-        {['All', ...allZones].map((z) => (
-          <button key={z} type="button" className={`dp-btn dp-btn-sm ${zoneFilter === z ? 'dp-btn-primary' : ''}`} onClick={() => setZoneFilter(z)}>
-            {z} ({z === 'All' ? lots.length : lots.filter((l) => l.payload.zone === z).length})
-          </button>
-        ))}
+        {['All', ...allZones].map((z) => {
+          const customRec = customZones.find((cz) => cz.title === z);
+          return (
+            <div key={z} className="dp-row" style={{ gap: 2 }}>
+              <button type="button" className={`dp-btn dp-btn-sm ${zoneFilter === z ? 'dp-btn-primary' : ''}`} onClick={() => setZoneFilter(z)}>
+                {z} ({z === 'All' ? lots.length : lots.filter((l) => l.payload.zone === z).length})
+              </button>
+              {customRec && (
+                <button
+                  type="button"
+                  className="dp-icon-btn"
+                  style={{ width: 22, height: 22 }}
+                  title={`Delete custom zone "${z}" (moves lots to Unassigned)`}
+                  aria-label={`Delete zone ${z}`}
+                  onClick={async () => {
+                    for (const l of lots.filter((x) => x.payload.zone === z)) {
+                      await updateRecord<PantryLotPayload>(l.id, (c) => ({ ...c, category: 'Unassigned', payload: { ...c.payload, zone: 'Unassigned' } }));
+                    }
+                    await softDeleteRecord(customRec.id);
+                    if (zoneFilter === z) setZoneFilter('All');
+                    pushToast(`Deleted custom zone "${z}" and moved lots to Unassigned`, { canUndo: true });
+                  }}
+                >
+                  <Trash2 size={11} />
+                </button>
+              )}
+            </div>
+          );
+        })}
         <input
           className="dp-input"
           style={{ width: 150, padding: '3px 8px', fontSize: '0.8rem' }}
@@ -350,6 +386,50 @@ export const PantryView: React.FC = () => {
                 >
                   Spoiled
                 </button>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  title="Add to Grocery List"
+                  onClick={async () => {
+                    const addQty = Math.max(1, (lot.payload.parLevel || 1) - lot.payload.quantity || 1);
+                    const aisle = inferAisle(lot.payload.ingredientName);
+                    await createRecord<GroceryItemPayload>('grocery_item', lot.payload.ingredientName, {
+                      canonicalName: lot.payload.canonicalName || canonicalizeIngredientName(lot.payload.ingredientName),
+                      quantity: addQty,
+                      unit: lot.payload.unit || 'item',
+                      aisle,
+                      store: lot.payload.retailer || 'Local Market',
+                      checked: false,
+                      boughtQty: addQty,
+                      targetZone: lot.payload.zone || 'Dry Pantry',
+                      sourceLabel: 'Pantry Restock',
+                    });
+                    pushToast(`Added "${lot.payload.ingredientName}" to Grocery List`, { canUndo: true });
+                  }}
+                >
+                  <ShoppingCart size={12} /> + Grocery
+                </button>
+                <button
+                  type="button"
+                  className="dp-icon-btn"
+                  title="Edit pantry lot"
+                  aria-label={`Edit ${lot.payload.ingredientName}`}
+                  onClick={() =>
+                    setEditingLot({
+                      id: lot.id,
+                      ingredientName: lot.payload.ingredientName,
+                      quantity: lot.payload.quantity,
+                      unit: lot.payload.unit || 'item',
+                      zone: lot.payload.zone || 'Dry Pantry',
+                      shelfBin: lot.payload.shelfBin || '',
+                      bestByDate: lot.payload.bestByDate || '',
+                      parLevel: lot.payload.parLevel || 0,
+                      barcode: lot.payload.barcode || '',
+                    })
+                  }
+                >
+                  <Edit3 size={14} />
+                </button>
                 <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(lot.id)}>
                   <Trash2 size={14} />
                 </button>
@@ -358,6 +438,63 @@ export const PantryView: React.FC = () => {
           );
         })}
       </div>
+
+      <ModalDialog open={Boolean(editingLot)} onClose={() => setEditingLot(null)} title="Edit Pantry Lot">
+        {editingLot && (
+          <form
+            className="dp-stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editingLot.ingredientName.trim()) return;
+              await updateRecord<PantryLotPayload>(editingLot.id, (c) => ({
+                ...c,
+                title: editingLot.ingredientName.trim(),
+                category: editingLot.zone.trim() || 'Dry Pantry',
+                payload: {
+                  ...c.payload,
+                  ingredientName: editingLot.ingredientName.trim(),
+                  canonicalName: canonicalizeIngredientName(editingLot.ingredientName),
+                  quantity: Math.max(0, editingLot.quantity),
+                  unit: editingLot.unit.trim() || 'item',
+                  zone: editingLot.zone.trim() || 'Dry Pantry',
+                  shelfBin: editingLot.shelfBin.trim() || undefined,
+                  bestByDate: editingLot.bestByDate || undefined,
+                  parLevel: editingLot.parLevel > 0 ? editingLot.parLevel : undefined,
+                  barcode: editingLot.barcode.trim() || undefined,
+                },
+              }));
+              setEditingLot(null);
+              pushToast('Updated pantry lot', { canUndo: true });
+            }}
+          >
+            <input className="dp-input" value={editingLot.ingredientName} onChange={(e) => setEditingLot({ ...editingLot, ingredientName: e.target.value })} placeholder="Ingredient name" />
+            <div className="dp-row">
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Qty:</span>
+                <input type="number" step={0.25} min={0} className="dp-input" style={{ width: 82 }} value={editingLot.quantity} onChange={(e) => setEditingLot({ ...editingLot, quantity: Number(e.target.value) || 0 })} />
+              </label>
+              <input list="dp-kitchen-units" className="dp-input" style={{ width: 100 }} value={editingLot.unit} onChange={(e) => setEditingLot({ ...editingLot, unit: e.target.value })} placeholder="unit" />
+              <input list="dp-pantry-zones" className="dp-input" style={{ flex: 1 }} value={editingLot.zone} onChange={(e) => setEditingLot({ ...editingLot, zone: e.target.value })} placeholder="Storage zone" />
+            </div>
+            <div className="dp-row">
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Best-By:</span>
+                <input type="date" className="dp-input" style={{ width: 'auto' }} value={editingLot.bestByDate} onChange={(e) => setEditingLot({ ...editingLot, bestByDate: e.target.value })} />
+              </label>
+              <input className="dp-input" style={{ flex: 1 }} value={editingLot.shelfBin} onChange={(e) => setEditingLot({ ...editingLot, shelfBin: e.target.value })} placeholder="Shelf / Bin #" />
+              <label className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Par:</span>
+                <input type="number" min={0} className="dp-input" style={{ width: 68 }} value={editingLot.parLevel} onChange={(e) => setEditingLot({ ...editingLot, parLevel: Number(e.target.value) || 0 })} />
+              </label>
+            </div>
+            <input className="dp-input" value={editingLot.barcode} onChange={(e) => setEditingLot({ ...editingLot, barcode: e.target.value })} placeholder="Barcode / UPC (optional)" />
+            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="dp-btn" onClick={() => setEditingLot(null)}>Cancel</button>
+              <button type="submit" className="dp-btn dp-btn-primary">Save Lot</button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
     </div>
   );
 };

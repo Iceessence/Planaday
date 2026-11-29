@@ -229,14 +229,35 @@ export type RecurringEditScope = 'this' | 'following' | 'series';
  * - 'following': sets master UNTIL = occurrenceDate - 1 day and spawns a new recurring series from occurrenceDate
  * - 'series': updates the master series directly
  */
+export type RecurringEventPatch = Partial<CalendarEventPayload> & {
+  title?: string;
+  color?: string;
+  category?: string;
+  recurrence?: LifeRecord['recurrence'];
+  sharedWithAll?: boolean;
+  sharedWithProfileIds?: string[];
+  isImportant?: boolean;
+};
+
 export async function applyRecurringEventEdit(
   masterEventId: string,
   occurrenceDate: string,
   scope: RecurringEditScope,
-  patch: Partial<CalendarEventPayload> & { title?: string }
+  patch: RecurringEventPatch
 ): Promise<void> {
   const settings = await getOrInitSettings();
   const now = new Date().toISOString();
+  const {
+    title: patchTitle,
+    color: patchColor,
+    category: patchCategory,
+    recurrence: patchRecurrence,
+    sharedWithAll: patchSharedWithAll,
+    sharedWithProfileIds: patchSharedWithProfileIds,
+    isImportant: patchIsImportant,
+    ...payloadPatch
+  } = patch;
+  const hasRecurrencePatch = Object.prototype.hasOwnProperty.call(patch, 'recurrence');
 
   await batchApplyChanges(`Updated recurring event (${scope})`, async () => {
     const master = (await db.records.get(masterEventId)) as LifeRecord<CalendarEventPayload> | undefined;
@@ -246,8 +267,14 @@ export async function applyRecurringEventEdit(
     if (scope === 'series' || !master.recurrence) {
       const updated: LifeRecord<CalendarEventPayload> = {
         ...master,
-        title: patch.title ?? master.title,
-        payload: { ...master.payload, ...patch },
+        title: patchTitle ?? master.title,
+        color: patchColor !== undefined ? patchColor : master.color,
+        category: patchCategory !== undefined ? patchCategory : master.category,
+        recurrence: hasRecurrencePatch ? patchRecurrence : master.recurrence,
+        sharedWithAll: patchSharedWithAll !== undefined ? patchSharedWithAll : master.sharedWithAll,
+        sharedWithProfileIds: patchSharedWithProfileIds !== undefined ? patchSharedWithProfileIds : master.sharedWithProfileIds,
+        isImportant: patchIsImportant !== undefined ? patchIsImportant : master.isImportant,
+        payload: { ...master.payload, ...payloadPatch },
         updatedAt: now,
         rev: master.rev + 1,
         deviceId: settings.deviceId,
@@ -271,7 +298,12 @@ export async function applyRecurringEventEdit(
       const detached: LifeRecord<CalendarEventPayload> = {
         ...master,
         id: createId('ev'),
-        title: patch.title ?? master.title,
+        title: patchTitle ?? master.title,
+        color: patchColor !== undefined ? patchColor : master.color,
+        category: patchCategory !== undefined ? patchCategory : master.category,
+        sharedWithAll: patchSharedWithAll !== undefined ? patchSharedWithAll : master.sharedWithAll,
+        sharedWithProfileIds: patchSharedWithProfileIds !== undefined ? patchSharedWithProfileIds : master.sharedWithProfileIds,
+        isImportant: patchIsImportant !== undefined ? patchIsImportant : master.isImportant,
         recurrence: null,
         createdAt: now,
         updatedAt: now,
@@ -279,9 +311,9 @@ export async function applyRecurringEventEdit(
         deviceId: settings.deviceId,
         payload: {
           ...master.payload,
-          ...patch,
-          startDate: patch.startDate ?? occurrenceDate,
-          endDate: patch.endDate ?? patch.startDate ?? occurrenceDate,
+          ...payloadPatch,
+          startDate: payloadPatch.startDate ?? occurrenceDate,
+          endDate: payloadPatch.endDate ?? payloadPatch.startDate ?? occurrenceDate,
           seriesMasterId: master.id,
           recurrenceExceptionDate: occurrenceDate,
         },
@@ -301,24 +333,88 @@ export async function applyRecurringEventEdit(
     };
     changes.push({ recordId: master.id, before: master as LifeRecord, after: truncatedMaster as LifeRecord });
 
+    const nextRecurrence = hasRecurrencePatch
+      ? patchRecurrence
+      : { ...master.recurrence, exceptions: [] };
     const newSeries: LifeRecord<CalendarEventPayload> = {
       ...master,
       id: createId('ev'),
-      title: patch.title ?? master.title,
-      recurrence: { ...master.recurrence, exceptions: [] },
+      title: patchTitle ?? master.title,
+      color: patchColor !== undefined ? patchColor : master.color,
+      category: patchCategory !== undefined ? patchCategory : master.category,
+      sharedWithAll: patchSharedWithAll !== undefined ? patchSharedWithAll : master.sharedWithAll,
+      sharedWithProfileIds: patchSharedWithProfileIds !== undefined ? patchSharedWithProfileIds : master.sharedWithProfileIds,
+      isImportant: patchIsImportant !== undefined ? patchIsImportant : master.isImportant,
+      recurrence: nextRecurrence,
       createdAt: now,
       updatedAt: now,
       rev: 1,
       deviceId: settings.deviceId,
       payload: {
         ...master.payload,
-        ...patch,
-        startDate: patch.startDate ?? occurrenceDate,
-        endDate: patch.endDate ?? patch.startDate ?? occurrenceDate,
+        ...payloadPatch,
+        startDate: payloadPatch.startDate ?? occurrenceDate,
+        endDate: payloadPatch.endDate ?? payloadPatch.startDate ?? occurrenceDate,
       },
     };
     changes.push({ recordId: newSeries.id, before: null, after: newSeries as LifeRecord });
     return changes;
+  });
+}
+
+export async function applyRecurringEventDelete(
+  masterEventId: string,
+  occurrenceDate: string,
+  scope: RecurringEditScope
+): Promise<void> {
+  const settings = await getOrInitSettings();
+  const now = new Date().toISOString();
+
+  await batchApplyChanges(`Removed recurring event (${scope})`, async () => {
+    const master = (await db.records.get(masterEventId)) as LifeRecord<CalendarEventPayload> | undefined;
+    if (!master || master.deletedAt || master.type !== 'event') return [];
+    if (scope === 'series' || !master.recurrence) {
+      const deleted: LifeRecord<CalendarEventPayload> = {
+        ...master,
+        deletedAt: now,
+        updatedAt: now,
+        rev: master.rev + 1,
+        deviceId: settings.deviceId,
+      };
+      return [{ recordId: master.id, before: master as LifeRecord, after: deleted as LifeRecord }];
+    }
+    if (scope === 'this') {
+      const existingExceptions = new Set(master.recurrence.exceptions ?? []);
+      existingExceptions.add(occurrenceDate);
+      const updated: LifeRecord<CalendarEventPayload> = {
+        ...master,
+        recurrence: { ...master.recurrence, exceptions: Array.from(existingExceptions) },
+        updatedAt: now,
+        rev: master.rev + 1,
+        deviceId: settings.deviceId,
+      };
+      return [{ recordId: master.id, before: master as LifeRecord, after: updated as LifeRecord }];
+    }
+    // scope === 'following'
+    if (occurrenceDate <= master.payload.startDate) {
+      const deleted: LifeRecord<CalendarEventPayload> = {
+        ...master,
+        deletedAt: now,
+        updatedAt: now,
+        rev: master.rev + 1,
+        deviceId: settings.deviceId,
+      };
+      return [{ recordId: master.id, before: master as LifeRecord, after: deleted as LifeRecord }];
+    }
+    const dayBefore = addDaysIso(occurrenceDate, -1);
+    const truncated: LifeRecord<CalendarEventPayload> = {
+      ...master,
+      recurrence: { ...master.recurrence, until: dayBefore, count: null },
+      updatedAt: now,
+      rev: master.rev + 1,
+      deviceId: settings.deviceId,
+    };
+    return [{ recordId: master.id, before: master as LifeRecord, after: truncated as LifeRecord }];
   });
 }
 

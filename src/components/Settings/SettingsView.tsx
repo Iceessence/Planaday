@@ -401,15 +401,19 @@ export const SettingsView: React.FC = () => {
                 type="button"
                 className="dp-btn dp-btn-sm"
                 onClick={() => {
-                  if (np.volume > 0) audioEngine.playChime(np.chimeStyle, np.volume / 100);
-                  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                  if (np.soundEnabled && np.volume > 0) audioEngine.playChime(np.chimeStyle, np.volume / 100);
+                  if (np.osPushEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                     try {
                       new Notification('Planaday Test Alert', { body: 'Notifications and sound are working on this device!' });
                     } catch {
                       // fallback toast below
                     }
                   }
-                  pushToast('🔔 Test notification fired! (Check OS banner & volume)');
+                  pushToast(
+                    np.soundEnabled
+                      ? '🔔 Test notification fired! (Check OS banner & volume)'
+                      : '🔔 Test notification fired (sound chime is muted in settings).'
+                  );
                 }}
               >
                 🔔 Send Test Notification
@@ -959,6 +963,17 @@ export const SettingsView: React.FC = () => {
               </button>
               <button type="button" className="dp-btn dp-btn-sm" onClick={() => importThemeRef.current?.click()}>
                 Import .dmtheme Pack
+              </button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => {
+                  const preset = THEME_PRESETS.find((p) => p.id === settings.themePresetId) ?? THEME_PRESETS[0];
+                  void patchSettings({ customTokens: { ...preset.tokens } });
+                  pushToast(`Reset custom colors to "${preset.name}" defaults.`);
+                }}
+              >
+                Reset Colors to Preset
               </button>
               <input
                 ref={importThemeRef}
@@ -1511,35 +1526,32 @@ export const SettingsView: React.FC = () => {
 
                 <div className="dp-grid-3" style={{ gap: 10, fontSize: '0.82rem' }}>
                   <label className="dp-stack" style={{ gap: 4 }}>
-                    <span className="dp-muted">Inactivity wait before sync: <strong>{sp.inactivityDelaySec}s</strong></span>
-                    <input
-                      type="range"
+                    <span className="dp-muted">Inactivity wait before sync (sec)</span>
+                    <CommitRange
                       min={3}
                       max={60}
                       value={sp.inactivityDelaySec}
-                      onChange={(e) => updatePolicy({ inactivityDelaySec: Number(e.target.value) || 10 })}
+                      onCommit={(next) => updatePolicy({ inactivityDelaySec: next || 10 })}
                     />
                   </label>
                   <label className="dp-stack" style={{ gap: 4 }}>
-                    <span className="dp-muted">Max postponement cap: <strong>{sp.maxDelaySec}s</strong></span>
-                    <input
-                      type="range"
+                    <span className="dp-muted">Max postponement cap (sec)</span>
+                    <CommitRange
                       min={30}
                       max={600}
                       step={15}
                       value={sp.maxDelaySec}
-                      onChange={(e) => updatePolicy({ maxDelaySec: Number(e.target.value) || 120 })}
+                      onCommit={(next) => updatePolicy({ maxDelaySec: next || 120 })}
                     />
                   </label>
                   <label className="dp-stack" style={{ gap: 4 }}>
-                    <span className="dp-muted">Scheduled interval: <strong>{sp.scheduledIntervalMin} min</strong></span>
-                    <input
-                      type="range"
+                    <span className="dp-muted">Scheduled interval (min)</span>
+                    <CommitRange
                       min={5}
                       max={120}
                       step={5}
                       value={sp.scheduledIntervalMin}
-                      onChange={(e) => updatePolicy({ scheduledIntervalMin: Number(e.target.value) || 15 })}
+                      onCommit={(next) => updatePolicy({ scheduledIntervalMin: next || 15 })}
                     />
                   </label>
                 </div>
@@ -1691,14 +1703,13 @@ export const SettingsView: React.FC = () => {
                     </select>
                   </label>
                   <label className="dp-stack" style={{ gap: 4 }}>
-                    <span className="dp-muted">VRAM Memory Cap: <strong>{gpu.memoryLimitMb} MB</strong> (recommended 6144 MB for 8GB RTX 5050)</span>
-                    <input
-                      type="range"
+                    <span className="dp-muted">VRAM Memory Cap (MB, recommended 6144 MB for 8GB RTX 5050)</span>
+                    <CommitRange
                       min={2048}
                       max={8192}
                       step={512}
                       value={gpu.memoryLimitMb}
-                      onChange={(e) => updateGpu({ memoryLimitMb: Number(e.target.value) || 6144 })}
+                      onCommit={(next) => updateGpu({ memoryLimitMb: next || 6144 })}
                     />
                   </label>
                 </div>
@@ -2014,6 +2025,7 @@ export const SettingsView: React.FC = () => {
                   <span className="dp-muted">
                     Persistent: {storageHealth.persisted ? 'Granted ✓' : 'Best-Effort'} · Used:{' '}
                     {(storageHealth.usageBytes / (1024 * 1024)).toFixed(2)} MB
+                    {storageHealth.quotaBytes > 0 ? ` / ${(storageHealth.quotaBytes / (1024 * 1024)).toFixed(0)} MB` : ''}
                   </span>
                 )}
                 <span className="dp-muted">Survives app crashes, restarts &amp; offline travel.</span>
@@ -2073,20 +2085,6 @@ export const SettingsView: React.FC = () => {
                   </div>
                 </div>
               ))}
-            </div>
-          )}
-
-          {storageHealth && (
-            <div className="dp-card dp-between">
-              <div>
-                <strong>On-Device IndexedDB Storage Health</strong>
-                <div className="dp-muted" style={{ fontSize: '0.82rem' }}>
-                  Persistent Storage: {storageHealth.persisted ? 'Granted' : 'Best-Effort'} · Used:{' '}
-                  {(storageHealth.usageBytes / (1024 * 1024)).toFixed(2)} MB /{' '}
-                  {storageHealth.quotaBytes > 0 ? `${(storageHealth.quotaBytes / (1024 * 1024)).toFixed(0)} MB` : 'Quota unavailable'}
-                </div>
-              </div>
-              <span className="dp-pill">Local database</span>
             </div>
           )}
         </div>
@@ -2150,6 +2148,53 @@ export const SettingsView: React.FC = () => {
                 <option value="fr-FR">Français (DD/MM/YYYY)</option>
                 <option value="ja-JP">日本語 (YYYY/MM/DD)</option>
                 <option value="ar-EG">العربية (RTL)</option>
+              </select>
+            </label>
+            <label className="dp-stack" style={{ gap: 4 }}>
+              <span>Default Currency (Finance, Bills &amp; Receipts)</span>
+              <select
+                className="dp-select"
+                value={settings.defaultCurrency || 'USD'}
+                onChange={(e) => void patchSettings({ defaultCurrency: e.target.value })}
+              >
+                <option value="USD">USD ($) — US Dollar</option>
+                <option value="EUR">EUR (€) — Euro</option>
+                <option value="GBP">GBP (£) — British Pound</option>
+                <option value="CAD">CAD ($) — Canadian Dollar</option>
+                <option value="AUD">AUD ($) — Australian Dollar</option>
+                <option value="JPY">JPY (¥) — Japanese Yen</option>
+                <option value="CHF">CHF — Swiss Franc</option>
+                <option value="MXN">MXN ($) — Mexican Peso</option>
+                <option value="INR">INR (₹) — Indian Rupee</option>
+              </select>
+            </label>
+            <label className="dp-stack" style={{ gap: 4 }}>
+              <span>Default Time Zone (Calendar &amp; Clock)</span>
+              <select
+                className="dp-select"
+                value={settings.defaultTimeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Los_Angeles'}
+                onChange={(e) => void patchSettings({ defaultTimeZone: e.target.value })}
+              >
+                {Array.from(
+                  new Set([
+                    settings.defaultTimeZone,
+                    Intl.DateTimeFormat().resolvedOptions().timeZone,
+                    'America/Los_Angeles',
+                    'America/Denver',
+                    'America/Chicago',
+                    'America/New_York',
+                    'America/Anchorage',
+                    'Pacific/Honolulu',
+                    'Europe/London',
+                    'Europe/Berlin',
+                    'Europe/Paris',
+                    'Asia/Tokyo',
+                    'Australia/Sydney',
+                    'UTC',
+                  ].filter(Boolean))
+                ).map((tz) => (
+                  <option key={tz} value={tz}>{tz}</option>
+                ))}
               </select>
             </label>
           </div>

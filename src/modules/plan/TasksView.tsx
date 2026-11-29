@@ -41,6 +41,15 @@ function countSubtasks(list: SubtaskItem[]): { done: number; total: number } {
   return { done, total };
 }
 
+function deleteNestedSubtask(list: SubtaskItem[], targetId: string): SubtaskItem[] {
+  return list
+    .filter((s) => s.id !== targetId)
+    .map((s) => ({
+      ...s,
+      children: s.children ? deleteNestedSubtask(s.children, targetId) : undefined,
+    }));
+}
+
 function toggleNestedSubtask(list: SubtaskItem[], targetId: string): SubtaskItem[] {
   return list.map((s) => ({
     ...s,
@@ -89,7 +98,7 @@ const CHECKLIST_TEMPLATES: Record<string, string[]> = {
 export const TasksView: React.FC = () => {
   const {
     settings, patchSettings, records, activeDate, logicalToday, pushToast, setActiveView,
-    recordToOpen, setRecordToOpen,
+    recordToOpen, setRecordToOpen, runningTimers, startCountdownTimer, toggleTimerPause, dismissTimer,
   } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
@@ -123,8 +132,25 @@ export const TasksView: React.FC = () => {
   const [newSubText, setNewSubText] = useState('');
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
 
-  // Live Task Timer (Start/Pause/Resume/Stop) & Completion Duration + Distraction Logging Modal (Sections 9.5 & 9.6)
-  const [activeTimerTask, setActiveTimerTask] = useState<{ taskId: string; startedAtMs: number; accSec: number; paused: boolean; startedIso: string } | null>(null);
+  // Persisted Live Task Timer backed by IndexedDB runningTimers (survives tab switches & shows live in MiniBar!)
+  const [timerTickMs, setTimerTickMs] = useState(() => Date.now());
+  const taskTimersByTaskId = useMemo(() => {
+    const map = new Map<string, (typeof runningTimers)[number]>();
+    for (const rt of runningTimers) {
+      if (rt.kind === 'stopwatch' && rt.linkedRecordId) map.set(rt.linkedRecordId, rt);
+    }
+    return map;
+  }, [runningTimers]);
+  const hasTickingTaskTimer = useMemo(
+    () => Array.from(taskTimersByTaskId.values()).some((rt) => rt.targetEndMs !== null),
+    [taskTimersByTaskId]
+  );
+  useEffect(() => {
+    if (!hasTickingTaskTimer) return;
+    setTimerTickMs(Date.now());
+    const id = window.setInterval(() => setTimerTickMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasTickingTaskTimer]);
   const [completingTask, setCompletingTask] = useState<LifeRecord<TaskPayload> | null>(null);
   const [compActualMin, setCompActualMin] = useState(25);
   const [compBreakMin, setCompBreakMin] = useState(0);
@@ -281,8 +307,12 @@ export const TasksView: React.FC = () => {
 
   const openCompleteWithDuration = (t: LifeRecord<TaskPayload>) => {
     let defaultMin = t.estimateMin ?? 25;
-    if (activeTimerTask && activeTimerTask.taskId === t.id) {
-      const elapsedSec = activeTimerTask.accSec + (activeTimerTask.paused ? 0 : Math.round((Date.now() - activeTimerTask.startedAtMs) / 1000));
+    const activeTimer = taskTimersByTaskId.get(t.id);
+    if (activeTimer) {
+      const elapsedSec =
+        activeTimer.targetEndMs !== null
+          ? Math.max(0, Math.round((Date.now() - activeTimer.targetEndMs) / 1000))
+          : activeTimer.remainingSecWhenPaused;
       defaultMin = Math.max(1, Math.round(elapsedSec / 60));
     }
     setCompletingTask(t);
@@ -297,10 +327,10 @@ export const TasksView: React.FC = () => {
     if (!completingTask) return;
     const t = completingTask;
     const nowIso = new Date().toISOString();
-    const timerMatch = activeTimerTask?.taskId === t.id ? activeTimerTask : null;
+    const timerMatch = taskTimersByTaskId.get(t.id) ?? null;
     const logEntry: DurationCompletionLog = {
       id: createId('dlog'),
-      startedAt: timerMatch?.startedIso ?? new Date(Date.now() - Math.max(1, compActualMin) * 60_000).toISOString(),
+      startedAt: timerMatch?.startedAtIso ?? new Date(Date.now() - Math.max(1, compActualMin) * 60_000).toISOString(),
       completedAt: nowIso,
       actualMinutes: Math.max(1, compActualMin),
       estimatedMinutes: t.estimateMin ?? undefined,
@@ -321,7 +351,7 @@ export const TasksView: React.FC = () => {
       },
     }));
     await completeActionAtomically(t.id, { completedDateIso: activeDate });
-    if (timerMatch) setActiveTimerTask(null);
+    if (timerMatch) await dismissTimer(timerMatch.id);
     setCompletingTask(null);
     pushToast(`Completed "${t.title}" (${logEntry.actualMinutes}m${logEntry.distracted ? ', distracted' : ', focused'})`, { canUndo: true });
   };
@@ -404,20 +434,41 @@ export const TasksView: React.FC = () => {
               />
               <span style={{ textDecoration: sub.done ? 'line-through' : undefined }}>{sub.title}</span>
             </label>
-            <button
-              type="button"
-              className="dp-btn dp-btn-ghost dp-btn-sm"
-              onClick={() => {
-                const subName = newSubText.trim() || 'Follow-up step';
-                void updateRecord<TaskPayload>(task.id, (c) => ({
-                  ...c,
-                  payload: { ...c.payload, subtasks: addNestedSubtask(c.payload.subtasks, sub.id, subName) },
-                }));
-                setNewSubText('');
-              }}
-            >
-              + Nest
-            </button>
+            <div className="dp-row" style={{ gap: 4 }}>
+              <button
+                type="button"
+                className="dp-btn dp-btn-ghost dp-btn-sm"
+                onClick={() => {
+                  const subName = newSubText.trim();
+                  if (!subName) {
+                    pushToast('Type a subtask name in the box above first, then click + Nest.', { tone: 'info' });
+                    return;
+                  }
+                  void updateRecord<TaskPayload>(task.id, (c) => ({
+                    ...c,
+                    payload: { ...c.payload, subtasks: addNestedSubtask(c.payload.subtasks, sub.id, subName) },
+                  }));
+                  setNewSubText('');
+                }}
+              >
+                + Nest
+              </button>
+              <button
+                type="button"
+                className="dp-icon-btn"
+                style={{ width: 24, height: 24 }}
+                title={`Delete subtask "${sub.title}"`}
+                aria-label={`Delete subtask ${sub.title}`}
+                onClick={() =>
+                  void updateRecord<TaskPayload>(task.id, (c) => ({
+                    ...c,
+                    payload: { ...c.payload, subtasks: deleteNestedSubtask(c.payload.subtasks ?? [], sub.id) },
+                  }))
+                }
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
           </div>
           {sub.children?.length ? renderSubtasks(task, sub.children, depth + 1) : null}
         </div>
@@ -429,7 +480,14 @@ export const TasksView: React.FC = () => {
     const subStats = countSubtasks(t.payload.subtasks ?? []);
     const isHardOverdue = Boolean(t.status === 'active' && t.dueDate && t.dueDate < logicalToday);
     const age = computeTaskAgeMetadata(t, logicalToday);
-    const isTimed = activeTimerTask?.taskId === t.id;
+    const activeTaskTimer = taskTimersByTaskId.get(t.id) ?? null;
+    const isTimed = Boolean(activeTaskTimer);
+    const isTimerRunning = Boolean(activeTaskTimer && activeTaskTimer.targetEndMs !== null);
+    const elapsedSec = activeTaskTimer
+      ? activeTaskTimer.targetEndMs !== null
+        ? Math.max(0, Math.floor((timerTickMs - activeTaskTimer.targetEndMs) / 1000))
+        : activeTaskTimer.remainingSecWhenPaused
+      : 0;
     const blockers = (t.payload.blockedByIds ?? [])
       .map((id) => taskById.get(id))
       .filter((x): x is LifeRecord<TaskPayload> => Boolean(x && x.status !== 'done'));
@@ -522,23 +580,25 @@ export const TasksView: React.FC = () => {
             </button>
             {t.status === 'active' && (
               <>
+                {isTimed && (
+                  <span className="dp-pill highlight" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    ⏱ {String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:{String(elapsedSec % 60).padStart(2, '0')}
+                  </span>
+                )}
                 <button
                   type="button"
                   className={`dp-icon-btn ${isTimed ? 'dp-btn-primary' : ''}`}
-                  title={isTimed ? (activeTimerTask.paused ? 'Resume task timer' : 'Pause task timer') : 'Start live task timer'}
+                  title={isTimed ? (isTimerRunning ? 'Pause live task timer' : 'Resume live task timer') : 'Start persistent live task timer'}
+                  aria-label={isTimed ? (isTimerRunning ? `Pause timer for ${t.title}` : `Resume timer for ${t.title}`) : `Start timer for ${t.title}`}
                   onClick={() => {
-                    if (!isTimed) {
-                      setActiveTimerTask({ taskId: t.id, startedAtMs: Date.now(), accSec: 0, paused: false, startedIso: new Date().toISOString() });
-                      pushToast(`Started live timer on "${t.title}"`);
-                    } else if (activeTimerTask.paused) {
-                      setActiveTimerTask({ ...activeTimerTask, paused: false, startedAtMs: Date.now() });
+                    if (!activeTaskTimer) {
+                      void startCountdownTimer(t.title, 0, 'stopwatch', t.id);
                     } else {
-                      const add = Math.round((Date.now() - activeTimerTask.startedAtMs) / 1000);
-                      setActiveTimerTask({ ...activeTimerTask, paused: true, accSec: activeTimerTask.accSec + add });
+                      void toggleTimerPause(activeTaskTimer.id);
                     }
                   }}
                 >
-                  {isTimed && !activeTimerTask.paused ? <Pause size={13} /> : <Play size={13} />}
+                  {isTimerRunning ? <Pause size={13} /> : <Play size={13} />}
                 </button>
                 <button
                   type="button"
@@ -800,6 +860,37 @@ export const TasksView: React.FC = () => {
 
             {renderSubtasks(t, t.payload.subtasks ?? [])}
 
+            {(t.payload.blockedByIds?.length ?? 0) > 0 && (
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap', fontSize: '0.8rem' }}>
+                <span className="dp-muted">Blocked by:</span>
+                {(t.payload.blockedByIds ?? []).map((bid) => {
+                  const blocker = taskById.get(bid);
+                  return (
+                    <span key={bid} className="dp-pill">
+                      {blocker ? blocker.title : 'Removed task'}
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-ghost dp-btn-sm"
+                        style={{ padding: '0 4px', minHeight: 20, minWidth: 20 }}
+                        aria-label={`Remove blocker ${blocker?.title ?? bid}`}
+                        onClick={() =>
+                          void updateRecord<TaskPayload>(t.id, (c) => ({
+                            ...c,
+                            payload: {
+                              ...c.payload,
+                              blockedByIds: (c.payload.blockedByIds ?? []).filter((id) => id !== bid),
+                            },
+                          }))
+                        }
+                      >
+                        ×
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="dp-row" style={{ fontSize: '0.82rem' }}>
               <select
                 aria-label="Add Blocked-By dependency"
@@ -835,13 +926,19 @@ export const TasksView: React.FC = () => {
                 aria-label="Board column"
                 className="dp-select"
                 style={{ width: 'auto' }}
-                value={t.payload.boardColumn ?? 'next'}
-                onChange={(e) =>
+                value={taskColumn(t)}
+                onChange={(e) => {
+                  const nextCol = e.target.value as TaskPayload['boardColumn'];
                   void updateRecord<TaskPayload>(t.id, (c) => ({
                     ...c,
-                    payload: { ...c.payload, boardColumn: e.target.value as TaskPayload['boardColumn'] },
-                  }))
-                }
+                    status: nextCol === 'done' ? 'done' : 'active',
+                    payload: {
+                      ...c.payload,
+                      boardColumn: nextCol,
+                      completedAt: nextCol === 'done' ? (c.payload.completedAt ?? new Date().toISOString()) : null,
+                    },
+                  }));
+                }}
               >
                 <option value="backlog">Backlog</option>
                 <option value="next">Up Next</option>
@@ -1081,7 +1178,30 @@ export const TasksView: React.FC = () => {
               const tasksInColumn = board[column];
               const shown = boardLimits[column] ?? BOARD_PAGE_SIZE;
               return (
-                <section key={column} className="dp-card dp-stack dp-task-lane" aria-label={label}>
+                <section
+                  key={column}
+                  className="dp-card dp-stack dp-task-lane"
+                  aria-label={label}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (!dragTaskId) return;
+                    const dragged = taskById.get(dragTaskId);
+                    if (dragged && taskColumn(dragged) !== column) {
+                      void updateRecord<TaskPayload>(dragged.id, (c) => ({
+                        ...c,
+                        status: column === 'done' ? 'done' : 'active',
+                        payload: {
+                          ...c.payload,
+                          boardColumn: column,
+                          completedAt: column === 'done' ? (c.payload.completedAt ?? new Date().toISOString()) : null,
+                        },
+                      }));
+                      pushToast(`Moved "${dragged.title}" → ${label}`, { canUndo: true });
+                    }
+                    setDragTaskId(null);
+                  }}
+                >
                   <div className="dp-between"><strong>{label}</strong><span className="dp-pill">{tasksInColumn.length}</span></div>
                   {tasksInColumn.slice(0, shown).map((task, index) => renderTaskCard(task, tasksInColumn, index))}
                   {tasksInColumn.length > shown && <button type="button" className="dp-btn dp-btn-sm"

@@ -34,7 +34,7 @@ interface PhotoAssetPayload {
 }
 
 export const PhotoStudioView: React.FC = () => {
-  const { records, pushToast, setActiveView, setSelectedNoteId } = useApp();
+  const { records, logicalToday, pushToast, setActiveView, setSelectedNoteId } = useApp();
   
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
@@ -165,8 +165,7 @@ export const PhotoStudioView: React.FC = () => {
     pushToast(`Imported ${arr.length} photo(s) into deduplicated Photo Library`, { tone: 'ok' });
   };
 
-  const cssFilter = useMemo(() => {
-    if (showOriginal) return 'none';
+  const activeCssFilter = useMemo(() => {
     const parts = [
       `brightness(${brightness}%)`,
       `contrast(${contrast}%)`,
@@ -178,7 +177,8 @@ export const PhotoStudioView: React.FC = () => {
     else if (filterPreset === 'warm') parts.push('sepia(30%) saturate(130%)');
     else if (filterPreset === 'cool') parts.push('hue-rotate(185deg) saturate(85%)');
     return parts.join(' ');
-  }, [showOriginal, brightness, contrast, saturation, blurPx, filterPreset]);
+  }, [brightness, contrast, saturation, blurPx, filterPreset]);
+  const cssFilter = showOriginal ? 'none' : activeCssFilter;
 
   const handleSaveEditedCopy = async () => {
     if (!activePhoto || !pPayload) return;
@@ -204,7 +204,7 @@ export const PhotoStudioView: React.FC = () => {
       if (!ctx) return;
 
       ctx.save();
-      ctx.filter = cssFilter;
+      ctx.filter = activeCssFilter;
       ctx.translate(canvas.width / 2, canvas.height / 2);
       ctx.rotate((rotateDeg * Math.PI) / 180);
       ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
@@ -279,8 +279,8 @@ export const PhotoStudioView: React.FC = () => {
           <button type="button" className="dp-btn" onClick={() => uploadInputRef.current?.click()}>
             <Upload size={14} /> Import Photos
           </button>
-          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => e.target.files && void ingestFiles(e.target.files)} />
-          <input ref={uploadInputRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={(e) => e.target.files && void ingestFiles(e.target.files)} />
+          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { if (e.target.files) void ingestFiles(e.target.files); e.target.value = ''; }} />
+          <input ref={uploadInputRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={(e) => { if (e.target.files) void ingestFiles(e.target.files); e.target.value = ''; }} />
         </div>
       </div>
 
@@ -361,12 +361,12 @@ export const PhotoStudioView: React.FC = () => {
                   onClick={guardAction('action-1', async () => {
                     const note = await createRecord('note', `Photo Note: ${activePhoto.title}`, {
                       notebookId: 'nb_personal',
-                      writtenForDate: new Date().toISOString().slice(0, 10),
+                      writtenForDate: logicalToday,
                       content: `# ${activePhoto.title}\n\n${pPayload.caption || 'Attached from Planaday Photo Library.'}`,
                       citations: [],
                       attachmentBlobIds: [pPayload.editedVersions?.[0]?.blobHash ?? pPayload.originalBlobHash],
                       voiceMemoBlobIds: [],
-                      touchedDates: [new Date().toISOString().slice(0, 10)],
+                      touchedDates: [logicalToday],
                     });
                     setSelectedNoteId(note.id);
                     setActiveView('notes');
@@ -454,9 +454,38 @@ export const PhotoStudioView: React.FC = () => {
                 <strong style={{ fontSize: '0.8rem' }}>Saved Non-Destructive Copies ({pPayload.editedVersions.length})</strong>
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
                   {pPayload.editedVersions.map((ver) => (
-                    <div key={ver.id} style={{ width: 96, border: '1px solid var(--dp-border)', borderRadius: 6, overflow: 'hidden', fontSize: '0.7rem', textAlign: 'center' }}>
+                    <div key={ver.id} style={{ width: 112, border: '1px solid var(--dp-border)', borderRadius: 6, overflow: 'hidden', fontSize: '0.7rem', textAlign: 'center', display: 'flex', flexDirection: 'column' }}>
                       {blobUrls[ver.blobHash] && <img src={blobUrls[ver.blobHash]} alt={ver.label} style={{ width: '100%', height: 64, objectFit: 'cover' }} />}
-                      <div style={{ padding: 2 }}>{ver.label}</div>
+                      <div style={{ padding: '2px 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ver.label}</div>
+                      <div style={{ display: 'flex', justifyContent: 'center', gap: 4, padding: '2px 4px 4px' }}>
+                        {blobUrls[ver.blobHash] && (
+                          <a
+                            href={blobUrls[ver.blobHash]}
+                            download={`${activePhoto.title}-${ver.label}.png`}
+                            className="dp-btn"
+                            style={{ padding: '1px 5px', fontSize: '0.68rem', textDecoration: 'none' }}
+                          >
+                            Save
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          className="dp-btn"
+                          style={{ padding: '1px 5px', fontSize: '0.68rem' }}
+                          title="Remove edited copy"
+                          onClick={() =>
+                            void updateRecord<PhotoAssetPayload>(activePhoto.id, (c) => ({
+                              ...c,
+                              payload: {
+                                ...c.payload,
+                                editedVersions: (c.payload.editedVersions ?? []).filter((v) => v.id !== ver.id),
+                              },
+                            }))
+                          }
+                        >
+                          ×
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

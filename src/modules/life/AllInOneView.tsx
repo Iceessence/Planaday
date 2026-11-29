@@ -6,8 +6,11 @@ import { DecorCanvasOverlay } from '../../components/Decor/DecorCanvas';
 import type { ModuleId, NavView } from '../../core/types';
 
 const HomeDashboard = lazy(() => import('../plan/HomeDashboard').then((m) => ({ default: m.HomeDashboard })));
+const QuickGlanceView = lazy(() => import('../plan/QuickGlanceView').then((m) => ({ default: m.QuickGlanceView })));
 const FlowCalendarView = lazy(() => import('../plan/FlowCalendarView').then((m) => ({ default: m.FlowCalendarView })));
+const TaskCalendarView = lazy(() => import('../plan/TaskCalendarView').then((m) => ({ default: m.TaskCalendarView })));
 const PeriodPlannerView = lazy(() => import('../plan/PeriodPlannerView').then((m) => ({ default: m.PeriodPlannerView })));
+const DigitalPlannerView = lazy(() => import('../planner/DigitalPlannerView').then((m) => ({ default: m.DigitalPlannerView })));
 const TasksView = lazy(() => import('../plan/TasksView').then((m) => ({ default: m.TasksView })));
 const ChoresView = lazy(() => import('../plan/ChoresView').then((m) => ({ default: m.ChoresView })));
 const GoalsHabitsView = lazy(() => import('../plan/GoalsHabitsView').then((m) => ({ default: m.GoalsHabitsView })));
@@ -20,18 +23,28 @@ const RecipesView = lazy(() => import('../kitchen/RecipesView').then((m) => ({ d
 const PantryView = lazy(() => import('../kitchen/PantryView').then((m) => ({ default: m.PantryView })));
 const MealsView = lazy(() => import('../kitchen/MealsView').then((m) => ({ default: m.MealsView })));
 const GroceryView = lazy(() => import('../kitchen/GroceryView').then((m) => ({ default: m.GroceryView })));
+const ReceiptsView = lazy(() => import('../kitchen/ReceiptsView').then((m) => ({ default: m.ReceiptsView })));
 const HouseholdHealthView = lazy(() => import('./HouseholdHealthView').then((m) => ({ default: m.HouseholdHealthView })));
 const FinanceView = lazy(() => import('./FinanceView').then((m) => ({ default: m.FinanceView })));
 const LearningMediaView = lazy(() => import('./LearningMediaView').then((m) => ({ default: m.LearningMediaView })));
 const TravelPeopleHomeView = lazy(() => import('./TravelPeopleHomeView').then((m) => ({ default: m.TravelPeopleHomeView })));
 const StudioExtrasView = lazy(() => import('./StudioExtrasView').then((m) => ({ default: m.StudioExtrasView })));
 const HistoryView = lazy(() => import('./HistoryView').then((m) => ({ default: m.HistoryView })));
+const ReportsView = lazy(() => import('./ReportsView').then((m) => ({ default: m.ReportsView })));
+const LabWorkspaceView = lazy(() => import('../lab/LabWorkspaceView').then((m) => ({ default: m.LabWorkspaceView })));
+const CalculatorView = lazy(() => import('../studio/CalculatorView').then((m) => ({ default: m.CalculatorView })));
+const SpreadsheetView = lazy(() => import('../studio/SpreadsheetView').then((m) => ({ default: m.SpreadsheetView })));
+const KanbanView = lazy(() => import('../studio/KanbanView').then((m) => ({ default: m.KanbanView })));
+const DocumentScannerView = lazy(() => import('../studio/DocumentScannerView').then((m) => ({ default: m.DocumentScannerView })));
+const PdfStudioView = lazy(() => import('../studio/PdfStudioView').then((m) => ({ default: m.PdfStudioView })));
+const FileManagerView = lazy(() => import('../studio/FileManagerView').then((m) => ({ default: m.FileManagerView })));
 const GuideView = lazy(() => import('./GuideView').then((m) => ({ default: m.GuideView })));
 const CustomTabView = lazy(() => import('./CustomTabView').then((m) => ({ default: m.CustomTabView })));
 
 interface ScrollSectionDef {
   id: string;
   view: NavView;
+  customTabId?: string;
   label: string;
   moduleId?: ModuleId;
   render: () => React.ReactNode;
@@ -43,17 +56,21 @@ interface ScrollSectionDef {
  * Sections lazy-load their own chunks so cold boot stays ultra-fast (v4.2.0 §2).
  */
 export const AllInOneView: React.FC = () => {
-  const { settings, isModuleEnabled, setActiveView } = useApp();
+  const { settings, isModuleEnabled, setActiveView, openCustomTab } = useApp();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   const allSections: ScrollSectionDef[] = [
     { id: 'sec-today', view: 'today', label: 'Today Spread', render: () => <TodaySpread renderDecorOverlay={(k) => <DecorCanvasOverlay spreadKey={k} />} /> },
     { id: 'sec-home', view: 'home', label: 'Home Overview', render: () => <HomeDashboard /> },
+    { id: 'sec-quick-glance', view: 'quick_glance', label: 'Quick Glance', moduleId: 'quick_glance', render: () => <QuickGlanceView /> },
     { id: 'sec-calendar', view: 'calendar', label: 'Flow Calendar', moduleId: 'calendar', render: () => <FlowCalendarView /> },
+    { id: 'sec-task-calendar', view: 'task_calendar', label: 'Task Calendar', moduleId: 'task_calendar', render: () => <TaskCalendarView /> },
     { id: 'sec-planner', view: 'planner', label: 'Week / Month / Year', moduleId: 'calendar', render: () => <PeriodPlannerView /> },
+    { id: 'sec-digital-planner', view: 'digital_planner', label: 'Physical Planner', moduleId: 'digital_planner', render: () => <DigitalPlannerView /> },
     { id: 'sec-tasks', view: 'tasks', label: 'Tasks', moduleId: 'tasks', render: () => <TasksView /> },
     { id: 'sec-chores', view: 'chores', label: 'Chores', moduleId: 'chores', render: () => <ChoresView /> },
     { id: 'sec-history', view: 'history', label: 'History & Reviews', render: () => <HistoryView /> },
+    { id: 'sec-reports', view: 'reports', label: 'Reports & Analytics', moduleId: 'reports', render: () => <ReportsView /> },
     { id: 'sec-events', view: 'events', label: 'Life Events & Countdowns', moduleId: 'events', render: () => <LifeEventsView initialTab="occasions" /> },
     { id: 'sec-notes', view: 'notes', label: 'Notes & Graph', moduleId: 'notes', render: () => <NotesView /> },
     { id: 'sec-thoughts', view: 'thoughts', label: 'Thought Inbox', moduleId: 'thoughts', render: () => <ThoughtInboxView /> },
@@ -63,6 +80,7 @@ export const AllInOneView: React.FC = () => {
     { id: 'sec-pantry', view: 'pantry', label: 'Pantry Lots', moduleId: 'kitchen', render: () => <PantryView /> },
     { id: 'sec-meals', view: 'meals', label: 'Meal Planner', moduleId: 'kitchen', render: () => <MealsView /> },
     { id: 'sec-shopping', view: 'shopping', label: 'Groceries', moduleId: 'kitchen', render: () => <GroceryView /> },
+    { id: 'sec-receipts', view: 'receipts', label: 'Receipts & Spending', moduleId: 'kitchen', render: () => <ReceiptsView /> },
     { id: 'sec-goals', view: 'goals', label: 'Goals', moduleId: 'goals', render: () => <GoalsHabitsView mode="goals" /> },
     { id: 'sec-habits', view: 'habits', label: 'Habits & Routines', moduleId: 'habits', render: () => <GoalsHabitsView mode="habits" /> },
     { id: 'sec-household', view: 'household', label: 'Household Fairness', moduleId: 'household', render: () => <HouseholdHealthView mode="household" /> },
@@ -73,6 +91,13 @@ export const AllInOneView: React.FC = () => {
     { id: 'sec-media', view: 'media', label: 'Media & Hobbies', moduleId: 'media', render: () => <LearningMediaView mode="media" /> },
     { id: 'sec-travel', view: 'travel', label: 'Travel & Hosting', moduleId: 'travel', render: () => <TravelPeopleHomeView mode="travel" /> },
     { id: 'sec-home-assets', view: 'home_assets', label: 'Home Assets & Storage Bins', moduleId: 'home_assets', render: () => <TravelPeopleHomeView mode="home_assets" /> },
+    { id: 'sec-lab', view: 'lab', label: 'Lab Management', moduleId: 'lab', render: () => <LabWorkspaceView /> },
+    { id: 'sec-calculator', view: 'calculator', label: 'Calculator & Graph', moduleId: 'calculator', render: () => <CalculatorView /> },
+    { id: 'sec-spreadsheets', view: 'spreadsheets', label: 'Spreadsheets', moduleId: 'spreadsheets', render: () => <SpreadsheetView /> },
+    { id: 'sec-kanban', view: 'kanban', label: 'Kanban Boards', moduleId: 'kanban', render: () => <KanbanView /> },
+    { id: 'sec-scanner', view: 'scanner', label: 'Document Scanner', moduleId: 'scanner', render: () => <DocumentScannerView /> },
+    { id: 'sec-pdf', view: 'pdf_studio', label: 'PDF Studio', moduleId: 'pdf_studio', render: () => <PdfStudioView /> },
+    { id: 'sec-files', view: 'files', label: 'Universal Files', moduleId: 'files', render: () => <FileManagerView /> },
     { id: 'sec-spaces', view: 'spaces', label: 'Custom Spaces', render: () => <StudioExtrasView mode="spaces" /> },
     { id: 'sec-rituals', view: 'rituals', label: 'Rituals & Context Modes', render: () => <StudioExtrasView mode="rituals" /> },
     { id: 'sec-insights', view: 'insights', label: 'Insights & Heatmaps', render: () => <StudioExtrasView mode="insights" /> },
@@ -81,6 +106,7 @@ export const AllInOneView: React.FC = () => {
     ...settings.customTabs.map((ct) => ({
       id: `sec-ctab-${ct.id}`,
       view: 'custom_tab' as NavView,
+      customTabId: ct.id,
       label: `${ct.emoji} ${ct.name}`,
       render: () => <CustomTabView tabId={ct.id} />,
     })),
@@ -151,7 +177,10 @@ export const AllInOneView: React.FC = () => {
               <button
                 type="button"
                 className="dp-btn dp-btn-sm"
-                onClick={() => setActiveView(sec.view)}
+                onClick={() => {
+                  if (sec.customTabId) openCustomTab(sec.customTabId);
+                  else setActiveView(sec.view);
+                }}
               >
                 <ExternalLink size={13} /> Open Dedicated Tab
               </button>

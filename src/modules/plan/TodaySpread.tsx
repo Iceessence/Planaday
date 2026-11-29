@@ -640,7 +640,10 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   const factResult = getDailyFact(activeDate, factOffset, settings.customFactsDeck, settings.factTopicFilter);
   const dailyFact = factResult.fact;
   const factTopics = useMemo(() => getFactTopics(settings.customFactsDeck), [settings.customFactsDeck]);
-  const spreadPaper = settings.spreadPaperOverrides[`today:${activeDate}`] ?? settings.paperMaterial;
+  const spreadPaper =
+    settings.spreadPaperOverrides[`today:${activeDate}`] ??
+    settings.spreadPaperOverrides.today ??
+    settings.paperMaterial;
 
   // Low-Energy / Overwhelmed Mode
   if (settings.lowEnergyMode) {
@@ -1085,7 +1088,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
       )}
 
       {/* Overdue Alert Banner + 4 Clickable KPI Counters */}
-      {(overdueChores.length > 0 || (yesterdayLeftovers.length > 0 && !rolloverDismissed)) && (
+      {!rolloverDismissed && (overdueChores.length > 0 || yesterdayLeftovers.length > 0) && (
         <div className="dp-banner" style={{ margin: 0 }}>
           <span className="dp-row">
             <AlertTriangle size={16} />
@@ -1107,7 +1110,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
 
       <div className="dp-kpi-grid" style={{ marginBottom: 0 }}>
         <button type="button" className="dp-kpi-card" onClick={() => setActiveView('calendar')}>
-          <span className="dp-kpi-value">{upcomingEvents.length}</span>
+          <span className="dp-kpi-value">{isViewingToday ? upcomingEvents.length : dayEvents.length}</span>
           <span className="dp-kpi-label">{isViewingToday ? 'Still Upcoming Today' : `Events on ${activeDate}`}</span>
         </button>
         <button type="button" className="dp-kpi-card" onClick={() => setActiveView('chores')}>
@@ -1979,7 +1982,14 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                       type="button"
                       className="dp-btn dp-btn-primary dp-btn-sm"
                       onClick={async () => {
-                        await updateRecord(item.id, { doDate: pickedDateVal });
+                        await updateRecord<TaskPayload>(item.id, (c) => ({
+                          ...c,
+                          doDate: pickedDateVal,
+                          payload: {
+                            ...c.payload,
+                            pinnedTop3Date: c.payload.pinnedTop3Date === yesterday ? null : c.payload.pinnedTop3Date,
+                          },
+                        }));
                         setPickDateTarget(null);
                         pushToast(`Rescheduled to ${pickedDateVal}`, { canUndo: true });
                       }}

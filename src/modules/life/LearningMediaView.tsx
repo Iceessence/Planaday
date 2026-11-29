@@ -16,11 +16,13 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
   const [answer, setAnswer] = useState('');
   const [dailyLimit, setDailyLimit] = useState(15);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
+  const [showAllCards, setShowAllCards] = useState(false);
 
   // Media Shelf state
   const [mediaTitle, setMediaTitle] = useState('');
   const [mediaKind, setMediaKind] = useState('Book');
   const [mediaStatus, setMediaStatus] = useState<'Want to Start' | 'In Progress' | 'Completed' | 'Paused'>('In Progress');
+  const [mediaFilterStatus, setMediaFilterStatus] = useState<'All' | 'Want to Start' | 'In Progress' | 'Completed' | 'Paused'>('All');
 
   // Hobby Project state
   const [hobbyTitle, setHobbyTitle] = useState('');
@@ -86,15 +88,22 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
           </div>
         </form>
 
-        <div className="dp-section-title">Due for Review Today ({dueCards.length})</div>
-        {dueCards.length === 0 ? (
+        <div className="dp-between">
+          <div className="dp-section-title" style={{ margin: 0 }}>
+            {showAllCards ? `Full Deck (${cards.length})` : `Due for Review Today (${dueCards.length})`}
+          </div>
+          <button type="button" className="dp-btn dp-btn-sm" onClick={() => setShowAllCards((v) => !v)}>
+            {showAllCards ? `Show Due Only (${dueCards.length})` : `Browse All Cards (${cards.length})`}
+          </button>
+        </div>
+        {(showAllCards ? cards : dueCards).length === 0 ? (
           <div className="dp-empty">
-            <strong>All caught up for today!</strong>
+            <strong>{showAllCards ? 'No cards in your review deck yet' : 'All caught up for today!'}</strong>
             <span className="dp-muted">{cards.length} total cards in deck.</span>
           </div>
         ) : (
           <div className="dp-stack">
-            {dueCards.map((c) => {
+            {(showAllCards ? cards : dueCards).map((c) => {
               const p = c.payload as { question: string; answer: string; reviewsCount?: number };
               const shown = revealedIds.has(c.id);
               const grade = async (days: number, label: string) => {
@@ -199,8 +208,16 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
           <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Add</button>
         </form>
 
+        <div className="dp-row" style={{ gap: 5 }}>
+          {(['All', 'Want to Start', 'In Progress', 'Completed', 'Paused'] as const).map((st) => (
+            <button key={st} type="button" className={`dp-chip ${mediaFilterStatus === st ? 'active' : ''}`} onClick={() => setMediaFilterStatus(st)}>
+              {st}
+            </button>
+          ))}
+        </div>
+
         <div className="dp-grid-2">
-          {mediaItems.map((m) => {
+          {mediaItems.filter((m) => mediaFilterStatus === 'All' || (m.payload as { shelfStatus?: string }).shelfStatus === mediaFilterStatus).map((m) => {
             const p = m.payload as { kind: string; shelfStatus: string; progressPct: number; rating: number };
             return (
               <div key={m.id} className="dp-card dp-stack" style={{ padding: 12, gap: 6 }}>
@@ -283,7 +300,7 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
               <div>
                 <strong>{h.title}</strong>
                 <div className="dp-muted" style={{ fontSize: '0.8rem' }}>
-                  Supplies: {(p.supplies ?? []).join(', ') || 'None'} · {p.hoursInvested ?? 0} hrs invested
+                  Supplies: {(p.supplies ?? []).join(', ') || 'None'} · {p.hoursInvested ?? 0} hrs · ${(p.cost ?? 0).toFixed(2)} spent
                 </div>
               </div>
               <div className="dp-row" style={{ gap: 6 }}>
@@ -293,6 +310,13 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
                   onClick={() => void updateRecord(h.id, (c) => ({ ...c, payload: { ...c.payload, hoursInvested: (p.hoursInvested ?? 0) + 1 } }))}
                 >
                   +1 hr
+                </button>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={() => void updateRecord(h.id, (c) => ({ ...c, payload: { ...c.payload, cost: Number(((p.cost ?? 0) + 10).toFixed(2)) } }))}
+                >
+                  +$10
                 </button>
                 <button type="button" className="dp-icon-btn" title="Delete hobby project" onClick={() => void softDeleteRecord(h.id)}>
                   <Trash2 size={14} />

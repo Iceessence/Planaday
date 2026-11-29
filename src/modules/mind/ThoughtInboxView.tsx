@@ -125,21 +125,26 @@ export const ThoughtInboxView: React.FC = () => {
     const end = el.selectionEnd;
     if (end > start) {
       setSelectionRange({ thoughtId: selectedThought.id, start, end, text: el.value.slice(start, end), fullText: el.value });
-    } else {
-      setSelectionRange(null);
     }
   };
 
-  const handleFilePassage = async () => {
-    if (!selectedThought || !selectionRange || selectionRange.thoughtId !== selectedThought.id) return;
-    const latest = await db.records.get(selectedThought.id);
-    if (!latest || latest.deletedAt || latest.payload.content !== selectionRange.fullText || entryAreaRef.current?.value !== selectionRange.fullText) {
-      pushToast('Text changed or is still saving. Wait for the local save, then select the passage again.', { tone: 'warn' });
-      setSelectionRange(null); return;
+  const handleFilePassage = async (wholeThought = false) => {
+    if (!selectedThought) return;
+    const liveVal = entryAreaRef.current?.value ?? selectedThought.payload.content;
+    // Flush any unsaved textarea edits directly before filing so users never hit debounce errors!
+    if (liveVal !== selectedThought.payload.content) {
+      await updateRecord<ThoughtPayload>(
+        selectedThought.id,
+        (c) => ({ ...c, payload: { ...c.payload, content: liveVal } }),
+        { skipUndo: true }
+      );
     }
-    const res = await fileThoughtPassage(selectedThought.id, selectionRange.start, selectionRange.end, {
+    const start = wholeThought ? 0 : (selectionRange?.thoughtId === selectedThought.id ? selectionRange.start : 0);
+    const end = wholeThought ? liveVal.length : (selectionRange?.thoughtId === selectedThought.id ? selectionRange.end : liveVal.length);
+    if (end <= start) return;
+    const res = await fileThoughtPassage(selectedThought.id, start, end, {
       mode: fileMode,
-      expectedContent: selectionRange.fullText,
+      expectedContent: liveVal,
       targetType: fileTarget,
       notebookId: fileNotebook,
       dateIso: logicalToday,
@@ -147,7 +152,7 @@ export const ThoughtInboxView: React.FC = () => {
     if (res) {
       setSelectionRange(null);
       pushToast(
-        `${fileMode === 'move' ? 'Moved' : 'Copied'} passage into ${fileTarget} ("${res.createdRecord.title}") — remaining text & timestamp preserved!`,
+        `${fileMode === 'move' ? 'Moved' : 'Copied'} ${wholeThought ? 'thought' : 'passage'} into ${fileTarget} ("${res.createdRecord.title}")`,
         { canUndo: true }
       );
     }
@@ -414,45 +419,55 @@ export const ThoughtInboxView: React.FC = () => {
                 onKeyUp={captureSelection}
               />
 
-              {/* File a Passage Toolbar */}
+              {/* File a Passage or Whole Thought Toolbar (works cleanly on mobile touch too!) */}
               <div className="dp-card dp-stack" style={{ padding: 10, background: 'var(--dp-surface-2)' }}>
-                <strong style={{ fontSize: '0.86rem' }}>
-                  <FileOutput size={14} style={{ verticalAlign: '-2px' }} /> File a Selected Passage
-                </strong>
+                <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  <strong style={{ fontSize: '0.86rem' }}>
+                    <FileOutput size={14} style={{ verticalAlign: '-2px' }} /> File Passage or Whole Thought
+                  </strong>
+                  {selectionRange?.thoughtId === selectedThought.id && (
+                    <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" onClick={() => setSelectionRange(null)}>
+                      Clear Selection
+                    </button>
+                  )}
+                </div>
                 {selectionRange?.thoughtId === selectedThought.id ? (
-                  <>
-                    <div className="dp-muted" style={{ fontSize: '0.82rem' }}>
-                      Selected ({selectionRange.text.length} chars): "{selectionRange.text.slice(0, 90)}"
-                    </div>
-                    <div className="dp-row">
-                      <select aria-label="Move or copy" className="dp-select" style={{ width: 'auto' }} value={fileMode} onChange={(e) => setFileMode(e.target.value as 'move' | 'copy')}>
-                        <option value="move">Move (cut from thought)</option>
-                        <option value="copy">Copy (keep in thought)</option>
-                      </select>
-                      <select aria-label="Target record type" className="dp-select" style={{ width: 'auto' }} value={fileTarget} onChange={(e) => setFileTarget(e.target.value as typeof fileTarget)}>
-                        <option value="note">Subject Notebook</option>
-                        <option value="task">Task</option>
-                        <option value="event">Calendar Event</option>
-                        <option value="goal">Goal</option>
-                        <option value="recipe">Recipe Draft</option>
-                      </select>
-                      {fileTarget === 'note' && (
-                        <select aria-label="Target notebook" className="dp-select" style={{ width: 'auto' }} value={fileNotebook} onChange={(e) => setFileNotebook(e.target.value)}>
-                          {allNotebooks.map((nb) => (
-                            <option key={nb.id} value={nb.id}>{nb.name}</option>
-                          ))}
-                        </select>
-                      )}
-                      <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={guardAction('action-2', () => handleFilePassage())}>
-                        File Passage
-                      </button>
-                    </div>
-                  </>
+                  <div className="dp-muted" style={{ fontSize: '0.82rem' }}>
+                    Selected ({selectionRange.text.length} chars): &ldquo;{selectionRange.text.slice(0, 90)}&rdquo;
+                  </div>
                 ) : (
                   <span className="dp-muted" style={{ fontSize: '0.82rem' }}>
-                    Highlight any sentence or paragraph inside the text box above to file it cleanly.
+                    Highlight text above to file a specific passage, or file the whole thought in one tap below.
                   </span>
                 )}
+                <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  <select aria-label="Move or copy" className="dp-select" style={{ width: 'auto' }} value={fileMode} onChange={(e) => setFileMode(e.target.value as 'move' | 'copy')}>
+                    <option value="move">Move (cut from thought)</option>
+                    <option value="copy">Copy (keep in thought)</option>
+                  </select>
+                  <select aria-label="Target record type" className="dp-select" style={{ width: 'auto' }} value={fileTarget} onChange={(e) => setFileTarget(e.target.value as typeof fileTarget)}>
+                    <option value="note">Subject Notebook</option>
+                    <option value="task">Task</option>
+                    <option value="event">Calendar Event</option>
+                    <option value="goal">Goal</option>
+                    <option value="recipe">Recipe Draft</option>
+                  </select>
+                  {fileTarget === 'note' && (
+                    <select aria-label="Target notebook" className="dp-select" style={{ width: 'auto' }} value={fileNotebook} onChange={(e) => setFileNotebook(e.target.value)}>
+                      {allNotebooks.map((nb) => (
+                        <option key={nb.id} value={nb.id}>{nb.name}</option>
+                      ))}
+                    </select>
+                  )}
+                  {selectionRange?.thoughtId === selectedThought.id && (
+                    <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={guardAction('action-2', () => handleFilePassage(false))}>
+                      File Passage
+                    </button>
+                  )}
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('action-3', () => handleFilePassage(true))}>
+                    File Whole Thought
+                  </button>
+                </div>
               </div>
             </div>
           )}

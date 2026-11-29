@@ -8,7 +8,7 @@ import {
   moveMealPlanDate,
   scheduleMealWithPrepReminder,
 } from '../../core/kitchenActions';
-import { createRecord, softDeleteRecord } from '../../core/repository';
+import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { analyzeRecipesWithPantryAndPrices } from '../../core/productCatalog';
 import type { FoodLogPayload, LifeRecord, MealPlanPayload, PantryLotPayload, ProductCatalogPayload, RecipePayload } from '../../core/types';
 
@@ -25,6 +25,7 @@ export const MealsView: React.FC = () => {
 
   // Food History & Logging State (Section 14)
   const [logFoodName, setLogFoodName] = useState('');
+  const [logFoodDate, setLogFoodDate] = useState(logicalToday);
   const [logMealCat, setLogMealCat] = useState('lunch');
   const [logPortionQty, setLogPortionQty] = useState(1);
   const [logPortionUnit, setLogPortionUnit] = useState('serving');
@@ -117,8 +118,11 @@ export const MealsView: React.FC = () => {
         if (it.date > cur.lastDate) cur.lastDate = it.date;
         freqMap.set(key, cur);
       }
+      if (it.date > logicalToday) continue;
       const sm = bySlot.get(it.category.toLowerCase()) ?? new Map<string, number>();
-      sm.set(it.name, (sm.get(it.name) ?? 0) + 1);
+      const normName = it.name.trim();
+      const existingKey = Array.from(sm.keys()).find((k) => k.toLowerCase() === normName.toLowerCase()) ?? normName;
+      sm.set(existingKey, (sm.get(existingKey) ?? 0) + 1);
       bySlot.set(it.category.toLowerCase(), sm);
     }
     const topMonth = Array.from(freqMap.values()).sort((a, b) => b.count - a.count).slice(0, 6);
@@ -180,10 +184,12 @@ export const MealsView: React.FC = () => {
     let protein = 0;
     for (const m of meals) {
       if (m.payload.date >= weekDates[0] && m.payload.date <= weekDates[6] && m.payload.recipeId) {
-        const nut = byId.get(m.payload.recipeId)?.payload.nutrition;
+        const rec = byId.get(m.payload.recipeId);
+        const nut = rec?.payload.nutrition;
         if (nut) {
-          cal += nut.calories ?? 0;
-          protein += nut.proteinG ?? 0;
+          const factor = rec && m.payload.servings ? m.payload.servings / Math.max(1, rec.payload.servings || 1) : 1;
+          cal += Math.round((nut.calories ?? 0) * factor);
+          protein += Math.round((nut.proteinG ?? 0) * factor);
         }
       }
     }
@@ -267,7 +273,7 @@ export const MealsView: React.FC = () => {
               e.preventDefault();
               if (!logFoodName.trim()) return;
               await createRecord<FoodLogPayload>('food_log', logFoodName.trim(), {
-                date: activeDate,
+                date: logFoodDate || logicalToday,
                 time: new Date().toTimeString().slice(0, 5),
                 mealCategory: logMealCat,
                 foodName: logFoodName.trim(),
@@ -277,13 +283,18 @@ export const MealsView: React.FC = () => {
                 rating: logRating,
                 notes: logNotes.trim() || undefined,
               });
+              if (logFoodDate > histTo) setHistTo(logFoodDate);
+              if (logFoodDate < histFrom) setHistFrom(logFoodDate);
               setLogFoodName('');
               setLogIngredients('');
               setLogNotes('');
               pushToast(`Logged ${logMealCat} to Food History!`);
             })}
           >
-            <strong>Log Meal or Drink for {activeDate}</strong>
+            <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+              <strong>Log Meal or Drink</strong>
+              <input type="date" aria-label="Food log date" className="dp-input" style={{ width: 'auto', padding: '3px 8px' }} value={logFoodDate} onChange={(e) => e.target.value && setLogFoodDate(e.target.value)} />
+            </div>
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
               <input className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Food / meal / drink…" value={logFoodName} onChange={(e) => setLogFoodName(e.target.value)} />
               <input list="dp-meal-cats" className="dp-input" style={{ width: 120 }} value={logMealCat} onChange={(e) => setLogMealCat(e.target.value)} />
@@ -560,9 +571,38 @@ export const MealsView: React.FC = () => {
                             </span>
                           )}
                         </span>
-                        <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} onClick={() => void softDeleteRecord(m.id)}>
-                          <Trash2 size={12} />
-                        </button>
+                        <div className="dp-row" style={{ gap: 2, flexWrap: 'nowrap' }}>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-ghost dp-btn-sm"
+                            style={{ padding: '1px 4px', minWidth: 22 }}
+                            title="Move to next day"
+                            aria-label={`Move ${m.title} to next day`}
+                            onClick={async () => {
+                              const nextDay = addDaysIso(m.payload.date, 1);
+                              await moveMealPlanDate(m.id, nextDay);
+                              pushToast(`Moved "${m.title}" → ${nextDay}`, { canUndo: true });
+                            }}
+                          >
+                            →
+                          </button>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-ghost dp-btn-sm"
+                            style={{ padding: '1px 4px', minWidth: 22 }}
+                            title="Cycle meal slot (breakfast/lunch/dinner/snack)"
+                            aria-label={`Change meal slot for ${m.title}`}
+                            onClick={() => {
+                              const nextSlot = SLOTS[(SLOTS.indexOf(m.payload.slot) + 1) % SLOTS.length];
+                              void updateRecord<MealPlanPayload>(m.id, (c) => ({ ...c, payload: { ...c.payload, slot: nextSlot } }));
+                            }}
+                          >
+                            ⇅
+                          </button>
+                          <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} onClick={() => void softDeleteRecord(m.id)}>
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
