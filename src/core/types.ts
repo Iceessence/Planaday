@@ -1190,6 +1190,11 @@ export interface NotificationPreferences {
   choreReminderTime: string; // HH:MM daily chore digest/alert
   notifyStopwatch: boolean;
   stopwatchIntervalMin: number; // notify every N minutes during stopwatch (0 = off)
+  // Ongoing / silent lock-screen status notifications (Android Capacitor LocalNotifications + Desktop)
+  persistentClockNotification?: boolean;
+  persistentTimerNotification?: boolean;
+  persistentStopwatchNotification?: boolean;
+  persistentUpcomingAlarmNotification?: boolean;
 }
 
 export type CustomWidgetType =
@@ -1257,6 +1262,52 @@ export interface CalendarViewPrefs {
   visibleEndHour: number; // 1..24
   overlapPolicy: 'allow' | 'side_by_side' | 'auto_resize' | 'prevent' | 'warn' | 'stack' | 'condensed';
   dayMinWidthPx: number;
+  verticalScrollMode?: 'full_page' | 'inner_scroll';
+  horizontalScrollMode?: 'scroll' | 'fit';
+  compactHeader?: boolean;
+  defaultEventDurationMin?: number;
+  showWeekNumbers?: boolean;
+  showTaskPills?: boolean;
+  showChorePills?: boolean;
+}
+
+export type ItemTitleClickAction = 'edit_title' | 'open_details' | 'toggle_done';
+
+export interface ModuleCustomizationPrefs {
+  taskTitleClickAction: ItemTitleClickAction;
+  choreTitleClickAction: ItemTitleClickAction;
+  defaultTaskPriority: 'none' | 'low' | 'medium' | 'high' | 'urgent';
+  defaultTaskEstimateMin: number;
+  showTaskEstimates: boolean;
+  showSubtaskProgress: boolean;
+  compactTaskCards: boolean;
+  defaultChoreIntervalDays: number;
+  defaultChoreRoom: string;
+  showChoreFreshnessBar: boolean;
+  showChoreExplanation: boolean;
+  autoDeductSuppliesDefault: boolean;
+  noteFontFamily: 'sans' | 'serif' | 'mono';
+  noteFontSizePx: number;
+  noteEditorWidth: 'narrow' | 'standard' | 'wide';
+  showNoteWordStats: boolean;
+  defaultNoteViewMode: 'edit' | 'split' | 'preview';
+  autoTimestampNewNotes: boolean;
+  todayShowKpis: boolean;
+  todayShowQuickAdd: boolean;
+  todayShowFreeTime: boolean;
+  todayShowTop3: boolean;
+  todayShowChecklist: boolean;
+  todayShowNotes: boolean;
+  todayShowTonight: boolean;
+  todayShowGratitude: boolean;
+  todayShowFacts: boolean;
+  defaultTimerAutoRepeat: boolean;
+  stopwatchPrecision: 'centiseconds' | 'seconds';
+  stopwatchHighlightExtremes: boolean;
+  defaultAlarmSnoozeMin: number;
+  defaultAlarmProfile: 'gentle' | 'persistent' | 'urgent';
+  defaultAlarmRampSec: number;
+  showNextAlarmCountdown: boolean;
 }
 
 export interface SchedulingContextDef {
@@ -1488,4 +1539,6 @@ export interface AppSettings {
   // Favorites & recents for stickers
   favoriteStickerIds: string[];
   recentStickerIds: string[];
+  // Per-module deep customization preferences
+  modulePrefs?: ModuleCustomizationPrefs;
 }

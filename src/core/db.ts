@@ -6,6 +6,7 @@ import type {
   FamilyProfile,
   GpuConfig,
   LifeRecord,
+  ModuleCustomizationPrefs,
   ModuleId,
   NotificationPreferences,
   OutboxOp,
@@ -202,6 +203,47 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
   choreReminderTime: '09:00',
   notifyStopwatch: true,
   stopwatchIntervalMin: 15,
+  persistentClockNotification: false,
+  persistentTimerNotification: true,
+  persistentStopwatchNotification: true,
+  persistentUpcomingAlarmNotification: false,
+};
+
+export const DEFAULT_MODULE_PREFS: ModuleCustomizationPrefs = {
+  taskTitleClickAction: 'edit_title',
+  choreTitleClickAction: 'edit_title',
+  defaultTaskPriority: 'medium',
+  defaultTaskEstimateMin: 30,
+  showTaskEstimates: true,
+  showSubtaskProgress: true,
+  compactTaskCards: false,
+  defaultChoreIntervalDays: 7,
+  defaultChoreRoom: 'Kitchen',
+  showChoreFreshnessBar: true,
+  showChoreExplanation: true,
+  autoDeductSuppliesDefault: false,
+  noteFontFamily: 'sans',
+  noteFontSizePx: 15,
+  noteEditorWidth: 'standard',
+  showNoteWordStats: true,
+  defaultNoteViewMode: 'edit',
+  autoTimestampNewNotes: false,
+  todayShowKpis: true,
+  todayShowQuickAdd: true,
+  todayShowFreeTime: true,
+  todayShowTop3: true,
+  todayShowChecklist: true,
+  todayShowNotes: true,
+  todayShowTonight: true,
+  todayShowGratitude: true,
+  todayShowFacts: true,
+  defaultTimerAutoRepeat: false,
+  stopwatchPrecision: 'centiseconds',
+  stopwatchHighlightExtremes: true,
+  defaultAlarmSnoozeMin: 9,
+  defaultAlarmProfile: 'gentle',
+  defaultAlarmRampSec: 15,
+  showNextAlarmCountdown: true,
 };
 
 export function createDefaultSettings(): AppSettings {
@@ -263,6 +305,13 @@ export function createDefaultSettings(): AppSettings {
       visibleEndHour: 24,
       overlapPolicy: 'side_by_side',
       dayMinWidthPx: 130,
+      verticalScrollMode: 'full_page',
+      horizontalScrollMode: 'scroll',
+      compactHeader: false,
+      defaultEventDurationMin: 60,
+      showWeekNumbers: false,
+      showTaskPills: true,
+      showChorePills: true,
     },
     maxFavorites: null, // unlimited by default (user can cap e.g. 3 anytime!)
     autoCarryOverTasks: true,
@@ -403,6 +452,7 @@ export function createDefaultSettings(): AppSettings {
     },
     favoriteStickerIds: [],
     recentStickerIds: [],
+    modulePrefs: { ...DEFAULT_MODULE_PREFS },
   };
 }
 
@@ -488,6 +538,10 @@ export async function getOrInitSettings(): Promise<AppSettings> {
         ...DEFAULT_GPU_CONFIG,
         ...(existing.gpuConfig ?? {}),
       },
+      modulePrefs: {
+        ...DEFAULT_MODULE_PREFS,
+        ...(existing.modulePrefs ?? {}),
+      },
     };
     return merged;
   }
@@ -541,6 +595,10 @@ export function mergeSettingsObject(base: AppSettings, patch: Partial<AppSetting
       patch.gpuConfig && base.gpuConfig
         ? { ...base.gpuConfig, ...patch.gpuConfig }
         : patch.gpuConfig ?? base.gpuConfig,
+    modulePrefs:
+      patch.modulePrefs && base.modulePrefs
+        ? { ...base.modulePrefs, ...patch.modulePrefs }
+        : patch.modulePrefs ?? base.modulePrefs,
   };
 }
 

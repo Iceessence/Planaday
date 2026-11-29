@@ -5,6 +5,7 @@ import {
   createId,
   db,
   DEFAULT_GPU_CONFIG,
+  DEFAULT_MODULE_PREFS,
   DEFAULT_SYNC_POLICY,
   getDevicePrefs,
   getOrInitSettings,
@@ -17,7 +18,7 @@ import {
   type StorageHealth,
 } from './db';
 import { isRecordVisibleForProfile } from './recordVisibility';
-import { computeLogicalDateIso, ensureTemporal } from './temporal';
+import { computeLogicalDateIso, ensureTemporal, formatTimeDisplay } from './temporal';
 import { computeGuardedTheme, THEME_PRESETS } from '../data/themes';
 import {
   batchApplyChanges,
@@ -36,8 +37,12 @@ import {
 } from './sync';
 import {
   cancelNativeNotification,
+  clearPersistentStatusNotification,
   fireLocalAlert,
+  getLiveStopwatchSnapshot,
   scheduleNativeNotification,
+  subscribeLiveStopwatch,
+  upsertPersistentStatusNotification,
 } from './nativeAlarms';
 import { audioEngine } from './audio';
 import {
@@ -358,6 +363,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const lastMinuteCheckedRef = React.useRef<string>('');
 
   const liveSettings = useLiveQuery(() => db.settings.get('app-settings'), []);
+  const [bootSettings, setBootSettings] = useState<AppSettings | null>(null);
   const [inFlightSettingsPatches, setInFlightSettingsPatches] = useState<Array<{ id: number; patch: Partial<AppSettings> }>>([]);
   const settingsPatchSeqRef = React.useRef(0);
   const [completedSettingsSeq, setCompletedSettingsSeq] = useState(0);
@@ -381,70 +387,75 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const [defaults] = useState(createDefaultSettings);
   const settings = useMemo<AppSettings>(() => {
-    const base: AppSettings = !liveSettings
+    const hydrated = liveSettings ?? bootSettings;
+    const base: AppSettings = !hydrated
       ? defaults
       : {
           ...defaults,
-          ...liveSettings,
-          familyProfiles: liveSettings.familyProfiles?.length ? liveSettings.familyProfiles : defaults.familyProfiles,
-          activeProfileId: liveSettings.activeProfileId || 'all',
-          eventCategories: liveSettings.eventCategories?.length ? liveSettings.eventCategories : defaults.eventCategories,
-          customTabs: Array.isArray(liveSettings.customTabs) ? liveSettings.customTabs : [],
+          ...hydrated,
+          familyProfiles: hydrated.familyProfiles?.length ? hydrated.familyProfiles : defaults.familyProfiles,
+          activeProfileId: hydrated.activeProfileId || 'all',
+          eventCategories: hydrated.eventCategories?.length ? hydrated.eventCategories : defaults.eventCategories,
+          customTabs: Array.isArray(hydrated.customTabs) ? hydrated.customTabs : [],
           plannerTitle:
-            !liveSettings.plannerTitle || liveSettings.plannerTitle === 'Dayplana' ? 'Planaday' : liveSettings.plannerTitle,
-          cardRadius: liveSettings.cardRadius || 'soft',
-          mobileLayoutMode: liveSettings.mobileLayoutMode || 'adaptive',
-          uiScalePct: typeof liveSettings.uiScalePct === 'number' ? liveSettings.uiScalePct : 100,
-          hiddenSidebarViews: Array.isArray(liveSettings.hiddenSidebarViews) ? liveSettings.hiddenSidebarViews : [],
-          syncFallbackUrl: liveSettings.syncFallbackUrl ?? '',
-          weatherEnabled: liveSettings.weatherEnabled ?? true,
-          weatherLocationName: liveSettings.weatherLocationName ?? '',
-          weatherLat: liveSettings.weatherLat ?? null,
-          weatherLon: liveSettings.weatherLon ?? null,
-          weatherUnit: liveSettings.weatherUnit ?? 'F',
-          cachedWeather: liveSettings.cachedWeather ?? null,
-          factTopicFilter: liveSettings.factTopicFilter ?? 'All',
-          customTimerPresets: Array.isArray(liveSettings.customTimerPresets) ? liveSettings.customTimerPresets : [],
-          customMoods: Array.isArray(liveSettings.customMoods) ? liveSettings.customMoods : [],
-          customDiaryPrompts: Array.isArray(liveSettings.customDiaryPrompts) ? liveSettings.customDiaryPrompts : [],
-          customThoughtPrompts: Array.isArray(liveSettings.customThoughtPrompts) ? liveSettings.customThoughtPrompts : [],
-          customRingtones: Array.isArray(liveSettings.customRingtones) ? liveSettings.customRingtones : [],
-          customNotebooks: Array.isArray(liveSettings.customNotebooks) ? liveSettings.customNotebooks : [],
-          customMealFavorites: Array.isArray(liveSettings.customMealFavorites) ? liveSettings.customMealFavorites : [],
-          defaultCurrency: liveSettings.defaultCurrency || 'USD',
-          startupView: liveSettings.startupView ?? defaults.startupView,
-          calendarDateClickAction: liveSettings.calendarDateClickAction ?? 'open_day',
+            !hydrated.plannerTitle || hydrated.plannerTitle === 'Dayplana' ? 'Planaday' : hydrated.plannerTitle,
+          cardRadius: hydrated.cardRadius || 'soft',
+          mobileLayoutMode: hydrated.mobileLayoutMode || 'adaptive',
+          uiScalePct: typeof hydrated.uiScalePct === 'number' ? hydrated.uiScalePct : 100,
+          hiddenSidebarViews: Array.isArray(hydrated.hiddenSidebarViews) ? hydrated.hiddenSidebarViews : [],
+          syncFallbackUrl: hydrated.syncFallbackUrl ?? '',
+          weatherEnabled: hydrated.weatherEnabled ?? true,
+          weatherLocationName: hydrated.weatherLocationName ?? '',
+          weatherLat: hydrated.weatherLat ?? null,
+          weatherLon: hydrated.weatherLon ?? null,
+          weatherUnit: hydrated.weatherUnit ?? 'F',
+          cachedWeather: hydrated.cachedWeather ?? null,
+          factTopicFilter: hydrated.factTopicFilter ?? 'All',
+          customTimerPresets: Array.isArray(hydrated.customTimerPresets) ? hydrated.customTimerPresets : [],
+          customMoods: Array.isArray(hydrated.customMoods) ? hydrated.customMoods : [],
+          customDiaryPrompts: Array.isArray(hydrated.customDiaryPrompts) ? hydrated.customDiaryPrompts : [],
+          customThoughtPrompts: Array.isArray(hydrated.customThoughtPrompts) ? hydrated.customThoughtPrompts : [],
+          customRingtones: Array.isArray(hydrated.customRingtones) ? hydrated.customRingtones : [],
+          customNotebooks: Array.isArray(hydrated.customNotebooks) ? hydrated.customNotebooks : [],
+          customMealFavorites: Array.isArray(hydrated.customMealFavorites) ? hydrated.customMealFavorites : [],
+          defaultCurrency: hydrated.defaultCurrency || 'USD',
+          startupView: hydrated.startupView ?? defaults.startupView,
+          calendarDateClickAction: hydrated.calendarDateClickAction ?? 'open_day',
           spreadPreferences: {
             ...defaults.spreadPreferences,
-            ...(liveSettings.spreadPreferences ?? {}),
+            ...(hydrated.spreadPreferences ?? {}),
           },
-          mobilePrimaryTabs: liveSettings.mobilePrimaryTabs?.length ? liveSettings.mobilePrimaryTabs : defaults.mobilePrimaryTabs,
-          mobileNavCustomLabels: liveSettings.mobileNavCustomLabels ?? {},
-          mobileNavFavorites: Array.isArray(liveSettings.mobileNavFavorites) ? liveSettings.mobileNavFavorites : [],
-          mobileNavRecentViews: Array.isArray(liveSettings.mobileNavRecentViews) ? liveSettings.mobileNavRecentViews : [],
-          mobileNavScope: liveSettings.mobileNavScope ?? 'synced',
+          mobilePrimaryTabs: hydrated.mobilePrimaryTabs?.length ? hydrated.mobilePrimaryTabs : defaults.mobilePrimaryTabs,
+          mobileNavCustomLabels: hydrated.mobileNavCustomLabels ?? {},
+          mobileNavFavorites: Array.isArray(hydrated.mobileNavFavorites) ? hydrated.mobileNavFavorites : [],
+          mobileNavRecentViews: Array.isArray(hydrated.mobileNavRecentViews) ? hydrated.mobileNavRecentViews : [],
+          mobileNavScope: hydrated.mobileNavScope ?? 'synced',
           calendarPrefs: {
             ...defaults.calendarPrefs!,
-            ...(liveSettings.calendarPrefs ?? {}),
+            ...(hydrated.calendarPrefs ?? {}),
           },
           notificationPrefs: {
             ...defaults.notificationPrefs,
-            ...(liveSettings.notificationPrefs ?? {}),
+            ...(hydrated.notificationPrefs ?? {}),
           },
           syncPolicy: {
             ...DEFAULT_SYNC_POLICY,
-            ...(liveSettings.syncPolicy ?? {}),
-            selectiveWorkspaceIds: Array.isArray(liveSettings.syncPolicy?.selectiveWorkspaceIds)
-              ? liveSettings.syncPolicy!.selectiveWorkspaceIds
+            ...(hydrated.syncPolicy ?? {}),
+            selectiveWorkspaceIds: Array.isArray(hydrated.syncPolicy?.selectiveWorkspaceIds)
+              ? hydrated.syncPolicy!.selectiveWorkspaceIds
               : [],
           },
           gpuConfig: {
             ...DEFAULT_GPU_CONFIG,
-            ...(liveSettings.gpuConfig ?? {}),
+            ...(hydrated.gpuConfig ?? {}),
+          },
+          modulePrefs: {
+            ...DEFAULT_MODULE_PREFS,
+            ...(hydrated.modulePrefs ?? {}),
           },
         };
     return inFlightSettingsPatches.reduce((acc, item) => mergeSettingsObject(acc, item.patch), base);
-  }, [liveSettings, inFlightSettingsPatches, defaults]);
+  }, [liveSettings, bootSettings, inFlightSettingsPatches, defaults]);
 
   const [logicalToday, setLogicalToday] = useState<string>(() =>
     computeLogicalDateIso(Date.now(), settings.dayBoundaryHour, settings.defaultTimeZone)
@@ -459,6 +470,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       await ensureTemporal();
       const s = await getOrInitSettings();
       if (!mounted) return;
+      setBootSettings(s);
       const todayNow = computeLogicalDateIso(Date.now(), s.dayBoundaryHour, s.defaultTimeZone);
       setLogicalToday(todayNow);
       setActiveDate(todayNow);
@@ -946,7 +958,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       const nowMin = d.getHours() * 60 + d.getMinutes();
       const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
-      // 1. Timers (honors per-timer customSound & customVolume overrides!)
+      // 1. Timers (honors per-timer customSound & customVolume overrides + optional auto-repeat!)
       if (prefs.notifyTimers && runningTimers.length > 0) {
         for (const t of runningTimers) {
           if (t.kind === 'stopwatch') continue;
@@ -954,10 +966,24 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             const key = `tmr:${t.id}:${t.targetEndMs}`;
             if (!firedAlertsRef.current.has(key)) {
               firedAlertsRef.current.add(key);
-              notifyUser('timer', `Timer Finished: ${t.label}`, 'Tap to stop or add time in Planaday.', {
-                customSound: t.customSound,
-                customVolume: t.customVolume ?? null,
-              });
+              const autoRepeat = Boolean(settings.modulePrefs?.defaultTimerAutoRepeat && t.kind === 'countdown' && t.durationSec > 0);
+              notifyUser(
+                'timer',
+                `Timer Finished: ${t.label}`,
+                autoRepeat ? 'Auto-repeating countdown now. Tap Stop in Planaday anytime.' : 'Tap to stop or add time in Planaday.',
+                {
+                  customSound: t.customSound,
+                  customVolume: t.customVolume ?? null,
+                }
+              );
+              if (autoRepeat) {
+                const nextEndMs = nowMs + t.durationSec * 1000;
+                void updateRecord<RunningTimer>(t.id, (cur) => ({
+                  ...cur,
+                  payload: { ...cur.payload, targetEndMs: nextEndMs, remainingSecWhenPaused: t.durationSec },
+                }), { skipUndo: true }).catch(console.error);
+                void scheduleNativeNotification(t.id, `Timer Done: ${t.label}`, `Your Planaday timer "${t.label}" finished!`, nextEndMs);
+              }
             }
           }
         }
@@ -1102,7 +1128,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     const id = window.setInterval(tick, intervalMs);
     document.addEventListener('visibilitychange', tick);
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', tick); };
-  }, [runningTimers, activeAlarms, activeEvents, activeChores, activeMeds, logicalToday, settings.notificationsEnabled, settings.notificationPrefs, notifyUser, triggerAlarmRing]);
+  }, [runningTimers, activeAlarms, activeEvents, activeChores, activeMeds, logicalToday, settings.notificationsEnabled, settings.notificationPrefs, settings.modulePrefs?.defaultTimerAutoRepeat, notifyUser, triggerAlarmRing]);
 
   // Schedule native Capacitor alerts for ALL enabled Smart Alarms' next scheduled trigger (depends strictly on activeAlarms)
   useEffect(() => {
@@ -1204,6 +1230,201 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       }
     }
   }, [activeChores, activeMeds, logicalToday, settings.notificationsEnabled, settings.notificationPrefs]);
+
+  // Live silent ongoing / lock-screen status notifications (Current Time, Running Timers, Stopwatch, Next Alarm)
+  const persistentSigRef = React.useRef<Record<string, string>>({});
+  const [liveStopwatchRev, setLiveStopwatchRev] = useState(0);
+  useEffect(() => subscribeLiveStopwatch(() => setLiveStopwatchRev((v) => v + 1)), []);
+  useEffect(() => {
+    const prefs = settings.notificationPrefs;
+    const masterOn = Boolean(settings.notificationsEnabled && prefs.enabled);
+    const countdowns = runningTimers.filter((t) => t.kind !== 'stopwatch');
+    const stopwatches = runningTimers.filter((t) => t.kind === 'stopwatch');
+    const suiteSw = getLiveStopwatchSnapshot();
+
+    const formatShortDuration = (totalSec: number): string => {
+      const s = Math.max(0, Math.floor(totalSec));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const remS = s % 60;
+      if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+      if (m > 0) return `${m}m ${String(remS).padStart(2, '0')}s`;
+      return `${remS}s`;
+    };
+
+    const formatClockInZone = (nowDate: Date, timeZone: string): { timeText: string; dateText: string } => {
+      try {
+        const timeText = new Intl.DateTimeFormat(settings.locale || 'en-US', {
+          timeZone,
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: settings.timeFormat !== '24h',
+        }).format(nowDate);
+        const dateText = new Intl.DateTimeFormat(settings.locale || 'en-US', {
+          timeZone,
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        }).format(nowDate);
+        return { timeText, dateText };
+      } catch {
+        const hhmm = `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')}`;
+        return {
+          timeText: formatTimeDisplay(hhmm, settings.timeFormat),
+          dateText: nowDate.toDateString(),
+        };
+      }
+    };
+
+    const publishOrClear = (slot: 'clock' | 'timer' | 'stopwatch' | 'alarm', payload: { title: string; body: string } | null) => {
+      const nextSig = payload ? `${payload.title}|${payload.body}` : '';
+      if (persistentSigRef.current[slot] === nextSig) return;
+      persistentSigRef.current[slot] = nextSig;
+      if (payload) {
+        void upsertPersistentStatusNotification(slot, payload.title, payload.body);
+      } else {
+        void clearPersistentStatusNotification(slot);
+      }
+    };
+
+    const syncStatusSlots = () => {
+      const nowMs = Date.now();
+      const nowDate = new Date(nowMs);
+
+      // 1. Current Time & Date
+      if (masterOn && prefs.persistentClockNotification) {
+        const primary = formatClockInZone(nowDate, settings.defaultTimeZone);
+        const parts = [`${settings.defaultTimeZone}`];
+        if (settings.secondaryTimeZone) {
+          const sec = formatClockInZone(nowDate, settings.secondaryTimeZone);
+          parts.push(`${settings.secondaryTimeZone}: ${sec.timeText}`);
+        }
+        publishOrClear('clock', {
+          title: `🕒 ${primary.timeText} · ${primary.dateText}`,
+          body: parts.join(' • '),
+        });
+      } else {
+        publishOrClear('clock', null);
+      }
+
+      // 2. Running / Active Countdown Timers
+      if (masterOn && prefs.persistentTimerNotification && countdowns.length > 0) {
+        const sorted = [...countdowns].sort((a, b) => {
+          const aRem = a.targetEndMs !== null ? a.targetEndMs - nowMs : a.remainingSecWhenPaused * 1000;
+          const bRem = b.targetEndMs !== null ? b.targetEndMs - nowMs : b.remainingSecWhenPaused * 1000;
+          return aRem - bRem;
+        });
+        const lead = sorted[0];
+        const remSec = lead.targetEndMs !== null
+          ? Math.max(0, Math.ceil((lead.targetEndMs - nowMs) / 1000))
+          : lead.remainingSecWhenPaused;
+        const finishClock = lead.targetEndMs !== null
+          ? formatClockInZone(new Date(lead.targetEndMs), settings.defaultTimeZone).timeText
+          : 'Paused';
+        const extraCount = sorted.length > 1 ? ` · +${sorted.length - 1} more` : '';
+        publishOrClear('timer', {
+          title: `⏲️ ${lead.label || 'Timer'} — ${formatShortDuration(remSec)} left`,
+          body: lead.targetEndMs !== null
+            ? `Ends at ${finishClock}${extraCount}`
+            : `Paused${extraCount}`,
+        });
+      } else {
+        publishOrClear('timer', null);
+      }
+
+      // 3. Running / Active Stopwatch (Time Suite Precision Stopwatch or Task-linked Stopwatch)
+      const currentSuiteSw = getLiveStopwatchSnapshot();
+      if (masterOn && prefs.persistentStopwatchNotification && currentSuiteSw && (currentSuiteSw.running || currentSuiteSw.elapsedMsWhenPaused > 0)) {
+        const elapsedSec = currentSuiteSw.running && currentSuiteSw.startedAtMs !== null
+          ? Math.max(0, Math.floor((nowMs - currentSuiteSw.startedAtMs) / 1000))
+          : Math.max(0, Math.floor(currentSuiteSw.elapsedMsWhenPaused / 1000));
+        const startedText = currentSuiteSw.running && currentSuiteSw.startedAtMs !== null
+          ? `Running since ${formatClockInZone(new Date(currentSuiteSw.startedAtMs), settings.defaultTimeZone).timeText}`
+          : 'Paused';
+        const lapSuffix = currentSuiteSw.lapCount > 0 ? ` · ${currentSuiteSw.lapCount} lap${currentSuiteSw.lapCount === 1 ? '' : 's'}` : '';
+        publishOrClear('stopwatch', {
+          title: `⏱️ Stopwatch — ${formatShortDuration(elapsedSec)}`,
+          body: `${startedText}${lapSuffix}`,
+        });
+      } else if (masterOn && prefs.persistentStopwatchNotification && stopwatches.length > 0) {
+        const sw = stopwatches.find((s) => s.targetEndMs !== null) ?? stopwatches[0];
+        const elapsedSec = sw.targetEndMs !== null
+          ? Math.max(0, Math.floor((nowMs - sw.targetEndMs) / 1000))
+          : sw.remainingSecWhenPaused;
+        const startedText = sw.targetEndMs !== null
+          ? `Running since ${formatClockInZone(new Date(sw.targetEndMs), settings.defaultTimeZone).timeText}`
+          : 'Paused';
+        publishOrClear('stopwatch', {
+          title: `⏱️ ${sw.label || 'Stopwatch'} — ${formatShortDuration(elapsedSec)}`,
+          body: `${startedText}${stopwatches.length > 1 ? ` · ${stopwatches.length} active` : ''}`,
+        });
+      } else {
+        publishOrClear('stopwatch', null);
+      }
+
+      // 4. Next Upcoming Alarm
+      if (masterOn && prefs.persistentUpcomingAlarmNotification && activeAlarms.length > 0) {
+        let earliest: { alarm: (typeof activeAlarms)[number]; fireMs: number; time: string; dateIso: string } | null = null;
+        for (const a of activeAlarms) {
+          const next = computeNextAlarmTrigger(a.payload as Record<string, unknown>, nowDate);
+          if (!next) continue;
+          const p = normalizeAlarmPayload(a.payload as Record<string, unknown>);
+          if (!earliest || next.nextFireMs < earliest.fireMs) {
+            earliest = { alarm: a, fireMs: next.nextFireMs, time: p.time, dateIso: next.dateIso };
+          }
+        }
+        if (earliest) {
+          const diffMin = Math.max(1, Math.round((earliest.fireMs - nowMs) / 60000));
+          const days = Math.floor(diffMin / 1440);
+          const hrs = Math.floor((diffMin % 1440) / 60);
+          const mins = diffMin % 60;
+          const eta = days > 0 ? `${days}d ${hrs}h` : hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+          const formattedTime = formatTimeDisplay(earliest.time, settings.timeFormat);
+          const dayLabel = earliest.dateIso === logicalToday ? 'Today' : earliest.dateIso;
+          publishOrClear('alarm', {
+            title: `⏰ Next Alarm: ${earliest.alarm.title} (${formattedTime})`,
+            body: `${dayLabel} · Rings in ${eta}`,
+          });
+        } else {
+          publishOrClear('alarm', null);
+        }
+      } else {
+        publishOrClear('alarm', null);
+      }
+    };
+
+    syncStatusSlots();
+
+    const hasActiveSuiteSw = Boolean(suiteSw?.running);
+    const needsTick = masterOn && (
+      Boolean(prefs.persistentClockNotification) ||
+      (Boolean(prefs.persistentTimerNotification) && countdowns.some((t) => t.targetEndMs !== null)) ||
+      (Boolean(prefs.persistentStopwatchNotification) && (hasActiveSuiteSw || stopwatches.some((s) => s.targetEndMs !== null))) ||
+      (Boolean(prefs.persistentUpcomingAlarmNotification) && activeAlarms.length > 0)
+    );
+    if (!needsTick) return;
+
+    const tickMs = (hasActiveSuiteSw || countdowns.some((t) => t.targetEndMs !== null) || stopwatches.some((s) => s.targetEndMs !== null))
+      ? 15000
+      : 30000;
+    const id = window.setInterval(syncStatusSlots, tickMs);
+    document.addEventListener('visibilitychange', syncStatusSlots);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', syncStatusSlots);
+    };
+  }, [
+    activeAlarms,
+    liveStopwatchRev,
+    logicalToday,
+    runningTimers,
+    settings.defaultTimeZone,
+    settings.locale,
+    settings.notificationPrefs,
+    settings.notificationsEnabled,
+    settings.secondaryTimeZone,
+    settings.timeFormat,
+  ]);
 
   const setActiveView = useCallback((nextView: NavView) => {
     setActiveViewRaw((prevView) => {

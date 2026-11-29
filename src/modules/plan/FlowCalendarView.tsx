@@ -61,6 +61,15 @@ const EVENT_TEMPLATES = [
 
 const ZOOM_STEPS = [1, 2, 5, 10, 15, 20, 30, 45, 60, 120, 180, 240] as const;
 
+function isoWeekNumber(dateIso: string): number {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1));
+  const dayNum = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  return Math.ceil(((dt.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+}
+
 function computePxPerHour(intervalMin: number): number {
   if (intervalMin <= 1) return 720;
   if (intervalMin <= 2) return 420;
@@ -114,7 +123,21 @@ export const FlowCalendarView: React.FC = () => {
     visibleEndHour: 24,
     overlapPolicy: 'side_by_side',
     dayMinWidthPx: 145,
+    verticalScrollMode: 'full_page',
+    horizontalScrollMode: 'scroll',
+    compactHeader: false,
+    defaultEventDurationMin: 60,
+    showWeekNumbers: false,
+    showTaskPills: true,
+    showChorePills: true,
   };
+  const verticalScrollMode = calPrefs.verticalScrollMode ?? 'full_page';
+  const horizontalScrollMode = calPrefs.horizontalScrollMode ?? 'scroll';
+  const compactHeader = Boolean(calPrefs.compactHeader);
+  const defaultEventDurationMin = calPrefs.defaultEventDurationMin ?? 60;
+  const showWeekNumbers = Boolean(calPrefs.showWeekNumbers);
+  const showTaskPills = calPrefs.showTaskPills !== false;
+  const showChorePills = calPrefs.showChorePills !== false;
   const calendars: CalendarLayerDef[] = settings.calendars ?? [
     { id: 'cal_personal', name: 'Personal', emoji: '🌿', color: '#4f7a65', visible: true },
     { id: 'cal_work', name: 'Work', emoji: '💼', color: '#3b6ea5', visible: true },
@@ -428,7 +451,7 @@ export const FlowCalendarView: React.FC = () => {
 
   const openNewEvent = (dateIso: string, timeStr = '09:00') => {
     const startMin = timeToMinutes(timeStr);
-    const endTotal = startMin + 60;
+    const endTotal = startMin + Math.max(15, Math.min(480, defaultEventDurationMin));
     const endIso = endTotal >= 1440 ? addDaysIso(dateIso, 1) : dateIso;
     const endClock = minutesToTime(endTotal % 1440);
     setEditingId(null);
@@ -781,6 +804,32 @@ export const FlowCalendarView: React.FC = () => {
             <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => openNewEvent(activeDate)}>
               <Plus size={14} /> New Event
             </button>
+            <button
+              type="button"
+              className={`dp-btn dp-btn-sm ${verticalScrollMode === 'full_page' ? 'dp-btn-primary' : ''}`}
+              title="Toggle between showing the entire calendar seamlessly on the page vs. scrolling vertically inside a fixed box"
+              onClick={() => updateCalPrefs({ verticalScrollMode: verticalScrollMode === 'full_page' ? 'inner_scroll' : 'full_page' })}
+            >
+              {verticalScrollMode === 'full_page' ? '↕ Full Page' : '↕ Inner Scroll'}
+            </button>
+            {calendarMode === 'timeline' && (
+              <button
+                type="button"
+                className={`dp-btn dp-btn-sm ${horizontalScrollMode === 'fit' ? 'dp-btn-primary' : ''}`}
+                title="Keep horizontal scrolling for wide day columns, or fit all visible day columns to screen width"
+                onClick={() => updateCalPrefs({ horizontalScrollMode: horizontalScrollMode === 'scroll' ? 'fit' : 'scroll' })}
+              >
+                {horizontalScrollMode === 'scroll' ? '↔ H-Scroll' : '↔ Fit Width'}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`dp-btn dp-btn-sm ${compactHeader ? 'dp-btn-primary' : ''}`}
+              title="Collapse filters, templates & calendar layers so the calendar grid starts right at the top"
+              onClick={() => updateCalPrefs({ compactHeader: !compactHeader })}
+            >
+              {compactHeader ? 'Show Controls' : 'Compact Header'}
+            </button>
             {allConflicts.length > 0 && (
               <button
                 type="button"
@@ -841,6 +890,89 @@ export const FlowCalendarView: React.FC = () => {
                 <option value={60}>1 hour before</option>
               </select>
             </label>
+            <label className="dp-stack" style={{ gap: 4 }}>
+              <span className="dp-muted">Default Event Duration</span>
+              <select
+                aria-label="Default new event duration"
+                className="dp-select"
+                value={defaultEventDurationMin}
+                onChange={(e) => updateCalPrefs({ defaultEventDurationMin: Number(e.target.value) || 60 })}
+              >
+                {[15, 30, 45, 60, 90, 120].map((m) => (
+                  <option key={m} value={m}>{m} min</option>
+                ))}
+              </select>
+            </label>
+            <label className="dp-stack" style={{ gap: 4 }}>
+              <span className="dp-muted">Vertical Scrolling</span>
+              <select
+                aria-label="Calendar vertical scroll mode"
+                className="dp-select"
+                value={verticalScrollMode}
+                onChange={(e) => updateCalPrefs({ verticalScrollMode: e.target.value as 'full_page' | 'inner_scroll' })}
+              >
+                <option value="full_page">Full Calendar on Page (No Inner Vertical Scroll)</option>
+                <option value="inner_scroll">Compact Inner Scroll Box (68vh)</option>
+              </select>
+            </label>
+            <label className="dp-stack" style={{ gap: 4 }}>
+              <span className="dp-muted">Horizontal Columns</span>
+              <select
+                aria-label="Calendar horizontal scroll mode"
+                className="dp-select"
+                value={horizontalScrollMode}
+                onChange={(e) => updateCalPrefs({ horizontalScrollMode: e.target.value as 'scroll' | 'fit' })}
+              >
+                <option value="scroll">Horizontal Scroll (Wide Columns)</option>
+                <option value="fit">Fit All Columns to Screen Width</option>
+              </select>
+            </label>
+          </div>
+          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, fontSize: '0.83rem' }}>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={compactHeader}
+                onChange={(e) => updateCalPrefs({ compactHeader: e.target.checked })}
+              />
+              <span>Compact Header (hide templates/filters above calendar)</span>
+            </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={showWeekNumbers}
+                onChange={(e) => updateCalPrefs({ showWeekNumbers: e.target.checked })}
+              />
+              <span>Show ISO Week Numbers (Month)</span>
+            </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={showTaskPills}
+                onChange={(e) => updateCalPrefs({ showTaskPills: e.target.checked })}
+              />
+              <span>Show Task Badges on Days</span>
+            </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={showChorePills}
+                onChange={(e) => updateCalPrefs({ showChorePills: e.target.checked })}
+              />
+              <span>Show Chore Badges on Days</span>
+            </label>
+          </div>
+          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem' }}>
+            <span className="dp-muted">Visible Hours Preset:</span>
+            <button type="button" className={`dp-btn dp-btn-sm ${visibleStartHour === 0 && visibleEndHour === 24 ? 'dp-btn-primary' : ''}`} onClick={() => updateCalPrefs({ visibleStartHour: 0, visibleEndHour: 24 })}>
+              Full 24h
+            </button>
+            <button type="button" className={`dp-btn dp-btn-sm ${visibleStartHour === 6 && visibleEndHour === 22 ? 'dp-btn-primary' : ''}`} onClick={() => updateCalPrefs({ visibleStartHour: 6, visibleEndHour: 22 })}>
+              6 AM – 10 PM
+            </button>
+            <button type="button" className={`dp-btn dp-btn-sm ${visibleStartHour === 8 && visibleEndHour === 18 ? 'dp-btn-primary' : ''}`} onClick={() => updateCalPrefs({ visibleStartHour: 8, visibleEndHour: 18 })}>
+              Workday (8 AM – 6 PM)
+            </button>
           </div>
           <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, fontSize: '0.83rem' }}>
             <label className="dp-row" style={{ gap: 5 }}>
@@ -884,7 +1016,9 @@ export const FlowCalendarView: React.FC = () => {
           </div>
         </TabSettingsDrawer>
 
-        {/* Quick 1-Tap Event Templates */}
+        {/* Quick 1-Tap Event Templates, Filters & Multi-Calendar Layers (hidden in Compact Header mode) */}
+        {!compactHeader && (
+        <>
         <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap', fontSize: '0.8rem' }}>
           <span className="dp-muted">Quick Template:</span>
           {EVENT_TEMPLATES.map((tpl) => (
@@ -1134,6 +1268,8 @@ export const FlowCalendarView: React.FC = () => {
             </div>
           </div>
         </TabSettingsDrawer>
+        </>
+        )}
 
         {/* Range presets (1..62d), positioning, 4-mode overlap, zoom, dual TZ */}
         <div className="dp-row" style={{ fontSize: '0.82rem' }}>
@@ -1234,7 +1370,7 @@ export const FlowCalendarView: React.FC = () => {
         )}
 
         {/* Drag-Anything-to-Timeline Task/Chore Tray (Section 03.02) */}
-        {unscheduledActions.length > 0 && (
+        {!compactHeader && unscheduledActions.length > 0 && (
           <div className="dp-row" style={{ gap: 6, fontSize: '0.8rem' }}>
             <span className="dp-muted">Drag onto timeline:</span>
             {unscheduledActions.map((act) => (
@@ -1258,20 +1394,55 @@ export const FlowCalendarView: React.FC = () => {
       {/* View 1: Month Grid View */}
       {calendarMode === 'month' && (
         <div className="dp-card dp-stack" style={{ padding: 12, gap: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, textAlign: 'center', fontSize: '0.78rem', fontWeight: 700, color: 'var(--dp-muted)' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: showWeekNumbers ? '36px repeat(7, minmax(0, 1fr))' : 'repeat(7, minmax(0, 1fr))',
+              gap: 4,
+              textAlign: 'center',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              color: 'var(--dp-muted)',
+            }}
+          >
+            {showWeekNumbers && <div>Wk</div>}
             {(settings.weekStartsOn === 1 ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']).map((wd) => (
               <div key={wd}>{wd}</div>
             ))}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
-            {monthGridDays.map((cell) => {
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: showWeekNumbers ? '36px repeat(7, minmax(0, 1fr))' : 'repeat(7, minmax(0, 1fr))',
+              gap: 4,
+            }}
+          >
+            {monthGridDays.map((cell, cellIdx) => {
               const dayEvs = monthEventsByDay.get(cell.iso) ?? [];
               const isToday = cell.iso === logicalToday;
               const isActive = cell.iso === activeDate;
               const daySnap = computeDaySnapshot(cell.iso, records, { visibleCalendarIds, logicalToday });
+              const showTasksBadge = showTaskPills && daySnap.tasksDo.length > 0;
+              const showChoresBadge = showChorePills && daySnap.choresDue.length > 0;
               return (
+                <React.Fragment key={cell.iso}>
+                  {showWeekNumbers && cellIdx % 7 === 0 && (
+                    <div
+                      className="dp-muted"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        justifyContent: 'center',
+                        paddingTop: 8,
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                      }}
+                      title={`ISO Week ${isoWeekNumber(cell.iso)}`}
+                    >
+                      W{isoWeekNumber(cell.iso)}
+                    </div>
+                  )}
                 <div
-                  key={cell.iso}
                   onClick={() => handleDateSelect(cell.iso)}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -1329,10 +1500,10 @@ export const FlowCalendarView: React.FC = () => {
                       <Plus size={11} />
                     </button>
                   </div>
-                  {(daySnap.tasksDo.length > 0 || daySnap.choresDue.length > 0 || daySnap.independentNotes.length > 0) && (
+                  {(showTasksBadge || showChoresBadge || daySnap.independentNotes.length > 0) && (
                     <div className="dp-row" style={{ gap: 4, fontSize: '0.66rem', flexWrap: 'wrap' }}>
-                      {daySnap.tasksDo.length > 0 && <span className="dp-pill" style={{ padding: '0 4px' }}>✓{daySnap.tasksDo.length}</span>}
-                      {daySnap.choresDue.length > 0 && <span className="dp-pill" style={{ padding: '0 4px' }}>✨{daySnap.choresDue.length}</span>}
+                      {showTasksBadge && <span className="dp-pill" style={{ padding: '0 4px' }}>✓{daySnap.tasksDo.length}</span>}
+                      {showChoresBadge && <span className="dp-pill" style={{ padding: '0 4px' }}>✨{daySnap.choresDue.length}</span>}
                       {daySnap.independentNotes.length > 0 && <span className="dp-pill" style={{ padding: '0 4px' }}>📝{daySnap.independentNotes.length}</span>}
                     </div>
                   )}
@@ -1361,6 +1532,7 @@ export const FlowCalendarView: React.FC = () => {
                     <span className="dp-muted" style={{ fontSize: '0.68rem' }}>+{dayEvs.length - 3} more</span>
                   )}
                 </div>
+                </React.Fragment>
               );
             })}
           </div>
@@ -1439,7 +1611,14 @@ export const FlowCalendarView: React.FC = () => {
       <div className="dp-flow-shell" style={{ position: 'relative' }}>
         {showCalDecor && <DecorCanvasOverlay spreadKey={`calendar:${activeDate}`} />}
         <div
-          className="dp-flow-scroll"
+          className={`dp-flow-scroll ${verticalScrollMode === 'full_page' ? 'dp-flow-scroll-full' : ''} ${horizontalScrollMode === 'fit' ? 'dp-flow-scroll-fit' : ''}`}
+          data-vertical-scroll={verticalScrollMode}
+          data-horizontal-scroll={horizontalScrollMode}
+          style={{
+            maxHeight: verticalScrollMode === 'full_page' ? 'none' : undefined,
+            overflowY: verticalScrollMode === 'full_page' ? 'hidden' : 'auto',
+            overflowX: horizontalScrollMode === 'fit' ? 'hidden' : 'auto',
+          }}
           ref={scrollRef}
           onScroll={(e) => {
             const top = e.currentTarget.scrollTop;
@@ -1449,8 +1628,16 @@ export const FlowCalendarView: React.FC = () => {
           <div
             className="dp-flow-grid"
             style={{
-              gridTemplateColumns: `${showDualTz ? 112 : 64}px repeat(${dayColumns.length}, minmax(${calPrefs.dayMinWidthPx || 145}px, 1fr))`,
-              minWidth: `${(showDualTz ? 112 : 64) + dayColumns.length * (calPrefs.dayMinWidthPx || 145)}px`,
+              gridTemplateColumns:
+                horizontalScrollMode === 'fit'
+                  ? `${showDualTz ? 112 : 64}px repeat(${dayColumns.length}, minmax(0, 1fr))`
+                  : `${showDualTz ? 112 : 64}px repeat(${dayColumns.length}, minmax(${calPrefs.dayMinWidthPx || 145}px, 1fr))`,
+              minWidth:
+                horizontalScrollMode === 'fit'
+                  ? 0
+                  : `${(showDualTz ? 112 : 64) + dayColumns.length * (calPrefs.dayMinWidthPx || 145)}px`,
+              width: horizontalScrollMode === 'fit' ? '100%' : undefined,
+              paddingBottom: verticalScrollMode === 'full_page' ? 8 : undefined,
             }}
           >
             {/* Corner */}
@@ -1507,6 +1694,18 @@ export const FlowCalendarView: React.FC = () => {
                       <Plus size={12} />
                     </button>
                   </div>
+                  {(showTaskPills || showChorePills) && (() => {
+                    const snap = computeDaySnapshot(d, records, { visibleCalendarIds, logicalToday });
+                    const showT = showTaskPills && snap.tasksDo.length > 0;
+                    const showC = showChorePills && snap.choresDue.length > 0;
+                    if (!showT && !showC) return null;
+                    return (
+                      <div className="dp-row" style={{ gap: 4, marginTop: 2, fontSize: '0.68rem', flexWrap: 'wrap' }}>
+                        {showT && <span className="dp-pill" style={{ padding: '0 4px' }}>✓ {snap.tasksDo.length}</span>}
+                        {showC && <span className="dp-pill" style={{ padding: '0 4px' }}>✨ {snap.choresDue.length}</span>}
+                      </div>
+                    );
+                  })()}
                   {allDayEvs.map(({ event }) => (
                     <div
                       key={event.id}

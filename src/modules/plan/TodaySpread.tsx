@@ -13,11 +13,13 @@ import {
   ExternalLink,
   Eye,
   MessageSquareHeart,
+  Pencil,
   Plus,
   Sparkles,
   Star,
   Timer,
   Trash2,
+  X,
 } from 'lucide-react';
 import { isRecordVisibleForProfile, useApp } from '../../core/AppContext';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -42,7 +44,7 @@ import {
   reorderDailyNotesForDate,
 } from '../../core/dailyNotes';
 import { PeriodNavToolbar } from '../../components/Common/PeriodNavToolbar';
-import { createId, db, storeBlob } from '../../core/db';
+import { createId, db, DEFAULT_MODULE_PREFS, storeBlob } from '../../core/db';
 import { getDailyFact, getFactTopics } from '../../data/facts';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { WeatherCard } from '../../components/Common/WeatherCard';
@@ -57,7 +59,9 @@ import type {
   DiaryPayload,
   EventRetrospective,
   FoodLogPayload,
+  ItemTitleClickAction,
   LifeRecord,
+  ModuleCustomizationPrefs,
   NotePayload,
   PaperMaterial,
   TaskPayload,
@@ -98,6 +102,23 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   const [journalSaveState, setJournalSaveState] = useState<LocalSaveState>('clean');
   const [dailyNoteSaveState, setDailyNoteSaveState] = useState<LocalSaveState>('clean');
   const [timeSlotRequest, setTimeSlotRequest] = useState<TaskTimeSlotRequest | null>(null);
+  const mp = useMemo<ModuleCustomizationPrefs>(
+    () => ({ ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) }),
+    [settings.modulePrefs]
+  );
+  const patchModulePrefs = (patch: Partial<ModuleCustomizationPrefs>) => {
+    void patchSettings({ modulePrefs: { ...mp, ...patch } });
+  };
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editingTaskDraft, setEditingTaskDraft] = useState('');
+
+  const commitTodayTaskTitle = async (t: LifeRecord<TaskPayload>) => {
+    const trimmed = editingTaskDraft.trim();
+    setEditingTaskId(null);
+    if (!trimmed || trimmed === t.title) return;
+    await updateRecord<TaskPayload>(t.id, (c) => ({ ...c, title: trimmed }));
+    pushToast(`Renamed task to "${trimmed}"`, { canUndo: true });
+  };
 
   const nowDate = useMinuteClock(activeDate === logicalToday);
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -199,11 +220,13 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     const isWeekend = activeWeekday === 0 || activeWeekday === 6;
     return list.filter((s) => {
       if (!s.visible) return false;
+      if (s.id === 'sec_tonight' && !mp.todayShowTonight) return false;
+      if (s.id === 'sec_gratitude' && !mp.todayShowGratitude) return false;
       if (s.schedule === 'weekdays' && isWeekend) return false;
       if (s.schedule === 'weekends' && !isWeekend) return false;
       return true;
     });
-  }, [settings.customDailyNoteSections, activeWeekday]);
+  }, [settings.customDailyNoteSections, activeWeekday, mp.todayShowTonight, mp.todayShowGratitude]);
 
   const todayFoodLogs = useMemo(
     () => (records.filter((r) => r.type === 'food_log') as Array<LifeRecord<FoodLogPayload>>).filter((f) => f.payload.date === activeDate),
@@ -847,6 +870,55 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
             />
             <span>Compact Mode</span>
           </label>
+          <label className="dp-row" style={{ gap: 5 }}>
+            <span className="dp-muted">Clicking task title:</span>
+            <select
+              aria-label="Today task title click behavior"
+              className="dp-select"
+              style={{ width: 'auto', padding: '2px 6px' }}
+              value={mp.taskTitleClickAction}
+              onChange={(e) => patchModulePrefs({ taskTitleClickAction: e.target.value as ItemTitleClickAction })}
+            >
+              <option value="edit_title">Edit title inline</option>
+              <option value="open_details">Open details</option>
+              <option value="toggle_done">Check off</option>
+            </select>
+          </label>
+        </div>
+
+        {/* Today Spread Section Visibility Toggles */}
+        <div className="dp-stack" style={{ gap: 6, marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--dp-border)', fontSize: '0.82rem' }}>
+          <strong>Show / Hide Today Spread Sections</strong>
+          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+            {(
+              [
+                ['todayShowQuickAdd', 'Quick-Add Bar'],
+                ['todayShowKpis', 'KPI Summary Cards'],
+                ['todayShowFreeTime', 'Free Time Finder'],
+                ['todayShowTop3', 'Top Priorities'],
+                ['todayShowChecklist', 'Daily Checklist'],
+                ['todayShowNotes', 'Daily Notes'],
+                ['todayShowTonight', 'Tonight Section'],
+                ['todayShowGratitude', 'Gratitude Section'],
+                ['todayShowFacts', 'Daily Facts'],
+              ] as Array<[keyof ModuleCustomizationPrefs, string]>
+            ).map(([key, label]) => (
+              <label key={key} className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(mp[key])}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    patchModulePrefs({ [key]: checked } as Partial<ModuleCustomizationPrefs>);
+                    if (key === 'todayShowFacts') {
+                      void patchSettings({ showFactsWidget: checked });
+                    }
+                  }}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
         </div>
 
         {/* Manage Unlimited Custom Daily Note Sections (Section 11.1) */}
@@ -966,6 +1038,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
       </div>
 
       {/* Inline Add-Anything-To-Today Bar (no tab switching required!) */}
+      {mp.todayShowQuickAdd && (
       <form className="dp-card dp-stack dp-no-print" style={{ padding: 12, gap: 10 }} onSubmit={guardForm('form-1', handleInlineQuickAdd)}>
         <div className="dp-row" style={{ gap: 5 }}>
           <strong style={{ fontSize: '0.82rem', marginInlineEnd: 4 }}>Add to Today:</strong>
@@ -1089,6 +1162,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           </button>
         </div>
       </form>
+      )}
 
       {/* Important Shared Family Notice Strip */}
       {sharedImportantToday.length > 0 && (
@@ -1128,6 +1202,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
         </div>
       )}
 
+      {mp.todayShowKpis && (
       <div className="dp-kpi-grid" style={{ marginBottom: 0 }}>
         <button type="button" className="dp-kpi-card" onClick={() => setActiveView('calendar')}>
           <span className="dp-kpi-value">{isViewingToday ? upcomingEvents.length : dayEvents.length}</span>
@@ -1148,6 +1223,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           <span className="dp-kpi-label">Open Tasks</span>
         </button>
       </div>
+      )}
 
       {/* Open-Book Two-Page Paper Spread */}
       <div className={`dp-open-book ${settings.openBookLayout ? '' : 'single-page'}`}>
@@ -1229,7 +1305,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           )}
 
           {/* Free Time Finder — ONLY shows remaining gaps AFTER current time on Today! */}
-          {activeDate >= clock.date && (
+          {mp.todayShowFreeTime && activeDate >= clock.date && (
             <details className="dp-details" open={freeGaps.length > 0}>
               <summary>
                 Free Time Remaining ({freeGaps.length} open gap{freeGaps.length === 1 ? '' : 's'} ≥ 30m
@@ -1267,102 +1343,257 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           )}
 
           {/* Top Three Priorities */}
-          <div className="dp-section-title" style={{ marginTop: 8 }}>
-            <span className="dp-row">
-              <Star size={16} /> Top Three Priorities ({topThree.length}/3)
-            </span>
-          </div>
-          <div className="dp-stack" style={{ gap: 6 }}>
-            {topThree.length === 0 ? (
-              <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
-                Star up to 3 tasks below to pin your Top Three for {activeDate}.
-              </p>
-            ) : (
-              topThree.map((t, idx) => (
-                <div key={t.id} className="dp-between" style={{ padding: '6px 10px', borderRadius: 8, background: 'var(--dp-highlight)', color: 'var(--dp-on-highlight)' }}>
-                  <label className="dp-row" style={{ cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={t.status === 'done'}
-                      onChange={() => void completeActionAtomically(t.id, { completedDateIso: activeDate })}
-                    />
-                    <strong>
-                      {idx + 1}. <span style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined }}>{t.title}</span>
-                    </strong>
-                  </label>
-                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void toggleTop3(t)}>
-                    Unpin
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
+          {mp.todayShowTop3 && (
+            <>
+              <div className="dp-section-title" style={{ marginTop: 8 }}>
+                <span className="dp-row">
+                  <Star size={16} /> Top Three Priorities ({topThree.length}/{maxFavs ?? '∞'})
+                </span>
+              </div>
+              <div className="dp-stack" style={{ gap: 6 }}>
+                {topThree.length === 0 ? (
+                  <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+                    Star up to {maxFavs ?? 3} tasks below to pin your Top Priorities for {activeDate}.
+                  </p>
+                ) : (
+                  topThree.map((t, idx) => (
+                    <div key={t.id} className="dp-between" style={{ padding: '6px 10px', borderRadius: 8, background: 'var(--dp-highlight)', color: 'var(--dp-on-highlight)', gap: 6 }}>
+                      <div className="dp-row" style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Mark "${t.title}" ${t.status === 'done' ? 'incomplete' : 'complete'}`}
+                          checked={t.status === 'done'}
+                          onChange={() => void completeActionAtomically(t.id, { completedDateIso: activeDate })}
+                        />
+                        {editingTaskId === `top:${t.id}` ? (
+                          <div className="dp-row" style={{ flex: 1, gap: 4 }}>
+                            <input
+                              autoFocus
+                              className="dp-input"
+                              style={{ flex: 1, padding: '2px 6px' }}
+                              aria-label={`Rename priority task ${t.title}`}
+                              value={editingTaskDraft}
+                              onChange={(e) => setEditingTaskDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void commitTodayTaskTitle(t);
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  setEditingTaskId(null);
+                                }
+                              }}
+                            />
+                            <button type="button" className="dp-icon-btn dp-btn-primary" aria-label="Save title" onClick={() => void commitTodayTaskTitle(t)}>
+                              <Check size={12} />
+                            </button>
+                            <button type="button" className="dp-icon-btn" aria-label="Cancel rename" onClick={() => setEditingTaskId(null)}>
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-ghost"
+                            style={{
+                              flex: 1,
+                              justifyContent: 'flex-start',
+                              textAlign: 'start',
+                              padding: '1px 4px',
+                              border: 'none',
+                              color: 'inherit',
+                              fontWeight: 700,
+                              textDecoration: t.status === 'done' ? 'line-through' : undefined,
+                            }}
+                            onClick={() => {
+                              if (mp.taskTitleClickAction === 'edit_title') {
+                                setEditingTaskId(`top:${t.id}`);
+                                setEditingTaskDraft(t.title);
+                              } else if (mp.taskTitleClickAction === 'open_details') {
+                                setInspectedRecordId(t.id);
+                              } else {
+                                void completeActionAtomically(t.id, { completedDateIso: activeDate });
+                              }
+                            }}
+                          >
+                            {idx + 1}. {t.title}
+                          </button>
+                        )}
+                      </div>
+                      <div className="dp-row" style={{ gap: 4 }}>
+                        <button
+                          type="button"
+                          className="dp-icon-btn"
+                          title="Edit task title"
+                          aria-label={`Edit title for ${t.title}`}
+                          onClick={() => {
+                            setEditingTaskId(`top:${t.id}`);
+                            setEditingTaskDraft(t.title);
+                          }}
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button type="button" className="dp-btn dp-btn-sm" onClick={() => void toggleTop3(t)}>
+                          Unpin
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          )}
 
           {/* Daily Checklist */}
-          <div className="dp-section-title" style={{ marginTop: 8 }}>
-            <span>Daily Checklist</span>
-            <span className="dp-muted" style={{ fontSize: '0.8rem' }}>
-              {todayTasks.filter((t) => t.status === 'done').length}/{todayTasks.length} done
-            </span>
-          </div>
-          <form className="dp-row" onSubmit={guardForm('form-2', handleQuickAddTask)}>
-            <input
-              className="dp-input"
-              style={{ flex: 1 }}
-              placeholder="Add a daily to-do (Enter to add)…"
-              value={newTaskTitle}
-              onChange={(e) => setNewTaskTitle(e.target.value)}
-            />
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">
-              Add
-            </button>
-          </form>
-          <div className="dp-stack" style={{ gap: 6 }}>
-            {todayTasks.map((t) => (
-              <div key={t.id} className="dp-between" style={{ padding: '5px 8px', borderBottom: '1px dotted var(--dp-border)' }}>
-                <label className="dp-row" style={{ cursor: 'pointer', flex: 1 }}>
-                  <input
-                    type="checkbox"
-                    checked={t.status === 'done'}
-                    onChange={async () => {
-                      await completeActionAtomically(t.id, { completedDateIso: activeDate });
-                      pushToast(`Updated "${t.title}"`, { canUndo: true });
-                    }}
-                  />
-                  <span style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined }}>{t.title}</span>
-                </label>
-                <div className="dp-row">
-                  <button
-                    type="button"
-                    className="dp-icon-btn"
-                    title="Pin to Top Three"
-                    aria-label="Pin to Top Three"
-                    onClick={() => void toggleTop3(t)}
-                  >
-                    <Star size={14} fill={t.payload.pinnedTop3Date === activeDate ? 'currentColor' : 'none'} />
-                  </button>
-                  {availability.linkedTaskIds.has(t.id) ? <span className="dp-pill">Scheduled</span> :
-                    t.status === 'active' && <button type="button" className="dp-icon-btn"
-                      title="Find time for this task" aria-label={`Find time for ${t.title}`}
-                      onClick={() => setTimeSlotRequest({ taskId: t.id, date: activeDate })}>
-                      <CalendarPlus size={14} />
-                    </button>}
-                  <button
-                    type="button"
-                    className="dp-icon-btn"
-                    title="Move task to Trash"
-                    aria-label={`Delete ${t.title}`}
-                    onClick={async () => {
-                      await softDeleteRecord(t.id);
-                      pushToast(`Moved "${t.title}" to Trash`, { canUndo: true });
-                    }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
+          {mp.todayShowChecklist && (
+            <>
+              <div className="dp-section-title" style={{ marginTop: 8 }}>
+                <span>Daily Checklist</span>
+                <span className="dp-muted" style={{ fontSize: '0.8rem' }}>
+                  {todayTasks.filter((t) => t.status === 'done').length}/{todayTasks.length} done
+                </span>
               </div>
-            ))}
-          </div>
+              <form className="dp-row" onSubmit={guardForm('form-2', handleQuickAddTask)}>
+                <input
+                  className="dp-input"
+                  style={{ flex: 1 }}
+                  placeholder="Add a daily to-do (Enter to add)…"
+                  value={newTaskTitle}
+                  onChange={(e) => setNewTaskTitle(e.target.value)}
+                />
+                <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">
+                  Add
+                </button>
+              </form>
+              <div className="dp-stack" style={{ gap: 6 }}>
+                {todayTasks.map((t) => (
+                  <div key={t.id} className="dp-between" style={{ padding: '5px 8px', borderBottom: '1px dotted var(--dp-border)', gap: 6 }}>
+                    <div className="dp-row" style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Mark "${t.title}" ${t.status === 'done' ? 'incomplete' : 'complete'}`}
+                        checked={t.status === 'done'}
+                        onChange={async () => {
+                          await completeActionAtomically(t.id, { completedDateIso: activeDate });
+                          pushToast(`Updated "${t.title}"`, { canUndo: true });
+                        }}
+                      />
+                      {editingTaskId === t.id ? (
+                        <div className="dp-row" style={{ flex: 1, gap: 4 }}>
+                          <input
+                            autoFocus
+                            className="dp-input"
+                            style={{ flex: 1, padding: '2px 6px' }}
+                            aria-label={`Rename checklist task ${t.title}`}
+                            value={editingTaskDraft}
+                            onChange={(e) => setEditingTaskDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void commitTodayTaskTitle(t);
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setEditingTaskId(null);
+                              }
+                            }}
+                          />
+                          <button type="button" className="dp-icon-btn dp-btn-primary" aria-label="Save title" onClick={() => void commitTodayTaskTitle(t)}>
+                            <Check size={12} />
+                          </button>
+                          <button type="button" className="dp-icon-btn" aria-label="Cancel rename" onClick={() => setEditingTaskId(null)}>
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="dp-btn dp-btn-ghost"
+                          style={{
+                            flex: 1,
+                            justifyContent: 'flex-start',
+                            textAlign: 'start',
+                            padding: '1px 4px',
+                            border: 'none',
+                            textDecoration: t.status === 'done' ? 'line-through' : undefined,
+                          }}
+                          title={
+                            mp.taskTitleClickAction === 'edit_title'
+                              ? 'Click to edit title'
+                              : mp.taskTitleClickAction === 'open_details'
+                                ? 'Click to open details'
+                                : 'Click to check off'
+                          }
+                          onClick={async () => {
+                            if (mp.taskTitleClickAction === 'edit_title') {
+                              setEditingTaskId(t.id);
+                              setEditingTaskDraft(t.title);
+                            } else if (mp.taskTitleClickAction === 'open_details') {
+                              setInspectedRecordId(t.id);
+                            } else {
+                              await completeActionAtomically(t.id, { completedDateIso: activeDate });
+                              pushToast(`Updated "${t.title}"`, { canUndo: true });
+                            }
+                          }}
+                        >
+                          {t.title}
+                        </button>
+                      )}
+                    </div>
+                    <div className="dp-row" style={{ gap: 3 }}>
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        title="Edit task title"
+                        aria-label={`Edit title for ${t.title}`}
+                        onClick={() => {
+                          setEditingTaskId(t.id);
+                          setEditingTaskDraft(t.title);
+                        }}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        title="Inspect task details"
+                        aria-label={`Open details for ${t.title}`}
+                        onClick={() => setInspectedRecordId(t.id)}
+                      >
+                        <Eye size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        title="Pin to Top Three"
+                        aria-label="Pin to Top Three"
+                        onClick={() => void toggleTop3(t)}
+                      >
+                        <Star size={14} fill={t.payload.pinnedTop3Date === activeDate ? 'currentColor' : 'none'} />
+                      </button>
+                      {availability.linkedTaskIds.has(t.id) ? <span className="dp-pill">Scheduled</span> :
+                        t.status === 'active' && <button type="button" className="dp-icon-btn"
+                          title="Find time for this task" aria-label={`Find time for ${t.title}`}
+                          onClick={() => setTimeSlotRequest({ taskId: t.id, date: activeDate })}>
+                          <CalendarPlus size={14} />
+                        </button>}
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        title="Move task to Trash"
+                        aria-label={`Delete ${t.title}`}
+                        onClick={async () => {
+                          await softDeleteRecord(t.id);
+                          pushToast(`Moved "${t.title}" to Trash`, { canUndo: true });
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </section>
 
         {timeSlotRequest && <TaskTimeSlotDialog request={timeSlotRequest} onClose={() => setTimeSlotRequest(null)} />}
@@ -1371,6 +1602,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
         <section className="dp-paper-sheet dp-book-page dp-book-page-right dp-stack" data-paper={spreadPaper}>
           {renderDecorOverlay?.(`today:${activeDate}:right`)}
 
+          {mp.todayShowNotes && (
           <section className="dp-today-notes dp-stack" aria-labelledby="today-notes-heading">
             <div className="dp-today-notes-toolbar">
               <h2 id="today-notes-heading" className="dp-section-title">Daily Notes</h2>
@@ -1546,6 +1778,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
               );
             })()}
           </section>
+          )}
 
           {/* Unlimited Custom Daily Note Sections (Section 11.1) */}
           {customDailySections.length > 0 && (
@@ -1727,7 +1960,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           {/* Compact Live Weather Card (1-click log to Diary) */}
           <WeatherCard compact onInsertWeatherNote={(summary) => void saveDiaryField({ weatherNote: summary })} />
 
-          {settings.showFactsWidget ? (
+          {settings.showFactsWidget && mp.todayShowFacts ? (
             <div className="dp-card dp-stack" style={{ padding: 12, gap: 8, background: 'var(--dp-surface-2)' }}>
               <div className="dp-between">
                 <div className="dp-row" style={{ gap: 6 }}>
@@ -1756,7 +1989,14 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => setAddingFactOpen((v) => !v)}>
                     + Add Own
                   </button>
-                  <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" onClick={() => void patchSettings({ showFactsWidget: false })}>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-ghost dp-btn-sm"
+                    onClick={() => {
+                      void patchSettings({ showFactsWidget: false });
+                      patchModulePrefs({ todayShowFacts: false });
+                    }}
+                  >
                     Hide
                   </button>
                 </div>
@@ -1799,7 +2039,15 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
               )}
             </div>
           ) : (
-            <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void patchSettings({ showFactsWidget: true })}>
+            <button
+              type="button"
+              className="dp-btn dp-btn-ghost dp-btn-sm"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => {
+                void patchSettings({ showFactsWidget: true });
+                patchModulePrefs({ todayShowFacts: true });
+              }}
+            >
               Show Daily Learning Fact Widget (120+ Facts)
             </button>
           )}

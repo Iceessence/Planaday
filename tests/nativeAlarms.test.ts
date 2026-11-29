@@ -2,11 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetNativeNotificationChannelStateForTests,
   checkNativeExactAlarmStatus,
+  clearPersistentStatusNotification,
   fireLocalAlert,
+  getLiveStopwatchSnapshot,
   PLANADAY_ALERT_CHANNEL_ID,
+  PLANADAY_STATUS_CHANNEL_ID,
   requestAlarmNotificationPermission,
   scheduleNativeNotification,
   sendNativeImmediateNotification,
+  setLiveStopwatchSnapshot,
+  subscribeLiveStopwatch,
+  upsertPersistentStatusNotification,
 } from '../src/core/nativeAlarms';
 
 describe('Capacitor Native Android Notifications & Exact Alarm Fallback', () => {
@@ -109,5 +115,59 @@ describe('Capacitor Native Android Notifications & Exact Alarm Fallback', () => 
     expect(schedule).toHaveBeenCalledTimes(2);
     expect(schedule.mock.calls[0][0].notifications[0].schedule.allowWhileIdle).toBe(true);
     expect(schedule.mock.calls[1][0].notifications[0].schedule.allowWhileIdle).toBeUndefined();
+  });
+
+  it('posts and clears silent ongoing lock-screen status notifications for clock, timer, stopwatch, and alarm', async () => {
+    const createChannel = vi.fn().mockResolvedValue(undefined);
+    const schedule = vi.fn().mockResolvedValue(undefined);
+    const cancel = vi.fn().mockResolvedValue(undefined);
+
+    (window as unknown as { Capacitor?: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: {
+        LocalNotifications: {
+          createChannel,
+          requestPermissions: vi.fn().mockResolvedValue({ display: 'granted' }),
+          schedule,
+          cancel,
+        },
+      },
+    };
+
+    const slots = ['clock', 'timer', 'stopwatch', 'alarm'] as const;
+    for (const slot of slots) {
+      const ok = await upsertPersistentStatusNotification(slot, `Title ${slot}`, `Body ${slot}`);
+      expect(ok).toBe(true);
+    }
+
+    expect(createChannel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: PLANADAY_STATUS_CHANNEL_ID,
+        importance: 2,
+        visibility: 1,
+        vibration: false,
+      })
+    );
+    expect(schedule).toHaveBeenCalledTimes(4);
+    for (let i = 0; i < slots.length; i++) {
+      const item = schedule.mock.calls[i][0].notifications[0];
+      expect(item.channelId).toBe(PLANADAY_STATUS_CHANNEL_ID);
+      expect(item.ongoing).toBe(true);
+      expect(item.autoCancel).toBe(false);
+    }
+
+    await clearPersistentStatusNotification('stopwatch');
+    expect(cancel).toHaveBeenCalledWith({ notifications: [{ id: 910003 }] });
+  });
+
+  it('publishes live stopwatch snapshots to subscribers cleanly', () => {
+    const listener = vi.fn();
+    const unsub = subscribeLiveStopwatch(listener);
+    setLiveStopwatchSnapshot({ running: true, startedAtMs: 1000, elapsedMsWhenPaused: 0, lapCount: 2 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(getLiveStopwatchSnapshot()?.lapCount).toBe(2);
+    setLiveStopwatchSnapshot(null);
+    expect(getLiveStopwatchSnapshot()).toBeNull();
+    unsub();
   });
 });

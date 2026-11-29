@@ -6,6 +6,16 @@ import { getOrInitSettings } from './db';
 import type { ChimeStyle, NotificationPreferences } from './types';
 
 export const PLANADAY_ALERT_CHANNEL_ID = 'planaday_alerts';
+export const PLANADAY_STATUS_CHANNEL_ID = 'planaday_status';
+
+export type PersistentStatusSlot = 'clock' | 'timer' | 'stopwatch' | 'alarm';
+
+const PERSISTENT_SLOT_IDS: Record<PersistentStatusSlot, number> = {
+  clock: 910001,
+  timer: 910002,
+  stopwatch: 910003,
+  alarm: 910004,
+};
 
 export interface NativeBridgeInfo {
   platform: 'capacitor-native' | 'electron-desktop' | 'web-pwa';
@@ -17,6 +27,8 @@ interface CapacitorLocalNotificationItem {
   title: string;
   body: string;
   channelId?: string;
+  ongoing?: boolean;
+  autoCancel?: boolean;
   schedule?: { at: Date; allowWhileIdle?: boolean };
   sound?: string;
 }
@@ -46,9 +58,11 @@ interface CapacitorGlobal {
 }
 
 let channelReadyPromise: Promise<void> | null = null;
+let statusChannelReadyPromise: Promise<void> | null = null;
 
 export function __resetNativeNotificationChannelStateForTests(): void {
   channelReadyPromise = null;
+  statusChannelReadyPromise = null;
 }
 
 function getCapacitor(): CapacitorGlobal | null {
@@ -101,6 +115,74 @@ export async function ensureNativeNotificationChannel(): Promise<void> {
       });
   }
   await channelReadyPromise;
+}
+
+/**
+ * Creates a silent, low-importance, lock-screen-visible Android 8+ channel for ongoing status notifications
+ * (Current Time, Running Timers, Running Stopwatch, Next Upcoming Alarm) so they stay pinned without beeping.
+ */
+export async function ensureNativeStatusChannel(): Promise<void> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!plugin?.createChannel) return;
+  if (!statusChannelReadyPromise) {
+    statusChannelReadyPromise = plugin
+      .createChannel({
+        id: PLANADAY_STATUS_CHANNEL_ID,
+        name: 'Planaday Live Status (Clock, Stopwatch & Alarms)',
+        description: 'Silent ongoing notifications showing current time, active timers, stopwatch, and upcoming alarms',
+        importance: 2, // LOW: silent (no beep/popup), quietly visible in shade & lock screen
+        visibility: 1, // PUBLIC: visible on lock screen
+        vibration: false,
+        lights: false,
+      })
+      .catch(() => {
+        statusChannelReadyPromise = null;
+      });
+  }
+  await statusChannelReadyPromise;
+}
+
+/**
+ * Updates (or posts) a quiet ongoing notification in a fixed slot ID so it refreshes in place without duplicates.
+ */
+export async function upsertPersistentStatusNotification(
+  slot: PersistentStatusSlot,
+  title: string,
+  body: string
+): Promise<boolean> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!plugin) return false;
+  await ensureNativeStatusChannel();
+  try {
+    await plugin.schedule({
+      notifications: [
+        {
+          id: PERSISTENT_SLOT_IDS[slot],
+          title,
+          body,
+          channelId: PLANADAY_STATUS_CHANNEL_ID,
+          ongoing: true,
+          autoCancel: false,
+        },
+      ],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function clearPersistentStatusNotification(slot: PersistentStatusSlot): Promise<void> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!plugin) return;
+  try {
+    await plugin.cancel({ notifications: [{ id: PERSISTENT_SLOT_IDS[slot] }] });
+  } catch {
+    // non-fatal
+  }
 }
 
 export async function checkNativeExactAlarmStatus(): Promise<'granted' | 'denied' | 'unsupported'> {
@@ -334,4 +416,37 @@ export async function syncPushConfigToServer(
   } catch {
     return false;
   }
+}
+
+export interface LiveStopwatchSnapshot {
+  running: boolean;
+  /** Effective epoch start so elapsed ms = now - startedAtMs when running. */
+  startedAtMs: number | null;
+  elapsedMsWhenPaused: number;
+  lapCount: number;
+}
+
+let liveStopwatchSnapshot: LiveStopwatchSnapshot | null = null;
+const liveStopwatchListeners = new Set<() => void>();
+
+export function setLiveStopwatchSnapshot(snapshot: LiveStopwatchSnapshot | null): void {
+  liveStopwatchSnapshot = snapshot;
+  for (const listener of liveStopwatchListeners) {
+    try {
+      listener();
+    } catch {
+      // ignore subscriber error
+    }
+  }
+}
+
+export function getLiveStopwatchSnapshot(): LiveStopwatchSnapshot | null {
+  return liveStopwatchSnapshot;
+}
+
+export function subscribeLiveStopwatch(listener: () => void): () => void {
+  liveStopwatchListeners.add(listener);
+  return () => {
+    liveStopwatchListeners.delete(listener);
+  };
 }

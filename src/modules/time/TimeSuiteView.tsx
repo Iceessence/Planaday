@@ -19,9 +19,9 @@ import {
   Watch,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import { COMMON_TIMEZONES, convertEventTimeZone } from '../../core/temporal';
+import { COMMON_TIMEZONES, convertEventTimeZone, formatTimeDisplay } from '../../core/temporal';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
-import { createId, db, storeBlob } from '../../core/db';
+import { createId, db, DEFAULT_MODULE_PREFS, storeBlob } from '../../core/db';
 import { ALARM_RINGTONES, audioEngine, getRingtoneLabel, type SoundscapeChannel } from '../../core/audio';
 import {
   computeNextAlarmTrigger,
@@ -33,13 +33,14 @@ import {
   detectRuntimePlatform,
   requestAlarmNotificationPermission,
   scheduleNativeNotification,
+  setLiveStopwatchSnapshot,
   syncPushConfigToServer,
 } from '../../core/nativeAlarms';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { ClockWidget, CLOCK_DESIGN_OPTIONS } from '../../components/Common/ClockWidget';
-import type { CalendarEventPayload, ChimeStyle, ClockVisualConfig, LifeRecord } from '../../core/types';
+import type { CalendarEventPayload, ChimeStyle, ClockVisualConfig, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
 
 export interface StopwatchLap {
   index: number;
@@ -64,11 +65,14 @@ const persistedTimeState: {
   pinnedZones: null,
 };
 
-export function formatStopwatchMs(ms: number): string {
+export function formatStopwatchMs(ms: number, precision: 'centiseconds' | 'seconds' = 'centiseconds'): string {
   const safe = Math.max(0, Math.floor(ms));
   const h = Math.floor(safe / 3600000);
   const m = Math.floor((safe % 3600000) / 60000);
   const s = Math.floor((safe % 60000) / 1000);
+  if (precision === 'seconds') {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
   const cs = Math.floor((safe % 1000) / 10);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
@@ -123,6 +127,15 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
   const runtimeInfo = useMemo(() => detectRuntimePlatform(), []);
+  const mp = useMemo<ModuleCustomizationPrefs>(
+    () => ({ ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) }),
+    [settings.modulePrefs]
+  );
+  const patchModulePrefs = (patch: Partial<ModuleCustomizationPrefs>) => {
+    void patchSettings({ modulePrefs: { ...mp, ...patch } });
+  };
+  const defaultRingtoneForStyle = (style: ModuleCustomizationPrefs['defaultAlarmProfile']): string =>
+    style === 'urgent' ? 'urgent_siren' : style === 'persistent' ? 'classic_bell' : 'sunrise_harp';
 
   const [tab, setTab] = useState<'clock' | 'alarms' | 'timers' | 'stopwatch'>(initialTab);
   useEffect(() => setTab(initialTab), [initialTab]);
@@ -154,13 +167,13 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
   const [alarmScheduleType, setAlarmScheduleType] = useState<'recurring' | 'once'>('recurring');
   const [alarmRepeatDays, setAlarmRepeatDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [alarmScheduleDate, setAlarmScheduleDate] = useState<string>(logicalToday);
-  const [alarmRingtone, setAlarmRingtone] = useState<string>('sunrise_harp');
+  const [alarmRingtone, setAlarmRingtone] = useState<string>(() => defaultRingtoneForStyle(mp.defaultAlarmProfile));
   const [alarmRingtoneName, setAlarmRingtoneName] = useState<string>('');
   const [alarmVolume, setAlarmVolume] = useState<number>(85);
   const [alarmNotes, setAlarmNotes] = useState<string>('');
   const [alarmChallenge, setAlarmChallenge] = useState<'none' | 'math' | 'affirmation' | 'memory'>('none');
-  const [alarmRampSec, setAlarmRampSec] = useState(25);
-  const [alarmSnoozeMin, setAlarmSnoozeMin] = useState(9);
+  const [alarmRampSec, setAlarmRampSec] = useState(() => mp.defaultAlarmRampSec);
+  const [alarmSnoozeMin, setAlarmSnoozeMin] = useState(() => mp.defaultAlarmSnoozeMin);
   const [alarmMaxSnooze, setAlarmMaxSnooze] = useState(3);
   const [previewPlaying, setPreviewPlaying] = useState(false);
 
@@ -241,6 +254,18 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     });
   }, [alarms, alarmSearch, alarmFilterChip, alarmProfileFilter, alarmSortBy, alarmSortDir, now]);
 
+  const nextUpcomingAlarm = useMemo(() => {
+    let best: { alarm: LifeRecord; time: string; trigger: NonNullable<ReturnType<typeof computeNextAlarmTrigger>> } | null = null;
+    for (const a of alarms) {
+      const trigger = computeNextAlarmTrigger(a.payload as Record<string, unknown>, now);
+      if (!trigger) continue;
+      if (!best || trigger.nextFireMs < best.trigger.nextFireMs) {
+        best = { alarm: a, time: normalizeAlarmPayload(a.payload as Record<string, unknown>).time, trigger };
+      }
+    }
+    return best;
+  }, [alarms, now]);
+
   const resetAlarmForm = () => {
     setEditingAlarmId(null);
     setAlarmTitle('Morning Wake-Up');
@@ -249,13 +274,13 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     setAlarmScheduleType('recurring');
     setAlarmRepeatDays([1, 2, 3, 4, 5]);
     setAlarmScheduleDate(logicalToday);
-    setAlarmRingtone('sunrise_harp');
+    setAlarmRingtone(defaultRingtoneForStyle(mp.defaultAlarmProfile));
     setAlarmRingtoneName('');
     setAlarmVolume(85);
     setAlarmNotes('');
     setAlarmChallenge('none');
-    setAlarmRampSec(25);
-    setAlarmSnoozeMin(9);
+    setAlarmRampSec(mp.defaultAlarmRampSec);
+    setAlarmSnoozeMin(mp.defaultAlarmSnoozeMin);
     setAlarmMaxSnooze(3);
   };
 
@@ -513,6 +538,143 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
             <span>Stopwatch Milestones</span>
           </label>
         </div>
+        {/* Live Silent Lock-Screen / Ongoing Status Notification Toggles */}
+        <div className="dp-stack" style={{ gap: 6, marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--dp-border)', fontSize: '0.82rem' }}>
+          <strong>Live Silent Lock-Screen Status Notifications</strong>
+          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12 }}>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={Boolean(settings.notificationPrefs.persistentClockNotification)}
+                onChange={(e) => void patchSettings({ notificationPrefs: { ...settings.notificationPrefs, persistentClockNotification: e.target.checked } })}
+              />
+              <span>🕒 Pin Current Time</span>
+            </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={settings.notificationPrefs.persistentStopwatchNotification !== false}
+                onChange={(e) => void patchSettings({ notificationPrefs: { ...settings.notificationPrefs, persistentStopwatchNotification: e.target.checked } })}
+              />
+              <span>⏱️ Pin Active Stopwatch</span>
+            </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={settings.notificationPrefs.persistentTimerNotification !== false}
+                onChange={(e) => void patchSettings({ notificationPrefs: { ...settings.notificationPrefs, persistentTimerNotification: e.target.checked } })}
+              />
+              <span>⏲️ Pin Running Timers</span>
+            </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={Boolean(settings.notificationPrefs.persistentUpcomingAlarmNotification)}
+                onChange={(e) => void patchSettings({ notificationPrefs: { ...settings.notificationPrefs, persistentUpcomingAlarmNotification: e.target.checked } })}
+              />
+              <span>⏰ Pin Next Upcoming Alarm</span>
+            </label>
+          </div>
+        </div>
+        {/* Timer, Stopwatch & Alarm Behavior Customizations */}
+        <div className="dp-stack" style={{ gap: 8, marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--dp-border)', fontSize: '0.82rem' }}>
+          <strong>Timer, Stopwatch &amp; Alarm Customizations</strong>
+          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12 }}>
+            <label className="dp-row" style={{ gap: 5 }}>
+              <span className="dp-muted">Stopwatch Precision:</span>
+              <select
+                aria-label="Stopwatch display precision"
+                className="dp-select"
+                style={{ width: 'auto' }}
+                value={mp.stopwatchPrecision}
+                onChange={(e) => patchModulePrefs({ stopwatchPrecision: e.target.value as 'centiseconds' | 'seconds' })}
+              >
+                <option value="centiseconds">0.01s (Centiseconds)</option>
+                <option value="seconds">1s (Whole Seconds)</option>
+              </select>
+            </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={mp.stopwatchHighlightExtremes}
+                onChange={(e) => patchModulePrefs({ stopwatchHighlightExtremes: e.target.checked })}
+              />
+              <span>Highlight Fastest &amp; Slowest Laps</span>
+            </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={mp.defaultTimerAutoRepeat}
+                onChange={(e) => patchModulePrefs({ defaultTimerAutoRepeat: e.target.checked })}
+              />
+              <span>Auto-Repeat Finished Countdowns</span>
+            </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={mp.showNextAlarmCountdown}
+                onChange={(e) => patchModulePrefs({ showNextAlarmCountdown: e.target.checked })}
+              />
+              <span>Show Next Alarm Countdown Banner</span>
+            </label>
+          </div>
+          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12 }}>
+            <label className="dp-row" style={{ gap: 5 }}>
+              <span className="dp-muted">Default Alarm Style:</span>
+              <select
+                aria-label="Default alarm style"
+                className="dp-select"
+                style={{ width: 'auto' }}
+                value={mp.defaultAlarmProfile}
+                onChange={(e) => {
+                  const next = e.target.value as ModuleCustomizationPrefs['defaultAlarmProfile'];
+                  patchModulePrefs({ defaultAlarmProfile: next });
+                  if (!editingAlarmId) setAlarmRingtone(defaultRingtoneForStyle(next));
+                }}
+              >
+                <option value="gentle">Gentle (Sunrise Harp)</option>
+                <option value="persistent">Persistent (Classic Bell)</option>
+                <option value="urgent">Urgent (Urgent Siren)</option>
+              </select>
+            </label>
+            <label className="dp-row" style={{ gap: 5 }}>
+              <span className="dp-muted">Default Snooze:</span>
+              <input
+                type="number"
+                aria-label="Default alarm snooze minutes"
+                min={1}
+                max={30}
+                className="dp-input"
+                style={{ width: 64 }}
+                value={mp.defaultAlarmSnoozeMin}
+                onChange={(e) => {
+                  const v = Math.max(1, Math.min(30, Number(e.target.value) || 9));
+                  patchModulePrefs({ defaultAlarmSnoozeMin: v });
+                  if (!editingAlarmId) setAlarmSnoozeMin(v);
+                }}
+              />
+              <span className="dp-muted">min</span>
+            </label>
+            <label className="dp-row" style={{ gap: 5 }}>
+              <span className="dp-muted">Default Ramp:</span>
+              <input
+                type="number"
+                aria-label="Default alarm ramp seconds"
+                min={0}
+                max={90}
+                className="dp-input"
+                style={{ width: 64 }}
+                value={mp.defaultAlarmRampSec}
+                onChange={(e) => {
+                  const v = Math.max(0, Math.min(90, Number(e.target.value) || 0));
+                  patchModulePrefs({ defaultAlarmRampSec: v });
+                  if (!editingAlarmId) setAlarmRampSec(v);
+                }}
+              />
+              <span className="dp-muted">sec</span>
+            </label>
+          </div>
+        </div>
       </TabSettingsDrawer>
 
       {/* --- TAB 1: LOCAL CLOCK (6+ CUSTOM DESIGNS), WORLD CLOCK SLIDER & NIGHTSTAND MODE --- */}
@@ -699,6 +861,36 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       {/* --- TAB 2: SMART ALARMS & WAKE-UP ROUTINES --- */}
       {tab === 'alarms' && (
         <div className="dp-stack">
+          {mp.showNextAlarmCountdown && (
+            <div className="dp-card dp-between" style={{ padding: '10px 14px', background: 'var(--dp-highlight)', color: 'var(--dp-on-highlight)', flexWrap: 'wrap', gap: 8 }}>
+              <div className="dp-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <AlarmClock size={16} />
+                {nextUpcomingAlarm ? (
+                  <span>
+                    <strong>Next Alarm: {nextUpcomingAlarm.alarm.title}</strong> at{' '}
+                    <strong>{formatTimeDisplay(nextUpcomingAlarm.time, settings.timeFormat)}</strong> ({nextUpcomingAlarm.trigger.dateIso === logicalToday ? 'Today' : nextUpcomingAlarm.trigger.dateIso}) · Rings{' '}
+                    <strong>{nextUpcomingAlarm.trigger.countdownText}</strong>
+                  </span>
+                ) : (
+                  <span>No enabled upcoming alarms scheduled.</span>
+                )}
+              </div>
+              <button
+                type="button"
+                className={`dp-btn dp-btn-sm ${settings.notificationPrefs.persistentUpcomingAlarmNotification ? 'dp-btn-primary' : ''}`}
+                onClick={() =>
+                  void patchSettings({
+                    notificationPrefs: {
+                      ...settings.notificationPrefs,
+                      persistentUpcomingAlarmNotification: !settings.notificationPrefs.persistentUpcomingAlarmNotification,
+                    },
+                  })
+                }
+              >
+                {settings.notificationPrefs.persistentUpcomingAlarmNotification ? '📌 Pinned to Lock Screen ✓' : '📌 Pin Next Alarm Notification'}
+              </button>
+            </div>
+          )}
           <div className="dp-card dp-stack" style={{ padding: 14, background: 'var(--dp-surface-2)' }}>
             <div className="dp-between">
               <strong>
@@ -1214,7 +1406,17 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
           <div className="dp-grid-2">
             {/* Simultaneous Timers (Hours, Minutes & Seconds!) */}
             <div className="dp-card dp-stack">
-              <h4>Simultaneous Countdowns (Hours, Minutes & Seconds)</h4>
+              <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <h4 style={{ margin: 0 }}>Simultaneous Countdowns (Hours, Minutes &amp; Seconds)</h4>
+                <label className="dp-row" style={{ gap: 5, fontSize: '0.78rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={mp.defaultTimerAutoRepeat}
+                    onChange={(e) => patchModulePrefs({ defaultTimerAutoRepeat: e.target.checked })}
+                  />
+                  <span>↻ Auto-repeat</span>
+                </label>
+              </div>
               <div className="dp-row">
                 <input className="dp-input" style={{ flex: 2, minWidth: 140 }} value={timerLabel} onChange={(e) => setTimerLabel(e.target.value)} placeholder="Label (e.g., Oven, Plank, Tea)" />
                 <input type="number" aria-label="Hours" min={0} max={23} className="dp-input" style={{ width: 58 }} value={timerHours} onChange={(e) => setTimerHours(Math.max(0, Number(e.target.value) || 0))} />
@@ -1537,11 +1739,11 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       {tab === 'stopwatch' && (
         <div className="dp-grid-2">
           <div className="dp-card dp-stack" style={{ alignItems: 'center' }}>
-            <h4>Precision Stopwatch (HH:MM:SS.cc)</h4>
-            <div style={{ fontSize: '2.6rem', fontWeight: 700, fontFamily: 'var(--dp-font-mono)', fontVariantNumeric: 'tabular-nums' }}>
-              {formatStopwatchMs(swElapsedMs)}
+            <h4>Precision Stopwatch ({mp.stopwatchPrecision === 'seconds' ? 'HH:MM:SS' : 'HH:MM:SS.cc'})</h4>
+            <div data-testid="stopwatch-readout" style={{ fontSize: '2.6rem', fontWeight: 700, fontFamily: 'var(--dp-font-mono)', fontVariantNumeric: 'tabular-nums' }}>
+              {formatStopwatchMs(swElapsedMs, mp.stopwatchPrecision)}
             </div>
-            <div className="dp-row" style={{ fontSize: '0.82rem' }}>
+            <div className="dp-row" style={{ fontSize: '0.82rem', flexWrap: 'wrap', justifyContent: 'center' }}>
               <span className="dp-muted">Milestone alert every:</span>
               <select
                 aria-label="Stopwatch milestone interval"
@@ -1567,6 +1769,13 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 <option value={30}>Every 30 min</option>
                 <option value={60}>Every 60 min</option>
               </select>
+              <button
+                type="button"
+                className={`dp-btn dp-btn-sm ${mp.stopwatchPrecision === 'seconds' ? 'dp-btn-primary' : ''}`}
+                onClick={() => patchModulePrefs({ stopwatchPrecision: mp.stopwatchPrecision === 'centiseconds' ? 'seconds' : 'centiseconds' })}
+              >
+                {mp.stopwatchPrecision === 'seconds' ? '1s Mode' : '0.01s Mode'}
+              </button>
             </div>
             <div className="dp-row">
               <button
@@ -1582,12 +1791,14 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                     persistedTimeState.swRunning = false;
                     setSwElapsedMs(cur);
                     setSwRunning(false);
+                    setLiveStopwatchSnapshot({ running: false, startedAtMs: null, elapsedMsWhenPaused: cur, lapCount: swLaps.length });
                   } else {
                     const started = Date.now();
                     swStartRef.current = started;
                     persistedTimeState.swStartEpochMs = started;
                     persistedTimeState.swRunning = true;
                     setSwRunning(true);
+                    setLiveStopwatchSnapshot({ running: true, startedAtMs: started - swBaseRef.current, elapsedMsWhenPaused: swBaseRef.current, lapCount: swLaps.length });
                   }
                 }}
               >
@@ -1599,10 +1810,17 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 disabled={!swRunning && swElapsedMs === 0}
                 onClick={() => {
                   const prevSplit = swLaps.length > 0 ? swLaps[swLaps.length - 1].splitMs : 0;
+                  const nextLapCount = swLaps.length + 1;
                   setSwLaps((prev) => [
                     ...prev,
                     { index: prev.length + 1, splitMs: swElapsedMs, lapMs: swElapsedMs - prevSplit },
                   ]);
+                  setLiveStopwatchSnapshot({
+                    running: swRunning,
+                    startedAtMs: swRunning && swStartRef.current !== null ? swStartRef.current - swBaseRef.current : null,
+                    elapsedMsWhenPaused: swElapsedMs,
+                    lapCount: nextLapCount,
+                  });
                 }}
               >
                 <Flag size={14} /> Lap
@@ -1636,6 +1854,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                   persistedTimeState.swLaps = [];
                   setSwElapsedMs(0);
                   setSwLaps([]);
+                  setLiveStopwatchSnapshot(null);
                 }}
               >
                 <RotateCcw size={14} /> Log & Reset
@@ -1671,11 +1890,11 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                   >
                     <span>Lap #{l.index}</span>
                     <span>
-                      {formatStopwatchMs(l.lapMs)}
-                      {l.lapMs === fastestLapMs && swLaps.length > 1 ? ' 🟢 Fast' : ''}
-                      {l.lapMs === slowestLapMs && swLaps.length > 1 ? ' 🔴 Slow' : ''}
+                      {formatStopwatchMs(l.lapMs, mp.stopwatchPrecision)}
+                      {mp.stopwatchHighlightExtremes && l.lapMs === fastestLapMs && swLaps.length > 1 ? ' 🟢 Fast' : ''}
+                      {mp.stopwatchHighlightExtremes && l.lapMs === slowestLapMs && swLaps.length > 1 ? ' 🔴 Slow' : ''}
                     </span>
-                    <span className="dp-muted">{formatStopwatchMs(l.splitMs)}</span>
+                    <span className="dp-muted">{formatStopwatchMs(l.splitMs, mp.stopwatchPrecision)}</span>
                   </div>
                 ))}
               </div>

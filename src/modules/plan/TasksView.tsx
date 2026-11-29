@@ -1,17 +1,18 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, CalendarPlus, GripVertical, Pause, Play, Plus, Star, Timer, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarPlus, Check, GripVertical, Pause, Pencil, Play, Plus, Star, Timer, Trash2, X } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { batchApplyChanges, createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { completeActionAtomically } from '../../core/planActions';
 import { computeDurationAnalytics, computeLearnedTaskDurations, computeTaskAgeMetadata } from '../../core/taskScheduler';
-import { createId, db, getOrInitSettings } from '../../core/db';
+import { createId, db, DEFAULT_MODULE_PREFS, getOrInitSettings } from '../../core/db';
 import { isRecordVisibleForProfile } from '../../core/recordVisibility';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
+import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
-import type { DurationCompletionLog, LifeRecord, SubtaskItem, TaskPayload } from '../../core/types';
+import type { DurationCompletionLog, ItemTitleClickAction, LifeRecord, ModuleCustomizationPrefs, SubtaskItem, TaskPayload } from '../../core/types';
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
 
 const TASK_PAGE_SIZE = 30;
@@ -103,12 +104,21 @@ export const TasksView: React.FC = () => {
   } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
+  const mp = useMemo<ModuleCustomizationPrefs>(
+    () => ({ ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) }),
+    [settings.modulePrefs]
+  );
+  const patchModulePrefs = (patch: Partial<ModuleCustomizationPrefs>) => {
+    void patchSettings({ modulePrefs: { ...mp, ...patch } });
+  };
   const [title, setTitle] = useState('');
   const [doDate, setDoDate] = useState(activeDate);
   const [dueDate, setDueDate] = useState('');
   const [energy, setEnergy] = useState<'low' | 'medium' | 'high'>('medium');
-  const [estimateMin, setEstimateMin] = useState(25);
-  const [priority, setPriority] = useState<'none' | 'low' | 'medium' | 'high' | 'urgent'>('medium');
+  const [estimateMin, setEstimateMin] = useState(mp.defaultTaskEstimateMin);
+  const [priority, setPriority] = useState<'none' | 'low' | 'medium' | 'high' | 'urgent'>(mp.defaultTaskPriority);
+  const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
+  const [editingTitleDraft, setEditingTitleDraft] = useState('');
   const [taskType, setTaskType] = useState('');
   const [contextId, setContextId] = useState('');
   const [tagsText, setTagsText] = useState('');
@@ -478,6 +488,25 @@ export const TasksView: React.FC = () => {
     </div>
   );
 
+  const toggleTaskCompletion = async (t: Task) => {
+    if (completingIdsRef.current.has(t.id)) return;
+    completingIdsRef.current.add(t.id);
+    try {
+      await completeActionAtomically(t.id, { completedDateIso: activeDate });
+      pushToast(`Updated "${t.title}"`, { canUndo: true });
+    } finally {
+      completingIdsRef.current.delete(t.id);
+    }
+  };
+
+  const commitInlineTitleEdit = async (t: Task) => {
+    const trimmed = editingTitleDraft.trim();
+    setEditingTitleId(null);
+    if (!trimmed || trimmed === t.title) return;
+    await updateRecord<TaskPayload>(t.id, (c) => ({ ...c, title: trimmed }));
+    pushToast(`Renamed task to "${trimmed}"`, { canUndo: true });
+  };
+
   const renderTaskCard = (t: Task, order: Task[], index: number) => {
     const subStats = countSubtasks(t.payload.subtasks ?? []);
     const isHardOverdue = Boolean(t.status === 'active' && t.dueDate && t.dueDate < logicalToday);
@@ -494,7 +523,9 @@ export const TasksView: React.FC = () => {
       .map((id) => taskById.get(id))
       .filter((x): x is LifeRecord<TaskPayload> => Boolean(x && x.status !== 'done'));
     const expanded = expandedTaskId === t.id;
+    const isEditingTitle = editingTitleId === t.id;
     const pinnedCount = activePinnedCount;
+    const subPct = subStats.total > 0 ? Math.round((subStats.done / subStats.total) * 100) : 0;
 
     return (
       <div
@@ -503,7 +534,7 @@ export const TasksView: React.FC = () => {
         tabIndex={expanded ? -1 : undefined}
         role={expanded ? 'group' : undefined}
         aria-label={expanded ? t.title : undefined}
-        draggable
+        draggable={!isEditingTitle}
         onDragStart={() => setDragTaskId(t.id)}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -515,45 +546,104 @@ export const TasksView: React.FC = () => {
         }}
         className="dp-card dp-stack dp-task-card"
         style={{
-          padding: 12,
-          gap: 8,
+          padding: mp.compactTaskCards ? 8 : 12,
+          gap: mp.compactTaskCards ? 5 : 8,
           borderColor: isHardOverdue ? 'var(--dp-danger)' : dragTaskId === t.id ? 'var(--dp-accent)' : undefined,
         }}
       >
         <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
-          <div className="dp-row" style={{ flex: 1, minWidth: 180 }}>
+          <div className="dp-row" style={{ flex: 1, minWidth: 180, gap: 6 }}>
             <span title="Drag to reorder" style={{ cursor: 'grab', color: 'var(--dp-muted)', display: 'inline-flex' }}>
               <GripVertical size={14} />
             </span>
-            <label className="dp-row" style={{ cursor: 'pointer', flex: 1 }}>
-              <input
-                type="checkbox"
-                checked={t.status === 'done'}
-                onChange={async () => {
-                  if (completingIdsRef.current.has(t.id)) return;
-                  completingIdsRef.current.add(t.id);
-                  try {
-                    await completeActionAtomically(t.id, { completedDateIso: activeDate });
-                    pushToast(`Updated "${t.title}"`, { canUndo: true });
-                  } finally {
-                    completingIdsRef.current.delete(t.id);
+            <input
+              type="checkbox"
+              checked={t.status === 'done'}
+              aria-label={`Mark "${t.title}" ${t.status === 'done' ? 'incomplete' : 'complete'}`}
+              onChange={() => void toggleTaskCompletion(t)}
+            />
+            {isEditingTitle ? (
+              <div className="dp-row" style={{ flex: 1, gap: 4 }}>
+                <input
+                  autoFocus
+                  className="dp-input"
+                  style={{ flex: 1, padding: '4px 8px', fontSize: '0.9rem' }}
+                  aria-label={`Rename task ${t.title}`}
+                  value={editingTitleDraft}
+                  onChange={(e) => setEditingTitleDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void commitInlineTitleEdit(t);
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setEditingTitleId(null);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="dp-icon-btn dp-btn-primary"
+                  aria-label="Save task title"
+                  title="Save title"
+                  onClick={() => void commitInlineTitleEdit(t)}
+                >
+                  <Check size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="dp-icon-btn"
+                  aria-label="Cancel renaming task"
+                  title="Cancel"
+                  onClick={() => setEditingTitleId(null)}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="dp-btn dp-btn-ghost"
+                style={{
+                  flex: 1,
+                  justifyContent: 'flex-start',
+                  textAlign: 'start',
+                  padding: '2px 4px',
+                  fontWeight: 700,
+                  border: 'none',
+                  textDecoration: t.status === 'done' ? 'line-through' : undefined,
+                }}
+                title={
+                  mp.taskTitleClickAction === 'edit_title'
+                    ? 'Click to edit title'
+                    : mp.taskTitleClickAction === 'open_details'
+                      ? 'Click to open details'
+                      : 'Click to check off'
+                }
+                onClick={() => {
+                  if (mp.taskTitleClickAction === 'edit_title') {
+                    setEditingTitleId(t.id);
+                    setEditingTitleDraft(t.title);
+                  } else if (mp.taskTitleClickAction === 'open_details') {
+                    setExpandedTaskId(expanded ? null : t.id);
+                  } else {
+                    void toggleTaskCompletion(t);
                   }
                 }}
-              />
-              <strong style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined }}>
+              >
                 {t.isImportant ? '★ ' : ''}
                 {t.title}
-              </strong>
-            </label>
+              </button>
+            )}
           </div>
           <div className="dp-row" style={{ flexWrap: 'wrap', gap: 4 }}>
             {(t.sharedWithAll || (t.sharedWithProfileIds?.length ?? 0) > 0) && (
               <span className="dp-pill highlight">🏡 Shared</span>
             )}
             {t.payload.taskType && <span className="dp-pill">{t.payload.taskType}</span>}
-            {t.energy && <span className="dp-pill">{t.energy} energy</span>}
-            {t.estimateMin && <span className="dp-pill">⏱ {t.estimateMin}m</span>}
-            {age.ageDays > 0 && <span className="dp-pill">Age {age.ageDays}d</span>}
+            {t.energy && !mp.compactTaskCards && <span className="dp-pill">{t.energy} energy</span>}
+            {mp.showTaskEstimates && t.estimateMin && <span className="dp-pill">⏱ {t.estimateMin}m</span>}
+            {age.ageDays > 0 && !mp.compactTaskCards && <span className="dp-pill">Age {age.ageDays}d</span>}
             {age.rescheduleCount > 0 && <span className="dp-pill">Moved {age.rescheduleCount}×</span>}
             {t.doDate && <span className="dp-pill">Do: {t.doDate}</span>}
             {t.dueDate && (
@@ -561,9 +651,9 @@ export const TasksView: React.FC = () => {
                 Hard Due: {t.dueDate}{age.overdueDays > 0 ? ` (${age.overdueDays}d late)` : ''}
               </span>
             )}
-            {subStats.total > 0 && (
+            {mp.showSubtaskProgress && subStats.total > 0 && (
               <span className="dp-pill highlight">
-                {subStats.done}/{subStats.total} steps
+                {subStats.done}/{subStats.total} steps ({subPct}%)
               </span>
             )}
             <button
@@ -653,13 +743,32 @@ export const TasksView: React.FC = () => {
             </button>}
             <button
               type="button"
+              className="dp-icon-btn"
+              title="Edit task title"
+              aria-label={`Edit title for ${t.title}`}
+              onClick={() => {
+                setEditingTitleId(t.id);
+                setEditingTitleDraft(t.title);
+              }}
+            >
+              <Pencil size={13} />
+            </button>
+            <button
+              type="button"
               className="dp-btn dp-btn-sm"
+              aria-label={expanded ? `Hide details for ${t.title}` : `Open details for ${t.title}`}
               onClick={() => setExpandedTaskId(expanded ? null : t.id)}
             >
               {expanded ? 'Hide' : 'Details'}
             </button>
           </div>
         </div>
+
+        {mp.showSubtaskProgress && subStats.total > 0 && (
+          <div className="dp-progress-track" style={{ height: 5 }} aria-label={`Subtasks ${subStats.done} of ${subStats.total} complete`}>
+            <div className="dp-progress-fill" style={{ width: `${subPct}%`, background: 'var(--dp-accent)' }} />
+          </div>
+        )}
 
         {blockers.length > 0 && (
           <div style={{ fontSize: '0.8rem', color: 'var(--dp-warn)' }}>
@@ -1018,6 +1127,91 @@ export const TasksView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* In-Tab Task Display & Click Behavior Settings */}
+      <TabSettingsDrawer
+        title="Task Click & Display Settings"
+        subtitle="Decide what happens when you click a task's words, set new-task defaults, and customize task card density."
+      >
+        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, fontSize: '0.83rem' }}>
+          <label className="dp-row" style={{ gap: 6 }}>
+            <span className="dp-muted">Clicking task title:</span>
+            <select
+              aria-label="When clicking task title"
+              className="dp-select"
+              style={{ width: 'auto' }}
+              value={mp.taskTitleClickAction}
+              onChange={(e) => patchModulePrefs({ taskTitleClickAction: e.target.value as ItemTitleClickAction })}
+            >
+              <option value="edit_title">Edit title inline (won&apos;t check off)</option>
+              <option value="open_details">Open full details</option>
+              <option value="toggle_done">Check off / toggle done</option>
+            </select>
+          </label>
+          <label className="dp-row" style={{ gap: 6 }}>
+            <span className="dp-muted">Default priority:</span>
+            <select
+              aria-label="Default task priority"
+              className="dp-select"
+              style={{ width: 'auto' }}
+              value={mp.defaultTaskPriority}
+              onChange={(e) => {
+                const next = e.target.value as ModuleCustomizationPrefs['defaultTaskPriority'];
+                patchModulePrefs({ defaultTaskPriority: next });
+                if (!title.trim()) setPriority(next);
+              }}
+            >
+              <option value="none">None</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </label>
+          <label className="dp-row" style={{ gap: 6 }}>
+            <span className="dp-muted">Default estimate:</span>
+            <select
+              aria-label="Default task estimate minutes"
+              className="dp-select"
+              style={{ width: 'auto' }}
+              value={mp.defaultTaskEstimateMin}
+              onChange={(e) => {
+                const next = Number(e.target.value) || 25;
+                patchModulePrefs({ defaultTaskEstimateMin: next });
+                if (!title.trim()) setEstimateMin(next);
+              }}
+            >
+              {[10, 15, 25, 30, 45, 60, 90].map((m) => (
+                <option key={m} value={m}>{m} min</option>
+              ))}
+            </select>
+          </label>
+          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={mp.showTaskEstimates}
+              onChange={(e) => patchModulePrefs({ showTaskEstimates: e.target.checked })}
+            />
+            <span>Show time estimates</span>
+          </label>
+          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={mp.showSubtaskProgress}
+              onChange={(e) => patchModulePrefs({ showSubtaskProgress: e.target.checked })}
+            />
+            <span>Show subtask progress bar</span>
+          </label>
+          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={mp.compactTaskCards}
+              onChange={(e) => patchModulePrefs({ compactTaskCards: e.target.checked })}
+            />
+            <span>Compact task cards</span>
+          </label>
+        </div>
+      </TabSettingsDrawer>
 
       {/* Add Task Form (Progressive Disclosure) */}
       <form className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleCreate)}>

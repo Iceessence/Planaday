@@ -438,6 +438,16 @@
   position: relative;
 }
 
+.dp-flow-scroll-full {
+  max-height: none;
+  overflow-y: visible;
+  overflow-x: auto;
+}
+
+.dp-flow-scroll-fit {
+  overflow-x: hidden;
+}
+
 .dp-flow-grid {
   display: grid;
   position: relative;

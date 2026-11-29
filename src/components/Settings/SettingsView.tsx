@@ -41,8 +41,8 @@ import {
 } from '../../core/nativeAlarms';
 import { PLANADAY_RELEASE } from '../../core/releaseInfo';
 import { DAILY_NOTES_MODES } from '../../core/dailyNotes';
-import type { DailyNotesMode } from '../../core/types';
-import { DEFAULT_GPU_CONFIG, DEFAULT_SYNC_POLICY } from '../../core/db';
+import type { AppSettings, DailyNotesMode, ItemTitleClickAction, ModuleCustomizationPrefs } from '../../core/types';
+import { DEFAULT_GPU_CONFIG, DEFAULT_MODULE_PREFS, DEFAULT_SYNC_POLICY } from '../../core/db';
 import { DEFAULT_MOBILE_PRIMARY_TABS, MOBILE_NAV_LABEL_MAP } from '../Shell/MobileNav';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
 
@@ -635,6 +635,67 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
 
+          <div className="dp-card dp-stack" style={{ padding: 14 }}>
+            <strong>Live Ongoing &amp; Lock-Screen Status Notifications (Silent)</strong>
+            <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+              Keep live status cards quietly pinned in your Android notification shade &amp; lock screen without playing sound chimes.
+            </p>
+            <div className="dp-grid-2">
+              <div className="dp-card dp-stack" style={{ padding: 12, background: 'var(--dp-surface-2)' }}>
+                <label className="dp-between" style={{ cursor: 'pointer' }}>
+                  <span>
+                    <strong>🕒 Current Time &amp; Date</strong>
+                    <div className="dp-muted" style={{ fontSize: '0.78rem' }}>Shows your live clock, date &amp; time zone</div>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(np.persistentClockNotification)}
+                    onChange={(e) => updateNotif({ persistentClockNotification: e.target.checked })}
+                  />
+                </label>
+              </div>
+              <div className="dp-card dp-stack" style={{ padding: 12, background: 'var(--dp-surface-2)' }}>
+                <label className="dp-between" style={{ cursor: 'pointer' }}>
+                  <span>
+                    <strong>⏱️ Active Stopwatch</strong>
+                    <div className="dp-muted" style={{ fontSize: '0.78rem' }}>Shows elapsed time while stopwatch runs</div>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={np.persistentStopwatchNotification !== false}
+                    onChange={(e) => updateNotif({ persistentStopwatchNotification: e.target.checked })}
+                  />
+                </label>
+              </div>
+              <div className="dp-card dp-stack" style={{ padding: 12, background: 'var(--dp-surface-2)' }}>
+                <label className="dp-between" style={{ cursor: 'pointer' }}>
+                  <span>
+                    <strong>⏲️ Running Countdown Timers</strong>
+                    <div className="dp-muted" style={{ fontSize: '0.78rem' }}>Shows remaining time &amp; finish clock time</div>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={np.persistentTimerNotification !== false}
+                    onChange={(e) => updateNotif({ persistentTimerNotification: e.target.checked })}
+                  />
+                </label>
+              </div>
+              <div className="dp-card dp-stack" style={{ padding: 12, background: 'var(--dp-surface-2)' }}>
+                <label className="dp-between" style={{ cursor: 'pointer' }}>
+                  <span>
+                    <strong>⏰ Next Upcoming Alarm</strong>
+                    <div className="dp-muted" style={{ fontSize: '0.78rem' }}>Shows your next alarm &amp; countdown until ring</div>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(np.persistentUpcomingAlarmNotification)}
+                    onChange={(e) => updateNotif({ persistentUpcomingAlarmNotification: e.target.checked })}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
           <div className="dp-card dp-stack" style={{ padding: 14, background: 'var(--dp-surface-2)' }}>
             <strong>
               Background Push Relay ({runtimeInfo.canWakeWhenBrowserClosed ? 'Native App Active ✓' : 'Works When Chrome Is Closed via Docker + ntfy'})
@@ -1077,6 +1138,106 @@ export const SettingsView: React.FC = () => {
               />
             </div>
           </details>
+
+          <div className="dp-card dp-stack" style={{ padding: 14 }}>
+            <h4>Interaction, Scroll &amp; Module Behavior Preferences</h4>
+            <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+              Synced across all your devices — also adjustable inside each tab&apos;s own settings drawer.
+            </p>
+            {(() => {
+              const mp: ModuleCustomizationPrefs = { ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) };
+              const patchMp = (patch: Partial<ModuleCustomizationPrefs>) =>
+                void patchSettings({ modulePrefs: { ...mp, ...patch } });
+              const cal = settings.calendarPrefs;
+              return (
+                <div className="dp-grid-2" style={{ gap: 10, fontSize: '0.84rem' }}>
+                  <label className="dp-stack" style={{ gap: 4 }}>
+                    <span className="dp-muted">When clicking a Task&apos;s words</span>
+                    <select
+                      aria-label="Global task title click behavior"
+                      className="dp-select"
+                      value={mp.taskTitleClickAction}
+                      onChange={(e) => patchMp({ taskTitleClickAction: e.target.value as ItemTitleClickAction })}
+                    >
+                      <option value="edit_title">Edit title inline (won&apos;t check off)</option>
+                      <option value="open_details">Open full details</option>
+                      <option value="toggle_done">Check off / toggle done</option>
+                    </select>
+                  </label>
+                  <label className="dp-stack" style={{ gap: 4 }}>
+                    <span className="dp-muted">When clicking a Chore&apos;s words</span>
+                    <select
+                      aria-label="Global chore title click behavior"
+                      className="dp-select"
+                      value={mp.choreTitleClickAction}
+                      onChange={(e) => patchMp({ choreTitleClickAction: e.target.value as ItemTitleClickAction })}
+                    >
+                      <option value="edit_title">Edit title inline (won&apos;t mark done)</option>
+                      <option value="open_details">Open chore details</option>
+                      <option value="toggle_done">Mark done today</option>
+                    </select>
+                  </label>
+                  <label className="dp-stack" style={{ gap: 4 }}>
+                    <span className="dp-muted">Calendar Vertical Scrolling</span>
+                    <select
+                      aria-label="Global calendar vertical scroll"
+                      className="dp-select"
+                      value={cal?.verticalScrollMode ?? 'full_page'}
+                      onChange={(e) =>
+                        void patchSettings({
+                          calendarPrefs: { ...(cal ?? {}), verticalScrollMode: e.target.value as 'full_page' | 'inner_scroll' } as AppSettings['calendarPrefs'],
+                        })
+                      }
+                    >
+                      <option value="full_page">Full Calendar on Page (No Inner Scroll)</option>
+                      <option value="inner_scroll">Compact Inner Scroll Box (68vh)</option>
+                    </select>
+                  </label>
+                  <label className="dp-stack" style={{ gap: 4 }}>
+                    <span className="dp-muted">Calendar Horizontal Columns</span>
+                    <select
+                      aria-label="Global calendar horizontal scroll"
+                      className="dp-select"
+                      value={cal?.horizontalScrollMode ?? 'scroll'}
+                      onChange={(e) =>
+                        void patchSettings({
+                          calendarPrefs: { ...(cal ?? {}), horizontalScrollMode: e.target.value as 'scroll' | 'fit' } as AppSettings['calendarPrefs'],
+                        })
+                      }
+                    >
+                      <option value="scroll">Horizontal Scroll (Wide Columns)</option>
+                      <option value="fit">Fit All Columns to Screen Width</option>
+                    </select>
+                  </label>
+                  <label className="dp-stack" style={{ gap: 4 }}>
+                    <span className="dp-muted">Default Note Editor Mode</span>
+                    <select
+                      aria-label="Global default note view mode"
+                      className="dp-select"
+                      value={mp.defaultNoteViewMode}
+                      onChange={(e) => patchMp({ defaultNoteViewMode: e.target.value as ModuleCustomizationPrefs['defaultNoteViewMode'] })}
+                    >
+                      <option value="edit">Edit Only</option>
+                      <option value="split">Split (Edit + Live Preview)</option>
+                      <option value="preview">Rich Preview</option>
+                    </select>
+                  </label>
+                  <label className="dp-stack" style={{ gap: 4 }}>
+                    <span className="dp-muted">Stopwatch Precision</span>
+                    <select
+                      aria-label="Global stopwatch precision"
+                      className="dp-select"
+                      value={mp.stopwatchPrecision}
+                      onChange={(e) => patchMp({ stopwatchPrecision: e.target.value as 'centiseconds' | 'seconds' })}
+                    >
+                      <option value="centiseconds">0.01s (Centiseconds)</option>
+                      <option value="seconds">1s (Whole Seconds)</option>
+                    </select>
+                  </label>
+                </div>
+              );
+            })()}
+          </div>
         </div>
       )}
 

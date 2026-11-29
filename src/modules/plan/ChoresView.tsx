@@ -1,8 +1,9 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Check, Copy, Download, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { CalendarPlus, Check, Copy, Download, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { useApp } from '../../core/AppContext';
+import { DEFAULT_MODULE_PREFS } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { computeChoreFreshnessAtDate, computeRoomHealthSummary } from '../../core/recurrence';
 import { completeActionAtomically, computeChorePunctualityStats, scheduleActionOnCalendar } from '../../core/planActions';
@@ -11,14 +12,23 @@ import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeInput } from '../../components/Common/SafeTextEditor';
-import type { ChorePayload, LifeRecord } from '../../core/types';
+import type { ChorePayload, ItemTitleClickAction, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
 
 export const ChoresView: React.FC = () => {
   const { settings, patchSettings, records, logicalToday, activeDate, pushToast } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
+  const mp = useMemo<ModuleCustomizationPrefs>(
+    () => ({ ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) }),
+    [settings.modulePrefs]
+  );
+  const patchModulePrefs = (patch: Partial<ModuleCustomizationPrefs>) => {
+    void patchSettings({ modulePrefs: { ...mp, ...patch } });
+  };
   const [title, setTitle] = useState('');
-  const [room, setRoom] = useState('Kitchen');
-  const [intervalDays, setIntervalDays] = useState(3);
+  const [room, setRoom] = useState(mp.defaultChoreRoom || 'Kitchen');
+  const [intervalDays, setIntervalDays] = useState(mp.defaultChoreIntervalDays || 3);
+  const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
+  const [editingTitleDraft, setEditingTitleDraft] = useState('');
   const [choreMode, setChoreMode] = useState<ChorePayload['choreMode']>('after_completion');
   const [difficulty, setDifficulty] = useState<1 | 2 | 3 | 4 | 5>(2);
   const [estimateMin, setEstimateMin] = useState(15);
@@ -40,7 +50,60 @@ export const ChoresView: React.FC = () => {
   const [dragChoreId, setDragChoreId] = useState<string | null>(null);
   const [logChoreMin, setLogChoreMin] = useState<Record<string, number>>({});
   const [logChoreDistracted, setLogChoreDistracted] = useState<Record<string, boolean>>({});
-  const [deductSupplyIds, setDeductSupplyIds] = useState<Set<string>>(new Set());
+  const [supplyDeductOverrides, setSupplyDeductOverrides] = useState<Record<string, boolean>>({});
+
+  const shouldDeductSupplies = (choreId: string) =>
+    supplyDeductOverrides[choreId] !== undefined ? supplyDeductOverrides[choreId] : Boolean(mp.autoDeductSuppliesDefault);
+
+  const commitInlineTitleEdit = async (c: LifeRecord<ChorePayload>) => {
+    const trimmed = editingTitleDraft.trim();
+    setEditingTitleId(null);
+    if (!trimmed || trimmed === c.title) return;
+    await updateRecord<ChorePayload>(c.id, (cur) => ({ ...cur, title: trimmed }));
+    pushToast(`Renamed chore to "${trimmed}"`, { canUndo: true });
+  };
+
+  const completeChoreToday = async (c: LifeRecord<ChorePayload>) => {
+    const mins = logChoreMin[c.id] ?? c.estimateMin ?? 15;
+    const dist = Boolean(logChoreDistracted[c.id]);
+    await completeActionAtomically(c.id, { completedDateIso: logicalToday });
+    await updateRecord<ChorePayload>(
+      c.id,
+      (cur) => {
+        const comps = [...(cur.payload.completions ?? [])];
+        if (comps.length > 0) {
+          comps[comps.length - 1] = {
+            ...comps[comps.length - 1],
+            minutesSpent: mins,
+            distracted: dist,
+          };
+        }
+        return { ...cur, payload: { ...cur.payload, completions: comps } };
+      },
+      { skipUndo: true }
+    );
+    let supplySummary = '';
+    if (shouldDeductSupplies(c.id) && c.payload.linkedSupplies?.length) {
+      let deducted = 0;
+      const lots = records.filter((r) => r.type === 'pantry_lot' && !r.deletedAt);
+      for (const sup of c.payload.linkedSupplies) {
+        const supLow = sup.trim().toLowerCase();
+        const match = lots.find((l) => l.title.toLowerCase().includes(supLow));
+        if (match) {
+          const curQty = Number((match.payload as { quantity?: number }).quantity ?? 0);
+          if (curQty > 0) {
+            await updateRecord(match.id, (cur) => ({
+              ...cur,
+              payload: { ...cur.payload, quantity: Math.max(0, Number((cur.payload as { quantity?: number }).quantity ?? 0) - 1) },
+            }));
+            deducted++;
+          }
+        }
+      }
+      if (deducted > 0) supplySummary = ` · ${deducted} pantry supply deducted`;
+    }
+    pushToast(`Completed "${c.title}" (${mins}m${dist ? ', distracted' : ''})${supplySummary} — next due recalculated`, { canUndo: true });
+  };
 
   const chores = useMemo(
     () => records.filter((r) => r.type === 'chore') as Array<LifeRecord<ChorePayload>>,
@@ -176,13 +239,84 @@ export const ChoresView: React.FC = () => {
         </div>
       </div>
 
-      {/* In-Tab Chore Reminder Settings Drawer */}
+      {/* In-Tab Chore Reminder & Display Settings Drawer */}
       <TabSettingsDrawer
-        title="Chore Reminder Settings"
-        subtitle="Global chore digest time — you can also give any individual chore its own reminder time under More options."
+        title="Chore Click, Reminder & Display Settings"
+        subtitle="Decide what clicking a chore's name does, set default room & interval, and configure reminders & card display."
       >
         <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, fontSize: '0.83rem' }}>
-          <label className="dp-row" style={{ gap: 5 }}>
+          <label className="dp-row" style={{ gap: 6 }}>
+            <span className="dp-muted">Clicking chore name:</span>
+            <select
+              aria-label="When clicking chore title"
+              className="dp-select"
+              style={{ width: 'auto' }}
+              value={mp.choreTitleClickAction}
+              onChange={(e) => patchModulePrefs({ choreTitleClickAction: e.target.value as ItemTitleClickAction })}
+            >
+              <option value="edit_title">Edit title inline (won&apos;t mark done)</option>
+              <option value="open_details">Open chore details</option>
+              <option value="toggle_done">Mark done today</option>
+            </select>
+          </label>
+          <label className="dp-row" style={{ gap: 6 }}>
+            <span className="dp-muted">Default room:</span>
+            <input
+              list="dp-chore-rooms"
+              aria-label="Default chore room"
+              className="dp-input"
+              style={{ width: 120 }}
+              value={mp.defaultChoreRoom}
+              onChange={(e) => {
+                const next = e.target.value;
+                patchModulePrefs({ defaultChoreRoom: next });
+                if (!title.trim()) setRoom(next);
+              }}
+            />
+          </label>
+          <label className="dp-row" style={{ gap: 6 }}>
+            <span className="dp-muted">Default interval:</span>
+            <select
+              aria-label="Default chore interval days"
+              className="dp-select"
+              style={{ width: 'auto' }}
+              value={mp.defaultChoreIntervalDays}
+              onChange={(e) => {
+                const next = Number(e.target.value) || 7;
+                patchModulePrefs({ defaultChoreIntervalDays: next });
+                if (!title.trim()) setIntervalDays(next);
+              }}
+            >
+              {[1, 2, 3, 5, 7, 14, 30].map((d) => (
+                <option key={d} value={d}>Every {d}d</option>
+              ))}
+            </select>
+          </label>
+          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={mp.showChoreFreshnessBar}
+              onChange={(e) => patchModulePrefs({ showChoreFreshnessBar: e.target.checked })}
+            />
+            <span>Show freshness bar</span>
+          </label>
+          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={mp.showChoreExplanation}
+              onChange={(e) => patchModulePrefs({ showChoreExplanation: e.target.checked })}
+            />
+            <span>Show schedule explanation</span>
+          </label>
+          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={mp.autoDeductSuppliesDefault}
+              onChange={(e) => patchModulePrefs({ autoDeductSuppliesDefault: e.target.checked })}
+            />
+            <span>Auto-deduct supplies</span>
+          </label>
+          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
             <input
               type="checkbox"
               checked={settings.notificationPrefs.notifyChores}
@@ -192,10 +326,10 @@ export const ChoresView: React.FC = () => {
                 })
               }
             />
-            <span>Enable Chore Reminders (Global Default)</span>
+            <span>Enable Chore Reminders</span>
           </label>
           <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Daily Due-Chore Digest Time:</span>
+            <span className="dp-muted">Daily Digest Time:</span>
             <input
               type="time"
               className="dp-input"
@@ -406,7 +540,7 @@ export const ChoresView: React.FC = () => {
           return (
             <div
               key={c.id}
-              draggable
+              draggable={editingTitleId !== c.id}
               onDragStart={() => setDragChoreId(c.id)}
               onDragOver={(e) => e.preventDefault()}
               onDrop={async (e) => {
@@ -429,12 +563,93 @@ export const ChoresView: React.FC = () => {
               className="dp-card dp-stack"
               style={{ padding: 12, gap: 8 }}
             >
-              <div className="dp-between">
-                <div>
-                  <strong>
-                    {c.isImportant ? '★ ' : ''}
-                    {c.title}
-                  </strong>
+              <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  {editingTitleId === c.id ? (
+                    <div className="dp-row" style={{ gap: 4 }}>
+                      <input
+                        autoFocus
+                        className="dp-input"
+                        style={{ flex: 1, padding: '4px 8px', fontSize: '0.9rem' }}
+                        aria-label={`Rename chore ${c.title}`}
+                        value={editingTitleDraft}
+                        onChange={(e) => setEditingTitleDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void commitInlineTitleEdit(c);
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setEditingTitleId(null);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="dp-icon-btn dp-btn-primary"
+                        aria-label="Save chore title"
+                        title="Save title"
+                        onClick={() => void commitInlineTitleEdit(c)}
+                      >
+                        <Check size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        aria-label="Cancel renaming chore"
+                        title="Cancel"
+                        onClick={() => setEditingTitleId(null)}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="dp-row" style={{ gap: 4 }}>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-ghost"
+                        style={{
+                          padding: '2px 4px',
+                          fontWeight: 700,
+                          border: 'none',
+                          textAlign: 'start',
+                          justifyContent: 'flex-start',
+                        }}
+                        title={
+                          mp.choreTitleClickAction === 'edit_title'
+                            ? 'Click to edit chore title'
+                            : mp.choreTitleClickAction === 'open_details'
+                              ? 'Click to open chore details'
+                              : 'Click to mark done today'
+                        }
+                        onClick={() => {
+                          if (mp.choreTitleClickAction === 'edit_title') {
+                            setEditingTitleId(c.id);
+                            setEditingTitleDraft(c.title);
+                          } else if (mp.choreTitleClickAction === 'open_details') {
+                            setEditingChoreId(editingChoreId === c.id ? null : c.id);
+                          } else {
+                            void completeChoreToday(c);
+                          }
+                        }}
+                      >
+                        {c.isImportant ? '★ ' : ''}
+                        {c.title}
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        title="Edit chore title"
+                        aria-label={`Edit title for ${c.title}`}
+                        onClick={() => {
+                          setEditingTitleId(c.id);
+                          setEditingTitleDraft(c.title);
+                        }}
+                      >
+                        <Pencil size={12} />
+                      </button>
+                    </div>
+                  )}
                   <div className="dp-row" style={{ marginTop: 4 }}>
                     <span className="dp-pill">{c.payload.room}</span>
                     {(c.sharedWithAll || (c.sharedWithProfileIds?.length ?? 0) > 0) && (
@@ -459,9 +674,22 @@ export const ChoresView: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <div className="dp-muted" style={{ fontSize: '0.76rem', marginTop: 3 }}>
-                    {state.explanation}
-                  </div>
+                  {mp.showChoreFreshnessBar && (
+                    <div className="dp-progress-track" style={{ height: 4, marginTop: 6, maxWidth: 260 }}>
+                      <div
+                        className="dp-progress-fill"
+                        style={{
+                          width: `${state.freshnessPct}%`,
+                          background: state.freshnessPct < 40 ? 'var(--dp-danger)' : state.freshnessPct < 70 ? 'var(--dp-warn)' : 'var(--dp-ok)',
+                        }}
+                      />
+                    </div>
+                  )}
+                  {mp.showChoreExplanation && (
+                    <div className="dp-muted" style={{ fontSize: '0.76rem', marginTop: 3 }}>
+                      {state.explanation}
+                    </div>
+                  )}
                 </div>
                 <div className="dp-row">
                   {c.payload.choreMode === 'usage_counter' && (
@@ -502,14 +730,9 @@ export const ChoresView: React.FC = () => {
                     <label className="dp-row" style={{ gap: 3, fontSize: '0.74rem', cursor: 'pointer' }} title="Deduct 1 unit of linked supplies from Pantry on completion">
                       <input
                         type="checkbox"
-                        checked={deductSupplyIds.has(c.id)}
+                        checked={shouldDeductSupplies(c.id)}
                         onChange={(e) => {
-                          setDeductSupplyIds((prev) => {
-                            const next = new Set(prev);
-                            if (e.target.checked) next.add(c.id);
-                            else next.delete(c.id);
-                            return next;
-                          });
+                          setSupplyDeductOverrides((prev) => ({ ...prev, [c.id]: e.target.checked }));
                         }}
                       />
                       <span className="dp-muted">Deduct supply</span>
@@ -518,47 +741,7 @@ export const ChoresView: React.FC = () => {
                   <button
                     type="button"
                     className="dp-btn dp-btn-primary dp-btn-sm"
-                    onClick={async () => {
-                      const mins = logChoreMin[c.id] ?? c.estimateMin ?? 15;
-                      const dist = Boolean(logChoreDistracted[c.id]);
-                      await completeActionAtomically(c.id, { completedDateIso: logicalToday });
-                      await updateRecord<ChorePayload>(
-                        c.id,
-                        (cur) => {
-                          const comps = [...(cur.payload.completions ?? [])];
-                          if (comps.length > 0) {
-                            comps[comps.length - 1] = {
-                              ...comps[comps.length - 1],
-                              minutesSpent: mins,
-                              distracted: dist,
-                            };
-                          }
-                          return { ...cur, payload: { ...cur.payload, completions: comps } };
-                        },
-                        { skipUndo: true }
-                      );
-                      let supplySummary = '';
-                      if (deductSupplyIds.has(c.id) && c.payload.linkedSupplies?.length) {
-                        let deducted = 0;
-                        const lots = records.filter((r) => r.type === 'pantry_lot' && !r.deletedAt);
-                        for (const sup of c.payload.linkedSupplies) {
-                          const supLow = sup.trim().toLowerCase();
-                          const match = lots.find((l) => l.title.toLowerCase().includes(supLow));
-                          if (match) {
-                            const curQty = Number((match.payload as { quantity?: number }).quantity ?? 0);
-                            if (curQty > 0) {
-                              await updateRecord(match.id, (cur) => ({
-                                ...cur,
-                                payload: { ...cur.payload, quantity: Math.max(0, Number((cur.payload as { quantity?: number }).quantity ?? 0) - 1) },
-                              }));
-                              deducted++;
-                            }
-                          }
-                        }
-                        if (deducted > 0) supplySummary = ` · ${deducted} pantry supply deducted`;
-                      }
-                      pushToast(`Completed "${c.title}" (${mins}m${dist ? ', distracted' : ''})${supplySummary} — next due recalculated`, { canUndo: true });
-                    }}
+                    onClick={() => void completeChoreToday(c)}
                   >
                     <Check size={14} /> Done Today
                   </button>
@@ -608,10 +791,11 @@ export const ChoresView: React.FC = () => {
                   <button
                     type="button"
                     className={`dp-btn dp-btn-sm ${editingChoreId === c.id ? 'dp-btn-primary' : ''}`}
-                    title="Edit chore details"
+                    title="Open chore details"
+                    aria-label={editingChoreId === c.id ? `Hide details for ${c.title}` : `Open details for ${c.title}`}
                     onClick={() => setEditingChoreId(editingChoreId === c.id ? null : c.id)}
                   >
-                    <Pencil size={13} /> {editingChoreId === c.id ? 'Done Editing' : 'Edit'}
+                    {editingChoreId === c.id ? 'Hide Details' : 'Details'}
                   </button>
                   <button
                     type="button"

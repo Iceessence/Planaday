@@ -41,7 +41,7 @@ import {
   type DailyNoteCategory,
 } from '../../core/dailyNotes';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
-import { db, storeBlob } from '../../core/db';
+import { db, DEFAULT_MODULE_PREFS, storeBlob } from '../../core/db';
 import { useBlobUrls } from '../../core/useBlobUrl';
 import { getRelatedRecords } from '../../core/relationships';
 import { DEFAULT_NOTEBOOKS } from '../../data/sampleData';
@@ -51,7 +51,7 @@ import { useOpenRecord } from '../../components/Common/recordNavigation';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { computeLineDiff, useBufferedText } from '../../components/Common/SafeTextEditor';
-import type { FontPairing, LifeRecord, NotePayload, PaperMaterial, RevisionRecord, TaskPayload } from '../../core/types';
+import type { FontPairing, LifeRecord, ModuleCustomizationPrefs, NotePayload, PaperMaterial, RevisionRecord, TaskPayload } from '../../core/types';
 
 export const NotesView: React.FC = () => {
   const syncState = useSyncState();
@@ -91,13 +91,30 @@ export const NotesView: React.FC = () => {
     }
   }, [notesInitialTab, activeDate, logicalToday, setNotesInitialTab]);
 
+  const mp = useMemo<ModuleCustomizationPrefs>(
+    () => ({ ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) }),
+    [settings.modulePrefs]
+  );
+  const patchModulePrefs = (patch: Partial<ModuleCustomizationPrefs>) => {
+    void patchSettings({ modulePrefs: { ...mp, ...patch } });
+  };
   const [activeNotebook, setActiveNotebook] = useState<string>('all');
   const [noteSearch, setNoteSearch] = useState('');
   const [notePinFilter, setNotePinFilter] = useState<'all' | 'pinned'>('all');
   const [noteSortBy, setNoteSortBy] = useState<'updated' | 'created' | 'title' | 'words' | 'manual'>('updated');
   const [noteSortDir, setNoteSortDir] = useState<'asc' | 'desc'>('desc');
   const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(new Set());
-  const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'graph'>('edit');
+  const userPickedViewModeRef = useRef(false);
+  const [viewMode, setViewModeRaw] = useState<'edit' | 'split' | 'preview' | 'graph'>(() => mp.defaultNoteViewMode || 'edit');
+  const setViewMode = useCallback((next: 'edit' | 'split' | 'preview' | 'graph') => {
+    userPickedViewModeRef.current = true;
+    setViewModeRaw(next);
+  }, []);
+  useEffect(() => {
+    if (!userPickedViewModeRef.current && viewMode !== 'graph') {
+      setViewModeRaw(mp.defaultNoteViewMode || 'edit');
+    }
+  }, [mp.defaultNoteViewMode, viewMode]);
   const [mobilePane, setMobilePane] = useState<'list' | 'editor'>('editor');
   useEffect(() => {
     if (recordToOpen?.type !== 'note') return;
@@ -416,11 +433,14 @@ export const NotesView: React.FC = () => {
     const parentNote = parentId ? noteById.get(parentId) : null;
     const nb = parentNote?.payload.notebookId ?? (activeNotebook === 'all' ? 'nb_personal' : activeNotebook);
     try {
+      const initialContent = mp.autoTimestampNewNotes
+        ? `### ${logicalToday} · ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}\n\n`
+        : '';
       const created = await createRecord<NotePayload>('note', parentId ? 'Untitled Sub-Note' : 'Untitled Note', {
         notebookId: nb,
         parentId,
         writtenForDate: logicalToday,
-        content: '',
+        content: initialContent,
         citations: [],
         attachmentBlobIds: [],
         voiceMemoBlobIds: [],
@@ -429,7 +449,7 @@ export const NotesView: React.FC = () => {
       if (parentId) setCollapsedNodes(prev => ({ ...prev, [parentId]: false }));
       setNewNote(created);
       setSelectedNoteId(created.id);
-      setViewMode('edit');
+      setViewMode(mp.defaultNoteViewMode === 'split' ? 'split' : 'edit');
       setMobilePane('editor');
       pushToast(parentId ? 'Created nested sub-note' : 'Created new note', { canUndo: true });
     } catch {
@@ -901,7 +921,7 @@ export const NotesView: React.FC = () => {
       )}
 
       {/* In-Tab Notes Typography & Paper Settings Drawer */}
-      <TabSettingsDrawer title="Notes Editor Settings" subtitle="Adjust reading font, text size, line spacing & paper surface right here.">
+      <TabSettingsDrawer title="Notes Editor Settings" subtitle="Customize default font, text size, editor width, Edit/Split/Preview default, word stats, and auto-timestamps.">
         <div className="dp-grid-3" style={{ gap: 8, fontSize: '0.83rem' }}>
           <label className="dp-stack" style={{ gap: 4 }}>
             <span className="dp-muted">Paper Surface</span>
@@ -918,7 +938,7 @@ export const NotesView: React.FC = () => {
             </select>
           </label>
           <label className="dp-stack" style={{ gap: 4 }}>
-            <span className="dp-muted">Font Pairing</span>
+            <span className="dp-muted">Global Font Pairing</span>
             <select
               className="dp-select"
               value={settings.fontPairing}
@@ -932,26 +952,88 @@ export const NotesView: React.FC = () => {
             </select>
           </label>
           <label className="dp-stack" style={{ gap: 4 }}>
-            <span className="dp-muted">Font Size ({settings.fontSizePx}px) &amp; Line Height ({settings.lineHeight})</span>
-            <div className="dp-row" style={{ gap: 6 }}>
-              <input
-                type="range"
-                min={12}
-                max={24}
-                style={{ flex: 1 }}
-                value={settings.fontSizePx}
-                onChange={(e) => void patchSettings({ fontSizePx: Number(e.target.value) })}
-              />
-              <input
-                type="range"
-                min={1.3}
-                max={1.9}
-                step={0.05}
-                style={{ flex: 1 }}
-                value={settings.lineHeight}
-                onChange={(e) => void patchSettings({ lineHeight: Number(e.target.value) })}
-              />
-            </div>
+            <span className="dp-muted">Default Note Font Family</span>
+            <select
+              aria-label="Default note font family"
+              className="dp-select"
+              value={mp.noteFontFamily}
+              onChange={(e) => patchModulePrefs({ noteFontFamily: e.target.value as ModuleCustomizationPrefs['noteFontFamily'] })}
+            >
+              <option value="sans">Clean Sans-Serif</option>
+              <option value="serif">Editorial Serif</option>
+              <option value="mono">Monospace Code</option>
+            </select>
+          </label>
+          <label className="dp-stack" style={{ gap: 4 }}>
+            <span className="dp-muted">Default Note Text Size ({mp.noteFontSizePx}px)</span>
+            <input
+              type="range"
+              aria-label="Default note font size"
+              min={13}
+              max={22}
+              value={mp.noteFontSizePx}
+              onChange={(e) => patchModulePrefs({ noteFontSizePx: Number(e.target.value) || 15 })}
+            />
+          </label>
+          <label className="dp-stack" style={{ gap: 4 }}>
+            <span className="dp-muted">Editor Column Width</span>
+            <select
+              aria-label="Note editor column width"
+              className="dp-select"
+              value={mp.noteEditorWidth}
+              onChange={(e) => patchModulePrefs({ noteEditorWidth: e.target.value as ModuleCustomizationPrefs['noteEditorWidth'] })}
+            >
+              <option value="narrow">Focused Narrow (640px)</option>
+              <option value="standard">Standard Reading (860px)</option>
+              <option value="wide">Full Width (100%)</option>
+            </select>
+          </label>
+          <label className="dp-stack" style={{ gap: 4 }}>
+            <span className="dp-muted">Default Note View Mode</span>
+            <select
+              aria-label="Default note view mode"
+              className="dp-select"
+              value={mp.defaultNoteViewMode}
+              onChange={(e) => {
+                const next = e.target.value as ModuleCustomizationPrefs['defaultNoteViewMode'];
+                patchModulePrefs({ defaultNoteViewMode: next });
+                if (viewMode !== 'graph') setViewMode(next);
+              }}
+            >
+              <option value="edit">Edit Only</option>
+              <option value="split">Split (Edit + Live Preview)</option>
+              <option value="preview">Rich Preview</option>
+            </select>
+          </label>
+        </div>
+        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 14, marginTop: 8, fontSize: '0.83rem' }}>
+          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={mp.showNoteWordStats}
+              onChange={(e) => patchModulePrefs({ showNoteWordStats: e.target.checked })}
+            />
+            <span>Show Word Count &amp; Read-Time Stats</span>
+          </label>
+          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={mp.autoTimestampNewNotes}
+              onChange={(e) => patchModulePrefs({ autoTimestampNewNotes: e.target.checked })}
+            />
+            <span>Auto-Insert Date &amp; Time Header on New Notes</span>
+          </label>
+          <label className="dp-row" style={{ gap: 6 }}>
+            <span className="dp-muted">Line Height ({settings.lineHeight}):</span>
+            <input
+              type="range"
+              min={1.3}
+              max={1.9}
+              step={0.05}
+              style={{ width: 90 }}
+              value={settings.lineHeight}
+              onChange={(e) => void patchSettings({ lineHeight: Number(e.target.value) })}
+            />
           </label>
         </div>
       </TabSettingsDrawer>
@@ -1321,10 +1403,24 @@ export const NotesView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    className="dp-btn dp-btn-sm"
-                    onClick={() => setViewMode(viewMode === 'preview' ? 'edit' : 'preview')}
+                    className={`dp-btn dp-btn-sm ${viewMode === 'edit' ? 'dp-btn-primary' : ''}`}
+                    onClick={() => setViewMode('edit')}
                   >
-                    {viewMode === 'preview' ? 'Edit' : 'Preview'}
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className={`dp-btn dp-btn-sm ${viewMode === 'split' ? 'dp-btn-primary' : ''}`}
+                    onClick={() => setViewMode('split')}
+                  >
+                    Split
+                  </button>
+                  <button
+                    type="button"
+                    className={`dp-btn dp-btn-sm ${viewMode === 'preview' ? 'dp-btn-primary' : ''}`}
+                    onClick={() => setViewMode('preview')}
+                  >
+                    Preview
                   </button>
                   <button
                     type="button"
@@ -1481,8 +1577,12 @@ export const NotesView: React.FC = () => {
                   </button>
                 )}
                 <span className="dp-muted">
-                  Created: {new Date(activeNote.createdAt).toLocaleDateString()} · Modified: {new Date(activeNote.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ·{' '}
-                  <strong>{wordCount.toLocaleString()}</strong> words · {charCount.toLocaleString()} chars · {paragraphCount} ¶ · ~{readTimeMin}m read
+                  Created: {new Date(activeNote.createdAt).toLocaleDateString()} · Modified: {new Date(activeNote.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {mp.showNoteWordStats && (
+                    <>
+                      {' '}· <strong>{wordCount.toLocaleString()}</strong> words · {charCount.toLocaleString()} chars · {paragraphCount} ¶ · ~{readTimeMin}m read
+                    </>
+                  )}
                 </span>
               </div>
 
@@ -1802,11 +1902,25 @@ export const NotesView: React.FC = () => {
                       : activeNote.payload.paperStyle === 'dot'
                         ? 'radial-gradient(color-mix(in oklch, var(--dp-muted) 45%, transparent) 1px, transparent 1px)'
                         : undefined;
+                const effectiveFontKey =
+                  activeNote.payload.fontFamily && activeNote.payload.fontFamily !== 'inherit'
+                    ? activeNote.payload.fontFamily
+                    : mp.noteFontFamily || 'inherit';
+                const editorWidthStyle: React.CSSProperties = {
+                  width: '100%',
+                  maxWidth:
+                    mp.noteEditorWidth === 'narrow'
+                      ? 640
+                      : mp.noteEditorWidth === 'standard'
+                        ? 860
+                        : undefined,
+                  marginInline: mp.noteEditorWidth === 'wide' ? undefined : 'auto',
+                };
                 const noteStyle: React.CSSProperties = {
                   minHeight: 320,
-                  fontFamily: fontMap[activeNote.payload.fontFamily ?? 'inherit'],
-                  lineHeight: activeNote.payload.lineSpacing ?? 1.75,
-                  fontSize: `${activeNote.payload.fontSizePx ?? 16}px`,
+                  fontFamily: fontMap[effectiveFontKey] ?? fontMap.inherit,
+                  lineHeight: activeNote.payload.lineSpacing ?? settings.lineHeight ?? 1.75,
+                  fontSize: `${activeNote.payload.fontSizePx ?? mp.noteFontSizePx ?? 15}px`,
                   textAlign: activeNote.payload.textAlign ?? 'left',
                   color: activeNote.payload.textColor || undefined,
                   backgroundColor: activeNote.payload.bgColor || undefined,
@@ -1817,26 +1931,28 @@ export const NotesView: React.FC = () => {
                 };
                 const pres = activeNote.payload.presentationMode ?? 'scroll';
 
+                const editorTextarea = (
+                  <textarea
+                    ref={textareaRef}
+                    className="dp-textarea"
+                    autoCorrect="on"
+                    autoCapitalize="sentences"
+                    spellCheck={true}
+                    style={noteStyle}
+                    placeholder="Write freely in Markdown with [[WikiLinks]], @mentions, #tags, checklists (- [ ]), --- page breaks…"
+                    value={bodyBuffer.value}
+                    onChange={(e) => handleContentChange(e.target.value)}
+                    onCompositionStart={bodyBuffer.handleCompositionStart}
+                    onCompositionEnd={(e) => bodyBuffer.handleCompositionEnd(e.currentTarget.value)}
+                    onBlur={bodyBuffer.handleBlur}
+                  />
+                );
+
                 if (viewMode === 'edit') {
-                  return (
-                    <textarea
-                      ref={textareaRef}
-                      className="dp-textarea"
-                      autoCorrect="on"
-                      autoCapitalize="sentences"
-                      spellCheck={true}
-                      style={noteStyle}
-                      placeholder="Write freely in Markdown with [[WikiLinks]], @mentions, #tags, checklists (- [ ]), --- page breaks…"
-                      value={bodyBuffer.value}
-                      onChange={(e) => handleContentChange(e.target.value)}
-                      onCompositionStart={bodyBuffer.handleCompositionStart}
-                      onCompositionEnd={(e) => bodyBuffer.handleCompositionEnd(e.currentTarget.value)}
-                      onBlur={bodyBuffer.handleBlur}
-                    />
-                  );
+                  return <div style={editorWidthStyle}>{editorTextarea}</div>;
                 }
 
-                // Paginated / Spread / Continuous Rich Preview
+                // Paginated / Spread / Continuous Rich Preview (or Side-by-Side Split!)
                 const rawPages =
                   pres === 'pages' || pres === 'spread'
                     ? bodyBuffer.value.split(/\r?\n---\r?\n/)
@@ -1847,7 +1963,7 @@ export const NotesView: React.FC = () => {
                     ? [rawPages[safePageIdx] ?? '', rawPages[safePageIdx + 1] ?? '']
                     : [rawPages[safePageIdx] ?? ''];
 
-                return (
+                const previewBlock = (
                   <div className="dp-stack" style={{ gap: 8 }}>
                     {(pres === 'pages' || pres === 'spread') && (
                       <div className="dp-between" style={{ fontSize: '0.8rem' }}>
@@ -1966,6 +2082,23 @@ export const NotesView: React.FC = () => {
                     </div>
                   </div>
                 );
+                if (viewMode === 'split') {
+                  return (
+                    <div
+                      data-testid="notes-split-view"
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                        gap: 12,
+                        alignItems: 'start',
+                      }}
+                    >
+                      {editorTextarea}
+                      {previewBlock}
+                    </div>
+                  );
+                }
+                return <div style={editorWidthStyle}>{previewBlock}</div>;
               })()}
 
               {/* Inline Attachments, Sketch & Voice Memos */}
