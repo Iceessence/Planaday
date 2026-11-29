@@ -99,6 +99,7 @@ export const CommandPalette: React.FC = () => {
       ['spaces', 'Go to Custom Spaces'],
       ['shared', 'Go to Shared Family Hub', 'shared'],
       ['smart_home', 'Go to Smart Home (Home Assistant)', 'smart_home'],
+      ['music', 'Go to Navidrome Music Player', 'music'],
       ['ai_assistant', 'Go to Local & BYOK AI Assistant'],
     ];
     const enabledNavItems = navItems.filter(([, , mod]) => !mod || isModuleEnabled(mod));

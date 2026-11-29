@@ -32,6 +32,12 @@ import { compactOutbox, wipeSampleData } from '../../core/repository';
 import { applyOnboardingPreset, ONBOARDING_PRESETS } from '../../data/sampleData';
 import { audioEngine } from '../../core/audio';
 import {
+  audioCoordinator,
+  type NativeAudioDiagnostics,
+  type PlanadayAudioCategory,
+} from '../../core/audioCoordinator';
+import { DEFAULT_AUDIO_ROUTING_PREFS } from '../../core/db';
+import {
   checkNativeExactAlarmStatus,
   detectRuntimePlatform,
   openNativeExactAlarmSettings,
@@ -276,6 +282,8 @@ export const SettingsView: React.FC = () => {
 
   const guarded = useMemo(() => tab === 'theme' ? computeGuardedTheme(settings.customTokens, settings.contrastLevel === 'AAA' ? 7.0 : 4.5) : null, [tab, settings.customTokens, settings.contrastLevel]);
   const runtimeInfo = useMemo(() => detectRuntimePlatform(), []);
+  const [audioDiag, setAudioDiag] = useState<NativeAudioDiagnostics | null>(null);
+  const [testingAudioCat, setTestingAudioCat] = useState<string>('');
   const np = settings.notificationPrefs;
 
   const updateNotif = (patch: Partial<typeof np>) => {
@@ -710,6 +718,263 @@ export const SettingsView: React.FC = () => {
                 </label>
               </div>
             </div>
+
+            {/* Large Live Timer & Stopwatch Notification Customization */}
+            <div className="dp-card dp-stack" style={{ padding: 12, gap: 10, background: 'var(--dp-surface-2)' }}>
+              <strong>⏲️ Large Live Timer &amp; Stopwatch Notification Layout</strong>
+              <p className="dp-muted" style={{ margin: 0, fontSize: '0.8rem' }}>
+                Uses native Android OS Chronometers and large tabular digits (38sp expanded) without 1-second JS polling.
+              </p>
+              <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12 }}>
+                <label className="dp-row" style={{ gap: 6 }}>
+                  <input
+                    type="checkbox"
+                    checked={np.liveChronometerEnabled !== false}
+                    onChange={(e) => updateNotif({ liveChronometerEnabled: e.target.checked })}
+                  />
+                  Live continuously ticking OS chronometer
+                </label>
+                <label className="dp-row" style={{ gap: 6 }}>
+                  <input
+                    type="checkbox"
+                    checked={np.timerCustomLayoutEnabled !== false}
+                    onChange={(e) => updateNotif({ timerCustomLayoutEnabled: e.target.checked })}
+                  />
+                  Large custom notification layout
+                </label>
+                <label className="dp-row" style={{ gap: 6 }}>
+                  <input
+                    type="checkbox"
+                    checked={np.timerShowProgressBar !== false}
+                    onChange={(e) => updateNotif({ timerShowProgressBar: e.target.checked })}
+                  />
+                  Show countdown progress bar
+                </label>
+                <label className="dp-row" style={{ gap: 6 }}>
+                  <input
+                    type="checkbox"
+                    checked={np.timerLockScreenVisible !== false}
+                    onChange={(e) => updateNotif({ timerLockScreenVisible: e.target.checked })}
+                  />
+                  Visible on lock screen
+                </label>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+                <label className="dp-stack" style={{ gap: 4 }}>
+                  <span className="dp-muted" style={{ fontSize: '0.78rem' }}>Quick-Add / Subtract Increment</span>
+                  <select
+                    className="dp-select"
+                    value={String(np.timerQuickAddSec ?? 60)}
+                    onChange={(e) => updateNotif({ timerQuickAddSec: Math.max(5, Number(e.target.value) || 60) })}
+                  >
+                    <option value="15">15 seconds</option>
+                    <option value="30">30 seconds</option>
+                    <option value="60">1 minute (default)</option>
+                    <option value="300">5 minutes</option>
+                    <option value="600">10 minutes</option>
+                    {![15, 30, 60, 300, 600].includes(np.timerQuickAddSec ?? 60) && (
+                      <option value={String(np.timerQuickAddSec)}>{np.timerQuickAddSec}s (custom)</option>
+                    )}
+                  </select>
+                </label>
+                <label className="dp-stack" style={{ gap: 4 }}>
+                  <span className="dp-muted" style={{ fontSize: '0.78rem' }}>Custom Quick-Add (seconds)</span>
+                  <input
+                    type="number"
+                    className="dp-input"
+                    min={5}
+                    max={3600}
+                    value={np.timerQuickAddSec ?? 60}
+                    onChange={(e) => updateNotif({ timerQuickAddSec: Math.max(5, Math.min(3600, Number(e.target.value) || 60)) })}
+                  />
+                </label>
+                <label className="dp-stack" style={{ gap: 4 }}>
+                  <span className="dp-muted" style={{ fontSize: '0.78rem' }}>Simultaneous Timers Display</span>
+                  <select
+                    className="dp-select"
+                    value={np.timerGroupMode ?? 'individual'}
+                    onChange={(e) => updateNotif({ timerGroupMode: e.target.value as 'individual' | 'grouped' })}
+                  >
+                    <option value="individual">Individual Notifications</option>
+                    <option value="grouped">Grouped Under Planaday Summary</option>
+                  </select>
+                </label>
+                <label className="dp-stack" style={{ gap: 4 }}>
+                  <span className="dp-muted" style={{ fontSize: '0.78rem' }}>Completed Timer Behavior</span>
+                  <select
+                    className="dp-select"
+                    value={np.timerCompletedBehavior ?? 'alert_until_dismissed'}
+                    onChange={(e) => updateNotif({ timerCompletedBehavior: e.target.value as 'alert_until_dismissed' | 'auto_clear' | 'keep_summary' })}
+                  >
+                    <option value="alert_until_dismissed">Alert until dismissed</option>
+                    <option value="keep_summary">Keep completed summary</option>
+                    <option value="auto_clear">Auto-clear after alert</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            {/* Native Android Audio Routing (USAGE_ALARM vs Notification vs Media) + Alarm-Music Coordination */}
+            {(() => {
+              const ar = { ...DEFAULT_AUDIO_ROUTING_PREFS, ...(np.audioRouting ?? {}) };
+              const updateAudioRouting = (patch: Partial<typeof ar>) =>
+                updateNotif({ audioRouting: { ...ar, ...patch } });
+              const runCategoryTest = async (cat: PlanadayAudioCategory, label: string, soundId: string) => {
+                setTestingAudioCat(cat);
+                const res = await audioCoordinator.playCategoryBurst({
+                  category: cat,
+                  soundId,
+                  volume01: Math.max(0.1, (np.volume ?? 75) / 100),
+                  prefs: np,
+                  coordinateMusic: cat === 'alarm' || cat === 'timer_completion' || cat === 'pomodoro_completion',
+                });
+                pushToast(
+                  `Tested ${label} via ${res.usedNative ? `Android native AudioAttributes (${res.stream.toUpperCase()} stream)` : `Web Audio (${res.stream} category)`}`
+                );
+                setTimeout(() => setTestingAudioCat(''), 1200);
+              };
+              return (
+                <div className="dp-card dp-stack" style={{ padding: 14, gap: 10, background: 'var(--dp-surface-2)' }}>
+                  <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    <div>
+                      <strong>🔊 Native Android Audio Stream Routing &amp; Alarm–Music Coordination</strong>
+                      <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                        Alarms &amp; timer completions use Android <code>AudioAttributes.USAGE_ALARM</code> (system Alarm volume), completely independent of Media volume. Planaday never silently modifies your system volume.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      onClick={async () => {
+                        const d = await audioCoordinator.getNativeAudioDiagnostics();
+                        setAudioDiag(d);
+                        pushToast(d.nativeAvailable ? 'Refreshed read-only Android audio stream diagnostics.' : 'Running in browser/desktop mode (native Android stream diagnostics available in APK).');
+                      }}
+                    >
+                      Inspect OS Audio Streams
+                    </button>
+                  </div>
+
+                  {audioDiag && (
+                    <div className="dp-card" style={{ padding: 10, fontSize: '0.8rem' }}>
+                      {audioDiag.nativeAvailable ? (
+                        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                          <span>⏰ Alarm Stream: <strong>{audioDiag.alarmVolume}/{audioDiag.alarmMaxVolume}</strong></span>
+                          <span>🔔 Notification Stream: <strong>{audioDiag.notificationVolume}/{audioDiag.notificationMaxVolume}</strong></span>
+                          <span>🎵 Media Stream: <strong>{audioDiag.mediaVolume}/{audioDiag.mediaMaxVolume}</strong></span>
+                          <span>Exact Alarms: <strong>{audioDiag.canScheduleExactAlarms ? 'Granted' : 'Needs Permission'}</strong></span>
+                          <span>Notifications: <strong>{audioDiag.notificationsEnabled ? 'Enabled' : 'Blocked'}</strong></span>
+                        </div>
+                      ) : (
+                        <span className="dp-muted">Web/Desktop runtime detected — Android hardware stream inspection activates inside the Android app.</span>
+                      )}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                    <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
+                      <strong>⏰ Alarms</strong>
+                      <select className="dp-select" value={ar.alarmsStream} onChange={(e) => updateAudioRouting({ alarmsStream: e.target.value as 'alarm' | 'notification' | 'media' })}>
+                        <option value="alarm">System Alarm Volume (USAGE_ALARM)</option>
+                        <option value="notification">System Notification Volume</option>
+                      </select>
+                      <button type="button" className="dp-btn dp-btn-sm" disabled={testingAudioCat === 'alarm'} onClick={() => void runCategoryTest('alarm', 'Alarm', 'sunrise_harp')}>
+                        Test Alarm Stream
+                      </button>
+                    </div>
+
+                    <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
+                      <strong>⏲️ Countdown Timer Completion</strong>
+                      <select className="dp-select" value={ar.timerCompletionStream} onChange={(e) => updateAudioRouting({ timerCompletionStream: e.target.value as 'alarm' | 'notification' | 'media' })}>
+                        <option value="alarm">System Alarm Volume (USAGE_ALARM)</option>
+                        <option value="notification">System Notification Volume</option>
+                      </select>
+                      <button type="button" className="dp-btn dp-btn-sm" disabled={testingAudioCat === 'timer_completion'} onClick={() => void runCategoryTest('timer_completion', 'Timer Completion', 'classic_bell')}>
+                        Test Timer Stream
+                      </button>
+                    </div>
+
+                    <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
+                      <strong>🍅 Pomodoro &amp; Interval Completion</strong>
+                      <select className="dp-select" value={ar.pomodoroCompletionStream} onChange={(e) => updateAudioRouting({ pomodoroCompletionStream: e.target.value as 'alarm' | 'notification' })}>
+                        <option value="alarm">System Alarm Volume (USAGE_ALARM)</option>
+                        <option value="notification">System Notification Volume</option>
+                      </select>
+                      <button type="button" className="dp-btn dp-btn-sm" disabled={testingAudioCat === 'pomodoro_completion'} onClick={() => void runCategoryTest('pomodoro_completion', 'Pomodoro', 'marimba')}>
+                        Test Pomodoro Stream
+                      </button>
+                    </div>
+
+                    <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
+                      <strong>⏱️ Stopwatch Lap Sound</strong>
+                      <select className="dp-select" value={ar.stopwatchLapStream} onChange={(e) => updateAudioRouting({ stopwatchLapStream: e.target.value as 'notification' | 'media' })}>
+                        <option value="notification">System Notification Volume</option>
+                        <option value="media">System Media Volume</option>
+                      </select>
+                      <button type="button" className="dp-btn dp-btn-sm" disabled={testingAudioCat === 'stopwatch_lap'} onClick={() => void runCategoryTest('stopwatch_lap', 'Stopwatch Lap', 'woodblock')}>
+                        Test Stopwatch Lap
+                      </button>
+                    </div>
+
+                    <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
+                      <strong>📅 Ordinary Reminders &amp; Chores</strong>
+                      <select className="dp-select" value={ar.remindersStream} onChange={(e) => updateAudioRouting({ remindersStream: e.target.value as 'notification' | 'alarm' | 'media' })}>
+                        <option value="notification">System Notification Volume</option>
+                        <option value="alarm">System Alarm Volume</option>
+                      </select>
+                      <button type="button" className="dp-btn dp-btn-sm" disabled={testingAudioCat === 'reminder'} onClick={() => void runCategoryTest('reminder', 'Reminder', 'bell')}>
+                        Test Reminder Stream
+                      </button>
+                    </div>
+
+                    <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
+                      <strong>🎵 Music &amp; Soundscapes</strong>
+                      <span className="dp-muted" style={{ fontSize: '0.78rem' }}>Always routed via System Media Volume (USAGE_MEDIA)</span>
+                      <button type="button" className="dp-btn dp-btn-sm" disabled={testingAudioCat === 'music'} onClick={() => void runCategoryTest('music', 'Music / Media', 'bright')}>
+                        Test Media Stream
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="dp-card dp-stack" style={{ padding: 10, gap: 8 }}>
+                    <strong>When an Alarm or Timer Fires During Music Playback</strong>
+                    <div className="dp-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                      <select
+                        className="dp-select"
+                        aria-label="Alarm and music interaction policy"
+                        value={ar.alarmMusicPolicy}
+                        onChange={(e) => updateAudioRouting({ alarmMusicPolicy: e.target.value as 'pause' | 'duck' | 'continue' | 'fade_out' })}
+                      >
+                        <option value="duck">Temporarily lower (duck) music volume</option>
+                        <option value="pause">Pause music during alert</option>
+                        <option value="fade_out">Fade music out smoothly</option>
+                        <option value="continue">Continue music at current volume</option>
+                      </select>
+                      {ar.alarmMusicPolicy === 'duck' && (
+                        <label className="dp-row" style={{ gap: 6 }}>
+                          Duck to {ar.duckLevelPct}%:
+                          <input
+                            type="range"
+                            min={5}
+                            max={75}
+                            value={ar.duckLevelPct}
+                            onChange={(e) => updateAudioRouting({ duckLevelPct: Number(e.target.value) })}
+                          />
+                        </label>
+                      )}
+                      <label className="dp-row" style={{ gap: 6 }}>
+                        <input
+                          type="checkbox"
+                          checked={ar.autoResumeMusicAfterAlert}
+                          onChange={(e) => updateAudioRouting({ autoResumeMusicAfterAlert: e.target.checked })}
+                        />
+                        Auto-resume music after dismissing alert (only if music was already playing)
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="dp-card dp-stack" style={{ padding: 14, background: 'var(--dp-surface-2)' }}>

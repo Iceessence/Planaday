@@ -5,11 +5,13 @@ import {
   createId,
   db,
   DEFAULT_AI_CONFIG,
+  DEFAULT_AUDIO_ROUTING_PREFS,
   DEFAULT_ENTITLEMENT_STATE,
   DEFAULT_GPU_CONFIG,
   DEFAULT_HOME_ASSISTANT_CONFIG,
   DEFAULT_MOBILE_NAV_CONFIG,
   DEFAULT_MODULE_PREFS,
+  DEFAULT_MUSIC_CONFIG,
   DEFAULT_SYNC_POLICY,
   getDevicePrefs,
   getOrInitSettings,
@@ -41,11 +43,13 @@ import {
   type SyncStateSnapshot,
 } from './sync';
 import {
+  cancelNativeChronometerGroupSummary,
   cancelNativeChronometerNotification,
   cancelNativeNotification,
   clearPersistentStatusNotification,
   emitStopwatchCommand,
   fireLocalAlert,
+  formatChronometerDuration,
   getAllLiveStopwatches,
   getLiveStopwatchSnapshot,
   hasNativeChronometerPlugin,
@@ -56,7 +60,7 @@ import {
   upsertNativeChronometerNotification,
   upsertPersistentStatusNotification,
 } from './nativeAlarms';
-import { audioEngine } from './audio';
+import { audioCoordinator, type PlanadayAudioCategory } from './audioCoordinator';
 import {
   computeNextAlarmTrigger,
   doesAlarmMatchMoment,
@@ -451,6 +455,10 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           notificationPrefs: {
             ...defaults.notificationPrefs,
             ...(hydrated.notificationPrefs ?? {}),
+            audioRouting: {
+              ...DEFAULT_AUDIO_ROUTING_PREFS,
+              ...(hydrated.notificationPrefs?.audioRouting ?? {}),
+            },
           },
           syncPolicy: {
             ...DEFAULT_SYNC_POLICY,
@@ -492,6 +500,14 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             ...(hydrated.aiConfig ?? {}),
             endpoint: hydrated.aiConfig?.endpoint || hydrated.aiEndpoint || DEFAULT_AI_CONFIG.endpoint,
             defaultModel: hydrated.aiConfig?.defaultModel || hydrated.aiModel || DEFAULT_AI_CONFIG.defaultModel,
+          },
+          musicConfig: {
+            ...DEFAULT_MUSIC_CONFIG,
+            ...(hydrated.musicConfig ?? {}),
+            servers: Array.isArray(hydrated.musicConfig?.servers) ? hydrated.musicConfig!.servers : [],
+            autoDownloadPlaylistIds: Array.isArray(hydrated.musicConfig?.autoDownloadPlaylistIds)
+              ? hydrated.musicConfig!.autoDownloadPlaylistIds
+              : [],
           },
         };
     return inFlightSettingsPatches.reduce((acc, item) => mergeSettingsObject(acc, item.patch), base);
@@ -700,7 +716,17 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       const p = normalizeAlarmPayload(alarm.payload as Record<string, unknown>);
       const vol01 = Math.max(0.05, Math.min(1, ((p.volume ?? settings.notificationPrefs.volume ?? 85) / 100)));
       if (settings.notificationPrefs.soundEnabled !== false) {
-        audioEngine.startAlarmLoop(p.ringtone || 'sunrise_harp', vol01, p.volumeRampSec ?? 20);
+        void audioCoordinator.startAlertLoop({
+          alertId: alarm.id,
+          category: 'alarm',
+          title: `⏰ ${alarm.title}`,
+          body: `Scheduled alarm at ${p.time} (${p.profile})`,
+          soundId: p.ringtone || 'sunrise_harp',
+          volume01: vol01,
+          rampSec: p.volumeRampSec ?? 20,
+          vibrate: settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false,
+          prefs: settings.notificationPrefs,
+        });
       }
       if (settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
@@ -722,12 +748,12 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         }
       }
     },
-    [settings.notificationPrefs.soundEnabled, settings.notificationPrefs.osPushEnabled, settings.notificationPrefs.volume, settings.notificationPrefs.vibrateEnabled]
+    [settings.notificationPrefs]
   );
 
   const dismissRingingAlarm = useCallback(
     (openToday = false) => {
-      audioEngine.stopAlarmLoop();
+      void audioCoordinator.stopAlertLoop(ringingAlarm?.id);
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
           navigator.vibrate?.(0);
@@ -754,27 +780,52 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const snoozeRingingAlarm = useCallback(
     (minutes?: number) => {
       const current = ringingAlarm;
-      audioEngine.stopAlarmLoop();
+      void audioCoordinator.stopAlertLoop(current?.id);
       setRingingAlarm(null);
       if (!current) return;
       const p = normalizeAlarmPayload(current.payload as Record<string, unknown>);
       const snoozeM = Math.max(1, minutes ?? p.snoozeMin ?? 9);
       const fireAt = Date.now() + snoozeM * 60 * 1000;
       void scheduleNativeNotification(`snooze-${current.id}`, `Snoozed Alarm: ${current.title}`, `Waking you up again (${snoozeM}m snooze)`, fireAt);
+      void audioCoordinator.scheduleNativeStreamAlarm({
+        alertId: `snooze-${current.id}`,
+        fireAtMs: fireAt,
+        category: 'alarm',
+        title: `Snoozed Alarm: ${current.title}`,
+        body: `Waking you up again (${snoozeM}m snooze)`,
+        soundId: p.ringtone || 'sunrise_harp',
+        volume01: Math.max(0.05, Math.min(1, ((p.volume ?? settings.notificationPrefs.volume ?? 85) / 100))),
+        rampSec: p.volumeRampSec ?? 15,
+        loop: true,
+        vibrate: p.vibrate !== false,
+        prefs: settings.notificationPrefs,
+      });
       window.setTimeout(() => {
         triggerAlarmRing(current);
       }, snoozeM * 60 * 1000);
       pushToast(`Snoozed "${current.title}" for ${snoozeM} min`);
     },
-    [ringingAlarm, triggerAlarmRing, pushToast]
+    [ringingAlarm, triggerAlarmRing, pushToast, settings.notificationPrefs]
   );
+
+  // Sync native Android lock-screen Dismiss / Snooze button presses back into Planaday UI
+  useEffect(() => {
+    return audioCoordinator.subscribeNativeAlarmEvents((ev) => {
+      if (ev.action === 'dismiss') {
+        setRingingAlarm(null);
+        void audioCoordinator.stopAlertLoop(ev.alertId);
+      } else if (ev.action === 'snooze') {
+        snoozeRingingAlarm();
+      }
+    });
+  }, [snoozeRingingAlarm]);
 
   const notifyUser = useCallback(
     (
       kind: 'timer' | 'alarm' | 'event' | 'chore' | 'stopwatch',
       title: string,
       body: string,
-      override?: { customSound?: string; customVolume?: number | null }
+      override?: { customSound?: string; customVolume?: number | null; audioCategory?: PlanadayAudioCategory; dedupeKey?: string }
     ) => {
       const prefs = settings.notificationPrefs;
       if (!settings.notificationsEnabled || !prefs.enabled) return;
@@ -810,17 +861,26 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           ? override.customVolume
           : prefs.volume;
       const effSound = override?.customSound && override.customSound !== 'default' ? override.customSound : prefs.chimeStyle;
+      const audioCategory: PlanadayAudioCategory =
+        override?.audioCategory ??
+        (kind === 'alarm'
+          ? 'alarm'
+          : kind === 'timer'
+            ? 'timer_completion'
+            : kind === 'stopwatch'
+              ? 'stopwatch_lap'
+              : 'reminder');
 
-      const isClassicChime = ['soft', 'bell', 'marimba', 'classic_alarm', 'woodblock', 'bright', 'complete'].includes(effSound);
-      if (isClassicChime) {
-        fireLocalAlert(title, body, effSound as typeof prefs.chimeStyle, { ...prefs, chimeStyle: effSound as typeof prefs.chimeStyle, volume: effVolume });
-      } else {
-        // Musical ringtone or uploaded custom audio blob
-        if (prefs.soundEnabled !== false && effVolume > 0) {
-          void audioEngine.playRingtoneOnce(effSound, Math.max(0.05, Math.min(1, effVolume / 100)));
-        }
-        fireLocalAlert(title, body, prefs.chimeStyle, { ...prefs, soundEnabled: false });
+      if (prefs.soundEnabled !== false && effVolume > 0) {
+        void audioCoordinator.playCategoryBurst({
+          category: audioCategory,
+          soundId: effSound,
+          volume01: Math.max(0.05, Math.min(1, effVolume / 100)),
+          dedupeKey: override?.dedupeKey ?? `${kind}:${title}`,
+          prefs,
+        });
       }
+      fireLocalAlert(title, body, prefs.chimeStyle, { ...prefs, soundEnabled: false });
       pushToast(`🔔 ${title}: ${body}`);
     },
     [settings.notificationsEnabled, settings.notificationPrefs, pushToast]
@@ -1093,6 +1153,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 {
                   customSound: t.customSound,
                   customVolume: t.customVolume ?? null,
+                  audioCategory: t.kind === 'pomodoro' || t.kind === 'interval' ? 'pomodoro_completion' : 'timer_completion',
+                  dedupeKey: `tmr_done:${t.id}:${t.targetEndMs}`,
                 }
               );
               void evaluateAutomations('focus_timer_ended', {
@@ -1292,8 +1354,22 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           `${p.time} (${p.profile})`,
           next.nextFireMs
         );
+        void audioCoordinator.scheduleNativeStreamAlarm({
+          alertId: a.id,
+          fireAtMs: next.nextFireMs,
+          category: 'alarm',
+          title: `⏰ ${a.title}`,
+          body: `${p.time} (${p.profile})`,
+          soundId: p.ringtone || 'sunrise_harp',
+          volume01: Math.max(0.05, Math.min(1, ((p.volume ?? prefs.volume ?? 85) / 100))),
+          rampSec: p.volumeRampSec ?? 15,
+          loop: true,
+          vibrate: p.vibrate !== false,
+          prefs,
+        });
       } else {
         void cancelNativeNotification(a.id);
+        void audioCoordinator.cancelNativeStreamAlarm(a.id);
       }
     }
   }, [activeAlarms, settings.notificationsEnabled, settings.notificationPrefs]);
@@ -1453,11 +1529,17 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         publishOrClear('clock', null);
       }
 
-      // 2. Running / Active Countdown Timers (Native Android OS Chronometer when available -> zero JS tick polling!)
+      // 2. Running / Active Countdown Timers (Large custom RemoteViews + Native Android OS Chronometer -> zero 1s JS polling!)
       const useNativeChrono = hasNativeChronometerPlugin();
       const nextChronoIds = new Set<string>();
-      const timerActions = prefs.timerNotificationActions?.length ? prefs.timerNotificationActions : (['pause_resume', 'add_1m', 'stop'] as const);
+      const timerActions = prefs.timerNotificationActions?.length ? prefs.timerNotificationActions : (['pause_resume', 'add_quick', 'stop'] as const);
       const swActions = prefs.stopwatchNotificationActions?.length ? prefs.stopwatchNotificationActions : (['pause_resume', 'lap', 'reset'] as const);
+      const quickAddSec = Math.max(5, prefs.timerQuickAddSec ?? 60);
+      const liveTimeEnabled = prefs.liveChronometerEnabled !== false;
+      const useCustomLayout = prefs.timerCustomLayoutEnabled !== false;
+      const showProgressBar = prefs.timerShowProgressBar !== false;
+      const lockScreenVisible = prefs.timerLockScreenVisible !== false;
+      const groupMode = prefs.timerGroupMode ?? 'individual';
 
       if (useNativeChrono) {
         publishOrClear('timer', null);
@@ -1466,22 +1548,33 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             nextChronoIds.add(t.id);
             const running = t.targetEndMs !== null;
             const remSec = running ? Math.max(0, Math.ceil((t.targetEndMs! - nowMs) / 1000)) : t.remainingSecWhenPaused;
+            const elapsedSec = Math.max(0, (t.durationSec || remSec) - remSec);
             const finishClock = running ? formatClockInZone(new Date(t.targetEndMs!), settings.defaultTimeZone).timeText : 'Paused';
-            const sig = `chrono:${t.id}:${t.label}:${running}:${t.targetEndMs ?? remSec}:${timerActions.join(',')}`;
+            const staticLabel = formatChronometerDuration(remSec);
+            const sig = `chrono:${t.id}:${t.label}:${running}:${t.targetEndMs ?? remSec}:${timerActions.join(',')}:${quickAddSec}:${useCustomLayout}:${showProgressBar}:${groupMode}:${liveTimeEnabled}:${lockScreenVisible}`;
             if (persistentSigRef.current[`c:${t.id}`] !== sig) {
               persistentSigRef.current[`c:${t.id}`] = sig;
               void upsertNativeChronometerNotification({
                 id: t.id,
                 kind: 'timer',
-                title: `⏲️ ${t.label || 'Timer'}${running ? '' : ` — ${formatShortDuration(remSec)} (Paused)`}`,
-                body: running ? `Ends at ${finishClock}` : `Paused with ${formatShortDuration(remSec)} left`,
-                subText: t.kind === 'pomodoro' ? 'Pomodoro' : 'Countdown',
+                title: `${t.label || 'Timer'}${running ? '' : ' (Paused)'}`,
+                body: running ? `Ends at ${finishClock}` : `Paused · ${staticLabel} remaining`,
+                subText: t.kind === 'pomodoro' ? 'Pomodoro' : t.kind === 'interval' ? 'Interval' : 'Countdown',
                 linkedRecordId: t.linkedRecordId ?? null,
                 running,
                 countDown: true,
                 ongoing: true,
                 baseEpochMs: running ? t.targetEndMs! : nowMs + remSec * 1000,
                 actions: [...timerActions],
+                liveTimeEnabled,
+                useCustomLayout,
+                showProgressBar,
+                lockScreenVisible,
+                groupMode,
+                quickAddSec,
+                progressMaxSec: Math.max(1, t.durationSec || remSec),
+                progressElapsedSec: elapsedSec,
+                staticTimeLabel: staticLabel,
               });
             }
           }
@@ -1525,13 +1618,15 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
               ? `Running since ${formatClockInZone(new Date(sw.startedAtMs), settings.defaultTimeZone).timeText}`
               : `Paused at ${formatShortDuration(elapsedSec)}`;
             const lapSuffix = sw.lapCount > 0 ? ` · ${sw.lapCount} lap${sw.lapCount === 1 ? '' : 's'}` : '';
-            const sig = `chrono:${swId}:${sw.label}:${sw.running}:${sw.startedAtMs ?? elapsedSec}:${sw.lapCount}:${swActions.join(',')}`;
+            const lastLapText = sw.lastLapMs && sw.lastLapMs > 0 ? formatChronometerDuration(Math.round(sw.lastLapMs / 1000)) : '';
+            const staticLabel = formatChronometerDuration(elapsedSec);
+            const sig = `chrono:${swId}:${sw.label}:${sw.running}:${sw.startedAtMs ?? elapsedSec}:${sw.lapCount}:${lastLapText}:${swActions.join(',')}:${useCustomLayout}:${groupMode}:${liveTimeEnabled}`;
             if (persistentSigRef.current[`c:${swId}`] !== sig) {
               persistentSigRef.current[`c:${swId}`] = sig;
               void upsertNativeChronometerNotification({
                 id: swId,
                 kind: 'stopwatch',
-                title: `⏱️ ${sw.label || 'Stopwatch'}${sw.running ? '' : ` — ${formatShortDuration(elapsedSec)} (Paused)`}`,
+                title: `${sw.label || 'Stopwatch'}${sw.running ? '' : ' (Paused)'}`,
                 body: `${startedText}${lapSuffix}`,
                 subText: 'Stopwatch',
                 running: sw.running,
@@ -1539,6 +1634,14 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 ongoing: true,
                 baseEpochMs: sw.running && sw.startedAtMs !== null ? sw.startedAtMs : nowMs - elapsedSec * 1000,
                 actions: [...swActions],
+                liveTimeEnabled,
+                useCustomLayout,
+                showProgressBar: false,
+                lockScreenVisible,
+                groupMode,
+                lapCount: sw.lapCount,
+                lastLapText,
+                staticTimeLabel: staticLabel,
               });
             }
           }
@@ -1576,6 +1679,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             delete persistentSigRef.current[prevKey];
             void cancelNativeChronometerNotification(cid);
           }
+        }
+        if (nextChronoIds.size === 0) {
+          void cancelNativeChronometerGroupSummary();
         }
       } else {
         const currentSuiteSw = allLiveSuiteSw[0] ?? getLiveStopwatchSnapshot();
@@ -1694,10 +1800,12 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       else if (ev.action === 'stop') void dismissTimer(ev.id);
       else if (ev.action === 'reset') void restartTimer(ev.id, true);
       else if (ev.action === 'restart') void restartTimer(ev.id, false);
+      else if (ev.action === 'add_quick') void adjustTimer(ev.id, ev.deltaSec ?? settings.notificationPrefs.timerQuickAddSec ?? 60);
+      else if (ev.action === 'sub_quick') void adjustTimer(ev.id, ev.deltaSec ?? -(settings.notificationPrefs.timerQuickAddSec ?? 60));
       else if (ev.action === 'add_1m') void adjustTimer(ev.id, 60);
       else if (ev.action === 'sub_1m') void adjustTimer(ev.id, -60);
     });
-  }, [toggleTimerPause, dismissTimer, restartTimer, adjustTimer]);
+  }, [toggleTimerPause, dismissTimer, restartTimer, adjustTimer, settings.notificationPrefs.timerQuickAddSec]);
 
   const setActiveView = useCallback((nextView: NavView) => {
     setActiveViewRaw((prevView) => {

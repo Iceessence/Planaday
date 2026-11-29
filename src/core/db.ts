@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type {
   AiConfig,
   AppSettings,
+  AudioRoutingPreferences,
   BlobRecord,
   EntitlementState,
   EventCategoryDef,
@@ -12,6 +13,7 @@ import type {
   MobileNavLayoutConfig,
   ModuleCustomizationPrefs,
   ModuleId,
+  MusicConfig,
   NotificationPreferences,
   OutboxOp,
   RevisionRecord,
@@ -152,6 +154,7 @@ export const DEFAULT_ENABLED_MODULES: Record<ModuleId, boolean> = {
   shared: true,
   smart_home: false,
   ai: false,
+  music: true,
 };
 
 export const DEFAULT_SYNC_POLICY: SyncPolicyConfig = {
@@ -190,6 +193,19 @@ export const DEFAULT_FAMILY_PROFILES: FamilyProfile[] = [
   { id: 'prof_me', name: 'Me (Primary)', emoji: '🧑', color: '#a97434', role: 'parent' },
 ];
 
+export const DEFAULT_AUDIO_ROUTING_PREFS: AudioRoutingPreferences = {
+  alarmsStream: 'alarm',
+  timerCompletionStream: 'alarm',
+  pomodoroCompletionStream: 'alarm',
+  stopwatchLapStream: 'notification',
+  remindersStream: 'notification',
+  musicStream: 'media',
+  soundscapesStream: 'media',
+  alarmMusicPolicy: 'duck',
+  duckLevelPct: 25,
+  autoResumeMusicAfterAlert: true,
+};
+
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
   enabled: true,
   soundEnabled: true,
@@ -213,8 +229,52 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
   persistentTimerNotification: true,
   persistentStopwatchNotification: true,
   persistentUpcomingAlarmNotification: false,
-  timerNotificationActions: ['pause_resume', 'add_1m', 'stop'],
+  timerNotificationActions: ['pause_resume', 'add_quick', 'stop'],
   stopwatchNotificationActions: ['pause_resume', 'lap', 'reset'],
+  liveChronometerEnabled: true,
+  timerQuickAddSec: 60,
+  timerNotificationLayout: 'expanded',
+  timerCustomLayoutEnabled: true,
+  timerShowProgressBar: true,
+  timerGroupMode: 'individual',
+  timerCompletedBehavior: 'alert_until_dismissed',
+  timerLockScreenVisible: true,
+  audioRouting: { ...DEFAULT_AUDIO_ROUTING_PREFS },
+};
+
+export const DEFAULT_MUSIC_CONFIG: MusicConfig = {
+  enabled: true,
+  servers: [],
+  activeServerId: null,
+  streamQuality: 'original',
+  downloadQuality: 'original',
+  wifiOnlyDownloads: true,
+  autoDownloadPlaylistIds: [],
+  maxOfflineStorageMb: 2048,
+  gaplessEnabled: true,
+  crossfadeSec: 0,
+  replayGainMode: 'track',
+  normalizeVolume: false,
+  eqEnabled: false,
+  eqPreset: 'flat',
+  eqBandsDb: [0, 0, 0, 0, 0],
+  visualizerEnabled: true,
+  visualizerStyle: 'bars',
+  miniPlayerPosition: 'bottom',
+  layoutMode: 'advanced',
+  libraryViewStyle: 'grid',
+  albumArtAccent: true,
+  showOnToday: false,
+  showOnHome: true,
+  showStatsInSpreads: true,
+  scrobbleNavidrome: true,
+  scrobbleLastFm: false,
+  scrobbleListenBrainz: false,
+  pomodoroPlaylistId: null,
+  workoutPlaylistId: null,
+  relaxPlaylistId: null,
+  chorePlaylistId: null,
+  haDefaultMediaPlayerEntityId: null,
 };
 
 export const DEFAULT_ENTITLEMENT_STATE: EntitlementState = {
@@ -516,6 +576,7 @@ export function createDefaultSettings(): AppSettings {
     mobileNavConfig: { ...DEFAULT_MOBILE_NAV_CONFIG },
     homeAssistantConfig: { ...DEFAULT_HOME_ASSISTANT_CONFIG },
     aiConfig: { ...DEFAULT_AI_CONFIG },
+    musicConfig: { ...DEFAULT_MUSIC_CONFIG },
   };
 }
 
@@ -589,6 +650,10 @@ export async function getOrInitSettings(): Promise<AppSettings> {
       notificationPrefs: {
         ...defaults.notificationPrefs,
         ...(existing.notificationPrefs ?? {}),
+        audioRouting: {
+          ...DEFAULT_AUDIO_ROUTING_PREFS,
+          ...(existing.notificationPrefs?.audioRouting ?? {}),
+        },
       },
       syncPolicy: {
         ...DEFAULT_SYNC_POLICY,
@@ -631,6 +696,14 @@ export async function getOrInitSettings(): Promise<AppSettings> {
         endpoint: existing.aiConfig?.endpoint || existing.aiEndpoint || DEFAULT_AI_CONFIG.endpoint,
         defaultModel: existing.aiConfig?.defaultModel || existing.aiModel || DEFAULT_AI_CONFIG.defaultModel,
       },
+      musicConfig: {
+        ...DEFAULT_MUSIC_CONFIG,
+        ...(existing.musicConfig ?? {}),
+        servers: Array.isArray(existing.musicConfig?.servers) ? existing.musicConfig!.servers : [],
+        autoDownloadPlaylistIds: Array.isArray(existing.musicConfig?.autoDownloadPlaylistIds)
+          ? existing.musicConfig!.autoDownloadPlaylistIds
+          : [],
+      },
     };
     return merged;
   }
@@ -654,8 +727,19 @@ export function mergeSettingsObject(base: AppSettings, patch: Partial<AppSetting
         : patch.calendarPrefs ?? base.calendarPrefs,
     notificationPrefs:
       patch.notificationPrefs && base.notificationPrefs
-        ? { ...base.notificationPrefs, ...patch.notificationPrefs }
+        ? {
+            ...base.notificationPrefs,
+            ...patch.notificationPrefs,
+            audioRouting:
+              patch.notificationPrefs.audioRouting && base.notificationPrefs.audioRouting
+                ? { ...base.notificationPrefs.audioRouting, ...patch.notificationPrefs.audioRouting }
+                : patch.notificationPrefs.audioRouting ?? base.notificationPrefs.audioRouting,
+          }
         : patch.notificationPrefs ?? base.notificationPrefs,
+    musicConfig:
+      patch.musicConfig && base.musicConfig
+        ? { ...base.musicConfig, ...patch.musicConfig }
+        : patch.musicConfig ?? base.musicConfig,
     enabledModules:
       patch.enabledModules && base.enabledModules
         ? { ...base.enabledModules, ...patch.enabledModules }

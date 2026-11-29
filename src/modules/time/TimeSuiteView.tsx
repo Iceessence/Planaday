@@ -23,6 +23,10 @@ import { COMMON_TIMEZONES, convertEventTimeZone, formatTimeDisplay } from '../..
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { createId, db, DEFAULT_MODULE_PREFS, storeBlob } from '../../core/db';
 import { ALARM_RINGTONES, audioEngine, getRingtoneLabel, type SoundscapeChannel } from '../../core/audio';
+import { audioCoordinator } from '../../core/audioCoordinator';
+import { musicPlayer } from '../../core/musicPlayer';
+import { fetchPlaylistDetail, getServersForActiveProfile } from '../../core/navidrome';
+import { getOfflineProfileScope } from '../../core/offlineMusic';
 import {
   computeNextAlarmTrigger,
   DAY_SHORT_LABELS,
@@ -1776,9 +1780,28 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                   <input type="number" className="dp-input" value={pomoLong} onChange={(e) => setPomoLong(Number(e.target.value) || 15)} />
                 </label>
               </div>
-              <div className="dp-row">
-                <button type="button" className="dp-btn dp-btn-primary" onClick={() => void startCountdownTimer('Pomodoro Focus', pomoFocus * 60, 'pomodoro')}>
-                  Start Focus ({pomoFocus}m)
+              <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-primary"
+                  onClick={async () => {
+                    await startCountdownTimer('Pomodoro Focus', pomoFocus * 60, 'pomodoro');
+                    const plId = settings.musicConfig?.pomodoroPlaylistId;
+                    if (plId) {
+                      const srvs = getServersForActiveProfile(settings.musicConfig?.servers ?? [], settings.activeProfileId);
+                      const srv = srvs.find((s) => s.id === settings.musicConfig?.activeServerId) ?? srvs[0];
+                      if (srv) {
+                        const detail = await fetchPlaylistDetail(srv, plId, { settings }).catch(() => null);
+                        if (detail?.entries?.length) {
+                          musicPlayer.setContext(srv, settings, getOfflineProfileScope(settings));
+                          void musicPlayer.playQueue(detail.entries, 0, true);
+                          pushToast(`Started Focus playlist "${detail.name}" with Pomodoro`);
+                        }
+                      }
+                    }
+                  }}
+                >
+                  Start Focus ({pomoFocus}m){settings.musicConfig?.pomodoroPlaylistId ? ' + 🎵' : ''}
                 </button>
                 <button type="button" className="dp-btn" onClick={() => void startCountdownTimer('Short Break', pomoShort * 60, 'pomodoro')}>
                   Short Break ({pomoShort}m)
@@ -1999,17 +2022,28 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 disabled={!swRunning && swElapsedMs === 0}
                 onClick={() => {
                   const prevSplit = swLaps.length > 0 ? swLaps[swLaps.length - 1].splitMs : 0;
+                  const lapDurationMs = Math.max(0, swElapsedMs - prevSplit);
                   const nextLapCount = swLaps.length + 1;
                   setSwLaps((prev) => [
                     ...prev,
-                    { index: prev.length + 1, splitMs: swElapsedMs, lapMs: swElapsedMs - prevSplit },
+                    { index: prev.length + 1, splitMs: swElapsedMs, lapMs: lapDurationMs },
                   ]);
                   setLiveStopwatchSnapshot({
                     running: swRunning,
                     startedAtMs: swRunning && swStartRef.current !== null ? swStartRef.current - swBaseRef.current : null,
                     elapsedMsWhenPaused: swElapsedMs,
                     lapCount: nextLapCount,
+                    lastLapMs: lapDurationMs,
                   });
+                  if (settings.notificationPrefs.soundEnabled !== false) {
+                    void audioCoordinator.playCategoryBurst({
+                      category: 'stopwatch_lap',
+                      soundId: 'woodblock',
+                      volume01: Math.max(0.1, (settings.notificationPrefs.volume ?? 75) / 100),
+                      prefs: settings.notificationPrefs,
+                      coordinateMusic: false,
+                    });
+                  }
                 }}
               >
                 <Flag size={14} /> Lap

@@ -16,6 +16,7 @@ export type EntitlementFeature =
   | 'automations'
   | 'home_assistant'
   | 'ai_assistant'
+  | 'music'
   | 'advanced_customization';
 
 export const PRO_FEATURE_CATALOG: Array<{
@@ -34,6 +35,7 @@ export const PRO_FEATURE_CATALOG: Array<{
   { key: 'automations', label: 'Local Automation Engine', description: 'When/If/Then workflow rules across tasks, chores, timers, pantry, and smart home.' },
   { key: 'home_assistant', label: 'Home Assistant Smart Home', description: 'Embedded dashboards, native smart-home controls, and pinned widgets.' },
   { key: 'ai_assistant', label: 'Optional Local & BYOK AI', description: 'Local Ollama or bring-your-own-key OpenAI/Anthropic/Gemini planning helpers.' },
+  { key: 'music', label: 'Navidrome Self-Hosted Music Player', description: 'Connect your own Navidrome server with native Android background playback, offline downloads, EQ, lyrics, and planner integrations.' },
 ];
 
 export const FREE_EDITION_FEATURES = [

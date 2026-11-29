@@ -4,6 +4,7 @@ import { SafeTextarea } from '../../components/Common/SafeTextEditor';
 import { scopeKey, withScopedRecords } from '../../components/Common/viewSafety';
 import { PeriodNavToolbar } from '../../components/Common/PeriodNavToolbar';
 import { useApp, type PlannerPeriod } from '../../core/AppContext';
+import { ListeningStatsSummary } from '../../components/Common/MusicWidget';
 import { canonicalPeriodReflectionId, createIndependentDailyNote } from '../../core/dailyNotes';
 import {
   computeDaySnapshot,
@@ -246,6 +247,10 @@ export const PeriodPlannerView: React.FC = () => {
         onShift={(dir) => setActiveDate(shiftPlannerDate(activeDate, plannerPeriod, dir))}
         extraRight={
           <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <ListeningStatsSummary
+              days={plannerPeriod === 'year' ? 365 : plannerPeriod === 'month' ? 30 : 7}
+              label={plannerPeriod === 'year' ? 'Year Listening' : plannerPeriod === 'month' ? 'Month Listening' : 'Week Listening'}
+            />
             <button
               type="button"
               className={`dp-btn dp-btn-sm ${plannerPeriod === 'agenda' ? 'dp-btn-primary' : ''}`}

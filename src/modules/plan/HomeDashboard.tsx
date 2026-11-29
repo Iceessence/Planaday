@@ -26,6 +26,7 @@ import { completeActionAtomically, timeToMinutes } from '../../core/planActions'
 import { createRecord, updateRecord } from '../../core/repository';
 import { WeatherCard } from '../../components/Common/WeatherCard';
 import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
+import { MusicWidget } from '../../components/Common/MusicWidget';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -665,6 +666,11 @@ export const HomeDashboard: React.FC = () => {
         {/* Pinned Smart Home Widget on Home Dashboard (honors homeAssistantConfig.showOnHome & homeWidgets) */}
         {settings.homeAssistantConfig?.enabled && settings.homeAssistantConfig?.showOnHome && (
           <SmartHomeWidget title="Smart Home Quick Controls" />
+        )}
+
+        {/* Pinned Music Widget on Home Dashboard */}
+        {settings.musicConfig?.showOnHome && (settings.musicConfig?.servers?.length ?? 0) > 0 && (
+          <MusicWidget title="Music & Quick Mixes" />
         )}
       </div>
 

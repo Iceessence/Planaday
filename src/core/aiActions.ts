@@ -3,8 +3,10 @@
 // - Every proposed modification is surfaced to the user in a Preview & Confirm checklist before applying.
 
 import { createRecord } from './repository';
+import { getOrInitSettings } from './db';
 import { canonicalizeIngredientName, inferAisle } from './kitchenActions';
 import { isSensitiveHomeAssistantAction } from './homeAssistant';
+import { createNavidromePlaylist, getServersForActiveProfile, searchNavidromeLibrary } from './navidrome';
 import type { AutomationRulePayload } from './automations';
 import type { CalendarEventPayload, ChorePayload, GroceryItemPayload, NotePayload, TaskPayload } from './types';
 
@@ -14,7 +16,8 @@ export type AllowedAiActionKind =
   | 'create_chore'
   | 'create_note'
   | 'create_grocery_item'
-  | 'create_automation_rule';
+  | 'create_automation_rule'
+  | 'create_music_playlist';
 
 export interface ProposedAiAction {
   id: string;
@@ -31,6 +34,7 @@ const ALLOWED_KINDS = new Set<string>([
   'create_note',
   'create_grocery_item',
   'create_automation_rule',
+  'create_music_playlist',
 ]);
 
 export const AI_STRUCTURED_SYSTEM_PROMPT = `You are Planaday's helpful planning assistant.
@@ -43,6 +47,7 @@ When proposing changes to the user's planner, ALWAYS reply with:
    - {"kind":"create_note","title":"...","content":"..."}
    - {"kind":"create_grocery_item","title":"...","quantity":1,"unit":"item"}
    - {"kind":"create_automation_rule","title":"...","trigger":"pantry_staple_zero","action":"add_to_grocery_list"}
+   - {"kind":"create_music_playlist","title":"Focus Instrumental Mix","queries":["ambient","piano","instrumental"]}
 NEVER propose deleting data, running shell commands, accessing raw databases, or unlocking security devices.`;
 
 /**
@@ -197,6 +202,30 @@ export async function applyConfirmedAiActions(
         sourceLabel: 'AI Assistant',
       });
       summaries.push(`Added "${title}" to Groceries`);
+    } else if (act.kind === 'create_music_playlist') {
+      const settings = await getOrInitSettings();
+      const servers = getServersForActiveProfile(settings.musicConfig?.servers ?? [], settings.activeProfileId);
+      const srv = servers.find((s) => s.id === settings.musicConfig?.activeServerId) ?? servers[0];
+      if (!srv) {
+        summaries.push(`Skipped playlist "${title}" (connect Navidrome in Music first)`);
+      } else {
+        const queries = Array.isArray(act.data.queries)
+          ? (act.data.queries as unknown[]).map((q) => String(q)).filter(Boolean).slice(0, 5)
+          : [title];
+        const songIds: string[] = [];
+        for (const q of queries) {
+          const found = await searchNavidromeLibrary(srv, q, { songCount: 8, albumCount: 0, artistCount: 0, settings }).catch(() => ({
+            songs: [],
+            albums: [],
+            artists: [],
+          }));
+          for (const s of found.songs) {
+            if (!songIds.includes(s.id) && songIds.length < 25) songIds.push(s.id);
+          }
+        }
+        const res = await createNavidromePlaylist(srv, title, songIds, { settings });
+        summaries.push(res.ok ? `Created Navidrome playlist "${title}" (${songIds.length} tracks)` : `Could not create playlist "${title}": ${res.error}`);
+      }
     } else if (act.kind === 'create_automation_rule') {
       await createRecord<AutomationRulePayload>('automation_rule', title, {
         enabled: true,

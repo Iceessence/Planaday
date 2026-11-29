@@ -2,6 +2,9 @@ import { db, getOrInitSettings } from './db';
 import { createRecord, updateRecord } from './repository';
 import { canonicalizeIngredientName, inferAisle } from './kitchenActions';
 import { callHomeAssistantService, isSensitiveHomeAssistantAction } from './homeAssistant';
+import { musicPlayer } from './musicPlayer';
+import { fetchPlaylistDetail, getServersForActiveProfile } from './navidrome';
+import { getOfflineProfileScope } from './offlineMusic';
 import type { GroceryItemPayload, LifeRecord, NavView, NotePayload, TaskPayload } from './types';
 
 export type AutomationTrigger =
@@ -32,7 +35,10 @@ export type AutomationAction =
   | 'create_review_note'
   | 'log_maintenance_entry'
   | 'refresh_recipe_availability'
-  | 'ha_call_service';
+  | 'ha_call_service'
+  | 'music_play_playlist'
+  | 'music_pause'
+  | 'music_set_volume';
 
 export interface AutomationCondition {
   field: 'numericValue' | 'subjectName' | 'category' | 'tag' | 'entityId' | 'state' | 'weekday' | 'timeHHMM';
@@ -158,6 +164,9 @@ export const ACTION_CATALOG: Array<{ id: AutomationAction; label: string; descri
   { id: 'create_review_note', label: 'Create Weekly / Daily Review Note', description: 'Creates a structured reflection/review note in Notes.' },
   { id: 'log_maintenance_entry', label: 'Log Maintenance History Entry', description: 'Appends a timestamped completion note to your Maintenance Log.' },
   { id: 'refresh_recipe_availability', label: 'Refresh Pantry-Cookable Recipes', description: 'Checks current pantry lots against saved recipes and notifies matches.' },
+  { id: 'music_play_playlist', label: 'Play Navidrome Playlist', description: 'Starts a chosen Navidrome playlist (by playlist ID or name) when this user-configured rule fires.' },
+  { id: 'music_pause', label: 'Pause Planaday Music', description: 'Pauses active music playback smoothly.' },
+  { id: 'music_set_volume', label: 'Set Music Playback Volume', description: 'Adjusts Planaday music relative volume (10–100%).' },
   { id: 'ha_call_service', label: 'Trigger Home Assistant Scene / Service', description: 'Activates safe Home Assistant scenes, lights, or switches (security devices blocked).' },
 ];
 
@@ -507,6 +516,40 @@ async function executeActionStep(
         }
       }
       return { summary: `Calls Home Assistant ${domain}.${service}${entityId ? ` (${entityId})` : ''}`, navigateView: 'smart_home' };
+    }
+    case 'music_play_playlist': {
+      const targetPl = (step.targetLabel || rule.payload.actionTargetLabel || '').trim();
+      if (!targetPl) {
+        return { summary: 'No Navidrome playlist ID specified', error: 'Configure a Navidrome playlist ID in this rule first.' };
+      }
+      if (!dryRun) {
+        const settings = await getOrInitSettings();
+        const servers = getServersForActiveProfile(settings.musicConfig?.servers ?? [], settings.activeProfileId);
+        const srv = servers.find((s) => s.id === settings.musicConfig?.activeServerId) ?? servers[0];
+        if (!srv) {
+          return { summary: 'No Navidrome server configured', error: 'Connect a Navidrome server in Music first.' };
+        }
+        const detail = await fetchPlaylistDetail(srv, targetPl, { settings }).catch(() => null);
+        if (!detail?.entries?.length) {
+          return { summary: `Playlist "${targetPl}" had no playable tracks`, error: 'Playlist not found or empty.' };
+        }
+        musicPlayer.setContext(srv, settings, getOfflineProfileScope(settings));
+        await musicPlayer.playQueue(detail.entries, 0, true);
+      }
+      return { summary: `Starts Navidrome playlist "${targetPl}"`, navigateView: 'music' };
+    }
+    case 'music_pause': {
+      if (!dryRun) {
+        await musicPlayer.pause();
+      }
+      return { summary: 'Pauses active music playback' };
+    }
+    case 'music_set_volume': {
+      const pct = Math.max(5, Math.min(100, Number(step.durationSec ?? step.targetLabel ?? 60) || 60));
+      if (!dryRun) {
+        musicPlayer.setVolume(pct / 100);
+      }
+      return { summary: `Sets Planaday music volume to ${pct}%` };
     }
   }
 }

@@ -50,6 +50,7 @@ import { getDailyFact, getFactTopics } from '../../data/facts';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { WeatherCard } from '../../components/Common/WeatherCard';
 import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
+import { ListeningStatsSummary, MusicWidget } from '../../components/Common/MusicWidget';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeInput, SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
@@ -2023,6 +2024,10 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           {settings.homeAssistantConfig?.enabled && settings.homeAssistantConfig?.showOnToday && (
             <SmartHomeWidget compact title="Pinned Smart Home" />
           )}
+
+          {/* Optional Music Widget & Daily Listening Stats on Today */}
+          {settings.musicConfig?.showOnToday && <MusicWidget compact title="Music Player" />}
+          {settings.musicConfig?.showStatsInSpreads !== false && <ListeningStatsSummary days={1} label="Today Listening" />}
 
           {settings.showFactsWidget && mp.todayShowFacts ? (
             <div className="dp-card dp-stack" style={{ padding: 12, gap: 8, background: 'var(--dp-surface-2)' }}>

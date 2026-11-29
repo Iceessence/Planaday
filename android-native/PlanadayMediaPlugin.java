@@ -1,0 +1,300 @@
+package com.dayplana.planner;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.core.content.ContextCompat;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.common.util.concurrent.ListenableFuture;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Capacitor plugin bridging Planaday's isolated music store with native Android Media3 / ExoPlayer
+ * inside PlanadayMediaService. Ensures one authoritative playback session with lock-screen,
+ * Bluetooth AVRCP, and headphone media controls.
+ */
+@UnstableApi
+@CapacitorPlugin(name = "PlanadayMedia")
+public class PlanadayMediaPlugin extends Plugin {
+    private static volatile PlanadayMediaPlugin activeInstance = null;
+    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private ListenableFuture<MediaController> controllerFuture = null;
+
+    @Override
+    public void load() {
+        super.load();
+        activeInstance = this;
+        ensureServiceSession();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (controllerFuture != null) {
+            MediaController.releaseFuture(controllerFuture);
+            controllerFuture = null;
+        }
+        if (activeInstance == this) activeInstance = null;
+        super.handleOnDestroy();
+    }
+
+    private void ensureServiceSession() {
+        Context ctx = getContext();
+        if (ctx == null) return;
+        if (PlanadayMediaService.getInstance() != null) return;
+        try {
+            SessionToken token = new SessionToken(ctx, new ComponentName(ctx, PlanadayMediaService.class));
+            controllerFuture = new MediaController.Builder(ctx, token).buildAsync();
+            controllerFuture.addListener(() -> emitStateSnapshot(), ContextCompat.getMainExecutor(ctx));
+        } catch (Exception ignored) {
+            try {
+                ctx.startService(new Intent(ctx, PlanadayMediaService.class));
+            } catch (Exception ignored2) {}
+        }
+    }
+
+    public static void emitStateSnapshot() {
+        PlanadayMediaPlugin inst = activeInstance;
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        if (inst == null || svc == null || svc.getPlayer() == null) return;
+        mainHandler.post(() -> {
+            ExoPlayer p = svc.getPlayer();
+            if (p == null) return;
+            JSObject ev = buildStateObject(svc, p);
+            inst.notifyListeners("mediaState", ev, false);
+        });
+    }
+
+    public static void emitError(String message) {
+        PlanadayMediaPlugin inst = activeInstance;
+        if (inst == null) return;
+        JSObject ev = new JSObject();
+        ev.put("error", message);
+        inst.notifyListeners("mediaError", ev, false);
+    }
+
+    private static JSObject buildStateObject(PlanadayMediaService svc, ExoPlayer p) {
+        JSObject state = new JSObject();
+        state.put("playing", p.isPlaying());
+        state.put("playWhenReady", p.getPlayWhenReady());
+        state.put("buffering", p.getPlaybackState() == Player.STATE_BUFFERING);
+        state.put("ended", p.getPlaybackState() == Player.STATE_ENDED);
+        state.put("currentIndex", p.getCurrentMediaItemIndex());
+        MediaItem cur = p.getCurrentMediaItem();
+        state.put("trackId", cur != null ? cur.mediaId : "");
+        state.put("positionMs", Math.max(0L, p.getCurrentPosition()));
+        state.put("durationMs", Math.max(0L, p.getDuration()));
+        state.put("shuffle", p.getShuffleModeEnabled());
+        int rep = p.getRepeatMode();
+        state.put("repeatMode", rep == Player.REPEAT_MODE_ONE ? "one" : (rep == Player.REPEAT_MODE_ALL ? "all" : "off"));
+        state.put("speed", p.getPlaybackParameters().speed);
+        state.put("codecInfo", svc.describeAudioFormat());
+        return state;
+    }
+
+    @PluginMethod
+    public void setQueue(PluginCall call) {
+        ensureServiceSession();
+        JSArray arr = call.getArray("items");
+        int startIndex = call.getInt("startIndex", 0);
+        long startPositionMs = call.getLong("startPositionMs", 0L);
+        boolean autoPlay = Boolean.TRUE.equals(call.getBoolean("autoPlay", true));
+
+        List<MediaItem> list = new ArrayList<>();
+        if (arr != null) {
+            JSONArray raw = arr;
+            for (int i = 0; i < raw.length(); i++) {
+                JSONObject obj = raw.optJSONObject(i);
+                if (obj == null) continue;
+                String uri = obj.optString("uri", "");
+                if (uri.isEmpty()) continue;
+                list.add(PlanadayMediaService.buildMediaItem(
+                        obj.optString("id", ""),
+                        uri,
+                        obj.optString("title", "Unknown Track"),
+                        obj.optString("artist", ""),
+                        obj.optString("album", ""),
+                        obj.optString("artworkUrl", "")
+                ));
+            }
+        }
+
+        Runnable apply = () -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc == null) {
+                call.reject("Media playback service is initializing; retry shortly.");
+                return;
+            }
+            svc.setQueueItems(list, startIndex, startPositionMs, autoPlay);
+            call.resolve(new JSObject().put("ok", true).put("count", list.size()));
+        };
+
+        if (PlanadayMediaService.getInstance() != null) {
+            apply.run();
+        } else {
+            mainHandler.postDelayed(apply, 350);
+        }
+    }
+
+    @PluginMethod
+    public void play(PluginCall call) {
+        ensureServiceSession();
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null && svc.getPlayer() != null) {
+                svc.getPlayer().play();
+            }
+            call.resolve(new JSObject().put("ok", true));
+        });
+    }
+
+    @PluginMethod
+    public void pause(PluginCall call) {
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null && svc.getPlayer() != null) {
+                svc.getPlayer().pause();
+            }
+            call.resolve(new JSObject().put("ok", true));
+        });
+    }
+
+    @PluginMethod
+    public void stop(PluginCall call) {
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null && svc.getPlayer() != null) {
+                svc.getPlayer().stop();
+                svc.getPlayer().clearMediaItems();
+            }
+            call.resolve(new JSObject().put("ok", true));
+        });
+    }
+
+    @PluginMethod
+    public void next(PluginCall call) {
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null && svc.getPlayer() != null && svc.getPlayer().hasNextMediaItem()) {
+                svc.getPlayer().seekToNextMediaItem();
+            }
+            call.resolve(new JSObject().put("ok", true));
+        });
+    }
+
+    @PluginMethod
+    public void previous(PluginCall call) {
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null && svc.getPlayer() != null) {
+                ExoPlayer p = svc.getPlayer();
+                if (p.getCurrentPosition() > 3500 || !p.hasPreviousMediaItem()) {
+                    p.seekTo(0);
+                } else {
+                    p.seekToPreviousMediaItem();
+                }
+            }
+            call.resolve(new JSObject().put("ok", true));
+        });
+    }
+
+    @PluginMethod
+    public void seekTo(PluginCall call) {
+        long posMs = Math.max(0L, call.getLong("positionMs", 0L));
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null && svc.getPlayer() != null) {
+                svc.getPlayer().seekTo(posMs);
+            }
+            call.resolve(new JSObject().put("ok", true));
+        });
+    }
+
+    @PluginMethod
+    public void setVolume(PluginCall call) {
+        float vol = call.getFloat("volume", 1.0f);
+        float gain = call.getFloat("replayGainScale", 1.0f);
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        if (svc != null) svc.setUserVolume(vol, gain);
+        call.resolve(new JSObject().put("ok", true));
+    }
+
+    @PluginMethod
+    public void setPlaybackSpeed(PluginCall call) {
+        float speed = call.getFloat("speed", 1.0f);
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        if (svc != null) svc.setSpeed(speed);
+        call.resolve(new JSObject().put("ok", true));
+    }
+
+    @PluginMethod
+    public void setRepeatMode(PluginCall call) {
+        String mode = call.getString("mode", "off");
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null && svc.getPlayer() != null) {
+                int r = "one".equals(mode) ? Player.REPEAT_MODE_ONE : ("all".equals(mode) ? Player.REPEAT_MODE_ALL : Player.REPEAT_MODE_OFF);
+                svc.getPlayer().setRepeatMode(r);
+            }
+            call.resolve(new JSObject().put("ok", true));
+        });
+    }
+
+    @PluginMethod
+    public void setShuffle(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null && svc.getPlayer() != null) {
+                svc.getPlayer().setShuffleModeEnabled(enabled);
+            }
+            call.resolve(new JSObject().put("ok", true));
+        });
+    }
+
+    @PluginMethod
+    public void setEqualizer(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        JSArray arr = call.getArray("bandsDb");
+        float[] bands = new float[]{0f, 0f, 0f, 0f, 0f};
+        if (arr != null) {
+            for (int i = 0; i < Math.min(5, arr.length()); i++) {
+                bands[i] = (float) arr.optDouble(i, 0.0);
+            }
+        }
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        if (svc != null) svc.setEqualizerBands(enabled, bands);
+        call.resolve(new JSObject().put("ok", true));
+    }
+
+    @PluginMethod
+    public void getState(PluginCall call) {
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc == null || svc.getPlayer() == null) {
+                call.resolve(new JSObject().put("playing", false).put("positionMs", 0).put("durationMs", 0));
+                return;
+            }
+            call.resolve(buildStateObject(svc, svc.getPlayer()));
+        });
+    }
+}

@@ -33,6 +33,7 @@ import {
   LayoutDashboard,
   Lightbulb,
   Menu,
+  Music2,
   NotebookPen,
   Package,
   PenTool,
@@ -57,6 +58,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { MusicMiniPlayer } from './MusicMiniPlayer';
 import { isSimpleMode, isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
 import { computeChoreFreshnessAtDate } from '../../core/recurrence';
 import type { ChorePayload, ModuleId, NavView } from '../../core/types';
@@ -249,6 +251,7 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
         { view: 'insights', label: 'Insights & Heatmaps', icon: <BarChart3 size={17} /> },
         { view: 'shared', label: 'Shared Family', moduleId: 'shared', icon: <Users size={17} /> },
         { view: 'smart_home', label: 'Smart Home (HA)', moduleId: 'smart_home', icon: <Home size={17} /> },
+        { view: 'music', label: 'Music (Navidrome)', moduleId: 'music', icon: <Music2 size={17} /> },
         { view: 'automations', label: 'Automations', icon: <Zap size={17} /> },
         { view: 'ai_assistant', label: 'AI Assistant', moduleId: 'ai', icon: <Sparkles size={17} /> },
         { view: 'guide', label: 'Guide & Help', icon: <HelpCircle size={17} /> },
@@ -422,6 +425,7 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
         );
       })}
       </nav>
+      {!collapsed && <MusicMiniPlayer slot="sidebar" />}
       {!collapsed && (
         <div
           className="dp-sidebar-resizer"

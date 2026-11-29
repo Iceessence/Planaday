@@ -1,7 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 // Exposes a strict, sandboxed desktop bridge so Planaday detects native Desktop mode,
-// opens additional windows, triggers native printing, and receives OS-associated PDF/.dmtheme files.
+// opens additional windows, triggers native printing, receives OS-associated PDF/.dmtheme files,
+// and manages filesystem-backed offline music downloads outside Planaday's IndexedDB.
 contextBridge.exposeInMainWorld('dayplanaDesktop', {
   isDesktop: true,
   platform: process.platform,
@@ -13,5 +14,18 @@ contextBridge.exposeInMainWorld('dayplanaDesktop', {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('planaday:open-file', listener);
     return () => ipcRenderer.removeListener('planaday:open-file', listener);
+  },
+  music: {
+    downloadTrack: (opts) => ipcRenderer.invoke('planaday:music-download', opts),
+    cancelDownload: (opts) => ipcRenderer.invoke('planaday:music-cancel', opts),
+    removeDownload: (opts) => ipcRenderer.invoke('planaday:music-remove', opts),
+    clearProfileDownloads: (opts) => ipcRenderer.invoke('planaday:music-clear', opts),
+    listDownloads: (opts) => ipcRenderer.invoke('planaday:music-list', opts),
+    onProgress: (callback) => {
+      if (typeof callback !== 'function') return () => {};
+      const listener = (_event, payload) => callback(payload);
+      ipcRenderer.on('planaday:music-download-progress', listener);
+      return () => ipcRenderer.removeListener('planaday:music-download-progress', listener);
+    },
   },
 });

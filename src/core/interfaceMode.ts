@@ -84,6 +84,11 @@ export const ADVANCED_FEATURE_CATALOG: readonly AdvancedFeatureOption[] = [
     label: 'Local / BYOK AI Assistant',
     description: 'Enable optional local Ollama or bring-your-own-key AI assistance.',
   },
+  {
+    key: 'music',
+    label: 'Navidrome Music Player',
+    description: 'Show the integrated self-hosted Navidrome Music Player and persistent mini-player in Simple Mode.',
+  },
 ] as const;
 
 export function isSimpleMode(settings: Pick<AppSettings, 'interfaceMode'> | null | undefined): boolean {
@@ -146,6 +151,7 @@ export function isViewVisibleInInterfaceMode(
   if (view === 'automations') return hasAdvancedFeature(settings, 'automations');
   if (view === 'smart_home') return hasAdvancedFeature(settings, 'smart_home') || Boolean(settings.homeAssistantConfig?.enabled);
   if (view === 'ai_assistant') return hasAdvancedFeature(settings, 'ai_assistant') && Boolean(settings.aiEnabled);
+  if (view === 'music') return hasAdvancedFeature(settings, 'music') || Boolean(settings.musicConfig?.servers?.length);
   if (STUDIO_AND_LAB_VIEWS.has(view)) {
     return hasAdvancedFeature(settings, 'studios_and_lab') && (!moduleId || settings.enabledModules[moduleId] !== false);
   }

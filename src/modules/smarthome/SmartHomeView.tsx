@@ -370,13 +370,48 @@ export const SmartHomeView: React.FC = () => {
                         </>
                       )}
                       {domain === 'media_player' && (
-                        <button
-                          type="button"
-                          className="dp-btn dp-btn-sm"
-                          onClick={() => void runService(ent, 'media_player', 'media_play_pause', { entity_id: ent.entity_id })}
-                        >
-                          <Tv size={13} /> Play / Pause
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            aria-label={`Previous track on ${name}`}
+                            onClick={() => void runService(ent, 'media_player', 'media_previous_track', { entity_id: ent.entity_id })}
+                          >
+                            ⏮
+                          </button>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            onClick={() => void runService(ent, 'media_player', 'media_play_pause', { entity_id: ent.entity_id })}
+                          >
+                            <Tv size={13} /> Play / Pause
+                          </button>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            aria-label={`Next track on ${name}`}
+                            onClick={() => void runService(ent, 'media_player', 'media_next_track', { entity_id: ent.entity_id })}
+                          >
+                            ⏭
+                          </button>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            onClick={() => void runService(ent, 'media_player', 'volume_down', { entity_id: ent.entity_id })}
+                          >
+                            Vol −
+                          </button>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            onClick={() => void runService(ent, 'media_player', 'volume_up', { entity_id: ent.entity_id })}
+                          >
+                            Vol +
+                          </button>
+                          {Boolean(ent.attributes?.mass_player_type || ent.entity_id.includes('mass')) && (
+                            <span className="dp-pill highlight">Music Assistant</span>
+                          )}
+                        </>
                       )}
                       {domain === 'lock' && (
                         <button

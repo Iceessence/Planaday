@@ -21,12 +21,24 @@ export interface NativeChronometerPayload {
   ongoing?: boolean;
   baseEpochMs: number;
   actions?: ChronometerNotificationAction[];
+  liveTimeEnabled?: boolean;
+  useCustomLayout?: boolean;
+  showProgressBar?: boolean;
+  lockScreenVisible?: boolean;
+  groupMode?: 'individual' | 'grouped';
+  quickAddSec?: number;
+  progressMaxSec?: number;
+  progressElapsedSec?: number;
+  lapCount?: number;
+  lastLapText?: string;
+  staticTimeLabel?: string;
 }
 
 export interface NativeChronometerActionEvent {
   id: string;
   kind: 'timer' | 'stopwatch';
   action: ChronometerNotificationAction;
+  deltaSec?: number;
   linkedRecordId?: string;
   timestampMs?: number;
 }
@@ -80,6 +92,7 @@ interface CapacitorGlobal {
     PlanadayChronometer?: {
       upsertChronometer: (opts: NativeChronometerPayload) => Promise<{ ok: boolean; notificationId?: number }>;
       cancelChronometer: (opts: { id: string }) => Promise<{ ok: boolean }>;
+      cancelGroupSummary?: () => Promise<{ ok: boolean }>;
       drainPendingActions?: () => Promise<{ actions?: NativeChronometerActionEvent[] }>;
       addListener?: (
         eventName: 'chronometerAction',
@@ -458,6 +471,19 @@ export interface LiveStopwatchSnapshot {
   startedAtMs: number | null;
   elapsedMsWhenPaused: number;
   lapCount: number;
+  lastLapMs?: number | null;
+}
+
+export function formatChronometerDuration(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const days = Math.floor(s / 86400);
+  const hrs = Math.floor((s % 86400) / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  const p = (n: number) => String(n).padStart(2, '0');
+  if (days > 0) return `${days}d ${p(hrs)}:${p(mins)}:${p(secs)}`;
+  if (hrs > 0) return `${p(hrs)}:${p(mins)}:${p(secs)}`;
+  return `${p(mins)}:${p(secs)}`;
 }
 
 let liveStopwatchSnapshot: LiveStopwatchSnapshot | null = null;
@@ -559,6 +585,17 @@ export async function cancelNativeChronometerNotification(id: string): Promise<b
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function cancelNativeChronometerGroupSummary(): Promise<void> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayChronometer : null;
+  if (!plugin?.cancelGroupSummary) return;
+  try {
+    await plugin.cancelGroupSummary();
+  } catch {
+    // non-fatal
   }
 }
 

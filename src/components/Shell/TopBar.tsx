@@ -78,6 +78,7 @@ const VIEW_TITLES: Record<NavView, string> = {
   automations: 'Automations',
   shared: 'Shared Family',
   smart_home: 'Smart Home',
+  music: 'Music',
   ai_assistant: 'AI Assistant',
   guide: 'Guide & Help',
   trash: 'Trash',

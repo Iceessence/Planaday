@@ -1,8 +1,46 @@
 const http = require('node:http');
+const https = require('node:https');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage } = require('electron');
+
+const activeDesktopDownloads = new Map();
+
+function getOfflineMusicDir(profileScope) {
+  const safeScope = String(profileScope || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const dir = path.join(app.getPath('userData'), 'offline-music', safeScope);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function getAudioMimeForExt(ext) {
+  const map = {
+    '.mp3': 'audio/mpeg',
+    '.flac': 'audio/flac',
+    '.m4a': 'audio/mp4',
+    '.aac': 'audio/aac',
+    '.ogg': 'audio/ogg',
+    '.opus': 'audio/opus',
+    '.wav': 'audio/wav',
+    '.webm': 'audio/webm',
+  };
+  return map[ext.toLowerCase()] || 'application/octet-stream';
+}
+
+function computeDirBytes(dir) {
+  let total = 0;
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      const stat = fs.statSync(path.join(dir, name));
+      if (stat.isFile()) total += stat.size;
+    }
+  } catch {
+    // ignore
+  }
+  return total;
+}
 
 const LOCAL_PORT = 41932;
 let mainWindow = null;
@@ -127,6 +165,51 @@ function startLocalStaticServer() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       const reqPath = (req.url || '/').split('?')[0];
+      if (reqPath.startsWith('/offline-music/')) {
+        const parts = reqPath.replace(/^\/offline-music\//, '').split('/');
+        if (parts.length !== 2) {
+          res.writeHead(400);
+          res.end('Bad request');
+          return;
+        }
+        const safeScope = parts[0].replace(/[^a-zA-Z0-9_-]/g, '_');
+        const safeFile = path.basename(decodeURIComponent(parts[1]));
+        const scopeDir = getOfflineMusicDir(safeScope);
+        const fullPath = path.resolve(scopeDir, safeFile);
+        if (!fullPath.startsWith(scopeDir + path.sep) || !fs.existsSync(fullPath)) {
+          res.writeHead(404);
+          res.end('Offline track not found');
+          return;
+        }
+        const stat = fs.statSync(fullPath);
+        const mime = getAudioMimeForExt(path.extname(fullPath));
+        const range = req.headers.range;
+        if (range) {
+          const m = /bytes=(\d*)-(\d*)/.exec(range);
+          const start = m && m[1] ? Number(m[1]) : 0;
+          const end = m && m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1;
+          if (start >= stat.size || start > end) {
+            res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+            res.end();
+            return;
+          }
+          res.writeHead(206, {
+            'Content-Type': mime,
+            'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': end - start + 1,
+          });
+          fs.createReadStream(fullPath, { start, end }).pipe(res);
+        } else {
+          res.writeHead(200, {
+            'Content-Type': mime,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': stat.size,
+          });
+          fs.createReadStream(fullPath).pipe(res);
+        }
+        return;
+      }
       if (reqPath.startsWith('/api/')) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(
@@ -310,6 +393,156 @@ if (!gotSingleInstanceLock) {
     ipcMain.handle('planaday:print', (event) => {
       event.sender.print({ silent: false, printBackground: true });
       return { ok: true };
+    });
+
+    // Dedicated Electron filesystem offline music storage (outside Planaday IndexedDB & backups!)
+    ipcMain.handle('planaday:music-download', async (event, opts) => {
+      const { trackId, url, ext = 'mp3', profileScope = 'default', maxStorageBytes = 0 } = opts || {};
+      if (!trackId || !url) return { ok: false, error: 'Missing trackId or url' };
+      const safeId = String(trackId).replace(/[^a-zA-Z0-9_.-]/g, '_');
+      const safeExt = /^[a-zA-Z0-9]{1,6}$/.test(String(ext)) ? String(ext).toLowerCase() : 'mp3';
+      const safeScope = String(profileScope || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const dir = getOfflineMusicDir(safeScope);
+      const finalName = `${safeId}.${safeExt}`;
+      const finalPath = path.join(dir, finalName);
+      const partPath = `${finalPath}.part`;
+      const baseLocal = await startLocalStaticServer();
+
+      if (fs.existsSync(finalPath) && fs.statSync(finalPath).size > 0) {
+        return {
+          ok: true,
+          alreadyExists: true,
+          fileUri: `${baseLocal}/offline-music/${encodeURIComponent(safeScope)}/${encodeURIComponent(finalName)}`,
+          sizeBytes: fs.statSync(finalPath).size,
+        };
+      }
+      if (maxStorageBytes > 0 && computeDirBytes(dir) >= maxStorageBytes) {
+        return { ok: false, error: 'STORAGE_LIMIT: Offline music storage limit reached.' };
+      }
+
+      const controller = new AbortController();
+      activeDesktopDownloads.set(trackId, controller);
+      try {
+        const existingLen = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
+        const parsed = new URL(url);
+        const mod = parsed.protocol === 'https:' ? https : http;
+        const result = await new Promise((resolve, reject) => {
+          const req = mod.get(
+            url,
+            {
+              headers: existingLen > 0 ? { Range: `bytes=${existingLen}-` } : {},
+              signal: controller.signal,
+            },
+            (res) => {
+              const code = res.statusCode || 0;
+              const append = code === 206 && existingLen > 0;
+              if (code !== 200 && code !== 206) {
+                reject(new Error(`HTTP ${code}`));
+                return;
+              }
+              const cl = Number(res.headers['content-length'] || 0);
+              const totalExpected = cl > 0 ? (append ? existingLen + cl : cl) : -1;
+              let downloaded = append ? existingLen : 0;
+              let lastEmit = 0;
+              const out = fs.createWriteStream(partPath, { flags: append ? 'a' : 'w' });
+              res.on('data', (chunk) => {
+                downloaded += chunk.length;
+                const now = Date.now();
+                if (now - lastEmit >= 200 && !event.sender.isDestroyed()) {
+                  lastEmit = now;
+                  event.sender.send('planaday:music-download-progress', {
+                    trackId,
+                    downloadedBytes: downloaded,
+                    totalBytes: totalExpected,
+                    percent: totalExpected > 0 ? Math.min(100, Math.round((downloaded * 100) / totalExpected)) : -1,
+                  });
+                }
+              });
+              res.pipe(out);
+              out.on('finish', () => {
+                out.close(() => {
+                  if (downloaded <= 0 || (totalExpected > 0 && downloaded < totalExpected)) {
+                    reject(new Error('Incomplete offline file verification failed.'));
+                    return;
+                  }
+                  const hash = crypto.createHash('sha256').update(fs.readFileSync(partPath)).digest('hex');
+                  fs.renameSync(partPath, finalPath);
+                  resolve({ sizeBytes: fs.statSync(finalPath).size, sha256: hash });
+                });
+              });
+              out.on('error', reject);
+              res.on('error', reject);
+            }
+          );
+          req.on('error', reject);
+        });
+        return {
+          ok: true,
+          fileUri: `${baseLocal}/offline-music/${encodeURIComponent(safeScope)}/${encodeURIComponent(finalName)}`,
+          sizeBytes: result.sizeBytes,
+          sha256: result.sha256,
+        };
+      } catch (err) {
+        return { ok: false, error: err && err.name === 'AbortError' ? 'CANCELLED' : (err?.message || 'Download failed') };
+      } finally {
+        activeDesktopDownloads.delete(trackId);
+      }
+    });
+
+    ipcMain.handle('planaday:music-cancel', (_e, { trackId, deletePartial, profileScope } = {}) => {
+      const ctrl = activeDesktopDownloads.get(trackId);
+      if (ctrl) ctrl.abort();
+      if (deletePartial && trackId) {
+        const dir = getOfflineMusicDir(profileScope);
+        const safeId = String(trackId).replace(/[^a-zA-Z0-9_.-]/g, '_');
+        for (const f of fs.readdirSync(dir)) {
+          if (f.startsWith(`${safeId}.`) && f.endsWith('.part')) {
+            try { fs.unlinkSync(path.join(dir, f)); } catch { /* ignore */ }
+          }
+        }
+      }
+      return { ok: true };
+    });
+
+    ipcMain.handle('planaday:music-remove', (_e, { trackId, profileScope } = {}) => {
+      const dir = getOfflineMusicDir(profileScope);
+      const safeId = String(trackId || '').replace(/[^a-zA-Z0-9_.-]/g, '_');
+      let removed = false;
+      for (const f of fs.readdirSync(dir)) {
+        if (f.startsWith(`${safeId}.`)) {
+          try { fs.unlinkSync(path.join(dir, f)); removed = true; } catch { /* ignore */ }
+        }
+      }
+      return { ok: true, removed };
+    });
+
+    ipcMain.handle('planaday:music-clear', (_e, { profileScope } = {}) => {
+      const dir = getOfflineMusicDir(profileScope);
+      let removedCount = 0;
+      for (const f of fs.readdirSync(dir)) {
+        try { fs.unlinkSync(path.join(dir, f)); removedCount++; } catch { /* ignore */ }
+      }
+      return { ok: true, removedCount };
+    });
+
+    ipcMain.handle('planaday:music-list', async (_e, { profileScope } = {}) => {
+      const safeScope = String(profileScope || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const dir = getOfflineMusicDir(safeScope);
+      const baseLocal = await startLocalStaticServer();
+      const files = [];
+      let totalBytes = 0;
+      for (const f of fs.readdirSync(dir)) {
+        if (f.endsWith('.part')) continue;
+        const stat = fs.statSync(path.join(dir, f));
+        if (!stat.isFile()) continue;
+        totalBytes += stat.size;
+        files.push({
+          fileName: f,
+          fileUri: `${baseLocal}/offline-music/${encodeURIComponent(safeScope)}/${encodeURIComponent(f)}`,
+          sizeBytes: stat.size,
+        });
+      }
+      return { files, totalBytes };
     });
 
     await createWindow(appIcon);

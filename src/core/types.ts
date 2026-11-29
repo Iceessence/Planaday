@@ -53,7 +53,8 @@ export type ModuleId =
   | 'files'
   | 'shared'
   | 'smart_home'
-  | 'ai';
+  | 'ai'
+  | 'music';
 
 export type NavView =
   | 'all_in_one'
@@ -114,6 +115,7 @@ export type NavView =
   | 'shared'
   | 'smart_home'
   | 'ai_assistant'
+  | 'music'
   | 'guide'
   | 'trash'
   | 'settings';
@@ -1184,10 +1186,29 @@ export type ChronometerNotificationAction =
   | 'stop'
   | 'reset'
   | 'lap'
+  | 'add_quick'
+  | 'sub_quick'
   | 'add_1m'
   | 'sub_1m'
   | 'restart'
   | 'open';
+
+export type AndroidAudioStreamCategory = 'alarm' | 'notification' | 'media';
+
+export type AlarmMusicInteractionPolicy = 'pause' | 'duck' | 'continue' | 'fade_out';
+
+export interface AudioRoutingPreferences {
+  alarmsStream: AndroidAudioStreamCategory; // default 'alarm'
+  timerCompletionStream: AndroidAudioStreamCategory; // default 'alarm'
+  pomodoroCompletionStream: 'alarm' | 'notification'; // default 'alarm'
+  stopwatchLapStream: 'notification' | 'media'; // default 'notification'
+  remindersStream: AndroidAudioStreamCategory; // default 'notification'
+  musicStream: 'media'; // always 'media'
+  soundscapesStream: 'media'; // always 'media'
+  alarmMusicPolicy: AlarmMusicInteractionPolicy; // default 'duck'
+  duckLevelPct: number; // 5..80, default 25
+  autoResumeMusicAfterAlert: boolean; // default true (only if music was actually playing before alert!)
+}
 
 export interface NotificationPreferences {
   enabled: boolean;
@@ -1215,6 +1236,16 @@ export interface NotificationPreferences {
   persistentUpcomingAlarmNotification?: boolean;
   timerNotificationActions?: ChronometerNotificationAction[];
   stopwatchNotificationActions?: ChronometerNotificationAction[];
+  // Enhanced large live timer & stopwatch notification controls
+  liveChronometerEnabled?: boolean;
+  timerQuickAddSec?: number; // 15 | 30 | 60 | 300 | 600 | custom
+  timerNotificationLayout?: 'compact' | 'expanded';
+  timerCustomLayoutEnabled?: boolean;
+  timerShowProgressBar?: boolean;
+  timerGroupMode?: 'individual' | 'grouped';
+  timerCompletedBehavior?: 'alert_until_dismissed' | 'auto_clear' | 'keep_summary';
+  timerLockScreenVisible?: boolean;
+  audioRouting?: AudioRoutingPreferences;
 }
 
 export type CustomWidgetType =
@@ -1228,7 +1259,8 @@ export type CustomWidgetType =
   | 'weather'
   | 'alarms'
   | 'habits'
-  | 'smart_home';
+  | 'smart_home'
+  | 'music';
 
 export interface CustomTabWidget {
   id: string;
@@ -1345,7 +1377,8 @@ export type AdvancedFeatureKey =
   | 'studios_and_lab'
   | 'automations'
   | 'smart_home'
-  | 'ai_assistant';
+  | 'ai_assistant'
+  | 'music';
 
 export type ViewDataScope = 'personal' | 'shared' | 'combined';
 
@@ -1398,6 +1431,58 @@ export interface AiConfig {
   visionModel?: string;
   allowExternalData: boolean;
   useServerProxy: boolean;
+}
+
+export type MusicStreamQuality = 'original' | 'high_320' | 'balanced_192' | 'saver_128' | 'opus_96';
+
+export interface NavidromeServerConfig {
+  id: string;
+  name: string;
+  localUrl: string; // e.g., http://192.168.88.31:4533
+  remoteUrl: string; // e.g., http://100.96.52.82:4533 or https://music.example.com
+  username: string;
+  authMode: 'token' | 'legacy';
+  useServerProxy: boolean;
+  profileId?: string; // isolates wife's & user's own Navidrome accounts cleanly!
+  timeoutMs?: number;
+  lastServerVersion?: string;
+  openSubsonicExtensions?: string[];
+  // Password is NEVER stored here — encrypted in secureVault under `navidrome_pwd_<id>`
+}
+
+export interface MusicConfig {
+  enabled: boolean;
+  servers: NavidromeServerConfig[];
+  activeServerId: string | null;
+  streamQuality: MusicStreamQuality;
+  downloadQuality: MusicStreamQuality;
+  wifiOnlyDownloads: boolean;
+  autoDownloadPlaylistIds: string[];
+  maxOfflineStorageMb: number; // default 2048 MB
+  gaplessEnabled: boolean;
+  crossfadeSec: number; // 0..12
+  replayGainMode: 'off' | 'track' | 'album';
+  normalizeVolume: boolean;
+  eqEnabled: boolean;
+  eqPreset: string;
+  eqBandsDb: [number, number, number, number, number]; // 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz
+  visualizerEnabled: boolean;
+  visualizerStyle: 'bars' | 'wave' | 'ambient';
+  miniPlayerPosition: 'bottom' | 'sidebar' | 'topbar' | 'hidden';
+  layoutMode: 'simple' | 'advanced';
+  libraryViewStyle: 'grid' | 'list' | 'compact' | 'detailed';
+  albumArtAccent: boolean;
+  showOnToday: boolean;
+  showOnHome: boolean;
+  showStatsInSpreads: boolean;
+  scrobbleNavidrome: boolean;
+  scrobbleLastFm: boolean;
+  scrobbleListenBrainz: boolean;
+  pomodoroPlaylistId?: string | null;
+  workoutPlaylistId?: string | null;
+  relaxPlaylistId?: string | null;
+  chorePlaylistId?: string | null;
+  haDefaultMediaPlayerEntityId?: string | null;
 }
 
 export interface SchedulingContextDef {
@@ -1649,4 +1734,6 @@ export interface AppSettings {
   homeAssistantConfig?: HomeAssistantConfig;
   // Expanded Local & BYOK AI configuration (API key stored encrypted via secureVault)
   aiConfig?: AiConfig;
+  // Integrated Navidrome Music & Audio configuration (passwords encrypted via secureVault)
+  musicConfig?: MusicConfig;
 }

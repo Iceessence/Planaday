@@ -36,8 +36,17 @@ if (!manifest.includes('<application') || !manifest.includes('</activity>') ||
 }
 
 const permissions = [
-  'INTERNET', 'ACCESS_NETWORK_STATE', 'POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM',
-  'RECEIVE_BOOT_COMPLETED', 'VIBRATE', 'WAKE_LOCK', 'CAMERA', 'FOREGROUND_SERVICE',
+  'INTERNET',
+  'ACCESS_NETWORK_STATE',
+  'POST_NOTIFICATIONS',
+  'SCHEDULE_EXACT_ALARM',
+  'RECEIVE_BOOT_COMPLETED',
+  'VIBRATE',
+  'WAKE_LOCK',
+  'CAMERA',
+  'FOREGROUND_SERVICE',
+  'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+  'MODIFY_AUDIO_SETTINGS',
 ].map(name => `android.permission.${name}`)
   .filter(name => !manifest.includes(`"${name}"`))
   .map(name => `    <uses-permission android:name="${name}" />`);
@@ -67,18 +76,50 @@ if (!manifest.includes('application/pdf')) {
   manifest = manifest.replace(/^[ \t]*<\/activity>/m, `${intents.join('')}\n        </activity>`);
 }
 
-// Register native Chronometer action BroadcastReceiver in AndroidManifest.xml
+// Register native Android Services (Media3 MediaSessionService + USAGE_ALARM Audio Service) and BroadcastReceivers
+const serviceAndReceiverBlocks = [];
+if (!manifest.includes('PlanadayMediaService')) {
+  serviceAndReceiverBlocks.push(`
+        <service
+            android:name=".PlanadayMediaService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>`);
+}
+if (!manifest.includes('PlanadayAlarmAudioService')) {
+  serviceAndReceiverBlocks.push(`
+        <service
+            android:name=".PlanadayAlarmAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />`);
+}
+if (!manifest.includes('PlanadayAlarmReceiver')) {
+  serviceAndReceiverBlocks.push(`
+        <receiver
+            android:name=".PlanadayAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.dayplana.planner.NATIVE_ALARM_FIRE" />
+                <action android:name="com.dayplana.planner.NATIVE_ALARM_DISMISS" />
+                <action android:name="com.dayplana.planner.NATIVE_ALARM_SNOOZE" />
+            </intent-filter>
+        </receiver>`);
+}
 if (!manifest.includes('PlanadayChronometerReceiver')) {
-  const receiverBlock = `
+  serviceAndReceiverBlocks.push(`
         <receiver
             android:name=".PlanadayChronometerReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.dayplana.planner.CHRONO_ACTION" />
             </intent-filter>
-        </receiver>
-    </application>`;
-  manifest = manifest.replace(/<\/application>/, receiverBlock);
+        </receiver>`);
+}
+if (serviceAndReceiverBlocks.length) {
+  manifest = manifest.replace(/<\/application>/, `${serviceAndReceiverBlocks.join('\n')}\n    </application>`);
 }
 
 gradle = gradle.replace(codePattern, (_, prefix) => prefix + versionCode)
@@ -88,21 +129,34 @@ if (!/shrinkResources\s+true/.test(gradle)) {
   gradle = gradle.replace(/minifyEnabled\s+true/, 'minifyEnabled true\n            shrinkResources true');
 }
 
-// Add Google Play Billing v7 library for in-app purchases & subscriptions
+// Add Google Play Billing v7 + Jetpack Media3 ExoPlayer & MediaSession dependencies
+const depsToInject = [];
 if (!gradle.includes('com.android.billingclient:billing')) {
-  gradle = gradle.replace(
-    /dependencies\s*\{/,
-    `dependencies {\n    implementation 'com.android.billingclient:billing:7.1.1'`
-  );
+  depsToInject.push("    implementation 'com.android.billingclient:billing:7.1.1'");
+}
+if (!gradle.includes('androidx.media3:media3-exoplayer')) {
+  depsToInject.push("    implementation 'androidx.media3:media3-exoplayer:1.5.1'");
+}
+if (!gradle.includes('androidx.media3:media3-session')) {
+  depsToInject.push("    implementation 'androidx.media3:media3-session:1.5.1'");
+}
+if (depsToInject.length) {
+  gradle = gradle.replace(/dependencies\s*\{/, `dependencies {\n${depsToInject.join('\n')}`);
 }
 
-// Copy native Java plugins (Chronometer notifications + Google Play Billing) into Android source tree
+// Copy native Java plugins & services into Android source tree
 const javaPkgDir = resolve(root, androidMain, 'java/com/dayplana/planner');
 mkdirSync(javaPkgDir, { recursive: true });
 const nativeFiles = [
   'PlanadayChronometerPlugin.java',
   'PlanadayChronometerReceiver.java',
   'PlanadayBillingPlugin.java',
+  'PlanadayAlarmAudioService.java',
+  'PlanadayAlarmReceiver.java',
+  'PlanadayAlarmAudioPlugin.java',
+  'PlanadayMediaService.java',
+  'PlanadayMediaPlugin.java',
+  'PlanadayOfflineMusicPlugin.java',
 ];
 for (const file of nativeFiles) {
   const src = resolve(root, 'android-native', file);
@@ -111,7 +165,141 @@ for (const file of nativeFiles) {
   }
 }
 
-// Register PlanadayChronometerPlugin & PlanadayBillingPlugin in MainActivity.java
+// Generate large, high-legibility custom RemoteViews layouts for live Android Chronometer notifications
+const layoutDir = resolve(root, androidMain, 'res/layout');
+mkdirSync(layoutDir, { recursive: true });
+writeFileSync(resolve(layoutDir, 'planaday_chrono_compact.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/chrono_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textStyle="bold"
+            android:textSize="14sp"
+            style="@style/TextAppearance.Compat.Notification.Title" />
+
+        <TextView
+            android:id="@+id/chrono_subtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="12sp"
+            style="@style/TextAppearance.Compat.Notification.Info" />
+    </LinearLayout>
+
+    <Chronometer
+        android:id="@+id/chrono_meter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:fontFamily="monospace"
+        android:textStyle="bold"
+        android:textSize="24sp"
+        style="@style/TextAppearance.Compat.Notification.Title" />
+
+    <TextView
+        android:id="@+id/chrono_static_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:fontFamily="monospace"
+        android:textStyle="bold"
+        android:textSize="22sp"
+        android:visibility="gone"
+        style="@style/TextAppearance.Compat.Notification.Title" />
+</LinearLayout>
+`);
+
+writeFileSync(resolve(layoutDir, 'planaday_chrono_expanded.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="4dp">
+
+    <TextView
+        android:id="@+id/chrono_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textStyle="bold"
+        android:textSize="15sp"
+        style="@style/TextAppearance.Compat.Notification.Title" />
+
+    <Chronometer
+        android:id="@+id/chrono_meter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:fontFamily="monospace"
+        android:textStyle="bold"
+        android:textSize="38sp"
+        style="@style/TextAppearance.Compat.Notification.Title" />
+
+    <TextView
+        android:id="@+id/chrono_static_time"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:fontFamily="monospace"
+        android:textStyle="bold"
+        android:textSize="34sp"
+        android:visibility="gone"
+        style="@style/TextAppearance.Compat.Notification.Title" />
+
+    <TextView
+        android:id="@+id/chrono_subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:textSize="13sp"
+        style="@style/TextAppearance.Compat.Notification.Info" />
+
+    <TextView
+        android:id="@+id/chrono_lap_badge"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textStyle="bold"
+        android:textSize="12sp"
+        android:visibility="gone"
+        style="@style/TextAppearance.Compat.Notification.Info" />
+
+    <ProgressBar
+        android:id="@+id/chrono_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:layout_marginTop="6dp"
+        android:indeterminate="false"
+        android:visibility="gone" />
+</LinearLayout>
+`);
+
+// Register all 5 native Planaday Capacitor plugins in MainActivity.java
 const mainActivityPath = resolve(javaPkgDir, 'MainActivity.java');
 if (existsSync(mainActivityPath)) {
   const updatedMainActivity = `package com.dayplana.planner;
@@ -124,6 +312,9 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(PlanadayChronometerPlugin.class);
         registerPlugin(PlanadayBillingPlugin.class);
+        registerPlugin(PlanadayAlarmAudioPlugin.class);
+        registerPlugin(PlanadayMediaPlugin.class);
+        registerPlugin(PlanadayOfflineMusicPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
@@ -131,21 +322,23 @@ public class MainActivity extends BridgeActivity {
   writeFileSync(mainActivityPath, updatedMainActivity);
 }
 
-// Preserve Capacitor native plugins & Google Play Billing classes under R8 shrinking
+// Preserve Capacitor native plugins, Google Play Billing & Media3 classes under R8 shrinking
 const proguardPath = resolve(root, 'android/app/proguard-rules.pro');
 const existingProguard = existsSync(proguardPath) ? readFileSync(proguardPath, 'utf8') : '';
-if (!existingProguard.includes('PlanadayChronometerPlugin')) {
+if (!existingProguard.includes('androidx.media3')) {
   writeFileSync(
     proguardPath,
     `${existingProguard.trimEnd()}\n
-# Keep Planaday native Capacitor plugins and receivers
+# Keep Planaday native Capacitor plugins, services, and receivers
 -keep class com.dayplana.planner.** { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
 -keepclassmembers class * {
     @com.getcapacitor.PluginMethod <methods>;
 }
-# Keep Google Play Billing v7 classes
+# Keep Google Play Billing v7 & Jetpack Media3 ExoPlayer / MediaSession classes
 -keep class com.android.billingclient.api.** { *; }
+-keep class androidx.media3.** { *; }
+-dontwarn androidx.media3.**
 `
   );
 }
@@ -163,4 +356,4 @@ writeFileSync(resolve(xmlDir, 'network_security_config.xml'), `<?xml version="1.
 `);
 writeFileSync(manifestPath, manifest);
 writeFileSync(gradlePath, gradle);
-console.log(`Configured Planaday Android ${version} (versionCode ${versionCode}) with native Chronometer & Play Billing plugins.`);
+console.log(`Configured Planaday Android ${version} (versionCode ${versionCode}) with Media3, Alarm Audio (USAGE_ALARM), Offline Music, Chronometer RemoteViews & Play Billing.`);

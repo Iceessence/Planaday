@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './core/AppContext';
 import { Sidebar } from './components/Shell/Sidebar';
 import { TopBar } from './components/Shell/TopBar';
 import { MiniBar } from './components/Shell/MiniBar';
+import { MusicMiniPlayer, NowPlayingPortal } from './components/Shell/MusicMiniPlayer';
 import { MobileNav } from './components/Shell/MobileNav';
 import { ToastStack } from './components/Common/ToastStack';
 import { GlobalAlarmRingModal } from './components/Common/GlobalAlarmRingModal';
@@ -65,6 +66,7 @@ const SharedHubView = lazy(() => import('./modules/plan/SharedHubView').then((m)
 const SmartHomeView = lazy(() => import('./modules/smarthome/SmartHomeView').then((m) => ({ default: m.SmartHomeView })));
 const AutomationsView = lazy(() => import('./modules/automations/AutomationsView').then((m) => ({ default: m.AutomationsView })));
 const AiAssistantView = lazy(() => import('./modules/ai/AiAssistantView').then((m) => ({ default: m.AiAssistantView })));
+const MusicView = lazy(() => import('./modules/music/MusicView').then((m) => ({ default: m.MusicView })));
 
 class StudioBoundary extends React.Component<React.PropsWithChildren, { failed: boolean }> {
   state = { failed: false };
@@ -139,6 +141,7 @@ const ActiveWorkspaceStage: React.FC = () => {
   if (activeView === 'shared') return <SharedHubView />;
   if (activeView === 'smart_home') return <SmartHomeView />;
   if (activeView === 'ai_assistant') return <AiAssistantView />;
+  if (activeView === 'music') return <MusicView />;
 
   return <TodaySpread renderDecorOverlay={(k) => <Suspense fallback={null}><DecorCanvasOverlay spreadKey={k} /></Suspense>} />;
 };
@@ -174,6 +177,7 @@ const ShellFrame: React.FC = () => {
       />
       <div className="dp-main-col">
         <TopBar />
+        <MusicMiniPlayer slot="topbar" />
         <MiniBar />
 
         {storageHealth?.isNearFull && (
@@ -203,9 +207,11 @@ const ShellFrame: React.FC = () => {
             <ActiveWorkspaceStage />
           </Suspense></StudioBoundary>
         </main>
+        <MusicMiniPlayer slot="bottom" />
       </div>
 
       <MobileNav />
+      <NowPlayingPortal />
       <QuickCaptureDialog />
       <GlobalSearchDialog />
       <CommandPalette />

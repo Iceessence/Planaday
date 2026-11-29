@@ -21,6 +21,12 @@ import {
 import { safeOutboundFetch } from './outboundPolicy.js';
 import { GpuServiceBridge } from './gpuBridge.js';
 import { haProxyRequest } from './homeAssistantProxy.js';
+import {
+  buildSubsonicRestUrl,
+  issueNavidromeMediaTicket,
+  navidromeRestRequest,
+  resolveNavidromeMediaTicket,
+} from './navidromeProxy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -903,6 +909,93 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
       }
     }
   );
+
+  // --- Authenticated Navidrome (Subsonic / OpenSubsonic) Proxy Routes ---
+  // Keeps Navidrome credentials out of browser URLs/logs and passes HTTP Range headers for seeking.
+  app.post<{
+    Body: {
+      baseUrl: string;
+      username: string;
+      password: string;
+      authMode?: 'token' | 'legacy';
+      endpoint: string;
+      params?: Record<string, string | number | boolean | Array<string | number> | undefined>;
+      timeoutMs?: number;
+    };
+  }>('/api/navidrome/rest', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    try {
+      const { baseUrl, username, password, authMode, endpoint, params = {}, timeoutMs } = req.body ?? {};
+      if (!baseUrl || !username || !password || !endpoint) {
+        return reply.code(400).send({ ok: false, error: 'Missing Navidrome target or endpoint.' });
+      }
+      const res = await navidromeRestRequest({ baseUrl, username, password, authMode }, endpoint, params, timeoutMs);
+      if (!res.ok) return reply.code(res.status >= 400 ? res.status : 502).send({ ok: false, error: res.error });
+      return reply.send({ ok: true, data: res.data });
+    } catch (err) {
+      return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Navidrome proxy error' });
+    }
+  });
+
+  app.post<{
+    Body: {
+      baseUrl: string;
+      username: string;
+      password: string;
+      authMode?: 'token' | 'legacy';
+      endpoint: 'stream' | 'download' | 'getCoverArt';
+      params?: Record<string, string | number | boolean | undefined>;
+    };
+  }>('/api/navidrome/ticket', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    try {
+      const { baseUrl, username, password, authMode, endpoint, params = {} } = req.body ?? {};
+      if (!baseUrl || !username || !password || !['stream', 'download', 'getCoverArt'].includes(endpoint)) {
+        return reply.code(400).send({ ok: false, error: 'Invalid Navidrome media ticket request.' });
+      }
+      const ownerId = req.principal?.userId ?? OWNER_USER_ID;
+      const ticket = issueNavidromeMediaTicket(ownerId, { baseUrl, username, password, authMode }, endpoint, params);
+      return reply.send({ ok: true, ticket, urlPath: `/api/navidrome/media/${ticket}` });
+    } catch (err) {
+      return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Ticket error' });
+    }
+  });
+
+  app.get<{ Params: { ticket: string } }>('/api/navidrome/media/:ticket', async (req, reply) => {
+    const entry = resolveNavidromeMediaTicket(req.params.ticket);
+    if (!entry) {
+      return reply.code(404).send({ ok: false, error: 'Media stream ticket expired or invalid.' });
+    }
+    try {
+      const upstreamUrl = buildSubsonicRestUrl(entry.target, entry.endpoint, entry.params);
+      const reqHeaders: Record<string, string> = {};
+      if (typeof req.headers.range === 'string') {
+        reqHeaders.Range = req.headers.range;
+      }
+      const upstream = await fetch(upstreamUrl, { method: 'GET', headers: reqHeaders });
+      if (!upstream.ok && upstream.status !== 206) {
+        return reply.code(upstream.status).send({ ok: false, error: `Upstream Navidrome HTTP ${upstream.status}` });
+      }
+      const ct = upstream.headers.get('content-type') || (entry.endpoint === 'getCoverArt' ? 'image/jpeg' : 'audio/mpeg');
+      const cl = upstream.headers.get('content-length');
+      const cr = upstream.headers.get('content-range');
+      const ar = upstream.headers.get('accept-ranges');
+      reply.code(upstream.status);
+      reply.header('Content-Type', ct);
+      if (cl) reply.header('Content-Length', cl);
+      if (cr) reply.header('Content-Range', cr);
+      if (ar) reply.header('Accept-Ranges', ar);
+      if (entry.endpoint === 'getCoverArt') {
+        reply.header('Cache-Control', 'private, max-age=86400');
+      } else {
+        reply.header('Cache-Control', 'private, no-store');
+      }
+      const ab = await upstream.arrayBuffer();
+      return reply.send(Buffer.from(ab));
+    } catch (err) {
+      return reply.code(502).send({ ok: false, error: err instanceof Error ? err.message : 'Navidrome media fetch failed' });
+    }
+  });
 
   app.get('/api/push-config', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;

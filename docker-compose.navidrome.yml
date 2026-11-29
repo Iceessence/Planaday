@@ -1,0 +1,56 @@
+# Standalone Navidrome Music Server Stack for Dockge
+# - Mounts your TrueNAS Plex music library strictly READ-ONLY (:ro) so music is NEVER duplicated
+#   and Plex is completely unaffected.
+# - Runs with UID/GID 3000:3000 and America/Los_Angeles timezone to match your Docker host & TrueNAS ACLs.
+# - Maintains its own isolated database, metadata, playlists, cache, and per-user accounts in `navidrome_data`.
+#
+# Quick Dockge setup:
+#   1. In Dockge, click "+ Compose" and name the stack `navidrome`.
+#   2. Paste this file, save, and click Deploy.
+#   3. Open http://192.168.88.31:4533 to create your admin account (and a separate user account for your wife!).
+#   4. In Planaday -> Music -> Server Setup, enter http://192.168.88.31:4533 (LAN) and optional Tailscale URL
+#      http://100.96.52.82:4533, then sign in with your Navidrome account.
+
+services:
+  navidrome:
+    image: deluan/navidrome:latest
+    container_name: navidrome
+    user: 3000:3000
+    restart: unless-stopped
+    ports:
+      - "4533:4533"
+    environment:
+      - TZ=America/Los_Angeles
+      - ND_SCANSCHEDULE=1h
+      - ND_LOGLEVEL=info
+      - ND_SESSIONTIMEOUT=24h
+      - ND_MUSICFOLDER=/music
+      - ND_DATAFOLDER=/data
+      - ND_CACHEFOLDER=/data/cache
+      - ND_ENABLETRANSCODINGCONFIG=true
+      - ND_TRANSCODINGCACHESIZE=500MB
+      - ND_IMAGECACHESIZE=200MB
+      - ND_ENABLESTARRATING=true
+      - ND_ENABLEFAVOURITES=true
+      - ND_SUBSONICARTISTPARTICIPATIONS=true
+      - ND_DEFAULTTHEME=Dark
+      # Optional: enable Last.fm or ListenBrainz in Navidrome UI or per-user profile settings
+      # - ND_LASTFM_ENABLED=true
+      # - ND_LISTENBRAINZ_ENABLED=true
+    volumes:
+      - navidrome_data:/data
+      - type: bind
+        source: /mnt/Home_Storage/Platz_Home/Server_Files/Plex/Music
+        target: /music
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:4533/ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  navidrome_data:
+    driver: local

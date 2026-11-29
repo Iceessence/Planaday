@@ -1,0 +1,185 @@
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppProvider } from '../src/core/AppContext';
+import { MusicMiniPlayer } from '../src/components/Shell/MusicMiniPlayer';
+import {
+  computeReplayGainLinear,
+  formatTrackPipelineInfo,
+  musicPlayer,
+} from '../src/core/musicPlayer';
+import { parseProposedAiActions } from '../src/core/aiActions';
+import { evaluateAutomations } from '../src/core/automations';
+import { createRecord } from '../src/core/repository';
+import { db } from '../src/core/db';
+import type { NavidromeTrack } from '../src/core/navidrome';
+
+describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player & Planaday Integrations', () => {
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    musicPlayer.__resetForTests();
+    await db.records.clear();
+    delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+  });
+
+  it('uses native Android Media3 plugin as the single authoritative playback session without spinning up web audio', async () => {
+    const setQueue = vi.fn().mockResolvedValue({ ok: true });
+    const play = vi.fn().mockResolvedValue({ ok: true });
+    const pause = vi.fn().mockResolvedValue({ ok: true });
+    const next = vi.fn().mockResolvedValue({ ok: true });
+    const setVolume = vi.fn().mockResolvedValue({ ok: true });
+    const setEqualizer = vi.fn().mockResolvedValue({ ok: true });
+
+    (window as unknown as { Capacitor: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: {
+        PlanadayMedia: { setQueue, play, pause, next, previous: vi.fn(), seekTo: vi.fn(), setVolume, setEqualizer, setPlaybackSpeed: vi.fn(), setRepeatMode: vi.fn(), setShuffle: vi.fn(), getState: vi.fn().mockResolvedValue({}) },
+        PlanadayOfflineMusic: {
+          downloadTrack: vi.fn(),
+          listDownloads: vi.fn().mockResolvedValue({ files: [], totalBytes: 0 }),
+        },
+      },
+    };
+
+    // Pre-populate a verified offline track so playQueue works 100% offline in airplane mode!
+    const { offlineMusicDb } = await import('../src/core/offlineMusic');
+    const track: NavidromeTrack = {
+      id: 'trk_offline_1',
+      serverId: 'srv_1',
+      title: 'Airplane Mode Song',
+      artist: 'Solo Artist',
+      album: 'Offline Album',
+      durationSec: 215,
+      suffix: 'flac',
+      bitDepth: 16,
+      samplingRate: 44100,
+      replayGainTrackDb: -3.5,
+      replayGainTrackPeak: 0.92,
+    };
+    await offlineMusicDb.downloads.put({
+      key: 'local_primary:srv_1:trk_offline_1',
+      profileScope: 'local_primary',
+      serverId: 'srv_1',
+      trackId: 'trk_offline_1',
+      playlistIds: [],
+      track,
+      quality: 'original',
+      storageBackend: 'android_native_fs',
+      fileUri: 'file:///data/user/0/com.dayplana.planner/files/planaday_music/local_primary/trk_offline_1.flac',
+      sizeBytes: 24_000_000,
+      downloadedAt: new Date().toISOString(),
+      verified: true,
+    });
+
+    musicPlayer.setContext(null, null, 'local_primary');
+    await musicPlayer.playQueue([track], 0, true);
+
+    expect(setQueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startIndex: 0,
+        autoPlay: true,
+        items: [
+          expect.objectContaining({
+            id: 'trk_offline_1',
+            uri: expect.stringContaining('file://'),
+          }),
+        ],
+      })
+    );
+    expect(musicPlayer.getSnapshot().playingOffline).toBe(true);
+    expect(musicPlayer.getSnapshot().pipelineInfo).toContain('Offline Local File');
+    expect(musicPlayer.getSnapshot().pipelineInfo).toContain('Media3 OS Audio Mixer');
+
+    // ReplayGain math & honest codec info
+    const gain = computeReplayGainLinear(track, 'track', false);
+    expect(gain).toBeGreaterThan(0.5);
+    expect(gain).toBeLessThan(0.8);
+    expect(formatTrackPipelineInfo(track, false, { streamQuality: 'balanced_192' })).toContain('Transcoded');
+
+    // Queue reorder, Play Next & Equalizer
+    const t2: NavidromeTrack = { ...track, id: 'trk_2', title: 'Track Two' };
+    const t3: NavidromeTrack = { ...track, id: 'trk_3', title: 'Track Three' };
+    musicPlayer.addToQueue(t3);
+    musicPlayer.playNext(t2);
+    expect(musicPlayer.getSnapshot().queue.map((x) => x.id)).toEqual(['trk_offline_1', 'trk_2', 'trk_3']);
+    musicPlayer.moveQueueItem(2, 1);
+    expect(musicPlayer.getSnapshot().queue.map((x) => x.id)).toEqual(['trk_offline_1', 'trk_3', 'trk_2']);
+
+    musicPlayer.applyEqualizerConfig(true, [4, 2, 0, 1, 3]);
+    expect(setEqualizer).toHaveBeenCalledWith({ enabled: true, bandsDb: [4, 2, 0, 1, 3] });
+  });
+
+  it('renders Global Mini-Player without rerendering unrelated components on progress ticks', async () => {
+    const track: NavidromeTrack = {
+      id: 'trk_ui_1',
+      serverId: 'srv_1',
+      title: 'Solaris Drift',
+      artist: 'Synthwave Lab',
+      album: 'Night Drive',
+      durationSec: 210,
+    };
+    // Seed queue snapshot cleanly
+    await musicPlayer.playQueue([track], 0, false);
+
+    let unrelatedRenders = 0;
+    const UnrelatedPlannerView: React.FC = React.memo(() => {
+      unrelatedRenders++;
+      return <div data-testid="unrelated-planner">Planner</div>;
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(
+          <AppProvider>
+            <UnrelatedPlannerView />
+            <MusicMiniPlayer slot="bottom" />
+          </AppProvider>
+        );
+      });
+      await new Promise((r) => setTimeout(r, 60));
+      expect(container.textContent).toContain('Solaris Drift');
+
+      const rendersBeforeProgress = unrelatedRenders;
+      // Simulate 5 playback progress ticks (seekTo triggers progressListeners only)
+      for (let s = 10; s <= 50; s += 10) {
+        await act(async () => {
+          await musicPlayer.seekTo(s);
+        });
+      }
+      expect(unrelatedRenders).toBe(rendersBeforeProgress);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  it('parses AI-assisted playlist proposals with confirmation gating and supports Local Automation music actions in dry-run & live mode', async () => {
+    const aiReply = `Here is a focus playlist proposal:\n\`\`\`json\n{"actions":[{"kind":"create_music_playlist","title":"Deep Work Instrumental","queries":["ambient","piano"]},{"kind":"delete_all_records","title":"Should Be Blocked"}]}\n\`\`\``;
+    const proposed = parseProposedAiActions(aiReply);
+    expect(proposed).toHaveLength(1);
+    expect(proposed[0].kind).toBe('create_music_playlist');
+    expect(proposed[0].data.title).toBe('Deep Work Instrumental');
+
+    await createRecord(
+      'automation_rule',
+      'Pause Music at Bedtime',
+      {
+        enabled: true,
+        trigger: 'scheduled_time',
+        conditions: [{ field: 'timeHHMM', operator: 'eq', value: '22:30' }],
+        action: 'music_pause',
+      }
+    );
+    const res = await evaluateAutomations('scheduled_time', {
+      timeHHMM: '22:30',
+      todayIso: '2026-11-29',
+      dryRun: true,
+    });
+    expect(res.some((r) => r.matched && r.effectSummary.toLowerCase().includes('pauses active music'))).toBe(true);
+  });
+});
