@@ -96,13 +96,15 @@ describe('Free & Paid Entitlements + Cryptographic Ed25519 Owner License', () =>
 
     const proSettings = {
       ...createDefaultSettings(),
-      entitlement: { tier: 'pro' as const, source: 'play_billing' as const },
+      entitlement: { tier: 'pro' as const, source: 'play_billing' as const,
+        offlineGraceUntil: new Date(Date.now() + 86_400_000).toISOString() },
     };
     expect(getEffectivePlanTier(proSettings)).toBe('pro');
     expect(getMaxWorkspacesForTier(proSettings)).toBeGreaterThan(1);
     expect(isFeatureEntitled(proSettings, 'cross_device_sync')).toBe(true);
     expect(isFeatureEntitled(proSettings, 'family_sharing')).toBe(true);
     expect(isFeatureEntitled(proSettings, 'home_assistant')).toBe(true);
+    expect(getEffectivePlanTier(proSettings, Date.now() + 2 * 86_400_000)).toBe('free');
 
     // Pricing draft must remain unapproved until owner confirms retail prices
     expect(PLANADAY_PRICING_DRAFT.approvedByOwner).toBe(false);

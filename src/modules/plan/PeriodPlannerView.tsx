@@ -13,7 +13,7 @@ import {
   getMonthCalendarGrid,
   getWeekDateRange,
 } from '../../core/periodSpreads';
-import { completeActionAtomically, findFreeTimeGaps, minutesToTime, timeToMinutes } from '../../core/planActions';
+import { completeActionAtomically, findFreeTimeGaps, minutesToTime } from '../../core/planActions';
 import { formatCents } from '../../core/receiptMoney';
 import { createRecord, updateRecord } from '../../core/repository';
 import { addDaysIso, formatDateLocalized } from '../../core/temporal';
@@ -40,6 +40,13 @@ function moodToColor(mood?: string): string {
   if (mood === 'Okay') return '#d4b46a';
   if (mood === 'Low') return '#d4845a';
   return '#b5453a';
+}
+
+function formatSpending(totals: Record<string, number>): string {
+  return Object.entries(totals).sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, cents]) => currency === 'unknown'
+      ? formatCents(cents, 'Currency unknown') : formatCents(cents, currency))
+    .join(' · ');
 }
 
 export const PeriodPlannerView: React.FC = () => {
@@ -347,7 +354,7 @@ export const PeriodPlannerView: React.FC = () => {
           <div className="dp-card dp-stack" style={{ padding: 10, gap: 2 }}>
             <span className="dp-muted" style={{ fontSize: '0.75rem' }}>Notes & Spending</span>
             <strong style={{ fontSize: '1.1rem', fontVariantNumeric: 'tabular-nums' }}>
-              {periodSummary.notesCount} notes · {formatCents(periodSummary.expenseCents, settings.defaultCurrency)}
+              {periodSummary.notesCount} notes · {formatSpending(periodSummary.expensesByCurrency) || 'No spending'}
             </strong>
           </div>
         </div>
@@ -423,11 +430,7 @@ export const PeriodPlannerView: React.FC = () => {
             >
               {weekRange.visibleDates.map((d) => {
                 const snap = weekSnapshots.get(d)!;
-                const gaps = findFreeTimeGaps(
-                  snap.events
-                    .filter((e) => !e.payload.allDay && e.payload.startTime)
-                    .map((e) => ({ startMin: timeToMinutes(e.payload.startTime!), endMin: timeToMinutes(e.payload.endTime || '10:00') }))
-                );
+                const gaps = findFreeTimeGaps(snap.timedIntervals);
                 const freeHrs = (gaps.reduce((s, g) => s + g.durationMin, 0) / 60).toFixed(1);
                 return (
                   <div
@@ -789,7 +792,7 @@ export const PeriodPlannerView: React.FC = () => {
                     {m.eventsCount} events · {m.tasksCompleted}/{m.tasksTotal} tasks · {m.choresCompleted} chores
                   </div>
                   <div className="dp-muted" style={{ fontSize: '0.76rem', fontVariantNumeric: 'tabular-nums' }}>
-                    {m.notesCount} notes · {formatCents(m.expenseCents, settings.defaultCurrency)}
+                    {m.notesCount} notes · {formatSpending(m.expensesByCurrency) || 'No spending'}
                   </div>
                 </button>
               ))}
@@ -805,11 +808,7 @@ export const PeriodPlannerView: React.FC = () => {
           {Array.from({ length: 30 }, (_, i) => addDaysIso(activeDate, i)).map((d) => {
             const snap = computeDaySnapshot(d, records, { visibleCalendarIds, logicalToday });
             if (!snap.events.length && !snap.tasksDo.length && !snap.choresDue.length) return null;
-            const gaps = findFreeTimeGaps(
-              snap.events
-                .filter((e) => !e.payload.allDay && e.payload.startTime)
-                .map((e) => ({ startMin: timeToMinutes(e.payload.startTime!), endMin: timeToMinutes(e.payload.endTime || '10:00') }))
-            );
+            const gaps = findFreeTimeGaps(snap.timedIntervals);
             return (
               <div key={d} className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
                 <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>

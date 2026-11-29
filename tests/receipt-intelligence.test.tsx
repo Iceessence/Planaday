@@ -67,6 +67,19 @@ describe('Planaday Intelligent Receipt Scanning, Reconciliation & Inventory Mana
     await resetDb();
   });
 
+  it.each(['11 / 29 / 26', '29 NOV 2026', '20261129'])('recognizes a Trader Joe’s footer with date %s', footerDate => {
+    const receipt = parseReceiptText([
+      "TRADER JOE'S #0272", 'ORDER #A9042', 'ORGANIC OATS 3.99 F',
+      'TOTAL 3.99', 'DATE: ' + footerDate + '  TIME 9:03 PM  TRAN. #0047', 'THANK YOU',
+    ].join('\n'));
+    expect(receipt.metadata).toMatchObject({
+      transactionDate: '2026-11-29', transactionTime: '21:03', transactionId: '0047',
+      printedTotalCents: 399,
+    });
+    expect(receipt.lines.map(line => line.normalizedName)).toEqual(['Organic Oats']);
+    expect(receipt.computedTotalCents).toBe(399);
+  });
+
   it('reconciles and saves the reported Trader Joe’s amounts without treating payment and receipt metadata as inventory', async () => {
     const reconstructed = fs.readFileSync(path.join('tests', 'fixtures', 'trader-joes-0272-reconstructed.txt'), 'utf8');
     const parsed = parseReceiptText(reconstructed);

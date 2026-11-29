@@ -9,7 +9,7 @@ This guide upgrades your existing Dockge stack **dayplana** and installs matchin
 | Version, sync protocol and server identity | http://192.168.88.31:3000/api/health |
 | TrueNAS storage | 192.168.88.49 |
 
-The live server reported 4.1.0, sync protocol 2, authentication disabled and owner setup pending. Version 5.0.0 keeps sync protocol 2 and the same local and server storage identities. Use the 5.0.0 source archive or an image published from its exact Git commit.
+An earlier check reported version 4.1.0 and protocol 2 at the live address. Check the current health endpoint before an update. Version 5.0.0 keeps sync protocol 2. Use a source archive or image from the exact Git revision you intend to install on all devices.
 
 These instructions cover the clients for the existing port 3000 deployment. Their Android package is `com.dayplana.planner` and their Windows app is named **Planaday**. The separate **Planaday Native** Kotlin project has Android package `com.planaday.nativeapp`, its own backups, and its own PostgreSQL sync stack on port 8420. Use that project's [setup guide](https://github.com/Iceessence/Planaday-Native/blob/main/README.md) and [Compose file](https://github.com/Iceessence/Planaday-Native/blob/main/deployment/docker-compose.yml) if those are the apps you have installed.
 
@@ -274,6 +274,27 @@ The YAML above supports ordinary CPU and offline use. If you set up NVIDIA Conta
 ## Verification for this revision
 
 See [the feature check](FEATURE-CHECK-5.0.md) for what was exercised. Use the release checksums to verify copied files. The production Docker mount inspection, deployment, and Android signing with the key used on your phone are performed in your environment.
+
+## Stage the ecosystem stabilization candidate
+
+Use the full commit from the local `codex/planaday-ecosystem-stabilization` branch. The older `v5.0.0` tag identifies the earlier release. Apply the candidate to a separate test stack with a restored copy of the database and blobs. Give that stack its own container name, host port, database volume, and blob directory. Keep the production mounts untouched during the test.
+
+~~~powershell
+$source = 'C:\Platz Apps\Planaday'
+$revision = git -C $source rev-parse 'codex/planaday-ecosystem-stabilization^{commit}'
+$shortRevision = $revision.Substring(0, 12)
+$archive = Join-Path $env:USERPROFILE "Downloads\planaday-5.0.0-$shortRevision-source.tar.gz"
+git -C $source archive --format=tar.gz --prefix=planaday-5.0.0/ -o $archive $revision
+Get-FileHash -LiteralPath $archive -Algorithm SHA256
+~~~
+
+Use that archive and tag the image `planaday-local:5.0.0-<short-revision>`. In section 3 use the same `$revision` and a fresh build directory.
+
+1. On each existing client, sync, export a Full ZIP, and record the signed-in account. Avoid deleting browser or app data during an account migration. If an earlier family sign-in left unsynced data in a legacy cache, preserve the device and backup until the account's data is confirmed.
+2. Follow section 2 with a source archive of the candidate commit and a unique image tag. Use the checked-in Compose file and keep the existing production volume and blob path when ready to upgrade the production stack. The candidate's database changes are additive. Use the cold backup procedure before rolling back any server that has already opened the database.
+3. To enable the Docker integration relays, set `PLANADAY_NAVIDROME_ORIGINS` and `PLANADAY_HOME_ASSISTANT_ORIGINS` in the stack's `.env`. Each value is a comma-separated list of your actual trusted origins, including the scheme and port and without a trailing slash or path. The application may use a base path on an approved origin. For example, set `PLANADAY_NAVIDROME_ORIGINS=http://navidrome:4533` only when the Planaday container can resolve and reach that service. Supply credentials through Planaday's integration settings.
+4. Build the Windows portable application from the same commit as the server. For Android, install SDK Platform 36 and Build Tools 36.0.0, then follow section 5 with the same commit. A local debug build is suitable for an emulator. An in-place handset update requires the existing app's signing key and a version code higher than the installed build.
+5. Verify one private account and one read-only share, then revoke the share and sync the receiving device. Test a small attachment, a receipt correction and, if configured, Navidrome seeking and Home Assistant connectivity before moving the rest of the devices to the candidate. [Dockge stack YAML](dockge.compose.yml) · [Audit and release gates](../audits/planaday-ecosystem-stabilization/README.md)
 
 ### Build the 5.0.0 receipt corrections candidate
 

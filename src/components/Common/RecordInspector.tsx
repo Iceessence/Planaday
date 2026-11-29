@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, ExternalLink, RotateCcw, Star, X } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { useRecordById } from '../../core/queries';
+import { isRecordReadOnly } from '../../core/recordVisibility';
 import { updateRecord } from '../../core/repository';
 import { completeActionAtomically } from '../../core/planActions';
 import { ModalDialog } from './ModalDialog';
@@ -35,7 +36,7 @@ export const RecordInspector: React.FC = () => {
       title={record.title || `${record.type.replace(/_/g, ' ')} details`}
       footer={
         <div className="dp-between" style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
-          <div className="dp-row" style={{ gap: 6 }}>
+          {!isRecordReadOnly(record) && <div className="dp-row" style={{ gap: 6 }}>
             {isActionable && (
               <button
                 type="button"
@@ -60,7 +61,7 @@ export const RecordInspector: React.FC = () => {
             >
               <Star size={13} /> {record.isImportant ? 'Important' : 'Mark Important'}
             </button>
-          </div>
+          </div>}
           <div className="dp-row" style={{ gap: 6 }}>
             <button
               type="button"

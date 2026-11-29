@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowLeft, Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import { getMonthCalendarGrid, getWeekDateRange, getYearStructure } from '../../core/periodSpreads';
+import { daysInMonth, getWeekDateRange, isLeapYear } from '../../core/periodSpreads';
 import { addDaysIso, formatDateLocalized } from '../../core/temporal';
 
 export type UnifiedPeriod = 'calendar' | 'day' | 'week' | 'month' | 'year';
@@ -31,11 +31,7 @@ export const PeriodNavToolbar: React.FC<{
     canGoBack,
     goBack,
   } = useApp();
-
-  const weekInfo = getWeekDateRange(activeDate, settings.weekStartsOn, settings.showWeekends);
-  const monthInfo = getMonthCalendarGrid(activeDate, settings.weekStartsOn);
   const yearNum = Number(activeDate.slice(0, 4)) || Number(logicalToday.slice(0, 4));
-  const yearInfo = getYearStructure(yearNum, settings.locale);
 
   const headingLabel = (() => {
     if (activePeriod === 'day') {
@@ -47,13 +43,15 @@ export const PeriodNavToolbar: React.FC<{
       });
     }
     if (activePeriod === 'week') {
+      const weekInfo = getWeekDateRange(activeDate, settings.weekStartsOn, settings.showWeekends);
       return `${formatDateLocalized(weekInfo.startIso, settings.locale, { month: 'short', day: 'numeric' })} – ${formatDateLocalized(weekInfo.endIso, settings.locale, { month: 'short', day: 'numeric', year: 'numeric' })}`;
     }
     if (activePeriod === 'month') {
-      return `${formatDateLocalized(monthInfo.monthStartIso, settings.locale, { month: 'long', year: 'numeric' })} (${monthInfo.daysInMonth} days)`;
+      const [year, month] = activeDate.split('-').map(Number);
+      return `${formatDateLocalized(activeDate, settings.locale, { month: 'long', year: 'numeric' })} (${daysInMonth(year, month)} days)`;
     }
     if (activePeriod === 'year') {
-      return `${yearNum} (${yearInfo.totalDays} days${yearInfo.isLeapYear ? ' · Leap Year' : ''})`;
+      return `${yearNum} (${isLeapYear(yearNum) ? '366 days · Leap Year' : '365 days'})`;
     }
     return formatDateLocalized(activeDate, settings.locale, { month: 'long', year: 'numeric' });
   })();

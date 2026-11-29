@@ -29,6 +29,38 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
     return { base, srv };
   }
 
+  it('allows only one device to claim an automation occurrence and keeps the claim account-scoped', async () => {
+    const { srv } = await startServer();
+    const post = (url: string, payload: Record<string, unknown>, token?: string) => srv.app.inject({
+      method: 'POST', url, payload,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const owner = (await post('/api/auth/setup', { passphrase: 'test owner passphrase', deviceId: 'owner-a' })).json();
+    const second = (await post('/api/auth/signin', { passphrase: 'test owner passphrase', deviceId: 'owner-b' })).json();
+    await post('/api/users/register', {
+      username: 'member', displayName: 'Member', passphrase: 'test member passphrase',
+    }, owner.token);
+    const member = (await post('/api/users/signin', { username: 'member', passphrase: 'test member passphrase' })).json();
+    const now = new Date().toISOString();
+    const ruleId = 'rule-test-claim';
+    const push = await post('/api/sync/push', { deviceId: 'owner-a', operations: [{
+      opId: 'create-automation', recordId: ruleId, operation: 'upsert', baseRev: 0,
+      record: { id: ruleId, workspaceId: 'ws_personal', ownerProfileId: 'member-a',
+        type: 'automation_rule', title: 'Test Scheduled Rule', status: 'active',
+        payload: { enabled: true, trigger: 'scheduled_time', action: 'send_notification' },
+        rev: 1, deviceId: 'owner-a', createdAt: now, updatedAt: now },
+    }] }, owner.token);
+    expect(push.statusCode).toBe(200);
+    const body = { ruleId, workspaceId: 'ws_personal', profileId: 'member-a', eventKey: '2026-11-29T08:00' };
+    const claim = (token: string, payload = body) => post('/api/automations/claim', payload, token);
+    expect((await claim(member.token)).statusCode).toBe(404);
+    expect((await claim(owner.token, { ...body, profileId: 'member-b' })).statusCode).toBe(404);
+    const results = await Promise.all([claim(owner.token), claim(second.token)]);
+    expect(results.map(response => response.json().claimed).sort()).toEqual([false, true]);
+    expect((await claim(owner.token)).json().claimed).toBe(false);
+    expect((await claim(owner.token, { ...body, eventKey: '2026-11-30T08:00' })).json().claimed).toBe(true);
+  });
+
   it('strictly isolates private records between owner and spouse, enforces read vs edit shares, revokes with tombstones, and enforces blob ACLs', async () => {
     const { base } = await startServer();
     const now = new Date().toISOString();

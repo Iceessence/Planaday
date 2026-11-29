@@ -583,6 +583,13 @@ export class ServerAuthStore {
     return { ok: false, userId: null };
   }
 
+  public isDeviceTokenActive(tokenId: string, userId: string): boolean {
+    const active = this.db.prepare(`
+      SELECT 1 FROM auth_device_tokens WHERE token_id = ? AND COALESCE(user_id, ?) = ? AND revoked_at IS NULL
+    `).get(tokenId, OWNER_USER_ID, userId);
+    return Boolean(active) && !this.getUserById(userId)?.disabledAt;
+  }
+
   public listDevices(): DeviceTokenSummary[] {
     const rows = this.db
       .prepare(

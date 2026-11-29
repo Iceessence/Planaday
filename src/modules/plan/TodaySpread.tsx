@@ -25,12 +25,12 @@ import { isRecordVisibleForProfile, useApp } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode, shouldCarryForwardTasks } from '../../core/interfaceMode';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDaysIso, formatDateLocalized, formatTimeDisplay } from '../../core/temporal';
-import { computeChoreFreshnessAtDate, expandRecurrenceDates } from '../../core/recurrence';
+import { computeChoreFreshnessAtDate } from '../../core/recurrence';
+import { getDayEvents } from '../../core/periodSpreads';
 import { availableTaskGaps, calendarDayAvailability, plannerClock, planningWindow } from '../../core/dayPlanning';
 import {
   calendarBlockDuration,
   completeActionAtomically,
-  findFreeTimeGaps,
   minutesToTime,
   timeToMinutes,
 } from '../../core/planActions';
@@ -246,22 +246,9 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     [allTasks, yesterday]
   );
 
-  const dayEvents = useMemo(() => {
-    const out: Array<LifeRecord<CalendarEventPayload>> = [];
-    for (const ev of allEvents) {
-      if (ev.recurrence) {
-        const occ = expandRecurrenceDates(ev.payload.startDate, ev.recurrence, {
-          rangeStart: activeDate,
-          rangeEnd: activeDate,
-          maxCount: 2,
-        });
-        if (occ.length > 0) out.push(ev);
-      } else if (ev.payload.startDate <= activeDate && (ev.payload.endDate || ev.payload.startDate) >= activeDate) {
-        out.push(ev);
-      }
-    }
-    return out.sort((a, b) => (a.payload.startTime || '00:00').localeCompare(b.payload.startTime || '00:00'));
-  }, [allEvents, activeDate]);
+  const daySchedule = useMemo(() => getDayEvents(activeDate, allEvents), [activeDate, allEvents]);
+  const dayEvents = useMemo(() => [...new Map(daySchedule.map(entry => [entry.event.id, entry.event])).values()]
+    .sort((a, b) => (a.payload.startTime || '00:00').localeCompare(b.payload.startTime || '00:00')), [daySchedule]);
 
   // Split into Still Upcoming Today vs Earlier Today!
   const { upcomingEvents, pastEvents } = useMemo(() => {
@@ -276,18 +263,16 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
       if (ev.payload.allDay || !ev.payload.startTime) {
         up.push(ev);
       } else {
-        const endM = timeToMinutes(ev.payload.endTime || ev.payload.startTime);
-        if (endM > nowMin) up.push(ev);
+        if (daySchedule.some(entry => entry.event.id === ev.id && entry.endMin > nowMin)) up.push(ev);
         else past.push(ev);
       }
     }
     return { upcomingEvents: up, pastEvents: past };
-  }, [dayEvents, isViewingToday, isPastDay, nowMin]);
+  }, [dayEvents, daySchedule, isViewingToday, isPastDay, nowMin]);
 
   const availability = useMemo(() => calendarDayAvailability(allEvents, activeDate, settings.defaultTimeZone),
     [allEvents, activeDate, settings.defaultTimeZone]);
-  const plannedMinutes = useMemo(() => 1440 - findFreeTimeGaps(availability.busy, 0, 1440, 1)
-    .reduce((sum, gap) => sum + gap.durationMin, 0), [availability]);
+  const plannedMinutes = useMemo(() => daySchedule.reduce((sum, entry) => sum + entry.minutes, 0), [daySchedule]);
   const capacityMinutes = settings.dailyCapacityHours * 60;
   const overScheduled = plannedMinutes > capacityMinutes;
 

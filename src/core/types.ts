@@ -1726,6 +1726,7 @@ export interface AppSettings {
   signedInUsername?: string | null;
   signedInDisplayName?: string | null;
   signedInRole?: 'owner' | 'member' | null;
+  signedInServerId?: string | null;
   // Commercial entitlement & licensing state
   entitlement?: EntitlementState;
   // Expanded customizable mobile bottom navigation

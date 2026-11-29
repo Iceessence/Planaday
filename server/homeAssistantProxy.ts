@@ -1,7 +1,4 @@
-// Authenticated Home Assistant Proxy Helper for Self-Hosted Docker Server
-// - Always forwards the user's official Home Assistant Long-Lived Access Token (never bypasses HA auth!)
-// - Validates URL scheme strictly (http/https only, no cloud metadata 169.254.169.254, no embedded credentials)
-// - Allows user-configured local LAN / Tailscale Home Assistant addresses cleanly when explicitly called by an authenticated Planaday user.
+import { openIntegrationResponse, readIntegrationBody, requireIntegrationOrigin } from './localIntegrationHttp.js';
 
 export interface HaProxyTarget {
   baseUrl: string;
@@ -39,9 +36,11 @@ export function validateHomeAssistantBaseUrl(rawUrl: string): URL {
 export async function haProxyRequest<T = unknown>(
   target: HaProxyTarget,
   apiPath: string,
-  opts: { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number; expectBinary?: boolean } = {}
+  opts: { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number; expectBinary?: boolean;
+    allowedOrigins?: string } = {}
 ): Promise<{ ok: boolean; status: number; data?: T; buffer?: Buffer; contentType?: string; error?: string }> {
   const base = validateHomeAssistantBaseUrl(target.baseUrl);
+  requireIntegrationOrigin(base, opts.allowedOrigins ?? process.env.PLANADAY_HOME_ASSISTANT_ORIGINS ?? '');
   const cleanPath = apiPath.startsWith('/') ? apiPath : `/${apiPath}`;
   if (!cleanPath.startsWith('/api/')) {
     throw new Error('Home Assistant proxy only allows official /api/* endpoints.');
@@ -50,7 +49,8 @@ export async function haProxyRequest<T = unknown>(
     throw new Error('Missing Home Assistant Long-Lived Access Token.');
   }
 
-  const url = `${base.origin}${base.pathname.replace(/\/+$/, '')}${cleanPath}`;
+  const url = new URL(base.origin);
+  url.pathname = `${base.pathname.replace(/\/+$/, '')}${cleanPath}`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 8000);
 
@@ -61,34 +61,28 @@ export async function haProxyRequest<T = unknown>(
     if (opts.body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
-    const res = await fetch(url, {
+    const body = opts.body === undefined ? undefined : JSON.stringify(opts.body);
+    if (body !== undefined) headers['Content-Length'] = String(Buffer.byteLength(body));
+    const res = await openIntegrationResponse(url, {
       method: opts.method ?? 'GET',
       headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body,
+      timeoutMs: opts.timeoutMs ?? 8000,
       signal: controller.signal,
     });
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      return {
-        ok: false,
-        status: res.status,
-        error: errText ? `Home Assistant HTTP ${res.status}: ${errText.slice(0, 160)}` : `Home Assistant HTTP ${res.status}`,
-      };
+    const status = res.statusCode ?? 502;
+    if (status < 200 || status >= 300) {
+      res.destroy();
+      return { ok: false, status: status >= 400 ? status : 502, error: `Home Assistant HTTP ${status}` };
     }
 
+    const buffer = await readIntegrationBody(res, 4 * 1024 * 1024);
     if (opts.expectBinary) {
-      const ab = await res.arrayBuffer();
-      return {
-        ok: true,
-        status: res.status,
-        buffer: Buffer.from(ab),
-        contentType: res.headers.get('content-type') || 'image/jpeg',
-      };
+      return { ok: true, status, buffer, contentType: res.headers['content-type'] || 'image/jpeg' };
     }
 
-    const data = (await res.json()) as T;
-    return { ok: true, status: res.status, data };
+    return { ok: true, status, data: JSON.parse(buffer.toString('utf8')) as T };
   } catch (err) {
     return {
       ok: false,

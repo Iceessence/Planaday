@@ -12,6 +12,8 @@ services:
       - PORT=3000
       - HOST=0.0.0.0
       - DATA_DIR=/data
+      - PLANADAY_NAVIDROME_ORIGINS=${PLANADAY_NAVIDROME_ORIGINS:-}
+      - PLANADAY_HOME_ASSISTANT_ORIGINS=${PLANADAY_HOME_ASSISTANT_ORIGINS:-}
       # Optional: point to local Ollama instance on host for BYOK AI helpers
       # - OLLAMA_BASE_URL=http://host.docker.internal:11434
     volumes:

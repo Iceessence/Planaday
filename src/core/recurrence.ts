@@ -39,7 +39,7 @@ export function expandRecurrenceDates(
 ): string[] {
   const rangeStart = options.rangeStart ?? startDate;
   const rangeEnd = options.rangeEnd ?? addDaysIso(startDate, 366);
-  const maxCount = options.maxCount ?? 250;
+  const maxCount = options.maxCount ?? Infinity;
   if (maxCount <= 0 || rangeEnd < rangeStart) return [];
 
   if (!rule) {
@@ -258,13 +258,13 @@ export function computeChoreFreshnessAtDate(chore: ChorePayload, asOfDateIso: st
   const hasInterval = Number.isFinite(rawInterval) && rawInterval > 0;
   const interval = hasInterval ? Math.max(1, rawInterval) : 7;
 
-  let effectiveDue = chore.nextDueDate;
-  if (lastDone && chore.choreMode === 'after_completion') {
-    effectiveDue = addDaysIso(lastDone, interval);
+  const nextCompletion = (chore.completions ?? []).reduce<ChorePayload['completions'][number] | undefined>(
+    (next, c) => c.completedDate > asOfDateIso && (!next || c.completedAt < next.completedAt) ? c : next, undefined);
+  let effectiveDue = nextCompletion?.scheduledDueDate ?? chore.nextDueDate;
+  if (nextCompletion && !nextCompletion.scheduledDueDate && lastDone && chore.choreMode !== 'fixed') {
+    effectiveDue = computeNextChoreDueDate(chore, lastDone);
   }
-  if (chore.snoozedUntil && chore.snoozedUntil > effectiveDue) {
-    effectiveDue = chore.snoozedUntil;
-  }
+  if (!nextCompletion && chore.snoozedUntil && chore.snoozedUntil > effectiveDue) effectiveDue = chore.snoozedUntil;
 
   const daysUntilDue = diffDaysIso(asOfDateIso, effectiveDue);
   if (daysUntilDue < 0) {

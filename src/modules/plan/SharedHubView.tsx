@@ -531,6 +531,7 @@ export const SharedHubView: React.FC = () => {
                     displayName: redeemName || redeemUsername,
                     passphrase: redeemPass,
                   });
+                  if (res.reloading) return;
                   pushToast(`Welcome ${res.user.displayName}! Connected to your private workspace.`, { tone: 'ok' });
                   setRedeemCode('');
                   setRedeemPass('');
@@ -556,6 +557,7 @@ export const SharedHubView: React.FC = () => {
                 e.preventDefault();
                 try {
                   const res = await signInFamilyUser({ username: loginUsername, passphrase: loginPass });
+                  if (res.reloading) return;
                   pushToast(`Signed in as ${res.user.displayName}`, { tone: 'ok' });
                   setLoginPass('');
                   void triggerSyncNow();

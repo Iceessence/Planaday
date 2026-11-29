@@ -26,7 +26,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Native Google Play Billing v7 Capacitor Plugin for Planaday Pro (One-Time Lifetime & Optional Subscriptions).
+ * Native Google Play Billing v8 Capacitor Plugin for Planaday Pro (One-Time Lifetime & Optional Subscriptions).
  * Supports product queries, launchBillingFlow, automatic acknowledgement, and purchase restoration.
  */
 @CapacitorPlugin(name = "PlanadayBilling")
@@ -44,6 +44,7 @@ public class PlanadayBillingPlugin extends Plugin implements PurchasesUpdatedLis
                     .enableOneTimeProducts()
                     .build()
             )
+            .enableAutoServiceReconnection()
             .build();
     }
 
@@ -101,10 +102,10 @@ public class PlanadayBillingPlugin extends Plugin implements PurchasesUpdatedLis
                 .setProductList(inappList)
                 .build();
 
-            billingClient.queryProductDetailsAsync(params, (result, detailsList) -> {
+            billingClient.queryProductDetailsAsync(params, (result, products) -> {
                 JSArray arr = new JSArray();
-                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && detailsList != null) {
-                    for (ProductDetails d : detailsList) {
+                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                    for (ProductDetails d : products.getProductDetailsList()) {
                         productCache.put(d.getProductId(), d);
                         JSObject item = new JSObject();
                         item.put("productId", d.getProductId());
@@ -150,8 +151,9 @@ public class PlanadayBillingPlugin extends Plugin implements PurchasesUpdatedLis
                         .build()
                 ))
                 .build();
-            billingClient.queryProductDetailsAsync(params, (res, detailsList) -> {
-                if (res.getResponseCode() != BillingClient.BillingResponseCode.OK || detailsList == null || detailsList.isEmpty()) {
+            billingClient.queryProductDetailsAsync(params, (res, products) -> {
+                List<ProductDetails> detailsList = products.getProductDetailsList();
+                if (res.getResponseCode() != BillingClient.BillingResponseCode.OK || detailsList.isEmpty()) {
                     JSObject out = new JSObject();
                     out.put("ok", false);
                     out.put("error", "Product not found in Google Play Console (" + productId + ").");
@@ -239,15 +241,19 @@ public class PlanadayBillingPlugin extends Plugin implements PurchasesUpdatedLis
             billingClient.queryPurchasesAsync(
                 QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),
                 (res1, list1) -> {
-                    if (res1.getResponseCode() == BillingClient.BillingResponseCode.OK && list1 != null) {
-                        for (Purchase p : list1) all.put(serializePurchase(p));
+                    if (res1.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                        call.reject("Google Play could not check one-time purchases.");
+                        return;
                     }
+                    if (list1 != null) for (Purchase p : list1) all.put(serializePurchase(p));
                     billingClient.queryPurchasesAsync(
                         QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(),
                         (res2, list2) -> {
-                            if (res2.getResponseCode() == BillingClient.BillingResponseCode.OK && list2 != null) {
-                                for (Purchase p : list2) all.put(serializePurchase(p));
+                            if (res2.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                                call.reject("Google Play could not check subscriptions.");
+                                return;
                             }
+                            if (list2 != null) for (Purchase p : list2) all.put(serializePurchase(p));
                             JSObject out = new JSObject();
                             out.put("purchases", all);
                             call.resolve(out);

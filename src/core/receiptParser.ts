@@ -389,36 +389,39 @@ const CURRENCY_PATTERNS: Array<[RegExp, string]> = [
 ];
 
 function normalizeReceiptDate(raw: string): string | null {
-  const s = raw.trim();
+  const s = raw.trim().replace(/\s*([/.\-])\s*/g, '$1');
+  const date = (year: string, month: number, day: number) => {
+    const parsed = new Date(Date.UTC(Number(year), month - 1, day));
+    if (parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return null;
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  };
+  const compact = s.match(/^(20\d{2})(\d{2})(\d{2})$/);
+  if (compact) return date(compact[1], Number(compact[2]), Number(compact[3]));
   const iso = s.match(/^(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})$/);
   if (iso) {
     const m = Number(iso[2]);
     const d = Number(iso[3]);
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return `${iso[1]}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    }
+    return date(iso[1], m, d);
   }
   const us = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2}|\d{2})$/);
   if (us) {
     const m = Number(us[1]);
     const d = Number(us[2]);
     const yr = us[3].length === 2 ? `20${us[3]}` : us[3];
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return `${yr}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    }
+    return date(yr, m, d);
   }
   const monMap: Record<string, string> = {
     JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06',
     JUL: '07', AUG: '08', SEP: '09', SEPT: '09', OCT: '10', NOV: '11', DEC: '12',
   };
-  const named = s.toUpperCase().match(/^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*[\s.,-]+(\d{1,2})[\s,.-]+(20\d{2}|\d{2})$/);
+  const monthFirst = s.toUpperCase().match(/^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*[\s.,-]+(\d{1,2})[\s,.-]+(20\d{2}|\d{2})$/);
+  const dayFirst = s.toUpperCase().match(/^(\d{1,2})[\s.,-]+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*[\s,.-]+(20\d{2}|\d{2})$/);
+  const named = monthFirst ?? (dayFirst ? [dayFirst[0], dayFirst[2], dayFirst[1], dayFirst[3]] : null);
   if (named) {
     const mon = monMap[named[1].slice(0, 3)];
     const d = Number(named[2]);
     const yr = named[3].length === 2 ? `20${named[3]}` : named[3];
-    if (mon && d >= 1 && d <= 31) {
-      return `${yr}-${mon}-${String(d).padStart(2, '0')}`;
-    }
+    if (mon) return date(yr, Number(mon), d);
   }
   return null;
 }
@@ -491,7 +494,8 @@ const SUMMARY_OR_NON_ITEM_RE =
   /^\s*(?:SUB\s*-?\s*TOTAL|(?:SALES\s*|LOCAL\s*|STATE\s*|COUNTY\s*)?TAX|TOTAL|GRAND\s*TOTAL|CHANGE|CASH\s*TEND(?:ER(?:ED)?)?|TENDER(?:ED)?|VISA|MASTERCARD|MASTER\s*CARD|AMEX|AMERICAN\s*EXPRESS|DISCOVER|DEBIT|CREDIT|EBT|APPLE\s*PAY|GOOGLE\s*PAY|GIFT\s*CARD|APPROVED|APPROVAL|ACCOUNT|CHIP\s*READ|CONTACTLESS|ITEMS\s*SOLD|NUMBER\s*OF\s*ITEMS|YOU\s*SAVED|YOUR\s*SAVINGS|LOYALTY|REWARDS|POINTS|THANK\s*YOU|TEL|PHONE|CASHIER|REGISTER|LANE|TERM(?:INAL)?|INVOICE|DATE|TIME|OPEN\s*DAILY|RETURN\s*POLICY|CUSTOMER\s*COPY|MERCHANT\s*COPY)\b|^\s*(?:WWW\.|HTTPS?:|(?:MEMBER|STORE|CARD|REG|OP|TE|TR|TC|REF|ORDER)\s*#)/i;
 const BALANCE_LABEL_RE = /^\s*(?:(?:BALANCE|AMOUNT)\s*(?:DUE|TO\s+PAY)|(?:AMOUNT|TOTAL)\s+PAID)\b/i;
 const PAYMENT_DETAIL_RE = /^\s*(?:CARD\s+PAYMENT|PAYMENT(?:\s+AMOUNT)?|CASH\s+(?:PAID|RECEIVED)|AUTH(?:ORIZATION)?\s*(?:CODE|NO\.?|ID)|MERCHANT\s*(?:ID|NUMBER)|APPROVAL\s*CODE|APPLICATION\s*(?:ID|LABEL)|AID|ENTRY\s*MODE)(?=\W|$)|^\s*(?:AUTH(?:ORIZATION)?\s*#|[*X]{2,}\d{4}|CASH\s+[-+$]?\d)/i;
-const TRANSACTION_ID_RE = /\b(?:TRANS(?:ACTION)?|TRX|TR|TC|REC(?:EIPT)?|INV(?:OICE)?|ORDER|REF)\b\s*(?:(?:ID|NO\.?|NUMBER)\s*)?(?:[:#-]\s*|\s+)([A-Z0-9-]{4,24})\b/i;
+const EXPLICIT_TRANSACTION_ID_RE = /\b(?:TRAN(?:S(?:ACTION)?)?\.?|TXN\.?|TRN\.?|TRX\.?)(?:\s*(?:ID|NO\.?|NUMBER))?(?:\s*[:#]\s*|\s+)([A-Z0-9][A-Z0-9-]{0,23})\b/i;
+const TRANSACTION_ID_RE = /\b(?:TR|TC|REC(?:EIPT)?|INV(?:OICE)?|ORDER|REF)\b\s*(?:(?:ID|NO\.?|NUMBER)\s*)?(?:[:#-]\s*|\s+)([A-Z0-9-]{4,24})\b/i;
 
 const DISCOUNT_LINE_RE =
   /\b(COUPON|CPN|MFR\s*CPN|DISCOUNT|DISC|PROMO|BOGO|BUY\s*1\s*GET\s*1|INSTANT\s*SAV|SAVINGS|OFF\b|CLUB\s*SAV|LOYALTY\s*DISC|DIGITAL\s*CPN|SC\b|MINUS|SALE\s*SAV)\b/i;
@@ -650,6 +654,7 @@ export function parseReceiptText(
   let dateConfidence = 0;
   let transactionTime: string | undefined;
   let transactionId: string | undefined;
+  let hasExplicitTransactionId = false;
   let paymentMethod: string | undefined;
   let paymentMaskedId: string | undefined;
   let printedSubtotalCents: number | null = null;
@@ -670,14 +675,17 @@ export function parseReceiptText(
     // Date detection
     if (!transactionDate) {
       const dm =
-        line.match(/\b(20\d{2}[-/.]\d{1,2}[-/.]\d{1,2})\b/) ||
-        line.match(/\b(\d{1,2}[-/.]\d{1,2}[-/.](?:20\d{2}|\d{2}))\b/) ||
-        line.match(/\b((?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*[\s.,-]+\d{1,2}[\s,.-]+(?:20\d{2}|\d{2}))\b/i);
+        line.match(/\b(20\d{2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,2})\b/) ||
+        line.match(/\b(\d{1,2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*(?:20\d{2}|\d{2}))\b/) ||
+        line.match(/\b((?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*[\s.,-]+\d{1,2}[\s,.-]+(?:20\d{2}|\d{2}))\b/i) ||
+        line.match(/\b(\d{1,2}[\s.,-]+(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*[\s,.-]+(?:20\d{2}|\d{2}))\b/i) ||
+        line.match(/\bDATE\s*[:#]?\s*(20\d{6})\b/i);
       if (dm) {
         const parsed = normalizeReceiptDate(dm[1]);
         if (parsed) {
           transactionDate = parsed;
           dateConfidence = estimateLineConfidence(line, wordConfMap, defaultConf);
+          if (dm.index === 0 || /^\s*DATE\b/i.test(line)) nonItemLineIndices.add(i);
         }
       }
     }
@@ -692,9 +700,13 @@ export function parseReceiptText(
     }
 
     // Transaction / Receipt / Order ID detection
-    const transactionMatch = line.match(TRANSACTION_ID_RE);
+    const explicitTransactionMatch = line.match(EXPLICIT_TRANSACTION_ID_RE);
+    const transactionMatch = explicitTransactionMatch ?? line.match(TRANSACTION_ID_RE);
     if (transactionMatch && /\d/.test(transactionMatch[1])) {
-      transactionId ??= transactionMatch[1];
+      if (explicitTransactionMatch && !hasExplicitTransactionId) {
+        transactionId = transactionMatch[1];
+        hasExplicitTransactionId = true;
+      } else transactionId ??= transactionMatch[1];
       if (transactionMatch.index === 0) nonItemLineIndices.add(i);
     }
 

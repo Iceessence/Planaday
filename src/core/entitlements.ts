@@ -3,7 +3,7 @@
 // - Never holds existing user data hostage after downgrade (full read & export always allowed)
 // - Zero hardcoded passwords, zero client-side cheat toggles, zero permanent Play test purchases
 
-import type { AppSettings, EntitlementState, PlanTier } from './types';
+import type { AppSettings, EntitlementState, PlanTier, RecordType } from './types';
 
 export type EntitlementFeature =
   | 'cross_device_sync'
@@ -169,10 +169,11 @@ export async function verifySignedOwnerLicense(
 export function getEffectivePlanTier(settings: Pick<AppSettings, 'entitlement'>, nowMs = Date.now()): PlanTier {
   const ent: EntitlementState | undefined = settings.entitlement;
   if (ent?.tier === 'pro') {
-    // Check optional expiry / offline Play Billing grace period
-    if (ent.source === 'play_billing' && ent.expiresAt && Date.parse(ent.expiresAt) < nowMs) {
-      const graceEnd = ent.offlineGraceUntil ? Date.parse(ent.offlineGraceUntil) : 0;
-      if (graceEnd < nowMs) return 'free';
+    if (ent.source === 'play_billing') {
+      const validUntil = Date.parse(ent.expiresAt ?? ent.offlineGraceUntil ?? '');
+      if (!Number.isFinite(validUntil) || validUntil <= nowMs) return 'free';
+    } else if (ent.expiresAt && !(Date.parse(ent.expiresAt) > nowMs)) {
+      return 'free';
     }
     return 'pro';
   }
@@ -194,6 +195,38 @@ export function isFeatureEntitled(
   // Pro features return false when on Free tier.
   void feature;
   return false;
+}
+
+export function requireCommercialFeature(settings: Pick<AppSettings, 'entitlement'>, feature: EntitlementFeature): void {
+  if (getBuildDistributionChannel() !== 'play_store' || isFeatureEntitled(settings, feature)) return;
+  const label = PRO_FEATURE_CATALOG.find(entry => entry.key === feature)?.label ?? feature;
+  throw new Error(`${label} requires Planaday Pro.`);
+}
+
+export function requireCommercialRecordWrite(settings: Pick<AppSettings, 'entitlement'>, type: RecordType) {
+  if (type.startsWith('lab_')) return requireCommercialFeature(settings, 'laboratory');
+  switch (type) {
+    case 'automation_rule': return requireCommercialFeature(settings, 'automations');
+    case 'receipt':
+    case 'pantry_lot':
+    case 'product_catalog':
+    case 'product_alias': return requireCommercialFeature(settings, 'receipt_intelligence');
+    case 'pdf_doc':
+    case 'scanned_doc': return requireCommercialFeature(settings, 'pdf_studio');
+    case 'project':
+    case 'spreadsheet':
+    case 'presentation':
+    case 'whiteboard':
+    case 'game_project':
+    case 'game_entity':
+    case 'book_project':
+    case 'book_chapter':
+    case 'book_entity':
+    case 'code_project':
+    case 'code_snippet':
+    case 'kanban_board':
+    case 'kanban_card': return requireCommercialFeature(settings, 'advanced_studios');
+  }
 }
 
 /**
@@ -228,7 +261,7 @@ interface PlanadayBillingNativePlugin {
 }
 
 function getBillingPlugin(): PlanadayBillingNativePlugin | null {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || getBuildDistributionChannel() !== 'play_store') return null;
   const cap = (window as unknown as { Capacitor?: { Plugins?: { PlanadayBilling?: PlanadayBillingNativePlugin } } }).Capacitor;
   return cap?.Plugins?.PlanadayBilling ?? null;
 }
@@ -252,9 +285,14 @@ export async function purchasePlayProLifetime(): Promise<{ ok: boolean; entitlem
     return { ok: false, error: 'Google Play Billing is only available in the Google Play Store Android build.' };
   }
   const sku = PLANADAY_PRICING_DRAFT.skus.proLifetime.productId;
-  const res = await plugin.purchase({ productId: sku, billingType: 'one_time' });
-  if (!res.ok) {
-    return { ok: false, error: res.error || 'Purchase was cancelled or could not be completed.' };
+  let res;
+  try {
+    res = await plugin.purchase({ productId: sku, billingType: 'one_time' });
+  } catch {
+    return { ok: false, error: 'Google Play Billing could not finish the purchase. Try restoring purchases.' };
+  }
+  if (!res.ok || !res.acknowledged || res.productId !== sku || !res.purchaseToken) {
+    return { ok: false, error: res.error || 'Google Play has yet to confirm this purchase.' };
   }
   const now = new Date();
   const grace = new Date(now.getTime() + OFFLINE_ENTITLEMENT_GRACE_DAYS * 86_400_000).toISOString();
@@ -278,15 +316,23 @@ export async function restorePlayPurchases(): Promise<{ restored: boolean; entit
   if (!plugin) {
     return { restored: false, error: 'Google Play Billing is only available in the Google Play Store Android build.' };
   }
-  const res = await plugin.restorePurchases();
-  const proMatch = (res.purchases ?? []).find(
+  let res;
+  try {
+    res = await plugin.restorePurchases();
+  } catch {
+    return { restored: false, error: 'Google Play could not check purchases. Your current offline access is unchanged.' };
+  }
+  const owned = (res.purchases ?? []).filter(
     (p) =>
       p.purchaseState === 1 &&
       (p.productId === PLANADAY_PRICING_DRAFT.skus.proLifetime.productId ||
         p.productId === PLANADAY_PRICING_DRAFT.skus.hostedRelayOptional.productId)
   );
+  const proMatch = owned.find(p => p.acknowledged && p.purchaseToken);
   if (!proMatch) {
-    return { restored: false, error: 'No active Planaday Pro purchases were found on this Google Play account.' };
+    if (owned.length) return { restored: false, error: 'Google Play has yet to finalize a purchase.' };
+    return { restored: false, entitlement: { tier: 'free', source: 'default_free', distributionChannel: 'play_store' },
+      error: 'No active Planaday Pro purchases were found on this Google Play account.' };
   }
   const now = new Date();
   const grace = new Date(now.getTime() + OFFLINE_ENTITLEMENT_GRACE_DAYS * 86_400_000).toISOString();

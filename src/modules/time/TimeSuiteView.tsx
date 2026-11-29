@@ -19,6 +19,7 @@ import {
   Watch,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { persistedTimeState, saveStopwatches, subscribeStopwatchState, type ExtraStopwatchItem, type StopwatchLap } from '../../core/stopwatchService';
 import { COMMON_TIMEZONES, convertEventTimeZone, formatTimeDisplay } from '../../core/temporal';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { createId, db, DEFAULT_MODULE_PREFS, storeBlob } from '../../core/db';
@@ -39,7 +40,6 @@ import {
   scheduleNativeNotification,
   setLiveExtraStopwatches,
   setLiveStopwatchSnapshot,
-  subscribeStopwatchCommands,
   syncPushConfigToServer,
 } from '../../core/nativeAlarms';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
@@ -48,39 +48,7 @@ import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { ClockWidget, CLOCK_DESIGN_OPTIONS } from '../../components/Common/ClockWidget';
 import type { CalendarEventPayload, ChimeStyle, ChronometerNotificationAction, ClockVisualConfig, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
 
-export interface StopwatchLap {
-  index: number;
-  splitMs: number;
-  lapMs: number;
-}
-
-export interface ExtraStopwatchItem {
-  id: string;
-  label: string;
-  running: boolean;
-  startEpochMs: number | null;
-  baseMs: number;
-  laps: StopwatchLap[];
-}
-
-// Persist live Stopwatch, Extra Simultaneous Stopwatches, Laps & Pinned Cities across tab switches
-const persistedTimeState: {
-  swRunning: boolean;
-  swStartEpochMs: number | null;
-  swBaseMs: number;
-  swLaps: StopwatchLap[];
-  swLastNotifiedStep: number;
-  extraStopwatches: ExtraStopwatchItem[];
-  pinnedZones: string[] | null;
-} = {
-  swRunning: false,
-  swStartEpochMs: null,
-  swBaseMs: 0,
-  swLaps: [],
-  swLastNotifiedStep: 0,
-  extraStopwatches: [],
-  pinnedZones: null,
-};
+export type { StopwatchLap, ExtraStopwatchItem } from '../../core/stopwatchService';
 
 export function formatStopwatchMs(ms: number, precision: 'milliseconds' | 'centiseconds' | 'seconds' = 'centiseconds'): string {
   const safe = Math.max(0, Math.floor(ms));
@@ -256,9 +224,11 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
   const swLastNotifiedStepRef = useRef<number>(persistedTimeState.swLastNotifiedStep);
   useEffect(() => {
     persistedTimeState.swLaps = swLaps;
-  }, [swLaps]);
+    void saveStopwatches().catch(() => undefined);
+  }, [swLaps, swRunning]);
   useEffect(() => {
     persistedTimeState.extraStopwatches = extraStopwatches;
+    void saveStopwatches().catch(() => undefined);
     setLiveExtraStopwatches(
       extraStopwatches.map((es) => ({
         id: es.id,
@@ -276,86 +246,17 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     return () => window.clearInterval(id);
   }, [extraStopwatches, mp.stopwatchPrecision]);
 
-  // Execute lock-screen chronometer actions (Pause/Resume, Lap, Reset, Stop) sent from Android notifications
-  useEffect(() => {
-    return subscribeStopwatchCommands(({ id, action }) => {
-      const nowMs = Date.now();
-      if (id === 'primary_stopwatch') {
-        if (action === 'pause_resume') {
-          if (persistedTimeState.swRunning) {
-            const cur = swStartRef.current !== null ? swBaseRef.current + (nowMs - swStartRef.current) : swBaseRef.current;
-            swBaseRef.current = cur;
-            swStartRef.current = null;
-            persistedTimeState.swBaseMs = cur;
-            persistedTimeState.swStartEpochMs = null;
-            persistedTimeState.swRunning = false;
-            setSwElapsedMs(cur);
-            setSwRunning(false);
-            setLiveStopwatchSnapshot({ running: false, startedAtMs: null, elapsedMsWhenPaused: cur, lapCount: persistedTimeState.swLaps.length });
-          } else {
-            swStartRef.current = nowMs;
-            persistedTimeState.swStartEpochMs = nowMs;
-            persistedTimeState.swRunning = true;
-            setSwRunning(true);
-            setLiveStopwatchSnapshot({ running: true, startedAtMs: nowMs - swBaseRef.current, elapsedMsWhenPaused: swBaseRef.current, lapCount: persistedTimeState.swLaps.length });
-          }
-        } else if (action === 'lap') {
-          const cur = persistedTimeState.swRunning && swStartRef.current !== null ? swBaseRef.current + (nowMs - swStartRef.current) : swBaseRef.current;
-          setSwLaps((prev) => {
-            const prevSplit = prev.length > 0 ? prev[prev.length - 1].splitMs : 0;
-            const next = [...prev, { index: prev.length + 1, splitMs: cur, lapMs: cur - prevSplit }];
-            setLiveStopwatchSnapshot({
-              running: persistedTimeState.swRunning,
-              startedAtMs: persistedTimeState.swRunning && swStartRef.current !== null ? swStartRef.current - swBaseRef.current : null,
-              elapsedMsWhenPaused: cur,
-              lapCount: next.length,
-            });
-            return next;
-          });
-        } else if (action === 'reset' || action === 'stop' || action === 'restart') {
-          const restartNow = action === 'restart';
-          swBaseRef.current = 0;
-          swStartRef.current = restartNow ? nowMs : null;
-          swLastNotifiedStepRef.current = 0;
-          persistedTimeState.swRunning = restartNow;
-          persistedTimeState.swStartEpochMs = restartNow ? nowMs : null;
-          persistedTimeState.swBaseMs = 0;
-          persistedTimeState.swLastNotifiedStep = 0;
-          persistedTimeState.swLaps = [];
-          setSwRunning(restartNow);
-          setSwElapsedMs(0);
-          setSwLaps([]);
-          setLiveStopwatchSnapshot(restartNow ? { running: true, startedAtMs: nowMs, elapsedMsWhenPaused: 0, lapCount: 0 } : null);
-        }
-        return;
-      }
-      if (id.startsWith('extra_sw_')) {
-        setExtraStopwatches((prev) =>
-          prev
-            .map((es) => {
-              if (es.id !== id) return es;
-              const cur = es.running && es.startEpochMs !== null ? es.baseMs + (nowMs - es.startEpochMs) : es.baseMs;
-              if (action === 'pause_resume') {
-                return es.running
-                  ? { ...es, running: false, baseMs: cur, startEpochMs: null }
-                  : { ...es, running: true, startEpochMs: nowMs };
-              }
-              if (action === 'lap') {
-                const prevSplit = es.laps.length > 0 ? es.laps[es.laps.length - 1].splitMs : 0;
-                return { ...es, laps: [...es.laps, { index: es.laps.length + 1, splitMs: cur, lapMs: cur - prevSplit }] };
-              }
-              if (action === 'reset' || action === 'restart') {
-                return { ...es, running: action === 'restart', baseMs: 0, startEpochMs: action === 'restart' ? nowMs : null, laps: [] };
-              }
-              if (action === 'stop') {
-                return { ...es, running: false, baseMs: 0, startEpochMs: null, laps: [] };
-              }
-              return es;
-            })
-        );
-      }
-    });
-  }, []);
+  useEffect(() => subscribeStopwatchState(() => {
+    const state = persistedTimeState;
+    swStartRef.current = state.swStartEpochMs;
+    swBaseRef.current = state.swBaseMs;
+    swLastNotifiedStepRef.current = state.swLastNotifiedStep;
+    setSwRunning(state.swRunning);
+    setSwElapsedMs(state.swBaseMs + (state.swRunning && state.swStartEpochMs !== null
+      ? Math.max(0, Date.now() - state.swStartEpochMs) : 0));
+    setSwLaps(state.swLaps);
+    setExtraStopwatches(state.extraStopwatches);
+  }), []);
 
   const timeLedger = useLiveQuery(() => db.timeLedger.orderBy('startedAt').reverse().filter(entry => entry.workspaceId === settings.activeWorkspaceId).limit(40).toArray(), [settings.activeWorkspaceId]) ?? [];
   const alarms = useMemo(() => records.filter((r) => r.type === 'alarm'), [records]);

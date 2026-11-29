@@ -88,6 +88,13 @@ export class SyncDatabase {
         op_id TEXT PRIMARY KEY,
         applied_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS automation_runs (
+        owner_user_id TEXT NOT NULL,
+        rule_id TEXT NOT NULL,
+        event_key TEXT NOT NULL,
+        claimed_at TEXT NOT NULL,
+        PRIMARY KEY (owner_user_id, rule_id, event_key)
+      );
       CREATE TABLE IF NOT EXISTS sync_meta (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
@@ -116,6 +123,11 @@ export class SyncDatabase {
 
   public getRawDb(): DatabaseSync {
     return this.db;
+  }
+
+  public claimAutomationRun(ownerUserId: string, ruleId: string, eventKey: string): boolean {
+    return this.db.prepare('INSERT OR IGNORE INTO automation_runs VALUES (?, ?, ?, ?)')
+      .run(ownerUserId, ruleId, eventKey, new Date().toISOString()).changes === 1;
   }
 
   public getServerIdentity(): { serverId: string; syncEpoch: number } {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, getOrInitSettings } from '../src/core/db';
-import { runAiCompletion, selectModelForWorkload } from '../src/core/aiClient';
+import { isLocalAiEndpoint, runAiCompletion, selectModelForWorkload } from '../src/core/aiClient';
 import { applyConfirmedAiActions, parseProposedAiActions } from '../src/core/aiActions';
 import type { AiConfig } from '../src/core/types';
 
@@ -85,5 +85,21 @@ describe('Local Ollama & BYOK AI Assistant + Privacy & Confirmation Safeguards',
     const groceries = await db.records.where('type').equals('grocery_item').toArray();
     expect(tasks.some((t) => t.title === 'Buy coffee beans')).toBe(true);
     expect(groceries).toHaveLength(0);
+  });
+
+  it('refuses cleartext remote hosts and bounds direct provider responses without putting Gemini keys in URLs', async () => {
+    const config = { ...(await getOrInitSettings()).aiConfig!, enabled: true };
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('x'.repeat(2 * 1024 * 1024 + 1)));
+    const messages = [{ role: 'user' as const, content: 'Test only' }];
+    expect(isLocalAiEndpoint('https://10.example.test', 'ollama')).toBe(false);
+    const rejected = await runAiCompletion({ ...config, provider: 'ollama', endpoint: 'http://10.example.test' }, messages,
+      { fetchImpl: fetchSpy });
+    expect(rejected.ok).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const oversized = await runAiCompletion({ ...config, provider: 'gemini', endpoint: 'https://generativelanguage.googleapis.com/v1beta' },
+      messages, { apiKeyOverride: 'fixture-key', fetchImpl: fetchSpy });
+    expect(oversized.error).toMatch(/size limit/);
+    expect(fetchSpy.mock.calls[0][0]).not.toContain('fixture-key');
+    expect(fetchSpy.mock.calls[0][1]).toMatchObject({ redirect: 'error', headers: { 'x-goog-api-key': 'fixture-key' } });
   });
 });

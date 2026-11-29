@@ -1,5 +1,7 @@
 import { createId, db, getOrInitSettings } from './db';
 import { blobUrlCache } from './blobCache';
+import { canAccessRecord, isRecordReadOnly } from './recordVisibility';
+import { requireCommercialRecordWrite } from './entitlements';
 import type {
   LifeRecord,
   MealPlanPayload,
@@ -136,10 +138,12 @@ export async function createRecord<P = Record<string, unknown>>(
   options: SaveOptions = {}
 ): Promise<LifeRecord<P>> {
   const settings = await getOrInitSettings();
+  requireCommercialRecordWrite(settings, type);
   const now = new Date().toISOString();
   const record: LifeRecord<P> = {
     id: extra.id ?? createId(type.slice(0, 4)),
     workspaceId: extra.workspaceId ?? settings.activeWorkspaceId,
+    ownerUserId: settings.signedInUserId ?? undefined,
     type,
     title,
     status: extra.status ?? 'active',
@@ -177,6 +181,7 @@ export async function createRecord<P = Record<string, unknown>>(
     'rw',
     [db.records, db.outbox, db.undoStack, db.redoStack, db.revisions],
     async () => {
+      if (await db.records.get(record.id)) throw new Error('A record already uses this identifier.');
       await db.records.put(record as LifeRecord);
       if (!options.skipOutbox) await enqueueOutbox(record as LifeRecord, 0);
       if (!options.skipUndo) {
@@ -213,13 +218,14 @@ export async function updateRecord<P = Record<string, unknown>>(
       [db.records, db.outbox, db.undoStack, db.redoStack, db.revisions],
       async () => {
         const existing = (await db.records.get(id)) as LifeRecord<P> | undefined;
-        if (!existing) {
+        if (!existing || !canAccessRecord(existing, settings) || isRecordReadOnly(existing)) {
           updatedResult = null;
           return;
         }
 
         const now = new Date().toISOString();
         const nextRaw = typeof patch === 'function' ? patch(structuredClone(existing)) : { ...existing, ...patch };
+        if (!nextRaw.deletedAt) requireCommercialRecordWrite(settings, existing.type);
 
         const fieldUpdatedAt = { ...(existing.fieldUpdatedAt ?? {}) };
         let changed = false;
@@ -235,6 +241,8 @@ export async function updateRecord<P = Record<string, unknown>>(
         const updated: LifeRecord<P> = {
           ...nextRaw,
           id: existing.id,
+          ownerUserId: existing.ownerUserId,
+          sharePermission: existing.sharePermission,
           updatedAt: now,
           rev: existing.rev + 1,
           deviceId: settings.deviceId,
@@ -276,6 +284,7 @@ export async function batchApplyChanges(
   options: { skipUndo?: boolean; skipOutbox?: boolean; undoEntryId?: string } = {}
 ): Promise<void> {
   const wrote = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.revisions, db.settings, db.timeLedger], async () => {
+    const settings = await getOrInitSettings();
     const changes = await mutator();
     if (!changes.length) return false;
     // Reject stale snapshots rather than silently overwriting edits from another tab or operation.
@@ -287,10 +296,17 @@ export async function batchApplyChanges(
       if (JSON.stringify(current ?? null) !== JSON.stringify(ch.before ?? null)) {
         throw new Error(`Record changed during operation: ${ch.recordId}. Refresh and retry.`);
       }
+      if (current && (!canAccessRecord(current, settings) || isRecordReadOnly(current))) {
+        throw new Error('This item is unavailable or read-only in the current workspace and profile.');
+      }
+      if (current && ch.after && (current.sharePermission !== ch.after.sharePermission || current.ownerUserId !== ch.after.ownerUserId)) {
+        throw new Error('Change sharing permissions in the Shared Family Hub.');
+      }
     }
     const now = new Date().toISOString();
     for (const ch of changes) {
       if (ch.after) {
+        if (!ch.after.deletedAt) requireCommercialRecordWrite(settings, ch.after.type);
         await db.records.put(ch.after);
         if (!options.skipOutbox) await enqueueOutbox(ch.after, ch.before?.rev ?? 0);
       } else if (ch.before) {
@@ -346,9 +362,8 @@ export async function softDeleteRecord(
   cascade: DeleteCascadeOptions = {}
 ): Promise<{ trashed: LifeRecord | null; affectedCount: number }> {
   const target = await db.records.get(id);
-  if (!target || target.deletedAt) return { trashed: null, affectedCount: 0 };
-
   const settings = await getOrInitSettings();
+  if (!target || target.deletedAt || !canAccessRecord(target, settings) || isRecordReadOnly(target)) return { trashed: null, affectedCount: 0 };
   const now = new Date().toISOString();
   const changes: UndoEntry['changes'] = [];
 
@@ -449,9 +464,12 @@ export async function restoreFromTrash(id: string): Promise<LifeRecord | null> {
 }
 
 export async function permanentlyDeleteRecord(id: string): Promise<void> {
-  await db.transaction('rw', [db.records, db.revisions], async () => {
+  await db.transaction('rw', [db.records, db.revisions, db.settings], async () => {
     const current = await db.records.get(id);
-    if (!current?.deletedAt) throw new Error('Only records in Trash can be permanently removed.');
+    const settings = await getOrInitSettings();
+    if (!current?.deletedAt || !canAccessRecord(current, settings) || isRecordReadOnly(current)) {
+      throw new Error('Only editable records in this workspace’s Trash can be permanently removed.');
+    }
     await db.records.delete(id);
     await db.revisions.where('recordId').equals(id).delete();
   });

@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { getBuildDistributionChannel, requireCommercialFeature } from './entitlements';
 import type {
   AiConfig,
   AppSettings,
@@ -102,7 +103,19 @@ export class DayplanaDB extends Dexie {
   }
 }
 
-export const db = new DayplanaDB();
+export const LOCAL_DATABASE_NAME = 'dayplana-v2';
+export const ACCOUNT_DATABASE_KEY = 'planaday.active-account-database';
+
+export function getActiveDatabaseName(): string {
+  try {
+    const name = globalThis.localStorage?.getItem(ACCOUNT_DATABASE_KEY);
+    return name && /^dayplana-v2(?:\.(?:guest|account\.[a-z0-9_-]+\.[a-z0-9_-]+))?$/i.test(name) ? name : LOCAL_DATABASE_NAME;
+  } catch {
+    return LOCAL_DATABASE_NAME;
+  }
+}
+
+export const db = new DayplanaDB(getActiveDatabaseName());
 
 export function createId(prefix = 'rec'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -379,7 +392,7 @@ export function createDefaultSettings(): AppSettings {
       { id: 'ws_work', name: 'Work', emoji: '💼', color: '#3b6ea5' },
       { id: 'ws_lab', name: 'Laboratory', emoji: '🧪', color: '#2f7a78' },
       { id: 'ws_home', name: 'Home & Family', emoji: '🏡', color: '#b47438' },
-    ],
+    ].slice(0, getBuildDistributionChannel() === 'play_store' ? 1 : undefined),
     familyProfiles: [...DEFAULT_FAMILY_PROFILES],
     activeProfileId: 'all',
     eventCategories: [...DEFAULT_EVENT_CATEGORIES],
@@ -798,6 +811,15 @@ export function mergeSettingsObject(base: AppSettings, patch: Partial<AppSetting
 export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
   return db.transaction('rw', db.settings, async () => {
     const current = await getOrInitSettings();
+    if (patch.workspaces?.some(workspace => !current.workspaces.some(existing => existing.id === workspace.id))) {
+      requireCommercialFeature(current, 'multiple_workspaces');
+    }
+    if (current.signedInServerId && patch.syncServerUrl !== undefined && patch.syncServerUrl !== current.syncServerUrl) {
+      throw new Error('Sign out before connecting this device to another server.');
+    }
+    if (current.signedInServerId && patch.syncFallbackUrl && patch.syncFallbackUrl !== current.syncFallbackUrl) {
+      throw new Error('Change the fallback server before signing in.');
+    }
     const merged = mergeSettingsObject(current, patch);
     await db.settings.put(merged);
     return merged;

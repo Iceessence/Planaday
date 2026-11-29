@@ -5,13 +5,24 @@ import './styles/shell.css';
 import './styles/modules.css';
 import './styles/print.css';
 import { ensureTemporal } from './core/temporal';
+import { checkAccountAtStartup } from './core/accountSession';
+import { ACCOUNT_DATABASE_KEY, db, getActiveDatabaseName } from './core/db';
+import { loadStopwatches } from './core/stopwatchService';
 import { App } from './App';
 
 async function bootstrap() {
   // Feature-detect native Temporal; dynamically load offline bundled polyfill if needed
-  await ensureTemporal();
+  const [, accountReady] = await Promise.all([ensureTemporal(), checkAccountAtStartup()]);
+  if (!accountReady) return;
+  await loadStopwatches();
   const root = document.getElementById('root');
   if (!root) throw new Error('Planaday root element is missing');
+  window.addEventListener('storage', event => {
+    if (event.key === ACCOUNT_DATABASE_KEY && getActiveDatabaseName() !== db.name) {
+      root.setAttribute('hidden', '');
+      window.location.reload();
+    }
+  });
 
   // Register Offline-First PWA Service Worker
   if ('serviceWorker' in navigator && import.meta.env.PROD) {

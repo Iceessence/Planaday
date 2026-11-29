@@ -8,6 +8,8 @@ import {
   updateSettings,
 } from './db';
 import { detectRuntimePlatform } from './nativeAlarms';
+import { getBuildDistributionChannel, isFeatureEntitled } from './entitlements';
+import { blobUrlCache } from './blobCache';
 import { compactOutbox, runOrphanBlobGC, subscribeRepository } from './repository';
 import type { LifeRecord, OperatingMode, OutboxOp, SyncConflict, SyncMode, SyncPolicyConfig } from './types';
 
@@ -843,6 +845,13 @@ async function syncAgainstBase(
   fetchImpl: typeof fetch,
   allowYieldOnActivity = false
 ): Promise<SyncPassResult> {
+  if (settings.signedInServerId) {
+    if (!settings.syncAuthToken) throw new Error('Sign in again before syncing this account.');
+    const health = await testServerConnection(base, fetchImpl);
+    if (!health.ok || health.serverId !== settings.signedInServerId) {
+      throw new Error('This sync server does not match the signed-in account.');
+    }
+  }
   const selectiveSet =
     settings.syncPolicy?.selectiveWorkspaceIds && settings.syncPolicy.selectiveWorkspaceIds.length > 0
       ? new Set(settings.syncPolicy.selectiveWorkspaceIds)
@@ -960,7 +969,9 @@ async function syncAgainstBase(
   }
 
   // 5. Apply pulled remote records safely (honoring selective workspace filter + semantic dedupe for offline-created singletons)
-  await db.transaction('rw', [db.records, db.outbox, db.syncConflicts], async () => {
+  const removedSharedBlobs: string[] = [];
+  await db.transaction('rw', [db.records, db.outbox, db.syncConflicts, db.blobs, db.drafts, db.revisions,
+    db.searchIndex, db.undoStack, db.redoStack], async () => {
   for (const remoteRec of pullJson.records ?? []) {
     if (remoteRec.deviceId === settings.deviceId) continue;
     if (selectiveSet && remoteRec.workspaceId && !selectiveSet.has(remoteRec.workspaceId)) continue;
@@ -1069,15 +1080,30 @@ async function syncAgainstBase(
   // Evict any records whose share access was revoked on the server so unauthorized devices do not keep stale copies
   const revokedIds = Array.isArray(pullJson.revokedRecordIds) ? pullJson.revokedRecordIds : [];
   if (revokedIds.length > 0) {
-    for (const rid of revokedIds) {
-      const existing = await db.records.get(rid);
-      if (existing && existing.sharePermission && existing.sharePermission !== 'owner') {
-        await db.records.delete(rid);
+    const revoked = (await db.records.bulkGet(revokedIds)).filter((record): record is LifeRecord =>
+      Boolean(record && (record.sharePermission === 'read' || record.sharePermission === 'edit')));
+    const ids = revoked.map(record => record.id);
+    if (ids.length) {
+      const idSet = new Set(ids);
+      const blobs = new Set(revoked.flatMap(record => [...extractReferencedBlobHashes(record)]));
+      await db.records.bulkDelete(ids);
+      await db.searchIndex.bulkDelete(ids);
+      await db.outbox.where('recordId').anyOf(ids).delete();
+      await db.drafts.where('recordId').anyOf(ids).delete();
+      await db.revisions.where('recordId').anyOf(ids).delete();
+      await db.syncConflicts.where('recordId').anyOf(ids).delete();
+      await db.undoStack.filter(entry => entry.changes.some(change => idSet.has(change.recordId))).delete();
+      await db.redoStack.filter(entry => entry.changes.some(change => idSet.has(change.recordId))).delete();
+      if (blobs.size) {
+        const retained = await collectReferencedBlobHashes([], true);
+        removedSharedBlobs.push(...[...blobs].filter(hash => !retained.has(hash)));
+        await db.blobs.bulkDelete(removedSharedBlobs);
       }
     }
   }
 
   });
+  for (const hash of removedSharedBlobs) blobUrlCache.invalidateHash(hash);
 
   if (Array.isArray(pullJson.revokedRecordIds) && pullJson.revokedRecordIds.length > 0) {
     try {
@@ -1138,12 +1164,14 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
   const openConflicts = await db.syncConflicts.filter((c) => !c.resolved).count();
   const queueBytesEstimate = estimateOpsBytes(pendingOps);
 
-  if (settings.operatingMode !== 'docker-sync' || policy.mode === 'offline') {
+  const syncEntitled = getBuildDistributionChannel() !== 'play_store' || isFeatureEntitled(settings, 'cross_device_sync');
+  if (settings.operatingMode !== 'docker-sync' || policy.mode === 'offline' || !syncEntitled) {
     nextAutoSyncAtMs = null;
     emitSyncState({
       status: 'standalone',
       syncMode: policy.mode,
-      syncDeferredReason: policy.mode === 'offline' ? 'Completely offline mode active — saved locally on device.' : undefined,
+      syncDeferredReason: policy.mode === 'offline' ? 'Completely offline mode active — saved locally on device.'
+        : !syncEntitled ? 'Cross-device sync requires Planaday Pro. These changes are saved on this device.' : undefined,
       nextAutoSyncAt: null,
       userActive: isUserActivelyInteracting(2500, started),
       pendingCount: pendingOps.length + unsyncedBlobCount,

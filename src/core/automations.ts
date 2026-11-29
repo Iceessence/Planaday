@@ -1,11 +1,13 @@
 import { db, getOrInitSettings } from './db';
+import { isRecordReadOnly } from './recordVisibility';
 import { createRecord, updateRecord } from './repository';
 import { canonicalizeIngredientName, inferAisle } from './kitchenActions';
 import { callHomeAssistantService, isSensitiveHomeAssistantAction } from './homeAssistant';
 import { musicPlayer } from './musicPlayer';
 import { fetchPlaylistDetail, getServersForActiveProfile } from './navidrome';
 import { getOfflineProfileScope } from './offlineMusic';
-import type { GroceryItemPayload, LifeRecord, NavView, NotePayload, TaskPayload } from './types';
+import { getBuildDistributionChannel, isFeatureEntitled } from './entitlements';
+import type { AppSettings, GroceryItemPayload, LifeRecord, NavView, NotePayload, RecordType, TaskPayload } from './types';
 
 export type AutomationTrigger =
   | 'alarm_dismissed'
@@ -107,6 +109,7 @@ export interface AutomationTriggerContext {
   timeHHMM?: string;
   todayIso?: string;
   workspaceId?: string;
+  profileId?: string | null;
   idempotencyKey?: string;
   dryRun?: boolean;
   _visitedRuleIds?: Set<string>;
@@ -336,6 +339,41 @@ function evaluateRuleConditions(rule: AutomationRulePayload, trigger: Automation
   return { ok: true };
 }
 
+function canRunRule(rule: LifeRecord, settings: AppSettings, context: AutomationTriggerContext) {
+  const profile = context.profileId ?? settings.activeProfileId;
+  return !rule.deletedAt && rule.status === 'active' && rule.workspaceId === settings.activeWorkspaceId &&
+    (!context.workspaceId || rule.workspaceId === context.workspaceId) &&
+    (!rule.ownerProfileId || rule.ownerProfileId === profile) &&
+    (!rule.ownerUserId || rule.ownerUserId === (settings.signedInUserId ?? 'usr_owner')) &&
+    rule.sharePermission !== 'read' && rule.sharePermission !== 'edit';
+}
+
+async function claimSynchronizedRun(rule: LifeRecord, eventKey: string, settings: AppSettings,
+  profileId: string | null): Promise<'claimed' | 'already-claimed' | 'unavailable'> {
+  if (settings.operatingMode !== 'docker-sync') return 'claimed';
+  if (!settings.syncServerUrl && !settings.signedInServerId && !settings.lastSyncServerId) return 'claimed';
+  const base = settings.syncServerUrl.replace(/\/+$/, '');
+  try {
+    if (settings.signedInServerId) {
+      const probe = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2500) });
+      if (!probe.ok || (await probe.json()).serverId !== settings.signedInServerId || !settings.syncAuthToken) {
+        return 'unavailable';
+      }
+    }
+    const response = await fetch(`${base}/api/automations/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json',
+        ...(settings.syncAuthToken ? { Authorization: `Bearer ${settings.syncAuthToken}` } : {}) },
+      body: JSON.stringify({ ruleId: rule.id, workspaceId: rule.workspaceId, eventKey, profileId }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) return 'unavailable';
+    return (await response.json()).claimed === true ? 'claimed' : 'already-claimed';
+  } catch {
+    return 'unavailable';
+  }
+}
+
 async function executeActionStep(
   step: AutomationActionStep,
   rule: LifeRecord<AutomationRulePayload>,
@@ -344,6 +382,10 @@ async function executeActionStep(
 ): Promise<{ summary: string; navigateView?: NavView; error?: string }> {
   const subject = context.subjectName || context.itemName || step.targetLabel || rule.payload.actionTargetLabel || 'Item';
   const dryRun = Boolean(context.dryRun);
+  const scope = { workspaceId: rule.workspaceId, ownerProfileId: rule.ownerProfileId ?? null };
+  const recordsForRule = (type: RecordType) => db.records.where('[workspaceId+type]').equals([scope.workspaceId, type])
+    .filter(record => !record.deletedAt && !isRecordReadOnly(record) &&
+      (!record.ownerProfileId || record.ownerProfileId === scope.ownerProfileId)).toArray();
 
   switch (step.action) {
     case 'open_morning_kickoff': {
@@ -359,7 +401,7 @@ async function executeActionStep(
       const itemName = subject || 'Pantry Staple';
       const canon = canonicalizeIngredientName(itemName);
       if (!dryRun) {
-        const existing = (await db.records.where('type').equals('grocery_item').toArray()).find(
+        const existing = (await recordsForRule('grocery_item')).find(
           (r) => !r.deletedAt && !(r.payload as GroceryItemPayload).checked && (r.payload as GroceryItemPayload).canonicalName === canon
         );
         if (!existing) {
@@ -371,7 +413,7 @@ async function executeActionStep(
             store: 'Local Market',
             checked: false,
             sourceLabel: `Automation: ${rule.title}`,
-          });
+          }, scope);
         }
       }
       return { summary: `Adds "${itemName}" to Smart Grocery List`, navigateView: 'shopping' };
@@ -383,7 +425,7 @@ async function executeActionStep(
           'task',
           title,
           { subtasks: [], boardColumn: 'next', sourceProvenance: `automation:${rule.id}` },
-          { doDate: todayIso, category: step.category || 'Automation', tags: ['automation'] }
+          { ...scope, doDate: todayIso, category: step.category || 'Automation', tags: ['automation'] }
         );
       }
       return { summary: `Creates task "${title}" for ${todayIso}`, navigateView: 'tasks' };
@@ -391,7 +433,7 @@ async function executeActionStep(
     case 'create_refill_task': {
       const medName = subject || 'Medication';
       if (!dryRun) {
-        const existing = (await db.records.where('type').equals('task').toArray()).find(
+        const existing = (await recordsForRule('task')).find(
           (r) => !r.deletedAt && r.status === 'active' && r.title.toLowerCase().includes(`refill ${medName.toLowerCase()}`)
         );
         if (!existing) {
@@ -399,7 +441,7 @@ async function executeActionStep(
             'task',
             `Refill ${medName}`,
             { subtasks: [], boardColumn: 'next', sourceProvenance: `automation:${rule.id}` },
-            { doDate: todayIso, dueDate: todayIso, priority: 'high', category: 'Health', tags: ['refill'] }
+            { ...scope, doDate: todayIso, dueDate: todayIso, priority: 'high', category: 'Health', tags: ['refill'] }
           );
         }
       }
@@ -440,7 +482,7 @@ async function executeActionStep(
           attachmentBlobIds: [],
           voiceMemoBlobIds: [],
           touchedDates: [todayIso],
-        });
+        }, scope);
       }
       return { summary: `Creates review note "${noteTitle}"`, navigateView: 'notes' };
     }
@@ -448,7 +490,7 @@ async function executeActionStep(
       const logTitle = step.targetLabel || rule.payload.actionTargetLabel || 'Home Maintenance Log';
       const entryLine = `- ${todayIso}: Completed **${subject}**`;
       if (!dryRun) {
-        const existing = (await db.records.where('type').equals('note').toArray()).find(
+        const existing = (await recordsForRule('note')).find(
           (r) => !r.deletedAt && r.title.toLowerCase() === logTitle.toLowerCase()
         ) as LifeRecord<NotePayload> | undefined;
         if (existing) {
@@ -465,16 +507,16 @@ async function executeActionStep(
             attachmentBlobIds: [],
             voiceMemoBlobIds: [],
             touchedDates: [todayIso],
-          });
+          }, scope);
         }
       }
       return { summary: `Logged "${subject}" in "${logTitle}"`, navigateView: 'notes' };
     }
     case 'refresh_recipe_availability': {
-      const lots = (await db.records.where('type').equals('pantry_lot').toArray()).filter(
+      const lots = (await recordsForRule('pantry_lot')).filter(
         (r) => !r.deletedAt && Number((r.payload as { quantity?: number }).quantity ?? 0) > 0
       );
-      const recipes = (await db.records.where('type').equals('recipe').toArray()).filter((r) => !r.deletedAt);
+      const recipes = await recordsForRule('recipe');
       const lotNames = new Set(lots.map((l) => canonicalizeIngredientName(String((l.payload as { ingredientName?: string }).ingredientName || l.title))));
       let cookable = 0;
       for (const rec of recipes) {
@@ -564,14 +606,11 @@ async function evaluateAutomationsInternal(
   const todayIso = context.todayIso || new Date().toISOString().slice(0, 10);
 
   const settings = await getOrInitSettings();
+  if (getBuildDistributionChannel() === 'play_store' && !isFeatureEntitled(settings, 'automations')) return [];
   const activeWs = context.workspaceId || settings.activeWorkspaceId;
 
-  const rules = (await db.records.where('type').equals('automation_rule').toArray()).filter(
-    (r) =>
-      !r.deletedAt &&
-      (r.payload as AutomationRulePayload).enabled &&
-      (!r.workspaceId || !activeWs || r.workspaceId === activeWs)
-  ) as Array<LifeRecord<AutomationRulePayload>>;
+  const rules = await db.records.where('[workspaceId+type]').equals([activeWs, 'automation_rule'])
+    .filter(r => canRunRule(r, settings, context) && Boolean(r.payload.enabled)).toArray() as Array<LifeRecord<AutomationRulePayload>>;
 
   const results: AutomationExecutionResult[] = [];
 
@@ -615,6 +654,16 @@ async function evaluateAutomationsInternal(
       });
       continue;
     }
+    if (!context.dryRun) {
+      const claim = await claimSynchronizedRun(rule, idemKey, settings, context.profileId ?? settings.activeProfileId);
+      if (claim !== 'claimed') {
+        results.push({ ruleId: rule.id, ruleTitle: rule.title, matched: false, dryRun: false,
+          skippedReason: claim === 'unavailable' ? 'The sync server could not confirm this automation.' : 'Already handled by another device.',
+          effectSummary: 'Skipped',
+        });
+        continue;
+      }
+    }
 
     visited.add(rule.id);
 
@@ -632,7 +681,12 @@ async function evaluateAutomationsInternal(
       if (delayMs > 0) {
         summaries.push(`Scheduled ${step.action} after ${step.delaySec}s delay`);
         setTimeout(() => {
-          void executeActionStep(step, rule, context, todayIso);
+          void Promise.all([getOrInitSettings(), db.records.get(rule.id)]).then(([current, currentRule]) => {
+            if (currentRule && current.signedInUserId === settings.signedInUserId && currentRule.rev === rule.rev + 1 &&
+              canRunRule(currentRule, current, context) && currentRule.payload.enabled) {
+              return executeActionStep(step, rule, context, todayIso);
+            }
+          }).catch(() => undefined);
         }, delayMs);
         continue;
       }

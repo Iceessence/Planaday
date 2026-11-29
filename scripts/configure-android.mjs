@@ -26,6 +26,7 @@ if (!plugins.some(plugin => plugin.pkg === '@capacitor/local-notifications')) {
 
 const manifestPath = resolve(root, androidMain, 'AndroidManifest.xml');
 const gradlePath = resolve(root, 'android/app/build.gradle');
+const variablesPath = resolve(root, 'android/variables.gradle');
 let manifest = readFileSync(manifestPath, 'utf8');
 let gradle = readFileSync(gradlePath, 'utf8');
 const codePattern = /^([ \t]*versionCode\s+)\d+[ \t]*$/m;
@@ -34,6 +35,11 @@ if (!manifest.includes('<application') || !manifest.includes('</activity>') ||
   !codePattern.test(gradle) || !namePattern.test(gradle) || !/minifyEnabled\s+(?:false|true)/.test(gradle)) {
   throw new Error('Android template changed. Review the generated manifest and Gradle file.');
 }
+const variables = readFileSync(variablesPath, 'utf8');
+if (!/compileSdkVersion\s*=\s*\d+/.test(variables) || !/targetSdkVersion\s*=\s*\d+/.test(variables)) {
+  throw new Error('Android SDK settings are missing in the generated Gradle variables.');
+}
+writeFileSync(variablesPath, variables.replace(/((?:compile|target)SdkVersion\s*=\s*)\d+/g, (_, prefix) => `${prefix}36`));
 
 const permissions = [
   'INTERNET',
@@ -129,10 +135,12 @@ if (!/shrinkResources\s+true/.test(gradle)) {
   gradle = gradle.replace(/minifyEnabled\s+true/, 'minifyEnabled true\n            shrinkResources true');
 }
 
-// Add Google Play Billing v7 + Jetpack Media3 ExoPlayer & MediaSession dependencies
+// Add Google Play Billing v8 and Jetpack Media3 ExoPlayer & MediaSession dependencies
 const depsToInject = [];
-if (!gradle.includes('com.android.billingclient:billing')) {
-  depsToInject.push("    implementation 'com.android.billingclient:billing:7.1.1'");
+if (gradle.includes('com.android.billingclient:billing')) {
+  gradle = gradle.replace(/com\.android\.billingclient:billing:[^'"]+/, 'com.android.billingclient:billing:8.0.0');
+} else {
+  depsToInject.push("    implementation 'com.android.billingclient:billing:8.0.0'");
 }
 if (!gradle.includes('androidx.media3:media3-exoplayer')) {
   depsToInject.push("    implementation 'androidx.media3:media3-exoplayer:1.5.1'");
@@ -335,7 +343,7 @@ if (!existingProguard.includes('androidx.media3')) {
 -keepclassmembers class * {
     @com.getcapacitor.PluginMethod <methods>;
 }
-# Keep Google Play Billing v7 & Jetpack Media3 ExoPlayer / MediaSession classes
+# Keep Google Play Billing v8 & Jetpack Media3 ExoPlayer / MediaSession classes
 -keep class com.android.billingclient.api.** { *; }
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**

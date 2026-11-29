@@ -1,6 +1,7 @@
 // Client helpers for Multi-User Family Accounts, Invitations & Selective Server-Enforced Sharing
 
-import { getOrInitSettings, updateSettings } from './db';
+import { getOrInitSettings } from './db';
+import { activateAccount } from './accountSession';
 import { normalizeServerUrl } from './sync';
 
 export interface FamilyUserSummary {
@@ -90,7 +91,7 @@ export async function registerFamilyUser(
 export async function signInFamilyUser(
   payload: { username: string; passphrase: string; deviceLabel?: string },
   fetchImpl: typeof fetch = fetch
-): Promise<{ token: string; user: FamilyUserSummary }> {
+): Promise<{ token: string; user: FamilyUserSummary; reloading: boolean }> {
   const { base, settings } = await resolveApiContext();
   const res = await fetchImpl(`${base}/api/users/signin`, {
     method: 'POST',
@@ -106,11 +107,8 @@ export async function signInFamilyUser(
   if (!res.ok || !json.ok || !json.token || !json.user) {
     throw new Error(json.error || `Sign-in failed (HTTP ${res.status})`);
   }
-  await updateSettings({
-    syncAuthToken: json.token,
-    activeWorkspaceId: json.user.privateWorkspaceId,
-  });
-  return { token: json.token, user: json.user };
+  const { reloading } = await activateAccount(base, json.token, json.user.userId, fetchImpl);
+  return { token: json.token, user: json.user, reloading };
 }
 
 export async function createFamilyInvitation(
@@ -144,7 +142,7 @@ export async function listFamilyInvitations(fetchImpl: typeof fetch = fetch): Pr
 export async function redeemFamilyInvitation(
   payload: { code: string; username: string; displayName: string; passphrase: string; deviceLabel?: string },
   fetchImpl: typeof fetch = fetch
-): Promise<{ token: string; user: FamilyUserSummary; grantedShares: ServerResourceShare[] }> {
+): Promise<{ token: string; user: FamilyUserSummary; grantedShares: ServerResourceShare[]; reloading: boolean }> {
   const { base, settings } = await resolveApiContext();
   const res = await fetchImpl(`${base}/api/invitations/redeem`, {
     method: 'POST',
@@ -165,11 +163,8 @@ export async function redeemFamilyInvitation(
   if (!res.ok || !json.ok || !json.token || !json.user) {
     throw new Error(json.error || `Redeem failed (HTTP ${res.status})`);
   }
-  await updateSettings({
-    syncAuthToken: json.token,
-    activeWorkspaceId: json.user.privateWorkspaceId,
-  });
-  return { token: json.token, user: json.user, grantedShares: json.grantedShares ?? [] };
+  const { reloading } = await activateAccount(base, json.token, json.user.userId, fetchImpl);
+  return { token: json.token, user: json.user, grantedShares: json.grantedShares ?? [], reloading };
 }
 
 export async function revokeFamilyInvitation(inviteId: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {

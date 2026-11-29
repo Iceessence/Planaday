@@ -5,6 +5,7 @@
 // - Enforces strict URL validation (http/https only, blocks cloud metadata SSRF hosts, no embedded creds).
 
 import crypto from 'node:crypto';
+import { openIntegrationResponse, readIntegrationBody, requireIntegrationOrigin } from './localIntegrationHttp.js';
 
 export interface NavidromeProxyTarget {
   baseUrl: string;
@@ -21,6 +22,12 @@ const BLOCKED_METADATA_HOSTS = new Set([
 ]);
 
 const ALLOWED_REST_ENDPOINT_RE = /^[a-zA-Z0-9]+$/;
+const JSON_ENDPOINTS = new Set([
+  'ping', 'getOpenSubsonicExtensions', 'getAlbumList2', 'getAlbum', 'getArtists', 'getArtist', 'getArtistInfo2',
+  'search3', 'getGenres', 'getMusicFolders', 'getPlaylists', 'getPlaylist', 'createPlaylist', 'updatePlaylist',
+  'deletePlaylist', 'getStarred2', 'star', 'unstar', 'setRating', 'scrobble', 'getRandomSongs',
+  'getSimilarSongs2', 'getLyricsBySongId', 'getLyrics',
+]);
 
 export function validateNavidromeBaseUrl(rawUrl: string): URL {
   const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
@@ -67,6 +74,7 @@ export function buildSubsonicRestUrl(
   qs.set('f', 'json');
 
   for (const [k, v] of Object.entries(params)) {
+    if (['u', 'p', 't', 's', 'v', 'c', 'f', 'apiKey'].includes(k)) continue;
     if (v === undefined || v === null) continue;
     if (Array.isArray(v)) {
       for (const item of v) qs.append(k, String(item));
@@ -83,17 +91,26 @@ export async function navidromeRestRequest<T = unknown>(
   target: NavidromeProxyTarget,
   endpoint: string,
   params: Record<string, string | number | boolean | Array<string | number> | undefined> = {},
-  timeoutMs = 12000
+  timeoutMs = 12000,
+  allowedOrigins = process.env.PLANADAY_NAVIDROME_ORIGINS ?? '',
 ): Promise<{ ok: boolean; status: number; data?: T; error?: string }> {
-  const url = buildSubsonicRestUrl(target, endpoint, params);
+  if (!JSON_ENDPOINTS.has(endpoint.replace(/\.view$/i, '').replace(/^\/+/, ''))) {
+    throw new Error('This Subsonic endpoint is unavailable through the Planaday integration.');
+  }
+  const url = new URL(buildSubsonicRestUrl(target, endpoint, params));
+  requireIntegrationOrigin(url, allowedOrigins);
+  const timeout = Math.max(2000, Math.min(30000, timeoutMs));
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.max(2000, Math.min(30000, timeoutMs)));
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    const res = await fetch(url, { method: 'GET', signal: controller.signal });
-    if (!res.ok) {
-      return { ok: false, status: res.status, error: `Navidrome HTTP ${res.status}` };
+    const res = await openIntegrationResponse(url, { timeoutMs: timeout, signal: controller.signal });
+    const status = res.statusCode ?? 502;
+    if (status !== 200) {
+      res.destroy();
+      return { ok: false, status: status >= 400 ? status : 502, error: `Navidrome HTTP ${status}` };
     }
-    const json = (await res.json()) as { 'subsonic-response'?: { status?: string; error?: { message?: string; code?: number } } & T };
+    const json = JSON.parse((await readIntegrationBody(res, 8 * 1024 * 1024)).toString('utf8')) as
+      { 'subsonic-response'?: { status?: string; error?: { message?: string; code?: number } } & T };
     const sub = json?.['subsonic-response'];
     if (!sub) {
       return { ok: false, status: 502, error: 'Invalid Subsonic JSON response from server.' };
@@ -119,6 +136,7 @@ export async function navidromeRestRequest<T = unknown>(
 
 interface MediaTicketEntry {
   ownerUserId: string;
+  tokenId: string | null;
   target: NavidromeProxyTarget;
   endpoint: 'stream' | 'download' | 'getCoverArt';
   params: Record<string, string | number | boolean | undefined>;
@@ -144,13 +162,16 @@ export function issueNavidromeMediaTicket(
   target: NavidromeProxyTarget,
   endpoint: 'stream' | 'download' | 'getCoverArt',
   params: Record<string, string | number | boolean | undefined>,
-  ttlMs = 30 * 60 * 1000
+  tokenId: string | null,
+  allowedOrigins = process.env.PLANADAY_NAVIDROME_ORIGINS ?? '',
+  ttlMs = 30 * 60 * 1000,
 ): string {
-  validateNavidromeBaseUrl(target.baseUrl);
+  requireIntegrationOrigin(validateNavidromeBaseUrl(target.baseUrl), allowedOrigins);
   pruneExpiredTickets();
   const ticket = crypto.randomBytes(24).toString('base64url');
   mediaTickets.set(ticket, {
     ownerUserId,
+    tokenId,
     target: {
       baseUrl: target.baseUrl,
       username: target.username,

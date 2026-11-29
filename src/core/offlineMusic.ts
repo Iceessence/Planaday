@@ -133,8 +133,9 @@ function getDesktopOfflineBridge(): DesktopOfflineMusicBridge | null {
   return desk?.music ?? null;
 }
 
-export function getOfflineProfileScope(settings?: Pick<AppSettings, 'signedInUserId' | 'activeProfileId'> | null): string {
-  const userPart = settings?.signedInUserId ? `u_${settings.signedInUserId}` : 'local';
+export function getOfflineProfileScope(settings?: Pick<AppSettings, 'signedInServerId' | 'signedInUserId' | 'activeProfileId'> | null): string {
+  const userPart = settings?.signedInUserId
+    ? `u_${settings.signedInServerId ? `${settings.signedInServerId}_` : ''}${settings.signedInUserId}` : 'local';
   const profPart = settings?.activeProfileId && settings.activeProfileId !== 'all' ? settings.activeProfileId : 'primary';
   return `${userPart}_${profPart}`.replace(/[^a-zA-Z0-9_-]/g, '_');
 }

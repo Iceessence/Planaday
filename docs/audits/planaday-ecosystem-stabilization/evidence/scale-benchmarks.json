@@ -1,0 +1,17 @@
+{
+  "recordedAt": "2026-11-29T23:00:00.391Z",
+  "environment": "vitest-synthetic-node",
+  "benchmarks": {
+    "year10kAggregationMs": 898.75,
+    "monthSummaryFrom10kMs": 276.42,
+    "dailyNotes1kSingleDateSortMs": 0.81,
+    "indexedDbFullScan2kMs": 15.26,
+    "indexedDbSelectiveWindow2kMs": 20.68
+  },
+  "counts": {
+    "totalSyntheticRecords": 10000,
+    "indexedDbRows": 2000,
+    "selectiveWindowRows": 135,
+    "marchUniqueTasks": 278
+  }
+}

@@ -9,7 +9,8 @@ import {
   getYearStructure,
   isLeapYear,
 } from '../src/core/periodSpreads';
-import type { CalendarEventPayload, ExpensePayload, LifeRecord, TaskPayload } from '../src/core/types';
+import { computeChoreFreshnessAtDate, expandRecurrenceDates } from '../src/core/recurrence';
+import type { CalendarEventPayload, ChorePayload, ExpensePayload, LifeRecord, TaskPayload } from '../src/core/types';
 
 function makeRec<T>(
   id: string,
@@ -112,7 +113,7 @@ describe('Period Spreads Canonical Aggregation (§PeriodSpreads)', () => {
     expect(summary.uniqueTasksCount).toBe(1);
     expect(summary.uniqueEventsCount).toBe(1);
     expect(summary.scheduledEventOccurrences).toBeGreaterThanOrEqual(3);
-    expect(summary.expenseCents).toBe(1250);
+    expect(summary.expensesByCurrency).toEqual({ USD: 1250 });
   });
 
   it('handles leap vs non-leap years accurately across all 12 months', () => {
@@ -162,5 +163,73 @@ describe('Period Spreads Canonical Aggregation (§PeriodSpreads)', () => {
     const april = yearResult.months.find((m) => m.monthKey === '2026-04');
     expect(april?.tasksTotal).toBe(1);
     expect(april?.eventsCount).toBe(1);
+  });
+
+  it.each([2026, 2028])('expands every daily occurrence in %i, including December', year => {
+    const first = `${year}-01-01`;
+    const last = `${year}-12-31`;
+    const recurrence = { freq: 'daily', interval: 1 } as const;
+    const event = makeRec<CalendarEventPayload>('daily', 'event', 'Daily check-in', {
+      startDate: first, endDate: first, startTime: '09:00', endTime: '09:15',
+      allDay: false, floating: true, timeZone: 'UTC', style: 'soft', eventStatus: 'confirmed',
+    }, { recurrence });
+    const dates = Array.from({ length: 12 }, (_, month) =>
+      getMonthCalendarGrid(`${year}-${String(month + 1).padStart(2, '0')}-01`).monthDates).flat();
+    expect(expandRecurrenceDates(first, recurrence, { rangeStart: first, rangeEnd: last })).toEqual(dates);
+    expect(computePeriodSummary(dates, [event])).toMatchObject({
+      uniqueEventsCount: 1, scheduledEventOccurrences: dates.length, plannedMinutes: dates.length * 15,
+    });
+    expect(computeMonthSummariesForYear(year, [event]).daysByIso.get(last)?.eventsCount).toBe(1);
+  });
+
+  it.each(['2026-03-31', '2026-04-01'])('allocates an overnight booking with stored end date %s', endDate => {
+    const day = '2026-03-31';
+    const next = '2026-04-01';
+    const event = makeRec<CalendarEventPayload>('overnight', 'event', 'Overnight watch', {
+      startDate: day, endDate, startTime: '23:00', endTime: '01:00',
+      allDay: false, floating: true, timeZone: 'UTC', style: 'soft', eventStatus: 'confirmed',
+    });
+    expect(computePeriodSummary([day, next], [event])).toMatchObject({
+      plannedMinutes: 120, scheduledEventOccurrences: 1,
+    });
+    for (const date of [day, next]) {
+      expect(computeDaySnapshot(date, [event])).toMatchObject({ plannedMinutes: 60, events: [event] });
+    }
+  });
+
+  it('reconciles monthly cards with completion dates, chore history and separate currencies', () => {
+    const task = makeRec<TaskPayload>('task', 'task', 'Submit report', {
+      subtasks: [], completedAt: '2026-04-01T10:00:00Z',
+    }, { status: 'done', doDate: '2026-03-30', dueDate: '2026-04-02' });
+    const chore = makeRec<ChorePayload>('chores', 'chore', 'Vacuum', {
+      room: 'Hall', choreMode: 'weekdays', intervalDays: 1, difficulty: 1, checklist: [], linkedSupplies: [],
+      nextDueDate: '2026-04-02', lastCompletedDate: '2026-04-01',
+      completions: [
+        { id: 'a', completedAt: '2026-04-01T09:00:00Z', completedDate: '2026-04-01', scheduledDueDate: '2026-03-30' },
+        { id: 'b', completedAt: '2026-04-01T09:05:00Z', completedDate: '2026-04-01' },
+      ],
+    });
+    const cad = makeRec<ExpensePayload>('ca', 'expense', 'CAD charge', {
+      amount: 12, currency: 'CAD', date: '2026-04-01',
+    });
+    const usd = makeRec<ExpensePayload>('us', 'expense', 'USD refund', {
+      amount: -4.5, currency: 'USD', date: '2026-04-01',
+    });
+    const records = [task, chore, usd, cad];
+    const april = computePeriodSummary(getMonthCalendarGrid('2026-04-01').monthDates, records, { logicalToday: '2026-04-02' });
+    const march = computePeriodSummary(getMonthCalendarGrid('2026-03-01').monthDates, records, { logicalToday: '2026-04-02' });
+    const year = computeMonthSummariesForYear(2026, records);
+    expect(march).toMatchObject({ uniqueTasksCount: 1, completedTasksCount: 0, choresDueCount: 1, choresCompletedCount: 0 });
+    expect(april).toMatchObject({ uniqueTasksCount: 1, completedTasksCount: 1, choresCompletedCount: 1,
+      expensesByCurrency: { CAD: 1200, USD: -450 } });
+    expect(year.months[2]).toMatchObject({ tasksTotal: 1, tasksCompleted: 0 });
+    expect(year.months[3]).toMatchObject({ tasksTotal: 1, tasksCompleted: 1, choresCompleted: 1,
+      expensesByCurrency: april.expensesByCurrency });
+    expect(computeDaySnapshot('2026-04-01', records)).toMatchObject({
+      tasksCompleted: [task], choresCompleted: [chore], expensesByCurrency: april.expensesByCurrency,
+    });
+    expect(computeChoreFreshnessAtDate(chore.payload, '2026-03-31')).toMatchObject({
+      effectiveDueDate: '2026-03-30', status: 'overdue',
+    });
   });
 });

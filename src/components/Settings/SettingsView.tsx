@@ -37,6 +37,7 @@ import {
   type PlanadayAudioCategory,
 } from '../../core/audioCoordinator';
 import { DEFAULT_AUDIO_ROUTING_PREFS } from '../../core/db';
+import { activateAccount, signOutAccount } from '../../core/accountSession';
 import {
   checkNativeExactAlarmStatus,
   detectRuntimePlatform,
@@ -2755,7 +2756,7 @@ export const SettingsView: React.FC = () => {
                           pushToast(data.error || 'Authentication failed', { tone: 'danger' });
                         } else {
                           if (authScope.current.base !== savedBase) throw new Error('Server changed during authentication.');
-                          await patchSettings({ syncAuthToken: data.token });
+                          if ((await activateAccount(savedBase, data.token)).reloading) return;
                           setAuthPassphrase('');
                           pushToast(authStatus?.ownerInitialized ? 'Signed in and saved device token!' : 'Server protection enabled & device paired!', { tone: 'ok' });
                           await refreshAuthStatus(data.token);
@@ -2777,14 +2778,12 @@ export const SettingsView: React.FC = () => {
                       onClick={async () => {
                         if (authLock.current || syncLock.current) return;
                         authLock.current = true; setAuthBusy(true);
-                        try { await patchSettings({ syncAuthToken: '' });
-                        setPairedDevices([]);
-                        pushToast('Cleared saved device token locally.');
-                        await refreshAuthStatus('');
-                        } catch { pushToast('Could not clear local token.', { tone: 'warn' }); } finally { authLock.current = false; setAuthBusy(false); }
+                        try { await signOutAccount(); }
+                        catch { pushToast('Could not sign out of this account.', { tone: 'warn' }); }
+                        finally { authLock.current = false; setAuthBusy(false); }
                       }}
                     >
-                      Clear Local Token
+                      Sign Out{settings.signedInDisplayName ? ` of ${settings.signedInDisplayName}` : ''}
                     </button>
                   )}
                 </div>
@@ -2824,7 +2823,7 @@ export const SettingsView: React.FC = () => {
                           pushToast(data.error || 'Invalid or expired pairing code', { tone: 'danger' });
                         } else {
                           if (authScope.current.base !== savedBase) throw new Error('Server changed during authentication.');
-                          await patchSettings({ syncAuthToken: data.token });
+                          if ((await activateAccount(savedBase, data.token)).reloading) return;
                           setPairCodeInput('');
                           pushToast('Device paired successfully!', { tone: 'ok' });
                           await refreshAuthStatus(data.token);
@@ -3305,6 +3304,9 @@ export const SettingsView: React.FC = () => {
                         await patchSettings({ entitlement: res.entitlement });
                         pushToast('Restored Planaday Pro purchase!', { tone: 'ok' });
                       } else {
+                        if (res.entitlement && settings.entitlement?.source === 'play_billing') {
+                          await patchSettings({ entitlement: res.entitlement });
+                        }
                         pushToast(res.error || 'No purchases to restore.', { tone: 'info' });
                       }
                     } finally {

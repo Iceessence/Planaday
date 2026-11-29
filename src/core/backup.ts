@@ -43,7 +43,8 @@ async function readBackupSnapshot() {
     appVersion: PLANADAY_RELEASE.version,
     schemaVersion: PLANADAY_RELEASE.indexedDbSchemaVersion,
     exportedAt: new Date().toISOString(),
-    settings: { ...mergeSettingsObject(initialized, settings), syncAuthToken: undefined },
+    settings: { ...mergeSettingsObject(initialized, settings), syncAuthToken: undefined,
+      entitlement: settings.entitlement ? { ...settings.entitlement, purchaseToken: undefined } : undefined },
     records,
     revisions,
     timeLedger,
@@ -120,11 +121,15 @@ export async function importJsonBackup(
 
   const now = new Date().toISOString();
   await db.transaction('rw', [db.records, db.revisions, db.timeLedger, db.settings, db.outbox], async () => {
+    const current = await getOrInitSettings();
+    if (current.signedInUserId && parsed.settings?.signedInUserId &&
+      (current.signedInServerId !== parsed.settings.signedInServerId || current.signedInUserId !== parsed.settings.signedInUserId)) {
+      throw new Error('Sign in to the account that created this backup before restoring it.');
+    }
     if (parsed.records.length) await db.records.bulkPut(parsed.records);
     if (parsed.revisions?.length) await db.revisions.bulkPut(parsed.revisions);
     if (parsed.timeLedger?.length) await db.timeLedger.bulkPut(parsed.timeLedger);
     if (parsed.settings) {
-      const current = await getOrInitSettings();
       // PD-003: Always clear bound server identity on backup restore so replacement servers
       // trigger explicit/safe reconciliation rather than falsely reporting "synced"!
       await db.settings.put({
@@ -132,6 +137,12 @@ export async function importJsonBackup(
         id: 'app-settings',
         deviceId: current.deviceId,
         syncAuthToken: undefined,
+        signedInServerId: current.signedInServerId,
+        signedInUserId: current.signedInUserId,
+        signedInUsername: current.signedInUsername,
+        signedInDisplayName: current.signedInDisplayName,
+        signedInRole: current.signedInRole,
+        entitlement: current.entitlement,
         lastSyncServerId: undefined,
         lastSyncEpoch: undefined,
         restoredFromBackupAt: now,

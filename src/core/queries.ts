@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from './db';
-import { isRecordVisibleForProfile } from './recordVisibility';
+import { db, getOrInitSettings } from './db';
+import { canAccessRecord, isRecordVisibleForProfile } from './recordVisibility';
 import type { LifeRecord, RecordType } from './types';
 
 const EMPTY: LifeRecord[] = [];
@@ -33,7 +33,11 @@ export function useRecordById<P = Record<string, unknown>>(
   recordId: string | null | undefined
 ): LifeRecord<P> | null {
   const row = useLiveQuery<LifeRecord | undefined>(
-    async () => (recordId ? db.records.get(recordId) : undefined),
+    async () => {
+      if (!recordId) return undefined;
+      const [record, settings] = await Promise.all([db.records.get(recordId), getOrInitSettings()]);
+      return record && canAccessRecord(record, settings) ? record : undefined;
+    },
     [recordId]
   );
   if (!row || row.deletedAt) return null;

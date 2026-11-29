@@ -32,34 +32,57 @@ export async function loadAiApiKey(): Promise<string> {
 }
 
 export function isLocalAiEndpoint(endpoint: string, provider: AiConfig['provider']): boolean {
-  if (provider === 'ollama') {
-    try {
-      const u = new URL(endpoint);
-      const h = u.hostname.toLowerCase();
-      return (
-        h === 'localhost' ||
-        h === '127.0.0.1' ||
-        h === '::1' ||
-        h.endsWith('.local') ||
-        /^192\.168\./.test(h) ||
-        /^10\./.test(h) ||
-        /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) ||
-        /^172\.(1[6-9]|2\d|3[01])\./.test(h)
-      );
-    } catch {
-      return false;
-    }
+  if (provider !== 'ollama' && provider !== 'openai_compatible') return false;
+  try {
+    const host = new URL(endpoint).hostname.toLowerCase();
+    if (host === 'localhost' || host === '[::1]') return true;
+    if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
+    const [a, b] = host.split('.').map(Number);
+    return a === 127 || a === 10 || (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127) || (a === 172 && b >= 16 && b <= 31);
+  } catch {
+    return false;
   }
-  if (provider === 'openai_compatible') {
-    try {
-      const u = new URL(endpoint);
-      const h = u.hostname.toLowerCase();
-      return h === 'localhost' || h === '127.0.0.1' || /^192\.168\./.test(h) || /^10\./.test(h);
-    } catch {
-      return false;
-    }
+}
+
+function aiBaseUrl(cfg: AiConfig): string | null {
+  try {
+    const url = new URL(cfg.endpoint?.trim() || getDefaultEndpointForProvider(cfg.provider));
+    const allowedProtocol = url.protocol === 'https:' ||
+      (url.protocol === 'http:' && isLocalAiEndpoint(url.toString(), cfg.provider));
+    if (!allowedProtocol || url.username || url.password || url.search || url.hash) return null;
+    return url.toString().replace(/\/+$/, '');
+  } catch {
+    return null;
   }
-  return false;
+}
+
+async function readAiJson(res: Response): Promise<unknown> {
+  const limit = 2 * 1024 * 1024;
+  if (Number(res.headers?.get('content-length') ?? 0) > limit) {
+    await res.body?.cancel();
+    throw new Error('The AI response exceeded the size limit.');
+  }
+  if (!res.body) return res.json();
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.length;
+      if (bytes > limit) {
+        await reader.cancel();
+        throw new Error('The AI response exceeded the size limit.');
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 export function selectModelForWorkload(cfg: AiConfig, workload: AiWorkload): string {
@@ -86,14 +109,16 @@ export async function testAiConnection(
   opts: { apiKeyOverride?: string; fetchImpl?: typeof fetch } = {}
 ): Promise<{ ok: boolean; models: string[]; message: string }> {
   const fetchImpl = opts.fetchImpl ?? fetch;
-  const base = (cfg.endpoint || getDefaultEndpointForProvider(cfg.provider)).trim().replace(/\/+$/, '');
+  const base = aiBaseUrl(cfg);
+  if (!base) return { ok: false, models: [], message: 'Use an HTTPS AI endpoint or a local Ollama or OpenAI-compatible address.' };
+  const requestOptions = { redirect: 'error', signal: AbortSignal.timeout(10_000) } as const;
   const apiKey = (opts.apiKeyOverride ?? (await loadAiApiKey())).trim();
 
   if (cfg.provider === 'ollama') {
     try {
-      const res = await fetchImpl(`${base}/api/tags`);
+      const res = await fetchImpl(`${base}/api/tags`, requestOptions);
       if (!res.ok) return { ok: false, models: [], message: `Ollama HTTP ${res.status}` };
-      const json = (await res.json()) as { models?: Array<{ name: string }> };
+      const json = (await readAiJson(res)) as { models?: Array<{ name: string }> };
       const models = (json.models ?? []).map((m) => m.name);
       return { ok: true, models, message: `Connected to local Ollama (${models.length} model(s) installed).` };
     } catch (err) {
@@ -108,10 +133,11 @@ export async function testAiConnection(
   if (cfg.provider === 'openai_compatible') {
     try {
       const res = await fetchImpl(`${base}/models`, {
+        ...requestOptions,
         headers: { Authorization: `Bearer ${apiKey}` },
       });
       if (!res.ok) return { ok: false, models: [], message: `OpenAI-compatible endpoint returned HTTP ${res.status}.` };
-      const json = (await res.json()) as { data?: Array<{ id: string }> };
+      const json = (await readAiJson(res)) as { data?: Array<{ id: string }> };
       const models = (json.data ?? []).map((m) => m.id).slice(0, 30);
       return { ok: true, models, message: `Connected to OpenAI-compatible API (${models.length} models visible).` };
     } catch (err) {
@@ -121,9 +147,9 @@ export async function testAiConnection(
 
   if (cfg.provider === 'gemini') {
     try {
-      const res = await fetchImpl(`${base}/models?key=${encodeURIComponent(apiKey)}`);
+      const res = await fetchImpl(`${base}/models`, { ...requestOptions, headers: { 'x-goog-api-key': apiKey } });
       if (!res.ok) return { ok: false, models: [], message: `Gemini API returned HTTP ${res.status}.` };
-      const json = (await res.json()) as { models?: Array<{ name: string }> };
+      const json = (await readAiJson(res)) as { models?: Array<{ name: string }> };
       const models = (json.models ?? []).map((m) => m.name.replace(/^models\//, '')).slice(0, 30);
       return { ok: true, models, message: `Connected to Gemini API (${models.length} models visible).` };
     } catch (err) {
@@ -154,7 +180,8 @@ export async function runAiCompletion(
     return { ok: false, text: '', error: 'AI Assistant is currently disabled. Enable it in the AI Assistant tab.' };
   }
 
-  const base = (cfg.endpoint || getDefaultEndpointForProvider(cfg.provider)).trim().replace(/\/+$/, '');
+  const base = aiBaseUrl(cfg);
+  if (!base) return { ok: false, text: '', error: 'Use an HTTPS AI endpoint or a local Ollama or OpenAI-compatible address.' };
   const isLocal = isLocalAiEndpoint(base, cfg.provider);
 
   // Strict privacy guard: NEVER send personal planner context to external cloud AI APIs unless user opted in!
@@ -182,12 +209,13 @@ export async function runAiCompletion(
     if (cfg.provider === 'ollama') {
       const res = await fetchImpl(`${base}/api/chat`, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model, messages, stream: false }),
         signal: controller.signal,
       });
       if (!res.ok) return { ok: false, text: '', error: `Ollama HTTP ${res.status}` };
-      const json = (await res.json()) as { message?: { content?: string }; response?: string };
+      const json = (await readAiJson(res)) as { message?: { content?: string }; response?: string };
       return { ok: true, text: json.message?.content ?? json.response ?? '', modelUsed: model, provider: 'ollama' };
     }
 
@@ -196,12 +224,13 @@ export async function runAiCompletion(
       if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
       const res = await fetchImpl(`${base}/chat/completions`, {
         method: 'POST',
+        redirect: 'error',
         headers,
         body: JSON.stringify({ model, messages, temperature: 0.3 }),
         signal: controller.signal,
       });
       if (!res.ok) return { ok: false, text: '', error: `OpenAI-compatible HTTP ${res.status}` };
-      const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      const json = (await readAiJson(res)) as { choices?: Array<{ message?: { content?: string } }> };
       return { ok: true, text: json.choices?.[0]?.message?.content ?? '', modelUsed: model, provider: 'openai_compatible' };
     }
 
@@ -210,6 +239,7 @@ export async function runAiCompletion(
       const userMsgs = messages.filter((m) => m.role !== 'system');
       const res = await fetchImpl(`${base}/messages`, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'Content-Type': 'application/json',
           'x-api-key': apiKey,
@@ -224,23 +254,24 @@ export async function runAiCompletion(
         signal: controller.signal,
       });
       if (!res.ok) return { ok: false, text: '', error: `Anthropic HTTP ${res.status}` };
-      const json = (await res.json()) as { content?: Array<{ text?: string }> };
+      const json = (await readAiJson(res)) as { content?: Array<{ text?: string }> };
       return { ok: true, text: json.content?.map((c) => c.text ?? '').join('\n') ?? '', modelUsed: model, provider: 'anthropic' };
     }
 
     // Gemini generateContent
     const systemText = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
     const promptText = messages.filter((m) => m.role !== 'system').map((m) => `${m.role.toUpperCase()}: ${m.content}`).join('\n\n');
-    const res = await fetchImpl(`${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    const res = await fetchImpl(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      redirect: 'error',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: systemText ? `${systemText}\n\n${promptText}` : promptText }] }],
       }),
       signal: controller.signal,
     });
     if (!res.ok) return { ok: false, text: '', error: `Gemini HTTP ${res.status}` };
-    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+    const json = (await readAiJson(res)) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
     const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('\n') ?? '';
     return { ok: true, text, modelUsed: model, provider: 'gemini' };
   } catch (err) {

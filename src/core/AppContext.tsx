@@ -25,6 +25,7 @@ import {
 } from './db';
 import { filterRecordsByViewScope, isRecordVisibleForProfile } from './recordVisibility';
 import { evaluateAutomations, registerAutomationRuntime } from './automations';
+import { applyStopwatchCommand } from './stopwatchService';
 import { computeLogicalDateIso, ensureTemporal, formatTimeDisplay } from './temporal';
 import { computeGuardedTheme, THEME_PRESETS } from '../data/themes';
 import {
@@ -47,7 +48,6 @@ import {
   cancelNativeChronometerNotification,
   cancelNativeNotification,
   clearPersistentStatusNotification,
-  emitStopwatchCommand,
   fireLocalAlert,
   formatChronometerDuration,
   getAllLiveStopwatches,
@@ -1793,7 +1793,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         return;
       }
       if (isLiveSuiteSw) {
-        emitStopwatchCommand(ev.id, ev.action);
+        void applyStopwatchCommand(ev.id, ev.action, ev.timestampMs ?? Date.now()).catch(() => undefined);
         return;
       }
       if (ev.action === 'pause_resume') void toggleTimerPause(ev.id);

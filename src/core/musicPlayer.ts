@@ -430,6 +430,14 @@ class PlanadayMusicPlayerStore {
         void this.handleTrackEnded();
       });
       el.addEventListener('error', () => {
+        const track = this.state.currentTrack;
+        const key = track ? `${track.serverId}:${track.id}` : null;
+        if (key && this.failedProxyTrack !== key && /\/api\/navidrome\/media\//.test(el.currentSrc || el.src)) {
+          this.failedProxyTrack = key;
+          void this.loadWebTrackAtIndex(this.state.currentIndex, this.state.playing || this.state.buffering,
+            this.state.positionSec, true).catch(() => undefined);
+          return;
+        }
         this.state.error = 'Playback error — verify server reachability or download track for offline listening.';
         this.state.playing = false;
         this.state.buffering = false;
@@ -605,12 +613,17 @@ class PlanadayMusicPlayerStore {
     this.persistStateDebounced();
   }
 
-  private async loadWebTrackAtIndex(index: number, autoPlay: boolean): Promise<void> {
+  private failedProxyTrack: string | null = null;
+  private webLoadSequence = 0;
+
+  private async loadWebTrackAtIndex(index: number, autoPlay: boolean, resumeSec = 0, renewing = false): Promise<void> {
     const track = this.state.queue[index];
     if (!track) return;
+    const sequence = ++this.webLoadSequence;
+    if (!renewing) this.failedProxyTrack = null;
     this.state.currentIndex = index;
     this.state.currentTrack = track;
-    this.state.positionSec = 0;
+    this.state.positionSec = resumeSec;
     this.state.durationSec = track.durationSec || 0;
     this.state.error = null;
 
@@ -620,6 +633,10 @@ class PlanadayMusicPlayerStore {
     }
 
     const resolved = await this.resolvePlayableUriForTrack(track);
+    if (sequence !== this.webLoadSequence) {
+      if (resolved.uri.startsWith('blob:')) URL.revokeObjectURL(resolved.uri);
+      return;
+    }
     if (!resolved.uri) {
       this.state.error = 'Server unreachable and track is not downloaded for offline playback.';
       this.state.playing = false;
@@ -642,6 +659,11 @@ class PlanadayMusicPlayerStore {
       return;
     }
 
+    if (resumeSec > 0) {
+      el.addEventListener('loadedmetadata', () => {
+        if (sequence === this.webLoadSequence) el.currentTime = Math.min(resumeSec, el.duration || resumeSec);
+      }, { once: true });
+    }
     el.src = resolved.uri;
     el.playbackRate = this.state.speed;
     this.applyVolumeToBackend();
@@ -652,7 +674,7 @@ class PlanadayMusicPlayerStore {
       try {
         await el.play();
         this.state.playing = true;
-        this.recordListeningHistory(track);
+        if (!renewing) this.recordListeningHistory(track);
       } catch (err) {
         this.state.error = err instanceof Error ? err.message : 'Browser blocked audio autoplay — tap Play.';
         this.state.playing = false;
@@ -735,6 +757,19 @@ class PlanadayMusicPlayerStore {
     this.state.playing = false;
     this.emit();
     this.persistStateDebounced();
+  }
+
+  public async stopForAccountChange(): Promise<void> {
+    this.webLoadSequence++;
+    const track = this.state.currentTrack;
+    this.failedProxyTrack = track ? `${track.serverId}:${track.id}` : null;
+    const native = getNativeMediaPlugin();
+    if (native) await native.stop();
+    if (this.htmlAudio) {
+      this.htmlAudio.pause();
+      this.htmlAudio.removeAttribute('src');
+      this.htmlAudio.load();
+    }
   }
 
   public async togglePlayPause(): Promise<void> {

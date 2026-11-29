@@ -5,6 +5,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.SystemClock;
 import android.view.View;
@@ -24,7 +25,6 @@ import org.json.JSONArray;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Upgraded Native Android Chronometer plugin for Planaday timers, Pomodoros, intervals & stopwatches.
@@ -48,7 +48,17 @@ public class PlanadayChronometerPlugin extends Plugin {
     public static final String EXTRA_DELTA_SEC = "chrono_delta_sec";
 
     private static volatile PlanadayChronometerPlugin activeInstance = null;
-    private static final ConcurrentLinkedQueue<JSObject> pendingActions = new ConcurrentLinkedQueue<>();
+    private static final String ACTION_PREFS = "planaday_chronometer_actions";
+    private static final String ACTION_QUEUE = "pending_actions";
+    private static final Object ACTION_LOCK = new Object();
+
+    private static JSONArray readActions(SharedPreferences prefs) {
+        try {
+            return new JSONArray(prefs.getString(ACTION_QUEUE, "[]"));
+        } catch (Exception invalid) {
+            return new JSONArray();
+        }
+    }
 
     @Override
     public void load() {
@@ -392,9 +402,16 @@ public class PlanadayChronometerPlugin extends Plugin {
     @PluginMethod
     public void drainPendingActions(PluginCall call) {
         JSArray out = new JSArray();
-        JSObject item;
-        while ((item = pendingActions.poll()) != null) {
-            out.put(item);
+        synchronized (ACTION_LOCK) {
+            SharedPreferences prefs = getContext().getSharedPreferences(ACTION_PREFS, Context.MODE_PRIVATE);
+            JSONArray actions = readActions(prefs);
+            if (!prefs.edit().remove(ACTION_QUEUE).commit()) {
+                call.reject("Could not drain the saved chronometer actions.");
+                return;
+            }
+            for (int index = 0; index < actions.length(); index++) {
+                out.put(actions.optJSONObject(index));
+            }
         }
         JSObject res = new JSObject();
         res.put("actions", out);
@@ -426,7 +443,16 @@ public class PlanadayChronometerPlugin extends Plugin {
         if (inst != null && inst.getBridge() != null) {
             inst.notifyListeners("chronometerAction", ev, true);
         } else {
-            pendingActions.add(ev);
+            synchronized (ACTION_LOCK) {
+                SharedPreferences prefs = ctx.getSharedPreferences(ACTION_PREFS, Context.MODE_PRIVATE);
+                JSONArray actions = readActions(prefs);
+                JSONArray bounded = new JSONArray();
+                for (int index = Math.max(0, actions.length() - 127); index < actions.length(); index++) {
+                    bounded.put(actions.optJSONObject(index));
+                }
+                bounded.put(ev);
+                prefs.edit().putString(ACTION_QUEUE, bounded.toString()).commit();
+            }
         }
     }
 

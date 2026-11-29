@@ -21,6 +21,7 @@ import {
 import { safeOutboundFetch } from './outboundPolicy.js';
 import { GpuServiceBridge } from './gpuBridge.js';
 import { haProxyRequest } from './homeAssistantProxy.js';
+import { openIntegrationResponse, requireIntegrationOrigin } from './localIntegrationHttp.js';
 import {
   buildSubsonicRestUrl,
   issueNavidromeMediaTicket,
@@ -43,6 +44,8 @@ export interface BuildServerOptions {
   requireAuth?: boolean;
   gpuServiceUrl?: string;
   gpuInternalToken?: string;
+  navidromeOrigins?: string;
+  homeAssistantOrigins?: string;
 }
 
 declare module 'fastify' {
@@ -52,6 +55,8 @@ declare module 'fastify' {
 }
 
 export async function buildDayplanaServer(options: BuildServerOptions = {}) {
+  const navidromeOrigins = options.navidromeOrigins ?? process.env.PLANADAY_NAVIDROME_ORIGINS ?? '';
+  const homeAssistantOrigins = options.homeAssistantOrigins ?? process.env.PLANADAY_HOME_ASSISTANT_ORIGINS ?? '';
   const dataDir = options.dataDir ?? process.env.DATA_DIR ?? path.resolve(process.cwd(), 'dayplana-data');
   const staticDir = options.staticDir ?? path.resolve(__dirname, '../dist');
 
@@ -229,12 +234,14 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
 
   // --- Authentication & Device Pairing Routes (PD-004 / PF-04) ---
   app.get('/api/auth/status', async (req) => {
+    const identity = syncDb.getServerIdentity();
     const token = extractToken(req);
     const principal = authStore.verifyBearerToken(token);
     return {
       ok: true,
       authEnabled: authStore.isAuthEnforced(),
       ownerInitialized: authStore.isOwnerInitialized(),
+      serverId: identity.serverId,
       authenticated: Boolean(principal),
       ownerEntitlement: Boolean(principal && principal.role === 'owner'),
       principal: principal
@@ -252,6 +259,28 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
         : null,
     };
   });
+
+  app.post<{ Body: { ruleId?: string; eventKey?: string; workspaceId?: string; profileId?: string | null } }>(
+    '/api/automations/claim',
+    async (req, reply) => {
+      if (!(await requireAuthGuard(req, reply))) return;
+      const { ruleId, eventKey, workspaceId, profileId } = req.body ?? {};
+      if (typeof ruleId !== 'string' || ruleId.length > 180 || typeof eventKey !== 'string' ||
+        !eventKey.trim() || eventKey.length > 512 || typeof workspaceId !== 'string') {
+        return reply.code(400).send({ ok: false, error: 'A rule, workspace and occurrence key are required.' });
+      }
+      const rule = syncDb.getRecordById(ruleId);
+      const owner = req.principal?.userId ?? OWNER_USER_ID;
+      if (!rule || rule.deletedAt || rule.status !== 'active' || rule.type !== 'automation_rule' ||
+        !(rule.payload as { enabled?: boolean })?.enabled || rule.workspaceId !== workspaceId ||
+        (rule.ownerUserId ?? OWNER_USER_ID) !== owner ||
+        (rule.ownerProfileId && rule.ownerProfileId !== profileId) ||
+        (req.principal?.allowedWorkspaces && !req.principal.allowedWorkspaces.includes(workspaceId))) {
+        return reply.code(404).send({ ok: false, error: 'The running automation rule is unavailable.' });
+      }
+      return { ok: true, claimed: syncDb.claimAutomationRun(owner, ruleId, eventKey) };
+    },
+  );
 
   app.post<{ Body: { ownerName?: string; passphrase: string; deviceId?: string; deviceLabel?: string } }>(
     '/api/auth/setup',
@@ -303,6 +332,15 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
   app.get('/api/auth/devices', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;
     return reply.send({ ok: true, devices: authStore.listDevices() });
+  });
+
+  app.post('/api/auth/signout', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    if (req.principal) {
+      authStore.revokeToken(req.principal.tokenId);
+      disconnectSseForToken(req.principal.tokenId);
+    }
+    return reply.send({ ok: true });
   });
 
   app.post<{ Body: { tokenId: string } }>('/api/auth/revoke', async (req, reply) => {
@@ -869,7 +907,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     if (!(await requireAuthGuard(req, reply, false))) return;
     try {
       const { baseUrl, token } = req.body ?? {};
-      const res = await haProxyRequest<{ message?: string }>({ baseUrl, token }, '/api/');
+      const res = await haProxyRequest<{ message?: string }>({ baseUrl, token }, '/api/', { allowedOrigins: homeAssistantOrigins });
       if (!res.ok) return reply.code(res.status >= 400 ? res.status : 502).send({ ok: false, error: res.error });
       return reply.send({ ok: true, message: res.data?.message || 'Home Assistant API online' });
     } catch (err) {
@@ -881,7 +919,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     if (!(await requireAuthGuard(req, reply, false))) return;
     try {
       const { baseUrl, token } = req.body ?? {};
-      const res = await haProxyRequest<unknown[]>({ baseUrl, token }, '/api/states');
+      const res = await haProxyRequest<unknown[]>({ baseUrl, token }, '/api/states', { allowedOrigins: homeAssistantOrigins });
       if (!res.ok) return reply.code(res.status >= 400 ? res.status : 502).send({ ok: false, error: res.error });
       return reply.send({ ok: true, states: Array.isArray(res.data) ? res.data : [] });
     } catch (err) {
@@ -901,6 +939,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
         const res = await haProxyRequest({ baseUrl, token }, `/api/services/${domain}/${service}`, {
           method: 'POST',
           body: serviceData,
+          allowedOrigins: homeAssistantOrigins,
         });
         if (!res.ok) return reply.code(res.status >= 400 ? res.status : 502).send({ ok: false, error: res.error });
         return reply.send({ ok: true, result: res.data });
@@ -929,7 +968,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
       if (!baseUrl || !username || !password || !endpoint) {
         return reply.code(400).send({ ok: false, error: 'Missing Navidrome target or endpoint.' });
       }
-      const res = await navidromeRestRequest({ baseUrl, username, password, authMode }, endpoint, params, timeoutMs);
+      const res = await navidromeRestRequest({ baseUrl, username, password, authMode }, endpoint, params, timeoutMs, navidromeOrigins);
       if (!res.ok) return reply.code(res.status >= 400 ? res.status : 502).send({ ok: false, error: res.error });
       return reply.send({ ok: true, data: res.data });
     } catch (err) {
@@ -954,7 +993,8 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
         return reply.code(400).send({ ok: false, error: 'Invalid Navidrome media ticket request.' });
       }
       const ownerId = req.principal?.userId ?? OWNER_USER_ID;
-      const ticket = issueNavidromeMediaTicket(ownerId, { baseUrl, username, password, authMode }, endpoint, params);
+      const ticket = issueNavidromeMediaTicket(ownerId, { baseUrl, username, password, authMode }, endpoint,
+        params, req.principal?.tokenId ?? null, navidromeOrigins);
       return reply.send({ ok: true, ticket, urlPath: `/api/navidrome/media/${ticket}` });
     } catch (err) {
       return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Ticket error' });
@@ -963,37 +1003,45 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
 
   app.get<{ Params: { ticket: string } }>('/api/navidrome/media/:ticket', async (req, reply) => {
     const entry = resolveNavidromeMediaTicket(req.params.ticket);
-    if (!entry) {
+    if (!entry || (entry.tokenId
+      ? !authStore.isDeviceTokenActive(entry.tokenId, entry.ownerUserId)
+      : authStore.isAuthEnforced())) {
       return reply.code(404).send({ ok: false, error: 'Media stream ticket expired or invalid.' });
     }
+    const controller = new AbortController();
+    reply.raw.once('close', () => controller.abort());
     try {
-      const upstreamUrl = buildSubsonicRestUrl(entry.target, entry.endpoint, entry.params);
+      const upstreamUrl = new URL(buildSubsonicRestUrl(entry.target, entry.endpoint, entry.params));
+      requireIntegrationOrigin(upstreamUrl, navidromeOrigins);
       const reqHeaders: Record<string, string> = {};
-      if (typeof req.headers.range === 'string') {
-        reqHeaders.Range = req.headers.range;
+      if (typeof req.headers.range === 'string') reqHeaders.Range = req.headers.range;
+      if (typeof req.headers['if-range'] === 'string') reqHeaders['If-Range'] = req.headers['if-range'];
+      const upstream = await openIntegrationResponse(upstreamUrl, {
+        method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers: reqHeaders, signal: controller.signal, timeoutMs: 30_000,
+      });
+      const status = upstream.statusCode ?? 502;
+      if (status !== 200 && status !== 206) {
+        if (status === 416 && upstream.headers['content-range']) reply.header('Content-Range', upstream.headers['content-range']);
+        upstream.destroy();
+        return reply.code(status >= 400 ? status : 502).send({ ok: false, error: `Upstream Navidrome HTTP ${status}` });
       }
-      const upstream = await fetch(upstreamUrl, { method: 'GET', headers: reqHeaders });
-      if (!upstream.ok && upstream.status !== 206) {
-        return reply.code(upstream.status).send({ ok: false, error: `Upstream Navidrome HTTP ${upstream.status}` });
+      const ct = upstream.headers['content-type'];
+      const accepted = entry.endpoint === 'getCoverArt' ? /^image\/(?:jpeg|png|webp|gif|avif)(?:;|$)/i
+        : /^(?:audio\/[a-z0-9.+-]+|video\/mp4|application\/(?:ogg|octet-stream))(?:;|$)/i;
+      if (!ct || !accepted.test(ct) || (upstream.headers['content-encoding'] && upstream.headers['content-encoding'] !== 'identity')) {
+        upstream.destroy();
+        return reply.code(502).send({ ok: false, error: 'Navidrome returned an unexpected media representation.' });
       }
-      const ct = upstream.headers.get('content-type') || (entry.endpoint === 'getCoverArt' ? 'image/jpeg' : 'audio/mpeg');
-      const cl = upstream.headers.get('content-length');
-      const cr = upstream.headers.get('content-range');
-      const ar = upstream.headers.get('accept-ranges');
-      reply.code(upstream.status);
+      reply.code(status);
       reply.header('Content-Type', ct);
-      if (cl) reply.header('Content-Length', cl);
-      if (cr) reply.header('Content-Range', cr);
-      if (ar) reply.header('Accept-Ranges', ar);
-      if (entry.endpoint === 'getCoverArt') {
-        reply.header('Cache-Control', 'private, max-age=86400');
-      } else {
-        reply.header('Cache-Control', 'private, no-store');
+      reply.header('X-Content-Type-Options', 'nosniff');
+      for (const name of ['content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
+        if (upstream.headers[name]) reply.header(name, upstream.headers[name]);
       }
-      const ab = await upstream.arrayBuffer();
-      return reply.send(Buffer.from(ab));
+      reply.header('Cache-Control', 'private, no-store');
+      return reply.send(upstream);
     } catch (err) {
-      return reply.code(502).send({ ok: false, error: err instanceof Error ? err.message : 'Navidrome media fetch failed' });
+      if (!reply.raw.destroyed) return reply.code(502).send({ ok: false, error: 'Navidrome media fetch failed.' });
     }
   });
 

@@ -45,7 +45,7 @@ import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { DecorCanvasOverlay } from '../../components/Decor/DecorCanvas';
-import { computeDaySnapshot } from '../../core/periodSpreads';
+import { computeDaySnapshot, eventDurationMinutes, expandEventDatesInRange, getMonthCalendarGrid } from '../../core/periodSpreads';
 import { createIndependentDailyNote } from '../../core/dailyNotes';
 import { ALARM_RINGTONES, audioEngine } from '../../core/audio';
 import { createId } from '../../core/db';
@@ -136,7 +136,15 @@ export const FlowCalendarView: React.FC = () => {
   };
   const verticalScrollMode = calPrefs.verticalScrollMode ?? 'full_page';
   const horizontalScrollMode = calPrefs.horizontalScrollMode ?? 'scroll';
-  const compactHeader = Boolean(calPrefs.compactHeader);
+  const [smallScreen, setSmallScreen] = useState(() => window.matchMedia?.('(max-width: 640px)').matches ?? false);
+  const [mobileControls, setMobileControls] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia?.('(max-width: 640px)');
+    const update = () => setSmallScreen(Boolean(query?.matches));
+    query?.addEventListener?.('change', update);
+    return () => query?.removeEventListener?.('change', update);
+  }, []);
+  const compactHeader = smallScreen ? !mobileControls : Boolean(calPrefs.compactHeader);
   const defaultEventDurationMin = calPrefs.defaultEventDurationMin ?? 60;
   const showWeekNumbers = Boolean(calPrefs.showWeekNumbers);
   const showTaskPills = calPrefs.showTaskPills !== false;
@@ -151,6 +159,10 @@ export const FlowCalendarView: React.FC = () => {
 
   const updateCalPrefs = (patch: Partial<CalendarViewPrefs>) => {
     void patchSettings({ calendarPrefs: { ...calPrefs, ...patch } });
+  };
+  const setCompactHeader = (compact: boolean) => {
+    if (smallScreen) setMobileControls(!compact);
+    else updateCalPrefs({ compactHeader: compact });
   };
 
   // Preserved Range, view mode (Timeline / Agenda / Month), positioning, zoom & filter/sort state
@@ -314,66 +326,21 @@ export const FlowCalendarView: React.FC = () => {
   const rangeEnd = dayColumns[dayColumns.length - 1];
 
   // Expand recurring & multi-day filtered events across visible range
-  const eventsByDay = useMemo(() => {
-    const map = new Map<string, Array<{ event: LifeRecord<CalendarEventPayload>; occurrenceDate: string }>>();
-    for (const d of dayColumns) map.set(d, []);
-
-    for (const ev of filteredEvents) {
-      if (ev.recurrence) {
-        const occDates = expandRecurrenceDates(ev.payload.startDate, ev.recurrence, {
-          rangeStart,
-          rangeEnd,
-          maxCount: 120,
-        });
-        for (const d of occDates) {
-          map.get(d)?.push({ event: ev, occurrenceDate: d });
-        }
-      } else {
-        const s = ev.payload.startDate;
-        const e = ev.payload.endDate || s;
-        for (const d of dayColumns) {
-          if (d >= s && d <= e) {
-            map.get(d)?.push({ event: ev, occurrenceDate: d });
-          }
-        }
-      }
-    }
-    return map;
-  }, [filteredEvents, dayColumns, rangeStart, rangeEnd]);
+  const eventsByDay = useMemo<ReturnType<typeof expandEventDatesInRange>>(() => calendarMode === 'timeline'
+    ? expandEventDatesInRange(filteredEvents, rangeStart, rangeEnd) : new Map(),
+  [calendarMode, filteredEvents, rangeStart, rangeEnd]);
 
   // Month Grid cells for Month view (42-day 6x7 grid centered on activeDate's month)
-  const monthGridDays = useMemo(() => {
-    const [yStr, mStr] = activeDate.split('-');
-    const year = Number(yStr) || 2026;
-    const monthIdx = (Number(mStr) || 1) - 1;
-    const first = new Date(year, monthIdx, 1);
-    const startPad = (first.getDay() - settings.weekStartsOn + 7) % 7;
-    const firstCellDate = new Date(year, monthIdx, 1 - startPad);
-    return Array.from({ length: 42 }, (_, i) => {
-      const dt = new Date(firstCellDate);
-      dt.setDate(firstCellDate.getDate() + i);
-      const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-      return { iso, inMonth: dt.getMonth() === monthIdx, dayNum: dt.getDate() };
-    });
-  }, [activeDate, settings.weekStartsOn]);
+  const monthGridDays = useMemo(() => calendarMode === 'month'
+    ? getMonthCalendarGrid(activeDate, settings.weekStartsOn).cells : [], [calendarMode, activeDate, settings.weekStartsOn]);
 
   const monthEventsByDay = useMemo(() => {
     const map = new Map<string, Array<LifeRecord<CalendarEventPayload>>>();
     if (calendarMode !== 'month') return map;
     const mStart = monthGridDays[0].iso;
     const mEnd = monthGridDays[monthGridDays.length - 1].iso;
-    for (const cell of monthGridDays) map.set(cell.iso, []);
-    for (const ev of filteredEvents) {
-      if (ev.recurrence) {
-        const occ = expandRecurrenceDates(ev.payload.startDate, ev.recurrence, { rangeStart: mStart, rangeEnd: mEnd, maxCount: 60 });
-        for (const d of occ) map.get(d)?.push(ev);
-      } else {
-        const s = ev.payload.startDate;
-        const e = ev.payload.endDate || s;
-        for (const cell of monthGridDays) {
-          if (cell.iso >= s && cell.iso <= e) map.get(cell.iso)?.push(ev);
-        }
-      }
+    for (const [day, entries] of expandEventDatesInRange(filteredEvents, mStart, mEnd)) {
+      map.set(day, [...new Map(entries.map(entry => [entry.event.id, entry.event])).values()]);
     }
     return map;
   }, [calendarMode, monthGridDays, filteredEvents]);
@@ -381,14 +348,13 @@ export const FlowCalendarView: React.FC = () => {
   // Sorted Agenda occurrences across a 90-day lookahead window (or all filtered events)
   const agendaOccurrences = useMemo(() => {
     const list: Array<{ event: LifeRecord<CalendarEventPayload>; occurrenceDate: string; durationMin: number }> = [];
+    if (calendarMode !== 'agenda') return list;
     const aStart = addDaysIso(activeDate, -14);
     const aEnd = addDaysIso(activeDate, 90);
     for (const ev of filteredEvents) {
-      const dur = ev.payload.allDay
-        ? 1440
-        : Math.max(15, timeToMinutes(ev.payload.endTime || '10:00') - timeToMinutes(ev.payload.startTime || '09:00'));
+      const dur = eventDurationMinutes(ev.payload);
       if (ev.recurrence) {
-        const occ = expandRecurrenceDates(ev.payload.startDate, ev.recurrence, { rangeStart: aStart, rangeEnd: aEnd, maxCount: 25 });
+        const occ = expandRecurrenceDates(ev.payload.startDate, ev.recurrence, { rangeStart: aStart, rangeEnd: aEnd });
         for (const d of occ) list.push({ event: ev, occurrenceDate: d, durationMin: dur });
       } else {
         list.push({ event: ev, occurrenceDate: ev.payload.startDate, durationMin: dur });
@@ -403,12 +369,12 @@ export const FlowCalendarView: React.FC = () => {
       if (cmpD !== 0) return cmpD * dir;
       return (a.event.payload.startTime || '00:00').localeCompare(b.event.payload.startTime || '00:00') * dir;
     });
-  }, [filteredEvents, activeDate, calSortBy, calSortDir]);
+  }, [calendarMode, filteredEvents, activeDate, calSortBy, calSortDir]);
 
   const dayLayouts = useMemo(() => {
     const out = new Map<string, ReturnType<typeof layoutDayEvents>>();
     for (const d of dayColumns) {
-      out.set(d, layoutDayEvents(eventsByDay.get(d) ?? [], overlapMode));
+      out.set(d, layoutDayEvents(eventsByDay.get(d) ?? [], overlapMode, d));
     }
     return out;
   }, [dayColumns, eventsByDay, overlapMode]);
@@ -801,21 +767,21 @@ export const FlowCalendarView: React.FC = () => {
                 className={`dp-btn dp-btn-sm ${calendarMode === 'agenda' ? 'dp-btn-primary' : ''}`}
                 onClick={() => setCalendarMode('agenda')}
               >
-                <List size={13} /> Agenda ({agendaOccurrences.length})
+                <List size={13} /> Agenda{calendarMode === 'agenda' ? ` (${agendaOccurrences.length})` : ''}
               </button>
             </div>
             <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => openNewEvent(activeDate)}>
               <Plus size={14} /> New Event
             </button>
-            <button
+            {(!smallScreen || !compactHeader) && <button
               type="button"
               className={`dp-btn dp-btn-sm ${verticalScrollMode === 'full_page' ? 'dp-btn-primary' : ''}`}
               title="Toggle between showing the entire calendar seamlessly on the page vs. scrolling vertically inside a fixed box"
               onClick={() => updateCalPrefs({ verticalScrollMode: verticalScrollMode === 'full_page' ? 'inner_scroll' : 'full_page' })}
             >
               {verticalScrollMode === 'full_page' ? '↕ Full Page' : '↕ Inner Scroll'}
-            </button>
-            {calendarMode === 'timeline' && (
+            </button>}
+            {calendarMode === 'timeline' && (!smallScreen || !compactHeader) && (
               <button
                 type="button"
                 className={`dp-btn dp-btn-sm ${horizontalScrollMode === 'fit' ? 'dp-btn-primary' : ''}`}
@@ -829,7 +795,8 @@ export const FlowCalendarView: React.FC = () => {
               type="button"
               className={`dp-btn dp-btn-sm ${compactHeader ? 'dp-btn-primary' : ''}`}
               title="Collapse filters, templates & calendar layers so the calendar grid starts right at the top"
-              onClick={() => updateCalPrefs({ compactHeader: !compactHeader })}
+              aria-expanded={!compactHeader}
+              onClick={() => setCompactHeader(!compactHeader)}
             >
               {compactHeader ? 'Show Controls' : 'Compact Header'}
             </button>
@@ -936,7 +903,7 @@ export const FlowCalendarView: React.FC = () => {
               <input
                 type="checkbox"
                 checked={compactHeader}
-                onChange={(e) => updateCalPrefs({ compactHeader: e.target.checked })}
+                onChange={(e) => setCompactHeader(e.target.checked)}
               />
               <span>Compact Header (hide templates/filters above calendar)</span>
             </label>
@@ -1275,7 +1242,7 @@ export const FlowCalendarView: React.FC = () => {
         )}
 
         {/* Range presets (1..62d), positioning, 4-mode overlap, zoom, dual TZ */}
-        {showAdvancedCalendar ? (
+        {showAdvancedCalendar && !compactHeader ? (
         <div className="dp-row" style={{ fontSize: '0.82rem' }}>
           <div className="dp-row" style={{ gap: 4 }}>
             {[1, 3, 5, 7, 14, 30].map((n) => (
@@ -1668,13 +1635,7 @@ export const FlowCalendarView: React.FC = () => {
             {dayColumns.map((d) => {
               const dayList = eventsByDay.get(d) ?? [];
               const allDayEvs = dayList.filter((x) => x.event.payload.allDay);
-              const totalPlannedMin = dayList
-                .filter((x) => !x.event.payload.allDay)
-                .reduce(
-                  (acc, x) =>
-                    acc + Math.max(0, timeToMinutes(x.event.payload.endTime || '10:00') - timeToMinutes(x.event.payload.startTime || '09:00')),
-                  0
-                );
+              const totalPlannedMin = dayList.reduce((total, entry) => total + entry.minutes, 0);
               const plannedHrsLabel = totalPlannedMin > 0 ? `${(totalPlannedMin / 60).toFixed(1).replace(/\.0$/, '')}h` : '';
               return (
                 <div

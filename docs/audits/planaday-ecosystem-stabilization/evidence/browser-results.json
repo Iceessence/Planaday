@@ -1,0 +1,26 @@
+{
+  "browser": "158.0.8127.88",
+  "checks": [
+    "Two independent browser profiles signed into private family workspaces. A same-browser switch separated drafts, attachments and search data, and switching back restored them.",
+    "A real read-only share appeared for Alice and stayed absent for Bob. The shared record disappeared from Alice’s local database after revocation and sync.",
+    "The compact mobile Calendar showed its grid above 500 px and opened advanced controls on demand. Simple Mode kept an unpinned module reachable from More with either bottom-navigation layout."
+  ],
+  "measurements": {
+    "mobileViewport": "390 × 844",
+    "coldStartToOnboardingMs": 166,
+    "navigationToCalendarGridMs": 45,
+    "calendarGridTopPx": 435,
+    "desktopLoadMs": {
+      "Notes": 324,
+      "Tasks": 333,
+      "Chores": 323,
+      "Music": 318,
+      "Calendar": 23,
+      "Daily Spread": 447,
+      "Week Spread": 318,
+      "Month Spread": 25,
+      "Year Spread": 39
+    },
+    "revokeAndReadMs": 199
+  }
+}

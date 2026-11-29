@@ -475,14 +475,15 @@ export interface ConflictWindow {
 }
 
 export function layoutDayEvents(
-  items: Array<{ event: LifeRecord<CalendarEventPayload>; occurrenceDate: string }>,
-  mode: OverlapMode
+  items: Array<{ event: LifeRecord<CalendarEventPayload>; occurrenceDate: string; startMin?: number; endMin?: number }>,
+  mode: OverlapMode,
+  calendarDate?: string,
 ): { positioned: PositionedEvent[]; conflicts: ConflictWindow[] } {
   const timed = items
     .filter((i) => !i.event.payload.allDay)
     .map((i) => {
-      const startMin = timeToMinutes(i.event.payload.startTime || '09:00');
-      const rawEnd = timeToMinutes(i.event.payload.endTime || '10:00');
+      const startMin = i.startMin ?? timeToMinutes(i.event.payload.startTime || '09:00');
+      const rawEnd = i.endMin ?? timeToMinutes(i.event.payload.endTime || '10:00');
       const endMin = rawEnd > startMin ? rawEnd : startMin + 30;
       return { ...i, startMin, endMin };
     })
@@ -499,7 +500,7 @@ export function layoutDayEvents(
         const overlapEnd = Math.min(a.endMin, b.endMin);
         if (overlapEnd > overlapStart) {
           conflicts.push({
-            dateIso: a.occurrenceDate,
+            dateIso: calendarDate ?? a.occurrenceDate,
             startMin: overlapStart,
             endMin: overlapEnd,
             eventIds: [a.event.id, b.event.id],
