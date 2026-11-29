@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const [projectRoot = '.', requestedCode] = process.argv.slice(2);
+const [projectRoot = '.', cliRequestedCode] = process.argv.slice(2);
+const requestedCode = cliRequestedCode || process.env.ANDROID_VERSION_CODE || undefined;
 const root = resolve(projectRoot);
 const readJson = name => JSON.parse(readFileSync(resolve(root, name), 'utf8'));
 const { version } = readJson('package.json');

@@ -47,24 +47,52 @@ jobs:
           npm test
           npm run build:client
 
-      - name: Generate and configure Planaday Android
+      - name: Generate and configure Planaday Android (Monotonic Version Code)
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
           npm install --save-exact @capacitor/core@7.6.10 @capacitor/cli@7.6.10 @capacitor/android@7.6.10 @capacitor/local-notifications@7.0.7
           npx cap add android
           npx cap sync android
-          node scripts/configure-android.mjs
+          export ANDROID_VERSION_CODE="$((5000 + GITHUB_RUN_NUMBER))"
+          echo "ANDROID_VERSION_CODE=$ANDROID_VERSION_CODE" >> "$GITHUB_ENV"
+          node scripts/configure-android.mjs . "$ANDROID_VERSION_CODE"
 
-      - name: Build Android Debug APK
+      - name: Build Signed Android Release APK (or Debug Fallback when secrets absent)
+        id: android_apk
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            keystore="$(mktemp --suffix=.jks)"
+            trap 'rm -f "$keystore"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$keystore" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "apk_path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=Planaday-Android-Signed-Release-APK" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::ANDROID_KEYSTORE_* repository secrets are not all configured. Building an unsigned/debug APK fallback (cannot upgrade a permanently signed install in place; configure all 4 secrets for seamless in-place APK upgrades)."
+            ./gradlew assembleDebug --no-daemon
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "apk_path=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=Planaday-Android-Debug-APK" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload Downloadable Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: Planaday-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ${{ steps.android_apk.outputs.artifact_name }}
+          path: ${{ steps.android_apk.outputs.apk_path }}
 
       - name: Build Signed Android App Bundle (.aab) for Google Play (Optional, Secret-Gated)
         if: inputs.build_release_aab

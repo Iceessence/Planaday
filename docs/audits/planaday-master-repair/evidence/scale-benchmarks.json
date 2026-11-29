@@ -1,12 +1,12 @@
 {
-  "recordedAt": "2026-11-29T14:02:16.394Z",
+  "recordedAt": "2026-11-29T14:08:40.317Z",
   "environment": "vitest-synthetic-node",
   "benchmarks": {
-    "year10kAggregationMs": 171.42,
-    "monthSummaryFrom10kMs": 106.81,
-    "dailyNotes1kSingleDateSortMs": 0.41,
-    "indexedDbFullScan2kMs": 9.37,
-    "indexedDbSelectiveWindow2kMs": 9.68
+    "year10kAggregationMs": 319.4,
+    "monthSummaryFrom10kMs": 210.82,
+    "dailyNotes1kSingleDateSortMs": 0.75,
+    "indexedDbFullScan2kMs": 9.3,
+    "indexedDbSelectiveWindow2kMs": 12.98
   },
   "counts": {
     "totalSyntheticRecords": 10000,

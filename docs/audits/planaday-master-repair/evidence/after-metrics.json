@@ -1,13 +1,13 @@
 {
   "mode": "after",
-  "capturedAt": "2026-11-29T14:04:32.172Z",
+  "capturedAt": "2026-11-29T14:10:22.177Z",
   "browser": "Chrome/158.0.8127.88",
   "runs": [
     {
       "viewport": "desktop-1440",
       "width": 1440,
       "height": 900,
-      "coldReadyMs": 992.6,
+      "coldReadyMs": 985.5,
       "initialHeading": "Flow Calendar",
       "pageErrors": [],
       "consoleErrors": [],
@@ -15,7 +15,7 @@
         {
           "id": "calendar",
           "clicked": "sidebar",
-          "navMs": 392.4,
+          "navMs": 385.6,
           "docOverflow": false,
           "scrollWidth": 1425,
           "clientWidth": 1425,
@@ -26,7 +26,7 @@
         {
           "id": "today",
           "clicked": "sidebar",
-          "navMs": 391.2,
+          "navMs": 387.5,
           "docOverflow": false,
           "scrollWidth": 1425,
           "clientWidth": 1425,
@@ -37,7 +37,7 @@
         {
           "id": "planner",
           "clicked": "sidebar",
-          "navMs": 383.7,
+          "navMs": 395.5,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -48,7 +48,7 @@
         {
           "id": "notes",
           "clicked": "sidebar",
-          "navMs": 387.6,
+          "navMs": 385.7,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -59,7 +59,7 @@
         {
           "id": "tasks",
           "clicked": "sidebar",
-          "navMs": 394.3,
+          "navMs": 395.7,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -70,7 +70,7 @@
         {
           "id": "chores",
           "clicked": "sidebar",
-          "navMs": 388.6,
+          "navMs": 390.7,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -81,7 +81,7 @@
         {
           "id": "home",
           "clicked": "sidebar",
-          "navMs": 395.4,
+          "navMs": 395.8,
           "docOverflow": false,
           "scrollWidth": 1425,
           "clientWidth": 1425,
@@ -92,7 +92,7 @@
         {
           "id": "quick_glance",
           "clicked": "sidebar",
-          "navMs": 385.7,
+          "navMs": 385,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -103,7 +103,7 @@
         {
           "id": "digital_planner",
           "clicked": "sidebar",
-          "navMs": 386.3,
+          "navMs": 385.3,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -114,7 +114,7 @@
         {
           "id": "task_calendar",
           "clicked": "sidebar",
-          "navMs": 384.9,
+          "navMs": 385.2,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -125,7 +125,7 @@
         {
           "id": "goals",
           "clicked": "sidebar",
-          "navMs": 384.2,
+          "navMs": 384.8,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -136,7 +136,7 @@
         {
           "id": "habits",
           "clicked": "sidebar",
-          "navMs": 384.7,
+          "navMs": 385,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -147,7 +147,7 @@
         {
           "id": "diary",
           "clicked": "sidebar",
-          "navMs": 385.2,
+          "navMs": 385.5,
           "docOverflow": false,
           "scrollWidth": 1425,
           "clientWidth": 1425,
@@ -158,7 +158,7 @@
         {
           "id": "thoughts",
           "clicked": "sidebar",
-          "navMs": 384.4,
+          "navMs": 384.2,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -169,7 +169,7 @@
         {
           "id": "recipes",
           "clicked": "sidebar",
-          "navMs": 384.2,
+          "navMs": 385.1,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -180,7 +180,7 @@
         {
           "id": "meals",
           "clicked": "sidebar",
-          "navMs": 385.4,
+          "navMs": 384.8,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -191,7 +191,7 @@
         {
           "id": "shopping",
           "clicked": "sidebar",
-          "navMs": 385.2,
+          "navMs": 385,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -202,7 +202,7 @@
         {
           "id": "pantry",
           "clicked": "sidebar",
-          "navMs": 386.7,
+          "navMs": 385,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -213,7 +213,7 @@
         {
           "id": "receipts",
           "clicked": "sidebar",
-          "navMs": 385.3,
+          "navMs": 385.1,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -224,7 +224,7 @@
         {
           "id": "finance",
           "clicked": false,
-          "navMs": 385.7,
+          "navMs": 384.6,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -235,7 +235,7 @@
         {
           "id": "lab",
           "clicked": "sidebar",
-          "navMs": 386,
+          "navMs": 385.5,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -246,7 +246,7 @@
         {
           "id": "calculator",
           "clicked": "sidebar",
-          "navMs": 386,
+          "navMs": 385.7,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -257,7 +257,7 @@
         {
           "id": "spreadsheets",
           "clicked": "sidebar",
-          "navMs": 384.7,
+          "navMs": 384.9,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -268,7 +268,7 @@
         {
           "id": "presentations",
           "clicked": "sidebar",
-          "navMs": 385,
+          "navMs": 385.6,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -279,7 +279,7 @@
         {
           "id": "kanban",
           "clicked": "sidebar",
-          "navMs": 385.5,
+          "navMs": 385.3,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -290,7 +290,7 @@
         {
           "id": "whiteboard",
           "clicked": "sidebar",
-          "navMs": 384.6,
+          "navMs": 384.9,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -301,7 +301,7 @@
         {
           "id": "projects",
           "clicked": "sidebar",
-          "navMs": 385.5,
+          "navMs": 384.2,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -312,7 +312,7 @@
         {
           "id": "pdf_studio",
           "clicked": "sidebar",
-          "navMs": 384.6,
+          "navMs": 384.9,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -323,7 +323,7 @@
         {
           "id": "files",
           "clicked": "sidebar",
-          "navMs": 384.5,
+          "navMs": 384.9,
           "docOverflow": false,
           "scrollWidth": 1440,
           "clientWidth": 1440,
@@ -334,7 +334,7 @@
         {
           "id": "settings",
           "clicked": "sidebar",
-          "navMs": 386.2,
+          "navMs": 385,
           "docOverflow": false,
           "scrollWidth": 1425,
           "clientWidth": 1425,
@@ -348,7 +348,7 @@
       "viewport": "mobile-390",
       "width": 390,
       "height": 844,
-      "coldReadyMs": 896.4,
+      "coldReadyMs": 890.7,
       "initialHeading": "Flow Calendar",
       "pageErrors": [],
       "consoleErrors": [],
@@ -356,7 +356,7 @@
         {
           "id": "calendar",
           "clicked": "mobile-tab",
-          "navMs": 390.8,
+          "navMs": 396.2,
           "docOverflow": false,
           "scrollWidth": 390,
           "clientWidth": 390,
@@ -367,7 +367,7 @@
         {
           "id": "notes",
           "clicked": "mobile-tab",
-          "navMs": 398.1,
+          "navMs": 391.1,
           "docOverflow": false,
           "scrollWidth": 390,
           "clientWidth": 390,
@@ -378,7 +378,7 @@
         {
           "id": "tasks",
           "clicked": "mobile-tab",
-          "navMs": 392.2,
+          "navMs": 386.5,
           "docOverflow": false,
           "scrollWidth": 390,
           "clientWidth": 390,
@@ -389,7 +389,7 @@
         {
           "id": "chores",
           "clicked": "mobile-tab",
-          "navMs": 395.8,
+          "navMs": 388.7,
           "docOverflow": false,
           "scrollWidth": 390,
           "clientWidth": 390,
@@ -400,7 +400,7 @@
         {
           "id": "today",
           "clicked": "mobile-more",
-          "navMs": 541.6,
+          "navMs": 540.4,
           "docOverflow": false,
           "scrollWidth": 390,
           "clientWidth": 390,
@@ -411,7 +411,7 @@
         {
           "id": "planner",
           "clicked": "mobile-more",
-          "navMs": 542.7,
+          "navMs": 541.1,
           "docOverflow": false,
           "scrollWidth": 390,
           "clientWidth": 390,
@@ -422,7 +422,7 @@
         {
           "id": "settings",
           "clicked": "mobile-more",
-          "navMs": 539.2,
+          "navMs": 538,
           "docOverflow": false,
           "scrollWidth": 390,
           "clientWidth": 390,
@@ -436,7 +436,7 @@
       "viewport": "desktop-1920",
       "width": 1920,
       "height": 1080,
-      "coldReadyMs": 908.8,
+      "coldReadyMs": 919,
       "initialHeading": "Flow Calendar",
       "pageErrors": [],
       "consoleErrors": [],
@@ -444,7 +444,7 @@
         {
           "id": "calendar",
           "clicked": "sidebar",
-          "navMs": 388.1,
+          "navMs": 391.9,
           "docOverflow": false,
           "scrollWidth": 1905,
           "clientWidth": 1905,
@@ -455,7 +455,7 @@
         {
           "id": "today",
           "clicked": "sidebar",
-          "navMs": 389.1,
+          "navMs": 391.4,
           "docOverflow": false,
           "scrollWidth": 1905,
           "clientWidth": 1905,
@@ -469,7 +469,7 @@
       "viewport": "mobile-360",
       "width": 360,
       "height": 800,
-      "coldReadyMs": 884,
+      "coldReadyMs": 887.6,
       "initialHeading": "Flow Calendar",
       "pageErrors": [],
       "consoleErrors": [],
@@ -477,7 +477,7 @@
         {
           "id": "calendar",
           "clicked": "mobile-tab",
-          "navMs": 387.9,
+          "navMs": 389.5,
           "docOverflow": false,
           "scrollWidth": 360,
           "clientWidth": 360,
@@ -488,7 +488,7 @@
         {
           "id": "today",
           "clicked": "mobile-more",
-          "navMs": 542.4,
+          "navMs": 544.4,
           "docOverflow": false,
           "scrollWidth": 360,
           "clientWidth": 360,
