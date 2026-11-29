@@ -37,8 +37,10 @@ import {
   moveNoteToDate,
   notePlannerDates,
   getOrCreateDailyJournal,
+  reorderDailyNotesForDate,
   type DailyNoteCategory,
 } from '../../core/dailyNotes';
+import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { db, storeBlob } from '../../core/db';
 import { useBlobUrls } from '../../core/useBlobUrl';
 import { getRelatedRecords } from '../../core/relationships';
@@ -92,8 +94,9 @@ export const NotesView: React.FC = () => {
   const [activeNotebook, setActiveNotebook] = useState<string>('all');
   const [noteSearch, setNoteSearch] = useState('');
   const [notePinFilter, setNotePinFilter] = useState<'all' | 'pinned'>('all');
-  const [noteSortBy, setNoteSortBy] = useState<'updated' | 'created' | 'title' | 'words'>('updated');
+  const [noteSortBy, setNoteSortBy] = useState<'updated' | 'created' | 'title' | 'words' | 'manual'>('updated');
   const [noteSortDir, setNoteSortDir] = useState<'asc' | 'desc'>('desc');
+  const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'graph'>('edit');
   const [mobilePane, setMobilePane] = useState<'list' | 'editor'>('editor');
   useEffect(() => {
@@ -148,6 +151,11 @@ export const NotesView: React.FC = () => {
     [notes]
   );
 
+  const periodScopedNotes = useMemo(
+    () => notes.filter((n) => Boolean(n.payload.periodKey)),
+    [notes]
+  );
+
   const dailyNoteDatesMap = useMemo(() => {
     const counts = new Map<string, number>();
     for (const n of dailyArchiveNotes) {
@@ -162,7 +170,7 @@ export const NotesView: React.FC = () => {
     const q = deferredSearch.trim().toLowerCase();
     const counts = new Map<string, number>();
     const countWords = (n: LifeRecord<NotePayload>) => { const existing = counts.get(n.id); if (existing !== undefined) return existing; const count = (n.payload.content ?? '').trim().split(/\s+/).filter(Boolean).length; counts.set(n.id, count); return count; };
-    const baseSource = notesTab === 'daily' ? dailyArchiveNotes : notes;
+    const baseSource = notesTab === 'daily' ? dailyArchiveNotes : notesTab === 'period' ? periodScopedNotes : notes;
     const list = baseSource.filter((n) => {
       if (!showArchived && n.payload.archived) return false;
       if (activeNotebook !== 'all' && n.payload.notebookId !== activeNotebook) return false;
@@ -184,6 +192,11 @@ export const NotesView: React.FC = () => {
     });
     const dir = noteSortDir === 'asc' ? 1 : -1;
     return [...list].sort((a, b) => {
+      if (noteSortBy === 'manual' && dailyDateFilter) {
+        const oa = a.payload.dailySortOrderByDate?.[dailyDateFilter] ?? Number.MAX_SAFE_INTEGER;
+        const ob = b.payload.dailySortOrderByDate?.[dailyDateFilter] ?? Number.MAX_SAFE_INTEGER;
+        if (oa !== ob) return (oa - ob) * dir;
+      }
       const pinDiff = Number(Boolean(b.payload.pinned)) - Number(Boolean(a.payload.pinned));
       if (pinDiff !== 0) return pinDiff;
       if (noteSortBy === 'title') return a.title.localeCompare(b.title) * dir;
@@ -202,6 +215,7 @@ export const NotesView: React.FC = () => {
   }, [
     notes,
     dailyArchiveNotes,
+    periodScopedNotes,
     notesTab,
     dailyCategoryFilter,
     dailyDateFilter,
@@ -695,6 +709,16 @@ export const NotesView: React.FC = () => {
           </button>
           <button
             type="button"
+            className={`dp-btn dp-btn-sm ${notesTab === 'period' ? 'dp-btn-primary' : ''}`}
+            onClick={() => {
+              setNotesTab('period');
+              if (viewMode === 'graph') setViewMode('edit');
+            }}
+          >
+            Period Notes ({periodScopedNotes.length})
+          </button>
+          <button
+            type="button"
             className={`dp-btn dp-btn-sm ${notesTab === 'graph' || viewMode === 'graph' ? 'dp-btn-primary' : ''}`}
             onClick={() => {
               const nextGraph = viewMode !== 'graph';
@@ -978,6 +1002,7 @@ export const NotesView: React.FC = () => {
           { value: 'created', label: 'Created Date' },
           { value: 'title', label: 'Title (A–Z)' },
           { value: 'words', label: 'Word Count' },
+          ...(dailyDateFilter ? [{ value: 'manual', label: 'Manual Date Order' }] : []),
         ]}
         sortDir={noteSortDir}
         onSortDirToggle={() => setNoteSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
@@ -1047,20 +1072,68 @@ export const NotesView: React.FC = () => {
         <div className={`dp-split-pane ${mobilePane === 'editor' ? 'mobile-show-detail' : 'mobile-show-list'}`}>
           {/* Unlimited Recursive Note Tree (§29) */}
           <div className="dp-split-list dp-stack" style={{ gap: 5, maxHeight: '66dvh', overflowY: 'auto' }}>
-            <div className="dp-between" style={{ fontSize: '0.75rem', padding: '0 2px' }}>
+            <div className="dp-between" style={{ fontSize: '0.75rem', padding: '0 2px', flexWrap: 'wrap', gap: 4 }}>
               <span className="dp-muted">Nested Hierarchy ({visibleNotes.length})</span>
               <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
                 <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
                 Archived
               </label>
             </div>
+            {selectedNoteIds.size > 0 && (
+              <div className="dp-card dp-stack" style={{ padding: 6, gap: 4, background: 'var(--dp-surface-2)' }}>
+                <span style={{ fontSize: '0.76rem', fontWeight: 600 }}>{selectedNoteIds.size} selected</span>
+                <div className="dp-row" style={{ gap: 4, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={async () => {
+                      for (const id of selectedNoteIds) {
+                        await updateRecord<NotePayload>(id, (c) => ({ ...c, payload: { ...c.payload, pinned: !c.payload.pinned } }));
+                      }
+                      setSelectedNoteIds(new Set());
+                      pushToast('Updated pinned status for selected notes', { canUndo: true });
+                    }}
+                  >
+                    Pin/Unpin
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={async () => {
+                      for (const id of selectedNoteIds) {
+                        await updateRecord<NotePayload>(id, (c) => ({ ...c, payload: { ...c.payload, archived: !c.payload.archived } }));
+                      }
+                      setSelectedNoteIds(new Set());
+                      pushToast('Updated archive status for selected notes', { canUndo: true });
+                    }}
+                  >
+                    Archive
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-danger dp-btn-sm"
+                    onClick={async () => {
+                      for (const id of selectedNoteIds) await softDeleteRecord(id);
+                      setSelectedNoteIds(new Set());
+                      pushToast('Moved selected notes to Trash', { canUndo: true });
+                    }}
+                  >
+                    Trash
+                  </button>
+                  <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" onClick={() => setSelectedNoteIds(new Set())}>
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
             {(() => {
               const renderTree = (parentKey: string, depth: number): React.ReactNode => {
                 const items = childrenByParent.get(parentKey) ?? [];
-                return items.map((n) => {
+                return items.map((n, itemIdx) => {
                   const kids = childrenByParent.get(n.id) ?? [];
                   const isCollapsed = Boolean(collapsedNodes[n.id]);
                   const indent = Math.min(depth, 8) * 14;
+                  const isChecked = selectedNoteIds.has(n.id);
                   return (
                     <React.Fragment key={n.id}>
                       <div
@@ -1080,6 +1153,20 @@ export const NotesView: React.FC = () => {
                       >
                         <div className="dp-between" style={{ gap: 4 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select note ${n.title}`}
+                              checked={isChecked}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                setSelectedNoteIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (e.target.checked) next.add(n.id);
+                                  else next.delete(n.id);
+                                  return next;
+                                });
+                              }}
+                            />
                             {kids.length > 0 ? (
                               <button
                                 type="button"
@@ -1103,6 +1190,44 @@ export const NotesView: React.FC = () => {
                             </strong>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                            {notesTab === 'daily' && dailyDateFilter && items.length > 1 && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="dp-btn"
+                                  style={{ padding: '0 4px', fontSize: '0.7rem', minHeight: 20 }}
+                                  disabled={itemIdx === 0}
+                                  aria-label={`Move ${n.title} up`}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    const ids = items.map((x) => x.id);
+                                    [ids[itemIdx - 1], ids[itemIdx]] = [ids[itemIdx], ids[itemIdx - 1]];
+                                    await reorderDailyNotesForDate(dailyDateFilter, ids);
+                                    setNoteSortBy('manual');
+                                    setNoteSortDir('asc');
+                                  }}
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  className="dp-btn"
+                                  style={{ padding: '0 4px', fontSize: '0.7rem', minHeight: 20 }}
+                                  disabled={itemIdx >= items.length - 1}
+                                  aria-label={`Move ${n.title} down`}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    const ids = items.map((x) => x.id);
+                                    [ids[itemIdx], ids[itemIdx + 1]] = [ids[itemIdx + 1], ids[itemIdx]];
+                                    await reorderDailyNotesForDate(dailyDateFilter, ids);
+                                    setNoteSortBy('manual');
+                                    setNoteSortDir('asc');
+                                  }}
+                                >
+                                  ↓
+                                </button>
+                              </>
+                            )}
                             {kids.length > 0 && <span className="dp-badge" style={{ fontSize: '0.68rem' }}>{kids.length}</span>}
                             <button
                               type="button"
@@ -1916,20 +2041,21 @@ export const NotesView: React.FC = () => {
                             <span className="dp-pill">{record.type}</span>{' '}
                             <span className="dp-muted">({relation})</span>
                           </div>
-                          {['note', 'task', 'project', 'event', 'diary', 'pdf_doc'].includes(record.type) && <button
+                          <button
                             type="button"
                             className="dp-btn dp-btn-sm"
                             aria-label={`Open linked record ${record.title}`}
                             onClick={() => openRecord(record)}
                           >
                             Open
-                          </button>}
+                          </button>
                         </div>
                       ))}
                     </>
                   )}
                 </div>
               </div>
+              <RelatedRecordsPanel record={activeNote} compact defaultNoteDateIso={activeNote.payload.writtenForDate} />
             </div>
           ) : (
             <div className="dp-empty">

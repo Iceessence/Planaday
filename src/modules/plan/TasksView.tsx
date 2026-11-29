@@ -10,6 +10,7 @@ import { isRecordVisibleForProfile } from '../../core/recordVisibility';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import type { DurationCompletionLog, LifeRecord, SubtaskItem, TaskPayload } from '../../core/types';
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
 
@@ -131,6 +132,7 @@ export const TasksView: React.FC = () => {
   const [timeSlotRequest, setTimeSlotRequest] = useState<TaskTimeSlotRequest | null>(null);
   const [newSubText, setNewSubText] = useState('');
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const completingIdsRef = useRef<Set<string>>(new Set());
 
   // Persisted Live Task Timer backed by IndexedDB runningTimers (survives tab switches & shows live in MiniBar!)
   const [timerTickMs, setTimerTickMs] = useState(() => Date.now());
@@ -528,8 +530,14 @@ export const TasksView: React.FC = () => {
                 type="checkbox"
                 checked={t.status === 'done'}
                 onChange={async () => {
-                  await completeActionAtomically(t.id, { completedDateIso: activeDate });
-                  pushToast(`Updated "${t.title}"`, { canUndo: true });
+                  if (completingIdsRef.current.has(t.id)) return;
+                  completingIdsRef.current.add(t.id);
+                  try {
+                    await completeActionAtomically(t.id, { completedDateIso: activeDate });
+                    pushToast(`Updated "${t.title}"`, { canUndo: true });
+                  } finally {
+                    completingIdsRef.current.delete(t.id);
+                  }
                 }}
               />
               <strong style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined }}>
@@ -960,6 +968,7 @@ export const TasksView: React.FC = () => {
                 <Trash2 size={13} /> Trash
               </button>
             </div>
+            <RelatedRecordsPanel record={t} compact defaultNoteDateIso={t.doDate ?? activeDate} />
           </div>
         )}
       </div>

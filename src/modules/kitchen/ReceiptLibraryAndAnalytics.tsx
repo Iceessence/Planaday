@@ -5,6 +5,7 @@ import {
   BookMarked,
   Download,
   ExternalLink,
+  Info,
   Package,
   Plus,
   Printer,
@@ -31,6 +32,7 @@ import {
 import { formatCents, sumCents, toCents } from '../../core/receiptMoney';
 import { recordReceiptReturn, reverseReceiptImport } from '../../core/receiptReconciliation';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { useViewActionGuard, useViewFormGuard } from '../../components/Common/viewSafety';
 import type {
@@ -87,7 +89,7 @@ export const ReceiptLibraryPanel: React.FC<{
   initialReceiptId?: string | null;
   onReprocessReceipt: (rec: LifeRecord<ReceiptPayload>) => void;
 }> = ({ initialReceiptId, onReprocessReceipt }) => {
-  const { records, logicalToday, pushToast, setActiveView } = useApp();
+  const { records, logicalToday, pushToast, setActiveView, setInspectedRecordId } = useApp();
   const guardAction = useViewActionGuard((msg) => pushToast(msg, { tone: 'warn' }));
 
   const receipts = useMemo(
@@ -350,6 +352,14 @@ export const ReceiptLibraryPanel: React.FC<{
                   </div>
                 </div>
                 <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    title="Inspect linked expense, pantry lots & notes"
+                    onClick={() => setInspectedRecordId(activeReceipt.id)}
+                  >
+                    <Info size={13} /> Inspect Links
+                  </button>
                   {activeReceipt.payload.status !== 'reversed' && (
                     <>
                       <button type="button" className="dp-btn dp-btn-sm" onClick={() => onReprocessReceipt(activeReceipt)}>
@@ -461,6 +471,12 @@ export const ReceiptLibraryPanel: React.FC<{
                   </div>
                 </details>
               )}
+
+              <RelatedRecordsPanel
+                record={activeReceipt}
+                compact
+                defaultNoteDateIso={activeReceipt.payload.transactionDate}
+              />
             </div>
           )}
         </div>

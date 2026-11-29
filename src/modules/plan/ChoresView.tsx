@@ -1,6 +1,7 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Check, Download, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { CalendarPlus, Check, Copy, Download, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { computeChoreFreshnessAtDate, computeRoomHealthSummary } from '../../core/recurrence';
@@ -39,6 +40,7 @@ export const ChoresView: React.FC = () => {
   const [dragChoreId, setDragChoreId] = useState<string | null>(null);
   const [logChoreMin, setLogChoreMin] = useState<Record<string, number>>({});
   const [logChoreDistracted, setLogChoreDistracted] = useState<Record<string, boolean>>({});
+  const [deductSupplyIds, setDeductSupplyIds] = useState<Set<string>>(new Set());
 
   const chores = useMemo(
     () => records.filter((r) => r.type === 'chore') as Array<LifeRecord<ChorePayload>>,
@@ -457,6 +459,9 @@ export const ChoresView: React.FC = () => {
                       </span>
                     )}
                   </div>
+                  <div className="dp-muted" style={{ fontSize: '0.76rem', marginTop: 3 }}>
+                    {state.explanation}
+                  </div>
                 </div>
                 <div className="dp-row">
                   {c.payload.choreMode === 'usage_counter' && (
@@ -493,6 +498,23 @@ export const ChoresView: React.FC = () => {
                     />
                     <span className="dp-muted">Distracted</span>
                   </label>
+                  {c.payload.linkedSupplies?.length > 0 && (
+                    <label className="dp-row" style={{ gap: 3, fontSize: '0.74rem', cursor: 'pointer' }} title="Deduct 1 unit of linked supplies from Pantry on completion">
+                      <input
+                        type="checkbox"
+                        checked={deductSupplyIds.has(c.id)}
+                        onChange={(e) => {
+                          setDeductSupplyIds((prev) => {
+                            const next = new Set(prev);
+                            if (e.target.checked) next.add(c.id);
+                            else next.delete(c.id);
+                            return next;
+                          });
+                        }}
+                      />
+                      <span className="dp-muted">Deduct supply</span>
+                    </label>
+                  )}
                   <button
                     type="button"
                     className="dp-btn dp-btn-primary dp-btn-sm"
@@ -515,7 +537,27 @@ export const ChoresView: React.FC = () => {
                         },
                         { skipUndo: true }
                       );
-                      pushToast(`Completed "${c.title}" (${mins}m${dist ? ', distracted' : ''}) — next due recalculated`, { canUndo: true });
+                      let supplySummary = '';
+                      if (deductSupplyIds.has(c.id) && c.payload.linkedSupplies?.length) {
+                        let deducted = 0;
+                        const lots = records.filter((r) => r.type === 'pantry_lot' && !r.deletedAt);
+                        for (const sup of c.payload.linkedSupplies) {
+                          const supLow = sup.trim().toLowerCase();
+                          const match = lots.find((l) => l.title.toLowerCase().includes(supLow));
+                          if (match) {
+                            const curQty = Number((match.payload as { quantity?: number }).quantity ?? 0);
+                            if (curQty > 0) {
+                              await updateRecord(match.id, (cur) => ({
+                                ...cur,
+                                payload: { ...cur.payload, quantity: Math.max(0, Number((cur.payload as { quantity?: number }).quantity ?? 0) - 1) },
+                              }));
+                              deducted++;
+                            }
+                          }
+                        }
+                        if (deducted > 0) supplySummary = ` · ${deducted} pantry supply deducted`;
+                      }
+                      pushToast(`Completed "${c.title}" (${mins}m${dist ? ', distracted' : ''})${supplySummary} — next due recalculated`, { canUndo: true });
                     }}
                   >
                     <Check size={14} /> Done Today
@@ -570,6 +612,22 @@ export const ChoresView: React.FC = () => {
                     onClick={() => setEditingChoreId(editingChoreId === c.id ? null : c.id)}
                   >
                     <Pencil size={13} /> {editingChoreId === c.id ? 'Done Editing' : 'Edit'}
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    title="Duplicate chore"
+                    onClick={async () => {
+                      await createRecord<ChorePayload>(
+                        'chore',
+                        `${c.title} (Copy)`,
+                        { ...c.payload, completions: [], lastCompletedDate: null, snoozedUntil: null },
+                        { estimateMin: c.estimateMin, energy: c.energy, category: c.category, sharedWithAll: c.sharedWithAll, isImportant: c.isImportant }
+                      );
+                      pushToast(`Duplicated "${c.title}"`, { canUndo: true });
+                    }}
+                  >
+                    <Copy size={13} /> Duplicate
                   </button>
                   <button
                     type="button"
@@ -919,6 +977,7 @@ export const ChoresView: React.FC = () => {
                       />
                     </div>
                   </div>
+                  <RelatedRecordsPanel record={c} compact />
                 </div>
               )}
               <div className="dp-progress-track">

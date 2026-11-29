@@ -7,6 +7,7 @@ import {
   Edit3,
   Flame,
   Globe,
+  Info,
   Play,
   Plus,
   Printer,
@@ -31,11 +32,12 @@ import { triggerBrowserDownload } from '../../core/backup';
 import { createId, storeBlob } from '../../core/db';
 import { useBlobUrl } from '../../core/useBlobUrl';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import type { LifeRecord, PantryLotPayload, ProductCatalogPayload, RecipePayload } from '../../core/types';
 
 export const RecipesView: React.FC = () => {
-  const { settings, records, logicalToday, pushToast, startCountdownTimer, setActiveView } = useApp();
+  const { settings, records, logicalToday, pushToast, startCountdownTimer, setActiveView, setInspectedRecordId } = useApp();
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -552,6 +554,9 @@ export const RecipesView: React.FC = () => {
                   >
                     <Plus size={14} /> New Blank
                   </button>
+                  <button type="button" className="dp-icon-btn" title="Inspect recipe links" aria-label={`Inspect ${activeRecipe.title}`} onClick={() => setInspectedRecordId(activeRecipe.id)}>
+                    <Info size={15} />
+                  </button>
                   <button type="button" className="dp-icon-btn" title="Print recipe card" onClick={() => window.print()}>
                     <Printer size={15} />
                   </button>
@@ -716,6 +721,8 @@ export const RecipesView: React.FC = () => {
                   </div>
                 ))}
               </div>
+
+              <RelatedRecordsPanel record={activeRecipe} compact />
             </div>
           ) : (
             <div className="dp-empty">

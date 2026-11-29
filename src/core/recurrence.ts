@@ -220,9 +220,15 @@ export function computeChoreFreshnessAtDate(chore: ChorePayload, asOfDateIso: st
   freshnessPct: number;
   status: 'fresh' | 'due_soon' | 'due_today' | 'overdue' | 'paused';
   effectiveDueDate: string;
+  explanation: string;
 } {
   if (chore.paused) {
-    return { freshnessPct: 100, status: 'paused', effectiveDueDate: chore.nextDueDate };
+    return {
+      freshnessPct: 100,
+      status: 'paused',
+      effectiveDueDate: chore.nextDueDate,
+      explanation: 'Paused — excluded from active overdue alerts',
+    };
   }
 
   // Usage-counter chores trigger due_today immediately once usageCount reaches usageTarget!
@@ -230,15 +236,27 @@ export function computeChoreFreshnessAtDate(chore: ChorePayload, asOfDateIso: st
     const target = Math.max(1, chore.usageTarget ?? 5);
     const current = Math.max(0, chore.usageCount ?? 0);
     if (current >= target) {
-      return { freshnessPct: 15, status: 'due_today', effectiveDueDate: asOfDateIso };
+      return {
+        freshnessPct: 15,
+        status: 'due_today',
+        effectiveDueDate: asOfDateIso,
+        explanation: `Usage target reached (${current}/${target} uses)`,
+      };
     }
     const pct = Math.min(100, Math.max(25, Math.round(((target - current) / target) * 100)));
-    return { freshnessPct: pct, status: target - current === 1 ? 'due_soon' : 'fresh', effectiveDueDate: chore.nextDueDate };
+    return {
+      freshnessPct: pct,
+      status: target - current === 1 ? 'due_soon' : 'fresh',
+      effectiveDueDate: chore.nextDueDate,
+      explanation: `${current}/${target} uses logged (${target - current} remaining)`,
+    };
   }
 
   // Reconstruct historical state strictly from completion ledger entries on/before asOfDateIso
   const lastDone = (chore.completions ?? []).reduce<string | null>((latest, c) => c.completedDate <= asOfDateIso && (!latest || c.completedDate > latest) ? c.completedDate : latest, chore.lastCompletedDate && chore.lastCompletedDate <= asOfDateIso ? chore.lastCompletedDate : null);
-  const interval = Math.max(1, chore.intervalDays || 7);
+  const rawInterval = Number(chore.intervalDays);
+  const hasInterval = Number.isFinite(rawInterval) && rawInterval > 0;
+  const interval = hasInterval ? Math.max(1, rawInterval) : 7;
 
   let effectiveDue = chore.nextDueDate;
   if (lastDone && chore.choreMode === 'after_completion') {
@@ -250,21 +268,29 @@ export function computeChoreFreshnessAtDate(chore: ChorePayload, asOfDateIso: st
 
   const daysUntilDue = diffDaysIso(asOfDateIso, effectiveDue);
   if (daysUntilDue < 0) {
-    const overdueFraction = Math.min(1, Math.abs(daysUntilDue) / interval);
+    const overdueDays = Math.abs(daysUntilDue);
+    const overdueFraction = Math.min(1, overdueDays / interval);
     return {
       freshnessPct: Math.max(0, Math.round(25 * (1 - overdueFraction))),
       status: 'overdue',
       effectiveDueDate: effectiveDue,
+      explanation: `${overdueDays}d past due (${hasInterval ? `every ${interval}d` : 'interval unconfigured'}${lastDone ? `, last done ${lastDone}` : ', never completed yet'})`,
     };
   }
   if (daysUntilDue === 0) {
-    return { freshnessPct: 30, status: 'due_today', effectiveDueDate: effectiveDue };
+    return {
+      freshnessPct: 30,
+      status: 'due_today',
+      effectiveDueDate: effectiveDue,
+      explanation: `Due today (${hasInterval ? `every ${interval}d` : 'scheduled'}${lastDone ? `, last done ${lastDone}` : ', first cycle'})`,
+    };
   }
   const pct = Math.min(100, Math.max(35, Math.round((daysUntilDue / interval) * 100)));
   return {
     freshnessPct: pct,
     status: daysUntilDue <= 1 ? 'due_soon' : 'fresh',
     effectiveDueDate: effectiveDue,
+    explanation: `Due in ${daysUntilDue}d (${hasInterval ? `every ${interval}d` : 'scheduled'}${lastDone ? `, last done ${lastDone}` : ', awaiting first completion'})`,
   };
 }
 
