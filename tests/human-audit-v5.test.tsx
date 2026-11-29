@@ -198,6 +198,11 @@ describe('Planaday 5.0.0 Human-Audit Regression Suite', () => {
 
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
+    const previousNotify = Object.getOwnPropertyDescriptor(document, 'ariaNotify');
+    const announce = vi.fn(function (this: Document) {
+      if (this !== document) throw new TypeError('Illegal invocation');
+    });
+    Object.defineProperty(document, 'ariaNotify', { configurable: true, value: announce });
     try {
       await act(async () => root.render(<AppProvider><Inspector /></AppProvider>));
       await act(async () => {
@@ -215,8 +220,12 @@ describe('Planaday 5.0.0 Human-Audit Regression Suite', () => {
       expect(region).not.toBeNull();
       expect(region?.textContent).toContain('Saved test toast');
       expect(region?.textContent).toContain('Undo');
+      expect(announce).toHaveBeenCalledWith('Saved test toast Actions available.');
+      expect(announce.mock.contexts).toContain(document);
     } finally {
       await act(async () => root.unmount());
+      if (previousNotify) Object.defineProperty(document, 'ariaNotify', previousNotify);
+      else Reflect.deleteProperty(document, 'ariaNotify');
       container.remove();
       stopSyncDaemon();
     }

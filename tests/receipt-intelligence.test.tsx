@@ -34,6 +34,7 @@ import {
 import {
   buildReceiptImportPreview,
   confirmReceiptImport,
+  type ConfirmReceiptImportOptions,
   detectReceiptDuplicates,
   recordReceiptReturn,
   reverseReceiptImport,
@@ -64,6 +65,80 @@ async function resetDb() {
 describe('Planaday Intelligent Receipt Scanning, Reconciliation & Inventory Management (§1–§21)', () => {
   beforeEach(async () => {
     await resetDb();
+  });
+
+  it('reconciles and saves the reported Trader Joe’s amounts without treating payment and receipt metadata as inventory', async () => {
+    const reconstructed = fs.readFileSync(path.join('tests', 'fixtures', 'trader-joes-0272-reconstructed.txt'), 'utf8');
+    const parsed = parseReceiptText(reconstructed);
+    expect(parsed.metadata).toMatchObject({
+      merchant: "Trader Joe's", storeNumber: '0272', transactionId: '110944',
+      transactionDate: '2026-11-28', transactionTime: '15:08', printedItemCount: 31,
+      printedSubtotalCents: 7213, printedTaxCents: 11, printedTotalCents: 7224,
+    });
+    expect(parsed.computedTotalCents).toBe(7224);
+    expect(parsed.reconciliationStatus).toBe('balanced');
+    expect(parsed.lines.map(line => line.normalizedName)).toEqual([
+      'Tomato Basil Marinara', 'Bananas', 'Fusilli', 'Yogurt', 'Frozen Vegetables', 'Oats', 'Dates',
+    ]);
+    expect(parsed.lines.reduce((total, line) => total + line.quantity, 0)).toBe(31);
+    expect(parsed.lines[0]).toMatchObject({ quantity: 4, unitPriceCents: 199 });
+    expect(parsed.lines[1]).toMatchObject({ quantity: 6, unitPriceCents: 23 });
+    const noTotal = parseReceiptText(reconstructed.replace(/^Total (?:72\.24|Paid 20\.00)\r?\n/gm, ''));
+    expect(noTotal.metadata.printedTotalCents).toBe(7224);
+    expect(noTotal.lines).toHaveLength(parsed.lines.length);
+    const saved = await confirmReceiptImport(importOptions({
+      storeNumber: parsed.metadata.storeNumber, transactionId: parsed.metadata.transactionId,
+      subtotalCents: 7213, totalCents: 7224, taxCents: 11, lines: parsed.lines,
+    }));
+    expect(saved.totalUnitsPurchased).toBe(31);
+    expect((await db.records.get(saved.receiptId))?.payload).toMatchObject({ itemCount: 31, totalCents: 7224 });
+  });
+
+  const importOptions = (overrides: Partial<ConfirmReceiptImportOptions> = {}): ConfirmReceiptImportOptions => {
+    const parsed = parseReceiptText("TRADER JOE'S\n11/28/2026\nORGANIC OATS 3.99\nTOTAL 3.99");
+    return {
+      merchant: "Trader Joe's", transactionDate: '2026-11-28', currency: 'USD',
+      subtotalCents: 399, taxCents: 0, discountCents: 0, depositCents: 0, totalCents: 399,
+      computedSubtotalCents: 399, computedTotalCents: 399, discrepancyCents: 0, reconciliationStatus: 'balanced',
+      fieldConfidence: { merchant: 99, date: 99, total: 99, overall: 99 }, pages: [], rawOcrText: '',
+      lines: parsed.lines, createExpense: true, ...overrides,
+    };
+  };
+
+  it('checks the actual lines before saving and requires a recorded reason for a materially different receipt total', async () => {
+    const options = importOptions({ totalCents: 799 });
+    await expect(confirmReceiptImport(options)).rejects.toThrow(/record a reason/i);
+    expect(await db.records.count()).toBe(0);
+    expect(await db.outbox.count()).toBe(0);
+    const result = await confirmReceiptImport({ ...options, discrepancyOverrideReason: 'A packaging fee is missing from the scan.' });
+    const receipt = await db.records.get(result.receiptId);
+    expect(receipt?.payload).toMatchObject({ computedTotalCents: 399, totalCents: 799, discrepancyCents: 400, reconciliationStatus: 'discrepancy' });
+    expect((receipt?.payload as unknown as ReceiptPayload).auditHistory.at(-1)?.warnings)
+      .toContain('Total discrepancy override: A packaging fee is missing from the scan.');
+  });
+
+  it('rejects private receipt links and excludes private catalog records from automatic matching', async () => {
+    await updateSettings({ activeProfileId: 'profile-b' });
+    const privateExpense = await createRecord('expense', 'Private grocery bill', { amount: 3.99 });
+    const privateCatalog = await createRecord('product_catalog', 'Organic Oats', {
+      canonicalName: 'Organic Oats', retailer: "Trader Joe's", purchaseHistory: [],
+    });
+    const privateReceipt = await confirmReceiptImport(importOptions({ linkExistingExpenseId: privateExpense.id }));
+    await expect(confirmReceiptImport(importOptions({ transactionId: 'second-receipt', linkExistingExpenseId: privateExpense.id })))
+      .rejects.toThrow(/expense is already linked to another receipt/i);
+    await updateSettings({ activeProfileId: 'profile-a' });
+    const snapshot = await db.records.toArray();
+    const queued = await db.outbox.count();
+    await expect(confirmReceiptImport(importOptions({ linkExistingExpenseId: privateExpense.id }))).rejects.toThrow(/current workspace and profile/i);
+    await expect(reverseReceiptImport(privateReceipt.receiptId)).rejects.toThrow(/current workspace and profile/i);
+    await expect(recordReceiptReturn({ originalReceiptId: privateReceipt.receiptId, returnDate: '2026-11-29', returnedItems: [] }))
+      .rejects.toThrow(/current workspace and profile/i);
+    expect(await db.records.toArray()).toEqual(snapshot);
+    expect(await db.outbox.count()).toBe(queued);
+    const privateBefore = await db.records.get(privateCatalog.id);
+    const result = await confirmReceiptImport(importOptions());
+    expect(await db.records.get(privateCatalog.id)).toEqual(privateBefore);
+    expect((await db.records.get(result.receiptId))?.ownerProfileId).toBe('profile-a');
   });
 
   it('§2, §3, §5, §17: parses multi-retailer receipts, normalizes all 7 abbreviations, consolidates repeated lines, masks payment PAN/CVV, and verifies exact cent totals', () => {

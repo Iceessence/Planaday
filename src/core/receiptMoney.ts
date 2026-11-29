@@ -1,3 +1,5 @@
+import type { ReceiptLineItem } from './types';
+
 /**
  * Decimal-safe integer-cent monetary arithmetic utilities for Planaday Receipts,
  * Product Price Intelligence, and Split Expense Reconciliation (§5, §10, §11).
@@ -42,6 +44,49 @@ export function sumCents(values: number[]): number {
     if (Number.isFinite(v)) total += Math.round(v);
   }
   return total;
+}
+
+export function calculateReceiptTotals(
+  lines: readonly Pick<ReceiptLineItem, 'action' | 'kind' | 'extendedPriceCents'>[],
+  amounts: { taxCents: number; discountCents: number; depositCents: number; printedTotalCents: number | null }
+) {
+  let merchandiseCents = 0;
+  let lineDiscountCents = 0;
+  let lineDepositCents = 0;
+  let hasDiscount = false;
+  let hasDeposit = false;
+  let includedLines = 0;
+  for (const line of lines) {
+    if (line.action === 'exclude') continue;
+    includedLines++;
+    const cents = Math.round(line.extendedPriceCents);
+    if (line.kind === 'discount' || line.kind === 'coupon') {
+      lineDiscountCents += Math.abs(cents);
+      hasDiscount = true;
+    } else if (line.kind === 'deposit') {
+      lineDepositCents += cents;
+      hasDeposit = true;
+    } else {
+      merchandiseCents += cents;
+    }
+  }
+  const discountCents = hasDiscount ? lineDiscountCents : amounts.discountCents;
+  const depositCents = hasDeposit ? lineDepositCents : amounts.depositCents;
+  const subtotalCents = merchandiseCents - discountCents + depositCents;
+  const totalCents = subtotalCents + amounts.taxCents;
+  const discrepancyCents = amounts.printedTotalCents === null ? 0 : amounts.printedTotalCents - totalCents;
+  const status = includedLines === 0 || amounts.printedTotalCents === null ? 'incomplete'
+    : Math.abs(discrepancyCents) > 1 ? 'discrepancy' : 'balanced';
+  return { merchandiseCents, includedLines, discountCents, depositCents, subtotalCents, totalCents, discrepancyCents, status } as const;
+}
+
+export function countReceiptUnits(lines: readonly Pick<ReceiptLineItem, 'action' | 'kind' | 'quantity'>[]): number {
+  return lines.reduce((count, line) => {
+    if (line.action === 'exclude' || line.kind === 'discount' || line.kind === 'coupon' || line.kind === 'deposit') return count;
+    if (!Number.isFinite(line.quantity) || line.quantity <= 0) return count;
+    // A weighed purchase is one entry on the receipt. Its amount remains on the inventory line.
+    return count + (line.kind === 'weighted' ? 1 : Math.round(line.quantity));
+  }, 0);
 }
 
 export function multiplyCents(unitCents: number, quantity: number): number {

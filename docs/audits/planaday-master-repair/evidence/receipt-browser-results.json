@@ -1,0 +1,8 @@
+{
+  "browser": "158.0.8127.88",
+  "results": [
+    "Baseline calculated $144.48 after treating the $72.24 payment summary as merchandise.",
+    "Corrected receipt showed $72.13 subtotal and $72.24 total and saved from the normal confirmation screen.",
+    "Touch-width preview blocked confirmation until the user entered a discrepancy reason, which remained visible in receipt history."
+  ]
+}

@@ -6,6 +6,12 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ## [5.0.0] — November 28, 2026
 
+### Master repair checkpoint
+
+- Corrected the receipt parser so balance and payment summaries stay out of merchandise and receipt totals reconcile in integer cents.
+- Added preview and save-time receipt discrepancy checks, recorded override reasons, and scoped receipt imports, returns and reversals to visible records.
+- Fixed a Chromium crash after saving by invoking the accessibility announcement on the document.
+
 ### Added
 
 - Undated tasks from Quick Capture land in the Tasks Inbox. Choose **Plan for today** while capturing, or select **Plan today** in the Inbox. Hard due dates stay independent of planned dates.

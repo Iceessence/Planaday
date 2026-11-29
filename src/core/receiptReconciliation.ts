@@ -11,9 +11,11 @@ import { createId, db, getOrInitSettings } from './db';
 import { batchApplyChanges } from './repository';
 import { canonicalizeIngredientName } from './kitchenActions';
 import { makeRawReceiptKey } from './productCatalog';
-import { allocateSplitCategoriesExact, fromCents, sumCents, toCents } from './receiptMoney';
+import { isRecordVisibleForProfile } from './recordVisibility';
+import { allocateSplitCategoriesExact, calculateReceiptTotals, countReceiptUnits, fromCents, sumCents, toCents } from './receiptMoney';
 import { diffDaysIso } from './temporal';
 import type {
+  AppSettings,
   EntityLink,
   ExpensePayload,
   GroceryItemPayload,
@@ -24,9 +26,25 @@ import type {
   ReceiptImagePage,
   ReceiptLineItem,
   ReceiptPayload,
+  RecordType,
   ShoppingSessionPayload,
   UndoEntry,
 } from './types';
+
+type ReceiptScope = Pick<AppSettings, 'activeWorkspaceId' | 'activeProfileId'>;
+
+function inReceiptScope(record: LifeRecord, scope: ReceiptScope): boolean {
+  return record.workspaceId === scope.activeWorkspaceId && isRecordVisibleForProfile(record, scope.activeProfileId);
+}
+
+async function getReceiptRelatedRecord<T>(id: string, type: RecordType, scope: ReceiptScope): Promise<LifeRecord<T> | undefined> {
+  const record = await db.records.get(id);
+  if (!record || record.deletedAt) return undefined;
+  if (record.type !== type || !inReceiptScope(record, scope)) {
+    throw new Error('A linked record is unavailable in the current workspace and profile.');
+  }
+  return record as LifeRecord<T>;
+}
 
 // --- §14 Multi-Signal Durable Fingerprinting & Duplicate Detection ---
 
@@ -270,16 +288,12 @@ export function buildReceiptImportPreview(
   let aliasesToLearnCount = 0;
   let productsToCreateCount = 0;
   let skippedDueToShoppingSessionCount = 0;
-  let totalUnitsPurchased = 0;
+  const totalUnitsPurchased = countReceiptUnits(draft.lines);
   let uncertainLinesCount = 0;
 
   for (const line of draft.lines) {
     if (line.action === 'exclude') continue;
     if (line.uncertain) uncertainLinesCount++;
-
-    if (line.kind !== 'discount' && line.kind !== 'coupon' && line.kind !== 'deposit') {
-      totalUnitsPurchased = Number((totalUnitsPurchased + Math.max(0, line.quantity)).toFixed(2));
-    }
 
     splitInput.push({
       category: line.expenseCategory || 'Groceries',
@@ -386,6 +400,7 @@ export interface ConfirmReceiptImportOptions {
   computedTotalCents: number;
   discrepancyCents: number;
   reconciliationStatus: 'balanced' | 'discrepancy' | 'incomplete';
+  discrepancyOverrideReason?: string;
   paymentMethod?: string;
   paymentMaskedId?: string;
   fieldConfidence: ReceiptPayload['fieldConfidence'];
@@ -429,7 +444,19 @@ export interface ConfirmReceiptImportResult {
 export async function confirmReceiptImport(
   opts: ConfirmReceiptImportOptions
 ): Promise<ConfirmReceiptImportResult> {
-  const settings = await getOrInitSettings();
+  const totalInputs = [opts.totalCents, opts.taxCents, opts.discountCents, opts.depositCents,
+    ...opts.lines.filter(line => line.action !== 'exclude').map(line => line.extendedPriceCents)];
+  if (totalInputs.some(value => !Number.isSafeInteger(value))) throw new Error('Receipt amounts must be valid integer cents.');
+  const totals = calculateReceiptTotals(opts.lines, {
+    taxCents: opts.taxCents, discountCents: opts.discountCents, depositCents: opts.depositCents,
+    printedTotalCents: opts.totalCents,
+  });
+  if (totals.status === 'incomplete') throw new Error('Add at least one receipt line before confirming.');
+  const overrideReason = totals.status === 'discrepancy' ? opts.discrepancyOverrideReason?.trim() : undefined;
+  if (totals.status === 'discrepancy' && !overrideReason) {
+    throw new Error('Correct the receipt totals or record a reason for confirming the discrepancy.');
+  }
+  const startingScope = await getOrInitSettings();
   const now = new Date().toISOString();
   const receiptId = opts.receiptId || createId('rcpt');
   const originalBlobHashes = Array.from(new Set(opts.pages.map((p) => p.originalBlobHash).filter(Boolean)));
@@ -450,6 +477,10 @@ export async function confirmReceiptImport(
   let result: ConfirmReceiptImportResult | null = null;
 
   await batchApplyChanges(`Imported receipt: ${opts.merchant} (${opts.transactionDate})`, async () => {
+    const settings = await getOrInitSettings();
+    if (settings.activeWorkspaceId !== startingScope.activeWorkspaceId || settings.activeProfileId !== startingScope.activeProfileId) {
+      throw new Error('The workspace or profile changed. Review the receipt again.');
+    }
     const wsId = settings.activeWorkspaceId;
     const ownerProfileId =
       settings.activeProfileId && settings.activeProfileId !== 'all' ? settings.activeProfileId : null;
@@ -457,10 +488,10 @@ export async function confirmReceiptImport(
     const allWsRecords = await db.records
       .where('workspaceId')
       .equals(wsId)
-      .filter((r) => !r.deletedAt)
+      .filter(r => !r.deletedAt && inReceiptScope(r, settings))
       .toArray();
 
-    // Durable transactional idempotency & duplicate safeguard (works across devices! — §14 & §20)
+    // Detect duplicates already present in the visible local snapshot.
     if (!opts.allowDuplicateOverride) {
       const dupReceipt = allWsRecords.find((r) => {
         if (r.type !== 'receipt' || r.id === receiptId) return false;
@@ -495,6 +526,18 @@ export async function confirmReceiptImport(
     };
     const getLatest = <T,>(id: string): LifeRecord<T> | undefined =>
       (staged.get(id) ?? byId.get(id)) as LifeRecord<T> | undefined;
+    const requireVisible = (id: string | null | undefined, type: RecordType) => {
+      if (!id) return;
+      const record = byId.get(id);
+      if (!record || record.type !== type) throw new Error('A linked record is unavailable in the current workspace and profile.');
+    };
+
+    if (opts.receiptId) requireVisible(receiptId, 'receipt');
+    requireVisible(opts.sourcePdfDocId, 'pdf_doc');
+    requireVisible(opts.sourceScannedDocId, 'scanned_doc');
+    requireVisible(opts.originalReceiptId, 'receipt');
+    requireVisible(opts.reconcileShoppingSessionId, 'shopping_session');
+    requireVisible(opts.linkExistingExpenseId, 'expense');
 
     const catalogList = allWsRecords.filter((r) => r.type === 'product_catalog') as Array<
       LifeRecord<ProductCatalogPayload>
@@ -504,6 +547,10 @@ export async function confirmReceiptImport(
     const sessionRec = opts.reconcileShoppingSessionId
       ? (getLatest<ShoppingSessionPayload>(opts.reconcileShoppingSessionId) ?? null)
       : null;
+    if (sessionRec?.payload.reconciledReceiptId && sessionRec.payload.reconciledReceiptId !== receiptId) {
+      throw new Error('The shopping session is already linked to another receipt.');
+    }
+    if (!opts.linkExistingExpenseId) requireVisible(sessionRec?.payload.expenseId, 'expense');
     const sessionItemByCanon = new Map(
       (sessionRec?.payload.itemSummaries ?? []).map((s) => [s.canonicalName, s])
     );
@@ -518,7 +565,7 @@ export async function confirmReceiptImport(
     let groceryCompletedCount = 0;
     let groceryPartialCount = 0;
     let aliasesSaved = 0;
-    let totalUnitsPurchased = 0;
+    const totalUnitsPurchased = countReceiptUnits(opts.lines);
     let productsNeedsReviewCount = 0;
     const updatedLines: ReceiptLineItem[] = [];
 
@@ -528,13 +575,12 @@ export async function confirmReceiptImport(
         updatedLines.push(line);
         continue;
       }
+      requireVisible(line.matchedProductId, 'product_catalog');
+      requireVisible(line.matchedGroceryId, 'grocery_item');
+      if (line.action === 'add_existing_lot') requireVisible(line.matchedPantryLotId, 'pantry_lot');
       if (line.uncertain) productsNeedsReviewCount++;
 
       const isProductLine = line.kind !== 'discount' && line.kind !== 'coupon' && line.kind !== 'deposit';
-      if (isProductLine) {
-        totalUnitsPurchased = Number((totalUnitsPurchased + Math.max(0, line.quantity)).toFixed(2));
-      }
-
       splitInput.push({
         category: line.expenseCategory || 'Groceries',
         baseCents: line.extendedPriceCents,
@@ -704,6 +750,7 @@ export async function confirmReceiptImport(
       // 3. Reconcile Existing Finished Shopping Session without duplicating lots! (§9 & §14)
       const sessionSummary = sessionRec ? sessionItemByCanon.get(line.canonicalIngredient) : undefined;
       if (sessionSummary) {
+        await getReceiptRelatedRecord<PantryLotPayload>(sessionSummary.lotId, 'pantry_lot', settings);
         const existingLot = getLatest<PantryLotPayload>(sessionSummary.lotId);
         if (existingLot) {
           stageUpdate(byId.get(existingLot.id) ?? existingLot, {
@@ -926,6 +973,9 @@ export async function confirmReceiptImport(
     if (targetExistingExpenseId) {
       const existingExp = getLatest<ExpensePayload>(targetExistingExpenseId);
       if (existingExp && existingExp.type === 'expense') {
+        if (existingExp.payload.receiptId && existingExp.payload.receiptId !== receiptId) {
+          throw new Error('The expense is already linked to another receipt.');
+        }
         expenseId = existingExp.id;
         expenseLinkedExisting = true;
         stageUpdate(byId.get(existingExp.id) ?? existingExp, {
@@ -944,8 +994,8 @@ export async function confirmReceiptImport(
             amountCents: opts.totalCents,
             subtotalCents: opts.subtotalCents,
             taxCents: opts.taxCents,
-            discountCents: opts.discountCents,
-            depositCents: opts.depositCents,
+            discountCents: totals.discountCents,
+            depositCents: totals.depositCents,
             currency: opts.currency,
             merchant: opts.merchant,
             paymentMethod: opts.paymentMethod,
@@ -977,8 +1027,8 @@ export async function confirmReceiptImport(
           amountCents: opts.totalCents,
           subtotalCents: opts.subtotalCents,
           taxCents: opts.taxCents,
-          discountCents: opts.discountCents,
-          depositCents: opts.depositCents,
+          discountCents: totals.discountCents,
+          depositCents: totals.depositCents,
           currency: opts.currency,
           date: opts.transactionDate,
           category: primaryExpenseCat,
@@ -1025,16 +1075,16 @@ export async function confirmReceiptImport(
       currency: opts.currency,
       subtotalCents: opts.subtotalCents,
       taxCents: opts.taxCents,
-      discountCents: opts.discountCents,
-      depositCents: opts.depositCents,
+      discountCents: totals.discountCents,
+      depositCents: totals.depositCents,
       totalCents: opts.totalCents,
-      computedSubtotalCents: opts.computedSubtotalCents,
-      computedTotalCents: opts.computedTotalCents,
-      discrepancyCents: opts.discrepancyCents,
-      reconciliationStatus: opts.reconciliationStatus,
+      computedSubtotalCents: totals.subtotalCents,
+      computedTotalCents: totals.totalCents,
+      discrepancyCents: totals.discrepancyCents,
+      reconciliationStatus: totals.status,
       paymentMethod: opts.paymentMethod,
       paymentMaskedId: opts.paymentMaskedId,
-      itemCount: updatedLines.filter((l) => l.action !== 'exclude' && l.kind !== 'discount' && l.kind !== 'coupon' && l.kind !== 'deposit').length,
+      itemCount: totalUnitsPurchased,
       fieldConfidence: opts.fieldConfidence,
       pages: opts.pages,
       originalBlobHashes,
@@ -1062,6 +1112,7 @@ export async function confirmReceiptImport(
         {
           at: now,
           action: reconciledShoppingSessionId ? 'linked_session' : expenseLinkedExisting ? 'linked_expense' : 'imported',
+          warnings: overrideReason ? [`Total discrepancy override: ${overrideReason}`] : undefined,
           summary: `Imported ${updatedLines.filter((l) => l.action !== 'exclude').length} line(s); created ${createdLotIds.length} lot(s), updated ${updatedLotAdjustments.length} lot(s), reconciled ${linkedGroceryIds.length} grocery item(s).`,
         },
       ],
@@ -1154,7 +1205,6 @@ export async function reverseReceiptImport(
   receiptId: string,
   reason = 'User reversed receipt import'
 ): Promise<ReverseReceiptResult> {
-  const settings = await getOrInitSettings();
   const now = new Date().toISOString();
   const warnings: string[] = [];
   let lotsDeleted = 0;
@@ -1164,8 +1214,9 @@ export async function reverseReceiptImport(
   let expenseReversed = false;
 
   await batchApplyChanges(`Reversed receipt import`, async () => {
-    const receipt = (await db.records.get(receiptId)) as LifeRecord<ReceiptPayload> | undefined;
-    if (!receipt || receipt.deletedAt || receipt.type !== 'receipt') {
+    const settings = await getOrInitSettings();
+    const receipt = await getReceiptRelatedRecord<ReceiptPayload>(receiptId, 'receipt', settings);
+    if (!receipt) {
       throw new Error('Receipt not found.');
     }
     if (receipt.payload.status === 'reversed') {
@@ -1177,7 +1228,7 @@ export async function reverseReceiptImport(
 
     // 1. Safely handle newly created Pantry Lots (respecting consumption & edits since import!)
     for (const lotId of p.createdLotIds ?? []) {
-      const lot = (await db.records.get(lotId)) as LifeRecord<PantryLotPayload> | undefined;
+      const lot = await getReceiptRelatedRecord<PantryLotPayload>(lotId, 'pantry_lot', settings);
       if (!lot || lot.deletedAt) {
         warnings.push(`Lot ${lotId} was already deleted prior to reversal.`);
         continue;
@@ -1240,7 +1291,7 @@ export async function reverseReceiptImport(
 
     // 2. Safely compensate incremented existing Pantry Lots
     for (const adj of p.updatedLotAdjustments ?? []) {
-      const lot = (await db.records.get(adj.lotId)) as LifeRecord<PantryLotPayload> | undefined;
+      const lot = await getReceiptRelatedRecord<PantryLotPayload>(adj.lotId, 'pantry_lot', settings);
       if (!lot || lot.deletedAt) continue;
       const removable = Math.min(lot.payload.quantity, adj.addedQty);
       const nextQty = Math.max(0, Number((lot.payload.quantity - removable).toFixed(2)));
@@ -1277,7 +1328,7 @@ export async function reverseReceiptImport(
 
     // 3. Soft-delete household storage items created by this receipt
     for (const sid of p.createdStorageItemIds ?? []) {
-      const si = await db.records.get(sid);
+      const si = await getReceiptRelatedRecord(sid, 'storage_item', settings);
       if (!si || si.deletedAt) continue;
       changes.push({
         recordId: si.id,
@@ -1289,7 +1340,7 @@ export async function reverseReceiptImport(
 
     // 4. Reopen linked grocery items cleanly
     for (const gid of p.linkedGroceryIds ?? []) {
-      const g = (await db.records.get(gid)) as LifeRecord<GroceryItemPayload> | undefined;
+      const g = await getReceiptRelatedRecord<GroceryItemPayload>(gid, 'grocery_item', settings);
       if (!g || g.deletedAt || g.payload.receiptId !== receipt.id) continue;
       const planned = g.payload.plannedQuantity ?? g.payload.quantity;
       changes.push({
@@ -1315,7 +1366,7 @@ export async function reverseReceiptImport(
 
     // 5. Reverse created Finance expense OR unlink pre-existing expense without deleting it!
     if (p.expenseId) {
-      const exp = (await db.records.get(p.expenseId)) as LifeRecord<ExpensePayload> | undefined;
+      const exp = await getReceiptRelatedRecord<ExpensePayload>(p.expenseId, 'expense', settings);
       if (exp && !exp.deletedAt) {
         if (p.expenseWasPreExisting) {
           changes.push({
@@ -1343,7 +1394,7 @@ export async function reverseReceiptImport(
 
     // 6. Unlink reconciled shopping session if any
     if (p.reconciledShoppingSessionId) {
-      const sess = (await db.records.get(p.reconciledShoppingSessionId)) as LifeRecord<ShoppingSessionPayload> | undefined;
+      const sess = await getReceiptRelatedRecord<ShoppingSessionPayload>(p.reconciledShoppingSessionId, 'shopping_session', settings);
       if (sess && !sess.deletedAt) {
         changes.push({
           recordId: sess.id,
@@ -1420,7 +1471,6 @@ export interface RecordPartialReturnOptions {
 export async function recordReceiptReturn(
   opts: RecordPartialReturnOptions
 ): Promise<{ refundExpenseId: string | null; totalRefundCents: number; lotsAdjusted: number; warnings: string[] }> {
-  const settings = await getOrInitSettings();
   const now = new Date().toISOString();
   const warnings: string[] = [];
   let refundExpenseId: string | null = null;
@@ -1428,8 +1478,9 @@ export async function recordReceiptReturn(
   const totalRefundCents = sumCents(opts.returnedItems.map((i) => Math.abs(i.refundCents)));
 
   await batchApplyChanges(`Recorded receipt return`, async () => {
-    const receipt = (await db.records.get(opts.originalReceiptId)) as LifeRecord<ReceiptPayload> | undefined;
-    if (!receipt || receipt.deletedAt || receipt.type !== 'receipt') {
+    const settings = await getOrInitSettings();
+    const receipt = await getReceiptRelatedRecord<ReceiptPayload>(opts.originalReceiptId, 'receipt', settings);
+    if (!receipt) {
       throw new Error('Original receipt not found.');
     }
 
@@ -1440,7 +1491,7 @@ export async function recordReceiptReturn(
     // Load lots created by this receipt
     const lots: Array<LifeRecord<PantryLotPayload>> = [];
     for (const lid of p.createdLotIds ?? []) {
-      const lot = (await db.records.get(lid)) as LifeRecord<PantryLotPayload> | undefined;
+      const lot = await getReceiptRelatedRecord<PantryLotPayload>(lid, 'pantry_lot', settings);
       if (lot && !lot.deletedAt) lots.push(lot);
     }
 
