@@ -365,7 +365,19 @@ export function createDefaultSettings(): AppSettings {
     showFactsWidget: true,
     customFactsDeck: [],
     enabledModules: { ...DEFAULT_ENABLED_MODULES },
-    mobilePrimaryTabs: ['today', 'calendar', 'tasks', 'recipes'],
+    startupView: 'calendar',
+    calendarDateClickAction: 'open_day',
+    spreadPreferences: {
+      dailyLayout: 'open_book',
+      weeklyLayout: 'grid',
+      monthlyLayout: 'grid',
+      yearlyLayout: 'months',
+    },
+    mobilePrimaryTabs: ['calendar', 'notes', 'tasks', 'chores'],
+    mobileNavCustomLabels: {},
+    mobileNavFavorites: [],
+    mobileNavRecentViews: [],
+    mobileNavScope: 'synced',
     activeContextModeId: null,
     lowEnergyMode: false,
     onboardingCompleted: false,
@@ -427,6 +439,17 @@ export async function getOrInitSettings(): Promise<AppSettings> {
       customMealFavorites: Array.isArray(existing.customMealFavorites) ? existing.customMealFavorites : [],
       defaultCurrency: existing.defaultCurrency || 'USD',
       enabledModules: { ...DEFAULT_ENABLED_MODULES, ...(existing.enabledModules ?? {}) },
+      startupView: existing.startupView ?? 'today',
+      calendarDateClickAction: existing.calendarDateClickAction ?? 'open_day',
+      spreadPreferences: {
+        ...defaults.spreadPreferences,
+        ...(existing.spreadPreferences ?? {}),
+      },
+      mobilePrimaryTabs: existing.mobilePrimaryTabs?.length ? existing.mobilePrimaryTabs : defaults.mobilePrimaryTabs,
+      mobileNavCustomLabels: existing.mobileNavCustomLabels ?? {},
+      mobileNavFavorites: Array.isArray(existing.mobileNavFavorites) ? existing.mobileNavFavorites : [],
+      mobileNavRecentViews: Array.isArray(existing.mobileNavRecentViews) ? existing.mobileNavRecentViews : [],
+      mobileNavScope: existing.mobileNavScope ?? 'synced',
       calendars: existing.calendars?.length ? existing.calendars : defaults.calendars,
       calendarPrefs: { ...defaults.calendarPrefs!, ...(existing.calendarPrefs ?? {}) },
       maxFavorites: existing.maxFavorites !== undefined ? existing.maxFavorites : defaults.maxFavorites,
@@ -494,6 +517,14 @@ export function mergeSettingsObject(base: AppSettings, patch: Partial<AppSetting
       patch.enabledModules && base.enabledModules
         ? { ...base.enabledModules, ...patch.enabledModules }
         : patch.enabledModules ?? base.enabledModules,
+    spreadPreferences:
+      patch.spreadPreferences && base.spreadPreferences
+        ? { ...base.spreadPreferences, ...patch.spreadPreferences }
+        : patch.spreadPreferences ?? base.spreadPreferences,
+    mobileNavCustomLabels:
+      patch.mobileNavCustomLabels && base.mobileNavCustomLabels
+        ? { ...base.mobileNavCustomLabels, ...patch.mobileNavCustomLabels }
+        : patch.mobileNavCustomLabels ?? base.mobileNavCustomLabels,
     customTokens:
       patch.customTokens && base.customTokens
         ? { ...base.customTokens, ...patch.customTokens }

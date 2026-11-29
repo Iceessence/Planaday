@@ -132,12 +132,12 @@ export function recordTypeToView(type: RecordType): NavView {
 export function useOpenRecord() {
   const {
     setActiveView, setActiveDate, setSelectedNoteId, setRecordToOpen, setSelectedProjectId,
-    openEventInCalendar, openPdfInStudio, openReceiptScanner,
+    openEventInCalendar, openPdfInStudio, openReceiptScanner, openPeriodSpread,
   } = useApp();
 
   return (record: LifeRecord) => {
     const { type, id } = record;
-    setRecordToOpen(type === 'note' || type === 'task' || type === 'project' ? { type, id } : null);
+    setRecordToOpen({ type, id });
     const date = resolveRecordJumpDate(record);
     if (record.type === 'event') {
       openEventInCalendar(record.id, date ?? undefined);
@@ -155,9 +155,19 @@ export function useOpenRecord() {
       openReceiptScanner({ tab: 'catalog' });
       return;
     }
+    if (record.type === 'period_reflection') {
+      const pk = String((record.payload as { periodKey?: string } | undefined)?.periodKey ?? '');
+      if (pk.startsWith('week:')) openPeriodSpread('week', pk.slice(5));
+      else if (pk.startsWith('month:')) openPeriodSpread('month', `${pk.slice(6)}-01`);
+      else if (pk.startsWith('year:')) openPeriodSpread('year', `${pk.slice(5)}-01-01`);
+      else setActiveView('planner');
+      return;
+    }
     if (record.type === 'note') setSelectedNoteId(record.id);
     if (record.type === 'project') setSelectedProjectId(record.id);
-    if (date && (record.type === 'diary' || record.type === 'timeblock')) setActiveDate(date);
+    if (date && (record.type === 'diary' || record.type === 'timeblock' || record.type === 'meal_plan')) {
+      setActiveDate(date);
+    }
     setActiveView(recordTypeToView(record.type));
   };
 }

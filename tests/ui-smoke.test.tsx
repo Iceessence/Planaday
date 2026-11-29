@@ -50,7 +50,23 @@ describe('Full App UI Smoke & Zero-Stub Navigation Check', () => {
     await act(async () => {
       openBtn!.click();
     });
-    // TodaySpread is lazy-loaded (Batch 6) — wait cleanly for Suspense chunk to resolve
+    // Flow Calendar is default landing view for new users (§19)
+    for (let t = 0; t < 60; t++) {
+      if (container.textContent?.includes('Flow Calendar')) break;
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+    }
+    expect(container.textContent).toContain('Flow Calendar');
+
+    // Open Today Spread from sidebar and verify Daily Open-Book Spread renders completely
+    const todayNavBtn = Array.from(container.querySelectorAll('.dp-sidebar .dp-nav-btn')).find((b) =>
+      b.textContent?.includes('Today Spread')
+    ) as HTMLButtonElement | undefined;
+    expect(todayNavBtn).toBeDefined();
+    await act(async () => {
+      todayNavBtn!.click();
+    });
     for (let t = 0; t < 60; t++) {
       if (container.textContent?.includes('Add to Today:')) break;
       await act(async () => {
@@ -67,6 +83,7 @@ describe('Full App UI Smoke & Zero-Stub Navigation Check', () => {
 
     // Click through sidebar views across all 5 phases + new History & All-in-One Scroll pages
     const viewsToCheck = [
+      ['Week / Month / Year', 'Tasks ('],
       ['All-in-One Scroll', 'All-in-One Scroll'],
       ['Quick Glance', 'Quick Glance'],
       ['Home', "Today's Momentum"],

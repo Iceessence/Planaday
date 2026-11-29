@@ -72,7 +72,7 @@ export const NotesView: React.FC = () => {
   const openRecord = useOpenRecord();
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
 
-  const [notesTab, setNotesTab] = useState<'all' | 'daily' | 'graph'>(notesInitialTab);
+  const [notesTab, setNotesTab] = useState<'all' | 'daily' | 'period' | 'graph'>(notesInitialTab);
   const [dailyCategoryFilter, setDailyCategoryFilter] = useState<'all' | DailyNoteCategory>('all');
   const [dailyDateFilter, setDailyDateFilter] = useState<string>('');
   const [dailyCalendarMonth, setDailyCalendarMonth] = useState<string>(() => (activeDate || logicalToday).slice(0, 7));

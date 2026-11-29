@@ -10,6 +10,7 @@ import { QuickCaptureDialog } from './components/Common/QuickCaptureDialog';
 import { GlobalSearchDialog } from './components/Common/GlobalSearchDialog';
 import { CommandPalette } from './components/Common/CommandPalette';
 import { OnboardingModal } from './components/Settings/OnboardingModal';
+import { RecordInspector } from './components/Common/RecordInspector';
 const TodaySpread = lazy(() => import('./modules/plan/TodaySpread').then((m) => ({ default: m.TodaySpread })));
 import { ZenSheetOverlay } from './modules/time/ZenSheetOverlay';
 const DecorCanvasOverlay = lazy(() => import('./components/Decor/DecorCanvas').then((m) => ({ default: m.DecorCanvasOverlay })));
@@ -136,8 +137,9 @@ const ActiveWorkspaceStage: React.FC = () => {
 };
 
 const ShellFrame: React.FC = () => {
-  const { ready, storageHealth, openConflicts, setActiveView, activeView, activeCustomTabId } = useApp();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { ready, storageHealth, openConflicts, setActiveView, activeView, activeCustomTabId, devicePrefs, patchDevicePrefs } = useApp();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(Boolean(devicePrefs.sidebarCollapsed));
+  const sidebarWidthPx = Math.max(210, Math.min(340, devicePrefs.sidebarWidthPx ?? 248));
 
   if (!ready) {
     return (
@@ -148,8 +150,21 @@ const ShellFrame: React.FC = () => {
   }
 
   return (
-    <div className={`dp-app ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
-      <Sidebar collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((c) => !c)} />
+    <div
+      className={`dp-app ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+      style={{ ['--dp-sidebar-width' as string]: `${sidebarWidthPx}px` }}
+    >
+      <a href="#dp-main-content" className="dp-skip-link visually-hidden">
+        Skip to main content
+      </a>
+      <Sidebar
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => {
+          const next = !sidebarCollapsed;
+          setSidebarCollapsed(next);
+          void patchDevicePrefs({ sidebarCollapsed: next });
+        }}
+      />
       <div className="dp-main-col">
         <TopBar />
         <MiniBar />
@@ -176,7 +191,7 @@ const ShellFrame: React.FC = () => {
           </div>
         )}
 
-        <main className="dp-content">
+        <main id="dp-main-content" tabIndex={-1} className="dp-content">
           <StudioBoundary key={`${activeView}:${activeCustomTabId ?? ''}`}><Suspense fallback={<div className="dp-card" role="status" style={{ padding: '1.5rem' }}>Loading Planaday studio…</div>}>
             <ActiveWorkspaceStage />
           </Suspense></StudioBoundary>
@@ -187,6 +202,7 @@ const ShellFrame: React.FC = () => {
       <QuickCaptureDialog />
       <GlobalSearchDialog />
       <CommandPalette />
+      <RecordInspector />
       <OnboardingModal />
       <ToastStack />
       <GlobalAlarmRingModal />

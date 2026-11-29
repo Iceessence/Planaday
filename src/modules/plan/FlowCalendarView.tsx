@@ -39,9 +39,13 @@ import { exportEventsToIcs, parseIcsCalendar } from '../../core/ics';
 import { triggerBrowserDownload } from '../../core/backup';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { PeriodNavToolbar } from '../../components/Common/PeriodNavToolbar';
+import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { DecorCanvasOverlay } from '../../components/Decor/DecorCanvas';
+import { computeDaySnapshot } from '../../core/periodSpreads';
+import { createIndependentDailyNote } from '../../core/dailyNotes';
 import { ALARM_RINGTONES, audioEngine } from '../../core/audio';
 import { createId } from '../../core/db';
 import type { CalendarEventPayload, CalendarLayerDef, CalendarViewPrefs, LifeRecord, RecurrenceRule } from '../../core/types';
@@ -73,7 +77,22 @@ function computePxPerHour(intervalMin: number): number {
 }
 
 export const FlowCalendarView: React.FC = () => {
-  const { settings, patchSettings, records, activeDate, setActiveDate, logicalToday, pushToast, selectedEventId, setSelectedEventId } = useApp();
+  const {
+    settings,
+    patchSettings,
+    records,
+    activeDate,
+    setActiveDate,
+    logicalToday,
+    pushToast,
+    selectedEventId,
+    setSelectedEventId,
+    openPeriodSpread,
+    setActiveView,
+    calendarUiState,
+    setCalendarUiState,
+    setSelectedNoteId,
+  } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
 
@@ -108,15 +127,24 @@ export const FlowCalendarView: React.FC = () => {
     void patchSettings({ calendarPrefs: { ...calPrefs, ...patch } });
   };
 
-  // Range, view mode (Timeline / Agenda / Month), positioning, zoom & filter/sort state
-  const [calendarMode, setCalendarMode] = useState<'timeline' | 'agenda' | 'month'>('timeline');
-  const [rangeDays, setRangeDays] = useState<number>(7);
-  const [positionMode, setPositionMode] = useState<'ahead' | 'around' | 'before'>('ahead');
+  // Preserved Range, view mode (Timeline / Agenda / Month), positioning, zoom & filter/sort state
+  const calendarMode = calendarUiState.mode;
+  const setCalendarMode = (next: 'timeline' | 'agenda' | 'month') =>
+    setCalendarUiState((prev) => ({ ...prev, mode: next }));
+  const rangeDays = calendarUiState.rangeDays;
+  const setRangeDays = (next: number) =>
+    setCalendarUiState((prev) => ({ ...prev, rangeDays: next }));
+  const positionMode = calendarUiState.positionMode;
+  const setPositionMode = (next: 'ahead' | 'around' | 'before') =>
+    setCalendarUiState((prev) => ({ ...prev, positionMode: next }));
   const gridStepMin = Math.max(1, Math.min(240, calPrefs.intervalMin || 15));
   const setGridStepMin = (next: number) => updateCalPrefs({ intervalMin: Math.max(1, Math.min(240, next)) });
   const [overlapMode, setOverlapMode] = useState<OverlapMode>('equal_split');
   const [showDualTz, setShowDualTz] = useState(false);
   const [showCalDecor, setShowCalDecor] = useState(false);
+  const [previewDateIso, setPreviewDateIso] = useState<string | null>(null);
+  const [dateContextMenu, setDateContextMenu] = useState<{ dateIso: string; x: number; y: number } | null>(null);
+  const dateLongPressRef = useRef<number | null>(null);
   const [newCalName, setNewCalName] = useState('');
   const [newCalEmoji, setNewCalEmoji] = useState('📆');
   const [newCalColor, setNewCalColor] = useState('#6b5ca5');
@@ -125,12 +153,25 @@ export const FlowCalendarView: React.FC = () => {
   const [icsFeedUrl, setIcsFeedUrl] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  // Calendar Search, Category/Chip Filter & Sort
-  const [calSearch, setCalSearch] = useState('');
-  const [calCategoryFilter, setCalCategoryFilter] = useState('all');
-  const [calChipFilter, setCalChipFilter] = useState<'all' | 'upcoming' | 'shared' | 'important' | 'recurring'>('all');
+  // Calendar Search, Category/Chip Filter & Sort (persisted in AppContext across tab switches)
+  const calSearch = calendarUiState.search;
+  const setCalSearch = (next: string) => setCalendarUiState((prev) => ({ ...prev, search: next }));
+  const calCategoryFilter = calendarUiState.categoryFilter;
+  const setCalCategoryFilter = (next: string) => setCalendarUiState((prev) => ({ ...prev, categoryFilter: next }));
+  const calChipFilter = calendarUiState.chipFilter;
+  const setCalChipFilter = (next: 'all' | 'upcoming' | 'shared' | 'important' | 'recurring') =>
+    setCalendarUiState((prev) => ({ ...prev, chipFilter: next }));
   const [calSortBy, setCalSortBy] = useState<'date' | 'title' | 'category' | 'duration'>('date');
   const [calSortDir, setCalSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const handleDateSelect = (dateIso: string) => {
+    setActiveDate(dateIso);
+    if (settings.calendarDateClickAction === 'preview') {
+      setPreviewDateIso(dateIso);
+    } else {
+      openPeriodSpread('day', dateIso);
+    }
+  };
 
   // Event Editor state (Progressive Disclosure — Section 08.01)
   const [editorOpen, setEditorOpen] = useState(false);
@@ -189,7 +230,17 @@ export const FlowCalendarView: React.FC = () => {
   const icsInputRef = useRef<HTMLInputElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const resizeCleanup = useRef<(() => void) | null>(null);
-  useEffect(() => () => { resizeCleanup.current?.(); if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current); }, []);
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (scroller && calendarUiState.scrollTop > 0) {
+      scroller.scrollTop = calendarUiState.scrollTop;
+    }
+    return () => {
+      resizeCleanup.current?.();
+      if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
+      if (dateLongPressRef.current !== null) window.clearTimeout(dateLongPressRef.current);
+    };
+  }, []);
 
   const events = useMemo(
     () => records.filter((r) => r.type === 'event') as Array<LifeRecord<CalendarEventPayload>>,
@@ -687,40 +738,15 @@ export const FlowCalendarView: React.FC = () => {
 
   return (
     <div className="dp-stack">
+      <PeriodNavToolbar
+        activePeriod="calendar"
+        onShift={(dir) => setActiveDate(calendarMode === 'month' ? shiftCalendarMonth(activeDate, dir) : addDaysIso(activeDate, rangeDays * dir))}
+      />
       {/* Flow Calendar Control Strip */}
       <div className="dp-card dp-stack" style={{ padding: 12, gap: 10 }}>
         <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
           <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
             <h2 style={{ fontSize: '1.2rem' }}>Flow Calendar</h2>
-            <button
-              type="button"
-              className="dp-btn dp-btn-sm"
-              aria-label="Previous calendar period"
-              title="Previous period"
-              onClick={() => setActiveDate(calendarMode === 'month' ? shiftCalendarMonth(activeDate, -1) : addDaysIso(activeDate, -rangeDays))}
-            >
-              ←
-            </button>
-            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveDate(logicalToday)}>
-              Today
-            </button>
-            <button
-              type="button"
-              className="dp-btn dp-btn-sm"
-              aria-label="Next calendar period"
-              title="Next period"
-              onClick={() => setActiveDate(calendarMode === 'month' ? shiftCalendarMonth(activeDate, 1) : addDaysIso(activeDate, rangeDays))}
-            >
-              →
-            </button>
-            <input
-              type="date"
-              aria-label="Jump to date"
-              className="dp-input"
-              style={{ width: 'auto', padding: '4px 8px', fontSize: '0.82rem' }}
-              value={activeDate}
-              onChange={(e) => e.target.value && setActiveDate(e.target.value)}
-            />
             <span className="dp-muted" style={{ fontSize: '0.82rem' }}>
               {calendarMode === 'month'
                 ? formatDateLocalized(activeDate, settings.locale, { month: 'long', year: 'numeric' })
@@ -1242,17 +1268,34 @@ export const FlowCalendarView: React.FC = () => {
               const dayEvs = monthEventsByDay.get(cell.iso) ?? [];
               const isToday = cell.iso === logicalToday;
               const isActive = cell.iso === activeDate;
+              const daySnap = computeDaySnapshot(cell.iso, records, { visibleCalendarIds, logicalToday });
               return (
                 <div
                   key={cell.iso}
-                  onClick={() => setActiveDate(cell.iso)}
-                  onDoubleClick={() => openNewEvent(cell.iso)}
+                  onClick={() => handleDateSelect(cell.iso)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setDateContextMenu({ dateIso: cell.iso, x: e.clientX, y: e.clientY });
+                  }}
+                  onTouchStart={(e) => {
+                    const touch = e.touches[0];
+                    if (dateLongPressRef.current) window.clearTimeout(dateLongPressRef.current);
+                    dateLongPressRef.current = window.setTimeout(() => {
+                      setDateContextMenu({ dateIso: cell.iso, x: touch?.clientX ?? 120, y: touch?.clientY ?? 200 });
+                    }, 450);
+                  }}
+                  onTouchMove={() => {
+                    if (dateLongPressRef.current) { window.clearTimeout(dateLongPressRef.current); dateLongPressRef.current = null; }
+                  }}
+                  onTouchEnd={() => {
+                    if (dateLongPressRef.current) { window.clearTimeout(dateLongPressRef.current); dateLongPressRef.current = null; }
+                  }}
                   style={{
-                    minHeight: 82,
+                    minHeight: 88,
                     padding: 6,
                     borderRadius: 8,
                     cursor: 'pointer',
-                    opacity: cell.inMonth ? 1 : 0.45,
+                    opacity: cell.inMonth ? 1 : 0.42,
                     border: isActive ? '2px solid var(--dp-accent)' : '1px solid var(--dp-border)',
                     background: isToday ? 'color-mix(in oklch, var(--dp-highlight) 45%, var(--dp-surface))' : 'var(--dp-surface)',
                     display: 'flex',
@@ -1261,7 +1304,18 @@ export const FlowCalendarView: React.FC = () => {
                   }}
                 >
                   <div className="dp-between" style={{ fontSize: '0.78rem' }}>
-                    <strong style={{ color: isToday ? 'var(--dp-accent)' : undefined }}>{cell.dayNum}</strong>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-ghost dp-btn-sm"
+                      style={{ padding: '0 4px', minHeight: 24, fontWeight: 700, color: isToday ? 'var(--dp-accent)' : undefined }}
+                      title={`Open Daily Spread for ${cell.iso}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDateSelect(cell.iso);
+                      }}
+                    >
+                      {cell.dayNum}
+                    </button>
                     <button
                       type="button"
                       className="dp-icon-btn"
@@ -1275,6 +1329,13 @@ export const FlowCalendarView: React.FC = () => {
                       <Plus size={11} />
                     </button>
                   </div>
+                  {(daySnap.tasksDo.length > 0 || daySnap.choresDue.length > 0 || daySnap.independentNotes.length > 0) && (
+                    <div className="dp-row" style={{ gap: 4, fontSize: '0.66rem', flexWrap: 'wrap' }}>
+                      {daySnap.tasksDo.length > 0 && <span className="dp-pill" style={{ padding: '0 4px' }}>✓{daySnap.tasksDo.length}</span>}
+                      {daySnap.choresDue.length > 0 && <span className="dp-pill" style={{ padding: '0 4px' }}>✨{daySnap.choresDue.length}</span>}
+                      {daySnap.independentNotes.length > 0 && <span className="dp-pill" style={{ padding: '0 4px' }}>📝{daySnap.independentNotes.length}</span>}
+                    </div>
+                  )}
                   {dayEvs.slice(0, 3).map((ev) => (
                     <div
                       key={ev.id}
@@ -1377,7 +1438,14 @@ export const FlowCalendarView: React.FC = () => {
       {calendarMode === 'timeline' && (
       <div className="dp-flow-shell" style={{ position: 'relative' }}>
         {showCalDecor && <DecorCanvasOverlay spreadKey={`calendar:${activeDate}`} />}
-        <div className="dp-flow-scroll" ref={scrollRef}>
+        <div
+          className="dp-flow-scroll"
+          ref={scrollRef}
+          onScroll={(e) => {
+            const top = e.currentTarget.scrollTop;
+            setCalendarUiState((prev) => (Math.abs(prev.scrollTop - top) > 12 ? { ...prev, scrollTop: top } : prev));
+          }}
+        >
           <div
             className="dp-flow-grid"
             style={{
@@ -1409,14 +1477,26 @@ export const FlowCalendarView: React.FC = () => {
                   style={{
                     background: d === logicalToday ? 'color-mix(in oklch, var(--dp-highlight) 50%, var(--dp-surface-2))' : undefined,
                   }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setDateContextMenu({ dateIso: d, x: e.clientX, y: e.clientY });
+                  }}
                 >
                   <div className="dp-between">
-                    <span>
-                      {formatDateLocalized(d, settings.locale, { weekday: 'short', month: 'short', day: 'numeric' })}
-                      {plannedHrsLabel && (
-                        <span className="dp-muted" style={{ fontSize: '0.7rem', marginInlineStart: 5 }}>({plannedHrsLabel})</span>
-                      )}
-                    </span>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-ghost dp-btn-sm"
+                      style={{ padding: '2px 4px', textAlign: 'start', justifyContent: 'flex-start', fontWeight: 600 }}
+                      title={`Open Daily Spread for ${d}`}
+                      onClick={() => handleDateSelect(d)}
+                    >
+                      <span>
+                        {formatDateLocalized(d, settings.locale, { weekday: 'short', month: 'short', day: 'numeric' })}
+                        {plannedHrsLabel && (
+                          <span className="dp-muted" style={{ fontSize: '0.7rem', marginInlineStart: 5 }}>({plannedHrsLabel})</span>
+                        )}
+                      </span>
+                    </button>
                     <button
                       type="button"
                       className="dp-icon-btn"
@@ -2301,6 +2381,18 @@ export const FlowCalendarView: React.FC = () => {
             </div>
           </details>
 
+          {editingId && (() => {
+            const curEv = events.find((ev) => ev.id === editingId);
+            return curEv ? (
+              <RelatedRecordsPanel
+                record={curEv}
+                compact
+                defaultNoteDateIso={startDate}
+                onNavigate={() => setEditorOpen(false)}
+              />
+            ) : null;
+          })()}
+
           <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
             {editingId ? (
               <div className="dp-row" style={{ gap: 6 }}>
@@ -2445,6 +2537,162 @@ export const FlowCalendarView: React.FC = () => {
                 </button>
               </div>
             ))}
+          </div>
+        )}
+      </ModalDialog>
+      {/* Compact Day Agenda Preview Modal (when calendarDateClickAction === 'preview') */}
+      <ModalDialog
+        open={Boolean(previewDateIso)}
+        onClose={() => setPreviewDateIso(null)}
+        title={previewDateIso ? `Day Agenda · ${formatDateLocalized(previewDateIso, settings.locale, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}` : 'Day Agenda'}
+        footer={
+          previewDateIso ? (
+            <div className="dp-between" style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
+              <div className="dp-row" style={{ gap: 6 }}>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => { const d = previewDateIso; setPreviewDateIso(null); openNewEvent(d); }}>
+                  + New Event
+                </button>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => { setPreviewDateIso(null); setActiveView('tasks'); }}>
+                  Open Tasks
+                </button>
+              </div>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm dp-btn-primary"
+                onClick={() => {
+                  const d = previewDateIso;
+                  setPreviewDateIso(null);
+                  openPeriodSpread('day', d);
+                }}
+              >
+                Open Full Daily Spread →
+              </button>
+            </div>
+          ) : undefined
+        }
+      >
+        {previewDateIso && (() => {
+          const snap = computeDaySnapshot(previewDateIso, records, { visibleCalendarIds, logicalToday });
+          return (
+            <div className="dp-stack" style={{ gap: 10 }}>
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <span className="dp-pill">Events: {snap.events.length}</span>
+                <span className="dp-pill">Tasks: {snap.tasksDo.length}</span>
+                <span className="dp-pill">Chores due: {snap.choresDue.length}</span>
+                <span className="dp-pill">Notes: {snap.notes.length}</span>
+              </div>
+              {snap.events.length === 0 && snap.tasksDo.length === 0 && snap.choresDue.length === 0 ? (
+                <p className="dp-muted" style={{ margin: 0 }}>Nothing scheduled on {previewDateIso} yet. Open Daily Spread to start planning.</p>
+              ) : (
+                <div className="dp-stack" style={{ gap: 6 }}>
+                  {snap.events.slice(0, 6).map((ev) => (
+                    <div key={ev.id} className="dp-between" style={{ padding: '4px 8px', borderRadius: 6, background: 'var(--dp-surface-2)' }}>
+                      <span>{ev.payload.emoji || '📌'} {ev.title}</span>
+                      <span className="dp-muted" style={{ fontSize: '0.78rem' }}>{ev.payload.allDay ? 'All day' : `${ev.payload.startTime}–${ev.payload.endTime}`}</span>
+                    </div>
+                  ))}
+                  {snap.tasksDo.slice(0, 6).map((t) => (
+                    <div key={t.id} className="dp-between" style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--dp-border)' }}>
+                      <span>{t.status === 'done' ? '✓' : '○'} {t.title}</span>
+                      <span className="dp-pill">Task</span>
+                    </div>
+                  ))}
+                  {snap.choresDue.slice(0, 4).map((c) => (
+                    <div key={c.id} className="dp-between" style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--dp-border)' }}>
+                      <span>✨ {c.title}</span>
+                      <span className="dp-pill">{c.payload.room}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </ModalDialog>
+
+      {/* Date Context Menu (Desktop Right-Click & Mobile Long-Press) */}
+      <ModalDialog
+        open={Boolean(dateContextMenu)}
+        onClose={() => setDateContextMenu(null)}
+        title={dateContextMenu ? `Actions for ${dateContextMenu.dateIso}` : 'Date Actions'}
+      >
+        {dateContextMenu && (
+          <div className="dp-stack" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className="dp-btn dp-btn-primary"
+              onClick={() => {
+                const d = dateContextMenu.dateIso;
+                setDateContextMenu(null);
+                openPeriodSpread('day', d);
+              }}
+            >
+              Open Daily Spread ({dateContextMenu.dateIso})
+            </button>
+            <button
+              type="button"
+              className="dp-btn"
+              onClick={() => {
+                const d = dateContextMenu.dateIso;
+                setDateContextMenu(null);
+                openPeriodSpread('week', d);
+              }}
+            >
+              Open Weekly Spread
+            </button>
+            <button
+              type="button"
+              className="dp-btn"
+              onClick={() => {
+                const d = dateContextMenu.dateIso;
+                setDateContextMenu(null);
+                openPeriodSpread('month', d);
+              }}
+            >
+              Open Monthly Spread
+            </button>
+            <button
+              type="button"
+              className="dp-btn"
+              onClick={() => {
+                const d = dateContextMenu.dateIso;
+                setDateContextMenu(null);
+                openNewEvent(d);
+              }}
+            >
+              + New Event on {dateContextMenu.dateIso}
+            </button>
+            <button
+              type="button"
+              className="dp-btn"
+              onClick={async () => {
+                const d = dateContextMenu.dateIso;
+                setDateContextMenu(null);
+                const created = await createIndependentDailyNote(d, `Note for ${d}`, {
+                  workspaceId: settings.activeWorkspaceId,
+                  ownerProfileId: settings.activeProfileId === 'all' ? null : settings.activeProfileId,
+                });
+                setSelectedNoteId(created.id);
+                setActiveDate(d);
+                setActiveView('notes');
+              }}
+            >
+              + New Independent Note for {dateContextMenu.dateIso}
+            </button>
+            <button
+              type="button"
+              className="dp-btn"
+              onClick={async () => {
+                const d = dateContextMenu.dateIso;
+                setDateContextMenu(null);
+                await createRecord('task', `Task for ${d}`, { subtasks: [] }, { doDate: d });
+                setActiveDate(d);
+                setActiveView('tasks');
+                pushToast(`Created task for ${d}`, { canUndo: true });
+              }}
+            >
+              + New Task for {dateContextMenu.dateIso}
+            </button>
           </div>
         )}
       </ModalDialog>
