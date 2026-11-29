@@ -3,7 +3,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Download, Image as ImageIcon, Plus, Save, Shuffle, Sparkles, Trash2 } from 'lucide-react';
 import { useApp, useSyncState } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
-import { createId, getBlobObjectUrl, storeBlob } from '../../core/db';
+import { createId, storeBlob } from '../../core/db';
+import { useBlobUrls } from '../../core/useBlobUrl';
 import { triggerBrowserDownload } from '../../core/backup';
 import { addDaysIso, formatDateLocalized } from '../../core/temporal';
 import { DIARY_PROMPTS, getDiaryPromptCategories } from '../../data/prompts';
@@ -45,7 +46,6 @@ export const DiaryView: React.FC = () => {
   const [photoCaption, setPhotoCaption] = useState('');
   const [photoAlbum, setPhotoAlbum] = useState('Daily');
   const [photoActivity, setPhotoActivity] = useState('');
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [newCatName, setNewCatName] = useState('');
   const [newCatKind, setNewCatKind] = useState<CustomDiaryCategoryDef['kind']>('rating');
   const [newCatUnit, setNewCatUnit] = useState('');
@@ -147,8 +147,8 @@ export const DiaryView: React.FC = () => {
   const last28 = useMemo(() => Array.from({ length: 28 }, (_, i) => addDaysIso(logicalToday, i - 27)), [logicalToday]);
   const byDate = useMemo(() => new Map(diaries.map((d) => [d.payload.date, d.payload])), [diaries]);
 
-  // Load photo & audio attachments from IndexedDB blobs cleanly (keyed by hash string so typing never flickers thumbnails!)
-  const photoHashesKey = useMemo(() => {
+  // Reference-counted ObjectURL leases for diary photos & media
+  const photoHashes = useMemo(() => {
     const list: string[] = [];
     for (const p of entry.photos ?? []) list.push(p.blobHash);
     for (const h of entry.mediaBlobIds ?? []) list.push(h);
@@ -157,35 +157,9 @@ export const DiaryView: React.FC = () => {
         for (const p of d.payload.photos ?? []) list.push(p.blobHash);
       }
     }
-    return Array.from(new Set(list)).sort().join(',');
+    return Array.from(new Set(list));
   }, [entry.photos, entry.mediaBlobIds, showPhotoTimeline, diaries]);
-
-  useEffect(() => {
-    const hashes = photoHashesKey ? photoHashesKey.split(',') : [];
-    if (hashes.length === 0) {
-      setPhotoUrls({});
-      return;
-    }
-    let alive = true;
-    const created: string[] = [];
-    (async () => {
-      const next: Record<string, string> = {};
-      for (const h of hashes) {
-        const u = await getBlobObjectUrl(h, false, true);
-        if (!alive) { if (u) URL.revokeObjectURL(u); break; }
-        if (u) {
-          created.push(u);
-          next[h] = u;
-        }
-      }
-      if (alive) setPhotoUrls(next);
-      else created.forEach((u) => URL.revokeObjectURL(u));
-    })();
-    return () => {
-      alive = false;
-      created.forEach((u) => URL.revokeObjectURL(u));
-    };
-  }, [photoHashesKey]);
+  const photoUrls = useBlobUrls(photoHashes, false);
 
   // Trend series for Diary History & Trends chart (Section 13.4)
   const trendSeries = useMemo(() => {

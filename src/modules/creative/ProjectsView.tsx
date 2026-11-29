@@ -4,6 +4,7 @@ import {
   Database,
   FolderKanban,
   Grid,
+  Info,
   Link2,
   List,
   Plus,
@@ -15,6 +16,7 @@ import { createId } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { getRelatedRecords, projectAssetIds } from '../../core/relationships';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { evaluateMathExpression } from '../../core/mathEngine';
 import type { LifeRecord } from '../../core/types';
 
@@ -60,7 +62,7 @@ const PROJECT_TEMPLATES = [
 export const ProjectsView: React.FC = () => {
   const {
     records, settings, pushToast, setActiveView, setSelectedNoteId, selectedProjectId, setSelectedProjectId,
-    openPdfInStudio, openEventInCalendar, recordToOpen, setRecordToOpen,
+    openPdfInStudio, openEventInCalendar, recordToOpen, setRecordToOpen, setInspectedRecordId,
   } = useApp();
 
   const openLinkedRecord = (target: LifeRecord) => {
@@ -307,6 +309,9 @@ export const ProjectsView: React.FC = () => {
                     <option value="on_hold">On Hold</option>
                     <option value="completed">Completed</option>
                   </select>
+                  <button type="button" className="dp-btn" onClick={() => setInspectedRecordId(activeProj.id)} title="Inspect project graph & quick actions">
+                    <Info size={14} /> Inspect
+                  </button>
                   <button type="button" className="dp-btn" onClick={() => void createProject(activeProj.id)}>
                     + Subproject
                   </button>
@@ -434,6 +439,7 @@ export const ProjectsView: React.FC = () => {
                     );
                   })}
                 </div>
+                <RelatedRecordsPanel record={activeProj} compact />
               </div>
             </div>
           ) : (

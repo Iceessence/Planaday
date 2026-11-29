@@ -16,7 +16,7 @@ import {
 } from './documentScanner';
 import { extractPdfTextByPage, loadPdfJs } from './pdfEngine';
 import { createId } from './db';
-import { divideCents, multiplyCents, sumCents, toCents } from './receiptMoney';
+import { calculateReceiptTotals, countReceiptUnits, divideCents, multiplyCents, sumCents, toCents } from './receiptMoney';
 import type {
   ExpirationDateKind,
   ReceiptLineItem,
@@ -488,7 +488,10 @@ function detectMultipackCount(text: string): number | null {
 }
 
 const SUMMARY_OR_NON_ITEM_RE =
-  /^\s*(SUB\s*[-]?\s*TOTAL|SUBTOTAL|TAX|SALES\s*TAX|LOCAL\s*TAX|STATE\s*TAX|TOTAL|BALANCE\s*DUE|AMOUNT\s*DUE|GRAND\s*TOTAL|CHANGE\s*DUE|CHANGE|CASH\s*TEND|TENDER|VISA|MASTERCARD|MASTER\s*CARD|AMEX|AMERICAN\s*EXPRESS|DISCOVER|DEBIT|CREDIT|EBT|APPLE\s*PAY|GOOGLE\s*PAY|GIFT\s*CARD|APPROVED|APPROVAL|AUTH\s*CODE|ACCOUNT|CARD\s*#|CHIP\s*READ|CONTACTLESS|ITEMS\s*SOLD|NUMBER\s*OF\s*ITEMS|TOTAL\s*ITEMS|TOTAL\s*SAVINGS|YOU\s*SAVED|YOUR\s*SAVINGS|MEMBER\s*#|LOYALTY|REWARDS|POINTS|THANK\s*YOU|STORE\s*#|TEL|PHONE|WWW\.|HTTP|CASHIER|REGISTER|REG\s*#|LANE|TERM|OP#|TE#|TR#|TC#|REF#|INVOICE|ORDER\s*#|DATE|TIME|OPEN\s*DAILY|RETURN\s*POLICY|CUSTOMER\s*COPY|MERCHANT\s*COPY)/i;
+  /^\s*(?:SUB\s*-?\s*TOTAL|(?:SALES\s*|LOCAL\s*|STATE\s*|COUNTY\s*)?TAX|TOTAL|GRAND\s*TOTAL|CHANGE|CASH\s*TEND(?:ER(?:ED)?)?|TENDER(?:ED)?|VISA|MASTERCARD|MASTER\s*CARD|AMEX|AMERICAN\s*EXPRESS|DISCOVER|DEBIT|CREDIT|EBT|APPLE\s*PAY|GOOGLE\s*PAY|GIFT\s*CARD|APPROVED|APPROVAL|ACCOUNT|CHIP\s*READ|CONTACTLESS|ITEMS\s*SOLD|NUMBER\s*OF\s*ITEMS|YOU\s*SAVED|YOUR\s*SAVINGS|LOYALTY|REWARDS|POINTS|THANK\s*YOU|TEL|PHONE|CASHIER|REGISTER|LANE|TERM(?:INAL)?|INVOICE|DATE|TIME|OPEN\s*DAILY|RETURN\s*POLICY|CUSTOMER\s*COPY|MERCHANT\s*COPY)\b|^\s*(?:WWW\.|HTTPS?:|(?:MEMBER|STORE|CARD|REG|OP|TE|TR|TC|REF|ORDER)\s*#)/i;
+const BALANCE_LABEL_RE = /^\s*(?:(?:BALANCE|AMOUNT)\s*(?:DUE|TO\s+PAY)|(?:AMOUNT|TOTAL)\s+PAID)\b/i;
+const PAYMENT_DETAIL_RE = /^\s*(?:CARD\s+PAYMENT|PAYMENT(?:\s+AMOUNT)?|CASH\s+(?:PAID|RECEIVED)|AUTH(?:ORIZATION)?\s*(?:CODE|NO\.?|ID)|MERCHANT\s*(?:ID|NUMBER)|APPROVAL\s*CODE|APPLICATION\s*(?:ID|LABEL)|AID|ENTRY\s*MODE)(?=\W|$)|^\s*(?:AUTH(?:ORIZATION)?\s*#|[*X]{2,}\d{4}|CASH\s+[-+$]?\d)/i;
+const TRANSACTION_ID_RE = /\b(?:TRANS(?:ACTION)?|TRX|TR|TC|REC(?:EIPT)?|INV(?:OICE)?|ORDER|REF)\b\s*(?:(?:ID|NO\.?|NUMBER)\s*)?(?:[:#-]\s*|\s+)([A-Z0-9-]{4,24})\b/i;
 
 const DISCOUNT_LINE_RE =
   /\b(COUPON|CPN|MFR\s*CPN|DISCOUNT|DISC|PROMO|BOGO|BUY\s*1\s*GET\s*1|INSTANT\s*SAV|SAVINGS|OFF\b|CLUB\s*SAV|LOYALTY\s*DISC|DIGITAL\s*CPN|SC\b|MINUS|SALE\s*SAV)\b/i;
@@ -607,7 +610,8 @@ export function parseReceiptText(
       }
     }
     if (!storeNumber) {
-      const sn = line.match(/(?:^|\s)(?:(?:STORE|STR|UNIT|LOC|WAREHOUSE|WHSE)\s*)?#\s*([A-Z0-9-]{2,8})\b/i);
+      const sn = line.match(/(?:^|\s)(?:(?:STORE|STR|UNIT|LOC|WAREHOUSE|WHSE)\s*(?:NUMBER\b\s*|NO\.?\s*)?)?#\s*([A-Z0-9-]{2,8})\b/i)
+        ?? line.match(/^\s*STORE\s+(?:NUMBER|NO\.?)\s*:?\s*([A-Z0-9-]{2,8})\b/i);
       if (sn && !/\b(?:CARD|ACCT|AUTH|REF|TC|ORDER|INV|TRANS)\b/i.test(line)) {
         storeNumber = sn[1];
       }
@@ -688,11 +692,10 @@ export function parseReceiptText(
     }
 
     // Transaction / Receipt / Order ID detection
-    if (!transactionId) {
-      const tid = line.match(/\b(?:TRANS(?:ACTION)?|TRX|TR|TC|REC(?:EIPT)?|INV(?:OICE)?|ORDER|REF)\s*(?:#|ID|NO\.?)?[:\s#-]+([A-Z0-9-]{4,24})\b/i);
-      if (tid) {
-        transactionId = tid[1];
-      }
+    const transactionMatch = line.match(TRANSACTION_ID_RE);
+    if (transactionMatch && /\d/.test(transactionMatch[1])) {
+      transactionId ??= transactionMatch[1];
+      if (transactionMatch.index === 0) nonItemLineIndices.add(i);
     }
 
     // Payment method + strictly masked last-4
@@ -740,7 +743,7 @@ export function parseReceiptText(
       }
       if (
         /^\s*(?:GRAND\s*|ORDER\s*|RECEIPT\s*|NET\s*|SALE\s*|REFUND\s*|RETURN\s*)?TOTAL\b/i.test(line) &&
-        !/SUBTOTAL|SAVINGS|DISCOUNT|ITEMS|TAX/i.test(line)
+        !/\b(?:SAVINGS|DISCOUNTS?|ITEMS|TAX|DEPOSITS?|PAID)\b/i.test(line)
       ) {
         printedTotalCents = valCents;
         totalConfidence = estimateLineConfidence(line, wordConfMap, defaultConf);
@@ -748,7 +751,7 @@ export function parseReceiptText(
         nonItemLineIndices.add(i);
         continue;
       }
-      if (/^\s*(?:BALANCE\s*DUE|AMOUNT\s*DUE|TOTAL\s*DUE)\b/i.test(line)) {
+      if (BALANCE_LABEL_RE.test(line)) {
         if (printedTotalCents === null) {
           printedTotalCents = valCents;
           totalConfidence = estimateLineConfidence(line, wordConfMap, defaultConf);
@@ -762,6 +765,11 @@ export function parseReceiptText(
       }
       if (/^\s*(?:TOTAL\s*DISCOUNT|ORDER\s*DISCOUNT)\b/i.test(line)) {
         printedDiscountCents = Math.abs(valCents);
+        nonItemLineIndices.add(i);
+        continue;
+      }
+      if (/^\s*TOTAL\s+(?:BOTTLE\s+|CONTAINER\s+)?DEPOSITS?\b/i.test(line)) {
+        printedDepositCents = valCents;
         nonItemLineIndices.add(i);
         continue;
       }
@@ -815,7 +823,8 @@ export function parseReceiptText(
       continue;
     }
     const line = rawLines[i];
-    if (SUMMARY_OR_NON_ITEM_RE.test(line) || isAddressLikeLine(line) || /^[-=_*#.]{4,}$/.test(line)) {
+    if (SUMMARY_OR_NON_ITEM_RE.test(line) || BALANCE_LABEL_RE.test(line) || PAYMENT_DETAIL_RE.test(line) ||
+      /^\s*STORE\s+(?:NUMBER|NO\.?)\b/i.test(line) || isAddressLikeLine(line) || /^[-=_*#.]{4,}$/.test(line)) {
       pendingStandaloneHeader = null;
       continue;
     }
@@ -940,7 +949,7 @@ export function parseReceiptText(
       const taxFlag = parseTaxFlag(tailMatch[3]);
 
       if (!descPart || descPart.length < 2 || !/[A-Za-z]/.test(descPart)) continue;
-      if (SUMMARY_OR_NON_ITEM_RE.test(descPart)) continue;
+      if (SUMMARY_OR_NON_ITEM_RE.test(descPart) || BALANCE_LABEL_RE.test(descPart) || PAYMENT_DETAIL_RE.test(descPart)) continue;
 
       // Extract leading SKU (Costco 5-8 digits) or trailing/leading UPC (10-14 digits)
       let sku: string | undefined;
@@ -1114,45 +1123,22 @@ export function parseReceiptText(
   }
 
   // 6. Verify Computed Totals vs Printed Totals (NEVER silently fudge numbers! — Section 5)
-  const itemLinesTotalCents = sumCents(
-    consolidatedOrder
-      .filter((l) => l.kind !== 'discount' && l.kind !== 'coupon' && l.kind !== 'deposit')
-      .map((l) => l.extendedPriceCents)
-  );
-  const lineDiscountCents = sumCents(
-    consolidatedOrder
-      .filter((l) => l.kind === 'discount' || l.kind === 'coupon')
-      .map((l) => Math.abs(l.extendedPriceCents))
-  );
-  const lineDepositCents = sumCents(
-    consolidatedOrder.filter((l) => l.kind === 'deposit').map((l) => l.extendedPriceCents)
-  );
-
-  const computedDiscountCents = lineDiscountCents > 0 ? lineDiscountCents : printedDiscountCents ?? 0;
-  const computedDepositCents = lineDepositCents > 0 ? lineDepositCents : printedDepositCents ?? 0;
-  const computedSubtotalCents = itemLinesTotalCents - lineDiscountCents + lineDepositCents;
   const computedTaxCents = printedTaxCents ?? 0;
-  const computedTotalCents = computedSubtotalCents + computedTaxCents;
+  const calculated = calculateReceiptTotals(consolidatedOrder, {
+    taxCents: computedTaxCents, discountCents: printedDiscountCents ?? 0,
+    depositCents: printedDepositCents ?? 0, printedTotalCents,
+  });
+  const { discountCents: computedDiscountCents, depositCents: computedDepositCents,
+    subtotalCents: computedSubtotalCents, totalCents: computedTotalCents, status: reconciliationStatus } = calculated;
+  const discrepancyCents = reconciliationStatus === 'balanced' ? 0 : calculated.discrepancyCents;
 
-  let discrepancyCents = 0;
-  let reconciliationStatus: 'balanced' | 'discrepancy' | 'incomplete' = 'incomplete';
-
-  if (printedTotalCents !== null) {
-    discrepancyCents = printedTotalCents - computedTotalCents;
-    if (Math.abs(discrepancyCents) <= 1) {
-      reconciliationStatus = 'balanced';
-      discrepancyCents = 0;
-    } else {
-      reconciliationStatus = 'discrepancy';
-      warnings.push(
-        `Extracted items + tax (${(computedTotalCents / 100).toFixed(2)}) differ from printed receipt total (${(printedTotalCents / 100).toFixed(2)}) by ${((discrepancyCents) / 100).toFixed(2)}. Review missing, misread, or discounted lines before confirming.`
-      );
-    }
-  } else if (consolidatedOrder.length > 0) {
-    reconciliationStatus = 'incomplete';
+  if (reconciliationStatus === 'discrepancy' && printedTotalCents !== null) {
+    warnings.push(
+      `Extracted items + tax (${(computedTotalCents / 100).toFixed(2)}) differ from printed receipt total (${(printedTotalCents / 100).toFixed(2)}) by ${(discrepancyCents / 100).toFixed(2)}. Review missing, misread, or discounted lines before confirming.`
+    );
+  } else if (printedTotalCents === null && calculated.includedLines > 0) {
     warnings.push('Printed final total was not detected — verify subtotal, tax, and final total manually.');
-  } else {
-    reconciliationStatus = 'incomplete';
+  } else if (!calculated.includedLines) {
     warnings.push('No product lines could be extracted — adjust scan crop/enhancement or add items manually.');
   }
 
@@ -1171,9 +1157,7 @@ export function parseReceiptText(
     (merchantConfidence * 0.2 + dateConfidence * 0.15 + (totalConfidence || lineAvgConf) * 0.25 + lineAvgConf * 0.4)
   );
 
-  const detectedItemCount = consolidatedOrder
-    .filter((l) => l.kind === 'item' || l.kind === 'multipack' || l.kind === 'weighted')
-    .reduce((sum, l) => sum + (l.kind === 'weighted' ? 1 : Math.max(1, Math.round(l.quantity))), 0);
+  const detectedItemCount = countReceiptUnits(consolidatedOrder);
 
   return {
     metadata: {

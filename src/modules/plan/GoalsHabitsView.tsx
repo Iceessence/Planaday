@@ -1,6 +1,6 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Edit3, Flame, Plane, Play, Plus, Target, Trash2 } from 'lucide-react';
+import { CalendarPlus, Edit3, Flame, Info, Plane, Play, Plus, Target, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { scheduleActionOnCalendar } from '../../core/planActions';
@@ -8,6 +8,7 @@ import { addDaysIso } from '../../core/temporal';
 import { createId } from '../../core/db';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import type { GoalPayload, HabitPayload, LifeRecord } from '../../core/types';
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -39,7 +40,7 @@ function computeHabitStats(habit: HabitPayload, todayIso: string) {
 }
 
 export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }) => {
-  const { settings, records, logicalToday, activeDate, pushToast, startCountdownTimer } = useApp();
+  const { settings, records, logicalToday, activeDate, pushToast, startCountdownTimer, setInspectedRecordId } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
 
   // Goal creator
@@ -195,6 +196,15 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                     <button
                       type="button"
                       className="dp-icon-btn"
+                      title="Inspect goal links & calendar"
+                      aria-label={`Inspect ${g.title}`}
+                      onClick={() => setInspectedRecordId(g.id)}
+                    >
+                      <Info size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="dp-icon-btn"
                       title="Edit goal"
                       aria-label={`Edit ${g.title}`}
                       onClick={() => setEditingGoal({ id: g.id, title: g.title, targetDate: g.payload.targetDate || logicalToday })}
@@ -292,6 +302,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                       + Milestone
                     </button>
                   </div>
+                  <RelatedRecordsPanel record={g} compact />
                 </div>
               </div>
             );
@@ -474,6 +485,15 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                   {h.payload.scheduleType === 'selected_days' && h.payload.selectedDays?.length ? (
                     <span className="dp-pill">{h.payload.selectedDays.map((d) => WEEKDAY_NAMES[d]).join('/')}</span>
                   ) : null}
+                  <button
+                    type="button"
+                    className="dp-icon-btn"
+                    title="Inspect habit links & notes"
+                    aria-label={`Inspect ${h.title}`}
+                    onClick={() => setInspectedRecordId(h.id)}
+                  >
+                    <Info size={14} />
+                  </button>
                   <button
                     type="button"
                     className="dp-icon-btn"

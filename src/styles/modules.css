@@ -17,7 +17,7 @@
 }
 
 .dp-book-page {
-  padding: 44px var(--dp-space-5) var(--dp-space-5);
+  padding: 50px var(--dp-space-5) var(--dp-space-5);
   min-height: 620px;
   position: relative;
   border: none;
@@ -144,7 +144,7 @@
 
 @media (max-width: 680px) {
   .dp-book-page {
-    padding: 44px 12px 16px;
+    padding: 52px 12px 16px;
     min-height: auto;
   }
   .dp-kpi-grid {
@@ -793,4 +793,16 @@ progress.dp-receipt-progress::-moz-progress-bar {
   .dp-receipt-table td:nth-child(5)::before { content: var(--col-5) ": "; font-weight: 600; color: var(--dp-muted); display: block; margin-bottom: 3px; }
   .dp-receipt-table td:nth-child(6)::before { content: var(--col-6) ": "; font-weight: 600; color: var(--dp-muted); display: block; margin-bottom: 3px; }
   .dp-receipt-table td:nth-child(7)::before { content: var(--col-7) ": "; font-weight: 600; color: var(--dp-muted); display: block; margin-bottom: 3px; }
+}
+
+.dp-spread-container {
+  container-type: inline-size;
+}
+
+@container (max-width: 620px) {
+  .dp-spread-container .dp-open-book,
+  .dp-spread-container .dp-grid-2,
+  .dp-spread-container .dp-grid-3 {
+    grid-template-columns: 1fr;
+  }
 }

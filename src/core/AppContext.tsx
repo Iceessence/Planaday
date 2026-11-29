@@ -6,11 +6,14 @@ import {
   db,
   DEFAULT_GPU_CONFIG,
   DEFAULT_SYNC_POLICY,
+  getDevicePrefs,
   getOrInitSettings,
   getStorageHealth,
   mergeSettingsObject,
   requestPersistentStorage,
+  saveDevicePrefs,
   updateSettings,
+  type DeviceLocalPrefs,
   type StorageHealth,
 } from './db';
 import { isRecordVisibleForProfile } from './recordVisibility';
@@ -51,6 +54,7 @@ import type {
   LifeRecord,
   ModuleId,
   NavView,
+  RecordType,
   SyncConflict,
 } from './types';
 
@@ -76,7 +80,19 @@ export interface RunningTimer {
 
 export { isRecordVisibleForProfile } from './recordVisibility';
 
-type RecordOpenRequest = { type: 'note' | 'task' | 'project'; id: string };
+type RecordOpenRequest = { type: RecordType; id: string };
+
+export type PlannerPeriod = 'week' | 'month' | 'year' | 'agenda';
+
+export interface CalendarUiState {
+  mode: 'timeline' | 'month' | 'agenda';
+  rangeDays: number;
+  positionMode: 'ahead' | 'around' | 'before';
+  scrollTop: number;
+  search: string;
+  categoryFilter: string;
+  chipFilter: 'all' | 'upcoming' | 'important' | 'shared' | 'recurring';
+}
 
 export interface ReceiptLaunchRequest {
   tab?: 'scan' | 'library' | 'catalog' | 'analytics';
@@ -92,6 +108,18 @@ interface AppContextValue {
   setActiveDate: (dateIso: string) => void;
   activeView: NavView;
   setActiveView: (view: NavView) => void;
+  plannerPeriod: PlannerPeriod;
+  setPlannerPeriod: (period: PlannerPeriod) => void;
+  openPeriodSpread: (period: 'day' | 'week' | 'month' | 'year' | 'calendar', dateIso?: string) => void;
+  canGoBack: boolean;
+  goBack: () => void;
+  calendarUiState: CalendarUiState;
+  setCalendarUiState: React.Dispatch<React.SetStateAction<CalendarUiState>>;
+  recentViews: NavView[];
+  devicePrefs: DeviceLocalPrefs;
+  patchDevicePrefs: (patch: Partial<Omit<DeviceLocalPrefs, 'id'>>) => Promise<void>;
+  inspectedRecordId: string | null;
+  setInspectedRecordId: (id: string | null) => void;
   activeCustomTabId: string | null;
   openCustomTab: (tabId: string) => void;
   records: LifeRecord[];
@@ -135,8 +163,8 @@ interface AppContextValue {
   setSelectedNoteId: (id: string | null) => void;
   recordToOpen: RecordOpenRequest | null;
   setRecordToOpen: (request: RecordOpenRequest | null) => void;
-  notesInitialTab: 'all' | 'daily' | 'graph';
-  setNotesInitialTab: (tab: 'all' | 'daily' | 'graph') => void;
+  notesInitialTab: 'all' | 'daily' | 'period' | 'graph';
+  setNotesInitialTab: (tab: 'all' | 'daily' | 'period' | 'graph') => void;
   openDailyNotesArchive: (dateIso?: string) => void;
   selectedProjectId: string | null;
   setSelectedProjectId: (id: string | null) => void;
@@ -294,7 +322,21 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const toastActions = useContext(ToastActionsContext)!;
   const { pushToast, dismissToast, latestToastsRef } = toastActions;
   const [ready, setReady] = useState(false);
-  const [activeView, setActiveView] = useState<NavView>('today');
+  const [activeView, setActiveViewRaw] = useState<NavView>('calendar');
+  const [plannerPeriod, setPlannerPeriod] = useState<PlannerPeriod>('week');
+  const [navHistory, setNavHistory] = useState<Array<{ view: NavView; date: string; period: PlannerPeriod; customTabId: string | null }>>([]);
+  const [recentViews, setRecentViews] = useState<NavView[]>([]);
+  const [devicePrefs, setDevicePrefs] = useState<DeviceLocalPrefs>({ id: 'device-prefs' });
+  const [inspectedRecordId, setInspectedRecordId] = useState<string | null>(null);
+  const [calendarUiState, setCalendarUiState] = useState<CalendarUiState>({
+    mode: 'timeline',
+    rangeDays: 7,
+    positionMode: 'ahead',
+    scrollTop: 0,
+    search: '',
+    categoryFilter: 'all',
+    chipFilter: 'all',
+  });
   const [activeCustomTabId, setActiveCustomTabId] = useState<string | null>(null);
   const [storageHealth, setStorageHealth] = useState<StorageHealth | null>(null);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
@@ -305,7 +347,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [recordToOpen, setRecordToOpen] = useState<RecordOpenRequest | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [notesInitialTab, setNotesInitialTab] = useState<'all' | 'daily' | 'graph'>('all');
+  const [notesInitialTab, setNotesInitialTab] = useState<'all' | 'daily' | 'period' | 'graph'>('all');
   const [selectedPdfId, setSelectedPdfId] = useState<string | null>(null);
   const [receiptLaunchRequest, setReceiptLaunchRequest] = useState<ReceiptLaunchRequest | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -370,6 +412,17 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           customNotebooks: Array.isArray(liveSettings.customNotebooks) ? liveSettings.customNotebooks : [],
           customMealFavorites: Array.isArray(liveSettings.customMealFavorites) ? liveSettings.customMealFavorites : [],
           defaultCurrency: liveSettings.defaultCurrency || 'USD',
+          startupView: liveSettings.startupView ?? defaults.startupView,
+          calendarDateClickAction: liveSettings.calendarDateClickAction ?? 'open_day',
+          spreadPreferences: {
+            ...defaults.spreadPreferences,
+            ...(liveSettings.spreadPreferences ?? {}),
+          },
+          mobilePrimaryTabs: liveSettings.mobilePrimaryTabs?.length ? liveSettings.mobilePrimaryTabs : defaults.mobilePrimaryTabs,
+          mobileNavCustomLabels: liveSettings.mobileNavCustomLabels ?? {},
+          mobileNavFavorites: Array.isArray(liveSettings.mobileNavFavorites) ? liveSettings.mobileNavFavorites : [],
+          mobileNavRecentViews: Array.isArray(liveSettings.mobileNavRecentViews) ? liveSettings.mobileNavRecentViews : [],
+          mobileNavScope: liveSettings.mobileNavScope ?? 'synced',
           calendarPrefs: {
             ...defaults.calendarPrefs!,
             ...(liveSettings.calendarPrefs ?? {}),
@@ -409,7 +462,13 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       const todayNow = computeLogicalDateIso(Date.now(), s.dayBoundaryHour, s.defaultTimeZone);
       setLogicalToday(todayNow);
       setActiveDate(todayNow);
+      if (s.startupView) setActiveViewRaw(s.startupView);
       setReady(true);
+
+      // Load optional device-local overrides + maintenance non-blocking after UI mounts
+      void getDevicePrefs().then((dPrefs) => {
+        if (mounted) setDevicePrefs(dPrefs);
+      }).catch(() => undefined);
 
       // Run maintenance, optional persistent storage request & sync non-blocking after UI is interactive
       void Promise.allSettled([
@@ -451,12 +510,20 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     };
   }, [settings.dayBoundaryHour, settings.defaultTimeZone]);
 
-  // Apply theme tokens & color scheme live
+  // Apply theme tokens, color scheme & page title live (WCAG 2.4.2)
   const documentSettingsKey = JSON.stringify([settings.themePresetId, settings.customTokens, settings.contrastLevel, settings.uiScalePct, settings.fontSizePx, settings.lineHeight, settings.cardRadius, settings.mobileLayoutMode, settings.colorScheme, settings.fontPairing, settings.density, settings.paperGrain, settings.bookSpineShadow, settings.binderTabs, settings.reducedMotion, settings.rtl, settings.plannerTitle]);
   useEffect(() => {
     applySettingsToDocument(settings);
     // All document-affecting fields are represented in the signature above.
   }, [documentSettingsKey]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const viewTitle = activeView === 'today' ? 'Daily Spread'
+      : activeView === 'planner' ? `${plannerPeriod.charAt(0).toUpperCase() + plannerPeriod.slice(1)} Spread`
+      : activeView.replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+    document.title = `${viewTitle} | ${settings.plannerTitle || 'Planaday'}`;
+  }, [activeView, plannerPeriod, settings.plannerTitle]);
 
   // Subscribe to online reconnect auto-flush + PWA install prompt
   useEffect(() => {
@@ -475,16 +542,18 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     };
   }, []);
 
-  // Live reactive queries from IndexedDB (Unified Life Graph)
-  const allRecordsIncludingTrash = useLiveQuery(() => db.records.toArray(), []) ?? EMPTY_RECORDS;
+  // Selective indexed queries from IndexedDB (eliminates global full-table toArray() fan-out across workspaces)
+  const workspaceRecordsAll =
+    useLiveQuery(
+      () => db.records.where('workspaceId').equals(settings.activeWorkspaceId).toArray(),
+      [settings.activeWorkspaceId]
+    ) ?? EMPTY_RECORDS;
   const openConflicts = useLiveQuery(() => db.syncConflicts.filter((c) => !c.resolved).toArray(), []) ?? EMPTY_CONFLICTS;
+  const allRecordsIncludingTrash = workspaceRecordsAll;
 
   const allWorkspaceRecords = useMemo(
-    () =>
-      allRecordsIncludingTrash.filter(
-        (r) => !r.deletedAt && r.workspaceId === settings.activeWorkspaceId
-      ),
-    [allRecordsIncludingTrash, settings.activeWorkspaceId]
+    () => workspaceRecordsAll.filter((r) => !r.deletedAt),
+    [workspaceRecordsAll]
   );
 
   // Respect active Family Member Profile (shows member's own items + shared/important household items)
@@ -520,21 +589,21 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const rawTrashedRecords = useMemo(
     () =>
-      allRecordsIncludingTrash.filter(
+      workspaceRecordsAll.filter(
         (r) =>
           Boolean(r.deletedAt) &&
-          r.workspaceId === settings.activeWorkspaceId &&
           isRecordVisibleForProfile(r, settings.activeProfileId)
       ),
-    [allRecordsIncludingTrash, settings.activeWorkspaceId, settings.activeProfileId]
+    [workspaceRecordsAll, settings.activeProfileId]
   );
   const trashedRecords = useStableRecordSlice(rawTrashedRecords);
 
-  // Timers persisted in IndexedDB so concurrent countdowns reconstruct accurately across reload
-  const rawActiveTimerRecords = useMemo(
-    () => allRecordsIncludingTrash.filter((r) => r.type === 'timer' && !r.deletedAt && r.status === 'active'),
-    [allRecordsIncludingTrash]
-  );
+  // Timers persisted in IndexedDB across workspaces via selective `type` index so concurrent countdowns survive switch/reload
+  const rawActiveTimerRecords =
+    useLiveQuery(
+      () => db.records.where('type').equals('timer').filter((r) => !r.deletedAt && r.status === 'active').toArray(),
+      []
+    ) ?? EMPTY_RECORDS;
   const stableActiveTimerRecords = useStableRecordSlice(rawActiveTimerRecords);
   const runningTimers = useMemo<RunningTimer[]>(() => {
     return stableActiveTimerRecords.map((r) => {
@@ -1077,27 +1146,95 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     }
   }, [activeEvents, logicalToday, settings.notificationsEnabled, settings.notificationPrefs]);
 
+  const setActiveView = useCallback((nextView: NavView) => {
+    setActiveViewRaw((prevView) => {
+      if (prevView !== nextView) {
+        setNavHistory((prev) => [...prev.slice(-19), { view: prevView, date: activeDate, period: plannerPeriod, customTabId: activeCustomTabId }]);
+        if (typeof window !== 'undefined' && typeof window.history?.pushState === 'function') {
+          try {
+            window.history.pushState({ planadayView: nextView, planadayDate: activeDate }, '');
+          } catch {
+            // ignore in sandboxed/file protocols
+          }
+        }
+      }
+      return nextView;
+    });
+    if (nextView !== 'custom_tab') {
+      setRecentViews((prev) => [nextView, ...prev.filter((v) => v !== nextView)].slice(0, 6));
+    }
+  }, [activeDate, plannerPeriod, activeCustomTabId]);
+
+  const goBack = useCallback(() => {
+    setNavHistory((prev) => {
+      if (!prev.length) return prev;
+      const target = prev[prev.length - 1];
+      setActiveViewRaw(target.view);
+      setActiveDate(target.date);
+      setPlannerPeriod(target.period);
+      setActiveCustomTabId(target.customTabId);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      setNavHistory((prev) => {
+        if (!prev.length) return prev;
+        const target = prev[prev.length - 1];
+        setActiveViewRaw(target.view);
+        setActiveDate(target.date);
+        setPlannerPeriod(target.period);
+        setActiveCustomTabId(target.customTabId);
+        return prev.slice(0, -1);
+      });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openPeriodSpread = useCallback(
+    (period: 'day' | 'week' | 'month' | 'year' | 'calendar', dateIso?: string) => {
+      if (dateIso) setActiveDate(dateIso);
+      if (period === 'calendar') {
+        setActiveView('calendar');
+      } else if (period === 'day') {
+        setActiveView('today');
+      } else {
+        setPlannerPeriod(period);
+        setActiveView('planner');
+      }
+    },
+    [setActiveView]
+  );
+
+  const patchDevicePrefs = useCallback(async (patch: Partial<Omit<DeviceLocalPrefs, 'id'>>) => {
+    const saved = await saveDevicePrefs(patch);
+    setDevicePrefs(saved);
+  }, []);
+
   const openEventInCalendar = useCallback((eventId: string, dateIso?: string) => {
     if (dateIso) setActiveDate(dateIso);
     setSelectedEventId(eventId);
     setActiveView('calendar');
-  }, []);
+  }, [setActiveView]);
 
   const openDailyNotesArchive = useCallback((dateIso?: string) => {
     if (dateIso) setActiveDate(dateIso);
     setNotesInitialTab('daily');
     setActiveView('notes');
-  }, []);
+  }, [setActiveView]);
 
   const openPdfInStudio = useCallback((pdfRecordId: string) => {
     setSelectedPdfId(pdfRecordId);
     setActiveView('pdf_studio');
-  }, []);
+  }, [setActiveView]);
 
   const openReceiptScanner = useCallback((req: ReceiptLaunchRequest = { tab: 'scan' }) => {
     setReceiptLaunchRequest(req);
     setActiveView('receipts');
-  }, []);
+  }, [setActiveView]);
 
   const clearReceiptLaunchRequest = useCallback(() => {
     setReceiptLaunchRequest(null);
@@ -1106,7 +1243,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const openCustomTab = useCallback((tabId: string) => {
     setActiveCustomTabId(tabId);
     setActiveView('custom_tab');
-  }, []);
+  }, [setActiveView]);
 
   const triggerInstallPwa = useCallback(async () => {
     if (!installPrompt) return false;
@@ -1184,6 +1321,18 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       setActiveDate,
       activeView,
       setActiveView,
+      plannerPeriod,
+      setPlannerPeriod,
+      openPeriodSpread,
+      canGoBack: navHistory.length > 0,
+      goBack,
+      calendarUiState,
+      setCalendarUiState,
+      recentViews,
+      devicePrefs,
+      patchDevicePrefs,
+      inspectedRecordId,
+      setInspectedRecordId,
       activeCustomTabId,
       openCustomTab,
       records,
@@ -1254,6 +1403,16 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       logicalToday,
       activeDate,
       activeView,
+      setActiveView,
+      plannerPeriod,
+      openPeriodSpread,
+      navHistory.length,
+      goBack,
+      calendarUiState,
+      recentViews,
+      devicePrefs,
+      patchDevicePrefs,
+      inspectedRecordId,
       activeCustomTabId,
       openCustomTab,
       records,

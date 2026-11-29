@@ -71,7 +71,9 @@ export const QuickGlanceView: React.FC = () => {
     patchSettings,
     records,
     logicalToday,
+    activeDate,
     setActiveView,
+    openPeriodSpread,
     runningTimers,
     startCountdownTimer,
     pushToast,
@@ -330,8 +332,14 @@ export const QuickGlanceView: React.FC = () => {
           </p>
         </div>
         <div className="dp-row" style={{ gap: 6 }}>
+          <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setActiveView('calendar')}>
+            <Calendar size={13} /> Flow Calendar
+          </button>
           <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('today')}>
             Full Today Spread <ArrowRight size={13} />
+          </button>
+          <button type="button" className="dp-btn dp-btn-sm" onClick={() => openPeriodSpread('week', activeDate)}>
+            Week Spread
           </button>
           <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('task_calendar')}>
             Task Calendar

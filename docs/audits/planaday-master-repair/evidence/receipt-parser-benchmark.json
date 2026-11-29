@@ -1,0 +1,31 @@
+{
+  "node": "24.22.3",
+  "os": "win32 10.0.26300",
+  "cpu": "Intel(R) Core(TM) i9-14900K",
+  "warmupRunsPerBuild": 25,
+  "measurementsPerBuild": 100,
+  "scenarios": {
+    "reconstructedReceipt": {
+      "rawLines": 26,
+      "baseline": {
+        "medianMs": 0.078,
+        "p95Ms": 0.194
+      },
+      "candidate": {
+        "medianMs": 0.063,
+        "p95Ms": 0.103
+      }
+    },
+    "longReceipt": {
+      "rawLines": 505,
+      "baseline": {
+        "medianMs": 1.802,
+        "p95Ms": 3.824
+      },
+      "candidate": {
+        "medianMs": 1.914,
+        "p95Ms": 3.924
+      }
+    }
+  }
+}

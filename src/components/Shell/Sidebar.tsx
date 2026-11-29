@@ -82,6 +82,8 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
   const {
     settings,
     patchSettings,
+    devicePrefs,
+    patchDevicePrefs,
     activeView,
     setActiveView,
     activeCustomTabId,
@@ -97,6 +99,32 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
 
   const [creating, setCreating] = React.useState(false);
   const creatingRef = React.useRef(false);
+  const resizingRef = React.useRef<{ startX: number; startWidth: number } | null>(null);
+
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (collapsed) return;
+    e.preventDefault();
+    const curWidth = devicePrefs.sidebarWidthPx ?? 248;
+    resizingRef.current = { startX: e.clientX, startWidth: curWidth };
+    const isRtl = settings.rtl;
+    const onMove = (ev: PointerEvent) => {
+      if (!resizingRef.current) return;
+      const dx = (ev.clientX - resizingRef.current.startX) * (isRtl ? -1 : 1);
+      const clamped = Math.max(210, Math.min(340, Math.round(resizingRef.current.startWidth + dx)));
+      document.documentElement.style.setProperty('--dp-sidebar-width', `${clamped}px`);
+    };
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      if (!resizingRef.current) return;
+      const dx = (ev.clientX - resizingRef.current.startX) * (isRtl ? -1 : 1);
+      const clamped = Math.max(210, Math.min(340, Math.round(resizingRef.current.startWidth + dx)));
+      resizingRef.current = null;
+      void patchDevicePrefs({ sidebarWidthPx: clamped });
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
   const { openTasksCount, dueChoresCount } = React.useMemo(() => {
     let openTasksCount = 0, dueChoresCount = 0;
     for (const r of records) {
@@ -116,16 +144,16 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
       label: 'Plan',
       tabColor: '#a97434',
       items: [
-        { view: 'all_in_one', label: 'All-in-One Scroll', icon: <Layers size={17} /> },
-        { view: 'quick_glance', label: 'Quick Glance', moduleId: 'quick_glance', icon: <Zap size={17} /> },
-        { view: 'home', label: 'Home', icon: <Home size={17} /> },
-        { view: 'today', label: 'Today Spread', icon: <Sun size={17} /> },
-        { view: 'digital_planner', label: 'Physical Planner', moduleId: 'digital_planner', icon: <NotebookPen size={17} /> },
-        { view: 'planner', label: 'Week / Month / Year', moduleId: 'calendar', icon: <CalendarDays size={17} /> },
         { view: 'calendar', label: 'Flow Calendar', moduleId: 'calendar', icon: <Calendar size={17} /> },
-        { view: 'task_calendar', label: 'Task Calendar', moduleId: 'task_calendar', icon: <Clock size={17} /> },
+        { view: 'today', label: 'Today Spread', icon: <Sun size={17} /> },
+        { view: 'planner', label: 'Week / Month / Year', moduleId: 'calendar', icon: <CalendarDays size={17} /> },
         { view: 'tasks', label: 'Tasks', moduleId: 'tasks', icon: <CheckSquare size={17} />, badgeCount: openTasksCount },
         { view: 'chores', label: 'Chores', moduleId: 'chores', icon: <Sparkles size={17} />, badgeCount: dueChoresCount },
+        { view: 'home', label: 'Home', icon: <Home size={17} /> },
+        { view: 'quick_glance', label: 'Quick Glance', moduleId: 'quick_glance', icon: <Zap size={17} /> },
+        { view: 'task_calendar', label: 'Task Calendar', moduleId: 'task_calendar', icon: <Clock size={17} /> },
+        { view: 'digital_planner', label: 'Physical Planner', moduleId: 'digital_planner', icon: <NotebookPen size={17} /> },
+        { view: 'all_in_one', label: 'All-in-One Scroll', icon: <Layers size={17} /> },
         { view: 'history', label: 'History & Reviews', icon: <BarChart3 size={17} /> },
         { view: 'reports', label: 'Reports & Analytics', moduleId: 'reports', icon: <PieChart size={17} /> },
         { view: 'events', label: 'Life Events', moduleId: 'events', icon: <Gift size={17} /> },
@@ -250,6 +278,7 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
       </div>
 
       {/* User-Created Custom Sidebar Tabs */}
+      <nav aria-label="Primary">
       <div className="dp-nav-group">
         {!collapsed && (
           <div className="dp-nav-group-label" style={{ justifyContent: 'space-between' }}>
@@ -382,6 +411,20 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
           </div>
         );
       })}
+      </nav>
+      {!collapsed && (
+        <div
+          className="dp-sidebar-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize navigation sidebar (double-click to reset)"
+          onPointerDown={handleResizePointerDown}
+          onDoubleClick={() => {
+            document.documentElement.style.setProperty('--dp-sidebar-width', '248px');
+            void patchDevicePrefs({ sidebarWidthPx: 248 });
+          }}
+        />
+      )}
     </aside>
   );
 });

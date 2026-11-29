@@ -2,13 +2,16 @@ import { scopeKey, withScopedRecords, useMinuteClock, useViewActionGuard, useVie
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   BookOpen,
   CalendarPlus,
   Check,
   Clock,
   Droplets,
   ExternalLink,
+  Eye,
   MessageSquareHeart,
   Plus,
   Sparkles,
@@ -30,7 +33,15 @@ import {
 } from '../../core/planActions';
 import { scheduleMealWithPrepReminder } from '../../core/kitchenActions';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
-import { createIndependentDailyNote, DAILY_NOTES_MODES, findCanonicalDailyNote, getNotesForPlannerDate, getOrCreateDailyJournal } from '../../core/dailyNotes';
+import {
+  createIndependentDailyNote,
+  DAILY_NOTES_MODES,
+  findCanonicalDailyNote,
+  getNotesForPlannerDate,
+  getOrCreateDailyJournal,
+  reorderDailyNotesForDate,
+} from '../../core/dailyNotes';
+import { PeriodNavToolbar } from '../../components/Common/PeriodNavToolbar';
 import { createId, db, storeBlob } from '../../core/db';
 import { getDailyFact, getFactTopics } from '../../data/facts';
 import { ModalDialog } from '../../components/Common/ModalDialog';
@@ -77,10 +88,13 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     openEventInCalendar,
     pushToast,
     startCountdownTimer,
+    setInspectedRecordId,
   } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
   const [expandedDailyNote, setExpandedDailyNote] = useState<string | null>(null);
+  const [dailyNotesQuery, setDailyNotesQuery] = useState('');
+  const [dailyNotesLimit, setDailyNotesLimit] = useState(25);
   const [journalSaveState, setJournalSaveState] = useState<LocalSaveState>('clean');
   const [dailyNoteSaveState, setDailyNoteSaveState] = useState<LocalSaveState>('clean');
   const [timeSlotRequest, setTimeSlotRequest] = useState<TaskTimeSlotRequest | null>(null);
@@ -896,53 +910,59 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
         </div>
       </TabSettingsDrawer>
 
-      {/* Date Header & Live Rollover Controls */}
-      <div className="dp-card dp-between" style={{ padding: '12px 16px' }}>
-        <div className="dp-row">
-          <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveDate(addDaysIso(activeDate, -1))}>
-            ←
-          </button>
-          <div>
-            <h2 style={{ fontSize: '1.25rem' }}>{formatDateLocalized(activeDate, settings.locale)}</h2>
-            <div className="dp-row" style={{ fontSize: '0.78rem' }}>
-              <span className="dp-muted">
-                Logical Today: <strong>{logicalToday}</strong>
-                {settings.dayBoundaryHour > 0 ? ` (rolls over at ${settings.dayBoundaryHour}:00 AM)` : ''}
-              </span>
-              {activeDate !== logicalToday && (
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveDate(logicalToday)}>
-                  Jump to Today
+      {/* Unified Daily Spread Toolbar + Past/Today/Future Framing + Layout Presets */}
+      <PeriodNavToolbar
+        activePeriod="day"
+        extraRight={
+          <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <span className="dp-pill" style={{ fontSize: '0.74rem' }}>
+              {isViewingToday ? 'Today Spread' : isPastDay ? 'Historical Date' : 'Future Plan'}
+            </span>
+            <select
+              aria-label="Daily spread layout preset"
+              className="dp-select"
+              style={{ width: 'auto', padding: '4px 8px', fontSize: '0.8rem' }}
+              value={settings.spreadPreferences?.dailyLayout ?? (settings.openBookLayout ? 'open_book' : 'focused')}
+              onChange={(e) => {
+                const mode = e.target.value as 'open_book' | 'focused' | 'compact';
+                void patchSettings({
+                  openBookLayout: mode === 'open_book',
+                  todayCompactMode: mode === 'compact',
+                  spreadPreferences: { ...(settings.spreadPreferences ?? {}), dailyLayout: mode },
+                });
+              }}
+            >
+              <option value="open_book">Open-Book (2-Page)</option>
+              <option value="focused">Single Column Focus</option>
+              <option value="compact">Compact Desk</option>
+            </select>
+            {isPastDay || isViewingToday ? (
+              yesterdayLeftovers.length > 0 && (
+                <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setRolloverOpen(true)}>
+                  Rollover ({yesterdayLeftovers.length})
                 </button>
-              )}
-            </div>
+              )
+            ) : null}
           </div>
-          <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveDate(addDaysIso(activeDate, 1))}>
-            →
-          </button>
+        }
+      />
+      <div className="dp-card dp-between" style={{ padding: '10px 16px' }}>
+        <div>
+          <h2 style={{ fontSize: '1.22rem', margin: 0 }}>{formatDateLocalized(activeDate, settings.locale, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</h2>
+          <div className="dp-row" style={{ fontSize: '0.78rem', marginTop: 2 }}>
+            <span className="dp-muted">
+              Logical Today: <strong>{logicalToday}</strong>
+              {settings.dayBoundaryHour > 0 ? ` (rolls over at ${settings.dayBoundaryHour}:00 AM)` : ''}
+            </span>
+          </div>
         </div>
-
-        <div className="dp-row">
-          <input
-            aria-label="Choose spread date"
-            type="date"
-            className="dp-input"
-            style={{ width: 'auto', padding: '4px 8px' }}
-            value={activeDate}
-            onChange={(e) => e.target.value && setActiveDate(e.target.value)}
-          />
-          <button
-            type="button"
-            className="dp-btn dp-btn-sm"
-            onClick={() => void patchSettings({ openBookLayout: !settings.openBookLayout })}
-          >
-            <BookOpen size={14} /> {settings.openBookLayout ? 'Open-Book' : 'Single Page'}
-          </button>
-          {yesterdayLeftovers.length > 0 && (
-            <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setRolloverOpen(true)}>
-              Rollover ({yesterdayLeftovers.length})
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          className="dp-btn dp-btn-sm"
+          onClick={() => void patchSettings({ openBookLayout: !settings.openBookLayout })}
+        >
+          <BookOpen size={14} /> {settings.openBookLayout ? 'Open-Book' : 'Single Page'}
+        </button>
       </div>
 
       {/* Inline Add-Anything-To-Today Bar (no tab switching required!) */}
@@ -1403,10 +1423,29 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                 )}
               </div>
             )}
-            {dailyNotesMode !== 'journal' && (
+            {dailyNotesMode !== 'journal' && (() => {
+              const allIndependent = dateLinkedNotes.filter(
+                (note) => !note.payload.archived && note.status !== 'archived' && (dailyNotesMode !== 'both' || note.id !== canonicalDailyNote?.id)
+              );
+              const qLow = dailyNotesQuery.trim().toLowerCase();
+              const filteredIndependent = qLow
+                ? allIndependent.filter((n) => n.title.toLowerCase().includes(qLow) || (n.payload.content ?? '').toLowerCase().includes(qLow))
+                : allIndependent;
+              const shownIndependent = filteredIndependent.slice(0, dailyNotesLimit);
+
+              const moveIndependentNote = async (idx: number, dir: -1 | 1) => {
+                const targetIdx = idx + dir;
+                if (targetIdx < 0 || targetIdx >= allIndependent.length) return;
+                const nextIds = allIndependent.map((n) => n.id);
+                const [moved] = nextIds.splice(idx, 1);
+                nextIds.splice(targetIdx, 0, moved);
+                await reorderDailyNotesForDate(activeDate, nextIds);
+              };
+
+              return (
               <div className="dp-stack">
                 <div className="dp-today-notes-toolbar">
-                  <h3>{dailyNotesMode === 'both' ? 'Other notes' : 'Notes for this day'}</h3>
+                  <h3>{dailyNotesMode === 'both' ? `Other notes (${allIndependent.length})` : `Notes for this day (${allIndependent.length})`}</h3>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('daily-note-create', async () => {
                     const note = await createIndependentDailyNote(activeDate, 'Untitled note', dailyNoteOptions);
                     setExpandedDailyNote(note.id);
@@ -1414,17 +1453,61 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                     <Plus size={14} aria-hidden="true" /> New daily note
                   </button>
                 </div>
-                {dateLinkedNotes
-                  .filter((note) => !note.payload.archived && note.status !== 'archived' && (dailyNotesMode !== 'both' || note.id !== canonicalDailyNote?.id))
-                  .map((note) => (
+                {allIndependent.length > 5 && (
+                  <input
+                    type="search"
+                    className="dp-input"
+                    aria-label="Filter daily notes"
+                    style={{ fontSize: '0.82rem', padding: '5px 8px' }}
+                    placeholder={`Search ${allIndependent.length} notes on ${activeDate}…`}
+                    value={dailyNotesQuery}
+                    onChange={(e) => setDailyNotesQuery(e.target.value)}
+                  />
+                )}
+                {shownIndependent.map((note, idx) => (
                     <div className="dp-today-note dp-stack" key={note.id}>
                       <div className="dp-today-notes-toolbar">
                         <button type="button" className="dp-btn dp-btn-ghost dp-today-note-title"
                           aria-expanded={expandedDailyNote === note.id} onClick={() =>
                             setExpandedDailyNote((current) => current === note.id ? null : note.id)
                           }>{note.title}</button>
-                        <button type="button" className="dp-btn dp-btn-sm"
-                          aria-label={`Open ${note.title} in Notes`} onClick={() => openNote(note.id)}>Open in Notes</button>
+                        <div className="dp-row" style={{ gap: 4 }}>
+                          {!qLow && allIndependent.length > 1 && (
+                            <>
+                              <button
+                                type="button"
+                                className="dp-icon-btn"
+                                disabled={idx === 0}
+                                aria-label={`Move ${note.title} up`}
+                                title="Move up"
+                                onClick={() => void moveIndependentNote(idx, -1)}
+                              >
+                                <ArrowUp size={13} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="dp-icon-btn"
+                                disabled={idx === allIndependent.length - 1}
+                                aria-label={`Move ${note.title} down`}
+                                title="Move down"
+                                onClick={() => void moveIndependentNote(idx, 1)}
+                              >
+                                <ArrowDown size={13} aria-hidden="true" />
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            className="dp-icon-btn"
+                            aria-label={`Inspect ${note.title}`}
+                            title="Quick inspect & link records"
+                            onClick={() => setInspectedRecordId(note.id)}
+                          >
+                            <Eye size={13} aria-hidden="true" />
+                          </button>
+                          <button type="button" className="dp-btn dp-btn-sm"
+                            aria-label={`Open ${note.title} in Notes`} onClick={() => openNote(note.id)}>Open in Notes</button>
+                        </div>
                       </div>
                       {expandedDailyNote === note.id && (
                         <>
@@ -1450,8 +1533,18 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                       )}
                     </div>
                   ))}
+                {filteredIndependent.length > shownIndependent.length && (
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() => setDailyNotesLimit((n) => n + 50)}
+                  >
+                    Show more notes ({filteredIndependent.length - shownIndependent.length} remaining)
+                  </button>
+                )}
               </div>
-            )}
+              );
+            })()}
           </section>
 
           {/* Unlimited Custom Daily Note Sections (Section 11.1) */}

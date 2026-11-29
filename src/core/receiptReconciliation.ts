@@ -11,9 +11,11 @@ import { createId, db, getOrInitSettings } from './db';
 import { batchApplyChanges } from './repository';
 import { canonicalizeIngredientName } from './kitchenActions';
 import { makeRawReceiptKey } from './productCatalog';
-import { allocateSplitCategoriesExact, fromCents, sumCents, toCents } from './receiptMoney';
+import { isRecordVisibleForProfile } from './recordVisibility';
+import { allocateSplitCategoriesExact, calculateReceiptTotals, countReceiptUnits, fromCents, sumCents, toCents } from './receiptMoney';
 import { diffDaysIso } from './temporal';
 import type {
+  AppSettings,
   EntityLink,
   ExpensePayload,
   GroceryItemPayload,
@@ -21,12 +23,42 @@ import type {
   PantryLotPayload,
   ProductAliasPayload,
   ProductCatalogPayload,
+  ProductPurchaseEntry,
   ReceiptImagePage,
   ReceiptLineItem,
   ReceiptPayload,
+  RecordType,
   ShoppingSessionPayload,
   UndoEntry,
 } from './types';
+
+type ReceiptScope = Pick<AppSettings, 'activeWorkspaceId' | 'activeProfileId'>;
+type ReceiptLineEffect = NonNullable<ReceiptPayload['lineEffects']>[string];
+type ReceiptStoragePayload = {
+  receiptId: string;
+  quantity: number;
+  binLocation?: string;
+  purchaseDate?: string;
+  purchasePriceCents?: number;
+  retailer?: string;
+};
+const RECEIPT_RECORD_TYPES: RecordType[] = [
+  'receipt', 'pdf_doc', 'scanned_doc', 'shopping_session', 'expense', 'product_catalog', 'product_alias',
+  'pantry_lot', 'storage_item', 'grocery_item',
+];
+
+function inReceiptScope(record: LifeRecord, scope: ReceiptScope): boolean {
+  return record.workspaceId === scope.activeWorkspaceId && isRecordVisibleForProfile(record, scope.activeProfileId);
+}
+
+async function getReceiptRelatedRecord<T>(id: string, type: RecordType, scope: ReceiptScope): Promise<LifeRecord<T> | undefined> {
+  const record = await db.records.get(id);
+  if (!record || record.deletedAt) return undefined;
+  if (record.type !== type || !inReceiptScope(record, scope)) {
+    throw new Error('A linked record is unavailable in the current workspace and profile.');
+  }
+  return record as LifeRecord<T>;
+}
 
 // --- §14 Multi-Signal Durable Fingerprinting & Duplicate Detection ---
 
@@ -270,16 +302,12 @@ export function buildReceiptImportPreview(
   let aliasesToLearnCount = 0;
   let productsToCreateCount = 0;
   let skippedDueToShoppingSessionCount = 0;
-  let totalUnitsPurchased = 0;
+  const totalUnitsPurchased = countReceiptUnits(draft.lines);
   let uncertainLinesCount = 0;
 
   for (const line of draft.lines) {
     if (line.action === 'exclude') continue;
     if (line.uncertain) uncertainLinesCount++;
-
-    if (line.kind !== 'discount' && line.kind !== 'coupon' && line.kind !== 'deposit') {
-      totalUnitsPurchased = Number((totalUnitsPurchased + Math.max(0, line.quantity)).toFixed(2));
-    }
 
     splitInput.push({
       category: line.expenseCategory || 'Groceries',
@@ -369,6 +397,7 @@ export function buildReceiptImportPreview(
 
 export interface ConfirmReceiptImportOptions {
   receiptId?: string;
+  receiptRevision?: number;
   idempotencyKey?: string;
   merchant: string;
   storeLocation?: string;
@@ -386,6 +415,7 @@ export interface ConfirmReceiptImportOptions {
   computedTotalCents: number;
   discrepancyCents: number;
   reconciliationStatus: 'balanced' | 'discrepancy' | 'incomplete';
+  discrepancyOverrideReason?: string;
   paymentMethod?: string;
   paymentMaskedId?: string;
   fieldConfidence: ReceiptPayload['fieldConfidence'];
@@ -424,12 +454,61 @@ export interface ConfirmReceiptImportResult {
   reconciledShoppingSessionId: string | null;
   aliasesSaved: number;
   productsNeedsReviewCount: number;
+  changed: boolean;
+  undoEntryId: string | null;
+}
+
+function isProductLine(line: ReceiptLineItem): boolean {
+  return line.action !== 'exclude' && line.kind !== 'discount' && line.kind !== 'coupon' && line.kind !== 'deposit';
+}
+
+function receiptLineEffects(
+  receipt: ReceiptPayload,
+  session: ShoppingSessionPayload | undefined,
+): Map<string, ReceiptLineEffect> {
+  if (receipt.lineEffects) return new Map(Object.entries(receipt.lineEffects));
+
+  // Earlier versions stored the created IDs in the same order as their receipt lines.
+  let lotIndex = 0;
+  let storageIndex = 0;
+  const groceries = [...receipt.linkedGroceryIds];
+  const sessionLots = new Map(session?.itemSummaries.map(item => [item.canonicalName, item.lotId]));
+  return new Map(receipt.lines.filter(line => line.action !== 'exclude').map(line => {
+    const sessionLotId = sessionLots.get(line.canonicalIngredient);
+    const groceryIndex = sessionLotId || !line.matchedGroceryId ? -1 : groceries.indexOf(line.matchedGroceryId);
+    const groceryId = groceryIndex < 0 ? undefined : groceries.splice(groceryIndex, 1)[0];
+    const createsLot = line.action === 'create_lot' || line.action === 'create_product_and_lot';
+    const lotId = sessionLotId ?? (createsLot ? receipt.createdLotIds[lotIndex++] :
+      receipt.updatedLotAdjustments.some(entry => entry.lotId === line.matchedPantryLotId) ? line.matchedPantryLotId ?? undefined : undefined);
+    const storageItemId = !sessionLotId && line.action === 'household_supply' ? receipt.createdStorageItemIds[storageIndex++] : undefined;
+    return [line.id, { lotId, storageItemId, groceryId }];
+  }));
+}
+
+function withReceiptLink(record: LifeRecord, receiptId: string, merchant: string): EntityLink[] {
+  const link: EntityLink = { targetId: receiptId, targetType: 'receipt', relation: 'receipt', label: merchant };
+  if (record.links.some(current => current.targetId === receiptId && current.relation === 'receipt')) {
+    return record.links.map(current => current.targetId === receiptId && current.relation === 'receipt' ? link : current);
+  }
+  return [...record.links, link];
 }
 
 export async function confirmReceiptImport(
   opts: ConfirmReceiptImportOptions
 ): Promise<ConfirmReceiptImportResult> {
-  const settings = await getOrInitSettings();
+  const totalInputs = [opts.totalCents, opts.taxCents, opts.discountCents, opts.depositCents,
+    ...opts.lines.filter(line => line.action !== 'exclude').map(line => line.extendedPriceCents)];
+  if (totalInputs.some(value => !Number.isSafeInteger(value))) throw new Error('Receipt amounts must be valid integer cents.');
+  const totals = calculateReceiptTotals(opts.lines, {
+    taxCents: opts.taxCents, discountCents: opts.discountCents, depositCents: opts.depositCents,
+    printedTotalCents: opts.totalCents,
+  });
+  if (totals.status === 'incomplete') throw new Error('Add at least one receipt line before confirming.');
+  const overrideReason = totals.status === 'discrepancy' ? opts.discrepancyOverrideReason?.trim() : undefined;
+  if (totals.status === 'discrepancy' && !overrideReason) {
+    throw new Error('Correct the receipt totals or record a reason for confirming the discrepancy.');
+  }
+  const startingScope = await getOrInitSettings();
   const now = new Date().toISOString();
   const receiptId = opts.receiptId || createId('rcpt');
   const originalBlobHashes = Array.from(new Set(opts.pages.map((p) => p.originalBlobHash).filter(Boolean)));
@@ -445,28 +524,33 @@ export async function confirmReceiptImport(
     totalCents: opts.totalCents,
     lines: opts.lines,
   });
-  const idempotencyKey = opts.idempotencyKey || `${importFingerprint}:${originalBlobHashes[0] || 'noimg'}`;
+  const importKey = opts.idempotencyKey || `${importFingerprint}:${originalBlobHashes[0] || 'noimg'}`;
+  const undoEntryId = createId('undo');
 
   let result: ConfirmReceiptImportResult | null = null;
 
-  await batchApplyChanges(`Imported receipt: ${opts.merchant} (${opts.transactionDate})`, async () => {
+  await batchApplyChanges(`${opts.receiptId ? 'Corrected' : 'Imported'} receipt: ${opts.merchant} (${opts.transactionDate})`, async () => {
+    const settings = await getOrInitSettings();
+    if (settings.activeWorkspaceId !== startingScope.activeWorkspaceId || settings.activeProfileId !== startingScope.activeProfileId) {
+      throw new Error('The workspace or profile changed. Review the receipt again.');
+    }
     const wsId = settings.activeWorkspaceId;
     const ownerProfileId =
       settings.activeProfileId && settings.activeProfileId !== 'all' ? settings.activeProfileId : null;
 
     const allWsRecords = await db.records
-      .where('workspaceId')
-      .equals(wsId)
-      .filter((r) => !r.deletedAt)
+      .where('[workspaceId+type]')
+      .anyOf(RECEIPT_RECORD_TYPES.map(type => [wsId, type]))
+      .filter(r => !r.deletedAt && inReceiptScope(r, settings))
       .toArray();
 
-    // Durable transactional idempotency & duplicate safeguard (works across devices! — §14 & §20)
+    // Detect duplicates already present in the visible local snapshot.
     if (!opts.allowDuplicateOverride) {
       const dupReceipt = allWsRecords.find((r) => {
         if (r.type !== 'receipt' || r.id === receiptId) return false;
         const rp = r.payload as ReceiptPayload;
         if (rp.status === 'reversed' || rp.status === 'draft') return false;
-        if (rp.idempotencyKey === idempotencyKey) return true;
+        if (rp.idempotencyKey === importKey) return true;
         if (rp.importFingerprint === importFingerprint) return true;
         if (originalBlobHashes.length > 0 && (rp.originalBlobHashes ?? []).some((h) => originalBlobHashes.includes(h))) {
           return true;
@@ -480,34 +564,85 @@ export async function confirmReceiptImport(
       }
     }
 
-    const changes: UndoEntry['changes'] = [];
+    const changes = new Map<string, UndoEntry['changes'][number]>();
     const byId = new Map(allWsRecords.map((r) => [r.id, r]));
     const staged = new Map<string, LifeRecord>();
     const stageUpdate = (before: LifeRecord, after: LifeRecord) => {
-      const existingChange = changes.find((c) => c.recordId === before.id);
+      const current = staged.get(before.id) ?? before;
+      if (opts.receiptId && JSON.stringify(current) === JSON.stringify({
+        ...after, updatedAt: current.updatedAt, rev: current.rev, deviceId: current.deviceId,
+      })) return;
+      const existingChange = changes.get(before.id);
       if (existingChange) existingChange.after = after;
-      else changes.push({ recordId: before.id, before, after });
+      else changes.set(before.id, { recordId: before.id, before, after });
       staged.set(before.id, after);
     };
     const stageCreate = (rec: LifeRecord) => {
-      changes.push({ recordId: rec.id, before: null, after: rec });
+      changes.set(rec.id, { recordId: rec.id, before: null, after: rec });
       staged.set(rec.id, rec);
     };
     const getLatest = <T,>(id: string): LifeRecord<T> | undefined =>
       (staged.get(id) ?? byId.get(id)) as LifeRecord<T> | undefined;
+    const requireVisible = (id: string | null | undefined, type: RecordType) => {
+      if (!id) return;
+      const record = byId.get(id);
+      if (!record || record.type !== type) throw new Error('A linked record is unavailable in the current workspace and profile.');
+    };
+
+    if (opts.receiptId) requireVisible(receiptId, 'receipt');
+    const existingReceipt = opts.receiptId ? getLatest<ReceiptPayload>(receiptId) : undefined;
+    const previous = existingReceipt?.payload;
+    if (previous?.status === 'reversed' || previous?.status === 'draft') {
+      throw new Error('Open an imported receipt to make a correction.');
+    }
+    if (existingReceipt && opts.receiptRevision !== undefined && opts.receiptRevision !== existingReceipt.rev) {
+      throw new Error('This receipt changed while you were editing it. Reopen it in the Receipt Library and review your changes.');
+    }
+    const sessionId = previous ? previous.reconciledShoppingSessionId : opts.reconcileShoppingSessionId;
+    const linkedExpenseId = previous ? previous.expenseId : opts.linkExistingExpenseId;
+    if (previous && ((opts.reconcileShoppingSessionId && opts.reconcileShoppingSessionId !== sessionId) ||
+      (opts.linkExistingExpenseId && opts.linkExistingExpenseId !== linkedExpenseId))) {
+      throw new Error('Correct the receipt with its original expense and shopping session links.');
+    }
+    requireVisible(opts.sourcePdfDocId, 'pdf_doc');
+    requireVisible(opts.sourceScannedDocId, 'scanned_doc');
+    requireVisible(previous ? previous.originalReceiptId : opts.originalReceiptId, 'receipt');
+    requireVisible(sessionId, 'shopping_session');
+    requireVisible(linkedExpenseId, 'expense');
 
     const catalogList = allWsRecords.filter((r) => r.type === 'product_catalog') as Array<
       LifeRecord<ProductCatalogPayload>
     >;
     const aliasList = allWsRecords.filter((r) => r.type === 'product_alias') as Array<LifeRecord<ProductAliasPayload>>;
 
-    const sessionRec = opts.reconcileShoppingSessionId
-      ? (getLatest<ShoppingSessionPayload>(opts.reconcileShoppingSessionId) ?? null)
+    const sessionRec = sessionId
+      ? (getLatest<ShoppingSessionPayload>(sessionId) ?? null)
       : null;
+    if (sessionRec?.payload.reconciledReceiptId && sessionRec.payload.reconciledReceiptId !== receiptId) {
+      throw new Error('The shopping session is already linked to another receipt.');
+    }
+    if (!previous && !linkedExpenseId) requireVisible(sessionRec?.payload.expenseId, 'expense');
     const sessionItemByCanon = new Map(
       (sessionRec?.payload.itemSummaries ?? []).map((s) => [s.canonicalName, s])
     );
 
+    const previousEffects = previous ? receiptLineEffects(previous, sessionRec?.payload) : new Map<string, ReceiptLineEffect>();
+    const priorLines = new Map(previous?.lines.map(line => [line.id, line]));
+    const inputLines = new Map(opts.lines.map(line => [line.id, line]));
+    if (inputLines.size !== opts.lines.length) throw new Error('A receipt cannot contain two lines with the same ID.');
+    for (const prior of priorLines.values()) {
+      const effect = previousEffects.get(prior.id);
+      const next = inputLines.get(prior.id);
+      const hasEffects = effect?.lotId || effect?.storageItemId || effect?.groceryId || prior.returnedQty;
+      if (hasEffects && (!next || next.action !== prior.action ||
+        next.matchedPantryLotId !== prior.matchedPantryLotId || next.matchedGroceryId !== prior.matchedGroceryId ||
+        next.unit !== prior.unit ||
+        (sessionItemByCanon.has(prior.canonicalIngredient) && next.canonicalIngredient !== prior.canonicalIngredient))) {
+        throw new Error(`Keep the saved inventory and grocery destinations for "${prior.normalizedName}" when correcting this receipt.`);
+      }
+    }
+    const lineEffects = new Map<string, ReceiptLineEffect>();
+    const correctedPurchases = new Map<string, ProductPurchaseEntry[]>();
     const createdLotIds: string[] = [];
     const updatedLotAdjustments: Array<{ lotId: string; addedQty: number }> = [];
     const createdStorageItemIds: string[] = [];
@@ -517,33 +652,41 @@ export async function confirmReceiptImport(
 
     let groceryCompletedCount = 0;
     let groceryPartialCount = 0;
+    let correctedLotCount = 0;
     let aliasesSaved = 0;
-    let totalUnitsPurchased = 0;
+    const totalUnitsPurchased = countReceiptUnits(opts.lines);
     let productsNeedsReviewCount = 0;
     const updatedLines: ReceiptLineItem[] = [];
 
     for (const rawLine of opts.lines) {
       const line = structuredClone(rawLine);
+      const prior = priorLines.get(line.id);
+      const previousEffect = previousEffects.get(line.id);
+      const effect: ReceiptLineEffect = {};
+      line.returnedQty = prior?.returnedQty;
       if (line.action === 'exclude') {
         updatedLines.push(line);
         continue;
       }
+      if (!Number.isFinite(line.quantity) || (line.returnedQty && line.quantity < line.returnedQty)) {
+        throw new Error(`Enter a valid quantity for "${line.normalizedName}" that covers any recorded returns.`);
+      }
+      requireVisible(line.matchedProductId, 'product_catalog');
+      requireVisible(line.matchedGroceryId, 'grocery_item');
+      if (line.action === 'add_existing_lot') requireVisible(line.matchedPantryLotId, 'pantry_lot');
       if (line.uncertain) productsNeedsReviewCount++;
 
-      const isProductLine = line.kind !== 'discount' && line.kind !== 'coupon' && line.kind !== 'deposit';
-      if (isProductLine) {
-        totalUnitsPurchased = Number((totalUnitsPurchased + Math.max(0, line.quantity)).toFixed(2));
-      }
-
+      const productLine = isProductLine(line);
       splitInput.push({
         category: line.expenseCategory || 'Groceries',
         baseCents: line.extendedPriceCents,
-        itemCount: isProductLine ? 1 : 0,
+        itemCount: productLine ? 1 : 0,
       });
 
       // 1. Upsert Centralized Product Catalog entry (without destructively merging distinct retailer products! — §4)
-      let productId = line.matchedProductId ?? null;
-      if (isProductLine) {
+      let productId = line.matchedProductId === undefined && prior?.normalizedName === line.normalizedName
+        ? prior.matchedProductId ?? null : line.matchedProductId ?? null;
+      if (productLine) {
         let productRec = productId ? getLatest<ProductCatalogPayload>(productId) : undefined;
         if (!productRec) {
           // Look for exact retailer-specific product match before creating a new distinct product
@@ -583,7 +726,7 @@ export async function confirmReceiptImport(
               packageSize: cur.payload.packageSize ?? line.packageSize,
               packageUnit: cur.payload.packageUnit ?? line.packageUnit,
               typicalZone: cur.payload.typicalZone || line.targetZone,
-              purchaseHistory: [...(cur.payload.purchaseHistory ?? []), purchaseEntry],
+              purchaseHistory: previous ? cur.payload.purchaseHistory : [...(cur.payload.purchaseHistory ?? []), purchaseEntry],
             },
           };
           stageUpdate(byId.get(cur.id) ?? cur, nextProd);
@@ -615,7 +758,7 @@ export async function confirmReceiptImport(
               packageUnit: line.packageUnit,
               typicalZone: line.targetZone,
               preferredRetailer: opts.merchant,
-              purchaseHistory: [purchaseEntry],
+              purchaseHistory: previous ? [] : [purchaseEntry],
             },
             rev: 1,
             deviceId: settings.deviceId,
@@ -625,10 +768,17 @@ export async function confirmReceiptImport(
         }
         line.matchedProductId = productId;
         linkedProductIds.add(productId);
+        if (previous) {
+          const entries = correctedPurchases.get(productId) ?? [];
+          entries.push(purchaseEntry);
+          correctedPurchases.set(productId, entries);
+        }
       }
 
       // 2. Persist Learned Product Alias Mapping offline (§3)
-      if (isProductLine && line.rememberMapping && line.rawDescriptions[0]) {
+      if (productLine && line.rememberMapping && line.rawDescriptions[0] &&
+        (!prior || !prior.rememberMapping || prior.matchedProductId !== productId ||
+          previous?.merchant !== opts.merchant || JSON.stringify(prior) !== JSON.stringify(line))) {
         const rawKey = makeRawReceiptKey(line.rawDescriptions[0]);
         if (rawKey.length >= 2) {
           const existingAlias = aliasList.find(
@@ -702,19 +852,21 @@ export async function confirmReceiptImport(
       }
 
       // 3. Reconcile Existing Finished Shopping Session without duplicating lots! (§9 & §14)
+      const priceChanged = !prior || prior.extendedPriceCents !== line.extendedPriceCents ||
+        prior.unitPriceCents !== line.unitPriceCents || previous?.merchant !== opts.merchant ||
+        previous?.currency !== opts.currency;
       const sessionSummary = sessionRec ? sessionItemByCanon.get(line.canonicalIngredient) : undefined;
       if (sessionSummary) {
+        await getReceiptRelatedRecord<PantryLotPayload>(sessionSummary.lotId, 'pantry_lot', settings);
         const existingLot = getLatest<PantryLotPayload>(sessionSummary.lotId);
-        if (existingLot) {
+        if (existingLot && (priceChanged || prior?.packageSize !== line.packageSize || prior?.packageUnit !== line.packageUnit)) {
+          if (prior && existingLot.payload.receiptId !== receiptId) throw new Error('The shopping session lot is linked to a different receipt.');
           stageUpdate(byId.get(existingLot.id) ?? existingLot, {
             ...existingLot,
             updatedAt: now,
             rev: existingLot.rev + 1,
             deviceId: settings.deviceId,
-            links: [
-              ...existingLot.links,
-              { targetId: receiptId, targetType: 'receipt', relation: 'receipt', label: opts.merchant },
-            ],
+            links: withReceiptLink(existingLot, receiptId, opts.merchant),
             payload: {
               ...existingLot.payload,
               receiptId,
@@ -728,12 +880,108 @@ export async function confirmReceiptImport(
             },
           });
         }
+        lineEffects.set(line.id, { lotId: sessionSummary.lotId });
         updatedLines.push(line);
         continue;
       }
 
       // 4. Inventory Routing (Pantry Lots / Household Supplies / Record Only — §6, §7, §8)
-      if (line.action === 'household_supply') {
+      if (previousEffect?.storageItemId && prior) {
+        const storageId = previousEffect.storageItemId;
+        const storage = await getReceiptRelatedRecord<ReceiptStoragePayload>(storageId, 'storage_item', settings);
+        if (priceChanged || prior.quantity !== line.quantity || prior.normalizedName !== line.normalizedName ||
+          prior.targetZone !== line.targetZone || prior.shelfBin !== line.shelfBin || previous?.transactionDate !== opts.transactionDate) {
+          if (!storage || storage.payload.receiptId !== receiptId) {
+            throw new Error(`The household record for "${prior.normalizedName}" is unavailable. Its quantity cannot be corrected here.`);
+          }
+          const quantity = Number((Number(storage.payload.quantity) + line.quantity - prior.quantity).toFixed(2));
+          if (!Number.isFinite(quantity) || quantity < 0) throw new Error(`The correction exceeds remaining household stock for "${prior.normalizedName}".`);
+          const originalLocation = `${prior.targetZone || 'Household Storage'}${prior.shelfBin ? ` / ${prior.shelfBin}` : ''} · Qty ${prior.quantity} (${previous?.merchant}, ${previous?.transactionDate})`;
+          const correctedLocation = `${line.targetZone || 'Household Storage'}${line.shelfBin ? ` / ${line.shelfBin}` : ''} · Qty ${quantity} (${opts.merchant}, ${opts.transactionDate})`;
+          stageUpdate(storage, {
+            ...storage,
+            title: storage.title === prior.normalizedName ? line.normalizedName : storage.title,
+            updatedAt: now,
+            rev: storage.rev + 1,
+            deviceId: settings.deviceId,
+            payload: {
+              ...storage.payload,
+              binLocation: storage.payload.binLocation === originalLocation ? correctedLocation : storage.payload.binLocation,
+              quantity,
+              purchasePriceCents: line.extendedPriceCents,
+              purchaseDate: opts.transactionDate,
+              retailer: opts.merchant,
+            },
+          });
+        }
+        effect.storageItemId = storageId;
+        createdStorageItemIds.push(storageId);
+      } else if (previousEffect?.lotId && prior) {
+        const lotId = previousEffect.lotId;
+        const existingTarget = prior.action === 'add_existing_lot';
+        const addQty = existingTarget ? Math.max(0, line.quantity) : line.quantity;
+        const priorQty = existingTarget ? Math.max(0, prior.quantity) : prior.quantity;
+        const delta = Number((addQty - priorQty).toFixed(2));
+        const lot = getLatest<PantryLotPayload>(lotId);
+        const expirationChanged = prior.expirationDate !== line.expirationDate ||
+          prior.expirationDateKind !== line.expirationDateKind || prior.packagingDateBlobHash !== line.packagingDateBlobHash;
+        const detailsChanged = !existingTarget && (prior.normalizedName !== line.normalizedName ||
+          prior.targetZone !== line.targetZone || prior.shelfBin !== line.shelfBin || prior.packageSize !== line.packageSize ||
+          prior.packageUnit !== line.packageUnit || previous?.transactionDate !== opts.transactionDate);
+        if (delta || priceChanged || expirationChanged || detailsChanged) {
+          await getReceiptRelatedRecord<PantryLotPayload>(lotId, 'pantry_lot', settings);
+          if (!lot || (existingTarget ? !lot.links.some(link => link.targetId === receiptId && link.relation === 'receipt') :
+            lot.payload.receiptId !== receiptId)) {
+            throw new Error(`The pantry lot for "${prior.normalizedName}" is unavailable. Its quantity and price cannot be corrected here.`);
+          }
+          const quantity = Number((lot.payload.quantity + delta).toFixed(2));
+          const purchasedQuantity = Number(((lot.payload.purchasedQuantity ?? lot.payload.quantity) + delta).toFixed(2));
+          if (quantity < 0 || purchasedQuantity < 0) {
+            throw new Error(`The correction exceeds remaining pantry stock for "${prior.normalizedName}". Check its consumption and returns first.`);
+          }
+          const updateName = !existingTarget && prior.normalizedName !== line.normalizedName && lot.title === prior.normalizedName;
+          const updateZone = !existingTarget && prior.targetZone !== line.targetZone && lot.payload.zone === (prior.targetZone || 'Dry Pantry');
+          stageUpdate(byId.get(lot.id) ?? lot, {
+            ...lot,
+            title: updateName ? line.normalizedName : lot.title,
+            category: updateZone ? line.targetZone || 'Dry Pantry' : lot.category,
+            updatedAt: now,
+            rev: lot.rev + 1,
+            deviceId: settings.deviceId,
+            payload: {
+              ...lot.payload,
+              quantity,
+              purchasedQuantity,
+              ...(updateName ? { ingredientName: line.normalizedName, canonicalName: line.canonicalIngredient } : {}),
+              ...(updateZone ? { zone: line.targetZone || 'Dry Pantry' } : {}),
+              ...(!existingTarget && prior.shelfBin !== line.shelfBin && lot.payload.shelfBin === (prior.shelfBin || undefined)
+                ? { shelfBin: line.shelfBin || undefined } : {}),
+              ...(!existingTarget && prior.packageSize !== line.packageSize && lot.payload.packageSize === prior.packageSize
+                ? { packageSize: line.packageSize } : {}),
+              ...(!existingTarget && prior.packageUnit !== line.packageUnit && lot.payload.packageUnit === prior.packageUnit
+                ? { packageUnit: line.packageUnit } : {}),
+              ...(!existingTarget && previous?.transactionDate !== opts.transactionDate && lot.payload.purchaseDate === previous?.transactionDate
+                ? { purchaseDate: opts.transactionDate } : {}),
+              ...(priceChanged && (!existingTarget || lot.payload.purchasePriceCents === prior.extendedPriceCents) ? {
+                purchasePriceCents: line.extendedPriceCents,
+                unitPriceCents: line.unitPriceCents,
+                currency: opts.currency,
+                retailer: opts.merchant,
+              } : {}),
+              ...(expirationChanged && !existingTarget ? {
+                bestByDate: line.expirationDate || undefined,
+                expirationDateKind: line.expirationDate ? line.expirationDateKind : 'unknown',
+                packagingDateBlobHash: line.packagingDateBlobHash,
+              } : {}),
+            },
+          });
+          correctedLotCount++;
+        }
+        effect.lotId = lotId;
+        if (existingTarget) updatedLotAdjustments.push({ lotId, addedQty: addQty });
+        else createdLotIds.push(lotId);
+      } else if (line.action === 'household_supply') {
+        if (prior?.action === 'household_supply') throw new Error(`The original household record for "${line.normalizedName}" could not be identified.`);
         const storageId = createId('stor');
         const binLabel = `${line.targetZone || 'Household Storage'}${line.shelfBin ? ` / ${line.shelfBin}` : ''} · Qty ${line.quantity} (${opts.merchant}, ${opts.transactionDate})`;
         stageCreate({
@@ -765,6 +1013,7 @@ export async function confirmReceiptImport(
           rev: 1,
           deviceId: settings.deviceId,
         });
+        effect.storageItemId = storageId;
         createdStorageItemIds.push(storageId);
       } else if (line.action === 'add_existing_lot' && line.matchedPantryLotId) {
         const curLot = getLatest<PantryLotPayload>(line.matchedPantryLotId);
@@ -775,10 +1024,7 @@ export async function confirmReceiptImport(
             updatedAt: now,
             rev: curLot.rev + 1,
             deviceId: settings.deviceId,
-            links: [
-              ...curLot.links,
-              { targetId: receiptId, targetType: 'receipt', relation: 'receipt', label: opts.merchant },
-            ],
+            links: withReceiptLink(curLot, receiptId, opts.merchant),
             payload: {
               ...curLot.payload,
               quantity: Number((curLot.payload.quantity + addQty).toFixed(2)),
@@ -789,6 +1035,7 @@ export async function confirmReceiptImport(
               productId: productId ?? curLot.payload.productId,
             },
           });
+          effect.lotId = curLot.id;
           updatedLotAdjustments.push({ lotId: curLot.id, addedQty: addQty });
         } else {
           // Fallback safely to creating a new lot if target lot disappeared
@@ -796,7 +1043,10 @@ export async function confirmReceiptImport(
         }
       }
 
-      if (line.action === 'create_lot' || line.action === 'create_product_and_lot') {
+      if (!effect.lotId && (line.action === 'create_lot' || line.action === 'create_product_and_lot')) {
+        if (prior?.action === 'create_lot' || prior?.action === 'create_product_and_lot') {
+          throw new Error(`The original pantry lot for "${line.normalizedName}" could not be identified.`);
+        }
         const lotId = createId('lot');
         const links: EntityLink[] = [
           { targetId: receiptId, targetType: 'receipt', relation: 'receipt', label: opts.merchant },
@@ -844,16 +1094,32 @@ export async function confirmReceiptImport(
           deviceId: settings.deviceId,
         };
         stageCreate(lotRec);
+        effect.lotId = lotId;
         createdLotIds.push(lotId);
       }
 
       // 5. Reconcile Matched Grocery List Item (Full completion or partial remaining! — §9)
       if (line.matchedGroceryId) {
         const gRec = getLatest<GroceryItemPayload>(line.matchedGroceryId);
-        if (gRec && gRec.type === 'grocery_item' && gRec.status === 'active') {
+        const groceryId = previousEffect?.groceryId;
+        const sameTargetWithoutEffect = prior?.matchedGroceryId === line.matchedGroceryId && !groceryId;
+        if (groceryId) {
+          effect.groceryId = groceryId;
+          linkedGroceryIds.push(groceryId);
+        }
+        const quantityDelta = line.quantity - (groceryId ? prior?.quantity ?? 0 : 0);
+        const shouldAdjust = groceryId
+          ? Boolean(quantityDelta || priceChanged || prior?.isSubstitution !== line.isSubstitution ||
+            (line.isSubstitution && prior?.normalizedName !== line.normalizedName))
+          : !sameTargetWithoutEffect && gRec?.status === 'active';
+        if (shouldAdjust && groceryId && (!gRec || gRec.payload.receiptId !== receiptId)) {
+          throw new Error(`The grocery item for "${line.normalizedName}" changed after this receipt. Review it before correcting the purchase.`);
+        }
+        if (shouldAdjust && gRec?.type === 'grocery_item') {
           const planned = gRec.payload.plannedQuantity ?? gRec.payload.quantity;
           const prevFulfilled = gRec.payload.fulfilledQty ?? 0;
-          const newFulfilled = Number((prevFulfilled + line.quantity).toFixed(2));
+          const newFulfilled = Number((prevFulfilled + quantityDelta).toFixed(2));
+          if (newFulfilled < 0) throw new Error(`The correction exceeds the grocery quantity recorded for "${line.normalizedName}".`);
           const remaining = Number(Math.max(0, planned - newFulfilled).toFixed(2));
           const fullyDone = remaining <= 0.01;
 
@@ -863,10 +1129,7 @@ export async function confirmReceiptImport(
             updatedAt: now,
             rev: gRec.rev + 1,
             deviceId: settings.deviceId,
-            links: [
-              ...gRec.links,
-              { targetId: receiptId, targetType: 'receipt', relation: 'receipt', label: opts.merchant },
-            ],
+            links: withReceiptLink(gRec, receiptId, opts.merchant),
             payload: {
               ...gRec.payload,
               plannedQuantity: planned,
@@ -878,33 +1141,55 @@ export async function confirmReceiptImport(
               actualPriceCents: line.extendedPriceCents,
               currency: opts.currency,
               store: opts.merchant || gRec.payload.store,
-              substitutedWith: line.isSubstitution ? line.normalizedName : gRec.payload.substitutedWith,
+              substitutedWith: line.isSubstitution ? line.normalizedName :
+                prior?.isSubstitution && gRec.payload.substitutedWith === prior.normalizedName ? undefined : gRec.payload.substitutedWith,
               receiptId,
               productId: productId ?? gRec.payload.productId,
             },
           });
-          linkedGroceryIds.push(gRec.id);
+          if (!groceryId) linkedGroceryIds.push(gRec.id);
+          effect.groceryId = gRec.id;
           if (fullyDone) groceryCompletedCount++;
           else groceryPartialCount++;
         }
       }
 
+      lineEffects.set(line.id, effect);
       updatedLines.push(line);
+    }
+
+    if (previous) {
+      const productIds = new Set([...previous.linkedProductIds, ...correctedPurchases.keys()]);
+      for (const productId of productIds) {
+        const product = getLatest<ProductCatalogPayload>(productId);
+        if (!product) {
+          await getReceiptRelatedRecord<ProductCatalogPayload>(productId, 'product_catalog', settings);
+          continue;
+        }
+        const history = product.payload.purchaseHistory ?? [];
+        const oldPosition = history.findIndex(entry => entry.receiptId === receiptId);
+        const nextHistory = history.filter(entry => entry.receiptId !== receiptId);
+        nextHistory.splice(oldPosition === -1 ? nextHistory.length : oldPosition, 0, ...(correctedPurchases.get(productId) ?? []));
+        stageUpdate(byId.get(productId) ?? product, {
+          ...product,
+          updatedAt: now,
+          rev: byId.has(productId) ? product.rev + 1 : product.rev,
+          deviceId: settings.deviceId,
+          payload: { ...product.payload, purchaseHistory: nextHistory },
+        });
+      }
     }
 
     // 6. Update Reconciled Shopping Session record if linked
     let reconciledShoppingSessionId: string | null = null;
     if (sessionRec) {
       reconciledShoppingSessionId = sessionRec.id;
-      stageUpdate(byId.get(sessionRec.id) ?? sessionRec, {
+      if (!previous || opts.totalCents !== previous.totalCents || opts.merchant !== previous.merchant) stageUpdate(sessionRec, {
         ...sessionRec,
         updatedAt: now,
         rev: sessionRec.rev + 1,
         deviceId: settings.deviceId,
-        links: [
-          ...sessionRec.links,
-          { targetId: receiptId, targetType: 'receipt', relation: 'receipt', label: opts.merchant },
-        ],
+        links: withReceiptLink(sessionRec, receiptId, opts.merchant),
         payload: {
           ...sessionRec.payload,
           reconciledReceiptId: receiptId,
@@ -921,43 +1206,57 @@ export async function confirmReceiptImport(
 
     let expenseId: string | null = null;
     let expenseLinkedExisting = false;
-    const targetExistingExpenseId = opts.linkExistingExpenseId || sessionRec?.payload.expenseId || null;
+    const targetExistingExpenseId = linkedExpenseId || (previous ? null : sessionRec?.payload.expenseId) || null;
+    const priorSplits = previous ? allocateSplitCategoriesExact(previous.lines.filter(line => line.action !== 'exclude').map(line => ({
+      category: line.expenseCategory || 'Groceries', baseCents: line.extendedPriceCents, itemCount: isProductLine(line) ? 1 : 0,
+    })), previous.totalCents) : [];
+    const expenseChanged = !previous || previous.totalCents !== opts.totalCents || previous.subtotalCents !== opts.subtotalCents ||
+      previous.taxCents !== opts.taxCents || previous.discountCents !== totals.discountCents ||
+      previous.depositCents !== totals.depositCents || previous.currency !== opts.currency || previous.merchant !== opts.merchant ||
+      previous.transactionDate !== opts.transactionDate || previous.paymentMethod !== opts.paymentMethod ||
+      previous.paymentMaskedId !== opts.paymentMaskedId || JSON.stringify(priorSplits) !== JSON.stringify(splitCategories) ||
+      JSON.stringify(previous.linkedProductIds) !== JSON.stringify([...linkedProductIds]);
 
     if (targetExistingExpenseId) {
       const existingExp = getLatest<ExpensePayload>(targetExistingExpenseId);
       if (existingExp && existingExp.type === 'expense') {
+        if (existingExp.payload.receiptId && existingExp.payload.receiptId !== receiptId) {
+          throw new Error('The expense is already linked to another receipt.');
+        }
         expenseId = existingExp.id;
-        expenseLinkedExisting = true;
-        stageUpdate(byId.get(existingExp.id) ?? existingExp, {
+        expenseLinkedExisting = previous ? Boolean(previous.expenseWasPreExisting) : true;
+        if (expenseChanged) stageUpdate(existingExp, {
           ...existingExp,
           category: primaryExpenseCat,
           updatedAt: now,
           rev: existingExp.rev + 1,
           deviceId: settings.deviceId,
-          links: [
-            ...existingExp.links,
-            { targetId: receiptId, targetType: 'receipt', relation: 'receipt', label: opts.merchant },
-          ],
+          links: withReceiptLink(existingExp, receiptId, opts.merchant),
           payload: {
             ...existingExp.payload,
             amount: fromCents(opts.totalCents),
             amountCents: opts.totalCents,
             subtotalCents: opts.subtotalCents,
             taxCents: opts.taxCents,
-            discountCents: opts.discountCents,
-            depositCents: opts.depositCents,
+            discountCents: totals.discountCents,
+            depositCents: totals.depositCents,
             currency: opts.currency,
+            ...(previous && !expenseLinkedExisting ? {
+              date: opts.transactionDate,
+              category: primaryExpenseCat,
+              isRefund: Boolean(previous.isReturnReceipt || opts.totalCents < 0),
+            } : {}),
             merchant: opts.merchant,
             paymentMethod: opts.paymentMethod,
             paymentMaskedId: opts.paymentMaskedId,
             receiptId,
-            receiptBlobHashes: originalBlobHashes,
+            receiptBlobHashes: previous ? existingExp.payload.receiptBlobHashes : originalBlobHashes,
             splitCategories,
             linkedProductIds: Array.from(linkedProductIds),
           },
         });
       }
-    } else if (opts.createExpense && opts.totalCents !== 0) {
+    } else if (!previous && opts.createExpense && opts.totalCents !== 0) {
       expenseId = createId('exp');
       const expRec: LifeRecord<ExpensePayload> = {
         id: expenseId,
@@ -977,8 +1276,8 @@ export async function confirmReceiptImport(
           amountCents: opts.totalCents,
           subtotalCents: opts.subtotalCents,
           taxCents: opts.taxCents,
-          discountCents: opts.discountCents,
-          depositCents: opts.depositCents,
+          discountCents: totals.discountCents,
+          depositCents: totals.depositCents,
           currency: opts.currency,
           date: opts.transactionDate,
           category: primaryExpenseCat,
@@ -1004,18 +1303,23 @@ export async function confirmReceiptImport(
     if (reconciledShoppingSessionId) {
       receiptLinks.push({ targetId: reconciledShoppingSessionId, targetType: 'shopping_session', relation: 'shopping_session', label: 'Shopping Session' });
     }
-    if (opts.originalReceiptId) {
-      receiptLinks.push({ targetId: opts.originalReceiptId, targetType: 'receipt', relation: 'return_of', label: 'Original Receipt' });
+    const originalReceiptId = previous ? previous.originalReceiptId : opts.originalReceiptId;
+    if (originalReceiptId) {
+      receiptLinks.push({ targetId: originalReceiptId, targetType: 'receipt', relation: 'return_of', label: 'Original Receipt' });
     }
     if (opts.sourcePdfDocId) {
       receiptLinks.push({ targetId: opts.sourcePdfDocId, targetType: 'pdf_doc', relation: 'scanned_from', label: 'PDF Receipt' });
     }
 
-    const existingReceipt = getLatest<ReceiptPayload>(receiptId);
+    const savedLines = updatedLines.filter(isProductLine);
+    const status = savedLines.some(line => line.returnedQty)
+      ? savedLines.every(line => (line.returnedQty ?? 0) >= line.quantity) ? 'returned' : 'partially_returned'
+      : 'imported';
     const receiptPayload: ReceiptPayload = {
-      status: 'imported',
-      isReturnReceipt: opts.isReturnReceipt,
-      originalReceiptId: opts.originalReceiptId ?? null,
+      ...previous,
+      status,
+      isReturnReceipt: previous ? previous.isReturnReceipt ?? (opts.isReturnReceipt || undefined) : opts.isReturnReceipt,
+      originalReceiptId: originalReceiptId ?? null,
       merchant: opts.merchant,
       storeLocation: opts.storeLocation,
       storeNumber: opts.storeNumber,
@@ -1025,19 +1329,19 @@ export async function confirmReceiptImport(
       currency: opts.currency,
       subtotalCents: opts.subtotalCents,
       taxCents: opts.taxCents,
-      discountCents: opts.discountCents,
-      depositCents: opts.depositCents,
+      discountCents: totals.discountCents,
+      depositCents: totals.depositCents,
       totalCents: opts.totalCents,
-      computedSubtotalCents: opts.computedSubtotalCents,
-      computedTotalCents: opts.computedTotalCents,
-      discrepancyCents: opts.discrepancyCents,
-      reconciliationStatus: opts.reconciliationStatus,
+      computedSubtotalCents: totals.subtotalCents,
+      computedTotalCents: totals.totalCents,
+      discrepancyCents: totals.discrepancyCents,
+      reconciliationStatus: totals.status,
       paymentMethod: opts.paymentMethod,
       paymentMaskedId: opts.paymentMaskedId,
-      itemCount: updatedLines.filter((l) => l.action !== 'exclude' && l.kind !== 'discount' && l.kind !== 'coupon' && l.kind !== 'deposit').length,
+      itemCount: totalUnitsPurchased,
       fieldConfidence: opts.fieldConfidence,
       pages: opts.pages,
-      originalBlobHashes,
+      originalBlobHashes: previous ? [...new Set([...previous.originalBlobHashes, ...originalBlobHashes])] : originalBlobHashes,
       enhancedBlobHashes,
       sourcePdfDocId: opts.sourcePdfDocId ?? null,
       sourceScannedDocId: opts.sourceScannedDocId ?? null,
@@ -1045,40 +1349,49 @@ export async function confirmReceiptImport(
       lines: updatedLines,
       importFingerprint,
       lineFingerprint,
-      idempotencyKey,
+      importKey: previous?.importKey ?? importKey,
+      idempotencyKey: previous?.idempotencyKey ?? importKey,
       createdLotIds,
       updatedLotAdjustments,
       createdStorageItemIds,
       linkedGroceryIds,
       linkedProductIds: Array.from(linkedProductIds),
+      ...(previous && !previous.lineEffects ? {} : { lineEffects: Object.fromEntries(lineEffects) }),
       expenseId,
       expenseWasPreExisting: expenseLinkedExisting,
       reconciledShoppingSessionId,
       warrantyUntil: opts.warrantyUntil,
       returnDeadline: opts.returnDeadline,
       notes: opts.notes,
-      auditHistory: [
-        ...(existingReceipt?.payload.auditHistory ?? []),
-        {
-          at: now,
-          action: reconciledShoppingSessionId ? 'linked_session' : expenseLinkedExisting ? 'linked_expense' : 'imported',
-          summary: `Imported ${updatedLines.filter((l) => l.action !== 'exclude').length} line(s); created ${createdLotIds.length} lot(s), updated ${updatedLotAdjustments.length} lot(s), reconciled ${linkedGroceryIds.length} grocery item(s).`,
-        },
-      ],
+      auditHistory: previous?.auditHistory ?? [],
     };
 
     const receiptTitle = `${opts.merchant} — ${opts.transactionDate} (${(opts.totalCents / 100).toFixed(2)} ${opts.currency})`;
-    if (existingReceipt) {
-      stageUpdate(byId.get(existingReceipt.id) ?? existingReceipt, {
+    const warnings = overrideReason ? [`Total discrepancy override: ${overrideReason}`] : undefined;
+    const priorOverride = previous?.auditHistory?.filter(entry => entry.action !== 'returned').at(-1)?.warnings;
+    if (existingReceipt && (changes.size > 0 || JSON.stringify(receiptPayload) !== JSON.stringify(previous) ||
+      JSON.stringify(warnings) !== JSON.stringify(priorOverride))) {
+      receiptPayload.lineEffects = Object.fromEntries(lineEffects);
+      receiptPayload.auditHistory = [...receiptPayload.auditHistory, {
+        at: now, action: 'reprocessed', warnings,
+        summary: `Corrected ${savedLines.length} purchase line(s), ${correctedLotCount} pantry lot(s) and ${groceryCompletedCount + groceryPartialCount} grocery item(s).`,
+      }];
+      stageUpdate(existingReceipt, {
         ...existingReceipt,
         title: receiptTitle,
         updatedAt: now,
         rev: existingReceipt.rev + 1,
         deviceId: settings.deviceId,
-        links: receiptLinks,
+        links: [...existingReceipt.links.filter(link => !receiptLinks.some(next => next.relation === link.relation)), ...receiptLinks],
         payload: receiptPayload,
       });
-    } else {
+    } else if (!existingReceipt) {
+      receiptPayload.auditHistory = [{
+        at: now,
+        action: reconciledShoppingSessionId ? 'linked_session' : expenseLinkedExisting ? 'linked_expense' : 'imported',
+        warnings,
+        summary: `Imported ${updatedLines.filter(line => line.action !== 'exclude').length} line(s), created ${createdLotIds.length} lot(s), updated ${updatedLotAdjustments.length} lot(s) and reconciled ${linkedGroceryIds.length} grocery item(s).`,
+      }];
       stageCreate({
         id: receiptId,
         workspaceId: wsId,
@@ -1111,11 +1424,11 @@ export async function confirmReceiptImport(
     result = {
       receiptId,
       totalSpentCents: opts.totalCents,
-      productsRecognized: updatedLines.filter((l) => l.action !== 'exclude' && l.kind !== 'discount' && l.kind !== 'coupon' && l.kind !== 'deposit').length,
+      productsRecognized: savedLines.length,
       totalUnitsPurchased,
-      lotsCreated: createdLotIds.length,
-      lotsUpdated: updatedLotAdjustments.length,
-      householdSuppliesAdded: createdStorageItemIds.length,
+      lotsCreated: createdLotIds.filter(id => !byId.has(id)).length,
+      lotsUpdated: previous ? correctedLotCount : updatedLotAdjustments.length,
+      householdSuppliesAdded: createdStorageItemIds.filter(id => !byId.has(id)).length,
       groceryCompletedCount,
       groceryPartialCount,
       groceryRemainingActiveCount: remainingActiveGroceries,
@@ -1124,10 +1437,12 @@ export async function confirmReceiptImport(
       reconciledShoppingSessionId,
       aliasesSaved,
       productsNeedsReviewCount,
+      changed: changes.size > 0,
+      undoEntryId: changes.size ? undoEntryId : null,
     };
 
-    return changes;
-  });
+    return [...changes.values()];
+  }, { undoEntryId });
 
   if (!result) throw new Error('Receipt confirmation produced no result.');
   return result;
@@ -1154,7 +1469,6 @@ export async function reverseReceiptImport(
   receiptId: string,
   reason = 'User reversed receipt import'
 ): Promise<ReverseReceiptResult> {
-  const settings = await getOrInitSettings();
   const now = new Date().toISOString();
   const warnings: string[] = [];
   let lotsDeleted = 0;
@@ -1164,8 +1478,9 @@ export async function reverseReceiptImport(
   let expenseReversed = false;
 
   await batchApplyChanges(`Reversed receipt import`, async () => {
-    const receipt = (await db.records.get(receiptId)) as LifeRecord<ReceiptPayload> | undefined;
-    if (!receipt || receipt.deletedAt || receipt.type !== 'receipt') {
+    const settings = await getOrInitSettings();
+    const receipt = await getReceiptRelatedRecord<ReceiptPayload>(receiptId, 'receipt', settings);
+    if (!receipt) {
       throw new Error('Receipt not found.');
     }
     if (receipt.payload.status === 'reversed') {
@@ -1177,7 +1492,7 @@ export async function reverseReceiptImport(
 
     // 1. Safely handle newly created Pantry Lots (respecting consumption & edits since import!)
     for (const lotId of p.createdLotIds ?? []) {
-      const lot = (await db.records.get(lotId)) as LifeRecord<PantryLotPayload> | undefined;
+      const lot = await getReceiptRelatedRecord<PantryLotPayload>(lotId, 'pantry_lot', settings);
       if (!lot || lot.deletedAt) {
         warnings.push(`Lot ${lotId} was already deleted prior to reversal.`);
         continue;
@@ -1240,7 +1555,7 @@ export async function reverseReceiptImport(
 
     // 2. Safely compensate incremented existing Pantry Lots
     for (const adj of p.updatedLotAdjustments ?? []) {
-      const lot = (await db.records.get(adj.lotId)) as LifeRecord<PantryLotPayload> | undefined;
+      const lot = await getReceiptRelatedRecord<PantryLotPayload>(adj.lotId, 'pantry_lot', settings);
       if (!lot || lot.deletedAt) continue;
       const removable = Math.min(lot.payload.quantity, adj.addedQty);
       const nextQty = Math.max(0, Number((lot.payload.quantity - removable).toFixed(2)));
@@ -1277,7 +1592,7 @@ export async function reverseReceiptImport(
 
     // 3. Soft-delete household storage items created by this receipt
     for (const sid of p.createdStorageItemIds ?? []) {
-      const si = await db.records.get(sid);
+      const si = await getReceiptRelatedRecord(sid, 'storage_item', settings);
       if (!si || si.deletedAt) continue;
       changes.push({
         recordId: si.id,
@@ -1289,7 +1604,7 @@ export async function reverseReceiptImport(
 
     // 4. Reopen linked grocery items cleanly
     for (const gid of p.linkedGroceryIds ?? []) {
-      const g = (await db.records.get(gid)) as LifeRecord<GroceryItemPayload> | undefined;
+      const g = await getReceiptRelatedRecord<GroceryItemPayload>(gid, 'grocery_item', settings);
       if (!g || g.deletedAt || g.payload.receiptId !== receipt.id) continue;
       const planned = g.payload.plannedQuantity ?? g.payload.quantity;
       changes.push({
@@ -1315,7 +1630,7 @@ export async function reverseReceiptImport(
 
     // 5. Reverse created Finance expense OR unlink pre-existing expense without deleting it!
     if (p.expenseId) {
-      const exp = (await db.records.get(p.expenseId)) as LifeRecord<ExpensePayload> | undefined;
+      const exp = await getReceiptRelatedRecord<ExpensePayload>(p.expenseId, 'expense', settings);
       if (exp && !exp.deletedAt) {
         if (p.expenseWasPreExisting) {
           changes.push({
@@ -1343,7 +1658,7 @@ export async function reverseReceiptImport(
 
     // 6. Unlink reconciled shopping session if any
     if (p.reconciledShoppingSessionId) {
-      const sess = (await db.records.get(p.reconciledShoppingSessionId)) as LifeRecord<ShoppingSessionPayload> | undefined;
+      const sess = await getReceiptRelatedRecord<ShoppingSessionPayload>(p.reconciledShoppingSessionId, 'shopping_session', settings);
       if (sess && !sess.deletedAt) {
         changes.push({
           recordId: sess.id,
@@ -1420,7 +1735,6 @@ export interface RecordPartialReturnOptions {
 export async function recordReceiptReturn(
   opts: RecordPartialReturnOptions
 ): Promise<{ refundExpenseId: string | null; totalRefundCents: number; lotsAdjusted: number; warnings: string[] }> {
-  const settings = await getOrInitSettings();
   const now = new Date().toISOString();
   const warnings: string[] = [];
   let refundExpenseId: string | null = null;
@@ -1428,8 +1742,9 @@ export async function recordReceiptReturn(
   const totalRefundCents = sumCents(opts.returnedItems.map((i) => Math.abs(i.refundCents)));
 
   await batchApplyChanges(`Recorded receipt return`, async () => {
-    const receipt = (await db.records.get(opts.originalReceiptId)) as LifeRecord<ReceiptPayload> | undefined;
-    if (!receipt || receipt.deletedAt || receipt.type !== 'receipt') {
+    const settings = await getOrInitSettings();
+    const receipt = await getReceiptRelatedRecord<ReceiptPayload>(opts.originalReceiptId, 'receipt', settings);
+    if (!receipt) {
       throw new Error('Original receipt not found.');
     }
 
@@ -1440,7 +1755,7 @@ export async function recordReceiptReturn(
     // Load lots created by this receipt
     const lots: Array<LifeRecord<PantryLotPayload>> = [];
     for (const lid of p.createdLotIds ?? []) {
-      const lot = (await db.records.get(lid)) as LifeRecord<PantryLotPayload> | undefined;
+      const lot = await getReceiptRelatedRecord<PantryLotPayload>(lid, 'pantry_lot', settings);
       if (lot && !lot.deletedAt) lots.push(lot);
     }
 

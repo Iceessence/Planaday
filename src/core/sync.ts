@@ -577,6 +577,20 @@ export function mergeRecordsSafely(
   merged.rev = Math.max(local.rev, remote.rev) + 1;
   merged.updatedAt = new Date().toISOString();
 
+  // Union chore completions idempotently by completionId / completedDate so offline completions on two devices never double-count or drop history
+  if (local.type === 'chore' && Array.isArray(localPayload.completions) && Array.isArray(remotePayload.completions)) {
+    const seen = new Set<string>();
+    const combined: Array<Record<string, unknown>> = [];
+    for (const entry of [...(localPayload.completions as Array<Record<string, unknown>>), ...(remotePayload.completions as Array<Record<string, unknown>>)]) {
+      const k = String(entry.completionId || `${local.id}:${entry.completedDate ?? entry.id}`);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      combined.push(entry);
+    }
+    combined.sort((a, b) => String(a.completedAt ?? '').localeCompare(String(b.completedAt ?? '')));
+    (merged.payload as Record<string, unknown>).completions = combined;
+  }
+
   return { merged, hasConflict: textConflict };
 }
 
@@ -941,13 +955,103 @@ async function syncAgainstBase(
     }
   }
 
-  // 5. Apply pulled remote records safely (honoring selective workspace filter if configured)
+  // 5. Apply pulled remote records safely (honoring selective workspace filter + semantic dedupe for offline-created singletons)
   await db.transaction('rw', [db.records, db.outbox, db.syncConflicts], async () => {
   for (const remoteRec of pullJson.records ?? []) {
     if (remoteRec.deviceId === settings.deviceId) continue;
     if (selectiveSet && remoteRec.workspaceId && !selectiveSet.has(remoteRec.workspaceId)) continue;
     const localRec = await db.records.get(remoteRec.id);
-    if (!localRec) { await db.records.put(remoteRec); continue; }
+    if (!localRec) {
+      // Semantic duplicate guard when two offline devices created distinct UUIDs for the same canonical singleton
+      if (
+        remoteRec.type === 'note' &&
+        !remoteRec.deletedAt &&
+        remoteRec.payload?.isDailyNote &&
+        remoteRec.payload?.dailyRole !== 'independent'
+      ) {
+        const targetDate = String(remoteRec.payload.sourcePlannerDate || remoteRec.payload.writtenForDate || '');
+        if (targetDate) {
+          const peers = await db.records
+            .where('[workspaceId+type]')
+            .equals([remoteRec.workspaceId, 'note'])
+            .filter(
+              (r) =>
+                !r.deletedAt &&
+                r.id !== remoteRec.id &&
+                (r.ownerProfileId ?? null) === (remoteRec.ownerProfileId ?? null) &&
+                Boolean(r.payload?.isDailyNote) &&
+                r.payload?.dailyRole !== 'independent' &&
+                String(r.payload?.sourcePlannerDate || r.payload?.writtenForDate || '') === targetDate
+            )
+            .toArray();
+          if (peers.length > 0) {
+            const canon = peers[0];
+            const locText = String(canon.payload?.content ?? '').trim();
+            const remText = String(remoteRec.payload?.content ?? '').trim();
+            if (remText && remText !== locText) {
+              const mergedContent = locText
+                ? `${locText}\n\n---\nSynced note from another device (${remoteRec.deviceId.slice(0, 8)}):\n${remText}`
+                : remText;
+              const updatedCanon: LifeRecord = {
+                ...canon,
+                updatedAt: new Date().toISOString(),
+                rev: canon.rev + 1,
+                payload: { ...canon.payload, content: mergedContent },
+              };
+              await db.records.put(updatedCanon);
+              await db.outbox.put({
+                opId: createId('op'),
+                recordId: canon.id,
+                operation: 'upsert',
+                record: updatedCanon,
+                baseRev: canon.rev,
+                createdAt: new Date().toISOString(),
+                attempts: 0,
+              });
+            }
+            continue;
+          }
+        }
+      }
+      if (
+        remoteRec.type === 'receipt' &&
+        !remoteRec.deletedAt &&
+        remoteRec.payload?.status !== 'reversed' &&
+        remoteRec.payload?.status !== 'draft'
+      ) {
+        const remKey = String(remoteRec.payload?.importKey || remoteRec.payload?.idempotencyKey || '');
+        if (remKey) {
+          const dupReceipts = await db.records
+            .where('[workspaceId+type]')
+            .equals([remoteRec.workspaceId, 'receipt'])
+            .filter(
+              (r) =>
+                !r.deletedAt &&
+                r.id !== remoteRec.id &&
+                (r.ownerProfileId ?? null) === (remoteRec.ownerProfileId ?? null) &&
+                r.payload?.status !== 'reversed' &&
+                String(r.payload?.importKey || r.payload?.idempotencyKey || '') === remKey
+            )
+            .toArray();
+          if (dupReceipts.length > 0) {
+            const prior = await db.syncConflicts.where('recordId').equals(dupReceipts[0].id).toArray();
+            if (!prior.some((c) => !c.resolved)) {
+              await db.syncConflicts.put({
+                id: createId('conf'),
+                recordId: dupReceipts[0].id,
+                localRecord: dupReceipts[0],
+                remoteRecord: remoteRec,
+                createdAt: new Date().toISOString(),
+                resolved: false,
+              });
+            }
+            continue;
+          }
+        }
+      }
+      await db.records.put(remoteRec);
+      continue;
+    }
     const conflicts = await db.syncConflicts.where('recordId').equals(remoteRec.id).toArray();
     if (conflicts.some(c => !c.resolved)) continue;
     const pending = await db.outbox.where('recordId').equals(remoteRec.id).toArray();

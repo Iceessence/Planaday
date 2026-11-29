@@ -11,6 +11,7 @@ import {
   Download,
   FileSpreadsheet,
   FlaskConical,
+  Info,
   Mail,
   Package,
   Plus,
@@ -27,6 +28,7 @@ import { createRecord, softDeleteRecord, updateRecord } from '../../core/reposit
 import { addDaysIso } from '../../core/temporal';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { LabWetNirView } from './LabWetNirView';
 import type { LifeRecord } from '../../core/types';
 
@@ -73,7 +75,7 @@ const EMAIL_TEMPLATES = [
  * NOTE: Management & tracking workspace only — NOT an accredited/validated regulatory LIMS.
  */
 export const LabWorkspaceView: React.FC = () => {
-  const { settings, records, logicalToday, pushToast } = useApp();
+  const { settings, records, logicalToday, pushToast, setInspectedRecordId } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const [subTab, setSubTab] = useState<LabSubTab>('overview');
 
@@ -459,6 +461,15 @@ export const LabWorkspaceView: React.FC = () => {
                         <option value="review">QA Review</option>
                         <option value="completed">Completed</option>
                       </select>
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        title="Inspect sample links & calendar"
+                        aria-label={`Inspect ${p.sampleId}`}
+                        onClick={() => setInspectedRecordId(s.id)}
+                      >
+                        <Info size={13} />
+                      </button>
                       <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(s.id)}><Trash2 size={13} /></button>
                     </div>
                   </div>

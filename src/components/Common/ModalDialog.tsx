@@ -58,7 +58,6 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      aria-modal="true"
       className={`dp-dialog${wide ? ' wide' : ''}${sheet ? ' sheet' : ''}`}
       onCancel={(event) => { event.preventDefault(); requestClose(); }}
       onPointerDown={(event) => { backdropDown.current = outside(event); }}

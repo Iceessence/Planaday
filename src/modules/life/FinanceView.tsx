@@ -1,6 +1,6 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Check, Edit3, Plus, Receipt, ScanLine, ShieldCheck, Trash2, Wallet } from 'lucide-react';
+import { AlertTriangle, Check, Edit3, Info, Plus, Receipt, ScanLine, ShieldCheck, Trash2, Wallet } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { addDaysIso, diffDaysIso, shiftCalendarMonth } from '../../core/temporal';
@@ -21,8 +21,13 @@ export function sumByCurrency(items: Array<{ amount: number; currency: string }>
   return Object.fromEntries(Array.from(totals, ([currency, total]) => [currency, Number(total.toFixed(2))]));
 }
 
+function formatMoney(value: unknown): string {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(2) : '0.00';
+}
+
 export const FinanceView: React.FC = () => {
-  const { settings, patchSettings, records, logicalToday, pushToast, openReceiptScanner } = useApp();
+  const { settings, patchSettings, records, logicalToday, pushToast, openReceiptScanner, setInspectedRecordId } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'danger' }));
   
 
@@ -164,7 +169,7 @@ export const FinanceView: React.FC = () => {
           </button>
           {Object.entries(monthlyBurnByCurrency).map(([cur, amt]) => (
             <span key={cur} className="dp-pill highlight">
-              Burn: {cur} {amt.toFixed(2)}/mo ({(amt * 12).toFixed(0)}/yr)
+              Burn: {cur} {formatMoney(amt)}/mo ({Math.round((Number.isFinite(amt) ? amt : 0) * 12)}/yr)
             </span>
           ))}
         </div>
@@ -278,7 +283,7 @@ export const FinanceView: React.FC = () => {
           return (
             <div key={b.id} className="dp-between" style={{ padding: 8, background: 'var(--dp-surface-2)', borderRadius: 6, fontSize: '0.88rem' }}>
               <span>
-                <strong>{b.title}</strong> · {p.currency} {Number(p.amount).toFixed(2)}/{p.cadence} · Due {p.dueDate}
+                <strong>{b.title}</strong> · {p.currency || 'USD'} {formatMoney(p.amount)}/{p.cadence || 'monthly'} · Due {p.dueDate || '—'}
               </span>
               <div className="dp-row">
                 <span className="dp-pill">{p.autopay ? 'Autopay' : 'Manual'}</span>
@@ -304,6 +309,15 @@ export const FinanceView: React.FC = () => {
                   }}
                 >
                   <Check size={12} /> Paid
+                </button>
+                <button
+                  type="button"
+                  className="dp-icon-btn"
+                  title="Inspect bill links & notes"
+                  aria-label={`Inspect ${b.title}`}
+                  onClick={() => setInspectedRecordId(b.id)}
+                >
+                  <Info size={12} />
                 </button>
                 <button
                   type="button"
@@ -407,7 +421,7 @@ export const FinanceView: React.FC = () => {
                 <div className="dp-between" style={{ fontSize: '0.86rem' }}>
                   <strong>{env.title}</strong>
                   <div className="dp-row" style={{ gap: 6 }}>
-                    <span>{p.currency} {spent.toFixed(2)} / {p.limit.toFixed(2)}</span>
+                    <span>{p.currency || 'USD'} {formatMoney(spent)} / {formatMoney(p.limit)}</span>
                     <button
                       type="button"
                       className="dp-icon-btn"
@@ -456,7 +470,7 @@ export const FinanceView: React.FC = () => {
                   { category: expCategory.trim() || 'General' }
                 );
                 setExpTitle('');
-                pushToast(`Logged expense (${expCurrency} ${expAmount.toFixed(2)})`, { canUndo: true });
+                pushToast(`Logged expense (${expCurrency} ${formatMoney(expAmount)})`, { canUndo: true });
               })}
             >
               <input className="dp-input" style={{ flex: 2 }} placeholder="Expense (e.g., Trader Joe's)" value={expTitle} onChange={(e) => setExpTitle(e.target.value)} />
@@ -481,7 +495,7 @@ export const FinanceView: React.FC = () => {
                     <span className="dp-muted">({ex.category || 'General'} · {ep.date || logicalToday})</span>
                     {ep.splitCategories && ep.splitCategories.length > 1 && (
                       <span className="dp-muted" style={{ marginLeft: 4, fontSize: '0.74rem' }}>
-                        [{ep.splitCategories.map((s) => `${s.category}: ${(s.amountCents / 100).toFixed(2)}`).join(', ')}]
+                        [{ep.splitCategories.map((s) => `${s.category}: ${formatMoney((s.amountCents || 0) / 100)}`).join(', ')}]
                       </span>
                     )}
                   </span>
@@ -497,8 +511,18 @@ export const FinanceView: React.FC = () => {
                       </button>
                     )}
                     <span className="dp-pill" style={ep.isRefund ? { color: 'var(--dp-ok)' } : undefined}>
-                      {ep.currency || 'USD'} {Number(ep.amount || 0).toFixed(2)}
+                      {ep.currency || 'USD'} {formatMoney(ep.amount)}
                     </span>
+                    <button
+                      type="button"
+                      className="dp-icon-btn"
+                      style={{ width: 22, height: 22 }}
+                      title="Inspect expense links & notes"
+                      aria-label={`Inspect ${ex.title}`}
+                      onClick={() => setInspectedRecordId(ex.id)}
+                    >
+                      <Info size={12} />
+                    </button>
                     <button
                       type="button"
                       className="dp-icon-btn"

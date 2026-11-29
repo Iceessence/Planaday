@@ -57,6 +57,24 @@ export function findCanonicalDailyNote(
   )[0];
 }
 
+export function canonicalDailyJournalId(
+  workspaceId: string,
+  ownerProfileId: string | null | undefined,
+  dateIso: string
+): string {
+  const scope = ownerProfileId && ownerProfileId !== 'all' ? ownerProfileId : 'shared';
+  return `journal_${workspaceId}_${scope}_${dateIso}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+export function canonicalPeriodReflectionId(
+  workspaceId: string,
+  ownerProfileId: string | null | undefined,
+  periodKey: string
+): string {
+  const scope = ownerProfileId && ownerProfileId !== 'all' ? ownerProfileId : 'shared';
+  return `prefl_${workspaceId}_${scope}_${periodKey}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
 export function getNotesForPlannerDate(records: LifeRecord[], dateIso: string): Array<LifeRecord<NotePayload>> {
   return records
     .filter(
@@ -65,18 +83,46 @@ export function getNotesForPlannerDate(records: LifeRecord[], dateIso: string): 
         !r.deletedAt &&
         notePlannerDates(r.payload).includes(dateIso)
     )
-    .sort((a, b) =>
-      Number(Boolean(b.payload.pinned)) - Number(Boolean(a.payload.pinned)) ||
-      Number(Boolean(b.payload.favorite)) - Number(Boolean(a.payload.favorite)) ||
-      b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)
+    .sort((a, b) => {
+      const oa = a.payload.dailySortOrderByDate?.[dateIso] ?? Number.MAX_SAFE_INTEGER;
+      const ob = b.payload.dailySortOrderByDate?.[dateIso] ?? Number.MAX_SAFE_INTEGER;
+      if (oa !== ob) return oa - ob;
+      return (
+        Number(Boolean(b.payload.pinned)) - Number(Boolean(a.payload.pinned)) ||
+        Number(Boolean(b.payload.favorite)) - Number(Boolean(a.payload.favorite)) ||
+        b.updatedAt.localeCompare(a.updatedAt) ||
+        a.id.localeCompare(b.id)
+      );
+    });
+}
+
+export async function reorderDailyNotesForDate(dateIso: string, orderedNoteIds: string[]): Promise<void> {
+  for (let i = 0; i < orderedNoteIds.length; i++) {
+    const id = orderedNoteIds[i];
+    await updateRecord<NotePayload>(
+      id,
+      (cur) => ({
+        ...cur,
+        payload: {
+          ...cur.payload,
+          dailySortOrderByDate: {
+            ...(cur.payload.dailySortOrderByDate ?? {}),
+            [dateIso]: i,
+          },
+        },
+      }),
+      { skipUndo: true, skipRevision: true }
     );
+  }
 }
 
 interface DailyNoteOptions {
+  id?: string;
   title?: string;
   dailyCategory?: DailyNoteCategory;
   notebookId?: string;
   diaryRecordId?: string | null;
+  periodKey?: string;
   workspaceId?: string;
   ownerProfileId?: string | null;
   sharedWithAll?: boolean;
@@ -118,12 +164,18 @@ export function getOrCreateDailyJournal(
   initialContent?: string,
   options: Pick<DailyNoteOptions, 'diaryRecordId'> = {}
 ): Promise<{ note: LifeRecord<NotePayload>; created: boolean }> {
-  // The read and first write share an IndexedDB transaction across tabs.
+  // The read and first write share an IndexedDB transaction across tabs, using deterministic canonical IDs
+  // to prevent two offline devices from generating split daily journals on sync.
   return db.transaction('rw', [db.settings, db.records, db.outbox, db.revisions, db.undoStack, db.redoStack], async () => {
+    const ownerProfileId = scope.profileId === 'all' ? null : scope.profileId;
+    const canonicalId = canonicalDailyJournalId(scope.workspaceId, ownerProfileId, dateIso);
+    const directCanon = (await db.records.get(canonicalId)) as LifeRecord<NotePayload> | undefined;
+    if (directCanon && !directCanon.deletedAt && directCanon.status !== 'archived' && !directCanon.payload?.archived) {
+      return { note: directCanon, created: false };
+    }
     const rows = await db.records.where('[workspaceId+type]').equals([scope.workspaceId, 'note']).toArray();
     const existing = findCanonicalDailyNote(rows.filter(row => isRecordVisibleForProfile(row, scope.profileId)), dateIso);
     if (existing) return { note: existing, created: false };
-    const ownerProfileId = scope.profileId === 'all' ? null : scope.profileId;
     const hasMatchingDiary = (row: LifeRecord) => row.type === 'diary' && row.workspaceId === scope.workspaceId &&
       !row.deletedAt && row.payload?.date === dateIso && isRecordVisibleForProfile(row, scope.profileId);
     const explicitDiary = options.diaryRecordId ? await db.records.get(options.diaryRecordId) : undefined;
@@ -133,10 +185,17 @@ export function getOrCreateDailyJournal(
         .filter(row => hasMatchingDiary(row) && Boolean(row.payload.dailyNotes)).toArray();
       legacyDiary = diaries.find(row => (row.ownerProfileId ?? null) === ownerProfileId) ?? diaries[0];
     }
+    const targetOwner = legacyDiary ? legacyDiary.ownerProfileId ?? null : ownerProfileId;
+    const resolvedCanonicalId = canonicalDailyJournalId(scope.workspaceId, targetOwner, dateIso);
+    const existingResolved = await db.records.get(resolvedCanonicalId) as LifeRecord<NotePayload> | undefined;
+    if (existingResolved && !existingResolved.deletedAt) {
+      return { note: existingResolved, created: false };
+    }
     const note = await createDatedNote(dateIso, initialContent ?? legacyDiary?.payload.dailyNotes ?? '', 'journal', {
+      id: resolvedCanonicalId,
       diaryRecordId: legacyDiary?.id,
       workspaceId: scope.workspaceId,
-      ownerProfileId: legacyDiary ? legacyDiary.ownerProfileId ?? null : ownerProfileId,
+      ownerProfileId: targetOwner,
       sharedWithAll: legacyDiary?.sharedWithAll,
       sharedWithProfileIds: legacyDiary?.sharedWithProfileIds,
       assigneeId: legacyDiary?.assigneeId,
@@ -208,6 +267,7 @@ function createDatedNote(dateIso: string, content: string, dailyRole: 'journal' 
       isDailyNote: true,
       dailyRole,
       dailyCategory: opts?.dailyCategory ?? 'daily_specific',
+      periodKey: opts?.periodKey,
       content,
       citations: [],
       attachmentBlobIds: [],
@@ -215,6 +275,7 @@ function createDatedNote(dateIso: string, content: string, dailyRole: 'journal' 
       touchedDates: [dateIso],
     },
     {
+      id: opts?.id,
       category: 'Daily Notes',
       workspaceId: opts?.workspaceId,
       ownerProfileId: opts?.ownerProfileId,

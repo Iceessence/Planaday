@@ -17,7 +17,7 @@ import type {
 } from './types';
 import { THEME_PRESETS } from '../data/themes';
 import { getSystemTimeZone } from './temporal';
-import { blobUrlCache } from './blobCache';
+import { blobUrlCache, type BlobUrlLease } from './blobCache';
 
 export interface SearchIndexEntry {
   recordId: string;
@@ -365,7 +365,19 @@ export function createDefaultSettings(): AppSettings {
     showFactsWidget: true,
     customFactsDeck: [],
     enabledModules: { ...DEFAULT_ENABLED_MODULES },
-    mobilePrimaryTabs: ['today', 'calendar', 'tasks', 'recipes'],
+    startupView: 'calendar',
+    calendarDateClickAction: 'open_day',
+    spreadPreferences: {
+      dailyLayout: 'open_book',
+      weeklyLayout: 'grid',
+      monthlyLayout: 'grid',
+      yearlyLayout: 'months',
+    },
+    mobilePrimaryTabs: ['calendar', 'notes', 'tasks', 'chores'],
+    mobileNavCustomLabels: {},
+    mobileNavFavorites: [],
+    mobileNavRecentViews: [],
+    mobileNavScope: 'synced',
     activeContextModeId: null,
     lowEnergyMode: false,
     onboardingCompleted: false,
@@ -427,6 +439,17 @@ export async function getOrInitSettings(): Promise<AppSettings> {
       customMealFavorites: Array.isArray(existing.customMealFavorites) ? existing.customMealFavorites : [],
       defaultCurrency: existing.defaultCurrency || 'USD',
       enabledModules: { ...DEFAULT_ENABLED_MODULES, ...(existing.enabledModules ?? {}) },
+      startupView: existing.startupView ?? 'today',
+      calendarDateClickAction: existing.calendarDateClickAction ?? 'open_day',
+      spreadPreferences: {
+        ...defaults.spreadPreferences,
+        ...(existing.spreadPreferences ?? {}),
+      },
+      mobilePrimaryTabs: existing.mobilePrimaryTabs?.length ? existing.mobilePrimaryTabs : defaults.mobilePrimaryTabs,
+      mobileNavCustomLabels: existing.mobileNavCustomLabels ?? {},
+      mobileNavFavorites: Array.isArray(existing.mobileNavFavorites) ? existing.mobileNavFavorites : [],
+      mobileNavRecentViews: Array.isArray(existing.mobileNavRecentViews) ? existing.mobileNavRecentViews : [],
+      mobileNavScope: existing.mobileNavScope ?? 'synced',
       calendars: existing.calendars?.length ? existing.calendars : defaults.calendars,
       calendarPrefs: { ...defaults.calendarPrefs!, ...(existing.calendarPrefs ?? {}) },
       maxFavorites: existing.maxFavorites !== undefined ? existing.maxFavorites : defaults.maxFavorites,
@@ -494,6 +517,14 @@ export function mergeSettingsObject(base: AppSettings, patch: Partial<AppSetting
       patch.enabledModules && base.enabledModules
         ? { ...base.enabledModules, ...patch.enabledModules }
         : patch.enabledModules ?? base.enabledModules,
+    spreadPreferences:
+      patch.spreadPreferences && base.spreadPreferences
+        ? { ...base.spreadPreferences, ...patch.spreadPreferences }
+        : patch.spreadPreferences ?? base.spreadPreferences,
+    mobileNavCustomLabels:
+      patch.mobileNavCustomLabels && base.mobileNavCustomLabels
+        ? { ...base.mobileNavCustomLabels, ...patch.mobileNavCustomLabels }
+        : patch.mobileNavCustomLabels ?? base.mobileNavCustomLabels,
     customTokens:
       patch.customTokens && base.customTokens
         ? { ...base.customTokens, ...patch.customTokens }
@@ -519,6 +550,28 @@ export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSe
     const merged = mergeSettingsObject(current, patch);
     await db.settings.put(merged);
     return merged;
+  });
+}
+
+export interface DeviceLocalPrefs {
+  id: 'device-prefs';
+  mobilePrimaryTabs?: string[];
+  mobileNavCustomLabels?: Record<string, string>;
+  sidebarWidthPx?: number;
+  sidebarCollapsed?: boolean;
+}
+
+export async function getDevicePrefs(): Promise<DeviceLocalPrefs> {
+  const existing = (await db.settings.get('device-prefs')) as unknown as DeviceLocalPrefs | undefined;
+  return existing ?? { id: 'device-prefs' };
+}
+
+export async function saveDevicePrefs(patch: Partial<Omit<DeviceLocalPrefs, 'id'>>): Promise<DeviceLocalPrefs> {
+  return db.transaction('rw', db.settings, async () => {
+    const existing = await getDevicePrefs();
+    const next: DeviceLocalPrefs = { ...existing, ...patch, id: 'device-prefs' };
+    await db.settings.put(next as unknown as AppSettings);
+    return next;
   });
 }
 
@@ -721,4 +774,22 @@ export async function getBlobObjectUrl(hash: string, preferThumb = false, owned 
     const target = preferThumb && rec.thumbBlob ? rec.thumbBlob : new Blob([rec.data ?? rec.blob ?? new ArrayBuffer(0)], { type: rec.mimeType });
     return { blob: target, byteSize: rec.size };
   });
+}
+
+export async function acquireBlobObjectUrl(hash: string, preferThumb = false): Promise<BlobUrlLease> {
+  const cacheKey = `${hash}:${preferThumb ? 'thumb' : 'full'}`;
+  return blobUrlCache.acquire(cacheKey, async () => {
+    const rec = await db.blobs.get(hash);
+    if (!rec) return null;
+    const target = preferThumb && rec.thumbBlob
+      ? rec.thumbBlob
+      : new Blob([rec.data ?? rec.blob ?? new ArrayBuffer(0)], { type: rec.mimeType });
+    return { blob: target, byteSize: rec.size };
+  });
+}
+
+export function isHeicMimeOrName(mimeType?: string | null, name?: string | null): boolean {
+  const m = String(mimeType ?? '').toLowerCase();
+  const n = String(name ?? '').toLowerCase();
+  return m.includes('heic') || m.includes('heif') || n.endsWith('.heic') || n.endsWith('.heif');
 }

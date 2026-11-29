@@ -435,7 +435,7 @@ export const DecorCanvasOverlay: React.FC<{ spreadKey: string }> = ({ spreadKey 
   return (
     <>
       {/* Top-right compact Decor & Ink toggles */}
-      <div className="dp-no-print" style={{ position: 'absolute', top: 8, insetInlineEnd: 10, zIndex: 15, display: 'flex', gap: 4 }}>
+      <div className="dp-no-print dp-decor-toolbar" style={{ position: 'absolute', top: 8, insetInlineEnd: 10, zIndex: 15, display: 'flex', gap: 4 }}>
         <button
           type="button"
           className="dp-btn dp-btn-sm"

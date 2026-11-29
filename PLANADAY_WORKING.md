@@ -1,9 +1,21 @@
 # PLANADAY — Active Working Ledger (`PLANADAY_WORKING.md`)
 
-**Last Updated:** 2026-11-28
-**Base Audited Revision:** `d82bdc73742e8982732b5e73d3c44d63e805d842` (`4.0.0`) → `bd96a55` (`4.1.0`) → `f3f57d3` (`4.2.0`) → `04f3b5c` (`5.0.0`)
-**Current Active Branch:** `codex/planaday-plan-the-day` (synchronized to `main` for release `5.0.0`)
-**Current Completed Checkpoint:** Planaday `5.0.0` — Complete Human-Audit Feature Verification, UX Polish & Bug-Repair Pass across all 56 modules, Shell, CSS tokens, Core Planning, Mind/Time, Kitchen OS, Finance/Life, Laboratory, Studios & Settings — **`20/20` Vitest suites / `215/215` tests PASS**, `0` TypeScript errors, `0` Chrome 74 syntax hits, `0` `localStorage`, `0` native browser dialogs, `0` `eval`.
+**Last Updated:** 2026-11-29
+**Base Audited Revision:** `d82bdc73742e8982732b5e73d3c44d63e805d842` (`4.0.0`) → `bd96a55` (`4.1.0`) → `f3f57d3` (`4.2.0`) → `d11d18b` (`5.0.0`) → `codex/planaday-master-repair`
+**Current Active Branch:** `codex/planaday-master-repair`
+**Current Completed Checkpoint:** Planaday `5.0.0` Master Application Repair, Unified Planning Hub, Performance Engineering & Premium UI/UX Refinement — **`27/27` Vitest suites / `240/240` tests PASS**, `0` TypeScript errors, `41/41` Chrome `158.0.8127.88` CDP routes verified with `0` console/page errors & `0` horizontal overflows (`360px`, `390px`, `1440px`, `1920px`), `0` Chrome 74 syntax hits, `0` `localStorage` data writes, `0` native browser dialogs, `0` `eval`.
+
+---
+
+## Completed Checkpoint Summary (Planaday `5.0.0` Master Repair & Unified Planning Hub — 2026-11-29)
+
+- **Phase A (`65229d9`)**: Reference-counted `BoundedBlobUrlCache` leases (`useBlobUrl`/`useBlobUrls`) + HEIC decode fallback, deterministic canonical singleton IDs + chore completion unioning + server SQLite `dedupe_key` conflict detection, selective workspace/timer Dexie queries (`IDBIndex.getAll()`).
+- **Phase B (`75cf633`)**: Calendar-as-Hub (`startupView: 'calendar'` new / `'today'` legacy backfill), `src/core/periodSpreads.ts` zero-duplication Day/Week/Month/Year engine (padding-cell exclusion, 365/366 leap-year mosaic), `<PeriodNavToolbar />`, `<RelatedRecordsPanel />`, `<RecordInspector />`, progressive 25-item paginated unlimited daily notes + `reorderDailyNotesForDate`.
+- **Phase C2 (`49ce0a2`)**: Plain-English recurrence `explanation`, Notes Period tab + manual sort + bulk toolbar, Tasks double-click guard, Chores duplicate + opt-in supply deduction, universal `<RelatedRecordsPanel />` & Inspect wiring across Goals/Habits, Recipes, Receipts, Lab Samples, and Projects.
+- **Phase D (`a526550`)**: 2–5 customizable Android bottom nav tabs (incl. `custom:<id>` Custom Tabs, custom labels, live preview, drag/arrow reorder, `synced` vs `device` scope, permanent locked `More` drawer with Settings/Favorites/Recents), draggable desktop sidebar width (`210–340px`), Modern Web Guidance accessibility & dialog compliance, mobile `Decor`/`Ink` clearance fix.
+- **Phase E (`8e0cc22`)**: Finance finite `formatMoney()` guards & Inspect shortcuts, Home/Quick Glance hub shortcuts, Digital Planner dark-mode light-paper ink contrast fix.
+- **Phase F (`38bbbf5`)**: 7 new Vitest acceptance & synthetic scale suites (`27/27` files, `240/240` tests), `IDBIndex.getAll()` speedup (`470.87 ms` → `9.68 ms`), Chrome 158 CDP AFTER visual verification (`29` screenshots across 4 viewports + Dark Mode, `0` errors, `0` overflows, topbar z-index & mobile More drawer tile fixes).
+- **Phase G**: Secret-backed permanently signed Android release APK & monotonic `ANDROID_VERSION_CODE` CI, Docker semver/OCI/immutable `@sha256:...` digest workflow summary, complete §130 audit deliverables under `docs/audits/planaday-master-repair/`.
 
 ---
 

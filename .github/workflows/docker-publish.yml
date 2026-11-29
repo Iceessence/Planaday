@@ -35,19 +35,47 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Read Planaday release version from package.json
+        id: pkg
+        run: |
+          PKG_VER="$(node -p "require('./package.json').version")"
+          echo "version=$PKG_VER" >> "$GITHUB_OUTPUT"
+
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
+            type=raw,value=${{ steps.pkg.outputs.version }}
+            type=sha,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
-            type=sha
+          labels: |
+            org.opencontainers.image.title=Planaday
+            org.opencontainers.image.version=${{ steps.pkg.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
 
       - name: Build and push image
+        id: push
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Record immutable image digest in workflow summary
+        run: |
+          REPO_LOWER="$(printf '%s' "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
+          {
+            echo "### Planaday Docker Image Published"
+            echo ""
+            echo "- **Version:** \`${{ steps.pkg.outputs.version }}\`"
+            echo "- **Commit:** \`${{ github.sha }}\`"
+            echo "- **Immutable Digest Reference (Dockge \`PLANADAY_IMAGE\`):**"
+            echo ""
+            echo "\`\`\`text"
+            echo "ghcr.io/${REPO_LOWER}@${{ steps.push.outputs.digest }}"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"

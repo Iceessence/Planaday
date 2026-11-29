@@ -254,7 +254,7 @@ To build and sign from source, use the following steps. [Android apksigner](http
 - If Android reports a signature mismatch and you lack the original key, keep the original installation until you have verified the Full ZIP on a spare installation and confirmed any synced data on the server. Then uninstall the old app and install the APK signed with your new permanent key. Re-pair, sync, and recover missing local-only data from the verified ZIP. Test imports offline first.
 - Open a known note and attachment. If you want reminders, enable Android **Notifications** and **Alarms & reminders** when prompted for exact native alarms, then check a test reminder on the physical phone. For standalone use, choose **Mode 2 — Offline Phone PWA**.
 
-Once the 5.0.0 commit is published, the **Build Native Phone (Android APK) & Windows Desktop Apps** workflow can build downloadable Android debug and Windows portable artifacts. A debug APK is for testing. For the optional Play bundle, configure the workflow's four signing secrets and select `build_release_aab`. For a direct phone update, build a release APK with the original signing key.
+Once the 5.0.0 commit is published, the **Build Native Phone (Android APK) & Windows Desktop Apps** workflow assigns a monotonic `ANDROID_VERSION_CODE` (`5000 + github.run_number`) via `scripts/configure-android.mjs` and builds a permanently signed **`Planaday-Android-Signed-Release-APK`** (`app-release.apk`) automatically whenever all four `ANDROID_KEYSTORE_*` repository secrets are configured (falling back to **`Planaday-Android-Debug-APK`** with a warning when secrets are absent). For the optional Play bundle, select `build_release_aab`. Likewise, **Build and Publish Dayplana Docker Image** publishes semver (`5.0.0`), `sha-<short>`, and `latest` tags with OCI metadata and prints the immutable `ghcr.io/<repo>@sha256:...` digest directly in the workflow summary for Dockge `PLANADAY_IMAGE`. See [DEPLOYMENT_AND_OPS_GUIDE.md](../audits/planaday-master-repair/DEPLOYMENT_AND_OPS_GUIDE.md) for the complete Dockge compose template and signing secret checklist.
 
 ## 6. Pair Android, Windows and the browser with the same server
 
@@ -274,3 +274,19 @@ The YAML above supports ordinary CPU and offline use. If you set up NVIDIA Conta
 ## Verification for this revision
 
 See [the feature check](FEATURE-CHECK-5.0.md) for what was exercised. Use the release checksums to verify copied files. The production Docker mount inspection, deployment, and Android signing with the key used on your phone are performed in your environment.
+
+### Build the 5.0.0 receipt corrections candidate
+
+The local branch `codex/planaday-master-repair` contains the receipt corrections. Use the same commit for the server, Windows and Android. To get its full revision and create the server archive on Windows, run this in PowerShell.
+
+~~~powershell
+$source = 'C:\Platz Apps\Planaday'
+$revision = git -C $source rev-parse 'codex/planaday-master-repair^{commit}'
+$shortRevision = $revision.Substring(0, 12)
+$archiveName = "planaday-5.0.0-$shortRevision-source.tar.gz"
+$archive = Join-Path $env:USERPROFILE "Downloads\$archiveName"
+git -C $source archive --format=tar.gz --prefix=planaday-5.0.0/ -o $archive $revision
+Get-FileHash $archive -Algorithm SHA256
+~~~
+
+Copy that archive to the Dockge host, compare its `sha256sum` to the PowerShell hash, and use it as `ARCHIVE` in section 2. Set `NEW_IMAGE` to `planaday-local:5.0.0-<short-revision>`, substituting the PowerShell value of `$shortRevision`. Use the resulting image tag as `PLANADAY_IMAGE` in Dockge. For Windows and Android, use the same `$revision` in section 3 with a fresh build directory, then continue through sections 4–6. Preserve the desktop app's existing user-data directory and use the installed Android app's signing key and a higher version code for an in-place update. [Candidate verification](../audits/planaday-master-repair/README.md#receipt-corrections-checkpoint)

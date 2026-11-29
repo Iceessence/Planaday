@@ -6,6 +6,16 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ## [5.0.0] — November 28, 2026
 
+### Master repair checkpoint
+
+- Corrected the receipt parser so balance and payment summaries stay out of merchandise and receipt totals reconcile in integer cents.
+- Added preview and save-time receipt discrepancy checks, recorded override reasons, and scoped receipt imports, returns and reversals to visible records.
+- Fixed a Chromium crash after saving by invoking the accessibility announcement on the document.
+- **Unified Planning Hub & 4-Period Spreads (`periodSpreads.ts`, `PeriodNavToolbar`, `FlowCalendarView`, `TodaySpread`, `PeriodPlannerView`):** Set Flow Calendar as the new-user startup hub (preserving `today` backfill for existing installs), unified Day/Week/Month/Year spreads on one canonical zero-duplication aggregation engine excluding outside-month padding cells, added 365/366 leap-year mosaics, progressive 25-item single-day note pagination, and per-date manual note ordering (`reorderDailyNotesForDate`).
+- **Equal Module Polish & Universal Relationships (`RelatedRecordsPanel`, `RecordInspector`):** Added bidirectional related-records & quick-action panels and global Inspect drawers across Calendar, Daily Spread, Notes (Period Notes tab, manual sort, bulk Pin/Archive/Trash), Tasks (concurrent completion double-click guard), Chores (plain-English freshness explanations, duplication, opt-in supply deduction, same-day idempotent completion), Goals/Habits, Recipes, Receipts, Finance (finite `formatMoney` guards), Lab Samples, Digital Planner (dark-mode contrasting ink on light paper), and Projects.
+- **Customizable Android Bottom Navigation & Modern Web Polish (`MobileNav`, `SettingsView`, `Sidebar`):** Added 2–5 customizable pinned bottom tabs (including Custom Tabs `custom:<id>`), custom short labels, live preview, drag/arrow reorder, `Synced` vs `This Device Only` scope (stored in Dexie `'device-prefs'` with zero `localStorage`), permanent locked `More` menu with pinned Settings, starred Favorites & Recently Used, draggable desktop sidebar width (`210–340px`), Modern Web Guidance accessibility & dialog compliance, and fixed mobile `Decor`/`Ink` overlap and sticky topbar z-index layering.
+- **Reliability, Scale & CI/CD Hardening (`blobCache.ts`, `queries.ts`, `sync.ts`, `server/db.ts`, `.github/workflows/`):** Rewrote `BoundedBlobUrlCache` with ref-counted `acquire()/release()` leases and deferred stale revocation; added offline canonical singleton IDs, chore completion unioning, and SQLite `dedupe_key` conflict detection; replaced global `db.records.toArray()` fan-out with indexed `IDBIndex.getAll()` queries; upgraded Android CI for secret-backed permanently signed release APKs with monotonic `ANDROID_VERSION_CODE` and Docker CI for semver + OCI labels + immutable `@sha256:...` digest summaries.
+
 ### Added
 
 - Undated tasks from Quick Capture land in the Tasks Inbox. Choose **Plan for today** while capturing, or select **Plan today** in the Inbox. Hard due dates stay independent of planned dates.

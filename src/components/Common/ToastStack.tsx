@@ -29,12 +29,14 @@ export const ToastStack: React.FC = React.memo(() => {
 
   // Announce newly added toasts via ariaNotify() where available (pre-populated live-region fallback below)
   useEffect(() => {
-    const notify = (document as unknown as { ariaNotify?: (msg: string) => void }).ariaNotify;
+    const target = document as Document & { ariaNotify?: (message: string) => void };
     for (const t of toasts) {
       if (!announcedIds.current.has(t.id)) {
         announcedIds.current.add(t.id);
-        if (typeof notify === 'function') {
-          notify(t.canUndo ? `${t.message} Actions available.` : t.message);
+        try {
+          target.ariaNotify?.(t.canUndo ? `${t.message} Actions available.` : t.message);
+        } catch {
+          // The rendered live region remains available if the platform rejects the announcement.
         }
       }
     }
