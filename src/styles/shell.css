@@ -150,12 +150,12 @@
 .dp-topbar {
   position: sticky;
   top: 0;
-  z-index: 15;
+  z-index: 30;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px var(--dp-space-4);
-  background: color-mix(in oklch, var(--dp-canvas) 90%, transparent);
+  background: color-mix(in oklch, var(--dp-canvas) 94%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--dp-border);
   min-height: 52px;
@@ -654,6 +654,7 @@ dialog::backdrop {
 :root[data-mobile-layout='portrait'],
 :root[data-mobile-layout='portrait'] body,
 :root[data-mobile-layout='portrait'] .dp-main-col {
+  scroll-padding-top: calc(56px + env(safe-area-inset-top, 0px));
   scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
 }
 :root[data-mobile-layout='portrait'] .dp-content {
@@ -691,7 +692,7 @@ dialog::backdrop {
 
 .dp-mobile-tile-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 8px;
 }
 
@@ -709,6 +710,7 @@ dialog::backdrop {
   :root:not([data-mobile-layout='desktop_zoom']) .dp-main-col {
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: calc(56px + env(safe-area-inset-top, 0px));
     scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
   }
 
@@ -916,5 +918,6 @@ dialog::backdrop {
 }
 
 /* Avoid main-column intrinsic sizing from wide spreadsheet and PDF content. */
+html, body, .dp-main-col { scroll-padding-top: calc(56px + env(safe-area-inset-top, 0px)); }
 .dp-main-col, .dp-content { min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .dp-content *, .dp-sidebar * { scroll-behavior: auto !important; } }

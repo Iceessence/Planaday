@@ -336,6 +336,94 @@ const mobileRoutes = [
   { id: 'settings', pattern: 'settings', screenshot: '07-settings.png' },
 ];
 
+async function captureExtras(httpOrigin, appOrigin) {
+  const results = [];
+  // 1. Desktop Dark Mode + Period Planner Week/Month/Year + Settings Modules Tab
+  const t1 = await (await fetch(`${httpOrigin}/json/new?about:blank`, { method: 'PUT' })).json();
+  const cdp1 = new CdpSession(t1.webSocketDebuggerUrl);
+  await cdp1.connect();
+  await cdp1.send('Page.enable');
+  await cdp1.send('Runtime.enable');
+  await cdp1.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await cdp1.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  await cdp1.send('Page.navigate', { url: appOrigin });
+  await wait(850);
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('button')).find(x => /skip for now/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(350);
+  // Switch to real Dark Theme preset ("Midnight Studio") via Settings -> Theme & Style, then return to Flow Calendar
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('.dp-sidebar .dp-nav-btn')).find(x => /settings/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(300);
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('button')).find(x => /midnight studio/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(300);
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('.dp-sidebar .dp-nav-btn')).find(x => /flow calendar/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(350);
+  await screenshot(cdp1, 'desktop-1440-dark-calendar.png');
+
+  // Switch back to Warm Stationery light theme for Period tabs & Settings Modules view
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('.dp-sidebar .dp-nav-btn')).find(x => /settings/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(250);
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('button')).find(x => /warm stationery/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(250);
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('.dp-sidebar .dp-nav-btn')).find(x => /week \\/ month \\/ year/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(350);
+  await screenshot(cdp1, 'desktop-1440-planner-week.png');
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('nav[aria-label="Period navigation"] button, button')).find(x => /^month$/i.test((x.textContent || '').trim())); if (b) b.click(); })()`);
+  await wait(300);
+  await screenshot(cdp1, 'desktop-1440-planner-month.png');
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('nav[aria-label="Period navigation"] button, button')).find(x => /^year$/i.test((x.textContent || '').trim())); if (b) b.click(); })()`);
+  await wait(300);
+  await screenshot(cdp1, 'desktop-1440-planner-year.png');
+
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('.dp-sidebar .dp-nav-btn')).find(x => /settings/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(300);
+  await cdp1.eval(`(() => { const b = Array.from(document.querySelectorAll('button')).find(x => /modules|navigation/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(300);
+  await cdp1.eval(`(() => { const el = Array.from(document.querySelectorAll('h4')).find(x => /android.*mobile bottom navigation/i.test(x.textContent || '')); if (el) el.scrollIntoView({ block: 'center' }); })()`);
+  await wait(200);
+  await screenshot(cdp1, 'desktop-1440-settings-mobilenav.png');
+  await cdp1.close();
+  await fetch(`${httpOrigin}/json/close/${t1.id}`, { method: 'PUT' }).catch(() => {});
+
+  // 2. Mobile 390x844 More Drawer Open + Mobile Overlap Geometry Verification
+  const t2 = await (await fetch(`${httpOrigin}/json/new?about:blank`, { method: 'PUT' })).json();
+  const cdp2 = new CdpSession(t2.webSocketDebuggerUrl);
+  await cdp2.connect();
+  await cdp2.send('Page.enable');
+  await cdp2.send('Runtime.enable');
+  await cdp2.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await cdp2.send('Page.navigate', { url: appOrigin });
+  await wait(850);
+  await cdp2.eval(`(() => { const b = Array.from(document.querySelectorAll('button')).find(x => /skip for now/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(300);
+  await cdp2.eval(`(() => { const m = document.querySelector('button[aria-label="More navigation menu"]'); if (m) m.click(); })()`);
+  await wait(350);
+  await screenshot(cdp2, 'mobile-390-more-drawer.png');
+  // Navigate to Daily Spread via More drawer and verify Decor/Ink toolbar does not overlap Planned View button
+  await cdp2.eval(`(() => { const b = Array.from(document.querySelectorAll('dialog button')).find(x => /today spread/i.test(x.textContent || '')); if (b) b.click(); })()`);
+  await wait(350);
+  await cdp2.eval(`(() => { const pg = document.querySelector('.dp-book-page'); if (pg) pg.scrollIntoView({ block: 'start' }); })()`);
+  await wait(200);
+  await screenshot(cdp2, 'mobile-390-05b-daily-book.png');
+  const overlapCheck = await cdp2.eval(`(() => {
+    const decor = document.querySelector('.dp-decor-toolbar')?.getBoundingClientRect();
+    const plannedBtn = Array.from(document.querySelectorAll('main button')).find(b => /planned view|switch to/i.test(b.textContent || ''))?.getBoundingClientRect();
+    const h2Rect = document.querySelector('main h2')?.getBoundingClientRect();
+    const rectsOverlap = (a, b) => Boolean(a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+    return {
+      decorBottom: decor?.bottom ?? null,
+      plannedTop: plannedBtn?.top ?? null,
+      h2Top: h2Rect?.top ?? null,
+      overlapsPlanned: rectsOverlap(decor, plannedBtn),
+      overlapsHeading: rectsOverlap(decor, h2Rect),
+    };
+  })()`);
+  results.push({ id: 'mobile-390-daily-overlap', ...overlapCheck });
+  await cdp2.close();
+  await fetch(`${httpOrigin}/json/close/${t2.id}`, { method: 'PUT' }).catch(() => {});
+
+  return results;
+}
+
 try {
   const versionInfo = await (await fetch(`${httpOrigin}/json/version`)).json();
   const desktopRun = await runViewportScenario({
@@ -353,16 +441,56 @@ try {
     steps: mobileRoutes,
   });
 
+  const extraRuns = [];
+  if (mode === 'after') {
+    extraRuns.push(
+      await runViewportScenario({
+        httpOrigin,
+        appOrigin,
+        viewport: { name: 'desktop-1920', width: 1920, height: 1080 },
+        mobile: false,
+        steps: [
+          { id: 'calendar', pattern: 'flow calendar', screenshot: '01-calendar.png' },
+          { id: 'today', pattern: 'today spread|daily spread', screenshot: '02-daily.png' },
+        ],
+      }),
+      await runViewportScenario({
+        httpOrigin,
+        appOrigin,
+        viewport: { name: 'mobile-360', width: 360, height: 800 },
+        mobile: true,
+        steps: [
+          { id: 'calendar', pattern: '^calendar$|flow calendar', screenshot: '01-calendar.png' },
+          { id: 'today', pattern: 'today|daily spread', screenshot: '02-daily.png' },
+        ],
+      }),
+    );
+  }
+  const extraChecks = mode === 'after' ? await captureExtras(httpOrigin, appOrigin) : [];
+
   const report = {
     mode,
     capturedAt: new Date().toISOString(),
     browser: versionInfo.Browser,
-    runs: [desktopRun, mobileRun],
+    runs: [desktopRun, mobileRun, ...extraRuns],
+    extraChecks,
   };
   await writeFile(metricsPath, JSON.stringify(report, null, 2) + '\n');
 
   const totalErrors = report.runs.reduce((acc, r) => acc + r.pageErrors.length, 0);
-  console.log(JSON.stringify({ mode, browser: versionInfo.Browser, totalErrors, desktopColdMs: desktopRun.coldReadyMs, mobileColdMs: mobileRun.coldReadyMs, routesSwept: desktopRun.routeMetrics.length + mobileRun.routeMetrics.length }, null, 2));
+  const overflowRoutes = report.runs.flatMap((r) =>
+    r.routeMetrics.filter((m) => m.docOverflow).map((m) => `${r.viewport}:${m.id}`)
+  );
+  console.log(JSON.stringify({
+    mode,
+    browser: versionInfo.Browser,
+    totalErrors,
+    overflowRoutes,
+    desktopColdMs: desktopRun.coldReadyMs,
+    mobileColdMs: mobileRun.coldReadyMs,
+    routesSwept: report.runs.reduce((sum, r) => sum + r.routeMetrics.length, 0),
+    extraChecks,
+  }, null, 2));
   assert.equal(totalErrors, 0, `Expected 0 pageErrors, got ${totalErrors}`);
 } finally {
   chromeProc.kill();
