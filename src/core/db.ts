@@ -1,11 +1,15 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  AiConfig,
   AppSettings,
   BlobRecord,
+  EntitlementState,
   EventCategoryDef,
   FamilyProfile,
   GpuConfig,
+  HomeAssistantConfig,
   LifeRecord,
+  MobileNavLayoutConfig,
   ModuleCustomizationPrefs,
   ModuleId,
   NotificationPreferences,
@@ -145,6 +149,8 @@ export const DEFAULT_ENABLED_MODULES: Record<ModuleId, boolean> = {
   scanner: true,
   pdf_studio: true,
   files: true,
+  shared: true,
+  smart_home: false,
   ai: false,
 };
 
@@ -207,6 +213,51 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
   persistentTimerNotification: true,
   persistentStopwatchNotification: true,
   persistentUpcomingAlarmNotification: false,
+  timerNotificationActions: ['pause_resume', 'add_1m', 'stop'],
+  stopwatchNotificationActions: ['pause_resume', 'lap', 'reset'],
+};
+
+export const DEFAULT_ENTITLEMENT_STATE: EntitlementState = {
+  tier: 'free',
+  source: 'default_free',
+  verifiedAt: null,
+  expiresAt: null,
+  productId: null,
+  licenseId: null,
+  ownerLabel: null,
+  offlineGraceUntil: null,
+};
+
+export const DEFAULT_MOBILE_NAV_CONFIG: MobileNavLayoutConfig = {
+  rows: 1,
+  iconsPerRow: 4,
+  iconSize: 'normal',
+  labelMode: 'icon_and_label',
+  showMoreButton: true,
+  secondaryRowCollapsed: false,
+};
+
+export const DEFAULT_HOME_ASSISTANT_CONFIG: HomeAssistantConfig = {
+  enabled: false,
+  localUrl: '',
+  remoteUrl: '',
+  useServerProxy: true,
+  dashboardPath: '/lovelace/0',
+  pinnedEntityIds: [],
+  allowEmbeddedDashboard: true,
+  showOnToday: false,
+  showOnHome: false,
+};
+
+export const DEFAULT_AI_CONFIG: AiConfig = {
+  provider: 'ollama',
+  endpoint: 'http://localhost:11434',
+  defaultModel: 'llama3.2',
+  fastModel: '',
+  planningModel: '',
+  visionModel: '',
+  allowExternalData: false,
+  useServerProxy: false,
 };
 
 export const DEFAULT_MODULE_PREFS: ModuleCustomizationPrefs = {
@@ -453,6 +504,18 @@ export function createDefaultSettings(): AppSettings {
     favoriteStickerIds: [],
     recentStickerIds: [],
     modulePrefs: { ...DEFAULT_MODULE_PREFS },
+    interfaceMode: 'advanced',
+    simpleModeOverrides: {},
+    carryForwardTasksInSimpleMode: false,
+    activeViewScope: 'combined',
+    signedInUserId: null,
+    signedInUsername: null,
+    signedInDisplayName: null,
+    signedInRole: null,
+    entitlement: { ...DEFAULT_ENTITLEMENT_STATE },
+    mobileNavConfig: { ...DEFAULT_MOBILE_NAV_CONFIG },
+    homeAssistantConfig: { ...DEFAULT_HOME_ASSISTANT_CONFIG },
+    aiConfig: { ...DEFAULT_AI_CONFIG },
   };
 }
 
@@ -542,6 +605,32 @@ export async function getOrInitSettings(): Promise<AppSettings> {
         ...DEFAULT_MODULE_PREFS,
         ...(existing.modulePrefs ?? {}),
       },
+      interfaceMode: existing.interfaceMode ?? 'advanced',
+      simpleModeOverrides: { ...(existing.simpleModeOverrides ?? {}) },
+      carryForwardTasksInSimpleMode: existing.carryForwardTasksInSimpleMode ?? false,
+      activeViewScope: existing.activeViewScope ?? 'combined',
+      signedInUserId: existing.signedInUserId ?? null,
+      signedInUsername: existing.signedInUsername ?? null,
+      signedInDisplayName: existing.signedInDisplayName ?? null,
+      signedInRole: existing.signedInRole ?? null,
+      entitlement: {
+        ...DEFAULT_ENTITLEMENT_STATE,
+        ...(existing.entitlement ?? {}),
+      },
+      mobileNavConfig: {
+        ...DEFAULT_MOBILE_NAV_CONFIG,
+        ...(existing.mobileNavConfig ?? {}),
+      },
+      homeAssistantConfig: {
+        ...DEFAULT_HOME_ASSISTANT_CONFIG,
+        ...(existing.homeAssistantConfig ?? {}),
+      },
+      aiConfig: {
+        ...DEFAULT_AI_CONFIG,
+        ...(existing.aiConfig ?? {}),
+        endpoint: existing.aiConfig?.endpoint || existing.aiEndpoint || DEFAULT_AI_CONFIG.endpoint,
+        defaultModel: existing.aiConfig?.defaultModel || existing.aiModel || DEFAULT_AI_CONFIG.defaultModel,
+      },
     };
     return merged;
   }
@@ -599,6 +688,26 @@ export function mergeSettingsObject(base: AppSettings, patch: Partial<AppSetting
       patch.modulePrefs && base.modulePrefs
         ? { ...base.modulePrefs, ...patch.modulePrefs }
         : patch.modulePrefs ?? base.modulePrefs,
+    simpleModeOverrides:
+      patch.simpleModeOverrides && base.simpleModeOverrides
+        ? { ...base.simpleModeOverrides, ...patch.simpleModeOverrides }
+        : patch.simpleModeOverrides ?? base.simpleModeOverrides,
+    entitlement:
+      patch.entitlement && base.entitlement
+        ? { ...base.entitlement, ...patch.entitlement }
+        : patch.entitlement ?? base.entitlement,
+    mobileNavConfig:
+      patch.mobileNavConfig && base.mobileNavConfig
+        ? { ...base.mobileNavConfig, ...patch.mobileNavConfig }
+        : patch.mobileNavConfig ?? base.mobileNavConfig,
+    homeAssistantConfig:
+      patch.homeAssistantConfig && base.homeAssistantConfig
+        ? { ...base.homeAssistantConfig, ...patch.homeAssistantConfig }
+        : patch.homeAssistantConfig ?? base.homeAssistantConfig,
+    aiConfig:
+      patch.aiConfig && base.aiConfig
+        ? { ...base.aiConfig, ...patch.aiConfig }
+        : patch.aiConfig ?? base.aiConfig,
   };
 }
 
@@ -615,6 +724,7 @@ export interface DeviceLocalPrefs {
   id: 'device-prefs';
   mobilePrimaryTabs?: string[];
   mobileNavCustomLabels?: Record<string, string>;
+  mobileNavConfig?: MobileNavLayoutConfig;
   sidebarWidthPx?: number;
   sidebarCollapsed?: boolean;
 }

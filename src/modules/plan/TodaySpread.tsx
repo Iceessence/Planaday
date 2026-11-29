@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { isRecordVisibleForProfile, useApp } from '../../core/AppContext';
+import { hasAdvancedFeature, isSimpleMode, shouldCarryForwardTasks } from '../../core/interfaceMode';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDaysIso, formatDateLocalized, formatTimeDisplay } from '../../core/temporal';
 import { computeChoreFreshnessAtDate, expandRecurrenceDates } from '../../core/recurrence';
@@ -48,6 +49,7 @@ import { createId, db, DEFAULT_MODULE_PREFS, storeBlob } from '../../core/db';
 import { getDailyFact, getFactTopics } from '../../data/facts';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { WeatherCard } from '../../components/Common/WeatherCard';
+import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeInput, SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
@@ -308,6 +310,11 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   const diary: DiaryPayload = diaryRecord?.payload ?? { date: activeDate };
 
   const dailyNotesMode = settings.dailyNotesMode ?? 'both';
+  const simpleMode = isSimpleMode(settings);
+  const allowIndependentDailyNotes = hasAdvancedFeature(settings, 'independent_daily_notes');
+  const allowCarryForward = shouldCarryForwardTasks(settings);
+  const effectiveDailyNotesMode: DailyNotesMode =
+    simpleMode && !allowIndependentDailyNotes ? 'journal' : dailyNotesMode;
   const canonicalDailyNote = useMemo(
     () => findCanonicalDailyNote(records, activeDate),
     [records, activeDate]
@@ -990,6 +997,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
             <span className="dp-pill" style={{ fontSize: '0.74rem' }}>
               {isViewingToday ? 'Today Spread' : isPastDay ? 'Historical Date' : 'Future Plan'}
             </span>
+            {!simpleMode && (
             <select
               aria-label="Daily spread layout preset"
               className="dp-select"
@@ -1008,7 +1016,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
               <option value="focused">Single Column Focus</option>
               <option value="compact">Compact Desk</option>
             </select>
-            {isPastDay || isViewingToday ? (
+            )}
+            {allowCarryForward && (isPastDay || isViewingToday) ? (
               yesterdayLeftovers.length > 0 && (
                 <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setRolloverOpen(true)}>
                   Rollover ({yesterdayLeftovers.length})
@@ -1037,8 +1046,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
         </button>
       </div>
 
-      {/* Inline Add-Anything-To-Today Bar (no tab switching required!) */}
-      {mp.todayShowQuickAdd && (
+      {/* Inline Add-Anything-To-Today Bar (Advanced Mode — hidden in Simple Mode for an uncluttered spread) */}
+      {!simpleMode && mp.todayShowQuickAdd && (
       <form className="dp-card dp-stack dp-no-print" style={{ padding: 12, gap: 10 }} onSubmit={guardForm('form-1', handleInlineQuickAdd)}>
         <div className="dp-row" style={{ gap: 5 }}>
           <strong style={{ fontSize: '0.82rem', marginInlineEnd: 4 }}>Add to Today:</strong>
@@ -1182,15 +1191,15 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
       )}
 
       {/* Overdue Alert Banner + 4 Clickable KPI Counters */}
-      {!rolloverDismissed && (overdueChores.length > 0 || yesterdayLeftovers.length > 0) && (
+      {!rolloverDismissed && (overdueChores.length > 0 || (allowCarryForward && yesterdayLeftovers.length > 0)) && (
         <div className="dp-banner" style={{ margin: 0 }}>
           <span className="dp-row">
             <AlertTriangle size={16} />
             {overdueChores.length > 0 && `${overdueChores.length} overdue chore(s). `}
-            {yesterdayLeftovers.length > 0 && `${yesterdayLeftovers.length} unfinished item(s) from ${yesterday}.`}
+            {allowCarryForward && yesterdayLeftovers.length > 0 && `${yesterdayLeftovers.length} unfinished item(s) from ${yesterday}.`}
           </span>
           <div className="dp-row">
-            {yesterdayLeftovers.length > 0 && (
+            {allowCarryForward && yesterdayLeftovers.length > 0 && (
               <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={() => setRolloverOpen(true)}>
                 Open Rollover Drawer
               </button>
@@ -1202,7 +1211,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
         </div>
       )}
 
-      {mp.todayShowKpis && (
+      {!simpleMode && mp.todayShowKpis && (
       <div className="dp-kpi-grid" style={{ marginBottom: 0 }}>
         <button type="button" className="dp-kpi-card" onClick={() => setActiveView('calendar')}>
           <span className="dp-kpi-value">{isViewingToday ? upcomingEvents.length : dayEvents.length}</span>
@@ -1233,23 +1242,26 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
 
           <div className="dp-section-title">
             <span className="dp-row">
-              <Clock size={16} /> {isViewingToday ? 'Still Upcoming Today' : 'Time-Block Schedule'}
+              <Clock size={16} /> {simpleMode ? 'Today’s Events' : isViewingToday ? 'Still Upcoming Today' : 'Time-Block Schedule'}
             </span>
             <div className="dp-row">
-              <button
-                type="button"
-                className={`dp-btn dp-btn-sm ${showActualRail ? 'dp-btn-primary' : ''}`}
-                title="Planned View shows your intended schedule. Planned vs. Actual lets you record when events really started & finished so you can see schedule drift."
-                onClick={() => setShowActualRail((v) => !v)}
-              >
-                {showActualRail ? 'Planned vs. Actual' : 'Planned View'}
-              </button>
+              {!simpleMode && (
+                <button
+                  type="button"
+                  className={`dp-btn dp-btn-sm ${showActualRail ? 'dp-btn-primary' : ''}`}
+                  title="Planned View shows your intended schedule. Planned vs. Actual lets you record when events really started & finished so you can see schedule drift."
+                  onClick={() => setShowActualRail((v) => !v)}
+                >
+                  {showActualRail ? 'Planned vs. Actual' : 'Planned View'}
+                </button>
+              )}
               <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('calendar')}>
-                Flow Calendar →
+                {simpleMode ? 'Calendar →' : 'Flow Calendar →'}
               </button>
             </div>
           </div>
 
+          {!simpleMode && (
           <div style={{ fontSize: '0.82rem' }}>
             <div className="dp-between" style={{ marginBottom: 4 }}>
               <span className="dp-muted">
@@ -1271,6 +1283,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
               />
             </div>
           </div>
+          )}
 
           {/* Upcoming Schedule (clickable to jump straight into Flow Calendar & open event!) */}
           <div className="dp-stack" style={{ gap: 6 }}>
@@ -1305,7 +1318,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           )}
 
           {/* Free Time Finder — ONLY shows remaining gaps AFTER current time on Today! */}
-          {mp.todayShowFreeTime && activeDate >= clock.date && (
+          {!simpleMode && mp.todayShowFreeTime && activeDate >= clock.date && (
             <details className="dp-details" open={freeGaps.length > 0}>
               <summary>
                 Free Time Remaining ({freeGaps.length} open gap{freeGaps.length === 1 ? '' : 's'} ≥ 30m
@@ -1343,7 +1356,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           )}
 
           {/* Top Three Priorities */}
-          {mp.todayShowTop3 && (
+          {!simpleMode && mp.todayShowTop3 && (
             <>
               <div className="dp-section-title" style={{ marginTop: 8 }}>
                 <span className="dp-row">
@@ -1594,6 +1607,44 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
               </div>
             </>
           )}
+
+          {/* Simple Mode: Compact Chores Due Today Block */}
+          {simpleMode && (
+            <div className="dp-stack" style={{ gap: 6, marginTop: 8 }}>
+              <div className="dp-section-title">
+                <span>Chores Due ({overdueChores.length + dueChores.length})</span>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('chores')}>
+                  All Chores →
+                </button>
+              </div>
+              {[...overdueChores, ...dueChores].length === 0 ? (
+                <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+                  No chores due on {activeDate}.
+                </p>
+              ) : (
+                [...overdueChores, ...dueChores].map((ch) => (
+                  <div key={ch.id} className="dp-between" style={{ padding: '6px 8px', borderBottom: '1px dotted var(--dp-border)', gap: 8 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ fontSize: '0.9rem' }}>{ch.title}</strong>
+                      <div className="dp-muted" style={{ fontSize: '0.75rem' }}>
+                        Due {ch.payload.nextDueDate}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-primary dp-btn-sm"
+                      onClick={async () => {
+                        await completeActionAtomically(ch.id, { completedDateIso: activeDate });
+                        pushToast(`Completed chore "${ch.title}"`, { canUndo: true });
+                      }}
+                    >
+                      <Check size={13} /> Done
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
         </section>
 
         {timeSlotRequest && <TaskTimeSlotDialog request={timeSlotRequest} onClose={() => setTimeSlotRequest(null)} />}
@@ -1605,11 +1656,16 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           {mp.todayShowNotes && (
           <section className="dp-today-notes dp-stack" aria-labelledby="today-notes-heading">
             <div className="dp-today-notes-toolbar">
-              <h2 id="today-notes-heading" className="dp-section-title">Daily Notes</h2>
-              <button type="button" className="dp-btn dp-btn-sm" onClick={() => openDailyNotesArchive(activeDate)}>
-                <CalendarPlus size={14} aria-hidden="true" /> Open archive
-              </button>
+              <h2 id="today-notes-heading" className="dp-section-title">
+                {simpleMode && !allowIndependentDailyNotes ? 'Daily Journal' : 'Daily Notes'}
+              </h2>
+              {(!simpleMode || allowIndependentDailyNotes) && (
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => openDailyNotesArchive(activeDate)}>
+                  <CalendarPlus size={14} aria-hidden="true" /> Open archive
+                </button>
+              )}
             </div>
+            {(!simpleMode || allowIndependentDailyNotes) && (
             <label className="dp-today-notes-mode">
               <span>Daily Notes mode</span>
               <select className="dp-select" value={dailyNotesMode} onChange={(event) => {
@@ -1619,7 +1675,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                 {DAILY_NOTES_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
-            {dailyNotesMode !== 'independent' && (
+            )}
+            {effectiveDailyNotesMode !== 'independent' && (
               <div className="dp-today-note dp-stack">
                 <div className="dp-today-notes-toolbar">
                   <h3>Daily journal</h3>
@@ -1655,7 +1712,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                 )}
               </div>
             )}
-            {dailyNotesMode !== 'journal' && (() => {
+            {effectiveDailyNotesMode !== 'journal' && (() => {
               const allIndependent = dateLinkedNotes.filter(
                 (note) => !note.payload.archived && note.status !== 'archived' && (dailyNotesMode !== 'both' || note.id !== canonicalDailyNote?.id)
               );
@@ -1780,8 +1837,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           </section>
           )}
 
-          {/* Unlimited Custom Daily Note Sections (Section 11.1) */}
-          {customDailySections.length > 0 && (
+          {/* Unlimited Custom Daily Note Sections (Advanced Mode) */}
+          {!simpleMode && customDailySections.length > 0 && (
             <div className="dp-grid-2" style={{ gap: 10 }}>
               {customDailySections.map((sec) => {
                 const legacyKey = sec.id === 'sec_tonight' ? 'tonight' : sec.id === 'sec_gratitude' ? 'gratitude' : null;
@@ -1813,8 +1870,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
             </div>
           )}
 
-          {/* Upcoming Important Items (Lookahead across Future Days — Section 11) */}
-          {upcomingImportantItems.length > 0 && (
+          {/* Upcoming Important Items (Advanced Mode) */}
+          {!simpleMode && upcomingImportantItems.length > 0 && (
             <div className="dp-card dp-stack" style={{ padding: 10, gap: 6, background: 'var(--dp-surface-2)' }}>
               <div className="dp-between">
                 <strong style={{ fontSize: '0.86rem' }}>
@@ -1838,7 +1895,9 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
             </div>
           )}
 
-          {/* Today's Logged Meals & Daily Photos Quick Strip (Synced with Food History & Diary!) */}
+          {/* Today's Logged Meals & Daily Photos Quick Strip, Tracker Strip, Weather & Facts (Advanced Mode) */}
+          {!simpleMode && (
+          <>
           <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
             <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
               <strong style={{ fontSize: '0.86rem' }}>🍽️ Meals Logged Today ({todayFoodLogs.length}) &amp; 📷 Photos ({diary.photos?.length ?? 0})</strong>
@@ -1960,6 +2019,11 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           {/* Compact Live Weather Card (1-click log to Diary) */}
           <WeatherCard compact onInsertWeatherNote={(summary) => void saveDiaryField({ weatherNote: summary })} />
 
+          {/* Optional Pinned Smart Home Widget on Today */}
+          {settings.homeAssistantConfig?.enabled && settings.homeAssistantConfig?.showOnToday && (
+            <SmartHomeWidget compact title="Pinned Smart Home" />
+          )}
+
           {settings.showFactsWidget && mp.todayShowFacts ? (
             <div className="dp-card dp-stack" style={{ padding: 12, gap: 8, background: 'var(--dp-surface-2)' }}>
               <div className="dp-between">
@@ -2050,6 +2114,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
             >
               Show Daily Learning Fact Widget (120+ Facts)
             </button>
+          )}
+          </>
           )}
         </section>
       </div>

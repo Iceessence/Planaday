@@ -1,7 +1,37 @@
-import type { LifeRecord } from './types';
+import type { LifeRecord, ViewDataScope } from './types';
 
 export function isRecordVisibleForProfile(record: LifeRecord, profileId: string): boolean {
-  return !profileId || profileId === 'all' || !record.ownerProfileId ||
-    record.ownerProfileId === profileId || Boolean(record.sharedWithAll) ||
-    Boolean(record.sharedWithProfileIds?.includes(profileId)) || record.assigneeId === profileId;
+  return (
+    !profileId ||
+    profileId === 'all' ||
+    !record.ownerProfileId ||
+    record.ownerProfileId === profileId ||
+    Boolean(record.sharedWithAll) ||
+    Boolean(record.sharedWithProfileIds?.includes(profileId)) ||
+    record.assigneeId === profileId
+  );
+}
+
+export function isRecordShared(record: LifeRecord): boolean {
+  if (record.sharePermission === 'read' || record.sharePermission === 'edit') return true;
+  if (record.sharedWithAll) return true;
+  if (Array.isArray(record.sharedWithProfileIds) && record.sharedWithProfileIds.length > 0) return true;
+  if (Array.isArray(record.sharedWithUserIds) && record.sharedWithUserIds.length > 0) return true;
+  return false;
+}
+
+export function isRecordReadOnly(record: LifeRecord): boolean {
+  return record.sharePermission === 'read';
+}
+
+export function filterRecordsByViewScope<T extends LifeRecord>(
+  records: T[],
+  scope: ViewDataScope | undefined
+): T[] {
+  if (!scope || scope === 'combined') return records;
+  if (scope === 'shared') {
+    return records.filter((r) => isRecordShared(r));
+  }
+  // 'personal': records owned by the user (exclude records owned by others shared with me)
+  return records.filter((r) => r.sharePermission !== 'read' && r.sharePermission !== 'edit');
 }

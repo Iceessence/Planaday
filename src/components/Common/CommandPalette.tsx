@@ -97,6 +97,9 @@ export const CommandPalette: React.FC = () => {
       ['scanner', 'Go to Note Scanner & OCR', 'scanner'],
       ['pdf_studio', 'Go to PDF Reader & Editor', 'pdf_studio'],
       ['spaces', 'Go to Custom Spaces'],
+      ['shared', 'Go to Shared Family Hub', 'shared'],
+      ['smart_home', 'Go to Smart Home (Home Assistant)', 'smart_home'],
+      ['ai_assistant', 'Go to Local & BYOK AI Assistant'],
     ];
     const enabledNavItems = navItems.filter(([, , mod]) => !mod || isModuleEnabled(mod));
     const customTabActions: PaletteAction[] = (settings.customTabs ?? []).map((ct) => ({

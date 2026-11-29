@@ -57,6 +57,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { isSimpleMode, isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
 import { computeChoreFreshnessAtDate } from '../../core/recurrence';
 import type { ChorePayload, ModuleId, NavView } from '../../core/types';
 
@@ -246,16 +247,23 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
         { view: 'spaces', label: 'Custom Spaces', icon: <Layers size={17} /> },
         { view: 'rituals', label: 'Rituals & Contexts', icon: <LayoutDashboard size={17} /> },
         { view: 'insights', label: 'Insights & Heatmaps', icon: <BarChart3 size={17} /> },
+        { view: 'shared', label: 'Shared Family', moduleId: 'shared', icon: <Users size={17} /> },
+        { view: 'smart_home', label: 'Smart Home (HA)', moduleId: 'smart_home', icon: <Home size={17} /> },
         { view: 'automations', label: 'Automations', icon: <Zap size={17} /> },
+        { view: 'ai_assistant', label: 'AI Assistant', moduleId: 'ai', icon: <Sparkles size={17} /> },
         { view: 'guide', label: 'Guide & Help', icon: <HelpCircle size={17} /> },
         { view: 'trash', label: 'Trash (30d)', icon: <Trash2 size={17} />, badgeCount: trashedRecords.length || undefined },
         { view: 'settings', label: 'Settings & Themes', icon: <Settings size={17} /> },
       ],
     },
   ], [openTasksCount, dueChoresCount, trashedRecords.length]);
+  const simpleMode = isSimpleMode(settings);
   const visibleGroups = React.useMemo(() => groups.map((group) => ({ ...group, items: group.items.filter((item) =>
-    (!item.moduleId || isModuleEnabled(item.moduleId)) && !settings.hiddenSidebarViews.includes(item.view))
-  })).filter((group) => group.items.length), [groups, isModuleEnabled, settings.enabledModules, settings.hiddenSidebarViews]);
+    (!item.moduleId || isModuleEnabled(item.moduleId)) &&
+    !settings.hiddenSidebarViews.includes(item.view) &&
+    isViewVisibleInInterfaceMode(settings, item.view, item.moduleId)
+  )
+  })).filter((group) => group.items.length), [groups, isModuleEnabled, settings]);
 
   return (
     <aside className="dp-sidebar" aria-label="Primary Planner Navigation">
@@ -277,8 +285,9 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
         </button>
       </div>
 
-      {/* User-Created Custom Sidebar Tabs */}
+      {/* User-Created Custom Sidebar Tabs (shown in Advanced Mode or when user created custom tabs) */}
       <nav aria-label="Primary">
+      {(!simpleMode || settings.customTabs.length > 0) && (
       <div className="dp-nav-group">
         {!collapsed && (
           <div className="dp-nav-group-label" style={{ justifyContent: 'space-between' }}>
@@ -364,6 +373,7 @@ export const Sidebar: React.FC<{ collapsed: boolean; onToggleCollapse: () => voi
           </button>
         ))}
       </div>
+      )}
 
       {visibleGroups.map((group) => {
         const visibleItems = group.items;

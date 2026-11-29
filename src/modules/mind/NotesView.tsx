@@ -21,6 +21,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { isRecordVisibleForProfile, useApp, useSyncState } from '../../core/AppContext';
+import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
 import {
   createNamedNoteCheckpoint,
   createRecord,
@@ -697,16 +698,22 @@ export const NotesView: React.FC = () => {
     setDailyCalendarMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   };
 
+  const simpleMode = isSimpleMode(settings);
+  const showKnowledgeGraph = !simpleMode || hasAdvancedFeature(settings, 'extra_modules');
   return (
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-4)' }}>
       <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <h2>Rich Block / Live-Markdown Notes, Daily Notes Archive &amp; Knowledge Graph</h2>
+          <h2>{simpleMode ? 'Notes' : 'Rich Block / Live-Markdown Notes, Daily Notes Archive & Knowledge Graph'}</h2>
           <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.84rem' }}>
-            Unlimited word count · Unified Daily Notes (zero duplication) · [[WikiLinks]] &amp; Backlinks · Blobs &amp; Voice Memos
+            {simpleMode
+              ? 'Search, write, and organize your saved notes.'
+              : 'Unlimited word count · Unified Daily Notes (zero duplication) · [[WikiLinks]] & Backlinks · Blobs & Voice Memos'}
           </p>
         </div>
         <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+          {!simpleMode && (
+          <>
           <button
             type="button"
             className={`dp-btn dp-btn-sm ${notesTab === 'all' ? 'dp-btn-primary' : ''}`}
@@ -737,6 +744,9 @@ export const NotesView: React.FC = () => {
           >
             Period Notes ({periodScopedNotes.length})
           </button>
+          </>
+          )}
+          {showKnowledgeGraph && (
           <button
             type="button"
             className={`dp-btn dp-btn-sm ${notesTab === 'graph' || viewMode === 'graph' ? 'dp-btn-primary' : ''}`}
@@ -748,11 +758,14 @@ export const NotesView: React.FC = () => {
           >
             <Network size={14} /> Connection Graph
           </button>
+          )}
+          {!simpleMode && (
           <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('scanner')}>
             <Camera size={14} /> Scan Physical Note
           </button>
+          )}
           <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={guardAction('action-1', () => handleCreateNote())}>
-            <FilePlus size={14} /> New Note
+            <FilePlus size={14} /> {simpleMode ? 'Add Note' : 'New Note'}
           </button>
         </div>
       </div>
@@ -1038,7 +1051,8 @@ export const NotesView: React.FC = () => {
         </div>
       </TabSettingsDrawer>
 
-      {/* Subject Notebooks Bar (9 editable defaults + custom) */}
+      {/* Subject Notebooks Bar (Advanced Mode — hidden in Simple Mode) */}
+      {!simpleMode && (
       <div className="dp-row" style={{ gap: 6 }}>
         <button
           type="button"
@@ -1071,6 +1085,7 @@ export const NotesView: React.FC = () => {
           }}
         />
       </div>
+      )}
 
       {/* Easy Sort & Filter Bar for Notes */}
       <SortFilterBar
@@ -2027,57 +2042,57 @@ export const NotesView: React.FC = () => {
                           .slice(0, safePageIdx + pIdx)
                           .reduce((acc, pg) => acc + pg.split(/\r?\n/).length + 1, 0);
                         return (
-                        <div key={pIdx} className="dp-card dp-stack" style={{ ...noteStyle, padding: 14, minHeight: 300 }}>
-                          {pageText.split(/\r?\n/).map((line, idx) => {
-                            const checkMatch = line.match(/^(\s*)-\s+\[([ xX])\]\s+(.*)$/);
-                            if (checkMatch) {
-                              const checked = checkMatch[2].toLowerCase() === 'x';
-                              const label = checkMatch[3];
-                              const exactLineIdx = pageStartOffset + idx;
-                              return (
-                                <div key={idx} className="dp-between" style={{ marginInlineStart: checkMatch[1].length * 8 }}>
-                                  <label className="dp-row" style={{ cursor: 'pointer' }}>
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      onChange={() => {
-                                        const lines = bodyBuffer.value.split(/\r?\n/);
-                                        const targetIdx = lines[exactLineIdx] === line ? exactLineIdx : lines.indexOf(line);
-                                        if (targetIdx >= 0) {
-                                          lines[targetIdx] = `${checkMatch[1]}- [${checked ? ' ' : 'x'}] ${label}`;
-                                          handleContentChange(lines.join('\n'));
-                                        }
+                          <div key={pIdx} className="dp-card dp-stack" style={{ ...noteStyle, padding: 14, minHeight: 300 }}>
+                            {pageText.split(/\r?\n/).map((line, idx) => {
+                              const checkMatch = line.match(/^(\s*)-\s+\[([ xX])\]\s+(.*)$/);
+                              if (checkMatch) {
+                                const checked = checkMatch[2].toLowerCase() === 'x';
+                                const label = checkMatch[3];
+                                const exactLineIdx = pageStartOffset + idx;
+                                return (
+                                  <div key={idx} className="dp-between" style={{ marginInlineStart: checkMatch[1].length * 8 }}>
+                                    <label className="dp-row" style={{ cursor: 'pointer' }}>
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => {
+                                          const lines = bodyBuffer.value.split(/\r?\n/);
+                                          const targetIdx = lines[exactLineIdx] === line ? exactLineIdx : lines.indexOf(line);
+                                          if (targetIdx >= 0) {
+                                            lines[targetIdx] = `${checkMatch[1]}- [${checked ? ' ' : 'x'}] ${label}`;
+                                            handleContentChange(lines.join('\n'));
+                                          }
+                                        }}
+                                      />
+                                      <span style={{ textDecoration: checked ? 'line-through' : undefined }}>{renderInlineRich(label)}</span>
+                                    </label>
+                                    <button
+                                      type="button"
+                                      className="dp-btn dp-btn-ghost dp-btn-sm"
+                                      onClick={async () => {
+                                        await createRecord<TaskPayload>(
+                                          'task',
+                                          label,
+                                          { subtasks: [], boardColumn: 'next', sourceProvenance: `note:${activeNote.id}` },
+                                          { doDate: logicalToday, links: [{ targetId: activeNote.id, targetType: 'note', relation: 'attached_note' }] }
+                                        );
+                                        pushToast(`Linked "${label}" as real Task`, { canUndo: true });
                                       }}
-                                    />
-                                    <span style={{ textDecoration: checked ? 'line-through' : undefined }}>{renderInlineRich(label)}</span>
-                                  </label>
-                                  <button
-                                    type="button"
-                                    className="dp-btn dp-btn-ghost dp-btn-sm"
-                                    onClick={async () => {
-                                      await createRecord<TaskPayload>(
-                                        'task',
-                                        label,
-                                        { subtasks: [], boardColumn: 'next', sourceProvenance: `note:${activeNote.id}` },
-                                        { doDate: logicalToday, links: [{ targetId: activeNote.id, targetType: 'note', relation: 'attached_note' }] }
-                                      );
-                                      pushToast(`Linked "${label}" as real Task`, { canUndo: true });
-                                    }}
-                                  >
-                                    Link as Task
-                                  </button>
-                                </div>
-                              );
-                            }
-                            if (line.startsWith('### ')) return <h4 key={idx} style={{ margin: '4px 0' }}>{renderInlineRich(line.slice(4))}</h4>;
-                            if (line.startsWith('## ')) return <h3 key={idx} style={{ margin: '4px 0' }}>{renderInlineRich(line.slice(3))}</h3>;
-                            if (line.startsWith('# ')) return <h2 key={idx} style={{ margin: '4px 0' }}>{renderInlineRich(line.slice(2))}</h2>;
-                            if (line.startsWith('> ')) return <blockquote key={idx} style={{ margin: 0, paddingInlineStart: 12, borderInlineStart: '3px solid var(--dp-accent)' }}>{renderInlineRich(line.slice(2))}</blockquote>;
-                            if (line.trim() === '---') return <hr key={idx} style={{ border: 'none', borderTop: '1px solid var(--dp-border)', margin: '8px 0' }} />;
-                            return <p key={idx} style={{ margin: '2px 0' }}>{line ? renderInlineRich(line) : '\u00A0'}</p>;
-                          })}
-                        </div>
-                      );
+                                    >
+                                      Link as Task
+                                    </button>
+                                  </div>
+                                );
+                              }
+                              if (line.startsWith('### ')) return <h4 key={idx} style={{ margin: '4px 0' }}>{renderInlineRich(line.slice(4))}</h4>;
+                              if (line.startsWith('## ')) return <h3 key={idx} style={{ margin: '4px 0' }}>{renderInlineRich(line.slice(3))}</h3>;
+                              if (line.startsWith('# ')) return <h2 key={idx} style={{ margin: '4px 0' }}>{renderInlineRich(line.slice(2))}</h2>;
+                              if (line.startsWith('> ')) return <blockquote key={idx} style={{ margin: 0, paddingInlineStart: 12, borderInlineStart: '3px solid var(--dp-accent)' }}>{renderInlineRich(line.slice(2))}</blockquote>;
+                              if (line.trim() === '---') return <hr key={idx} style={{ border: 'none', borderTop: '1px solid var(--dp-border)', margin: '8px 0' }} />;
+                              return <p key={idx} style={{ margin: '2px 0' }}>{line ? renderInlineRich(line) : '\u00A0'}</p>;
+                            })}
+                          </div>
+                        );
                       })}
                     </div>
                   </div>

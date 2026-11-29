@@ -10,9 +10,17 @@ import { ServerBlobStore } from './blobs.js';
 import { fetchAndParseRecipeUrl } from './recipeProxy.js';
 import { fetchRemoteIcs, lookupBarcodeOpenFoodFacts } from './icsProxy.js';
 import { ServerAlarmScheduler } from './alarmScheduler.js';
-import { ServerAuthStore, type AuthenticatedPrincipal } from './auth.js';
+import {
+  OWNER_USER_ID,
+  ServerAuthStore,
+  type AuthenticatedPrincipal,
+  type InvitationGrantSpec,
+  type SharePermission,
+  type ShareResourceType,
+} from './auth.js';
 import { safeOutboundFetch } from './outboundPolicy.js';
 import { GpuServiceBridge } from './gpuBridge.js';
+import { haProxyRequest } from './homeAssistantProxy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -147,18 +155,36 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     return true;
   }
 
-  // Connected SSE clients for live LAN/Tailscale sync push (with explicit shutdown cleanup)
-  const sseClients = new Set<{ deviceId: string; write: (msg: string) => void; close: () => void }>();
+  // Connected SSE clients for live LAN/Tailscale sync push (with token/user tracking for instant revocation disconnect)
+  const sseClients = new Set<{
+    deviceId: string;
+    tokenId: string | null;
+    userId: string | null;
+    write: (msg: string) => void;
+    close: () => void;
+  }>();
 
-  function broadcastSyncUpdate(sourceDeviceId: string, seq: number) {
+  function disconnectSseForToken(tokenId: string) {
+    for (const client of Array.from(sseClients)) {
+      if (client.tokenId === tokenId) client.close();
+    }
+  }
+
+  function disconnectSseForUser(userId: string) {
+    for (const client of Array.from(sseClients)) {
+      if (client.userId === userId) client.close();
+    }
+  }
+
+  function broadcastSyncUpdate(sourceDeviceId: string, seq: number, targetUserIds?: Set<string> | null) {
     const payload = `event: sync-update\ndata: ${JSON.stringify({ sourceDeviceId, seq })}\n\n`;
     for (const client of sseClients) {
-      if (client.deviceId !== sourceDeviceId) {
-        try {
-          client.write(payload);
-        } catch {
-          sseClients.delete(client);
-        }
+      if (client.deviceId === sourceDeviceId) continue;
+      if (targetUserIds && client.userId && !targetUserIds.has(client.userId)) continue;
+      try {
+        client.write(payload);
+      } catch {
+        sseClients.delete(client);
       }
     }
   }
@@ -204,8 +230,19 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
       authEnabled: authStore.isAuthEnforced(),
       ownerInitialized: authStore.isOwnerInitialized(),
       authenticated: Boolean(principal),
+      ownerEntitlement: Boolean(principal && principal.role === 'owner'),
       principal: principal
-        ? { tokenId: principal.tokenId, deviceId: principal.deviceId, label: principal.label, role: principal.role, allowedWorkspaces: principal.allowedWorkspaces }
+        ? {
+            tokenId: principal.tokenId,
+            userId: principal.userId,
+            username: principal.username,
+            displayName: principal.displayName,
+            privateWorkspaceId: principal.privateWorkspaceId,
+            deviceId: principal.deviceId,
+            label: principal.label,
+            role: principal.role,
+            allowedWorkspaces: principal.allowedWorkspaces,
+          }
         : null,
     };
   });
@@ -264,8 +301,184 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
 
   app.post<{ Body: { tokenId: string } }>('/api/auth/revoke', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;
-    const ok = authStore.revokeToken(req.body?.tokenId ?? '');
+    const tokenId = req.body?.tokenId ?? '';
+    const res = authStore.revokeToken(tokenId);
+    if (res.ok) disconnectSseForToken(tokenId);
+    return reply.send({ ok: res.ok });
+  });
+
+  // --- Multi-User Family Accounts, Invitations & Server-Enforced Sharing ---
+  app.get('/api/users', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    return reply.send({ ok: true, users: authStore.listUsers() });
+  });
+
+  app.post<{ Body: { username: string; displayName: string; passphrase: string; role?: 'owner' | 'member' } }>(
+    '/api/users/register',
+    async (req, reply) => {
+      if (!(await requireAuthGuard(req, reply, true))) return;
+      try {
+        const { username, displayName, passphrase, role = 'member' } = req.body ?? {};
+        const user = authStore.createUserAccount({
+          username,
+          displayName,
+          passphrase,
+          role,
+          createdBy: req.principal?.userId ?? OWNER_USER_ID,
+        });
+        return reply.code(200).send({ ok: true, user });
+      } catch (err) {
+        return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Could not create user' });
+      }
+    }
+  );
+
+  app.post<{ Body: { username: string; passphrase: string; deviceId?: string; deviceLabel?: string } }>(
+    '/api/users/signin',
+    async (req, reply) => {
+      if (!checkAuthRateLimit(req, reply, 'user_signin', 20, 60_000)) return;
+      try {
+        const { username, passphrase, deviceId = 'family-device', deviceLabel = 'Family Device' } = req.body ?? {};
+        if (!username || !passphrase) {
+          return reply.code(400).send({ ok: false, error: 'Missing username or passphrase.' });
+        }
+        const res = authStore.signInUser(username, passphrase, deviceId, deviceLabel);
+        return reply.code(200).send({ ok: true, ...res });
+      } catch (err) {
+        return reply.code(401).send({ ok: false, error: err instanceof Error ? err.message : 'Sign-in failed' });
+      }
+    }
+  );
+
+  app.get('/api/invitations', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, true))) return;
+    return reply.send({ ok: true, invitations: authStore.listInvitations() });
+  });
+
+  app.post<{
+    Body: {
+      label?: string;
+      targetRole?: 'owner' | 'member';
+      grantedShares?: InvitationGrantSpec[];
+      ttlHours?: number;
+    };
+  }>('/api/invitations', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, true))) return;
+    const { label = 'Family Member', targetRole = 'member', grantedShares = [], ttlHours = 48 } = req.body ?? {};
+    const res = authStore.createInvitation({
+      createdBy: req.principal?.userId ?? OWNER_USER_ID,
+      label,
+      targetRole,
+      grantedShares,
+      ttlHours,
+    });
+    return reply.send({ ok: true, ...res });
+  });
+
+  app.post<{
+    Body: {
+      code: string;
+      username: string;
+      displayName: string;
+      passphrase: string;
+      deviceId?: string;
+      deviceLabel?: string;
+    };
+  }>('/api/invitations/redeem', async (req, reply) => {
+    if (!checkAuthRateLimit(req, reply, 'invite_redeem', 20, 60_000)) return;
+    try {
+      const { code, username, displayName, passphrase, deviceId = 'family-device', deviceLabel } = req.body ?? {};
+      if (!code || !username || !passphrase) {
+        return reply.code(400).send({ ok: false, error: 'Missing invitation code, username, or passphrase.' });
+      }
+      const res = authStore.redeemInvitation({ code, username, displayName, passphrase, deviceId, deviceLabel });
+      return reply.send({ ok: true, ...res });
+    } catch (err) {
+      return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Invitation redemption failed' });
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/api/invitations/:id/revoke', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, true))) return;
+    const ok = authStore.revokeInvitation(req.params.id, req.principal?.userId ?? OWNER_USER_ID);
     return reply.send({ ok });
+  });
+
+  app.get('/api/shares', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    const uid = req.principal?.userId ?? OWNER_USER_ID;
+    return reply.send({ ok: true, shares: authStore.listSharesForUser(uid) });
+  });
+
+  app.post<{
+    Body: {
+      targetUserId: string;
+      resourceType: ShareResourceType;
+      resourceId: string;
+      permission?: SharePermission;
+      label?: string;
+    };
+  }>('/api/shares', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    try {
+      const actorId = req.principal?.userId ?? OWNER_USER_ID;
+      const { targetUserId, resourceType, resourceId, permission = 'read', label } = req.body ?? {};
+      if (!targetUserId || !resourceType || !resourceId) {
+        return reply.code(400).send({ ok: false, error: 'Missing targetUserId, resourceType, or resourceId.' });
+      }
+      // Verify the caller owns a specific record before sharing it!
+      if (resourceType === 'record') {
+        const existingRec = syncDb.getRecordById(resourceId);
+        if (existingRec && (existingRec.ownerUserId || OWNER_USER_ID) !== actorId) {
+          return reply.code(403).send({ ok: false, error: 'Only the record owner can share this record.' });
+        }
+      }
+      const share = authStore.grantShare({
+        ownerUserId: actorId,
+        targetUserId,
+        resourceType,
+        resourceId,
+        permission,
+        label,
+      });
+      const seq = syncDb.advanceSeq();
+      broadcastSyncUpdate(req.principal?.deviceId ?? 'server', seq, new Set([actorId, targetUserId]));
+      return reply.send({ ok: true, share });
+    } catch (err) {
+      return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Could not grant share' });
+    }
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/shares/:id', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    try {
+      const actorId = req.principal?.userId ?? OWNER_USER_ID;
+      const actorRole = req.principal?.role ?? 'owner';
+      const share = authStore.getShareById(req.params.id);
+      if (!share || share.revokedAt) {
+        return reply.code(404).send({ ok: false, error: 'Share not found or already revoked.' });
+      }
+      const allRecords = syncDb.getAllRecords();
+      const affectedIds = allRecords.filter((r) => authStore.doesShareMatchRecord(share, r)).map((r) => r.id);
+      const nextSeq = syncDb.advanceSeq();
+      const res = authStore.revokeShare(req.params.id, actorId, actorRole, nextSeq, affectedIds);
+      if (res.ok && res.targetUserId) {
+        // Notify revoked user before closing their live SSE stream so clients evict stale copies immediately
+        broadcastSyncUpdate('server-revoke', nextSeq, new Set([res.targetUserId]));
+        disconnectSseForUser(res.targetUserId);
+      }
+      return reply.send({ ok: res.ok, revokedRecordCount: affectedIds.length });
+    } catch (err) {
+      return reply.code(403).send({ ok: false, error: err instanceof Error ? err.message : 'Could not revoke share' });
+    }
+  });
+
+  app.get<{ Querystring: { limit?: string } }>('/api/shares/activity', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    const uid = req.principal?.userId ?? OWNER_USER_ID;
+    const role = req.principal?.role ?? 'owner';
+    const limit = Number(req.query?.limit ?? 50);
+    return reply.send({ ok: true, activity: authStore.listShareActivity(uid, role, Number.isFinite(limit) ? limit : 50) });
   });
 
   // --- Storage & Verified Backup Routes ---
@@ -340,42 +553,113 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     }
   });
 
-  // --- Sync Routes (Workspace-Scoped Authorization + Server Identity) ---
+  // --- Sync Routes (Strict Server-Side Multi-User & Workspace ACLs + Server Identity) ---
   app.post<{ Body: { deviceId: string; operations: IncomingOp[] } }>('/api/sync/push', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
     const { deviceId, operations } = req.body ?? { deviceId: 'unknown', operations: [] };
     const ops = Array.isArray(operations) ? operations : [];
+    const principal = req.principal ?? null;
+    const allowed = principal?.allowedWorkspaces;
+    const cachedShares = principal ? authStore.getActiveSharesTargetingUser(principal.userId) : [];
 
-    // Enforce strict workspace authorization for scoped non-owner tokens:
-    // 1. Target record MUST declare an explicit allowed workspaceId (no default fallback to ws_personal).
-    // 2. If the record already exists on the server, its existing workspace_id MUST ALSO be in allowedWorkspaces
-    //    so a scoped token cannot reassign or overwrite a record belonging to a forbidden workspace!
-    const allowed = req.principal?.allowedWorkspaces;
-    if (allowed && allowed.length > 0) {
-      for (const op of ops) {
-        const ws = typeof op.record?.workspaceId === 'string' ? op.record.workspaceId.trim() : '';
-        if (op.record && (!ws || !allowed.includes(ws))) {
-          return reply.code(403).send({
-            ok: false,
-            error: `Device token is not authorized to modify workspace "${ws || '(unspecified)'}".`,
-            code: 'WORKSPACE_FORBIDDEN',
-          });
-        }
-        const targetId = op.record?.id ?? op.recordId;
-        if (targetId) {
-          const existingWs = syncDb.getRecordWorkspaceId(targetId);
-          if (existingWs && !allowed.includes(existingWs)) {
+    const sanitizedOps: IncomingOp[] = [];
+    const sharedEditLogs: Array<{ recordId: string; title: string }> = [];
+
+    for (const op of ops) {
+      const targetId = op.record?.id ?? op.recordId;
+      const existing = targetId ? syncDb.getRecordById(targetId) : null;
+
+      if (principal) {
+        if (existing) {
+          const perm = authStore.getEffectiveRecordPermission(principal, existing, cachedShares);
+          if (!perm) {
             return reply.code(403).send({
               ok: false,
-              error: `Device token is not authorized to overwrite record "${targetId}" in workspace "${existingWs}".`,
+              error: `Not authorized to modify record "${targetId}".`,
+              code: 'RECORD_FORBIDDEN',
+            });
+          }
+          if (perm === 'read') {
+            return reply.code(403).send({
+              ok: false,
+              error: `Read-only share cannot modify record "${targetId}".`,
+              code: 'SHARE_READ_ONLY',
+            });
+          }
+          if (perm === 'edit') {
+            // Shared editor cannot hijack ownership or move record across workspaces
+            if (op.record) {
+              const nextWs = typeof op.record.workspaceId === 'string' ? op.record.workspaceId.trim() : existing.workspaceId;
+              if (nextWs && nextWs !== existing.workspaceId) {
+                return reply.code(403).send({
+                  ok: false,
+                  error: 'Shared editor cannot move record to a different workspace.',
+                  code: 'WORKSPACE_FORBIDDEN',
+                });
+              }
+              sanitizedOps.push({
+                ...op,
+                record: {
+                  ...op.record,
+                  workspaceId: existing.workspaceId,
+                  ownerUserId: existing.ownerUserId || OWNER_USER_ID,
+                },
+              });
+              sharedEditLogs.push({ recordId: existing.id, title: op.record.title || existing.title });
+              continue;
+            }
+          }
+          // Owner modifying own record — still enforce scoped token allowedWorkspaces (including empty []!)
+          if (Array.isArray(allowed)) {
+            const ws = typeof op.record?.workspaceId === 'string' ? op.record.workspaceId.trim() : existing.workspaceId;
+            if (!ws || !allowed.includes(ws) || !allowed.includes(existing.workspaceId)) {
+              return reply.code(403).send({
+                ok: false,
+                error: `Device token is not authorized to modify workspace "${ws || '(unspecified)'}".`,
+                code: 'WORKSPACE_FORBIDDEN',
+              });
+            }
+          }
+          sanitizedOps.push(
+            op.record
+              ? { ...op, record: { ...op.record, ownerUserId: existing.ownerUserId || principal.userId } }
+              : op
+          );
+          continue;
+        }
+
+        // Brand-new record creation: enforce workspace ACL (Array.isArray handles empty [] strictly!)
+        const ws = typeof op.record?.workspaceId === 'string' ? op.record.workspaceId.trim() : '';
+        if (Array.isArray(allowed)) {
+          // Allow creating inside user's own allowedWorkspaces OR inside a workspace explicitly shared with 'edit' permission
+          const sharedWsEdit = cachedShares.some(
+            (s) => s.resourceType === 'workspace' && s.resourceId === ws && s.permission === 'edit'
+          );
+          if (op.record && (!ws || (!allowed.includes(ws) && !sharedWsEdit))) {
+            return reply.code(403).send({
+              ok: false,
+              error: `Device token is not authorized to create records in workspace "${ws || '(unspecified)'}".`,
               code: 'WORKSPACE_FORBIDDEN',
             });
           }
         }
+        // Always stamp authoritative server-verified ownerUserId on newly created records
+        sanitizedOps.push(
+          op.record
+            ? { ...op, record: { ...op.record, ownerUserId: principal.userId } }
+            : op
+        );
+      } else {
+        sanitizedOps.push(op);
       }
     }
 
-    const result = syncDb.applyOperations(deviceId, ops);
+    const result = syncDb.applyOperations(deviceId, sanitizedOps);
+    for (const editLog of sharedEditLogs) {
+      if (principal) {
+        authStore.recordShareActivity(principal.userId, 'shared_record_edited', 'record', editLog.recordId, `Edited shared record "${editLog.title}"`);
+      }
+    }
     const identity = syncDb.getServerIdentity();
     if (result.acceptedOpIds.length > 0) {
       broadcastSyncUpdate(deviceId, result.seq);
@@ -386,29 +670,36 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
   app.get<{ Querystring: { since?: string } }>('/api/sync/pull', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
     const since = Number(req.query?.since ?? 0);
-    const pulled = syncDb.pullSince(Number.isFinite(since) ? since : 0);
-    const allowed = req.principal?.allowedWorkspaces;
-    const isScoped = Boolean(allowed && allowed.length > 0);
-    const rawProfileHeader = req.headers['x-planaday-profile-id'];
-    const profileFilter = typeof rawProfileHeader === 'string' && rawProfileHeader.trim() && rawProfileHeader.trim() !== 'all'
-      ? rawProfileHeader.trim()
-      : null;
-    const wsFiltered = isScoped
-      ? pulled.records.filter((r) => allowed!.includes(r.workspaceId))
-      : pulled.records;
-    const records = profileFilter
-      ? wsFiltered.filter((r) => {
-          const sharedAll = Boolean((r as { sharedWithAll?: boolean }).sharedWithAll);
-          const sharedIds = (r as { sharedWithProfileIds?: string[] }).sharedWithProfileIds;
-          const owner = r.ownerProfileId ?? null;
-          return owner === null || owner === profileFilter || sharedAll || (Array.isArray(sharedIds) && sharedIds.includes(profileFilter));
-        })
-      : wsFiltered;
+    const sinceSafe = Number.isFinite(since) ? since : 0;
+    const pulled = syncDb.pullSince(sinceSafe);
+    const principal = req.principal ?? null;
+
+    let records = pulled.records;
+    let revokedRecordIds: string[] = [];
+
+    if (principal) {
+      const cachedShares = authStore.getActiveSharesTargetingUser(principal.userId);
+      // Do NOT trust client-supplied x-planaday-profile-id header for security!
+      // Filter strictly using authoritative server-verified principal & active shares.
+      records = [];
+      for (const r of pulled.records) {
+        const perm = authStore.getEffectiveRecordPermission(principal, r, cachedShares);
+        if (!perm) continue;
+        records.push({
+          ...r,
+          ownerUserId: r.ownerUserId || OWNER_USER_ID,
+          sharePermission: perm,
+        });
+      }
+      revokedRecordIds = authStore.getRevokedRecordIdsSince(principal.userId, sinceSafe);
+    }
+
     const identity = syncDb.getServerIdentity();
     return reply.send({
       seq: pulled.seq,
       records,
-      recordCount: isScoped ? syncDb.getRecordCountForWorkspaces(allowed!) : syncDb.getStats().recordCount,
+      revokedRecordIds,
+      recordCount: principal ? records.length : syncDb.getStats().recordCount,
       serverId: identity.serverId,
       syncEpoch: identity.syncEpoch,
     });
@@ -438,6 +729,8 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
 
     const client = {
       deviceId,
+      tokenId: req.principal?.tokenId ?? null,
+      userId: req.principal?.userId ?? null,
       write: (msg: string) => reply.raw.write(msg),
       close: () => {
         clearInterval(ping);
@@ -453,7 +746,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     });
   });
 
-  // --- Verified Binary Blob Routes (CONT-003 + PD-015 + PD-004) ---
+  // --- Verified Binary Blob Routes (CONT-003 + PD-015 + PD-004 + Multi-User Blob ACLs) ---
   app.put<{ Params: { hash: string } }>('/api/blobs/:hash', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
     const { hash } = req.params;
@@ -476,6 +769,10 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     }
     try {
       const meta = blobStore.putBlob(hash, buf, mimeType, name);
+      if (req.principal) {
+        const wsHeader = typeof req.headers['x-workspace-id'] === 'string' ? req.headers['x-workspace-id'].trim() : null;
+        authStore.recordBlobOwner(meta.hash, req.principal.userId, wsHeader || req.principal.privateWorkspaceId);
+      }
       return reply.code(200).send({ ok: true, meta });
     } catch (err) {
       return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Invalid blob' });
@@ -487,6 +784,34 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     try {
       const found = blobStore.getBlob(req.params.hash);
       if (!found) return reply.code(404).send({ ok: false, error: 'Blob not found' });
+
+      // Enforce multi-user blob ACLs when authenticated:
+      // Caller must either own the blob OR have read/edit access to a synced record referencing this blob hash!
+      if (req.principal) {
+        const ownerInfo = authStore.getBlobOwner(req.params.hash);
+        const ownerUserId = ownerInfo?.ownerUserId ?? OWNER_USER_ID;
+        let permitted = false;
+        if (ownerUserId === req.principal.userId) {
+          if (Array.isArray(req.principal.allowedWorkspaces)) {
+            permitted = !ownerInfo?.workspaceId || req.principal.allowedWorkspaces.includes(ownerInfo.workspaceId);
+          } else {
+            permitted = true;
+          }
+        }
+        if (!permitted) {
+          const cachedShares = authStore.getActiveSharesTargetingUser(req.principal.userId);
+          const referencing = syncDb.getRecordsReferencingBlob(req.params.hash);
+          permitted = referencing.some((rec) => authStore.getEffectiveRecordPermission(req.principal, rec, cachedShares) !== null);
+        }
+        if (!permitted) {
+          return reply.code(403).send({
+            ok: false,
+            error: 'Not authorized to download this private attachment.',
+            code: 'BLOB_FORBIDDEN',
+          });
+        }
+      }
+
       reply.header('Content-Type', found.meta.mimeType);
       reply.header('X-Content-Type-Options', 'nosniff');
       reply.header('Cache-Control', 'private, max-age=31536000, immutable');
@@ -532,6 +857,52 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     if (!(await requireAuthGuard(req, reply, false))) return;
     return reply.send(await lookupBarcodeOpenFoodFacts(req.params.code));
   });
+
+  // --- Authenticated Home Assistant Official API Proxy (avoids browser CORS; always uses user's HA token) ---
+  app.post<{ Body: { baseUrl: string; token: string } }>('/api/ha/test', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    try {
+      const { baseUrl, token } = req.body ?? {};
+      const res = await haProxyRequest<{ message?: string }>({ baseUrl, token }, '/api/');
+      if (!res.ok) return reply.code(res.status >= 400 ? res.status : 502).send({ ok: false, error: res.error });
+      return reply.send({ ok: true, message: res.data?.message || 'Home Assistant API online' });
+    } catch (err) {
+      return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Invalid HA request' });
+    }
+  });
+
+  app.post<{ Body: { baseUrl: string; token: string } }>('/api/ha/states', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    try {
+      const { baseUrl, token } = req.body ?? {};
+      const res = await haProxyRequest<unknown[]>({ baseUrl, token }, '/api/states');
+      if (!res.ok) return reply.code(res.status >= 400 ? res.status : 502).send({ ok: false, error: res.error });
+      return reply.send({ ok: true, states: Array.isArray(res.data) ? res.data : [] });
+    } catch (err) {
+      return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Invalid HA request' });
+    }
+  });
+
+  app.post<{ Body: { baseUrl: string; token: string; domain: string; service: string; serviceData?: Record<string, unknown> } }>(
+    '/api/ha/call-service',
+    async (req, reply) => {
+      if (!(await requireAuthGuard(req, reply, false))) return;
+      try {
+        const { baseUrl, token, domain, service, serviceData = {} } = req.body ?? {};
+        if (!domain || !service || !/^[a-z0-9_]+$/i.test(domain) || !/^[a-z0-9_]+$/i.test(service)) {
+          return reply.code(400).send({ ok: false, error: 'Invalid Home Assistant domain or service name.' });
+        }
+        const res = await haProxyRequest({ baseUrl, token }, `/api/services/${domain}/${service}`, {
+          method: 'POST',
+          body: serviceData,
+        });
+        if (!res.ok) return reply.code(res.status >= 400 ? res.status : 502).send({ ok: false, error: res.error });
+        return reply.send({ ok: true, result: res.data });
+      } catch (err) {
+        return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Invalid HA service call' });
+      }
+    }
+  );
 
   app.get('/api/push-config', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;

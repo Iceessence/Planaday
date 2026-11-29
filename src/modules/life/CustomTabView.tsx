@@ -24,6 +24,7 @@ import { formatTimeDisplay } from '../../core/temporal';
 import { ALARM_RINGTONES } from '../../core/audio';
 import { computeNextAlarmTrigger, normalizeAlarmPayload } from '../../core/alarmSchedule';
 import { WeatherCard } from '../../components/Common/WeatherCard';
+import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -47,6 +48,7 @@ const WIDGET_TYPES: Array<{ type: CustomWidgetType; emoji: string; label: string
   { type: 'counters', emoji: '🔢', label: 'Custom Trackers', desc: 'Counters with units, targets & custom +/- steps' },
   { type: 'note', emoji: '📝', label: 'Scratchpad Note', desc: 'Freeform editable note saved right inside this tab' },
   { type: 'weather', emoji: '🌤️', label: 'Live Weather', desc: 'Current temperature & conditions widget' },
+  { type: 'smart_home', emoji: '🏡', label: 'Smart Home (HA)', desc: 'Pinned Home Assistant lights, scenes, climate, and sensors' },
 ];
 
 const BUILTIN_TABS: Array<{ view: NavView; label: string; emoji: string }> = [
@@ -97,6 +99,9 @@ const BUILTIN_TABS: Array<{ view: NavView; label: string; emoji: string }> = [
   { view: 'code_studio', label: 'Code Sandbox', emoji: '💻' },
   { view: 'photo_studio', label: 'Camera & Photos', emoji: '🖼️' },
   { view: 'guide', label: 'Guide & Help', emoji: '❓' },
+  { view: 'shared', label: 'Shared Family Hub', emoji: '🤝' },
+  { view: 'smart_home', label: 'Smart Home (HA)', emoji: '🏡' },
+  { view: 'ai_assistant', label: 'AI Assistant', emoji: '✨' },
   { view: 'settings', label: 'Settings & Sync', emoji: '⚙️' },
 ];
 
@@ -1265,6 +1270,10 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                       </button>
                     )}
                   </div>
+                )}
+
+                {w.type === 'smart_home' && (
+                  <SmartHomeWidget compact title={w.title || 'Smart Home'} entityIds={w.smartHomeEntityIds} />
                 )}
               </section>
             );

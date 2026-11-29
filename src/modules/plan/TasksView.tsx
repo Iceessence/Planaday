@@ -2,6 +2,7 @@ import { useViewFormGuard, useViewActionGuard } from '../../components/Common/vi
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CalendarPlus, Check, GripVertical, Pause, Pencil, Play, Plus, Star, Timer, Trash2, X } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { hasAdvancedFeature, isSimpleMode, shouldCarryForwardTasks } from '../../core/interfaceMode';
 import { batchApplyChanges, createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { completeActionAtomically } from '../../core/planActions';
 import { computeDurationAnalytics, computeLearnedTaskDurations, computeTaskAgeMetadata } from '../../core/taskScheduler';
@@ -104,6 +105,9 @@ export const TasksView: React.FC = () => {
   } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
+  const simpleMode = isSimpleMode(settings);
+  const showAdvancedTaskTools = hasAdvancedFeature(settings, 'advanced_task_filters');
+  const allowCarryForward = shouldCarryForwardTasks(settings);
   const mp = useMemo<ModuleCustomizationPrefs>(
     () => ({ ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) }),
     [settings.modulePrefs]
@@ -656,27 +660,31 @@ export const TasksView: React.FC = () => {
                 {subStats.done}/{subStats.total} steps ({subPct}%)
               </span>
             )}
-            <button
-              type="button"
-              className="dp-icon-btn"
-              aria-label={`Move ${t.title} up`}
-              title="Move up"
-              disabled={index === 0}
-              onClick={guardAction('task-reorder', () => reorderTasks(t.id, order[index - 1].id))}
-            >
-              <ArrowUp size={12} />
-            </button>
-            <button
-              type="button"
-              className="dp-icon-btn"
-              aria-label={`Move ${t.title} down`}
-              title="Move down"
-              disabled={index >= order.length - 1}
-              onClick={guardAction('task-reorder', () => reorderTasks(t.id, order[index + 1].id))}
-            >
-              <ArrowDown size={12} />
-            </button>
-            {t.status === 'active' && (
+            {showAdvancedTaskTools && (
+              <>
+                <button
+                  type="button"
+                  className="dp-icon-btn"
+                  aria-label={`Move ${t.title} up`}
+                  title="Move up"
+                  disabled={index === 0}
+                  onClick={guardAction('task-reorder', () => reorderTasks(t.id, order[index - 1].id))}
+                >
+                  <ArrowUp size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="dp-icon-btn"
+                  aria-label={`Move ${t.title} down`}
+                  title="Move down"
+                  disabled={index >= order.length - 1}
+                  onClick={guardAction('task-reorder', () => reorderTasks(t.id, order[index + 1].id))}
+                >
+                  <ArrowDown size={12} />
+                </button>
+              </>
+            )}
+            {showAdvancedTaskTools && t.status === 'active' && (
               <>
                 {isTimed && (
                   <span className="dp-pill highlight" style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -708,6 +716,7 @@ export const TasksView: React.FC = () => {
                 </button>
               </>
             )}
+            {showAdvancedTaskTools && (
             <button
               type="button"
               className="dp-icon-btn"
@@ -726,13 +735,14 @@ export const TasksView: React.FC = () => {
             >
               <Star size={14} fill={t.payload.pinnedTop3Date === activeDate ? 'currentColor' : 'none'} />
             </button>
+            )}
             {smartFilter === 'inbox' && <button
               type="button"
               className="dp-btn dp-btn-sm"
               aria-label={`Plan ${t.title} for today`}
               onClick={guardAction('task-plan-today', () => planForToday(t.id))}
             >Plan today</button>}
-            {t.status === 'active' && <button
+            {showAdvancedTaskTools && t.status === 'active' && <button
               type="button"
               className="dp-icon-btn"
               title="Find time for this task"
@@ -1088,43 +1098,67 @@ export const TasksView: React.FC = () => {
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-5)' }}>
       <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <h2>Tasks & Nested Subtasks</h2>
+          <h2>{simpleMode ? 'Tasks' : 'Tasks & Nested Subtasks'}</h2>
           <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
-            Drag to reorder · Track actual vs. estimated &amp; distracted times · Favorite limit:{' '}
-            <strong>{settings.maxFavorites === null || settings.maxFavorites === undefined ? 'Unlimited' : settings.maxFavorites}</strong>
-            {durationStats.totalSessions > 0 && (
-              <>
-                {' '}· Logged avg: <strong>{durationStats.avgAllMin}m</strong>
-                {durationStats.avgUndistractedMin !== null && ` (Focused: ${durationStats.avgUndistractedMin}m)`}
-              </>
-            )}
+            {simpleMode
+              ? 'Date-specific tasks stay on their planned day unless you enable carry-forward.'
+              : (
+                <>
+                  Drag to reorder · Track actual vs. estimated &amp; distracted times · Favorite limit:{' '}
+                  <strong>{settings.maxFavorites === null || settings.maxFavorites === undefined ? 'Unlimited' : settings.maxFavorites}</strong>
+                  {durationStats.totalSessions > 0 && (
+                    <>
+                      {' '}· Logged avg: <strong>{durationStats.avgAllMin}m</strong>
+                      {durationStats.avgUndistractedMin !== null && ` (Focused: ${durationStats.avgUndistractedMin}m)`}
+                    </>
+                  )}
+                </>
+              )}
           </p>
         </div>
         <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-          <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('task_calendar')}>
-            ⚡ Task Calendar
-          </button>
-          <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('action-1', () => handleCarryForwardPast())}>
-            Carry Forward Past
-          </button>
-          <select
-            aria-label="Favorite tasks limit"
-            className="dp-select"
-            style={{ width: 'auto', padding: '4px 8px', fontSize: '0.78rem' }}
-            value={settings.maxFavorites === null || settings.maxFavorites === undefined ? 'unlimited' : String(settings.maxFavorites)}
-            onChange={(e) => void patchSettings({ maxFavorites: e.target.value === 'unlimited' ? null : Number(e.target.value) })}
-          >
-            <option value="unlimited">Favorites: Unlimited</option>
-            <option value="3">Favorites: Max 3</option>
-            <option value="5">Favorites: Max 5</option>
-            <option value="10">Favorites: Max 10</option>
-          </select>
-          <button type="button" className={`dp-btn dp-btn-sm ${viewMode === 'list' ? 'dp-btn-primary' : ''}`} onClick={() => setViewMode('list')}>
-            List View
-          </button>
-          <button type="button" className={`dp-btn dp-btn-sm ${viewMode === 'board' ? 'dp-btn-primary' : ''}`} onClick={() => setViewMode('board')}>
-            Board View
-          </button>
+          {showAdvancedTaskTools && (
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('task_calendar')}>
+              ⚡ Task Calendar
+            </button>
+          )}
+          {allowCarryForward && (
+            <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('action-1', () => handleCarryForwardPast())}>
+              Carry Forward Past
+            </button>
+          )}
+          {simpleMode && (
+            <label className="dp-row" style={{ gap: 5, fontSize: '0.8rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={Boolean(settings.carryForwardTasksInSimpleMode)}
+                onChange={(e) => void patchSettings({ carryForwardTasksInSimpleMode: e.target.checked })}
+              />
+              <span>Allow Carry-Forward</span>
+            </label>
+          )}
+          {showAdvancedTaskTools && (
+            <>
+              <select
+                aria-label="Favorite tasks limit"
+                className="dp-select"
+                style={{ width: 'auto', padding: '4px 8px', fontSize: '0.78rem' }}
+                value={settings.maxFavorites === null || settings.maxFavorites === undefined ? 'unlimited' : String(settings.maxFavorites)}
+                onChange={(e) => void patchSettings({ maxFavorites: e.target.value === 'unlimited' ? null : Number(e.target.value) })}
+              >
+                <option value="unlimited">Favorites: Unlimited</option>
+                <option value="3">Favorites: Max 3</option>
+                <option value="5">Favorites: Max 5</option>
+                <option value="10">Favorites: Max 10</option>
+              </select>
+              <button type="button" className={`dp-btn dp-btn-sm ${viewMode === 'list' ? 'dp-btn-primary' : ''}`} onClick={() => setViewMode('list')}>
+                List View
+              </button>
+              <button type="button" className={`dp-btn dp-btn-sm ${viewMode === 'board' ? 'dp-btn-primary' : ''}`} onClick={() => setViewMode('board')}>
+                Board View
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1228,6 +1262,7 @@ export const TasksView: React.FC = () => {
             <Plus size={15} /> Add Task
           </button>
         </div>
+        {showAdvancedTaskTools && (
         <details className="dp-details">
           <summary>More options (Hard Due Date, Energy, Estimate, Priority, Tags)</summary>
           <div className="dp-row" style={{ marginTop: 10 }}>
@@ -1285,64 +1320,84 @@ export const TasksView: React.FC = () => {
             </label>
           </div>
         </details>
+        )}
       </form>
 
       {/* Easy Sort & Filter Bar for Tasks */}
       <SortFilterBar
         search={taskSearch}
         onSearchChange={(value) => { setTaskSearch(value); resetPagination(); }}
-        searchPlaceholder="Search tasks, #tags, notes…"
+        searchPlaceholder={simpleMode ? 'Search tasks…' : 'Search tasks, #tags, notes…'}
         sortBy={taskSortBy}
         onSortByChange={(v) => { setTaskSortBy(v as typeof taskSortBy); resetPagination(); }}
-        sortOptions={[
-          { value: 'custom', label: 'Custom Drag Order' },
-          { value: 'doDate', label: 'Do Date' },
-          { value: 'dueDate', label: 'Hard Due Date' },
-          { value: 'priority', label: 'Priority' },
-          { value: 'estimate', label: 'Estimate (min)' },
-          { value: 'title', label: 'Title (A–Z)' },
-          { value: 'created', label: 'Date Created' },
-          { value: 'updated', label: 'Last Modified' },
-        ]}
+        sortOptions={
+          showAdvancedTaskTools
+            ? [
+                { value: 'custom', label: 'Custom Drag Order' },
+                { value: 'doDate', label: 'Do Date' },
+                { value: 'dueDate', label: 'Hard Due Date' },
+                { value: 'priority', label: 'Priority' },
+                { value: 'estimate', label: 'Estimate (min)' },
+                { value: 'title', label: 'Title (A–Z)' },
+                { value: 'created', label: 'Date Created' },
+                { value: 'updated', label: 'Last Modified' },
+              ]
+            : [
+                { value: 'doDate', label: 'Date' },
+                { value: 'title', label: 'Title (A–Z)' },
+              ]
+        }
         sortDir={taskSortDir}
         onSortDirToggle={() => { setTaskSortDir((d) => (d === 'asc' ? 'desc' : 'asc')); resetPagination(); }}
-        chips={[
-          { value: 'all', label: 'All Active' },
-          { value: 'inbox', label: `Inbox (${inboxCount})` },
-          { value: 'today', label: `Do Today (${activeDate})` },
-          { value: 'low_quick', label: 'Low Energy ≤ 15m' },
-          { value: 'overdue_hard', label: 'Missed Hard Due' },
-          { value: 'completed', label: 'Completed' },
-        ]}
+        chips={
+          showAdvancedTaskTools
+            ? [
+                { value: 'all', label: 'All Active' },
+                { value: 'inbox', label: `Inbox (${inboxCount})` },
+                { value: 'today', label: `Do Today (${activeDate})` },
+                { value: 'low_quick', label: 'Low Energy ≤ 15m' },
+                { value: 'overdue_hard', label: 'Missed Hard Due' },
+                { value: 'completed', label: 'Completed' },
+              ]
+            : [
+                { value: 'all', label: 'Active' },
+                { value: 'today', label: `Today (${activeDate})` },
+                { value: 'completed', label: 'Completed' },
+              ]
+        }
         activeChip={smartFilter}
         activeChipRef={activeFilterButton}
         onChipChange={(v) => { setSmartFilter(v as typeof smartFilter); resetPagination(); }}
-        extraFilters={[
-          {
-            label: 'Filter by priority',
-            value: priorityFilter,
-            onChange: (v) => { setPriorityFilter(v as typeof priorityFilter); resetPagination(); },
-            options: [
-              { value: 'all', label: 'All Priorities' },
-              { value: 'urgent', label: 'Urgent' },
-              { value: 'high', label: 'High' },
-              { value: 'medium', label: 'Medium' },
-              { value: 'low', label: 'Low' },
-              { value: 'none', label: 'None' },
-            ],
-          },
-          {
-            label: 'Filter by energy',
-            value: energyFilter,
-            onChange: (v) => { setEnergyFilter(v as typeof energyFilter); resetPagination(); },
-            options: [
-              { value: 'all', label: 'All Energy' },
-              { value: 'low', label: 'Low Energy' },
-              { value: 'medium', label: 'Medium Energy' },
-              { value: 'high', label: 'High Energy' },
-            ],
-          },
-        ]}
+        extraFilters={
+          showAdvancedTaskTools
+            ? [
+                {
+                  label: 'Filter by priority',
+                  value: priorityFilter,
+                  onChange: (v) => { setPriorityFilter(v as typeof priorityFilter); resetPagination(); },
+                  options: [
+                    { value: 'all', label: 'All Priorities' },
+                    { value: 'urgent', label: 'Urgent' },
+                    { value: 'high', label: 'High' },
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'low', label: 'Low' },
+                    { value: 'none', label: 'None' },
+                  ],
+                },
+                {
+                  label: 'Filter by energy',
+                  value: energyFilter,
+                  onChange: (v) => { setEnergyFilter(v as typeof energyFilter); resetPagination(); },
+                  options: [
+                    { value: 'all', label: 'All Energy' },
+                    { value: 'low', label: 'Low Energy' },
+                    { value: 'medium', label: 'Medium Energy' },
+                    { value: 'high', label: 'High Energy' },
+                  ],
+                },
+              ]
+            : []
+        }
         totalCount={tasks.length}
         shownCount={filtered.length}
         onReset={() => {

@@ -529,8 +529,14 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
                           takenLog: nextTaken,
                         },
                       }));
+                      const autoResults = await evaluateAutomations('med_low_stock', {
+                        subjectName: m.title,
+                        numericValue: nextPills,
+                        todayIso: logicalToday,
+                      });
+                      const automationCreatedRefill = autoResults.some((r) => r.matched && !r.error);
                       const nextRefill = isMedicationRefillDue({ ...p, pillsRemaining: nextPills }, logicalToday);
-                      if (nextRefill.due) {
+                      if (nextRefill.due && !automationCreatedRefill) {
                         const existingRefill = records.find(
                           (r) => r.type === 'task' && r.status === 'active' && r.title.toLowerCase().includes(`refill ${m.title.toLowerCase()}`)
                         );
@@ -549,11 +555,8 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
                           );
                           pushToast(`Taken at ${formatTimeDisplay(nowHHMM, settings.timeFormat)} — created Refill Task for ${m.title}!`, { canUndo: true });
                         }
-                        await evaluateAutomations('med_low_stock', {
-                          subjectName: m.title,
-                          numericValue: nextPills,
-                          todayIso: logicalToday,
-                        });
+                      } else if (automationCreatedRefill) {
+                        pushToast(`Logged ${m.title} taken — automation triggered refill reminder`, { canUndo: true });
                       } else {
                         pushToast(`Logged ${m.title} taken at ${formatTimeDisplay(nowHHMM, settings.timeFormat)}`, { canUndo: true });
                       }

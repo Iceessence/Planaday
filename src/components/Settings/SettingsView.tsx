@@ -41,8 +41,20 @@ import {
 } from '../../core/nativeAlarms';
 import { PLANADAY_RELEASE } from '../../core/releaseInfo';
 import { DAILY_NOTES_MODES } from '../../core/dailyNotes';
-import type { AppSettings, DailyNotesMode, ItemTitleClickAction, ModuleCustomizationPrefs } from '../../core/types';
-import { DEFAULT_GPU_CONFIG, DEFAULT_MODULE_PREFS, DEFAULT_SYNC_POLICY } from '../../core/db';
+import { ADVANCED_FEATURE_CATALOG } from '../../core/interfaceMode';
+import {
+  FREE_EDITION_FEATURES,
+  getBuildDistributionChannel,
+  getEffectivePlanTier,
+  isPlayBillingAvailable,
+  PLANADAY_PRICING_DRAFT,
+  PRO_FEATURE_CATALOG,
+  purchasePlayProLifetime,
+  restorePlayPurchases,
+  verifySignedOwnerLicense,
+} from '../../core/entitlements';
+import type { AdvancedFeatureKey, AppSettings, DailyNotesMode, InterfaceMode, ItemTitleClickAction, MobileNavLayoutConfig, ModuleCustomizationPrefs } from '../../core/types';
+import { DEFAULT_GPU_CONFIG, DEFAULT_MOBILE_NAV_CONFIG, DEFAULT_MODULE_PREFS, DEFAULT_SYNC_POLICY } from '../../core/db';
 import { DEFAULT_MOBILE_PRIMARY_TABS, MOBILE_NAV_LABEL_MAP } from '../Shell/MobileNav';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
 
@@ -136,7 +148,10 @@ export const SettingsView: React.FC = () => {
     openCustomTab,
   } = useApp();
 
-  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'sync' | 'export' | 'schedule'>('theme');
+  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'sync' | 'export' | 'schedule' | 'plan'>('theme');
+  const [ownerLicenseInput, setOwnerLicenseInput] = useState('');
+  const [licenseStatusMsg, setLicenseStatusMsg] = useState('');
+  const [billingBusy, setBillingBusy] = useState(false);
   const [exactAlarmStatus, setExactAlarmStatus] = useState<'granted' | 'denied' | 'unsupported'>('unsupported');
   const [addMobileTabKey, setAddMobileTabKey] = useState<string>('today');
   const [dragMobileIdx, setDragMobileIdx] = useState<number | null>(null);
@@ -320,6 +335,7 @@ export const SettingsView: React.FC = () => {
               ['modules', 'Tabs & Modules'],
               ['sync', '3-Mode Sync'],
               ['schedule', 'Clock & Rollover'],
+              ['plan', 'Plan & Licensing'],
               ['export', 'Backup & Export'],
             ] as const
           ).map(([id, label]) => (
@@ -856,6 +872,76 @@ export const SettingsView: React.FC = () => {
       {/* --- TAB: THEME, BRANDING, EVENT CATEGORIES & PERSONALIZATION --- */}
       {tab === 'theme' && (
         <div className="dp-stack">
+          {/* Global Interface Mode: Simple Planner vs Advanced Personal OS (decoupled from Free/Pro!) */}
+          <div className="dp-card dp-stack" style={{ padding: 14 }}>
+            <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <h4 style={{ margin: 0 }}>Interface Mode: Simple Planner vs. Advanced Personal OS</h4>
+                <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.84rem' }}>
+                  Switching modes never deletes or hides your saved data permanently — and works for both Free and Pro/Owner users.
+                </p>
+              </div>
+              <div className="dp-row" style={{ gap: 6 }}>
+                {(
+                  [
+                    ['simple', '🌿 Simple Mode'],
+                    ['advanced', '⚡ Advanced Mode'],
+                  ] as Array<[InterfaceMode, string]>
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={`dp-btn dp-btn-sm ${(settings.interfaceMode ?? 'advanced') === mode ? 'dp-btn-primary' : ''}`}
+                    aria-pressed={(settings.interfaceMode ?? 'advanced') === mode}
+                    onClick={() => void patchSettings({ interfaceMode: mode })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {(settings.interfaceMode ?? 'advanced') === 'simple' && (
+              <div className="dp-stack" style={{ gap: 8, paddingTop: 8, borderTop: '1px dashed var(--dp-border)', fontSize: '0.83rem' }}>
+                <strong>Selectively Enable Individual Advanced Features While Staying in Simple Mode</strong>
+                <div className="dp-grid-2" style={{ gap: 8 }}>
+                  {ADVANCED_FEATURE_CATALOG.map((feat) => {
+                    const checked =
+                      feat.key === 'task_carry_forward'
+                        ? Boolean(settings.carryForwardTasksInSimpleMode || settings.simpleModeOverrides?.task_carry_forward)
+                        : Boolean(settings.simpleModeOverrides?.[feat.key]);
+                    return (
+                      <label
+                        key={feat.key}
+                        className="dp-card dp-row"
+                        style={{ padding: '8px 10px', background: 'var(--dp-surface-2)', cursor: 'pointer', alignItems: 'flex-start', gap: 8 }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const on = e.target.checked;
+                            const nextOverrides: Partial<Record<AdvancedFeatureKey, boolean>> = {
+                              ...(settings.simpleModeOverrides ?? {}),
+                              [feat.key]: on,
+                            };
+                            void patchSettings({
+                              simpleModeOverrides: nextOverrides,
+                              ...(feat.key === 'task_carry_forward' ? { carryForwardTasksInSimpleMode: on } : {}),
+                            });
+                          }}
+                        />
+                        <span>
+                          <strong>{feat.label}</strong>
+                          <div className="dp-muted" style={{ fontSize: '0.76rem' }}>{feat.description}</div>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Custom Planner Name, Card Roundness & Quick Accent Swatches */}
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
             <h4>Personal Branding, Shape &amp; Accent</h4>
@@ -1428,13 +1514,21 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
 
-          {/* Android & Mobile Bottom Navigation Bar Customizer */}
+          {/* Android & Mobile Bottom Navigation Bar Customizer (1–2 Rows, up to 12 Visible Tabs) */}
           {(() => {
             const scope = settings.mobileNavScope === 'device' ? 'device' : 'synced';
+            const navCfg: MobileNavLayoutConfig = {
+              ...DEFAULT_MOBILE_NAV_CONFIG,
+              ...(scope === 'device' && devicePrefs.mobileNavConfig
+                ? devicePrefs.mobileNavConfig
+                : (settings.mobileNavConfig ?? {})),
+            };
+            const maxSlots = navCfg.rows * navCfg.iconsPerRow - (navCfg.showMoreButton ? 1 : 0);
+            const effectiveMaxPinned = Math.max(2, Math.min(12, maxSlots));
             const rawList = scope === 'device' && devicePrefs.mobilePrimaryTabs?.length
               ? devicePrefs.mobilePrimaryTabs
               : settings.mobilePrimaryTabs;
-            const pinnedTabs = (rawList?.length ? rawList : [...DEFAULT_MOBILE_PRIMARY_TABS]).slice(0, 5);
+            const pinnedTabs = (rawList?.length ? rawList : [...DEFAULT_MOBILE_PRIMARY_TABS]).slice(0, 12);
             const customLabels = scope === 'device'
               ? (devicePrefs.mobileNavCustomLabels ?? {})
               : (settings.mobileNavCustomLabels ?? {});
@@ -1449,6 +1543,14 @@ export const SettingsView: React.FC = () => {
                   mobilePrimaryTabs: nextTabs,
                   ...(nextLabels !== undefined ? { mobileNavCustomLabels: nextLabels } : {}),
                 });
+              }
+            };
+            const writeNavCfg = (patch: Partial<MobileNavLayoutConfig>) => {
+              const merged = { ...navCfg, ...patch };
+              if (scope === 'device') {
+                void patchDevicePrefs({ mobileNavConfig: merged });
+              } else {
+                void patchSettings({ mobileNavConfig: merged });
               }
             };
             const availableChoices: Array<{ key: string; label: string }> = [
@@ -1471,12 +1573,12 @@ export const SettingsView: React.FC = () => {
               <div className="dp-card dp-stack" style={{ padding: 14, gap: 10 }}>
                 <div className="dp-between" style={{ gap: 8, flexWrap: 'wrap' }}>
                   <div>
-                    <h4 style={{ margin: 0 }}>Android &amp; Mobile Bottom Navigation</h4>
+                    <h4 style={{ margin: 0 }}>Android &amp; Mobile Bottom Navigation (1–2 Rows)</h4>
                     <p className="dp-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
-                      Customize 2–5 pinned quick tabs. &ldquo;More&rdquo; stays permanently available on the right so every module remains reachable.
+                      Configure 1 or 2 rows, 3–6 icons per row (up to 12 modules across 2 rows), icon size, labels, collapsible 2nd row, and optional More menu.
                     </p>
                   </div>
-                  <div className="dp-row" style={{ gap: 6 }}>
+                  <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className={`dp-btn dp-btn-sm ${scope === 'synced' ? 'dp-btn-primary' : ''}`}
@@ -1493,6 +1595,7 @@ export const SettingsView: React.FC = () => {
                           void patchDevicePrefs({
                             mobilePrimaryTabs: [...pinnedTabs],
                             mobileNavCustomLabels: { ...customLabels },
+                            mobileNavConfig: { ...navCfg },
                           });
                         }
                       }}
@@ -1504,7 +1607,8 @@ export const SettingsView: React.FC = () => {
                       className="dp-btn dp-btn-sm"
                       onClick={() => {
                         writeTabs([...DEFAULT_MOBILE_PRIMARY_TABS], {});
-                        pushToast('Reset mobile bottom bar to Calendar, Notes, Tasks, Chores + More');
+                        writeNavCfg({ ...DEFAULT_MOBILE_NAV_CONFIG });
+                        pushToast('Reset mobile bottom bar defaults');
                       }}
                     >
                       Reset Defaults
@@ -1512,12 +1616,89 @@ export const SettingsView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Live Mobile Bottom Bar Preview */}
+                {/* Layout Controls: Rows, Icons/Row, Icon Size, Label Mode, More Button, Collapsible 2nd Row */}
+                <div className="dp-row" style={{ gap: 10, flexWrap: 'wrap', fontSize: '0.82rem' }}>
+                  <label className="dp-row" style={{ gap: 5 }}>
+                    <span className="dp-muted">Rows:</span>
+                    <select
+                      aria-label="Mobile navigation rows"
+                      className="dp-select"
+                      style={{ width: 'auto' }}
+                      value={navCfg.rows}
+                      onChange={(e) => writeNavCfg({ rows: Number(e.target.value) === 2 ? 2 : 1 })}
+                    >
+                      <option value={1}>1 Row</option>
+                      <option value={2}>2 Rows (8–12 tabs)</option>
+                    </select>
+                  </label>
+                  <label className="dp-row" style={{ gap: 5 }}>
+                    <span className="dp-muted">Icons / Row:</span>
+                    <select
+                      aria-label="Mobile navigation icons per row"
+                      className="dp-select"
+                      style={{ width: 'auto' }}
+                      value={navCfg.iconsPerRow}
+                      onChange={(e) => writeNavCfg({ iconsPerRow: Number(e.target.value) as 3 | 4 | 5 | 6 })}
+                    >
+                      <option value={3}>3 per row</option>
+                      <option value={4}>4 per row</option>
+                      <option value={5}>5 per row</option>
+                      <option value={6}>6 per row</option>
+                    </select>
+                  </label>
+                  <label className="dp-row" style={{ gap: 5 }}>
+                    <span className="dp-muted">Icon Size:</span>
+                    <select
+                      aria-label="Mobile navigation icon size"
+                      className="dp-select"
+                      style={{ width: 'auto' }}
+                      value={navCfg.iconSize}
+                      onChange={(e) => writeNavCfg({ iconSize: e.target.value as MobileNavLayoutConfig['iconSize'] })}
+                    >
+                      <option value="compact">Compact</option>
+                      <option value="normal">Normal</option>
+                      <option value="large">Large</option>
+                    </select>
+                  </label>
+                  <label className="dp-row" style={{ gap: 5 }}>
+                    <span className="dp-muted">Layout:</span>
+                    <select
+                      aria-label="Mobile navigation label mode"
+                      className="dp-select"
+                      style={{ width: 'auto' }}
+                      value={navCfg.labelMode}
+                      onChange={(e) => writeNavCfg({ labelMode: e.target.value as MobileNavLayoutConfig['labelMode'] })}
+                    >
+                      <option value="icon_and_label">Icon + Label</option>
+                      <option value="icon_only">Icon Only (Compact)</option>
+                    </select>
+                  </label>
+                  <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={navCfg.showMoreButton}
+                      onChange={(e) => writeNavCfg({ showMoreButton: e.target.checked })}
+                    />
+                    <span>Show More Button</span>
+                  </label>
+                  {navCfg.rows === 2 && (
+                    <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={navCfg.secondaryRowCollapsed}
+                        onChange={(e) => writeNavCfg({ secondaryRowCollapsed: e.target.checked })}
+                      />
+                      <span>Start with 2nd Row Collapsed</span>
+                    </label>
+                  )}
+                </div>
+
+                {/* Live Multi-Row Mobile Bottom Bar Preview */}
                 <div
                   aria-label="Live mobile bottom navigation preview"
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: `repeat(${pinnedTabs.length + 1}, minmax(0, 1fr))`,
+                    gridTemplateColumns: `repeat(${navCfg.iconsPerRow}, minmax(0, 1fr))`,
                     gap: 4,
                     padding: '8px 6px',
                     borderRadius: 12,
@@ -1528,7 +1709,7 @@ export const SettingsView: React.FC = () => {
                     fontWeight: 600,
                   }}
                 >
-                  {pinnedTabs.map((key, idx) => (
+                  {pinnedTabs.slice(0, effectiveMaxPinned).map((key, idx) => (
                     <div
                       key={key}
                       style={{
@@ -1544,16 +1725,18 @@ export const SettingsView: React.FC = () => {
                       {labelFor(key)}
                     </div>
                   ))}
-                  <div
-                    style={{
-                      padding: '6px 4px',
-                      borderRadius: 8,
-                      border: '1px dashed var(--dp-border)',
-                      color: 'var(--dp-muted)',
-                    }}
-                  >
-                    More (Locked)
-                  </div>
+                  {navCfg.showMoreButton && (
+                    <div
+                      style={{
+                        padding: '6px 4px',
+                        borderRadius: 8,
+                        border: '1px dashed var(--dp-border)',
+                        color: 'var(--dp-muted)',
+                      }}
+                    >
+                      More
+                    </div>
+                  )}
                 </div>
 
                 {/* Pinned Tab Rows (Reorder + Rename + Remove) */}
@@ -1648,7 +1831,7 @@ export const SettingsView: React.FC = () => {
                   })}
                 </div>
 
-                {/* Add Tab Bar (up to 5 pinned + More) */}
+                {/* Add Tab Bar (up to 12 pinned across 2 rows) */}
                 <div className="dp-row" style={{ gap: 8, flexWrap: 'wrap' }}>
                   <select
                     aria-label="Choose tab to add to mobile bottom bar"
@@ -1664,13 +1847,13 @@ export const SettingsView: React.FC = () => {
                   <button
                     type="button"
                     className="dp-btn dp-btn-primary dp-btn-sm"
-                    disabled={pinnedTabs.length >= 5 || !effectiveAddKey}
+                    disabled={pinnedTabs.length >= effectiveMaxPinned || !effectiveAddKey}
                     onClick={() => {
-                      if (!effectiveAddKey || pinnedTabs.length >= 5 || pinnedTabs.includes(effectiveAddKey)) return;
+                      if (!effectiveAddKey || pinnedTabs.length >= effectiveMaxPinned || pinnedTabs.includes(effectiveAddKey)) return;
                       writeTabs([...pinnedTabs, effectiveAddKey]);
                     }}
                   >
-                    <Plus size={14} /> Add Tab ({pinnedTabs.length}/5)
+                    <Plus size={14} /> Add Tab ({pinnedTabs.length}/{effectiveMaxPinned})
                   </button>
                 </div>
               </div>
@@ -2775,6 +2958,185 @@ export const SettingsView: React.FC = () => {
                 Print Current View / Save PDF
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'plan' && (
+        <div className="dp-stack">
+          <div className="dp-card dp-stack" style={{ padding: 16 }}>
+            <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <h4 style={{ margin: 0 }}>
+                  Current Edition: {getEffectivePlanTier(settings) === 'pro' ? 'Planaday Pro' : 'Planaday Free'}
+                </h4>
+                <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.84rem' }}>
+                  Distribution: <strong>{getBuildDistributionChannel() === 'play_store' ? 'Google Play Store' : 'Self-Hosted'}</strong>
+                  {settings.entitlement?.source ? ` · Source: ${settings.entitlement.source}` : ''}
+                  {settings.entitlement?.ownerSubject ? ` · Licensed to: ${settings.entitlement.ownerSubject}` : ''}
+                </p>
+              </div>
+              <span className={`dp-pill ${getEffectivePlanTier(settings) === 'pro' ? 'highlight' : ''}`}>
+                {getEffectivePlanTier(settings) === 'pro' ? '✓ Pro Active' : 'Free Edition'}
+              </span>
+            </div>
+            <p className="dp-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+              <strong>Your Data Is Never Held Hostage:</strong> Interface Mode (Simple vs. Advanced) is independent of your plan. Even if a Pro subscription or upgrade is not active, you ALWAYS retain full read access and 1-click JSON/ZIP/CSV/Markdown export of all your existing records.
+            </p>
+          </div>
+
+          <div className="dp-grid-2" style={{ gap: 12 }}>
+            <div className="dp-card dp-stack" style={{ padding: 14 }}>
+              <h4 style={{ margin: 0 }}>Planaday Free (Always Useful Offline)</h4>
+              <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: '0.84rem', lineHeight: 1.6 }}>
+                {FREE_EDITION_FEATURES.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="dp-card dp-stack" style={{ padding: 14 }}>
+              <h4 style={{ margin: 0 }}>Planaday Pro</h4>
+              <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: '0.83rem', lineHeight: 1.55 }}>
+                {PRO_FEATURE_CATALOG.map((item) => (
+                  <li key={item.key}>
+                    <strong>{item.label}:</strong> {item.description}
+                  </li>
+                ))}
+              </ul>
+              <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                Pricing Model Status: {PLANADAY_PRICING_DRAFT.note}
+              </div>
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-primary dp-btn-sm"
+                  disabled={billingBusy}
+                  onClick={async () => {
+                    setBillingBusy(true);
+                    try {
+                      const res = await purchasePlayProLifetime();
+                      if (res.ok && res.entitlement) {
+                        await patchSettings({ entitlement: res.entitlement });
+                        pushToast('Planaday Pro Lifetime unlocked!', { tone: 'ok' });
+                      } else {
+                        pushToast(res.error || 'Google Play Billing unavailable in this build.', { tone: 'warn' });
+                      }
+                    } finally {
+                      setBillingBusy(false);
+                    }
+                  }}
+                >
+                  {isPlayBillingAvailable() ? 'Upgrade to Pro (Google Play)' : 'Upgrade via Google Play (Android Store Build)'}
+                </button>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  disabled={billingBusy}
+                  onClick={async () => {
+                    setBillingBusy(true);
+                    try {
+                      const res = await restorePlayPurchases();
+                      if (res.restored && res.entitlement) {
+                        await patchSettings({ entitlement: res.entitlement });
+                        pushToast('Restored Planaday Pro purchase!', { tone: 'ok' });
+                      } else {
+                        pushToast(res.error || 'No purchases to restore.', { tone: 'info' });
+                      }
+                    } finally {
+                      setBillingBusy(false);
+                    }
+                  }}
+                >
+                  Restore Purchases
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Secure Cryptographic Founder / Owner License & Self-Hosted Owner Verification */}
+          <div className="dp-card dp-stack" style={{ padding: 14, gap: 10 }}>
+            <h4 style={{ margin: 0 }}>Founder / Owner Entitlement (Cryptographically Verified)</h4>
+            <p className="dp-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+              No hardcoded passwords or client-side bypass switches. Verify your owner entitlement either via an Ed25519 signed license certificate (generated offline with <code>scripts/sign-owner-license.mjs</code>) or by authenticating against your own self-hosted Planaday Docker server as Owner.
+            </p>
+            <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <input
+                className="dp-input"
+                style={{ flex: 1, minWidth: 220 }}
+                aria-label="Signed Ed25519 Owner License Certificate"
+                placeholder="pldlic1.<payload>.<signature>"
+                value={ownerLicenseInput}
+                onChange={(e) => setOwnerLicenseInput(e.target.value)}
+              />
+              <button
+                type="button"
+                className="dp-btn dp-btn-primary dp-btn-sm"
+                onClick={async () => {
+                  const res = await verifySignedOwnerLicense(ownerLicenseInput);
+                  if (res.valid && res.payload) {
+                    await patchSettings({
+                      entitlement: {
+                        tier: 'pro',
+                        source: 'signed_owner_license',
+                        distributionChannel: getBuildDistributionChannel(),
+                        ownerSubject: res.payload.sub,
+                        ownerLabel: res.payload.sub,
+                        verifiedAt: new Date().toISOString(),
+                        expiresAt: res.payload.expiresAt ?? null,
+                      },
+                    });
+                    setLicenseStatusMsg(`Verified Ed25519 Owner License for ${res.payload.sub}.`);
+                    setOwnerLicenseInput('');
+                    pushToast(`Activated Founder/Owner Pro license (${res.payload.sub})`, { tone: 'ok' });
+                  } else {
+                    setLicenseStatusMsg(res.error || 'License verification failed.');
+                    pushToast(res.error || 'Invalid owner license certificate.', { tone: 'warn' });
+                  }
+                }}
+              >
+                Verify &amp; Activate Certificate
+              </button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={async () => {
+                  const base = normalizeServerUrl(settings.syncServerUrl || settings.syncFallbackUrl || '');
+                  const headers: Record<string, string> = {};
+                  if (settings.syncAuthToken?.trim()) headers.Authorization = `Bearer ${settings.syncAuthToken.trim()}`;
+                  try {
+                    const res = await fetch(`${base}/api/auth/status`, { headers });
+                    const data = (await res.json()) as { ok?: boolean; ownerEntitlement?: boolean; principal?: { displayName?: string } };
+                    if (res.ok && data.ok && data.ownerEntitlement) {
+                      await patchSettings({
+                        entitlement: {
+                          tier: 'pro',
+                          source: 'self_hosted_owner',
+                          distributionChannel: getBuildDistributionChannel(),
+                          ownerSubject: data.principal?.displayName || 'Self-Hosted Owner',
+                          ownerLabel: data.principal?.displayName || 'Self-Hosted Owner',
+                          verifiedAt: new Date().toISOString(),
+                          expiresAt: null,
+                        },
+                      });
+                      setLicenseStatusMsg('Verified self-hosted Docker server owner account.');
+                      pushToast('Verified Self-Hosted Owner Pro entitlement!', { tone: 'ok' });
+                    } else {
+                      setLicenseStatusMsg('Server did not confirm an authenticated Owner token. Sign in as Owner in 3-Mode Sync first.');
+                      pushToast('Sign in as Owner in 3-Mode Sync first.', { tone: 'warn' });
+                    }
+                  } catch {
+                    setLicenseStatusMsg('Could not reach your self-hosted sync server.');
+                  }
+                }}
+              >
+                Verify Self-Hosted Docker Owner
+              </button>
+            </div>
+            {licenseStatusMsg && (
+              <div className="dp-muted" role="status" style={{ fontSize: '0.82rem' }}>
+                {licenseStatusMsg}
+              </div>
+            )}
           </div>
         </div>
       )}

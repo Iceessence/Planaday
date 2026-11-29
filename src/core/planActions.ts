@@ -1,5 +1,6 @@
 import { createId, db, getOrInitSettings } from './db';
 import { batchApplyChanges, createRecord } from './repository';
+import { evaluateAutomations } from './automations';
 import { computeNextChoreDueDate } from './recurrence';
 import { addDaysIso, diffDaysIso } from './temporal';
 import type {
@@ -104,6 +105,8 @@ export async function completeActionAtomically(
   const settings = await getOrInitSettings();
   const now = new Date().toISOString();
 
+  let completedSummary: { kind: 'task' | 'chore'; title: string; category?: string; tags?: string[]; workspaceId: string } | null = null;
+
   await batchApplyChanges(`Completed action`, async () => {
     const rec = await db.records.get(recordId);
     if (!rec || rec.deletedAt) return [];
@@ -181,6 +184,7 @@ export async function completeActionAtomically(
         },
       };
       changes.push({ recordId: target.id, before: target, after: nextChore });
+      completedSummary = { kind: 'chore', title: target.title, category: target.category || cp.room, tags: target.tags, workspaceId: target.workspaceId };
     } else if (target.type === 'goal') {
       // Partial work on a scheduled goal block NEVER prematurely completes a multi-step goal!
       return changes;
@@ -204,6 +208,9 @@ export async function completeActionAtomically(
         },
       };
       changes.push({ recordId: target.id, before: target, after: updatedTarget });
+      if (target.type === 'task' && nextStatus === 'done') {
+        completedSummary = { kind: 'task', title: target.title, category: target.category, tags: target.tags, workspaceId: target.workspaceId };
+      }
     }
 
     // Atomically update all Calendar blocks linked to this ActionItem (and cancel reminders)
@@ -230,6 +237,17 @@ export async function completeActionAtomically(
 
     return changes;
   });
+
+  if (completedSummary) {
+    const info = completedSummary as { kind: 'task' | 'chore'; title: string; category?: string; tags?: string[]; workspaceId: string };
+    void evaluateAutomations(info.kind === 'chore' ? 'chore_completed' : 'task_completed', {
+      subjectName: info.title,
+      category: info.category,
+      tags: info.tags,
+      workspaceId: info.workspaceId,
+      todayIso: options.completedDateIso,
+    }).catch(() => undefined);
+  }
 }
 
 export type RecurringEditScope = 'this' | 'following' | 'series';

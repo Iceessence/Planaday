@@ -13,6 +13,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
 import {
   addDaysIso,
   COMMON_TIMEZONES,
@@ -103,6 +104,8 @@ export const FlowCalendarView: React.FC = () => {
     setSelectedNoteId,
   } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
+  const simpleMode = isSimpleMode(settings);
+  const showAdvancedCalendar = hasAdvancedFeature(settings, 'advanced_calendar_tools');
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
 
   const calPrefs: CalendarViewPrefs = settings.calendarPrefs ?? {
@@ -1016,8 +1019,8 @@ export const FlowCalendarView: React.FC = () => {
           </div>
         </TabSettingsDrawer>
 
-        {/* Quick 1-Tap Event Templates, Filters & Multi-Calendar Layers (hidden in Compact Header mode) */}
-        {!compactHeader && (
+        {/* Quick 1-Tap Event Templates, Filters & Multi-Calendar Layers (hidden in Compact Header or Simple Mode) */}
+        {!compactHeader && showAdvancedCalendar && (
         <>
         <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap', fontSize: '0.8rem' }}>
           <span className="dp-muted">Quick Template:</span>
@@ -1272,6 +1275,7 @@ export const FlowCalendarView: React.FC = () => {
         )}
 
         {/* Range presets (1..62d), positioning, 4-mode overlap, zoom, dual TZ */}
+        {showAdvancedCalendar ? (
         <div className="dp-row" style={{ fontSize: '0.82rem' }}>
           <div className="dp-row" style={{ gap: 4 }}>
             {[1, 3, 5, 7, 14, 30].map((n) => (
@@ -1349,6 +1353,21 @@ export const FlowCalendarView: React.FC = () => {
             <span>Dual TZ ({settings.secondaryTimeZone})</span>
           </label>
         </div>
+        ) : (
+          <div className="dp-row" style={{ gap: 6, fontSize: '0.82rem' }}>
+            <span className="dp-muted">Days:</span>
+            {[1, 3, 7].map((n) => (
+              <button
+                key={n}
+                type="button"
+                className={`dp-btn dp-btn-sm ${rangeDays === n ? 'dp-btn-primary' : ''}`}
+                onClick={() => setRangeDays(n)}
+              >
+                {n === 1 ? '1 Day' : `${n} Days`}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Batch selection toolbar (Shift+Click) */}
         {selectedIds.size > 0 && (
@@ -1369,8 +1388,8 @@ export const FlowCalendarView: React.FC = () => {
           </div>
         )}
 
-        {/* Drag-Anything-to-Timeline Task/Chore Tray (Section 03.02) */}
-        {!compactHeader && unscheduledActions.length > 0 && (
+        {/* Drag-Anything-to-Timeline Task/Chore Tray (Advanced Calendar only) */}
+        {!compactHeader && showAdvancedCalendar && !simpleMode && unscheduledActions.length > 0 && (
           <div className="dp-row" style={{ gap: 6, fontSize: '0.8rem' }}>
             <span className="dp-muted">Drag onto timeline:</span>
             {unscheduledActions.map((act) => (

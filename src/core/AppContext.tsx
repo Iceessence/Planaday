@@ -4,7 +4,11 @@ import {
   createDefaultSettings,
   createId,
   db,
+  DEFAULT_AI_CONFIG,
+  DEFAULT_ENTITLEMENT_STATE,
   DEFAULT_GPU_CONFIG,
+  DEFAULT_HOME_ASSISTANT_CONFIG,
+  DEFAULT_MOBILE_NAV_CONFIG,
   DEFAULT_MODULE_PREFS,
   DEFAULT_SYNC_POLICY,
   getDevicePrefs,
@@ -17,7 +21,8 @@ import {
   type DeviceLocalPrefs,
   type StorageHealth,
 } from './db';
-import { isRecordVisibleForProfile } from './recordVisibility';
+import { filterRecordsByViewScope, isRecordVisibleForProfile } from './recordVisibility';
+import { evaluateAutomations, registerAutomationRuntime } from './automations';
 import { computeLogicalDateIso, ensureTemporal, formatTimeDisplay } from './temporal';
 import { computeGuardedTheme, THEME_PRESETS } from '../data/themes';
 import {
@@ -36,12 +41,19 @@ import {
   type SyncStateSnapshot,
 } from './sync';
 import {
+  cancelNativeChronometerNotification,
   cancelNativeNotification,
   clearPersistentStatusNotification,
+  emitStopwatchCommand,
   fireLocalAlert,
+  getAllLiveStopwatches,
   getLiveStopwatchSnapshot,
+  hasNativeChronometerPlugin,
   scheduleNativeNotification,
+  sendNativeImmediateNotification,
   subscribeLiveStopwatch,
+  subscribeNativeChronometerActions,
+  upsertNativeChronometerNotification,
   upsertPersistentStatusNotification,
 } from './nativeAlarms';
 import { audioEngine } from './audio';
@@ -162,6 +174,8 @@ interface AppContextValue {
   ) => Promise<string>;
   toggleTimerPause: (timerId: string) => Promise<void>;
   extendTimer: (timerId: string, addSec: number) => Promise<void>;
+  adjustTimer: (timerId: string, deltaSec: number) => Promise<void>;
+  restartTimer: (timerId: string, startPaused?: boolean) => Promise<void>;
   dismissTimer: (timerId: string) => Promise<void>;
   isModuleEnabled: (mod: ModuleId) => boolean;
   selectedNoteId: string | null;
@@ -453,6 +467,32 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             ...DEFAULT_MODULE_PREFS,
             ...(hydrated.modulePrefs ?? {}),
           },
+          interfaceMode: hydrated.interfaceMode ?? 'advanced',
+          simpleModeOverrides: { ...(hydrated.simpleModeOverrides ?? {}) },
+          carryForwardTasksInSimpleMode: hydrated.carryForwardTasksInSimpleMode ?? false,
+          activeViewScope: hydrated.activeViewScope ?? 'combined',
+          signedInUserId: hydrated.signedInUserId ?? null,
+          signedInUsername: hydrated.signedInUsername ?? null,
+          signedInDisplayName: hydrated.signedInDisplayName ?? null,
+          signedInRole: hydrated.signedInRole ?? null,
+          entitlement: {
+            ...DEFAULT_ENTITLEMENT_STATE,
+            ...(hydrated.entitlement ?? {}),
+          },
+          mobileNavConfig: {
+            ...DEFAULT_MOBILE_NAV_CONFIG,
+            ...(hydrated.mobileNavConfig ?? {}),
+          },
+          homeAssistantConfig: {
+            ...DEFAULT_HOME_ASSISTANT_CONFIG,
+            ...(hydrated.homeAssistantConfig ?? {}),
+          },
+          aiConfig: {
+            ...DEFAULT_AI_CONFIG,
+            ...(hydrated.aiConfig ?? {}),
+            endpoint: hydrated.aiConfig?.endpoint || hydrated.aiEndpoint || DEFAULT_AI_CONFIG.endpoint,
+            defaultModel: hydrated.aiConfig?.defaultModel || hydrated.aiModel || DEFAULT_AI_CONFIG.defaultModel,
+          },
         };
     return inFlightSettingsPatches.reduce((acc, item) => mergeSettingsObject(acc, item.patch), base);
   }, [liveSettings, bootSettings, inFlightSettingsPatches, defaults]);
@@ -533,7 +573,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     if (typeof document === 'undefined') return;
     const viewTitle = activeView === 'today' ? 'Daily Spread'
       : activeView === 'planner' ? `${plannerPeriod.charAt(0).toUpperCase() + plannerPeriod.slice(1)} Spread`
-      : activeView.replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+        : activeView.replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
     document.title = `${viewTitle} | ${settings.plannerTitle || 'Planaday'}`;
   }, [activeView, plannerPeriod, settings.plannerTitle]);
 
@@ -560,19 +600,39 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       () => db.records.where('workspaceId').equals(settings.activeWorkspaceId).toArray(),
       [settings.activeWorkspaceId]
     ) ?? EMPTY_RECORDS;
+  // Also include records explicitly shared with this user across workspaces (server-enforced sharePermission)
+  const sharedCrossWorkspaceRecords =
+    useLiveQuery(
+      () =>
+        db.records
+          .filter(
+            (r) =>
+              !r.deletedAt &&
+              r.workspaceId !== settings.activeWorkspaceId &&
+              (r.sharePermission === 'read' || r.sharePermission === 'edit')
+          )
+          .toArray(),
+      [settings.activeWorkspaceId]
+    ) ?? EMPTY_RECORDS;
   const openConflicts = useLiveQuery(() => db.syncConflicts.filter((c) => !c.resolved).toArray(), []) ?? EMPTY_CONFLICTS;
   const allRecordsIncludingTrash = workspaceRecordsAll;
 
-  const allWorkspaceRecords = useMemo(
-    () => workspaceRecordsAll.filter((r) => !r.deletedAt),
-    [workspaceRecordsAll]
-  );
+  const allWorkspaceRecords = useMemo(() => {
+    const activeOwn = workspaceRecordsAll.filter((r) => !r.deletedAt);
+    if (sharedCrossWorkspaceRecords.length === 0) return activeOwn;
+    const seen = new Set(activeOwn.map((r) => r.id));
+    const merged = [...activeOwn];
+    for (const s of sharedCrossWorkspaceRecords) {
+      if (!seen.has(s.id)) merged.push(s);
+    }
+    return merged;
+  }, [workspaceRecordsAll, sharedCrossWorkspaceRecords]);
 
-  // Respect active Family Member Profile (shows member's own items + shared/important household items)
-  const records = useMemo(
-    () => allWorkspaceRecords.filter((r) => isRecordVisibleForProfile(r, settings.activeProfileId)),
-    [allWorkspaceRecords, settings.activeProfileId]
-  );
+  // Respect active Family Member Profile AND Personal / Shared / Combined view scope
+  const records = useMemo(() => {
+    const profileScoped = allWorkspaceRecords.filter((r) => isRecordVisibleForProfile(r, settings.activeProfileId));
+    return filterRecordsByViewScope(profileScoped, settings.activeViewScope ?? 'combined');
+  }, [allWorkspaceRecords, settings.activeProfileId, settings.activeViewScope]);
 
   // Pre-memoized active slices with referential stability so unrelated edits never cascade into timers/alarms/notifications
   const rawActiveAlarms = useMemo(
@@ -675,6 +735,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           // ignore
         }
       }
+      const dismissedTitle = ringingAlarm?.title || 'Alarm';
       setRingingAlarm(null);
       if (openToday) {
         setActiveView('today');
@@ -682,8 +743,12 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       } else {
         pushToast('Alarm dismissed');
       }
+      void evaluateAutomations('alarm_dismissed', {
+        subjectName: dismissedTitle,
+        todayIso: logicalToday,
+      }).catch(() => undefined);
     },
-    [pushToast]
+    [pushToast, ringingAlarm, logicalToday]
   );
 
   const snoozeRingingAlarm = useCallback(
@@ -883,9 +948,15 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         const fmt = mins > 0 ? `${mins}m${secs ? ` ${secs}s` : ''}` : `${secs}s`;
         pushToast(`Started timer: ${label} (${fmt})`);
       }
+      void evaluateAutomations('timer_started', {
+        subjectName: label,
+        category: kind,
+        todayIso: logicalToday,
+        idempotencyKey: `tmr_start:${id}`,
+      }).catch(() => undefined);
       return id;
     },
-    [settings.activeWorkspaceId, settings.deviceId, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers, pushToast]
+    [settings.activeWorkspaceId, settings.deviceId, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers, pushToast, logicalToday]
   );
 
   const toggleTimerPause = useCallback(async (timerId: string) => {
@@ -901,9 +972,11 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             : { ...p, targetEndMs: now - Math.max(0, p.remainingSecWhenPaused) * 1000 },
         };
       }
-      return { ...rec, payload: p.targetEndMs !== null
-        ? { ...p, targetEndMs: null, remainingSecWhenPaused: Math.max(0, Math.ceil((p.targetEndMs - now) / 1000)) }
-        : { ...p, targetEndMs: now + Math.max(1, p.remainingSecWhenPaused) * 1000 } };
+      return {
+        ...rec, payload: p.targetEndMs !== null
+          ? { ...p, targetEndMs: null, remainingSecWhenPaused: Math.max(0, Math.ceil((p.targetEndMs - now) / 1000)) }
+          : { ...p, targetEndMs: now + Math.max(1, p.remainingSecWhenPaused) * 1000 }
+      };
     }, { skipUndo: true });
     if (!updated || updated.type !== 'timer' || updated.status !== 'active' || updated.deletedAt) return;
     if (updated.payload.kind === 'stopwatch') return;
@@ -918,11 +991,54 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     const updated = await updateRecord<RunningTimer>(timerId, rec => {
       if (rec.type !== 'timer' || rec.deletedAt || rec.status !== 'active') return rec;
       const p = rec.payload;
-      return { ...rec, payload: { ...p, durationSec: p.durationSec + addSec,
-        targetEndMs: p.targetEndMs === null ? null : Math.max(Date.now(), p.targetEndMs) + addSec * 1000,
-        remainingSecWhenPaused: p.remainingSecWhenPaused + addSec } };
+      return {
+        ...rec, payload: {
+          ...p, durationSec: p.durationSec + addSec,
+          targetEndMs: p.targetEndMs === null ? null : Math.max(Date.now(), p.targetEndMs) + addSec * 1000,
+          remainingSecWhenPaused: p.remainingSecWhenPaused + addSec
+        }
+      };
     }, { skipUndo: true });
     if (updated?.type === 'timer' && updated.status === 'active' && !updated.deletedAt && updated.payload.targetEndMs !== null && settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
+      await scheduleNativeNotification(timerId, `Timer Done: ${updated.title}`, `Your Planaday timer "${updated.title}" finished!`, updated.payload.targetEndMs);
+    }
+  }, [settings.notificationsEnabled, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers]);
+
+  const adjustTimer = useCallback(async (timerId: string, deltaSec: number) => {
+    if (!Number.isFinite(deltaSec) || deltaSec === 0) return;
+    if (deltaSec > 0) {
+      await extendTimer(timerId, deltaSec);
+      return;
+    }
+    const now = Date.now();
+    const updated = await updateRecord<RunningTimer>(timerId, rec => {
+      if (rec.type !== 'timer' || rec.deletedAt || rec.status !== 'active' || rec.payload.kind === 'stopwatch') return rec;
+      const p = rec.payload;
+      const nextDuration = Math.max(5, p.durationSec + deltaSec);
+      const nextEnd = p.targetEndMs === null ? null : Math.max(now + 1000, p.targetEndMs + deltaSec * 1000);
+      const nextRem = Math.max(1, p.remainingSecWhenPaused + deltaSec);
+      return { ...rec, payload: { ...p, durationSec: nextDuration, targetEndMs: nextEnd, remainingSecWhenPaused: nextRem } };
+    }, { skipUndo: true });
+    if (updated?.type === 'timer' && updated.status === 'active' && !updated.deletedAt && updated.payload.targetEndMs !== null && settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
+      await scheduleNativeNotification(timerId, `Timer Done: ${updated.title}`, `Your Planaday timer "${updated.title}" finished!`, updated.payload.targetEndMs);
+    }
+  }, [extendTimer, settings.notificationsEnabled, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers]);
+
+  const restartTimer = useCallback(async (timerId: string, startPaused = false) => {
+    const now = Date.now();
+    const updated = await updateRecord<RunningTimer>(timerId, rec => {
+      if (rec.type !== 'timer' || rec.deletedAt || rec.status !== 'active') return rec;
+      const p = rec.payload;
+      if (p.kind === 'stopwatch') {
+        return { ...rec, payload: { ...p, targetEndMs: startPaused ? null : now, remainingSecWhenPaused: 0, startedAtIso: new Date(now).toISOString() } };
+      }
+      const dur = Math.max(1, p.durationSec || 60);
+      return { ...rec, payload: { ...p, targetEndMs: startPaused ? null : now + dur * 1000, remainingSecWhenPaused: dur, startedAtIso: new Date(now).toISOString() } };
+    }, { skipUndo: true });
+    if (!updated || updated.type !== 'timer' || updated.payload.kind === 'stopwatch') return;
+    if (updated.payload.targetEndMs === null) {
+      await cancelNativeNotification(timerId);
+    } else if (settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
       await scheduleNativeNotification(timerId, `Timer Done: ${updated.title}`, `Your Planaday timer "${updated.title}" finished!`, updated.payload.targetEndMs);
     }
   }, [settings.notificationsEnabled, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers]);
@@ -937,13 +1053,16 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         ? Math.max(0, p.targetEndMs === null ? p.remainingSecWhenPaused : Math.round((now - p.targetEndMs) / 1000))
         : Math.max(0, Math.min(p.durationSec, p.durationSec - (p.targetEndMs === null ? p.remainingSecWhenPaused : Math.max(0, Math.ceil((p.targetEndMs - now) / 1000)))));
       const timestamp = new Date(now).toISOString();
-      await db.timeLedger.put({ id: createId('tlog'), workspaceId: rec.workspaceId,
+      await db.timeLedger.put({
+        id: createId('tlog'), workspaceId: rec.workspaceId,
         sourceType: p.kind === 'pomodoro' ? 'pomodoro' : p.kind === 'interval' ? 'interval' : p.kind === 'stopwatch' ? 'stopwatch' : 'timer',
         label: rec.title, linkedRecordId: p.linkedRecordId ?? null, startedAt: p.startedAtIso || rec.createdAt,
-        endedAt: timestamp, activeSeconds, date: logicalToday });
+        endedAt: timestamp, activeSeconds, date: logicalToday
+      });
       return [{ recordId: rec.id, before: rec, after: { ...rec, status: 'done', updatedAt: timestamp, rev: rec.rev + 1, deviceId: settings.deviceId } }];
     }, { skipUndo: true });
     await cancelNativeNotification(timerId);
+    await cancelNativeChronometerNotification(timerId);
   }, [logicalToday, settings.deviceId]);
 
   // Timer deadlines tick every second; calendar and chore matching runs at most once per minute.
@@ -976,6 +1095,12 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   customVolume: t.customVolume ?? null,
                 }
               );
+              void evaluateAutomations('focus_timer_ended', {
+                subjectName: t.label,
+                category: t.kind,
+                todayIso: logicalToday,
+                idempotencyKey: `tmr_auto:${t.id}:${t.targetEndMs}`,
+              }).catch(() => undefined);
               if (autoRepeat) {
                 const nextEndMs = nowMs + t.durationSec * 1000;
                 void updateRecord<RunningTimer>(t.id, (cur) => ({
@@ -1038,6 +1163,20 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           if (!isToday) continue;
 
           const startMin = timeToMinutes(ev.payload.startTime);
+          if (startMin === nowMin) {
+            const autoStartKey = `ev_auto_start:${ev.id}:${logicalToday}`;
+            if (!firedAlertsRef.current.has(autoStartKey)) {
+              firedAlertsRef.current.add(autoStartKey);
+              void evaluateAutomations('calendar_event_started', {
+                subjectName: ev.title,
+                category: ev.category,
+                tags: ev.tags,
+                todayIso: logicalToday,
+                timeHHMM: hhmm,
+                idempotencyKey: autoStartKey,
+              }).catch(() => undefined);
+            }
+          }
           const leads = ev.payload.remindersMin?.length ? ev.payload.remindersMin : [prefs.eventLeadMinutes];
           for (const lead of leads) {
             if (startMin - lead === nowMin) {
@@ -1091,6 +1230,14 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           }
         }
       }
+
+      // 6. Recurring Scheduled Time Automations (evaluated once per minute boundary)
+      void evaluateAutomations('scheduled_time', {
+        weekday: d.getDay(),
+        timeHHMM: hhmm,
+        todayIso: logicalToday,
+        idempotencyKey: `sched:${calDateIso}:${hhmm}`,
+      }).catch(() => undefined);
 
       // 5. Scheduled Medication Reminders (primary & optional 2nd time of day)
       if (prefs.notifyAlarms && activeMeds.length > 0) {
@@ -1240,7 +1387,6 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     const masterOn = Boolean(settings.notificationsEnabled && prefs.enabled);
     const countdowns = runningTimers.filter((t) => t.kind !== 'stopwatch');
     const stopwatches = runningTimers.filter((t) => t.kind === 'stopwatch');
-    const suiteSw = getLiveStopwatchSnapshot();
 
     const formatShortDuration = (totalSec: number): string => {
       const s = Math.max(0, Math.floor(totalSec));
@@ -1307,8 +1453,40 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         publishOrClear('clock', null);
       }
 
-      // 2. Running / Active Countdown Timers
-      if (masterOn && prefs.persistentTimerNotification && countdowns.length > 0) {
+      // 2. Running / Active Countdown Timers (Native Android OS Chronometer when available -> zero JS tick polling!)
+      const useNativeChrono = hasNativeChronometerPlugin();
+      const nextChronoIds = new Set<string>();
+      const timerActions = prefs.timerNotificationActions?.length ? prefs.timerNotificationActions : (['pause_resume', 'add_1m', 'stop'] as const);
+      const swActions = prefs.stopwatchNotificationActions?.length ? prefs.stopwatchNotificationActions : (['pause_resume', 'lap', 'reset'] as const);
+
+      if (useNativeChrono) {
+        publishOrClear('timer', null);
+        if (masterOn && prefs.persistentTimerNotification && countdowns.length > 0) {
+          for (const t of countdowns) {
+            nextChronoIds.add(t.id);
+            const running = t.targetEndMs !== null;
+            const remSec = running ? Math.max(0, Math.ceil((t.targetEndMs! - nowMs) / 1000)) : t.remainingSecWhenPaused;
+            const finishClock = running ? formatClockInZone(new Date(t.targetEndMs!), settings.defaultTimeZone).timeText : 'Paused';
+            const sig = `chrono:${t.id}:${t.label}:${running}:${t.targetEndMs ?? remSec}:${timerActions.join(',')}`;
+            if (persistentSigRef.current[`c:${t.id}`] !== sig) {
+              persistentSigRef.current[`c:${t.id}`] = sig;
+              void upsertNativeChronometerNotification({
+                id: t.id,
+                kind: 'timer',
+                title: `⏲️ ${t.label || 'Timer'}${running ? '' : ` — ${formatShortDuration(remSec)} (Paused)`}`,
+                body: running ? `Ends at ${finishClock}` : `Paused with ${formatShortDuration(remSec)} left`,
+                subText: t.kind === 'pomodoro' ? 'Pomodoro' : 'Countdown',
+                linkedRecordId: t.linkedRecordId ?? null,
+                running,
+                countDown: true,
+                ongoing: true,
+                baseEpochMs: running ? t.targetEndMs! : nowMs + remSec * 1000,
+                actions: [...timerActions],
+              });
+            }
+          }
+        }
+      } else if (masterOn && prefs.persistentTimerNotification && countdowns.length > 0) {
         const sorted = [...countdowns].sort((a, b) => {
           const aRem = a.targetEndMs !== null ? a.targetEndMs - nowMs : a.remainingSecWhenPaused * 1000;
           const bRem = b.targetEndMs !== null ? b.targetEndMs - nowMs : b.remainingSecWhenPaused * 1000;
@@ -1332,34 +1510,102 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         publishOrClear('timer', null);
       }
 
-      // 3. Running / Active Stopwatch (Time Suite Precision Stopwatch or Task-linked Stopwatch)
-      const currentSuiteSw = getLiveStopwatchSnapshot();
-      if (masterOn && prefs.persistentStopwatchNotification && currentSuiteSw && (currentSuiteSw.running || currentSuiteSw.elapsedMsWhenPaused > 0)) {
-        const elapsedSec = currentSuiteSw.running && currentSuiteSw.startedAtMs !== null
-          ? Math.max(0, Math.floor((nowMs - currentSuiteSw.startedAtMs) / 1000))
-          : Math.max(0, Math.floor(currentSuiteSw.elapsedMsWhenPaused / 1000));
-        const startedText = currentSuiteSw.running && currentSuiteSw.startedAtMs !== null
-          ? `Running since ${formatClockInZone(new Date(currentSuiteSw.startedAtMs), settings.defaultTimeZone).timeText}`
-          : 'Paused';
-        const lapSuffix = currentSuiteSw.lapCount > 0 ? ` · ${currentSuiteSw.lapCount} lap${currentSuiteSw.lapCount === 1 ? '' : 's'}` : '';
-        publishOrClear('stopwatch', {
-          title: `⏱️ Stopwatch — ${formatShortDuration(elapsedSec)}`,
-          body: `${startedText}${lapSuffix}`,
-        });
-      } else if (masterOn && prefs.persistentStopwatchNotification && stopwatches.length > 0) {
-        const sw = stopwatches.find((s) => s.targetEndMs !== null) ?? stopwatches[0];
-        const elapsedSec = sw.targetEndMs !== null
-          ? Math.max(0, Math.floor((nowMs - sw.targetEndMs) / 1000))
-          : sw.remainingSecWhenPaused;
-        const startedText = sw.targetEndMs !== null
-          ? `Running since ${formatClockInZone(new Date(sw.targetEndMs), settings.defaultTimeZone).timeText}`
-          : 'Paused';
-        publishOrClear('stopwatch', {
-          title: `⏱️ ${sw.label || 'Stopwatch'} — ${formatShortDuration(elapsedSec)}`,
-          body: `${startedText}${stopwatches.length > 1 ? ` · ${stopwatches.length} active` : ''}`,
-        });
-      } else {
+      // 3. Running / Active Stopwatches (Native Android OS Chronometer for ALL simultaneous stopwatches when available!)
+      const allLiveSuiteSw = getAllLiveStopwatches();
+      if (useNativeChrono) {
         publishOrClear('stopwatch', null);
+        if (masterOn && prefs.persistentStopwatchNotification) {
+          for (const sw of allLiveSuiteSw) {
+            const swId = sw.id || 'primary_stopwatch';
+            nextChronoIds.add(swId);
+            const elapsedSec = sw.running && sw.startedAtMs !== null
+              ? Math.max(0, Math.floor((nowMs - sw.startedAtMs) / 1000))
+              : Math.max(0, Math.floor(sw.elapsedMsWhenPaused / 1000));
+            const startedText = sw.running && sw.startedAtMs !== null
+              ? `Running since ${formatClockInZone(new Date(sw.startedAtMs), settings.defaultTimeZone).timeText}`
+              : `Paused at ${formatShortDuration(elapsedSec)}`;
+            const lapSuffix = sw.lapCount > 0 ? ` · ${sw.lapCount} lap${sw.lapCount === 1 ? '' : 's'}` : '';
+            const sig = `chrono:${swId}:${sw.label}:${sw.running}:${sw.startedAtMs ?? elapsedSec}:${sw.lapCount}:${swActions.join(',')}`;
+            if (persistentSigRef.current[`c:${swId}`] !== sig) {
+              persistentSigRef.current[`c:${swId}`] = sig;
+              void upsertNativeChronometerNotification({
+                id: swId,
+                kind: 'stopwatch',
+                title: `⏱️ ${sw.label || 'Stopwatch'}${sw.running ? '' : ` — ${formatShortDuration(elapsedSec)} (Paused)`}`,
+                body: `${startedText}${lapSuffix}`,
+                subText: 'Stopwatch',
+                running: sw.running,
+                countDown: false,
+                ongoing: true,
+                baseEpochMs: sw.running && sw.startedAtMs !== null ? sw.startedAtMs : nowMs - elapsedSec * 1000,
+                actions: [...swActions],
+              });
+            }
+          }
+          for (const sw of stopwatches) {
+            nextChronoIds.add(sw.id);
+            const running = sw.targetEndMs !== null;
+            const elapsedSec = running ? Math.max(0, Math.floor((nowMs - sw.targetEndMs!) / 1000)) : sw.remainingSecWhenPaused;
+            const startedText = running
+              ? `Running since ${formatClockInZone(new Date(sw.targetEndMs!), settings.defaultTimeZone).timeText}`
+              : `Paused at ${formatShortDuration(elapsedSec)}`;
+            const sig = `chrono:${sw.id}:${sw.label}:${running}:${sw.targetEndMs ?? elapsedSec}:${swActions.join(',')}`;
+            if (persistentSigRef.current[`c:${sw.id}`] !== sig) {
+              persistentSigRef.current[`c:${sw.id}`] = sig;
+              void upsertNativeChronometerNotification({
+                id: sw.id,
+                kind: 'stopwatch',
+                title: `⏱️ ${sw.label || 'Task Timer'}${running ? '' : ` — ${formatShortDuration(elapsedSec)} (Paused)`}`,
+                body: startedText,
+                subText: 'Task Stopwatch',
+                linkedRecordId: sw.linkedRecordId ?? null,
+                running,
+                countDown: false,
+                ongoing: true,
+                baseEpochMs: running ? sw.targetEndMs! : nowMs - elapsedSec * 1000,
+                actions: [...swActions],
+              });
+            }
+          }
+        }
+        // Cancel any previously active native chronometer notifications that are no longer active
+        for (const prevKey of Object.keys(persistentSigRef.current)) {
+          if (!prevKey.startsWith('c:')) continue;
+          const cid = prevKey.slice(2);
+          if (!nextChronoIds.has(cid)) {
+            delete persistentSigRef.current[prevKey];
+            void cancelNativeChronometerNotification(cid);
+          }
+        }
+      } else {
+        const currentSuiteSw = allLiveSuiteSw[0] ?? getLiveStopwatchSnapshot();
+        if (masterOn && prefs.persistentStopwatchNotification && currentSuiteSw && (currentSuiteSw.running || currentSuiteSw.elapsedMsWhenPaused > 0)) {
+          const elapsedSec = currentSuiteSw.running && currentSuiteSw.startedAtMs !== null
+            ? Math.max(0, Math.floor((nowMs - currentSuiteSw.startedAtMs) / 1000))
+            : Math.max(0, Math.floor(currentSuiteSw.elapsedMsWhenPaused / 1000));
+          const startedText = currentSuiteSw.running && currentSuiteSw.startedAtMs !== null
+            ? `Running since ${formatClockInZone(new Date(currentSuiteSw.startedAtMs), settings.defaultTimeZone).timeText}`
+            : 'Paused';
+          const lapSuffix = currentSuiteSw.lapCount > 0 ? ` · ${currentSuiteSw.lapCount} lap${currentSuiteSw.lapCount === 1 ? '' : 's'}` : '';
+          publishOrClear('stopwatch', {
+            title: `⏱️ ${currentSuiteSw.label || 'Stopwatch'} — ${formatShortDuration(elapsedSec)}`,
+            body: `${startedText}${lapSuffix}${allLiveSuiteSw.length > 1 ? ` · +${allLiveSuiteSw.length - 1} more` : ''}`,
+          });
+        } else if (masterOn && prefs.persistentStopwatchNotification && stopwatches.length > 0) {
+          const sw = stopwatches.find((s) => s.targetEndMs !== null) ?? stopwatches[0];
+          const elapsedSec = sw.targetEndMs !== null
+            ? Math.max(0, Math.floor((nowMs - sw.targetEndMs) / 1000))
+            : sw.remainingSecWhenPaused;
+          const startedText = sw.targetEndMs !== null
+            ? `Running since ${formatClockInZone(new Date(sw.targetEndMs), settings.defaultTimeZone).timeText}`
+            : 'Paused';
+          publishOrClear('stopwatch', {
+            title: `⏱️ ${sw.label || 'Stopwatch'} — ${formatShortDuration(elapsedSec)}`,
+            body: `${startedText}${stopwatches.length > 1 ? ` · ${stopwatches.length} active` : ''}`,
+          });
+        } else {
+          publishOrClear('stopwatch', null);
+        }
       }
 
       // 4. Next Upcoming Alarm
@@ -1395,16 +1641,17 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
     syncStatusSlots();
 
-    const hasActiveSuiteSw = Boolean(suiteSw?.running);
+    const hasActiveSuiteSw = getAllLiveStopwatches().some((s) => s.running);
+    const nativeChronoHandlesTimers = hasNativeChronometerPlugin();
     const needsTick = masterOn && (
       Boolean(prefs.persistentClockNotification) ||
-      (Boolean(prefs.persistentTimerNotification) && countdowns.some((t) => t.targetEndMs !== null)) ||
-      (Boolean(prefs.persistentStopwatchNotification) && (hasActiveSuiteSw || stopwatches.some((s) => s.targetEndMs !== null))) ||
-      (Boolean(prefs.persistentUpcomingAlarmNotification) && activeAlarms.length > 0)
+      Boolean(prefs.persistentUpcomingAlarmNotification && activeAlarms.length > 0) ||
+      (!nativeChronoHandlesTimers && Boolean(prefs.persistentTimerNotification) && countdowns.some((t) => t.targetEndMs !== null)) ||
+      (!nativeChronoHandlesTimers && Boolean(prefs.persistentStopwatchNotification) && (hasActiveSuiteSw || stopwatches.some((s) => s.targetEndMs !== null)))
     );
     if (!needsTick) return;
 
-    const tickMs = (hasActiveSuiteSw || countdowns.some((t) => t.targetEndMs !== null) || stopwatches.some((s) => s.targetEndMs !== null))
+    const tickMs = (!nativeChronoHandlesTimers && (hasActiveSuiteSw || countdowns.some((t) => t.targetEndMs !== null) || stopwatches.some((s) => s.targetEndMs !== null)))
       ? 15000
       : 30000;
     const id = window.setInterval(syncStatusSlots, tickMs);
@@ -1426,6 +1673,32 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     settings.timeFormat,
   ]);
 
+  // Handle native Android lock-screen chronometer action button taps (Pause/Resume, Stop, Reset, Lap, +1m, -1m, Restart, Open)
+  useEffect(() => {
+    return subscribeNativeChronometerActions((ev) => {
+      const isLiveSuiteSw = ev.id === 'primary_stopwatch' || ev.id.startsWith('extra_sw_');
+      if (ev.action === 'open') {
+        if (ev.linkedRecordId) {
+          setRecordToOpen({ type: 'task', id: ev.linkedRecordId });
+          setActiveViewRaw('tasks');
+        } else {
+          setActiveViewRaw(ev.kind === 'stopwatch' ? 'stopwatch' : 'timers');
+        }
+        return;
+      }
+      if (isLiveSuiteSw) {
+        emitStopwatchCommand(ev.id, ev.action);
+        return;
+      }
+      if (ev.action === 'pause_resume') void toggleTimerPause(ev.id);
+      else if (ev.action === 'stop') void dismissTimer(ev.id);
+      else if (ev.action === 'reset') void restartTimer(ev.id, true);
+      else if (ev.action === 'restart') void restartTimer(ev.id, false);
+      else if (ev.action === 'add_1m') void adjustTimer(ev.id, 60);
+      else if (ev.action === 'sub_1m') void adjustTimer(ev.id, -60);
+    });
+  }, [toggleTimerPause, dismissTimer, restartTimer, adjustTimer]);
+
   const setActiveView = useCallback((nextView: NavView) => {
     setActiveViewRaw((prevView) => {
       if (prevView !== nextView) {
@@ -1444,6 +1717,18 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       setRecentViews((prev) => [nextView, ...prev.filter((v) => v !== nextView)].slice(0, 6));
     }
   }, [activeDate, plannerPeriod, activeCustomTabId]);
+
+  // Register live UI runtime callbacks so automation rules execute real navigation, timers & notifications!
+  useEffect(() => {
+    return registerAutomationRuntime({
+      navigate: (view) => setActiveView(view),
+      startTimer: (label, durationSec, kind = 'countdown') => startCountdownTimer(label, durationSec, kind),
+      notify: (title, body) => {
+        pushToast(`${title}: ${body}`);
+        void sendNativeImmediateNotification(title, body);
+      },
+    });
+  }, [setActiveView, startCountdownTimer, pushToast]);
 
   const goBack = useCallback(() => {
     setNavHistory((prev) => {
@@ -1646,6 +1931,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       startCountdownTimer,
       toggleTimerPause,
       extendTimer,
+      adjustTimer,
+      restartTimer,
       dismissTimer,
       isModuleEnabled,
       selectedNoteId,
@@ -1716,6 +2003,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       startCountdownTimer,
       toggleTimerPause,
       extendTimer,
+      adjustTimer,
+      restartTimer,
       dismissTimer,
       isModuleEnabled,
       selectedNoteId,

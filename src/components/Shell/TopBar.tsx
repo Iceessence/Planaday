@@ -76,6 +76,9 @@ const VIEW_TITLES: Record<NavView, string> = {
   insights: 'Insights',
   rituals: 'Rituals',
   automations: 'Automations',
+  shared: 'Shared Family',
+  smart_home: 'Smart Home',
+  ai_assistant: 'AI Assistant',
   guide: 'Guide & Help',
   trash: 'Trash',
   settings: 'Settings',
@@ -219,6 +222,18 @@ export const TopBar: React.FC = React.memo(() => {
           ))}
         </select>
 
+        <select
+          aria-label="Personal or shared view scope"
+          className="dp-workspace-select dp-desktop-only"
+          value={settings.activeViewScope ?? 'combined'}
+          onChange={(e) => void patchSettings({ activeViewScope: e.target.value as 'personal' | 'shared' | 'combined' })}
+          title="Filter visible planner items between Personal only, Shared only, or Combined"
+        >
+          <option value="combined">🔀 Combined</option>
+          <option value="personal">🔒 Personal Only</option>
+          <option value="shared">🤝 Shared Only</option>
+        </select>
+
         <button
           type="button"
           className="dp-btn dp-btn-sm dp-desktop-only"
@@ -295,14 +310,30 @@ export const TopBar: React.FC = React.memo(() => {
 
         <button
           type="button"
-          className={`dp-btn dp-btn-sm dp-desktop-only ${settings.lowEnergyMode ? 'dp-btn-primary' : ''}`}
-          onClick={() => void patchSettings({ lowEnergyMode: !settings.lowEnergyMode })}
-          aria-pressed={settings.lowEnergyMode}
-          title="Toggle Low-Energy / Overwhelmed Mode"
+          className={`dp-btn dp-btn-sm dp-desktop-only ${settings.interfaceMode === 'simple' ? 'dp-btn-primary' : ''}`}
+          onClick={() =>
+            void patchSettings({
+              interfaceMode: settings.interfaceMode === 'simple' ? 'advanced' : 'simple',
+            })
+          }
+          aria-pressed={settings.interfaceMode === 'simple'}
+          title="Switch between Simple Planner Mode and Advanced Personal OS Mode (never deletes data)"
         >
-          <Sparkles size={14} />
-          <span>{settings.lowEnergyMode ? 'Calm Mode On' : 'Calm'}</span>
+          <span>{settings.interfaceMode === 'simple' ? '🌿 Simple' : '⚡ Advanced'}</span>
         </button>
+
+        {settings.interfaceMode !== 'simple' && (
+          <button
+            type="button"
+            className={`dp-btn dp-btn-sm dp-desktop-only ${settings.lowEnergyMode ? 'dp-btn-primary' : ''}`}
+            onClick={() => void patchSettings({ lowEnergyMode: !settings.lowEnergyMode })}
+            aria-pressed={settings.lowEnergyMode}
+            title="Toggle Low-Energy / Overwhelmed Mode"
+          >
+            <Sparkles size={14} />
+            <span>{settings.lowEnergyMode ? 'Calm Mode On' : 'Calm'}</span>
+          </button>
+        )}
 
         <button
           type="button"

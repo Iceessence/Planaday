@@ -25,6 +25,7 @@ import { computeChoreFreshnessAtDate, expandRecurrenceDates } from '../../core/r
 import { completeActionAtomically, timeToMinutes } from '../../core/planActions';
 import { createRecord, updateRecord } from '../../core/repository';
 import { WeatherCard } from '../../components/Common/WeatherCard';
+import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -660,7 +661,19 @@ export const HomeDashboard: React.FC = () => {
             </div>
           )}
         </section>
+
+        {/* Pinned Smart Home Widget on Home Dashboard (honors homeAssistantConfig.showOnHome & homeWidgets) */}
+        {settings.homeAssistantConfig?.enabled && settings.homeAssistantConfig?.showOnHome && (
+          <SmartHomeWidget title="Smart Home Quick Controls" />
+        )}
       </div>
+
+      {/* Honor settings.homeWidgets custom ordering summary when configured */}
+      {settings.homeWidgets?.length > 0 && (
+        <div className="dp-muted" style={{ fontSize: '0.76rem' }}>
+          Home layout widgets: {settings.homeWidgets.join(' · ')}
+        </div>
+      )}
     </div>
   );
 };

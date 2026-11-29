@@ -51,6 +51,8 @@ export type ModuleId =
   | 'scanner'
   | 'pdf_studio'
   | 'files'
+  | 'shared'
+  | 'smart_home'
   | 'ai';
 
 export type NavView =
@@ -109,6 +111,9 @@ export type NavView =
   | 'insights'
   | 'rituals'
   | 'automations'
+  | 'shared'
+  | 'smart_home'
+  | 'ai_assistant'
   | 'guide'
   | 'trash'
   | 'settings';
@@ -254,10 +259,13 @@ export interface LifeRecord<P = any> {
   category?: string;
   color?: string;
   assigneeId?: string | null;
-  // Family Profile Ownership & Cross-Profile Sharing
+  // Family Profile & Multi-User Ownership / Selective Sharing
   ownerProfileId?: string | null;
+  ownerUserId?: string | null;
   sharedWithAll?: boolean;
   sharedWithProfileIds?: string[];
+  sharedWithUserIds?: string[];
+  sharePermission?: 'owner' | 'edit' | 'read';
   isImportant?: boolean;
   tags: string[];
   links: EntityLink[];
@@ -1171,6 +1179,16 @@ export type ChimeStyle = 'soft' | 'bell' | 'marimba' | 'classic_alarm' | 'woodbl
 
 export type MobileLayoutMode = 'adaptive' | 'portrait' | 'portrait_landscape' | 'desktop_zoom';
 
+export type ChronometerNotificationAction =
+  | 'pause_resume'
+  | 'stop'
+  | 'reset'
+  | 'lap'
+  | 'add_1m'
+  | 'sub_1m'
+  | 'restart'
+  | 'open';
+
 export interface NotificationPreferences {
   enabled: boolean;
   soundEnabled: boolean;
@@ -1190,11 +1208,13 @@ export interface NotificationPreferences {
   choreReminderTime: string; // HH:MM daily chore digest/alert
   notifyStopwatch: boolean;
   stopwatchIntervalMin: number; // notify every N minutes during stopwatch (0 = off)
-  // Ongoing / silent lock-screen status notifications (Android Capacitor LocalNotifications + Desktop)
+  // Ongoing / silent lock-screen status & Android chronometer notifications
   persistentClockNotification?: boolean;
   persistentTimerNotification?: boolean;
   persistentStopwatchNotification?: boolean;
   persistentUpcomingAlarmNotification?: boolean;
+  timerNotificationActions?: ChronometerNotificationAction[];
+  stopwatchNotificationActions?: ChronometerNotificationAction[];
 }
 
 export type CustomWidgetType =
@@ -1207,7 +1227,8 @@ export type CustomWidgetType =
   | 'links'
   | 'weather'
   | 'alarms'
-  | 'habits';
+  | 'habits'
+  | 'smart_home';
 
 export interface CustomTabWidget {
   id: string;
@@ -1225,6 +1246,7 @@ export interface CustomTabWidget {
   counters?: Array<{ id: string; label: string; value: number; target?: number; unit?: string; step?: number }>;
   timerPresets?: Array<{ id?: string; label: string; seconds: number; customSound?: string }>;
   links?: Array<{ id: string; label: string; emoji?: string; targetView?: NavView; targetCustomTabId?: string; url?: string }>;
+  smartHomeEntityIds?: string[];
 }
 
 export interface CustomTabDef {
@@ -1302,12 +1324,80 @@ export interface ModuleCustomizationPrefs {
   todayShowGratitude: boolean;
   todayShowFacts: boolean;
   defaultTimerAutoRepeat: boolean;
-  stopwatchPrecision: 'centiseconds' | 'seconds';
+  stopwatchPrecision: 'milliseconds' | 'centiseconds' | 'seconds';
   stopwatchHighlightExtremes: boolean;
   defaultAlarmSnoozeMin: number;
   defaultAlarmProfile: 'gentle' | 'persistent' | 'urgent';
   defaultAlarmRampSec: number;
   showNextAlarmCountdown: boolean;
+}
+
+export type InterfaceMode = 'simple' | 'advanced';
+
+export type AdvancedFeatureKey =
+  | 'independent_daily_notes'
+  | 'task_carry_forward'
+  | 'advanced_calendar_tools'
+  | 'advanced_task_filters'
+  | 'chore_analytics'
+  | 'diary_trackers'
+  | 'extra_modules'
+  | 'studios_and_lab'
+  | 'automations'
+  | 'smart_home'
+  | 'ai_assistant';
+
+export type ViewDataScope = 'personal' | 'shared' | 'combined';
+
+export type PlanTier = 'free' | 'pro' | 'owner';
+
+export interface EntitlementState {
+  tier: PlanTier;
+  source: 'default_free' | 'play_billing' | 'signed_owner_license' | 'self_hosted_owner';
+  distributionChannel?: 'self_hosted' | 'play_store';
+  sku?: string;
+  purchaseToken?: string;
+  verifiedAt?: string | null;
+  expiresAt?: string | null;
+  productId?: string | null;
+  licenseId?: string | null;
+  ownerLabel?: string | null;
+  ownerSubject?: string | null;
+  offlineGraceUntil?: string | null;
+}
+
+export interface MobileNavLayoutConfig {
+  rows: 1 | 2;
+  iconsPerRow: 3 | 4 | 5 | 6;
+  iconSize: 'compact' | 'normal' | 'large';
+  labelMode: 'icon_and_label' | 'icon_only';
+  showMoreButton: boolean;
+  secondaryRowCollapsed: boolean;
+}
+
+export interface HomeAssistantConfig {
+  enabled: boolean;
+  localUrl: string;
+  remoteUrl: string;
+  useServerProxy: boolean;
+  dashboardPath: string;
+  pinnedEntityIds: string[];
+  allowEmbeddedDashboard: boolean;
+  showOnToday?: boolean;
+  showOnHome?: boolean;
+  showOnQuickGlance?: boolean;
+}
+
+export interface AiConfig {
+  enabled?: boolean;
+  provider: 'ollama' | 'openai_compatible' | 'anthropic' | 'gemini';
+  endpoint: string;
+  defaultModel: string;
+  fastModel?: string;
+  planningModel?: string;
+  visionModel?: string;
+  allowExternalData: boolean;
+  useServerProxy: boolean;
 }
 
 export interface SchedulingContextDef {
@@ -1541,4 +1631,22 @@ export interface AppSettings {
   recentStickerIds: string[];
   // Per-module deep customization preferences
   modulePrefs?: ModuleCustomizationPrefs;
+  // Simple vs Advanced interface mode (decoupled from commercial entitlements!)
+  interfaceMode?: InterfaceMode;
+  simpleModeOverrides?: Partial<Record<AdvancedFeatureKey, boolean>>;
+  carryForwardTasksInSimpleMode?: boolean;
+  // Family sharing view scope & signed-in server user identity
+  activeViewScope?: ViewDataScope;
+  signedInUserId?: string | null;
+  signedInUsername?: string | null;
+  signedInDisplayName?: string | null;
+  signedInRole?: 'owner' | 'member' | null;
+  // Commercial entitlement & licensing state
+  entitlement?: EntitlementState;
+  // Expanded customizable mobile bottom navigation
+  mobileNavConfig?: MobileNavLayoutConfig;
+  // Home Assistant smart home configuration (token stored encrypted via secureVault)
+  homeAssistantConfig?: HomeAssistantConfig;
+  // Expanded Local & BYOK AI configuration (API key stored encrypted via secureVault)
+  aiConfig?: AiConfig;
 }

@@ -3,10 +3,33 @@
 
 import { audioEngine } from './audio';
 import { getOrInitSettings } from './db';
-import type { ChimeStyle, NotificationPreferences } from './types';
+import type { ChimeStyle, ChronometerNotificationAction, NotificationPreferences } from './types';
 
 export const PLANADAY_ALERT_CHANNEL_ID = 'planaday_alerts';
 export const PLANADAY_STATUS_CHANNEL_ID = 'planaday_status';
+export const PLANADAY_CHRONOMETER_CHANNEL_ID = 'planaday_chronometer';
+
+export interface NativeChronometerPayload {
+  id: string;
+  kind: 'timer' | 'stopwatch';
+  title: string;
+  body: string;
+  subText?: string;
+  linkedRecordId?: string | null;
+  running: boolean;
+  countDown: boolean;
+  ongoing?: boolean;
+  baseEpochMs: number;
+  actions?: ChronometerNotificationAction[];
+}
+
+export interface NativeChronometerActionEvent {
+  id: string;
+  kind: 'timer' | 'stopwatch';
+  action: ChronometerNotificationAction;
+  linkedRecordId?: string;
+  timestampMs?: number;
+}
 
 export type PersistentStatusSlot = 'clock' | 'timer' | 'stopwatch' | 'alarm';
 
@@ -53,6 +76,15 @@ interface CapacitorGlobal {
       changeExactNotificationSetting?: () => Promise<{ exact_alarm: 'granted' | 'denied' | string }>;
       schedule: (opts: { notifications: CapacitorLocalNotificationItem[] }) => Promise<void>;
       cancel: (opts: { notifications: Array<{ id: number }> }) => Promise<void>;
+    };
+    PlanadayChronometer?: {
+      upsertChronometer: (opts: NativeChronometerPayload) => Promise<{ ok: boolean; notificationId?: number }>;
+      cancelChronometer: (opts: { id: string }) => Promise<{ ok: boolean }>;
+      drainPendingActions?: () => Promise<{ actions?: NativeChronometerActionEvent[] }>;
+      addListener?: (
+        eventName: 'chronometerAction',
+        listenerFunc: (event: NativeChronometerActionEvent) => void
+      ) => Promise<{ remove: () => Promise<void> }> | { remove: () => void };
     };
   };
 }
@@ -419,6 +451,8 @@ export async function syncPushConfigToServer(
 }
 
 export interface LiveStopwatchSnapshot {
+  id?: string;
+  label?: string;
   running: boolean;
   /** Effective epoch start so elapsed ms = now - startedAtMs when running. */
   startedAtMs: number | null;
@@ -427,10 +461,23 @@ export interface LiveStopwatchSnapshot {
 }
 
 let liveStopwatchSnapshot: LiveStopwatchSnapshot | null = null;
+let liveExtraStopwatches: LiveStopwatchSnapshot[] = [];
 const liveStopwatchListeners = new Set<() => void>();
+const stopwatchCommandListeners = new Set<(cmd: { id: string; action: ChronometerNotificationAction }) => void>();
 
 export function setLiveStopwatchSnapshot(snapshot: LiveStopwatchSnapshot | null): void {
   liveStopwatchSnapshot = snapshot;
+  for (const listener of liveStopwatchListeners) {
+    try {
+      listener();
+    } catch {
+      // ignore subscriber error
+    }
+  }
+}
+
+export function setLiveExtraStopwatches(list: LiveStopwatchSnapshot[]): void {
+  liveExtraStopwatches = list;
   for (const listener of liveStopwatchListeners) {
     try {
       listener();
@@ -444,9 +491,127 @@ export function getLiveStopwatchSnapshot(): LiveStopwatchSnapshot | null {
   return liveStopwatchSnapshot;
 }
 
+export function getAllLiveStopwatches(): LiveStopwatchSnapshot[] {
+  const out: LiveStopwatchSnapshot[] = [];
+  if (liveStopwatchSnapshot && (liveStopwatchSnapshot.running || liveStopwatchSnapshot.elapsedMsWhenPaused > 0)) {
+    out.push({ id: 'primary_stopwatch', label: 'Stopwatch', ...liveStopwatchSnapshot });
+  }
+  for (const extra of liveExtraStopwatches) {
+    if (extra.running || extra.elapsedMsWhenPaused > 0) {
+      out.push(extra);
+    }
+  }
+  return out;
+}
+
 export function subscribeLiveStopwatch(listener: () => void): () => void {
   liveStopwatchListeners.add(listener);
   return () => {
     liveStopwatchListeners.delete(listener);
+  };
+}
+
+export function emitStopwatchCommand(id: string, action: ChronometerNotificationAction): void {
+  for (const listener of stopwatchCommandListeners) {
+    try {
+      listener({ id, action });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function subscribeStopwatchCommands(
+  listener: (cmd: { id: string; action: ChronometerNotificationAction }) => void
+): () => void {
+  stopwatchCommandListeners.add(listener);
+  return () => {
+    stopwatchCommandListeners.delete(listener);
+  };
+}
+
+/**
+ * Posts or updates a native Android OS Chronometer notification (setUsesChronometer + lock-screen actions).
+ * Returns true if handled by the native PlanadayChronometer plugin; returns false if unavailable so callers
+ * can cleanly fall back to LocalNotifications silent status notifications.
+ */
+export async function upsertNativeChronometerNotification(payload: NativeChronometerPayload): Promise<boolean> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayChronometer : null;
+  if (!plugin) return false;
+  try {
+    const res = await plugin.upsertChronometer({
+      ...payload,
+      ongoing: payload.ongoing !== false,
+    });
+    return Boolean(res?.ok !== false);
+  } catch {
+    return false;
+  }
+}
+
+export async function cancelNativeChronometerNotification(id: string): Promise<boolean> {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayChronometer : null;
+  if (!plugin) return false;
+  try {
+    await plugin.cancelChronometer({ id });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function hasNativeChronometerPlugin(): boolean {
+  const cap = getCapacitor();
+  return Boolean(cap?.isNativePlatform?.() && cap.Plugins?.PlanadayChronometer);
+}
+
+export function subscribeNativeChronometerActions(
+  handler: (event: NativeChronometerActionEvent) => void
+): () => void {
+  const cap = getCapacitor();
+  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayChronometer : null;
+  if (!plugin) return () => undefined;
+
+  let removed = false;
+  let handleRemove: (() => void) | null = null;
+
+  const drain = () => {
+    if (!plugin.drainPendingActions) return;
+    void plugin.drainPendingActions().then((res) => {
+      if (removed || !Array.isArray(res?.actions)) return;
+      for (const ev of res.actions) handler(ev);
+    }).catch(() => undefined);
+  };
+
+  if (plugin.addListener) {
+    const maybePromise = plugin.addListener('chronometerAction', (ev) => {
+      if (!removed) handler(ev);
+    });
+    if (maybePromise && typeof (maybePromise as Promise<{ remove: () => Promise<void> }>).then === 'function') {
+      void (maybePromise as Promise<{ remove: () => Promise<void> }>).then((h) => {
+        if (removed) void h.remove();
+        else handleRemove = () => void h.remove();
+      });
+    } else if (maybePromise && 'remove' in maybePromise) {
+      handleRemove = () => (maybePromise as { remove: () => void }).remove();
+    }
+  }
+
+  drain();
+  const onVis = () => {
+    if (typeof document !== 'undefined' && !document.hidden) drain();
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVis);
+  }
+
+  return () => {
+    removed = true;
+    handleRemove?.();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVis);
+    }
   };
 }

@@ -24,6 +24,7 @@ import { computeChoreFreshnessAtDate, expandRecurrenceDates } from '../../core/r
 import { addDaysIso, diffDaysIso, formatDateLocalized, formatTimeDisplay, getZonedClockParts } from '../../core/temporal';
 import { minutesToTime, timeToMinutes } from '../../core/planActions';
 import { WeatherCard } from '../../components/Common/WeatherCard';
+import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
 import { ClockWidget, CLOCK_DESIGN_OPTIONS } from '../../components/Common/ClockWidget';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import type {
@@ -47,6 +48,7 @@ const ALL_WIDGETS = [
   { id: 'next_task', label: 'Next Important Task' },
   { id: 'active_timer', label: 'Active Timer' },
   { id: 'reminder', label: 'Relevant Reminder' },
+  { id: 'smart_home', label: 'Smart Home Controls' },
 ];
 
 const ALL_ACTIONS = [
@@ -524,6 +526,10 @@ export const QuickGlanceView: React.FC = () => {
           <div className="dp-card" style={{ padding: 10 }}>
             <WeatherCard compact />
           </div>
+        )}
+
+        {(visibleWidgets.includes('smart_home') || (settings.homeAssistantConfig?.enabled && settings.homeAssistantConfig?.showOnQuickGlance)) && (
+          <SmartHomeWidget compact title="Smart Home" />
         )}
 
         {visibleWidgets.includes('next_event') && (

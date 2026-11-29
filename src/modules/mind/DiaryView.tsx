@@ -2,6 +2,7 @@ import { scopeKey, withScopedRecords } from '../../components/Common/viewSafety'
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Download, Image as ImageIcon, Plus, Save, Shuffle, Sparkles, Trash2 } from 'lucide-react';
 import { useApp, useSyncState } from '../../core/AppContext';
+import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { createId, storeBlob } from '../../core/db';
 import { useBlobUrls } from '../../core/useBlobUrl';
@@ -32,6 +33,8 @@ const WELLNESS_RATINGS = [
 export const DiaryView: React.FC = () => {
   const syncState = useSyncState();
   const { settings, patchSettings, records, activeDate, setActiveDate, logicalToday, pushToast } = useApp();
+  const simpleMode = isSimpleMode(settings);
+  const showDiaryTrackers = hasAdvancedFeature(settings, 'diary_trackers');
   const [diarySaveState, setDiarySaveState] = useState<LocalSaveState>('clean');
   const [promptCategory, setPromptCategory] = useState('All');
   const [promptIdx, setPromptIdx] = useState(0);
@@ -186,9 +189,11 @@ export const DiaryView: React.FC = () => {
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-5)' }}>
       <div className="dp-between">
         <div>
-          <h2>Diary & Personal Reflection</h2>
+          <h2>{simpleMode ? 'Diary' : 'Diary & Personal Reflection'}</h2>
           <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
-            {formatDateLocalized(activeDate, settings.locale)} · Unified live with Today spread · Zero password barriers
+            {simpleMode
+              ? `${formatDateLocalized(activeDate, settings.locale)} · Personal journal & past entries`
+              : `${formatDateLocalized(activeDate, settings.locale)} · Unified live with Today spread · Zero password barriers`}
           </p>
         </div>
         <div className="dp-row">
@@ -306,7 +311,9 @@ export const DiaryView: React.FC = () => {
         )}
       </TabSettingsDrawer>
 
-      {/* Mood & Emotions Strip */}
+      {/* Mood, Wellness Trackers, Prompt Deck & Structured Prompts (Advanced Mode or Diary Trackers enabled) */}
+      {showDiaryTrackers && (
+      <>
       <div className="dp-card dp-stack" style={{ padding: 14 }}>
         <div className="dp-row">
           <strong>Mood:</strong>
@@ -732,6 +739,8 @@ export const DiaryView: React.FC = () => {
           </label>
         </div>
       ) : null}
+      </>
+      )}
 
       <label className="dp-stack" style={{ gap: 6 }}>
         <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
@@ -841,7 +850,9 @@ export const DiaryView: React.FC = () => {
         })()}
       </label>
 
-      {/* Multiple entries per day support */}
+      {/* Multiple entries, Photos, Trends & 28-Day Heatmap (Advanced Mode or Diary Trackers enabled) */}
+      {showDiaryTrackers && (
+      <>
       <div className="dp-card dp-stack" style={{ padding: 12 }}>
         <strong>Timestamped Check-In Entries ({entry.extraEntries?.length ?? 0})</strong>
         <div className="dp-row">
@@ -1041,6 +1052,8 @@ export const DiaryView: React.FC = () => {
           })}
         </div>
       </div>
+      </>
+      )}
 
       {/* Past Diary Entries — Easy Sort & Filter */}
       <div className="dp-stack" style={{ gap: 10 }}>

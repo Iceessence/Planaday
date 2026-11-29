@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const [projectRoot = '.', cliRequestedCode] = process.argv.slice(2);
@@ -37,7 +37,7 @@ if (!manifest.includes('<application') || !manifest.includes('</activity>') ||
 
 const permissions = [
   'INTERNET', 'ACCESS_NETWORK_STATE', 'POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM',
-  'RECEIVE_BOOT_COMPLETED', 'VIBRATE', 'WAKE_LOCK', 'CAMERA',
+  'RECEIVE_BOOT_COMPLETED', 'VIBRATE', 'WAKE_LOCK', 'CAMERA', 'FOREGROUND_SERVICE',
 ].map(name => `android.permission.${name}`)
   .filter(name => !manifest.includes(`"${name}"`))
   .map(name => `    <uses-permission android:name="${name}" />`);
@@ -67,11 +67,87 @@ if (!manifest.includes('application/pdf')) {
   manifest = manifest.replace(/^[ \t]*<\/activity>/m, `${intents.join('')}\n        </activity>`);
 }
 
+// Register native Chronometer action BroadcastReceiver in AndroidManifest.xml
+if (!manifest.includes('PlanadayChronometerReceiver')) {
+  const receiverBlock = `
+        <receiver
+            android:name=".PlanadayChronometerReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.dayplana.planner.CHRONO_ACTION" />
+            </intent-filter>
+        </receiver>
+    </application>`;
+  manifest = manifest.replace(/<\/application>/, receiverBlock);
+}
+
 gradle = gradle.replace(codePattern, (_, prefix) => prefix + versionCode)
   .replace(namePattern, (_, prefix) => `${prefix}"${version}"`)
   .replace(/minifyEnabled\s+false/, 'minifyEnabled true');
 if (!/shrinkResources\s+true/.test(gradle)) {
   gradle = gradle.replace(/minifyEnabled\s+true/, 'minifyEnabled true\n            shrinkResources true');
+}
+
+// Add Google Play Billing v7 library for in-app purchases & subscriptions
+if (!gradle.includes('com.android.billingclient:billing')) {
+  gradle = gradle.replace(
+    /dependencies\s*\{/,
+    `dependencies {\n    implementation 'com.android.billingclient:billing:7.1.1'`
+  );
+}
+
+// Copy native Java plugins (Chronometer notifications + Google Play Billing) into Android source tree
+const javaPkgDir = resolve(root, androidMain, 'java/com/dayplana/planner');
+mkdirSync(javaPkgDir, { recursive: true });
+const nativeFiles = [
+  'PlanadayChronometerPlugin.java',
+  'PlanadayChronometerReceiver.java',
+  'PlanadayBillingPlugin.java',
+];
+for (const file of nativeFiles) {
+  const src = resolve(root, 'android-native', file);
+  if (existsSync(src)) {
+    copyFileSync(src, resolve(javaPkgDir, file));
+  }
+}
+
+// Register PlanadayChronometerPlugin & PlanadayBillingPlugin in MainActivity.java
+const mainActivityPath = resolve(javaPkgDir, 'MainActivity.java');
+if (existsSync(mainActivityPath)) {
+  const updatedMainActivity = `package com.dayplana.planner;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(PlanadayChronometerPlugin.class);
+        registerPlugin(PlanadayBillingPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+`;
+  writeFileSync(mainActivityPath, updatedMainActivity);
+}
+
+// Preserve Capacitor native plugins & Google Play Billing classes under R8 shrinking
+const proguardPath = resolve(root, 'android/app/proguard-rules.pro');
+const existingProguard = existsSync(proguardPath) ? readFileSync(proguardPath, 'utf8') : '';
+if (!existingProguard.includes('PlanadayChronometerPlugin')) {
+  writeFileSync(
+    proguardPath,
+    `${existingProguard.trimEnd()}\n
+# Keep Planaday native Capacitor plugins and receivers
+-keep class com.dayplana.planner.** { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod <methods>;
+}
+# Keep Google Play Billing v7 classes
+-keep class com.android.billingclient.api.** { *; }
+`
+  );
 }
 
 const xmlDir = resolve(root, androidMain, 'res/xml');
@@ -87,4 +163,4 @@ writeFileSync(resolve(xmlDir, 'network_security_config.xml'), `<?xml version="1.
 `);
 writeFileSync(manifestPath, manifest);
 writeFileSync(gradlePath, gradle);
-console.log(`Configured Planaday Android ${version} (versionCode ${versionCode}).`);
+console.log(`Configured Planaday Android ${version} (versionCode ${versionCode}) with native Chronometer & Play Billing plugins.`);

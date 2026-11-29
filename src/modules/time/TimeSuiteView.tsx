@@ -33,14 +33,16 @@ import {
   detectRuntimePlatform,
   requestAlarmNotificationPermission,
   scheduleNativeNotification,
+  setLiveExtraStopwatches,
   setLiveStopwatchSnapshot,
+  subscribeStopwatchCommands,
   syncPushConfigToServer,
 } from '../../core/nativeAlarms';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { ClockWidget, CLOCK_DESIGN_OPTIONS } from '../../components/Common/ClockWidget';
-import type { CalendarEventPayload, ChimeStyle, ClockVisualConfig, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
+import type { CalendarEventPayload, ChimeStyle, ChronometerNotificationAction, ClockVisualConfig, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
 
 export interface StopwatchLap {
   index: number;
@@ -48,13 +50,23 @@ export interface StopwatchLap {
   lapMs: number;
 }
 
-// Persist live Stopwatch, Laps & Pinned Cities across tab switches (never wiped on StudioBoundary remount!)
+export interface ExtraStopwatchItem {
+  id: string;
+  label: string;
+  running: boolean;
+  startEpochMs: number | null;
+  baseMs: number;
+  laps: StopwatchLap[];
+}
+
+// Persist live Stopwatch, Extra Simultaneous Stopwatches, Laps & Pinned Cities across tab switches
 const persistedTimeState: {
   swRunning: boolean;
   swStartEpochMs: number | null;
   swBaseMs: number;
   swLaps: StopwatchLap[];
   swLastNotifiedStep: number;
+  extraStopwatches: ExtraStopwatchItem[];
   pinnedZones: string[] | null;
 } = {
   swRunning: false,
@@ -62,10 +74,11 @@ const persistedTimeState: {
   swBaseMs: 0,
   swLaps: [],
   swLastNotifiedStep: 0,
+  extraStopwatches: [],
   pinnedZones: null,
 };
 
-export function formatStopwatchMs(ms: number, precision: 'centiseconds' | 'seconds' = 'centiseconds'): string {
+export function formatStopwatchMs(ms: number, precision: 'milliseconds' | 'centiseconds' | 'seconds' = 'centiseconds'): string {
   const safe = Math.max(0, Math.floor(ms));
   const h = Math.floor(safe / 3600000);
   const m = Math.floor((safe % 3600000) / 60000);
@@ -73,9 +86,24 @@ export function formatStopwatchMs(ms: number, precision: 'centiseconds' | 'secon
   if (precision === 'seconds') {
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
+  if (precision === 'milliseconds') {
+    const remMs = safe % 1000;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(remMs).padStart(3, '0')}`;
+  }
   const cs = Math.floor((safe % 1000) / 10);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
+
+const CHRONO_ACTION_OPTIONS: Array<{ id: ChronometerNotificationAction; label: string }> = [
+  { id: 'pause_resume', label: 'Pause / Resume' },
+  { id: 'stop', label: 'Stop' },
+  { id: 'reset', label: 'Reset' },
+  { id: 'lap', label: 'Record Lap' },
+  { id: 'add_1m', label: '+1 min' },
+  { id: 'sub_1m', label: '-1 min' },
+  { id: 'restart', label: 'Restart' },
+  { id: 'open', label: 'Open Timer/Task' },
+];
 
 export function exportStopwatchLapsToCsv(laps: StopwatchLap[]): string {
   const avg = laps.length ? laps.reduce((s, l) => s + l.lapMs, 0) / laps.length : 0;
@@ -119,6 +147,8 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     startCountdownTimer,
     toggleTimerPause,
     extendTimer,
+    adjustTimer,
+    restartTimer,
     dismissTimer,
     triggerAlarmRing,
     notifyUser,
@@ -214,12 +244,114 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       : persistedTimeState.swBaseMs
   );
   const [swLaps, setSwLaps] = useState<StopwatchLap[]>(() => persistedTimeState.swLaps);
+  const [extraStopwatches, setExtraStopwatches] = useState<ExtraStopwatchItem[]>(() => persistedTimeState.extraStopwatches);
+  const [newExtraSwLabel, setNewExtraSwLabel] = useState('');
+  const [extraSwTickMs, setExtraSwTickMs] = useState(() => Date.now());
   const swStartRef = useRef<number | null>(persistedTimeState.swStartEpochMs);
   const swBaseRef = useRef<number>(persistedTimeState.swBaseMs);
   const swLastNotifiedStepRef = useRef<number>(persistedTimeState.swLastNotifiedStep);
   useEffect(() => {
     persistedTimeState.swLaps = swLaps;
   }, [swLaps]);
+  useEffect(() => {
+    persistedTimeState.extraStopwatches = extraStopwatches;
+    setLiveExtraStopwatches(
+      extraStopwatches.map((es) => ({
+        id: es.id,
+        label: es.label,
+        running: es.running,
+        startedAtMs: es.running && es.startEpochMs !== null ? es.startEpochMs - es.baseMs : null,
+        elapsedMsWhenPaused: es.baseMs,
+        lapCount: es.laps.length,
+      }))
+    );
+  }, [extraStopwatches]);
+  useEffect(() => {
+    if (!extraStopwatches.some((e) => e.running)) return;
+    const id = window.setInterval(() => setExtraSwTickMs(Date.now()), mp.stopwatchPrecision === 'seconds' ? 500 : 100);
+    return () => window.clearInterval(id);
+  }, [extraStopwatches, mp.stopwatchPrecision]);
+
+  // Execute lock-screen chronometer actions (Pause/Resume, Lap, Reset, Stop) sent from Android notifications
+  useEffect(() => {
+    return subscribeStopwatchCommands(({ id, action }) => {
+      const nowMs = Date.now();
+      if (id === 'primary_stopwatch') {
+        if (action === 'pause_resume') {
+          if (persistedTimeState.swRunning) {
+            const cur = swStartRef.current !== null ? swBaseRef.current + (nowMs - swStartRef.current) : swBaseRef.current;
+            swBaseRef.current = cur;
+            swStartRef.current = null;
+            persistedTimeState.swBaseMs = cur;
+            persistedTimeState.swStartEpochMs = null;
+            persistedTimeState.swRunning = false;
+            setSwElapsedMs(cur);
+            setSwRunning(false);
+            setLiveStopwatchSnapshot({ running: false, startedAtMs: null, elapsedMsWhenPaused: cur, lapCount: persistedTimeState.swLaps.length });
+          } else {
+            swStartRef.current = nowMs;
+            persistedTimeState.swStartEpochMs = nowMs;
+            persistedTimeState.swRunning = true;
+            setSwRunning(true);
+            setLiveStopwatchSnapshot({ running: true, startedAtMs: nowMs - swBaseRef.current, elapsedMsWhenPaused: swBaseRef.current, lapCount: persistedTimeState.swLaps.length });
+          }
+        } else if (action === 'lap') {
+          const cur = persistedTimeState.swRunning && swStartRef.current !== null ? swBaseRef.current + (nowMs - swStartRef.current) : swBaseRef.current;
+          setSwLaps((prev) => {
+            const prevSplit = prev.length > 0 ? prev[prev.length - 1].splitMs : 0;
+            const next = [...prev, { index: prev.length + 1, splitMs: cur, lapMs: cur - prevSplit }];
+            setLiveStopwatchSnapshot({
+              running: persistedTimeState.swRunning,
+              startedAtMs: persistedTimeState.swRunning && swStartRef.current !== null ? swStartRef.current - swBaseRef.current : null,
+              elapsedMsWhenPaused: cur,
+              lapCount: next.length,
+            });
+            return next;
+          });
+        } else if (action === 'reset' || action === 'stop' || action === 'restart') {
+          const restartNow = action === 'restart';
+          swBaseRef.current = 0;
+          swStartRef.current = restartNow ? nowMs : null;
+          swLastNotifiedStepRef.current = 0;
+          persistedTimeState.swRunning = restartNow;
+          persistedTimeState.swStartEpochMs = restartNow ? nowMs : null;
+          persistedTimeState.swBaseMs = 0;
+          persistedTimeState.swLastNotifiedStep = 0;
+          persistedTimeState.swLaps = [];
+          setSwRunning(restartNow);
+          setSwElapsedMs(0);
+          setSwLaps([]);
+          setLiveStopwatchSnapshot(restartNow ? { running: true, startedAtMs: nowMs, elapsedMsWhenPaused: 0, lapCount: 0 } : null);
+        }
+        return;
+      }
+      if (id.startsWith('extra_sw_')) {
+        setExtraStopwatches((prev) =>
+          prev
+            .map((es) => {
+              if (es.id !== id) return es;
+              const cur = es.running && es.startEpochMs !== null ? es.baseMs + (nowMs - es.startEpochMs) : es.baseMs;
+              if (action === 'pause_resume') {
+                return es.running
+                  ? { ...es, running: false, baseMs: cur, startEpochMs: null }
+                  : { ...es, running: true, startEpochMs: nowMs };
+              }
+              if (action === 'lap') {
+                const prevSplit = es.laps.length > 0 ? es.laps[es.laps.length - 1].splitMs : 0;
+                return { ...es, laps: [...es.laps, { index: es.laps.length + 1, splitMs: cur, lapMs: cur - prevSplit }] };
+              }
+              if (action === 'reset' || action === 'restart') {
+                return { ...es, running: action === 'restart', baseMs: 0, startEpochMs: action === 'restart' ? nowMs : null, laps: [] };
+              }
+              if (action === 'stop') {
+                return { ...es, running: false, baseMs: 0, startEpochMs: null, laps: [] };
+              }
+              return es;
+            })
+        );
+      }
+    });
+  }, []);
 
   const timeLedger = useLiveQuery(() => db.timeLedger.orderBy('startedAt').reverse().filter(entry => entry.workspaceId === settings.activeWorkspaceId).limit(40).toArray(), [settings.activeWorkspaceId]) ?? [];
   const alarms = useMemo(() => records.filter((r) => r.type === 'alarm'), [records]);
@@ -587,8 +719,9 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 className="dp-select"
                 style={{ width: 'auto' }}
                 value={mp.stopwatchPrecision}
-                onChange={(e) => patchModulePrefs({ stopwatchPrecision: e.target.value as 'centiseconds' | 'seconds' })}
+                onChange={(e) => patchModulePrefs({ stopwatchPrecision: e.target.value as ModuleCustomizationPrefs['stopwatchPrecision'] })}
               >
+                <option value="milliseconds">0.001s (Milliseconds)</option>
                 <option value="centiseconds">0.01s (Centiseconds)</option>
                 <option value="seconds">1s (Whole Seconds)</option>
               </select>
@@ -673,6 +806,49 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
               />
               <span className="dp-muted">sec</span>
             </label>
+          </div>
+          <div className="dp-stack" style={{ gap: 6, marginTop: 4 }}>
+            <span className="dp-muted">Lock-Screen Notification Buttons (up to 3 per Android notification):</span>
+            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+              <strong>Timers:</strong>
+              {CHRONO_ACTION_OPTIONS.filter((a) => a.id !== 'lap').map((opt) => {
+                const cur = settings.notificationPrefs.timerNotificationActions ?? ['pause_resume', 'add_1m', 'stop'];
+                const active = cur.includes(opt.id);
+                return (
+                  <button
+                    key={`ta-${opt.id}`}
+                    type="button"
+                    className={`dp-chip ${active ? 'active' : ''}`}
+                    onClick={() => {
+                      const next = active ? cur.filter((x) => x !== opt.id) : [...cur, opt.id].slice(-3);
+                      void patchSettings({ notificationPrefs: { ...settings.notificationPrefs, timerNotificationActions: next.length ? next : ['pause_resume'] } });
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+              <strong>Stopwatches:</strong>
+              {CHRONO_ACTION_OPTIONS.filter((a) => a.id !== 'add_1m' && a.id !== 'sub_1m').map((opt) => {
+                const cur = settings.notificationPrefs.stopwatchNotificationActions ?? ['pause_resume', 'lap', 'reset'];
+                const active = cur.includes(opt.id);
+                return (
+                  <button
+                    key={`sa-${opt.id}`}
+                    type="button"
+                    className={`dp-chip ${active ? 'active' : ''}`}
+                    onClick={() => {
+                      const next = active ? cur.filter((x) => x !== opt.id) : [...cur, opt.id].slice(-3);
+                      void patchSettings({ notificationPrefs: { ...settings.notificationPrefs, stopwatchNotificationActions: next.length ? next : ['pause_resume'] } });
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </TabSettingsDrawer>
@@ -1565,13 +1741,17 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                         {remSec < 0 ? `Overdue +${formatted}` : formatted}
                       </div>
                     </div>
-                    <div className="dp-row" style={{ gap: 5 }}>
-                      <button type="button" className="dp-btn dp-btn-sm" onClick={() => void toggleTimerPause(t.id)}>
+                    <div className="dp-row" style={{ gap: 5, flexWrap: 'wrap' }}>
+                      <button type="button" className="dp-btn dp-btn-sm" aria-label={t.targetEndMs ? `Pause ${t.label}` : `Resume ${t.label}`} onClick={() => void toggleTimerPause(t.id)}>
                         {t.targetEndMs ? <Pause size={13} /> : <Play size={13} />}
                       </button>
+                      <button type="button" className="dp-btn dp-btn-sm" onClick={() => void adjustTimer(t.id, -60)}>−1m</button>
                       <button type="button" className="dp-btn dp-btn-sm" onClick={() => void extendTimer(t.id, 10)}>+10s</button>
                       <button type="button" className="dp-btn dp-btn-sm" onClick={() => void extendTimer(t.id, 30)}>+30s</button>
                       <button type="button" className="dp-btn dp-btn-sm" onClick={() => void extendTimer(t.id, 60)}>+1m</button>
+                      <button type="button" className="dp-btn dp-btn-sm" title="Restart countdown from full duration" onClick={() => void restartTimer(t.id, false)}>
+                        <RotateCcw size={12} /> Restart
+                      </button>
                       <button type="button" className="dp-btn dp-btn-sm" onClick={() => void dismissTimer(t.id)}>Log & Stop</button>
                     </div>
                   </div>
@@ -1739,7 +1919,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       {tab === 'stopwatch' && (
         <div className="dp-grid-2">
           <div className="dp-card dp-stack" style={{ alignItems: 'center' }}>
-            <h4>Precision Stopwatch ({mp.stopwatchPrecision === 'seconds' ? 'HH:MM:SS' : 'HH:MM:SS.cc'})</h4>
+            <h4>Precision Stopwatch ({mp.stopwatchPrecision === 'seconds' ? 'HH:MM:SS' : mp.stopwatchPrecision === 'milliseconds' ? 'HH:MM:SS.mmm' : 'HH:MM:SS.cc'})</h4>
             <div data-testid="stopwatch-readout" style={{ fontSize: '2.6rem', fontWeight: 700, fontFamily: 'var(--dp-font-mono)', fontVariantNumeric: 'tabular-nums' }}>
               {formatStopwatchMs(swElapsedMs, mp.stopwatchPrecision)}
             </div>
@@ -1771,10 +1951,19 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
               </select>
               <button
                 type="button"
-                className={`dp-btn dp-btn-sm ${mp.stopwatchPrecision === 'seconds' ? 'dp-btn-primary' : ''}`}
-                onClick={() => patchModulePrefs({ stopwatchPrecision: mp.stopwatchPrecision === 'centiseconds' ? 'seconds' : 'centiseconds' })}
+                className={`dp-btn dp-btn-sm ${mp.stopwatchPrecision !== 'centiseconds' ? 'dp-btn-primary' : ''}`}
+                onClick={() =>
+                  patchModulePrefs({
+                    stopwatchPrecision:
+                      mp.stopwatchPrecision === 'centiseconds'
+                        ? 'milliseconds'
+                        : mp.stopwatchPrecision === 'milliseconds'
+                          ? 'seconds'
+                          : 'centiseconds',
+                  })
+                }
               >
-                {mp.stopwatchPrecision === 'seconds' ? '1s Mode' : '0.01s Mode'}
+                {mp.stopwatchPrecision === 'seconds' ? '1s Mode' : mp.stopwatchPrecision === 'milliseconds' ? '0.001s ms' : '0.01s Mode'}
               </button>
             </div>
             <div className="dp-row">
@@ -1899,6 +2088,104 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 ))}
               </div>
             )}
+
+            {/* Additional Simultaneous Stopwatches */}
+            <div className="dp-stack" style={{ width: '100%', borderTop: '1px dashed var(--dp-border)', paddingTop: 10, gap: 6 }}>
+              <div className="dp-row" style={{ gap: 6 }}>
+                <input
+                  className="dp-input"
+                  style={{ flex: 1 }}
+                  aria-label="Additional stopwatch label"
+                  placeholder="Add simultaneous stopwatch (e.g., Roast, Lab Run, Workout)…"
+                  value={newExtraSwLabel}
+                  onChange={(e) => setNewExtraSwLabel(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={() => {
+                    const nowMs = Date.now();
+                    const lbl = newExtraSwLabel.trim() || `Stopwatch #${extraStopwatches.length + 2}`;
+                    setExtraStopwatches((prev) => [
+                      ...prev,
+                      { id: `extra_sw_${createId('sw')}`, label: lbl, running: true, startEpochMs: nowMs, baseMs: 0, laps: [] },
+                    ]);
+                    setNewExtraSwLabel('');
+                  }}
+                >
+                  <Plus size={13} /> Add Stopwatch
+                </button>
+              </div>
+              {extraStopwatches.map((es) => {
+                const elapsed = es.running && es.startEpochMs !== null ? es.baseMs + Math.max(0, extraSwTickMs - es.startEpochMs) : es.baseMs;
+                return (
+                  <div key={es.id} className="dp-between" style={{ padding: '6px 10px', borderRadius: 8, background: 'var(--dp-surface-2)', flexWrap: 'wrap', gap: 6 }}>
+                    <div>
+                      <strong>{es.label}</strong>
+                      <div style={{ fontFamily: 'var(--dp-font-mono)', fontSize: '1.1rem', fontVariantNumeric: 'tabular-nums' }}>
+                        {formatStopwatchMs(elapsed, mp.stopwatchPrecision)}
+                        {es.laps.length > 0 && <span className="dp-muted" style={{ fontSize: '0.76rem', marginInlineStart: 6 }}>({es.laps.length} laps)</span>}
+                      </div>
+                    </div>
+                    <div className="dp-row" style={{ gap: 4 }}>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        onClick={() => {
+                          const nowMs = Date.now();
+                          setExtraStopwatches((prev) =>
+                            prev.map((item) =>
+                              item.id !== es.id
+                                ? item
+                                : item.running
+                                  ? { ...item, running: false, baseMs: item.startEpochMs !== null ? item.baseMs + (nowMs - item.startEpochMs) : item.baseMs, startEpochMs: null }
+                                  : { ...item, running: true, startEpochMs: nowMs }
+                            )
+                          );
+                        }}
+                      >
+                        {es.running ? <Pause size={12} /> : <Play size={12} />} {es.running ? 'Pause' : 'Start'}
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        onClick={() => {
+                          const nowMs = Date.now();
+                          setExtraStopwatches((prev) =>
+                            prev.map((item) => {
+                              if (item.id !== es.id) return item;
+                              const cur = item.running && item.startEpochMs !== null ? item.baseMs + (nowMs - item.startEpochMs) : item.baseMs;
+                              const prevSplit = item.laps.length > 0 ? item.laps[item.laps.length - 1].splitMs : 0;
+                              return { ...item, laps: [...item.laps, { index: item.laps.length + 1, splitMs: cur, lapMs: cur - prevSplit }] };
+                            })
+                          );
+                        }}
+                      >
+                        Lap
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        onClick={() =>
+                          setExtraStopwatches((prev) =>
+                            prev.map((item) => (item.id === es.id ? { ...item, running: false, baseMs: 0, startEpochMs: null, laps: [] } : item))
+                          )
+                        }
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-danger dp-btn-sm"
+                        onClick={() => setExtraStopwatches((prev) => prev.filter((item) => item.id !== es.id))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Shared Time Ledger */}

@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { CalendarPlus, Check, Copy, Download, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { useApp } from '../../core/AppContext';
+import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
 import { DEFAULT_MODULE_PREFS } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { computeChoreFreshnessAtDate, computeRoomHealthSummary } from '../../core/recurrence';
@@ -16,6 +17,8 @@ import type { ChorePayload, ItemTitleClickAction, LifeRecord, ModuleCustomizatio
 
 export const ChoresView: React.FC = () => {
   const { settings, patchSettings, records, logicalToday, activeDate, pushToast } = useApp();
+  const simpleMode = isSimpleMode(settings);
+  const showChoreAnalytics = hasAdvancedFeature(settings, 'chore_analytics');
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const mp = useMemo<ModuleCustomizationPrefs>(
     () => ({ ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) }),
@@ -212,16 +215,23 @@ export const ChoresView: React.FC = () => {
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-5)' }}>
       <div className="dp-between">
         <div>
-          <h2>Completion-Based Chores & Room Health</h2>
+          <h2>{simpleMode ? 'Chores' : 'Completion-Based Chores & Room Health'}</h2>
           <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
-            Completing a chore late recalculates the next due date from your actual completion date.
-            {punctuality.onTimePct !== null && (
-              <>
-                {' '}· Overall On-Time Rate: <strong>{punctuality.onTimePct}%</strong> ({punctuality.onTimeCount}/{punctuality.totalTracked} completed on time)
-              </>
-            )}
+            {simpleMode
+              ? 'Compact checklist with chore name, due date, and one-tap completion.'
+              : (
+                <>
+                  Completing a chore late recalculates the next due date from your actual completion date.
+                  {punctuality.onTimePct !== null && (
+                    <>
+                      {' '}· Overall On-Time Rate: <strong>{punctuality.onTimePct}%</strong> ({punctuality.onTimeCount}/{punctuality.totalTracked} completed on time)
+                    </>
+                  )}
+                </>
+              )}
           </p>
         </div>
+        {showChoreAnalytics && (
         <div className="dp-row">
           <label className="dp-row" style={{ fontSize: '0.82rem' }}>
             <span className="dp-muted">Historical Replay Date:</span>
@@ -237,6 +247,7 @@ export const ChoresView: React.FC = () => {
             <Download size={14} /> CSV
           </button>
         </div>
+        )}
       </div>
 
       {/* In-Tab Chore Reminder & Display Settings Drawer */}
@@ -345,8 +356,8 @@ export const ChoresView: React.FC = () => {
         </div>
       </TabSettingsDrawer>
 
-      {/* Room Health & Freshness Decay Bars (Section 09.02) */}
-      {roomHealth.length > 0 && (
+      {/* Room Health & Freshness Decay Bars (Advanced Mode) */}
+      {showChoreAnalytics && roomHealth.length > 0 && (
         <div className="dp-grid-3">
           {roomHealth.map((rh) => (
             <div key={rh.room} className="dp-card dp-stack" style={{ padding: 12, gap: 6 }}>
@@ -390,6 +401,7 @@ export const ChoresView: React.FC = () => {
             <Plus size={15} /> Add
           </button>
         </div>
+        {showChoreAnalytics && (
         <details className="dp-details">
           <summary>More options (7 Recurrence Modes, Difficulty, Energy, Time, Linked Supplies)</summary>
           <div className="dp-row" style={{ marginTop: 10 }}>
@@ -441,9 +453,11 @@ export const ChoresView: React.FC = () => {
             </label>
           </div>
         </details>
+        )}
       </form>
 
-      {/* 1-Click Starter Chore Templates */}
+      {/* 1-Click Starter Chore Templates (Advanced Mode) */}
+      {showChoreAnalytics && (
       <div className="dp-row" style={{ fontSize: '0.8rem', gap: 5 }}>
         <span className="dp-muted">Quick Templates:</span>
         {[
@@ -468,8 +482,11 @@ export const ChoresView: React.FC = () => {
           </button>
         ))}
       </div>
+      )}
 
       {/* Easy Sort & Filter Bar */}
+      {showChoreAnalytics ? (
+      <>
       <SortFilterBar
         search={choreSearch}
         onSearchChange={setChoreSearch}
@@ -532,6 +549,21 @@ export const ChoresView: React.FC = () => {
           <input type="range" min={5} max={120} step={5} value={maxMinFilter} onChange={(e) => setMaxMinFilter(Number(e.target.value))} />
         </label>
       </div>
+      </>
+      ) : (
+        <div className="dp-row" style={{ gap: 6 }}>
+          <input
+            type="search"
+            className="dp-input"
+            style={{ flex: 1 }}
+            placeholder="Search chores…"
+            value={choreSearch}
+            onChange={(e) => setChoreSearch(e.target.value)}
+          />
+          <button type="button" className={`dp-btn dp-btn-sm ${dueFilter === 'all' ? 'dp-btn-primary' : ''}`} onClick={() => setDueFilter('all')}>All</button>
+          <button type="button" className={`dp-btn dp-btn-sm ${dueFilter === 'due_today' ? 'dp-btn-primary' : ''}`} onClick={() => setDueFilter('due_today')}>Due</button>
+        </div>
+      )}
 
       {/* Chores List */}
       <div className="dp-stack">
@@ -651,30 +683,30 @@ export const ChoresView: React.FC = () => {
                     </div>
                   )}
                   <div className="dp-row" style={{ marginTop: 4 }}>
-                    <span className="dp-pill">{c.payload.room}</span>
+                    {showChoreAnalytics && <span className="dp-pill">{c.payload.room}</span>}
                     {(c.sharedWithAll || (c.sharedWithProfileIds?.length ?? 0) > 0) && (
                       <span className="dp-pill highlight">🏡 Family</span>
                     )}
-                    <span className="dp-pill">{state.freshnessPct}% fresh</span>
+                    {showChoreAnalytics && <span className="dp-pill">{state.freshnessPct}% fresh</span>}
                     <span
                       className="dp-pill"
                       style={{ color: state.status === 'overdue' ? 'var(--dp-danger)' : undefined }}
                     >
                       Due: {state.effectiveDueDate}
                     </span>
-                    <span className="dp-pill">{c.payload.choreMode.replace('_', ' ')}</span>
-                    {punctualityById.get(c.id)?.onTimePct !== null && punctualityById.get(c.id)?.onTimePct !== undefined && (
+                    {showChoreAnalytics && <span className="dp-pill">{c.payload.choreMode.replace('_', ' ')}</span>}
+                    {showChoreAnalytics && punctualityById.get(c.id)?.onTimePct !== null && punctualityById.get(c.id)?.onTimePct !== undefined && (
                       <span className="dp-pill highlight">
                         On-time: {punctualityById.get(c.id)!.onTimePct}% ({punctualityById.get(c.id)!.onTime}/{punctualityById.get(c.id)!.total})
                       </span>
                     )}
-                    {c.payload.linkedSupplies?.length > 0 && (
+                    {showChoreAnalytics && c.payload.linkedSupplies?.length > 0 && (
                       <span className="dp-muted" style={{ fontSize: '0.78rem' }}>
                         Supplies: {c.payload.linkedSupplies.join(', ')}
                       </span>
                     )}
                   </div>
-                  {mp.showChoreFreshnessBar && (
+                  {showChoreAnalytics && mp.showChoreFreshnessBar && (
                     <div className="dp-progress-track" style={{ height: 4, marginTop: 6, maxWidth: 260 }}>
                       <div
                         className="dp-progress-fill"
@@ -685,14 +717,14 @@ export const ChoresView: React.FC = () => {
                       />
                     </div>
                   )}
-                  {mp.showChoreExplanation && (
+                  {showChoreAnalytics && mp.showChoreExplanation && (
                     <div className="dp-muted" style={{ fontSize: '0.76rem', marginTop: 3 }}>
                       {state.explanation}
                     </div>
                   )}
                 </div>
                 <div className="dp-row">
-                  {c.payload.choreMode === 'usage_counter' && (
+                  {showChoreAnalytics && c.payload.choreMode === 'usage_counter' && (
                     <button
                       type="button"
                       className="dp-btn dp-btn-sm"
@@ -706,6 +738,8 @@ export const ChoresView: React.FC = () => {
                       Log use ({c.payload.usageCount ?? 0}/{c.payload.usageTarget ?? 5})
                     </button>
                   )}
+                  {showChoreAnalytics && (
+                  <>
                   <label className="dp-row" style={{ gap: 3, fontSize: '0.76rem' }} title="Optional actual minutes taken">
                     <input
                       type="number"
@@ -738,13 +772,17 @@ export const ChoresView: React.FC = () => {
                       <span className="dp-muted">Deduct supply</span>
                     </label>
                   )}
+                  </>
+                  )}
                   <button
                     type="button"
                     className="dp-btn dp-btn-primary dp-btn-sm"
                     onClick={() => void completeChoreToday(c)}
                   >
-                    <Check size={14} /> Done Today
+                    <Check size={14} /> {simpleMode ? 'Done' : 'Done Today'}
                   </button>
+                  {showChoreAnalytics && (
+                  <>
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm"
@@ -788,6 +826,8 @@ export const ChoresView: React.FC = () => {
                   >
                     <CalendarPlus size={14} />
                   </button>
+                  </>
+                  )}
                   <button
                     type="button"
                     className={`dp-btn dp-btn-sm ${editingChoreId === c.id ? 'dp-btn-primary' : ''}`}

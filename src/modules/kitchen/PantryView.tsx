@@ -3,6 +3,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Edit3, Package, Plus, Receipt, ScanBarcode, ScanLine, ShoppingCart, Snowflake, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { evaluateAutomations } from '../../core/automations';
 import { canonicalizeIngredientName, computeLotFreshness, inferAisle } from '../../core/kitchenActions';
 import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
@@ -317,8 +318,9 @@ export const PantryView: React.FC = () => {
                 <button
                   type="button"
                   className="dp-btn dp-btn-sm"
-                  onClick={() =>
-                    void updateRecord<PantryLotPayload>(lot.id, (c) => ({
+                  onClick={async () => {
+                    const nextQty = Math.max(0, Number((lot.payload.quantity - 1).toFixed(2)));
+                    await updateRecord<PantryLotPayload>(lot.id, (c) => ({
                       ...c,
                       payload: {
                         ...c.payload,
@@ -328,8 +330,16 @@ export const PantryView: React.FC = () => {
                           { date: logicalToday, qty: Math.min(1, c.payload.quantity), source: 'manual' },
                         ],
                       },
-                    }))
-                  }
+                    }));
+                    if (nextQty <= (lot.payload.parLevel ?? 0)) {
+                      void evaluateAutomations(nextQty <= 0 ? 'pantry_staple_zero' : 'inventory_low', {
+                        subjectName: lot.payload.ingredientName || lot.title,
+                        numericValue: nextQty,
+                        category: lot.payload.zone,
+                        todayIso: logicalToday,
+                      });
+                    }
+                  }}
                 >
                   −
                 </button>

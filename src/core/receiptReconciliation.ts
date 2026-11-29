@@ -9,6 +9,7 @@
 
 import { createId, db, getOrInitSettings } from './db';
 import { batchApplyChanges } from './repository';
+import { evaluateAutomations } from './automations';
 import { canonicalizeIngredientName } from './kitchenActions';
 import { makeRawReceiptKey } from './productCatalog';
 import { isRecordVisibleForProfile } from './recordVisibility';
@@ -1445,7 +1446,15 @@ export async function confirmReceiptImport(
   }, { undoEntryId });
 
   if (!result) throw new Error('Receipt confirmation produced no result.');
-  return result;
+  const finalResult = result as ConfirmReceiptImportResult;
+  if (finalResult.changed) {
+    void evaluateAutomations('receipt_imported', {
+      subjectName: opts.merchant || 'Grocery Receipt',
+      todayIso: opts.transactionDate || new Date().toISOString().slice(0, 10),
+      idempotencyKey: `rcpt_imp:${finalResult.receiptId}`,
+    }).catch(() => undefined);
+  }
+  return finalResult;
 }
 
 // --- §16 Safe Compensating Reversal & Partial Returns ---

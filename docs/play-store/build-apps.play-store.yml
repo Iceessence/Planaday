@@ -1,0 +1,224 @@
+name: Build Native Phone (Android APK / Play AAB) & Windows Desktop Apps
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      build_release_aab:
+        description: "Build signed Google Play Android App Bundle (.aab)"
+        required: false
+        default: false
+        type: boolean
+      play_track:
+        description: "Optional Google Play Console upload track (requires GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret)"
+        required: false
+        default: "none"
+        type: choice
+        options:
+          - none
+          - internal
+          - alpha
+          - beta
+          - production
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Setup Java 21 (for Android Gradle build)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Verify pre-installed Android SDK & accept licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "Using Android SDK at: $SDK_ROOT"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Install web deps, run verification gate & build self-hosted Planaday PWA
+        env:
+          VITE_PLANADAY_DISTRIBUTION: self_hosted
+          VITE_PLANADAY_OWNER_PUBLIC_KEY: ${{ secrets.PLANADAY_OWNER_PUBLIC_KEY }}
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build:client
+
+      - name: Generate and configure Planaday Android (Monotonic Version Code + Native Plugins)
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          npm install --save-exact @capacitor/core@7.6.10 @capacitor/cli@7.6.10 @capacitor/android@7.6.10 @capacitor/local-notifications@7.0.7
+          npx cap add android
+          npx cap sync android
+          export ANDROID_VERSION_CODE="$((5000 + GITHUB_RUN_NUMBER))"
+          echo "ANDROID_VERSION_CODE=$ANDROID_VERSION_CODE" >> "$GITHUB_ENV"
+          node scripts/configure-android.mjs . "$ANDROID_VERSION_CODE"
+
+      - name: Build Signed Android Release APK (or Debug Fallback when secrets absent)
+        id: android_apk
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            keystore="$(mktemp --suffix=.jks)"
+            trap 'rm -f "$keystore"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$keystore" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "apk_path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=Planaday-Android-Signed-Release-APK" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::ANDROID_KEYSTORE_* repository secrets are not all configured. Building an unsigned/debug APK fallback (cannot upgrade a permanently signed install in place; configure all 4 secrets for seamless in-place APK upgrades)."
+            ./gradlew assembleDebug --no-daemon
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "apk_path=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=Planaday-Android-Debug-APK" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Downloadable Self-Hosted Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.android_apk.outputs.artifact_name }}
+          path: ${{ steps.android_apk.outputs.apk_path }}
+
+  android-play-store-aab:
+    if: inputs.build_release_aab || (inputs.play_track != '' && inputs.play_track != 'none')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build Planaday Google Play Store Edition (Free/Pro Entitlements + Ed25519 Owner Public Key)
+        env:
+          VITE_PLANADAY_DISTRIBUTION: play_store
+          VITE_PLANADAY_OWNER_PUBLIC_KEY: ${{ secrets.PLANADAY_OWNER_PUBLIC_KEY }}
+        run: |
+          npm ci
+          npm run build:client
+
+      - name: Configure Capacitor Android Project for Play Store
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          npm install --save-exact @capacitor/core@7.6.10 @capacitor/cli@7.6.10 @capacitor/android@7.6.10 @capacitor/local-notifications@7.0.7
+          npx cap add android
+          npx cap sync android
+          export ANDROID_VERSION_CODE="$((5000 + GITHUB_RUN_NUMBER))"
+          echo "ANDROID_VERSION_CODE=$ANDROID_VERSION_CODE" >> "$GITHUB_ENV"
+          node scripts/configure-android.mjs . "$ANDROID_VERSION_CODE"
+
+      - name: Build Signed Android App Bundle (.aab)
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          for variable in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!variable}" ]; then
+              echo "::error::Configure the $variable repository secret before building a Google Play .aab."
+              exit 1
+            fi
+          done
+          keystore="$(mktemp --suffix=.jks)"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
+          ./gradlew bundleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$keystore" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+
+      - name: Upload Signed Google Play App Bundle (.aab)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Planaday-GooglePlay-Release-AAB
+          path: android/app/build/outputs/bundle/release/app-release.aab
+
+      - name: Publish to Google Play Track (Optional when GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is set)
+        if: inputs.play_track != '' && inputs.play_track != 'none' && secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != ''
+        uses: r0adkll/upload-google-play@v1.1.3
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.dayplana.planner
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          track: ${{ inputs.play_track }}
+          status: completed
+
+  desktop-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run verification gate & build Planaday web bundle
+        env:
+          VITE_PLANADAY_DISTRIBUTION: self_hosted
+          VITE_PLANADAY_OWNER_PUBLIC_KEY: ${{ secrets.PLANADAY_OWNER_PUBLIC_KEY }}
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build:client
+
+      - name: Copy built web bundle into desktop wrapper
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse -Force dist desktop/web
+
+      - name: Install desktop dependencies & package portable Windows .exe
+        working-directory: desktop
+        run: |
+          npm install
+          npm run dist:win
+
+      - name: Upload Downloadable Windows Desktop App (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Planaday-Windows-Desktop-App
+          path: desktop/release/*.exe

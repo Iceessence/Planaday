@@ -10,6 +10,8 @@ import {
   Camera,
   CheckSquare,
   ChefHat,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Code2,
   Columns3,
@@ -60,8 +62,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { DEFAULT_MOBILE_NAV_CONFIG } from '../../core/db';
+import { isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
 import { ModalDialog } from '../Common/ModalDialog';
-import type { ModuleId, NavView } from '../../core/types';
+import type { MobileNavLayoutConfig, ModuleId, NavView } from '../../core/types';
 
 const TAB_LABELS: Record<string, { label: string; icon: React.ReactNode }> = {
   home: { label: 'Home', icon: <Home size={20} /> },
@@ -117,6 +121,9 @@ const TAB_LABELS: Record<string, { label: string; icon: React.ReactNode }> = {
   rituals: { label: 'Rituals', icon: <LayoutDashboard size={20} /> },
   insights: { label: 'Insights', icon: <BarChart3 size={20} /> },
   automations: { label: 'Auto', icon: <Zap size={20} /> },
+  shared: { label: 'Shared', icon: <Users size={20} /> },
+  smart_home: { label: 'Home HA', icon: <Home size={20} /> },
+  ai_assistant: { label: 'AI', icon: <Sparkles size={20} /> },
   guide: { label: 'Guide', icon: <BookOpen size={20} /> },
   settings: { label: 'Settings', icon: <Settings size={20} /> },
   trash: { label: 'Trash', icon: <Trash2 size={20} /> },
@@ -144,6 +151,7 @@ const DRAWER_GROUPS: DrawerGroup[] = [
       { view: 'planner', label: 'Week / Month / Year', icon: <CalendarDays size={16} />, moduleId: 'calendar' },
       { view: 'tasks', label: 'Tasks', icon: <CheckSquare size={16} />, moduleId: 'tasks' },
       { view: 'chores', label: 'Chores', icon: <Sparkles size={16} />, moduleId: 'chores' },
+      { view: 'shared', label: 'Shared Family', icon: <Users size={16} />, moduleId: 'shared' },
       { view: 'history', label: 'History & Reviews', icon: <BarChart3 size={16} /> },
       { view: 'reports', label: 'Reports & Analytics', icon: <PieChart size={16} />, moduleId: 'reports' },
       { view: 'events', label: 'Life Events', icon: <Gift size={16} />, moduleId: 'events' },
@@ -232,6 +240,8 @@ const DRAWER_GROUPS: DrawerGroup[] = [
       { view: 'rituals', label: 'Rituals & Modes', icon: <LayoutDashboard size={16} /> },
       { view: 'insights', label: 'Insights', icon: <BarChart3 size={16} /> },
       { view: 'automations', label: 'Automations', icon: <Zap size={16} /> },
+      { view: 'smart_home', label: 'Smart Home (HA)', icon: <Home size={16} />, moduleId: 'smart_home' },
+      { view: 'ai_assistant', label: 'AI Assistant', icon: <Sparkles size={16} /> },
       { view: 'trash', label: 'Trash (30d)', icon: <Trash2 size={16} /> },
     ],
   },
@@ -293,6 +303,9 @@ export const MOBILE_NAV_LABEL_MAP: Record<string, string> = {
   rituals: 'Rituals',
   insights: 'Insights',
   automations: 'Automations',
+  shared: 'Shared Family',
+  smart_home: 'Smart Home',
+  ai_assistant: 'AI Assistant',
   guide: 'Guide',
   settings: 'Settings',
   trash: 'Trash',
@@ -303,13 +316,15 @@ export function resolveMobilePinnedTabs(
   rawTabs: readonly string[] | undefined,
   allowedViews: Set<string>,
   customTabIds: Set<string>,
+  maxTabs = 5,
 ): string[] {
+  const cap = Math.max(2, Math.min(12, maxTabs));
   const isValid = (key: string) =>
     key.startsWith('custom:') ? customTabIds.has(key.slice(7)) : allowedViews.has(key);
   const picked: string[] = [];
   for (const key of rawTabs ?? DEFAULT_MOBILE_PRIMARY_TABS) {
     if (isValid(key) && !picked.includes(key)) picked.push(key);
-    if (picked.length >= 5) break;
+    if (picked.length >= cap) break;
   }
   if (picked.length < 2) {
     for (const fallback of [...DEFAULT_MOBILE_PRIMARY_TABS, 'today', 'home', 'tasks', ...allowedViews]) {
@@ -329,6 +344,7 @@ export const MobileNav: React.FC = () => {
     settings,
     patchSettings,
     devicePrefs,
+    patchDevicePrefs,
     recentViews,
     isModuleEnabled,
     setQuickCaptureOpen,
@@ -341,13 +357,61 @@ export const MobileNav: React.FC = () => {
   } = useApp();
   const [menuQuery, setMenuQuery] = useState('');
   const [newTabName, setNewTabName] = useState('');
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 400));
 
   const [creating, setCreating] = useState(false);
   const creatingRef = useRef(false);
+
+  // Detect soft keyboard open via visualViewport so bottom navigation never obscures typing on Android/iOS
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const updateViewport = () => {
+      setViewportWidth(window.innerWidth);
+      const vv = window.visualViewport;
+      if (vv && window.innerHeight > 300) {
+        const ratio = vv.height / window.innerHeight;
+        const activeTag = document.activeElement?.tagName;
+        const focusedInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || (document.activeElement as HTMLElement | null)?.isContentEditable;
+        setKeyboardOpen(ratio < 0.74 && Boolean(focusedInput));
+      } else {
+        setKeyboardOpen(false);
+      }
+    };
+    window.addEventListener('resize', updateViewport);
+    window.visualViewport?.addEventListener('resize', updateViewport);
+    window.addEventListener('focusin', updateViewport);
+    window.addEventListener('focusout', updateViewport);
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+      window.visualViewport?.removeEventListener('resize', updateViewport);
+      window.removeEventListener('focusin', updateViewport);
+      window.removeEventListener('focusout', updateViewport);
+    };
+  }, []);
+
   const visibleGroups = useMemo(() => DRAWER_GROUPS.map((g) => ({ ...g, items: g.items.filter((it) =>
-    (!it.moduleId || isModuleEnabled(it.moduleId)) && !settings.hiddenSidebarViews.includes(it.view))
-  })).filter((g) => g.items.length), [isModuleEnabled, settings.enabledModules, settings.hiddenSidebarViews]);
+    (!it.moduleId || isModuleEnabled(it.moduleId)) &&
+    !settings.hiddenSidebarViews.includes(it.view) &&
+    isViewVisibleInInterfaceMode(settings, it.view)
+  )
+  })).filter((g) => g.items.length), [isModuleEnabled, settings]);
   const useDeviceScope = settings.mobileNavScope === 'device';
+  const navCfg: MobileNavLayoutConfig = useMemo(
+    () => ({
+      ...DEFAULT_MOBILE_NAV_CONFIG,
+      ...(useDeviceScope && devicePrefs.mobileNavConfig
+        ? devicePrefs.mobileNavConfig
+        : (settings.mobileNavConfig ?? {})),
+    }),
+    [useDeviceScope, devicePrefs.mobileNavConfig, settings.mobileNavConfig]
+  );
+  // Keep touch targets accessible (>= 44px wide) on very narrow screens (< 360px)
+  const effectiveIconsPerRow = viewportWidth < 360 ? Math.min(navCfg.iconsPerRow, 5) : navCfg.iconsPerRow;
+  const maxVisiblePinned = Math.max(
+    2,
+    Math.min(12, navCfg.rows * effectiveIconsPerRow - (navCfg.showMoreButton ? 1 : 0))
+  );
   const activeCustomLabels = useDeviceScope && devicePrefs.mobileNavCustomLabels
     ? devicePrefs.mobileNavCustomLabels
     : (settings.mobileNavCustomLabels ?? {});
@@ -357,8 +421,33 @@ export const MobileNav: React.FC = () => {
     const rawList = useDeviceScope && devicePrefs.mobilePrimaryTabs?.length
       ? devicePrefs.mobilePrimaryTabs
       : settings.mobilePrimaryTabs;
-    return resolveMobilePinnedTabs(rawList, allowed, new Set(customTabMap.keys()));
-  }, [visibleGroups, useDeviceScope, devicePrefs.mobilePrimaryTabs, settings.mobilePrimaryTabs, customTabMap]);
+    return resolveMobilePinnedTabs(rawList, allowed, new Set(customTabMap.keys()), maxVisiblePinned);
+  }, [visibleGroups, useDeviceScope, devicePrefs.mobilePrimaryTabs, settings.mobilePrimaryTabs, customTabMap, maxVisiblePinned]);
+
+  // Split pinned tabs into row 1 & optional collapsible row 2
+  const firstRowSlotCap = navCfg.rows === 1
+    ? primaryTabs.length
+    : Math.max(1, effectiveIconsPerRow - (navCfg.showMoreButton ? 1 : 0));
+  const row1Tabs = navCfg.rows === 2 ? primaryTabs.slice(0, firstRowSlotCap) : primaryTabs;
+  const row2Tabs = navCfg.rows === 2 ? primaryTabs.slice(firstRowSlotCap) : [];
+  const showRow2 = navCfg.rows === 2 && row2Tabs.length > 0 && !navCfg.secondaryRowCollapsed;
+
+  const toggleSecondaryRow = () => {
+    const nextCfg: MobileNavLayoutConfig = { ...navCfg, secondaryRowCollapsed: !navCfg.secondaryRowCollapsed };
+    if (useDeviceScope) void patchDevicePrefs({ mobileNavConfig: nextCfg });
+    else void patchSettings({ mobileNavConfig: nextCfg });
+  };
+
+  // Update CSS bottom clearance height dynamically so 2-row nav never overlaps page content or FAB
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const baseRowH = navCfg.labelMode === 'icon_only' ? 46 : navCfg.iconSize === 'compact' ? 50 : navCfg.iconSize === 'large' ? 62 : 56;
+    const totalH = keyboardOpen ? 0 : showRow2 ? baseRowH * 2 + 24 : baseRowH + 14;
+    document.documentElement.style.setProperty('--dp-mobile-nav-height', `${totalH}px`);
+    return () => {
+      document.documentElement.style.removeProperty('--dp-mobile-nav-height');
+    };
+  }, [navCfg.iconSize, navCfg.labelMode, showRow2, keyboardOpen]);
   useEffect(() => { if (!mobileMenuOpen) setMenuQuery(''); }, [mobileMenuOpen]);
 
   const filteredGroups = useMemo(() => {
@@ -420,52 +509,105 @@ export const MobileNav: React.FC = () => {
 
   return (
     <>
-      <button
-        type="button"
-        className="dp-mobile-fab"
-        aria-label="Quick Capture"
-        onClick={() => setQuickCaptureOpen(true)}
-      >
-        <Plus size={26} />
-      </button>
-
-      <nav
-        className="dp-mobile-nav"
-        aria-label="Mobile quick bar"
-        style={{ '--dp-mobile-tab-count': String(primaryTabs.length + 1) } as React.CSSProperties}
-      >
-        {primaryTabs.map((key) => {
-          const meta = renderKeyMeta(key);
-          const isActive = key.startsWith('custom:')
-            ? activeView === 'custom_tab' && activeCustomTabId === key.slice(7)
-            : activeView === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              className={`dp-mobile-tab ${isActive ? 'active' : ''}`}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => navigateKey(key)}
-            >
-              <span className="dp-mobile-tab-pill">{meta.icon}</span>
-              <span>{meta.label}</span>
-            </button>
-          );
-        })}
+      {!keyboardOpen && (
         <button
           type="button"
-          className={`dp-mobile-tab ${mobileMenuOpen ? 'active' : ''}`}
-          aria-label="More navigation menu"
-          aria-expanded={mobileMenuOpen}
-          aria-haspopup="dialog"
-          onClick={() => setMobileMenuOpen(true)}
+          className="dp-mobile-fab"
+          aria-label="Quick Capture"
+          onClick={() => setQuickCaptureOpen(true)}
         >
-          <span className="dp-mobile-tab-pill">
-            <Menu size={20} />
-          </span>
-          <span>More</span>
+          <Plus size={26} />
         </button>
+      )}
+
+      {!keyboardOpen && (
+      <nav
+        className={`dp-mobile-nav dp-mobile-nav-size-${navCfg.iconSize} ${navCfg.labelMode === 'icon_only' ? 'dp-mobile-nav-icon-only' : ''} ${showRow2 ? 'dp-mobile-nav-two-rows' : ''}`}
+        aria-label="Mobile quick bar"
+      >
+        {navCfg.rows === 2 && row2Tabs.length > 0 && (
+          <button
+            type="button"
+            className="dp-mobile-row-toggle"
+            aria-label={navCfg.secondaryRowCollapsed ? 'Expand second navigation row' : 'Collapse second navigation row'}
+            aria-expanded={!navCfg.secondaryRowCollapsed}
+            onClick={toggleSecondaryRow}
+          >
+            {navCfg.secondaryRowCollapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+        )}
+
+        {showRow2 && (
+          <div
+            className="dp-mobile-nav-row"
+            style={{ '--dp-mobile-tab-count': String(Math.max(1, row2Tabs.length)) } as React.CSSProperties}
+          >
+            {row2Tabs.map((key) => {
+              const meta = renderKeyMeta(key);
+              const isActive = key.startsWith('custom:')
+                ? activeView === 'custom_tab' && activeCustomTabId === key.slice(7)
+                : activeView === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={`dp-mobile-tab ${isActive ? 'active' : ''}`}
+                  aria-label={meta.label}
+                  title={meta.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => navigateKey(key)}
+                >
+                  <span className="dp-mobile-tab-pill">{meta.icon}</span>
+                  {navCfg.labelMode !== 'icon_only' && <span>{meta.label}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div
+          className="dp-mobile-nav-row"
+          style={{ '--dp-mobile-tab-count': String(row1Tabs.length + (navCfg.showMoreButton ? 1 : 0)) } as React.CSSProperties}
+        >
+          {row1Tabs.map((key) => {
+            const meta = renderKeyMeta(key);
+            const isActive = key.startsWith('custom:')
+              ? activeView === 'custom_tab' && activeCustomTabId === key.slice(7)
+              : activeView === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`dp-mobile-tab ${isActive ? 'active' : ''}`}
+                aria-label={meta.label}
+                title={meta.label}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => navigateKey(key)}
+              >
+                <span className="dp-mobile-tab-pill">{meta.icon}</span>
+                {navCfg.labelMode !== 'icon_only' && <span>{meta.label}</span>}
+              </button>
+            );
+          })}
+          {navCfg.showMoreButton && (
+            <button
+              type="button"
+              className={`dp-mobile-tab ${mobileMenuOpen ? 'active' : ''}`}
+              aria-label="More navigation menu"
+              title="More"
+              aria-expanded={mobileMenuOpen}
+              aria-haspopup="dialog"
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <span className="dp-mobile-tab-pill">
+                <Menu size={20} />
+              </span>
+              {navCfg.labelMode !== 'icon_only' && <span>More</span>}
+            </button>
+          )}
+        </div>
       </nav>
+      )}
 
       {/* Rich Native-Feeling Categorized Mobile App Drawer */}
       <ModalDialog open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} title={`${settings.plannerTitle} Navigation`} sheet>

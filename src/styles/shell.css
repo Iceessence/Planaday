@@ -740,7 +740,7 @@ dialog::backdrop {
   }
 
   :root:not([data-mobile-layout='desktop_zoom']) .dp-content {
-    padding: 10px 10px calc(104px + env(safe-area-inset-bottom));
+    padding: 10px 10px calc(var(--dp-mobile-nav-height, 74px) + 34px + env(safe-area-inset-bottom));
     max-width: 100vw;
     overflow-x: clip;
   }
@@ -826,13 +826,38 @@ dialog::backdrop {
     bottom: 0;
     inset-inline: 0;
     z-index: 40;
-    display: grid;
-    grid-template-columns: repeat(var(--dp-mobile-tab-count, 5), minmax(0, 1fr));
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     background: color-mix(in oklch, var(--dp-paper) 96%, transparent);
     backdrop-filter: blur(12px);
     border-top: 1px solid var(--dp-border);
-    padding: 6px 4px max(8px, env(safe-area-inset-bottom));
+    padding: 4px 4px max(8px, env(safe-area-inset-bottom));
     box-shadow: 0 -6px 20px rgb(0 0 0 / 0.1);
+  }
+
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-nav-row {
+    display: grid;
+    grid-template-columns: repeat(var(--dp-mobile-tab-count, 5), minmax(0, 1fr));
+    width: 100%;
+  }
+
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-row-toggle {
+    position: absolute;
+    top: -16px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 44px;
+    height: 18px;
+    border-radius: 10px 10px 0 0;
+    border: 1px solid var(--dp-border);
+    border-bottom: none;
+    background: color-mix(in oklch, var(--dp-paper) 96%, transparent);
+    color: var(--dp-muted);
+    display: inline-grid;
+    place-items: center;
+    cursor: pointer;
+    padding: 0;
   }
 
   :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-tab {
@@ -849,7 +874,27 @@ dialog::backdrop {
     font-size: 0.72rem;
     font-weight: 600;
     cursor: pointer;
-    min-height: 48px;
+    min-height: 46px;
+  }
+
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-nav-size-compact .dp-mobile-tab {
+    min-height: 42px;
+    font-size: 0.67rem;
+  }
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-nav-size-compact .dp-mobile-tab svg {
+    width: 17px;
+    height: 17px;
+  }
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-nav-size-large .dp-mobile-tab {
+    min-height: 54px;
+    font-size: 0.76rem;
+  }
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-nav-size-large .dp-mobile-tab svg {
+    width: 23px;
+    height: 23px;
+  }
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-nav-icon-only .dp-mobile-tab {
+    min-height: 44px;
   }
 
   :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-tab > span:last-child {
@@ -870,11 +915,11 @@ dialog::backdrop {
 
   :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-fab {
     position: fixed;
-    bottom: calc(74px + env(safe-area-inset-bottom));
+    bottom: calc(var(--dp-mobile-nav-height, 68px) + 12px + env(safe-area-inset-bottom));
     inset-inline-end: 16px;
     z-index: 42;
-    width: 56px;
-    height: 56px;
+    width: 54px;
+    height: 54px;
     border-radius: 18px;
     border: none;
     background: var(--dp-accent);
@@ -886,7 +931,7 @@ dialog::backdrop {
   }
 
   :root:not([data-mobile-layout='desktop_zoom']) .dp-toast-stack {
-    bottom: calc(78px + env(safe-area-inset-bottom));
+    bottom: calc(var(--dp-mobile-nav-height, 68px) + 16px + env(safe-area-inset-bottom));
     inset-inline: 12px;
     max-width: none;
   }

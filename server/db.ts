@@ -7,6 +7,9 @@ export interface ServerLifeRecord {
   id: string;
   workspaceId: string;
   ownerProfileId?: string | null;
+  ownerUserId?: string | null;
+  sharedWithUserIds?: string[];
+  sharePermission?: 'owner' | 'edit' | 'read';
   type: string;
   title: string;
   status: string;
@@ -98,10 +101,14 @@ export class SyncDatabase {
     if (!colNames.has('owner_profile_id')) {
       this.db.exec('ALTER TABLE records ADD COLUMN owner_profile_id TEXT');
     }
+    if (!colNames.has('owner_user_id')) {
+      this.db.exec('ALTER TABLE records ADD COLUMN owner_user_id TEXT');
+    }
     if (!colNames.has('dedupe_key')) {
       this.db.exec('ALTER TABLE records ADD COLUMN dedupe_key TEXT');
     }
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_records_dedupe ON records(workspace_id, type, dedupe_key, deleted_at)');
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_records_owner_user ON records(owner_user_id, workspace_id)');
     if (!this.getMeta('server_id')) {
       this.setMeta('server_id', `srv_${crypto.randomUUID()}`);
     }
@@ -127,6 +134,10 @@ export class SyncDatabase {
     const next = this.getCurrentSeq() + 1;
     this.db.prepare('UPDATE sync_meta SET value = ? WHERE key = ?').run(String(next), 'seq');
     return next;
+  }
+
+  public advanceSeq(): number {
+    return this.nextSeq();
   }
 
   public applyOperations(deviceId: string, operations: IncomingOp[]): PushResult {
@@ -157,11 +168,12 @@ export class SyncDatabase {
       'SELECT id, device_id, json_data FROM records WHERE workspace_id = ? AND type = ? AND dedupe_key = ? AND deleted_at IS NULL AND id != ?'
     );
     const upsertRec = this.db.prepare(`
-      INSERT INTO records (id, workspace_id, owner_profile_id, dedupe_key, type, rev, seq, device_id, updated_at, deleted_at, json_data)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO records (id, workspace_id, owner_profile_id, owner_user_id, dedupe_key, type, rev, seq, device_id, updated_at, deleted_at, json_data)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         workspace_id = excluded.workspace_id,
         owner_profile_id = excluded.owner_profile_id,
+        owner_user_id = excluded.owner_user_id,
         dedupe_key = excluded.dedupe_key,
         type = excluded.type,
         rev = excluded.rev,
@@ -226,6 +238,7 @@ export class SyncDatabase {
           stored.id,
           wsId,
           stored.ownerProfileId ?? null,
+          stored.ownerUserId ?? null,
           dedupeKey,
           stored.type || 'note',
           stored.rev,
@@ -267,6 +280,26 @@ export class SyncDatabase {
       | { workspace_id: string }
       | undefined;
     return row ? row.workspace_id : null;
+  }
+
+  public getRecordById(recordId: string): ServerLifeRecord | null {
+    const row = this.db.prepare('SELECT json_data FROM records WHERE id = ?').get(recordId) as
+      | { json_data: string }
+      | undefined;
+    return row ? (JSON.parse(row.json_data) as ServerLifeRecord) : null;
+  }
+
+  public getAllRecords(): ServerLifeRecord[] {
+    const rows = this.db.prepare('SELECT json_data FROM records').all() as Array<{ json_data: string }>;
+    return rows.map((r) => JSON.parse(r.json_data) as ServerLifeRecord);
+  }
+
+  public getRecordsReferencingBlob(hash: string): ServerLifeRecord[] {
+    const clean = hash.toLowerCase();
+    const rows = this.db
+      .prepare('SELECT json_data FROM records WHERE deleted_at IS NULL AND lower(json_data) LIKE ?')
+      .all(`%${clean}%`) as Array<{ json_data: string }>;
+    return rows.map((r) => JSON.parse(r.json_data) as ServerLifeRecord);
   }
 
   public getRecordCountForWorkspaces(workspaceIds: string[]): number {

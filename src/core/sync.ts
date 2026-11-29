@@ -8,7 +8,7 @@ import {
   updateSettings,
 } from './db';
 import { detectRuntimePlatform } from './nativeAlarms';
-import { compactOutbox, subscribeRepository } from './repository';
+import { compactOutbox, runOrphanBlobGC, subscribeRepository } from './repository';
 import type { LifeRecord, OperatingMode, OutboxOp, SyncConflict, SyncMode, SyncPolicyConfig } from './types';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error' | 'standalone' | 'deferred';
@@ -864,6 +864,9 @@ async function syncAgainstBase(
     headers: buildAuthHeaders(settings.syncAuthToken),
   });
   if (!pullRes.ok) {
+    if (pullRes.status === 401) {
+      throw new Error('Authentication expired or device revoked (HTTP 401). Sign in again in Settings → 3-Mode Sync.');
+    }
     throw new Error(`Sync pull failed (HTTP ${pullRes.status})`);
   }
   const pullCt = pullRes.headers?.get?.('content-type') ?? 'application/json';
@@ -873,6 +876,7 @@ async function syncAgainstBase(
   let pullJson = (await pullRes.json()) as {
     seq: number;
     records: LifeRecord[];
+    revokedRecordIds?: string[];
     recordCount?: number;
     serverId?: string;
     syncEpoch?: number;
@@ -1062,7 +1066,26 @@ async function syncAgainstBase(
     }
   }
 
+  // Evict any records whose share access was revoked on the server so unauthorized devices do not keep stale copies
+  const revokedIds = Array.isArray(pullJson.revokedRecordIds) ? pullJson.revokedRecordIds : [];
+  if (revokedIds.length > 0) {
+    for (const rid of revokedIds) {
+      const existing = await db.records.get(rid);
+      if (existing && existing.sharePermission && existing.sharePermission !== 'owner') {
+        await db.records.delete(rid);
+      }
+    }
+  }
+
   });
+
+  if (Array.isArray(pullJson.revokedRecordIds) && pullJson.revokedRecordIds.length > 0) {
+    try {
+      await runOrphanBlobGC();
+    } catch {
+      // Non-fatal orphan GC
+    }
+  }
 
   // 6. PD-002: Download & SHA-256 verify every attachment referenced by pulled/local records!
   const dl = await downloadMissingReferencedBlobs(base, settings.syncAuthToken, fetchImpl, allowYieldOnActivity, settings.syncPolicy?.selectiveWorkspaceIds);

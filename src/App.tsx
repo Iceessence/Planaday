@@ -61,6 +61,10 @@ const PhotoStudioView = lazy(() => import('./modules/studio/PhotoStudioView').th
 const DocumentScannerView = lazy(() => import('./modules/studio/DocumentScannerView').then((m) => ({ default: m.DocumentScannerView })));
 const PdfStudioView = lazy(() => import('./modules/studio/PdfStudioView').then((m) => ({ default: m.PdfStudioView })));
 const FileManagerView = lazy(() => import('./modules/studio/FileManagerView').then((m) => ({ default: m.FileManagerView })));
+const SharedHubView = lazy(() => import('./modules/plan/SharedHubView').then((m) => ({ default: m.SharedHubView })));
+const SmartHomeView = lazy(() => import('./modules/smarthome/SmartHomeView').then((m) => ({ default: m.SmartHomeView })));
+const AutomationsView = lazy(() => import('./modules/automations/AutomationsView').then((m) => ({ default: m.AutomationsView })));
+const AiAssistantView = lazy(() => import('./modules/ai/AiAssistantView').then((m) => ({ default: m.AiAssistantView })));
 
 class StudioBoundary extends React.Component<React.PropsWithChildren, { failed: boolean }> {
   state = { failed: false };
@@ -131,7 +135,10 @@ const ActiveWorkspaceStage: React.FC = () => {
   if (activeView === 'spaces') return <StudioExtrasView mode="spaces" />;
   if (activeView === 'rituals') return <StudioExtrasView mode="rituals" />;
   if (activeView === 'insights') return <StudioExtrasView mode="insights" />;
-  if (activeView === 'automations') return <StudioExtrasView mode="automations" />;
+  if (activeView === 'automations') return <AutomationsView />;
+  if (activeView === 'shared') return <SharedHubView />;
+  if (activeView === 'smart_home') return <SmartHomeView />;
+  if (activeView === 'ai_assistant') return <AiAssistantView />;
 
   return <TodaySpread renderDecorOverlay={(k) => <Suspense fallback={null}><DecorCanvasOverlay spreadKey={k} /></Suspense>} />;
 };
