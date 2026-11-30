@@ -808,3 +808,358 @@ dialog.dp-quick-rate-dialog::backdrop {
     color-mix(in srgb, var(--dp-accent-2, #4f7a65) 14%, var(--dp-paper))
   );
 }
+
+
+/* ============================================================================
+   EXPANDED ANALYTICS, HEATMAPS, WRAPPED, DISCOVERY & ACCESSIBLE SINGLE-ROW TABS
+   ============================================================================ */
+
+/* Accessible single-row horizontal scrolling tablist (modern-web-guidance: tabs) */
+.dp-music-tablist {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--dp-border);
+  padding-bottom: 2px;
+  scroll-snap-type: inline proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.dp-music-tab {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.78rem;
+  min-block-size: 38px;
+  background: transparent;
+  color: var(--dp-muted);
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  scroll-snap-align: start;
+}
+
+.dp-music-tab:hover {
+  color: var(--dp-ink);
+  background: color-mix(in srgb, var(--dp-surface-2) 70%, transparent);
+}
+
+.dp-music-tab:focus-visible {
+  outline: 2px solid var(--dp-accent);
+  outline-offset: -2px;
+}
+
+/* Shape + color selected state via ::after border (forced-colors safe, zero layout shift) */
+.dp-music-tab[aria-selected='true'] {
+  color: var(--dp-accent);
+}
+
+.dp-music-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--dp-accent);
+}
+
+/* KPI Grids & Responsive Layouts */
+.dp-music-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.55rem;
+}
+
+.dp-music-kpi {
+  background: var(--dp-surface-2);
+  border: 1px solid var(--dp-border);
+  border-radius: 10px;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.dp-music-kpi > span {
+  font-size: 0.74rem;
+  color: var(--dp-muted);
+}
+
+.dp-music-kpi > strong {
+  font-size: 1.05rem;
+  color: var(--dp-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-music-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.75rem;
+}
+
+.dp-music-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+}
+
+.dp-music-inline-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: flex-end;
+}
+
+.dp-field-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--dp-muted);
+}
+
+.dp-field-inline > span {
+  white-space: nowrap;
+}
+
+.dp-field-inline > select.dp-input,
+.dp-field-inline > input[type='date'].dp-input,
+.dp-music-compact-select {
+  width: auto;
+  min-width: 120px;
+}
+
+.dp-music-completion-row {
+  background: var(--dp-surface-2);
+  border: 1px solid var(--dp-border);
+  border-radius: 10px;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.dp-music-completion-row.is-achieved {
+  border-color: var(--dp-accent);
+}
+
+.dp-music-progress-bar {
+  height: 8px;
+  width: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dp-ink) 12%, transparent);
+  overflow: hidden;
+}
+
+.dp-music-progress-bar > div {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dp-accent);
+  transition: width 0.25s ease;
+}
+
+.dp-music-mix-card {
+  background: var(--dp-surface-2);
+  border: 1px solid var(--dp-border);
+  border-radius: 12px;
+  padding: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.dp-music-bar-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--dp-ink);
+  padding: 0.25rem 0.35rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.dp-music-bar-btn:hover {
+  background: var(--dp-surface-2);
+}
+
+/* Interactive Listening Heatmaps */
+.dp-heatmap-annual {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+  padding-bottom: 0.25rem;
+}
+
+.dp-heatmap-dow-labels {
+  display: grid;
+  grid-template-rows: repeat(7, 13px);
+  gap: 3px;
+  font-size: 0.66rem;
+  color: var(--dp-muted);
+  line-height: 13px;
+  padding-right: 4px;
+}
+
+.dp-heatmap-annual-grid {
+  display: grid;
+  grid-template-rows: repeat(7, 13px);
+  gap: 3px;
+}
+
+.dp-heatmap-cell {
+  width: 13px;
+  height: 13px;
+  padding: 0;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--dp-border) 65%, transparent);
+  background: var(--dp-surface-2);
+  cursor: pointer;
+}
+
+.dp-heatmap-cell.empty {
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+}
+
+.dp-heatmap-cell.matrix {
+  width: 100%;
+  min-width: 18px;
+  height: 20px;
+}
+
+.dp-heatmap-cell.lvl-1,
+.dp-heatmap-swatch.lvl-1 {
+  background: color-mix(in srgb, var(--dp-accent) 26%, var(--dp-surface-2));
+}
+
+.dp-heatmap-cell.lvl-2,
+.dp-heatmap-swatch.lvl-2 {
+  background: color-mix(in srgb, var(--dp-accent) 50%, var(--dp-surface-2));
+}
+
+.dp-heatmap-cell.lvl-3,
+.dp-heatmap-swatch.lvl-3 {
+  background: color-mix(in srgb, var(--dp-accent) 76%, var(--dp-surface-2));
+}
+
+.dp-heatmap-cell.lvl-4,
+.dp-heatmap-swatch.lvl-4 {
+  background: var(--dp-accent);
+}
+
+.dp-heatmap-cell.is-active {
+  outline: 2px solid var(--dp-ink);
+  outline-offset: 1px;
+}
+
+.dp-heatmap-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--dp-border);
+  background: var(--dp-surface-2);
+}
+
+.dp-heatmap-matrix {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-inline-size: 560px;
+}
+
+.dp-heatmap-matrix-header,
+.dp-heatmap-matrix-row {
+  display: grid;
+  grid-template-columns: 38px repeat(24, minmax(18px, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+
+/* Personal Music Wrapped Hero Card */
+.dp-wrapped-hero {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--dp-accent) 22%, var(--dp-paper)) 0%,
+    var(--dp-paper) 55%,
+    color-mix(in srgb, var(--dp-accent) 12%, var(--dp-canvas)) 100%
+  );
+  border: 1px solid var(--dp-accent);
+  border-radius: 14px;
+  padding: 1.15rem;
+  color: var(--dp-ink);
+}
+
+.dp-wrapped-stat {
+  background: color-mix(in srgb, var(--dp-canvas) 82%, transparent);
+  border: 1px solid var(--dp-border);
+  border-radius: 10px;
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.dp-wrapped-stat > span {
+  font-size: 0.73rem;
+  color: var(--dp-muted);
+}
+
+.dp-wrapped-stat > strong {
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 20-bar 0.5★..10.0★ Rating Distribution Vertical Chart */
+.dp-music-rating-bars {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(10px, 1fr));
+  gap: 4px;
+  align-items: end;
+  height: 110px;
+  padding-top: 8px;
+}
+
+.dp-music-vbar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+}
+
+.dp-music-vbar-track {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  background: var(--dp-surface-2);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.dp-music-vbar-fill {
+  width: 100%;
+  background: var(--dp-accent);
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+}
+
+.dp-music-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.dp-music-table tr.is-selected {
+  background: color-mix(in srgb, var(--dp-accent) 14%, transparent);
+}

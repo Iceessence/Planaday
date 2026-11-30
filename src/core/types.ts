@@ -436,11 +436,33 @@ export interface GoalMilestone {
   dueDate?: string | null;
 }
 
+export type MusicDiscoveryGoalKind =
+  | 'new_songs'
+  | 'new_artists'
+  | 'complete_albums'
+  | 'rate_songs'
+  | 'explore_genre'
+  | 'complete_playlist'
+  | 'complete_artist_discography';
+
+export interface MusicDiscoveryGoalConfig {
+  kind: MusicDiscoveryGoalKind;
+  period: 'week' | 'month' | 'year' | 'lifetime';
+  targetCount: number;
+  targetGenre?: string;
+  targetPlaylistId?: string;
+  targetPlaylistName?: string;
+  targetArtistName?: string;
+  serverId?: string;
+  autoTrack?: boolean;
+}
+
 export interface GoalPayload {
   description?: string;
   targetDate?: string | null;
   milestones: GoalMilestone[];
   area?: string;
+  musicGoal?: MusicDiscoveryGoalConfig | null;
 }
 
 export interface HabitPayload {
@@ -1279,6 +1301,7 @@ export interface CustomTabWidget {
   timerPresets?: Array<{ id?: string; label: string; seconds: number; customSound?: string }>;
   links?: Array<{ id: string; label: string; emoji?: string; targetView?: NavView; targetCustomTabId?: string; url?: string }>;
   smartHomeEntityIds?: string[];
+  musicSavedViewId?: string;
 }
 
 export interface CustomTabDef {
@@ -1496,10 +1519,52 @@ export interface MusicStatsThresholds {
 export interface MusicSavedLibraryView {
   id: string;
   name: string;
+  emoji?: string;
   sortField: string;
   sortDir: 'asc' | 'desc';
   secondarySortField?: string;
+  visibleColumns?: string[];
+  viewStyle?: 'grid' | 'list' | 'compact' | 'detailed' | 'table';
+  pinnedToNav?: boolean;
+  pinnedToDashboard?: boolean;
   filters: Record<string, unknown>;
+}
+
+export interface MusicForgottenFavoritesCriteria {
+  minRatingHalfStars: number; // default 16 (8.0★)
+  minHistoricalPlays: number; // default 2
+  minDaysSinceLastPlayed: number; // default 30
+}
+
+export interface MusicCustomMilestoneDef {
+  id: string;
+  title: string;
+  metric:
+    | 'hours'
+    | 'unique_songs'
+    | 'qualified_plays'
+    | 'artists'
+    | 'rated_songs'
+    | 'completed_albums'
+    | 'streak_days'
+    | 'genres';
+  target: number;
+  notify?: boolean;
+}
+
+export interface MusicRecommendationWeights {
+  ratingWeight: number;       // 0..1
+  recencyWeight: number;      // 0..1
+  discoveryWeight: number;    // 0..1
+  completionWeight: number;   // 0..1
+  skipPenaltyWeight: number;  // 0..1
+  genreAffinityWeight: number; // 0..1
+}
+
+export interface MusicRatingQueuePrefs {
+  autoAdvanceOnRate: boolean;
+  previewSeconds: number; // 0 = full song, else 15/30/45/60
+  fullSongMode: boolean;
 }
 
 export interface MusicConfig {
@@ -1550,6 +1615,16 @@ export interface MusicConfig {
   libraryColumnWidths?: Record<string, number>;
   librarySavedViews?: MusicSavedLibraryView[];
   mediaNotificationActions?: Array<'favorite' | 'rate_up' | 'rate_down' | 'quick_rate' | 'shuffle' | 'repeat'>;
+  // Expanded Analytics, Discovery, Duplicates, Goals, Milestones, Calendar & Personalization
+  forgottenFavoritesCriteria?: MusicForgottenFavoritesCriteria;
+  smartPlaylistRefreshMode?: 'reactive' | 'on_open' | 'manual';
+  excludeDuplicatesFromShuffle?: boolean;
+  excludeDuplicatesFromSmartPlaylists?: boolean;
+  customMilestones?: MusicCustomMilestoneDef[];
+  milestoneNotificationsEnabled?: boolean;
+  showListeningInCalendar?: boolean; // OFF by default: keeps listening separate from scheduled events unless opted-in
+  ratingQueuePrefs?: MusicRatingQueuePrefs;
+  recommendationWeights?: MusicRecommendationWeights;
 }
 
 export interface SchedulingContextDef {

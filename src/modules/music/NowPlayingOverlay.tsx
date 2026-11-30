@@ -3,9 +3,11 @@ import {
   ArrowDown,
   ArrowUp,
   BarChart3,
+  Bookmark,
   CheckCircle2,
   ChevronDown,
   Download,
+  FileText,
   Heart,
   ListMusic,
   ListPlus,
@@ -16,11 +18,13 @@ import {
   Play,
   Repeat,
   Repeat1,
+  Save,
   Shuffle,
   SkipBack,
   SkipForward,
   Sliders,
   Speaker,
+  Tag,
   Trash2,
   Volume2,
   X,
@@ -30,13 +34,25 @@ import { EQ_PRESETS, musicPlayer } from '../../core/musicPlayer';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { deriveTrackMetrics, musicAnalytics } from '../../core/musicAnalytics';
 import {
+  createOrGetMusicEntityNote,
+  deleteSavedPlaybackQueue,
+  listSavedPlaybackQueues,
+  musicAnnotations,
+  savePlaybackQueue,
+} from '../../core/musicPlaylistStats';
+import {
   createNavidromePlaylist,
   fetchTrackLyrics,
   getServersForActiveProfile,
   toggleTrackStar,
   type NavidromeLyrics,
 } from '../../core/navidrome';
-import { getOfflineProfileScope, offlineMusicManager } from '../../core/offlineMusic';
+import {
+  getOfflineProfileScope,
+  offlineMusicManager,
+  type SavedPlaybackQueueRecord,
+} from '../../core/offlineMusic';
+import type { LifeRecord, NotePayload } from '../../core/types';
 import { callHomeAssistantService, fetchHomeAssistantStates, type HaEntityState } from '../../core/homeAssistant';
 import { AudioVisualizer } from './AudioVisualizer';
 import { StarRatingControl } from './StarRatingControl';
@@ -140,11 +156,12 @@ export const QuickRateModal: React.FC = () => {
 };
 
 export const NowPlayingOverlay: React.FC = () => {
-  const { settings, patchSettings, pushToast } = useApp();
+  const { settings, patchSettings, pushToast, records, setActiveView, setSelectedNoteId } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
   const progressSnap = useSyncExternalStore(musicPlayer.subscribeProgress, musicPlayer.getSnapshot);
   useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
   useSyncExternalStore(musicAnalytics.subscribe, musicAnalytics.getVersion);
+  useSyncExternalStore(musicAnnotations.subscribe, musicAnnotations.getVersion);
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [tab, setTab] = useState<'player' | 'details' | 'lyrics' | 'queue' | 'audio' | 'speakers'>('player');
@@ -153,6 +170,10 @@ export const NowPlayingOverlay: React.FC = () => {
   const [haPlayers, setHaPlayers] = useState<HaEntityState[]>([]);
   const [isOfflineReady, setIsOfflineReady] = useState(false);
   const [artAccentHex, setArtAccentHex] = useState<string | null>(null);
+  const [tagDraft, setTagDraft] = useState('');
+  const [bookmarkLabelDraft, setBookmarkLabelDraft] = useState('');
+  const [savedQueues, setSavedQueues] = useState<SavedPlaybackQueueRecord[]>([]);
+  const [queueNameDraft, setQueueNameDraft] = useState('');
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const musicCfg = settings.musicConfig;
@@ -204,7 +225,13 @@ export const NowPlayingOverlay: React.FC = () => {
     void offlineMusicManager.getOfflineRecord(profileScope, track.serverId, track.id).then((rec) => {
       setIsOfflineReady(Boolean(rec));
     });
+    void musicAnnotations.ensureScopeLoaded(profileScope);
   }, [track?.id, profileScope]);
+
+  useEffect(() => {
+    if (tab !== 'queue' || !snap.nowPlayingOpen) return;
+    void listSavedPlaybackQueues(profileScope).then(setSavedQueues);
+  }, [tab, snap.nowPlayingOpen, profileScope]);
 
   // Extract subtle accent color from album artwork (only tints the opaque theme canvas)
   useEffect(() => {
@@ -336,6 +363,50 @@ export const NowPlayingOverlay: React.FC = () => {
       pushToast(res.error || 'Download failed.');
     }
   };
+
+  const handleSaveQueueSnapshot = async () => {
+    if (!snap.queue.length) return;
+    const saved = await savePlaybackQueue({
+      profileScope,
+      name: queueNameDraft.trim() || `Queue · ${track.title} (${snap.queue.length})`,
+      serverId: activeServer?.id ?? track.serverId,
+      tracks: snap.queue,
+      currentIndex: snap.currentIndex,
+      positionSec: progressSnap.positionSec,
+    });
+    setQueueNameDraft('');
+    setSavedQueues((prev) => [saved, ...prev.filter((x) => x.id !== saved.id)]);
+    pushToast(`Saved playback queue "${saved.name}"`);
+  };
+
+  const handleOpenEntityNote = async (entityType: 'track' | 'album' | 'artist') => {
+    const existingNotes = records.filter((r) => r.type === 'note' && !r.deletedAt) as Array<LifeRecord<NotePayload>>;
+    const entityId =
+      entityType === 'track'
+        ? track.id
+        : entityType === 'album'
+          ? track.albumId || track.album
+          : track.artistId || track.artist;
+    const entityTitle =
+      entityType === 'track' ? track.title : entityType === 'album' ? track.album : track.artist;
+    const subtitle =
+      entityType === 'track' ? `${track.artist} — ${track.album}` : entityType === 'album' ? track.artist : undefined;
+    const note = await createOrGetMusicEntityNote({
+      profileScope,
+      serverId: track.serverId,
+      entityType,
+      entityId,
+      entityTitle,
+      subtitle,
+      existingNotes,
+    });
+    musicPlayer.setNowPlayingOpen(false);
+    setSelectedNoteId(note.id);
+    setActiveView('notes');
+    pushToast(`Opened canonical Planaday note for ${entityTitle}`);
+  };
+
+  const trackAnnotation = musicAnnotations.getCached(profileScope, track.serverId, 'track', track.id);
 
   const handleSaveQueueAsPlaylist = async () => {
     if (!activeServer || !snap.queue.length) return;
@@ -634,6 +705,143 @@ export const NowPlayingOverlay: React.FC = () => {
                   </div>
                 ) : null}
               </div>
+
+              {/* Custom Song Tags, Favorite Song Sections (Bookmarks) & Canonical Planaday Notes */}
+              <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
+                <strong><Tag size={14} style={{ verticalAlign: '-2px' }} /> Custom Tags, Favorite Sections &amp; Personal Notes</strong>
+
+                {/* Personal Song, Album & Artist Notes linked with Planaday Notes */}
+                <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleOpenEntityNote('track')}>
+                    <FileText size={13} /> Song Note
+                  </button>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleOpenEntityNote('album')}>
+                    <FileText size={13} /> Album Note
+                  </button>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleOpenEntityNote('artist')}>
+                    <FileText size={13} /> Artist Note
+                  </button>
+                </div>
+
+                {/* Custom Tags */}
+                <div className="dp-stack" style={{ gap: '0.35rem' }}>
+                  <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {(trackAnnotation?.customTags ?? []).map((tg) => (
+                      <span key={tg} className="dp-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                        #{tg}
+                        <button
+                          type="button"
+                          aria-label={`Remove tag ${tg}`}
+                          style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit', padding: 0 }}
+                          onClick={() =>
+                            void musicAnnotations.setCustomTags(
+                              profileScope,
+                              track.serverId,
+                              'track',
+                              track.id,
+                              track.title,
+                              (trackAnnotation?.customTags ?? []).filter((x) => x !== tg)
+                            )
+                          }
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="dp-row" style={{ gap: '0.35rem' }}>
+                    <input
+                      className="dp-input"
+                      style={{ flex: 1 }}
+                      placeholder="Add custom tag (e.g. workout, late-night, bassline)…"
+                      value={tagDraft}
+                      onChange={(e) => setTagDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && tagDraft.trim()) {
+                          e.preventDefault();
+                          void musicAnnotations.setCustomTags(
+                            profileScope,
+                            track.serverId,
+                            'track',
+                            track.id,
+                            track.title,
+                            [...(trackAnnotation?.customTags ?? []), tagDraft.trim()]
+                          );
+                          setTagDraft('');
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      disabled={!tagDraft.trim()}
+                      onClick={() => {
+                        void musicAnnotations.setCustomTags(
+                          profileScope,
+                          track.serverId,
+                          'track',
+                          track.id,
+                          track.title,
+                          [...(trackAnnotation?.customTags ?? []), tagDraft.trim()]
+                        );
+                        setTagDraft('');
+                      }}
+                    >
+                      Add Tag
+                    </button>
+                  </div>
+                </div>
+
+                {/* Favorite Song Sections / Timestamp Bookmarks */}
+                <div className="dp-stack" style={{ gap: '0.35rem' }}>
+                  <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                    <input
+                      className="dp-input"
+                      style={{ flex: 1, minWidth: 160 }}
+                      placeholder={`Bookmark current moment (${formatTrackTime(progressSnap.positionSec)})…`}
+                      value={bookmarkLabelDraft}
+                      onChange={(e) => setBookmarkLabelDraft(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm dp-btn-primary"
+                      onClick={async () => {
+                        await musicAnnotations.addSongBookmark(profileScope, track, {
+                          label: bookmarkLabelDraft.trim() || `Favorite Moment @ ${formatTrackTime(progressSnap.positionSec)}`,
+                          startSec: progressSnap.positionSec,
+                        });
+                        setBookmarkLabelDraft('');
+                        pushToast(`Saved song bookmark @ ${formatTrackTime(progressSnap.positionSec)}`);
+                      }}
+                    >
+                      <Bookmark size={13} /> Save Section
+                    </button>
+                  </div>
+                  {(trackAnnotation?.bookmarks ?? []).length > 0 && (
+                    <div className="dp-row" style={{ gap: '0.3rem', flexWrap: 'wrap' }}>
+                      {(trackAnnotation?.bookmarks ?? []).map((bm) => (
+                        <span key={bm.id} className="dp-row" style={{ gap: 2 }}>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            onClick={() => void musicPlayer.seekTo(bm.startSec)}
+                          >
+                            ⏱ {formatTrackTime(bm.startSec)} · {bm.label}
+                          </button>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            aria-label={`Delete bookmark ${bm.label}`}
+                            onClick={() => void musicAnnotations.removeSongBookmark(profileScope, track.serverId, track.id, bm.id)}
+                          >
+                            <X size={11} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
 
@@ -714,6 +922,53 @@ export const NowPlayingOverlay: React.FC = () => {
                   )}
                 </div>
               </div>
+
+              {/* Save / Load Playback Queues */}
+              <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                <input
+                  className="dp-input"
+                  style={{ flex: 1, minWidth: 160 }}
+                  placeholder="Name this playback queue to save for later…"
+                  value={queueNameDraft}
+                  onChange={(e) => setQueueNameDraft(e.target.value)}
+                />
+                <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" disabled={!snap.queue.length} onClick={() => void handleSaveQueueSnapshot()}>
+                  <Save size={13} /> Save Queue
+                </button>
+              </div>
+              {savedQueues.length > 0 && (
+                <div className="dp-stack" style={{ gap: '0.25rem', padding: '0.45rem', borderRadius: 8, background: 'var(--dp-surface-2)' }}>
+                  <strong style={{ fontSize: '0.78rem' }}>Saved Queues ({savedQueues.length})</strong>
+                  {savedQueues.map((sq) => (
+                    <div key={sq.id} className="dp-row-between" style={{ gap: '0.35rem', fontSize: '0.78rem' }}>
+                      <span>{sq.name} ({sq.tracks.length} tracks)</span>
+                      <div className="dp-row" style={{ gap: '0.25rem' }}>
+                        <button
+                          type="button"
+                          className="dp-btn dp-btn-sm"
+                          onClick={() => {
+                            void musicPlayer.playQueue(sq.tracks, sq.currentIndex, true, { startPositionSec: sq.positionSec });
+                            pushToast(`Restored saved queue "${sq.name}"`);
+                          }}
+                        >
+                          <Play size={11} /> Restore
+                        </button>
+                        <button
+                          type="button"
+                          className="dp-btn dp-btn-sm"
+                          aria-label={`Delete saved queue ${sq.name}`}
+                          onClick={async () => {
+                            await deleteSavedPlaybackQueue(sq.id);
+                            setSavedQueues((prev) => prev.filter((x) => x.id !== sq.id));
+                          }}
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="dp-stack" style={{ gap: '0.35rem' }}>
                 {snap.queue.map((qt, idx) => {
                   const qRating = musicRatings.getCachedHalfStars(profileScope, qt.serverId, qt.id);

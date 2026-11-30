@@ -277,10 +277,13 @@ export function evaluateSmartRuleGroup(item: EnrichedLibraryTrack, group: SmartP
 export function runCustomSmartPlaylist(
   playlist: Pick<CustomSmartPlaylistRecord, 'ruleGroup' | 'sortField' | 'sortDir' | 'secondarySortField' | 'maxTracks' | 'maxDurationMin'>,
   allTracks: EnrichedLibraryTrack[],
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  excludedDuplicateIds?: ReadonlySet<string>
 ): EnrichedLibraryTrack[] {
   const group = playlist.ruleGroup as SmartPlaylistRuleGroup;
-  const filtered = allTracks.filter((item) => evaluateSmartRuleGroup(item, group, nowMs));
+  const filtered = allTracks.filter(
+    (item) => (!excludedDuplicateIds?.size || !excludedDuplicateIds.has(item.track.id)) && evaluateSmartRuleGroup(item, group, nowMs)
+  );
   const sorted = filterAndSortLibraryTracks(
     filtered,
     {},

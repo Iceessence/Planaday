@@ -45,10 +45,11 @@ import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { DecorCanvasOverlay } from '../../components/Decor/DecorCanvas';
+import { ListeningStatsSummary } from '../../components/Common/MusicWidget';
 import { computeDaySnapshot, eventDurationMinutes, expandEventDatesInRange, getMonthCalendarGrid } from '../../core/periodSpreads';
 import { createIndependentDailyNote } from '../../core/dailyNotes';
 import { ALARM_RINGTONES, audioEngine } from '../../core/audio';
-import { createId } from '../../core/db';
+import { createId, DEFAULT_MUSIC_CONFIG } from '../../core/db';
 import type { CalendarEventPayload, CalendarLayerDef, CalendarViewPrefs, LifeRecord, RecurrenceRule } from '../../core/types';
 
 const EVENT_TEMPLATES = [
@@ -931,7 +932,28 @@ export const FlowCalendarView: React.FC = () => {
               />
               <span>Show Chore Badges on Days</span>
             </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={Boolean(settings.musicConfig?.showListeningInCalendar)}
+                onChange={(e) =>
+                  void patchSettings({
+                    musicConfig: {
+                      ...DEFAULT_MUSIC_CONFIG,
+                      ...(settings.musicConfig ?? {}),
+                      showListeningInCalendar: e.target.checked,
+                    },
+                  })
+                }
+              />
+              <span>Show Music Listening History Layer (separate from scheduled events)</span>
+            </label>
           </div>
+          {settings.musicConfig?.showListeningInCalendar && (
+            <div style={{ marginTop: 4 }}>
+              <ListeningStatsSummary dateIso={activeDate} days={1} label={`Listening (${activeDate})`} />
+            </div>
+          )}
           <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem' }}>
             <span className="dp-muted">Visible Hours Preset:</span>
             <button type="button" className={`dp-btn dp-btn-sm ${visibleStartHour === 0 && visibleEndHour === 24 ? 'dp-btn-primary' : ''}`} onClick={() => updateCalPrefs({ visibleStartHour: 0, visibleEndHour: 24 })}>

@@ -15,6 +15,13 @@ import { musicRatings } from './musicRatings';
 import { musicAnalytics } from './musicAnalytics';
 import type { AppSettings, NavidromeServerConfig } from './types';
 
+let customTagLookup: ((profileScope: string, serverId: string, trackId: string) => string[]) | null = null;
+export function registerMusicCustomTagLookup(
+  fn: (profileScope: string, serverId: string, trackId: string) => string[]
+): void {
+  customTagLookup = fn;
+}
+
 export type MusicSortField =
   | 'title'
   | 'artist'
@@ -108,6 +115,8 @@ export interface MusicLibraryFilterCriteria {
   minBitRate?: number | null;
   minSampleRate?: number | null;
   minBitDepth?: number | null;
+  customTags?: string[];
+  excludeDuplicateIds?: ReadonlySet<string>;
 }
 
 export interface EnrichedLibraryTrack {
@@ -130,6 +139,7 @@ export interface EnrichedLibraryTrack {
   dateAddedMs: number;
   offline: boolean;
   formatLower: string;
+  customTags?: string[];
 }
 
 const LOSSLESS_FORMATS = new Set(['flac', 'alac', 'wav', 'aiff', 'aif', 'dsf', 'dff', 'wv', 'ape', 'pcm']);
@@ -178,6 +188,7 @@ export function enrichTrackForLibrary(
     dateAddedMs,
     offline: offlineTrackIds.has(track.id),
     formatLower: (track.suffix || '').trim().toLowerCase(),
+    customTags: customTagLookup ? customTagLookup(profileScope, track.serverId, track.id) : [],
   };
 }
 
@@ -237,6 +248,12 @@ export function matchesLibraryFilter(item: EnrichedLibraryTrack, f: MusicLibrary
   if (typeof f.minBitRate === 'number' && (t.bitRate ?? 0) < f.minBitRate) return false;
   if (typeof f.minSampleRate === 'number' && (t.samplingRate ?? 0) < f.minSampleRate) return false;
   if (typeof f.minBitDepth === 'number' && (t.bitDepth ?? 0) < f.minBitDepth) return false;
+
+  if (f.excludeDuplicateIds?.size && f.excludeDuplicateIds.has(t.id)) return false;
+  if (f.customTags && f.customTags.length > 0) {
+    const itemTags = (item.customTags ?? []).map((x) => x.toLowerCase());
+    if (!f.customTags.some((want) => itemTags.includes(want.toLowerCase()))) return false;
+  }
 
   return true;
 }
@@ -324,6 +341,7 @@ export function countActiveFilters(f: MusicLibraryFilterCriteria): number {
   if (typeof f.minBitRate === 'number') n++;
   if (typeof f.minSampleRate === 'number') n++;
   if (typeof f.minBitDepth === 'number') n++;
+  if (f.customTags?.length) n++;
   return n;
 }
 

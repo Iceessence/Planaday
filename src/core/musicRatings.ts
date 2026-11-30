@@ -72,6 +72,46 @@ export interface RatingChangeEvent {
   halfStars: number;
 }
 
+export interface RatingHistoryTimelineEntry {
+  id: string;
+  serverId: string;
+  trackId: string;
+  title: string;
+  artist: string;
+  album: string;
+  durationSec: number;
+  previousHalfStars: number;
+  newHalfStars: number;
+  currentHalfStars: number;
+  deltaHalfStars: number;
+  ratedAt: string;
+  dateIso: string;
+  source: TrackRatingHistoryItem['source'];
+}
+
+export interface RatingShiftItem {
+  serverId: string;
+  trackId: string;
+  title: string;
+  artist: string;
+  album: string;
+  firstHalfStars: number;
+  currentHalfStars: number;
+  netDeltaHalfStars: number;
+  changeCount: number;
+  lastRatedAt: string;
+}
+
+export interface RatingTrendsReport {
+  ratedCount: number;
+  avgHalfStars: number;
+  distribution: Array<{ halfStars: number; label: string; count: number }>;
+  monthlyTrend: Array<{ monthKey: string; avgHalfStars: number; changesCount: number }>;
+  risers: RatingShiftItem[];
+  fallers: RatingShiftItem[];
+  uncertain: RatingShiftItem[];
+}
+
 class MusicRatingsStore {
   private cacheByScope = new Map<string, Map<string, TrackRatingRecord>>();
   private listeners = new Set<(ev?: RatingChangeEvent) => void>();
@@ -193,10 +233,10 @@ class MusicRatingsStore {
     const halfStars = clampHalfStars(halfStarsInput, opts.allowHalfStarMinimum ?? true);
     const now = new Date().toISOString();
 
-    const nextHistory = [
+    const nextHistory: TrackRatingHistoryItem[] = [
       ...(existing?.history ?? []),
-      { halfStars, ratedAt: now, source: opts.source ?? 'planaday' as const },
-    ].slice(-50);
+      { previousHalfStars, halfStars, ratedAt: now, source: opts.source ?? 'planaday' as const },
+    ].slice(-100);
 
     let syncedNavidromeStars = existing?.syncedNavidromeStars ?? null;
     let navidromeSynced = false;
@@ -284,7 +324,10 @@ class MusicRatingsStore {
         halfStars,
         updatedAt: now,
         syncedNavidromeStars: existing?.syncedNavidromeStars ?? null,
-        history: [...(existing?.history ?? []), { halfStars, ratedAt: now, source: 'bulk' as const }].slice(-50),
+        history: [
+          ...(existing?.history ?? []),
+          { previousHalfStars: existing?.halfStars ?? 0, halfStars, ratedAt: now, source: 'bulk' as const },
+        ].slice(-100),
         title: track.title,
         artist: track.artist,
         album: track.album,
@@ -345,6 +388,172 @@ class MusicRatingsStore {
       }
     }
     return null;
+  }
+
+  /**
+   * Returns complete chronological rating change history across all rated songs in this profileScope.
+   * Backward-compatibly derives `previousHalfStars` for entries written before v3.
+   */
+  public getRatingHistoryTimeline(
+    profileScope: string,
+    opts?: { fromDateIso?: string; toDateIso?: string; direction?: 'all' | 'increased' | 'decreased' }
+  ): RatingHistoryTimelineEntry[] {
+    const records = this.getAllCachedForScope(profileScope);
+    const out: Array<RatingHistoryTimelineEntry & { _ord: number }> = [];
+    let ord = 0;
+    for (const rec of records) {
+      let runningPrev = 0;
+      const hist = rec.history ?? [];
+      for (let i = 0; i < hist.length; i++) {
+        const item = hist[i];
+        const prev = typeof item.previousHalfStars === 'number' ? item.previousHalfStars : runningPrev;
+        const delta = item.halfStars - prev;
+        runningPrev = item.halfStars;
+        const dt = new Date(item.ratedAt);
+        const dateIso = Number.isFinite(dt.getTime())
+          ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+          : item.ratedAt.slice(0, 10);
+        if (opts?.fromDateIso && dateIso < opts.fromDateIso) continue;
+        if (opts?.toDateIso && dateIso > opts.toDateIso) continue;
+        if (opts?.direction === 'increased' && delta <= 0) continue;
+        if (opts?.direction === 'decreased' && delta >= 0) continue;
+        out.push({
+          id: `${rec.key}:${i}:${item.ratedAt}`,
+          serverId: rec.serverId,
+          trackId: rec.trackId,
+          title: rec.title || rec.trackId,
+          artist: rec.artist || 'Unknown Artist',
+          album: rec.album || 'Unknown Album',
+          durationSec: rec.durationSec ?? 0,
+          previousHalfStars: prev,
+          newHalfStars: item.halfStars,
+          currentHalfStars: rec.halfStars,
+          deltaHalfStars: delta,
+          ratedAt: item.ratedAt,
+          dateIso,
+          source: item.source,
+          _ord: ord++,
+        });
+      }
+    }
+    return out
+      .sort((a, b) => b.ratedAt.localeCompare(a.ratedAt) || b._ord - a._ord)
+      .map(({ _ord: _drop, ...entry }) => entry);
+  }
+
+  /**
+   * Restores a song to a specific previous rating value from its history, recording a 'restore' event
+   * and triggering reactive smart playlist updates.
+   */
+  public async restorePreviousRating(
+    profileScope: string,
+    serverId: string,
+    trackId: string,
+    targetHalfStars: number,
+    opts: Parameters<MusicRatingsStore['setRating']>[3] = {}
+  ): Promise<{ record: TrackRatingRecord; navidromeSynced: boolean }> {
+    await this.ensureScopeLoaded(profileScope);
+    const existing = this.getCachedRecord(profileScope, serverId, trackId);
+    return this.setRating(
+      profileScope,
+      {
+        serverId,
+        id: trackId,
+        title: existing?.title || trackId,
+        artist: existing?.artist || 'Unknown Artist',
+        album: existing?.album || 'Unknown Album',
+        durationSec: existing?.durationSec ?? 0,
+      },
+      targetHalfStars,
+      { ...opts, source: 'restore' }
+    );
+  }
+
+  /**
+   * Computes rating distribution (0.5★..10.0★), monthly average rating trend,
+   * songs whose ratings increased or decreased over time, and frequently-changed ("uncertain") songs.
+   */
+  public getRatingTrends(profileScope: string): RatingTrendsReport {
+    const records = this.getAllCachedForScope(profileScope);
+    const distribution = Array.from({ length: 20 }, (_, idx) => ({
+      halfStars: idx + 1,
+      label: formatHalfStars(idx + 1),
+      count: 0,
+    }));
+
+    let ratedCount = 0;
+    let sumHalfStars = 0;
+    const risers: RatingShiftItem[] = [];
+    const fallers: RatingShiftItem[] = [];
+    const uncertain: RatingShiftItem[] = [];
+    const monthlyMap = new Map<string, { sum: number; count: number; changes: number }>();
+
+    for (const rec of records) {
+      if (rec.halfStars > 0 && rec.halfStars <= 20) {
+        ratedCount++;
+        sumHalfStars += rec.halfStars;
+        distribution[rec.halfStars - 1].count++;
+      }
+
+      const hist = rec.history ?? [];
+      for (const h of hist) {
+        const mk = h.ratedAt.slice(0, 7);
+        if (mk.length === 7) {
+          const cur = monthlyMap.get(mk) ?? { sum: 0, count: 0, changes: 0 };
+          cur.changes++;
+          if (h.halfStars > 0) {
+            cur.sum += h.halfStars;
+            cur.count++;
+          }
+          monthlyMap.set(mk, cur);
+        }
+      }
+
+      if (hist.length >= 2) {
+        const firstRated = hist.find((h) => h.halfStars > 0) ?? hist[0];
+        const latest = hist[hist.length - 1];
+        const netDelta = latest.halfStars - firstRated.halfStars;
+        const item: RatingShiftItem = {
+          serverId: rec.serverId,
+          trackId: rec.trackId,
+          title: rec.title || rec.trackId,
+          artist: rec.artist || 'Unknown Artist',
+          album: rec.album || 'Unknown Album',
+          firstHalfStars: firstRated.halfStars,
+          currentHalfStars: rec.halfStars,
+          netDeltaHalfStars: netDelta,
+          changeCount: hist.length,
+          lastRatedAt: rec.updatedAt,
+        };
+        if (netDelta > 0) risers.push(item);
+        else if (netDelta < 0) fallers.push(item);
+        if (hist.length >= 3 || (rec.halfStars >= 8 && rec.halfStars <= 13)) {
+          uncertain.push(item);
+        }
+      }
+    }
+
+    risers.sort((a, b) => b.netDeltaHalfStars - a.netDeltaHalfStars || b.currentHalfStars - a.currentHalfStars);
+    fallers.sort((a, b) => a.netDeltaHalfStars - b.netDeltaHalfStars || a.currentHalfStars - b.currentHalfStars);
+    uncertain.sort((a, b) => b.changeCount - a.changeCount || b.lastRatedAt.localeCompare(a.lastRatedAt));
+
+    const monthlyTrend = Array.from(monthlyMap.entries())
+      .map(([monthKey, v]) => ({
+        monthKey,
+        avgHalfStars: v.count > 0 ? Math.round((v.sum / v.count) * 10) / 10 : 0,
+        changesCount: v.changes,
+      }))
+      .sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+
+    return {
+      ratedCount,
+      avgHalfStars: ratedCount > 0 ? Math.round((sumHalfStars / ratedCount) * 10) / 10 : 0,
+      distribution,
+      monthlyTrend,
+      risers,
+      fallers,
+      uncertain,
+    };
   }
 
   public __resetForTests(): void {

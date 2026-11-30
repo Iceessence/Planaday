@@ -49,9 +49,10 @@ export interface ListeningHistoryEntry {
 }
 
 export interface TrackRatingHistoryItem {
+  previousHalfStars?: number; // 0..20 before this change
   halfStars: number; // 0..20 (0=unrated, 1=0.5★, 2=1.0★ .. 20=10.0★)
   ratedAt: string;
-  source: 'planaday' | 'navidrome_import' | 'media_notification' | 'bulk';
+  source: 'planaday' | 'navidrome_import' | 'media_notification' | 'bulk' | 'restore' | 'rating_queue';
 }
 
 export interface TrackRatingRecord {
@@ -130,11 +131,24 @@ export interface ListeningSessionEvent {
   offline: boolean;
   deviceId: string;
   playlistId?: string;
+  playlistName?: string;
+  queueSource?:
+    | 'manual_playlist'
+    | 'smart_playlist'
+    | 'album'
+    | 'artist'
+    | 'radio'
+    | 'shuffle'
+    | 'rating_queue'
+    | 'daily_mix'
+    | 'direct';
+  sessionGroupId?: string;
+  imported?: boolean;
   startedAt: string;
   endedAt: string;
   dateIso: string; // YYYY-MM-DD local date
   hourOfDay: number; // 0..23 local hour
-  source: 'planaday_web' | 'planaday_android_media3' | 'planaday_android_bg_checkpoint';
+  source: 'planaday_web' | 'planaday_android_media3' | 'planaday_android_bg_checkpoint' | 'historical_import';
 }
 
 export interface ActiveSessionCheckpoint {
@@ -146,6 +160,9 @@ export interface ActiveSessionCheckpoint {
   deviceId: string;
   offline: boolean;
   playlistId?: string;
+  playlistName?: string;
+  queueSource?: ListeningSessionEvent['queueSource'];
+  sessionGroupId?: string;
   startedAt: string;
   lastCheckpointAt: string;
   listenedSec: number;
@@ -153,6 +170,67 @@ export interface ActiveSessionCheckpoint {
   lastPosSec: number;
   isRepeat: boolean;
   source: 'planaday_web' | 'planaday_android_media3';
+}
+
+export interface ExcludedDuplicateRecord {
+  key: string; // `${profileScope}:${serverId}:${trackId}`
+  profileScope: string;
+  serverId: string;
+  trackId: string;
+  groupId: string;
+  reason?: string;
+  excludedAt: string;
+}
+
+export interface SongSectionBookmark {
+  id: string;
+  label: string;
+  startSec: number;
+  endSec?: number;
+  color?: string;
+  createdAt: string;
+}
+
+export interface MusicEntityAnnotationRecord {
+  key: string; // `${profileScope}:${serverId}:${entityType}:${entityId}`
+  profileScope: string;
+  serverId: string;
+  entityType: 'track' | 'album' | 'artist';
+  entityId: string;
+  entityLabel?: string;
+  customTags: string[];
+  bookmarks: SongSectionBookmark[];
+  linkedNoteId?: string | null;
+  updatedAt: string;
+}
+
+export interface SavedPlaybackQueueRecord {
+  id: string;
+  profileScope: string;
+  name: string;
+  description?: string;
+  serverId?: string | null;
+  tracks: NavidromeTrack[];
+  currentIndex: number;
+  positionSec: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LibraryGrowthSnapshotRecord {
+  id: string; // `${profileScope}:${serverId}:${dateIso}`
+  profileScope: string;
+  serverId: string;
+  dateIso: string;
+  totalTracks: number;
+  totalAlbums: number;
+  totalArtists: number;
+  totalDurationSec: number;
+  losslessCount: number;
+  downloadedCount: number;
+  downloadedBytes: number;
+  ratedCount: number;
+  avgHalfStars: number;
 }
 
 export interface CatalogTrackRecord {
@@ -241,6 +319,10 @@ class OfflineMusicMetaDB extends Dexie {
   catalog!: Table<CatalogTrackRecord, string>;
   smartPlaylists!: Table<CustomSmartPlaylistRecord, string>;
   shuffleDecks!: Table<ShuffleDeckRecord, string>;
+  excludedDuplicates!: Table<ExcludedDuplicateRecord, string>;
+  trackAnnotations!: Table<MusicEntityAnnotationRecord, string>;
+  savedQueues!: Table<SavedPlaybackQueueRecord, string>;
+  listeningSnapshots!: Table<LibraryGrowthSnapshotRecord, string>;
 
   constructor() {
     super('planaday-offline-music-meta-v1');
@@ -260,6 +342,22 @@ class OfflineMusicMetaDB extends Dexie {
       catalog: 'key, profileScope, serverId, trackId, artistLower, albumLower, genreLower, year',
       smartPlaylists: 'id, profileScope, updatedAt',
       shuffleDecks: 'id, profileScope, scopeKey',
+    });
+    this.version(3).stores({
+      downloads: 'key, profileScope, serverId, trackId, albumId, downloadedAt',
+      history: 'id, profileScope, dateIso, playedAt, trackId',
+      playerState: 'id',
+      ratings: 'key, profileScope, serverId, trackId, halfStars, updatedAt',
+      trackStats: 'key, profileScope, serverId, trackId, qualifiedPlays, totalListenedSec, skipCount, lastPlayedAt',
+      listeningEvents: 'id, profileScope, serverId, trackId, dateIso, startedAt, outcome, playlistId, sessionGroupId',
+      activeSessions: 'id',
+      catalog: 'key, profileScope, serverId, trackId, artistLower, albumLower, genreLower, year',
+      smartPlaylists: 'id, profileScope, updatedAt',
+      shuffleDecks: 'id, profileScope, scopeKey',
+      excludedDuplicates: 'key, profileScope, serverId, trackId, groupId',
+      trackAnnotations: 'key, profileScope, serverId, entityType, entityId, linkedNoteId, updatedAt',
+      savedQueues: 'id, profileScope, updatedAt',
+      listeningSnapshots: 'id, profileScope, serverId, dateIso',
     });
   }
 }

@@ -145,6 +145,7 @@ export interface BuildShuffleOptions {
   weights?: Partial<MusicShuffleWeights>;
   anchorFirstTrackId?: string;
   maxMaterializedWindow?: number; // For 100k+ tracks, materialize first window while persisting full remaining IDs!
+  excludedDuplicateIds?: ReadonlySet<string>;
   nowMs?: number;
 }
 
@@ -172,7 +173,10 @@ export async function buildShuffledTracks(
   const modeMeta = SHUFFLE_MODE_CATALOG.find((m) => m.id === opts.mode);
   const isIntelligentWeighted = modeMeta?.category === 'intelligent';
 
-  let working = [...eligible];
+  let working = opts.excludedDuplicateIds?.size
+    ? eligible.filter((t) => !opts.excludedDuplicateIds!.has(t.id) || t.id === opts.anchorFirstTrackId)
+    : [...eligible];
+  if (!working.length) working = [...eligible];
 
   // For No-Repeat mode, filter out tracks already played in the current persisted deck until exhausted
   const deckId = `deck_${opts.profileScope}_${opts.scopeKey}`.replace(/[^a-zA-Z0-9_-]/g, '_');

@@ -1,29 +1,75 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Award, Download, Flame, Play, Sparkles } from 'lucide-react';
 import {
-  buildAnnualMusicReview,
+  Award,
+  Calendar,
+  Download,
+  History,
+  ListPlus,
+  Play,
+  Plus,
+  RotateCcw,
+  Target,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  Upload,
+} from 'lucide-react';
+import { useApp } from '../../core/AppContext';
+import { createId } from '../../core/db';
+import {
+  buildEntityRankings,
   buildListeningDashboardReport,
+  computeListeningDiversity,
   exportListeningHistoryCsv,
   exportListeningStatsJson,
+  getListeningDigestForDate,
   getLocalDateIso,
+  groupEventsIntoSessions,
+  importHistoricalListeningData,
+  listLibraryGrowthSnapshots,
   musicAnalytics,
-  type AnnualMusicReview,
+  type DateListeningDigest,
+  type EntityRankingMetric,
+  type EntityRankingRow,
   type ListeningDashboardReport,
 } from '../../core/musicAnalytics';
-import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import type { EnrichedLibraryTrack } from '../../core/musicCatalog';
+import {
+  createMusicDiscoveryGoal,
+  evaluateMusicDiscoveryGoal,
+  evaluateMusicMilestones,
+  MUSIC_GOAL_TEMPLATES,
+} from '../../core/musicPlaylistStats';
+import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import type { NavidromeTrack } from '../../core/navidrome';
-import type { NavidromeServerConfig } from '../../core/types';
+import type { LibraryGrowthSnapshotRecord, OfflineTrackRecord } from '../../core/offlineMusic';
+import type {
+  GoalPayload,
+  LifeRecord,
+  MusicConfig,
+  MusicCustomMilestoneDef,
+  MusicDiscoveryGoalConfig,
+  NavidromeServerConfig,
+} from '../../core/types';
+import { MusicHeatmapsPanel } from './MusicHeatmapsPanel';
+import { MusicWrappedPanel } from './MusicWrappedPanel';
 
 interface MusicStatsViewProps {
   profileScope: string;
+  musicCfg: MusicConfig;
   servers: NavidromeServerConfig[];
   enrichedTracks: EnrichedLibraryTrack[];
+  offlineRecords: OfflineTrackRecord[];
+  onPatchMusic: (patch: Partial<MusicConfig>) => void;
   onPlayTrackById: (serverId: string, trackId: string) => void;
-  onPlayTracks: (tracks: NavidromeTrack[]) => void;
+  onPlayTracks: (tracks: NavidromeTrack[], label?: string) => void;
+  onOpenPlaylistModal?: (tracks: NavidromeTrack[], defaultName?: string) => void;
   onOpenAlbum?: (albumId: string) => void;
   onOpenArtist?: (artistId: string) => void;
+  onToast?: (msg: string) => void;
 }
+
+type StatsSubTab = 'overview' | 'heatmaps' | 'rankings' | 'wrapped' | 'sessions' | 'goals' | 'rating_history';
 
 function downloadTextFile(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime });
@@ -35,32 +81,72 @@ function downloadTextFile(filename: string, content: string, mime: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function fmtBytes(bytes: number): string {
+  if (!bytes) return '0 MB';
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
+}
+
 export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
   profileScope,
+  musicCfg,
   servers,
   enrichedTracks,
+  offlineRecords,
+  onPatchMusic,
   onPlayTrackById,
   onPlayTracks,
+  onOpenPlaylistModal,
   onOpenAlbum,
   onOpenArtist,
+  onToast,
 }) => {
+  const { records, pushToast, setActiveView } = useApp();
+  const notify = onToast ?? ((m: string) => pushToast(m));
   const analyticsVer = useSyncExternalStore(musicAnalytics.subscribe, musicAnalytics.getVersion);
   const ratingsVer = useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
 
-  const [rangePreset, setRangePreset] = useState<'7d' | '30d' | '90d' | 'year' | 'all' | 'custom'>('all');
+  const [subTab, setSubTab] = useState<StatsSubTab>('overview');
+  const [rangePreset, setRangePreset] = useState<'today' | '7d' | '30d' | '90d' | 'year' | 'all' | 'custom'>('all');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const [serverFilter, setServerFilter] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | 'offline' | 'streamed'>('all');
-  const [replayYear, setReplayYear] = useState(new Date().getFullYear());
   const [report, setReport] = useState<ListeningDashboardReport | null>(null);
-  const [replay, setReplay] = useState<AnnualMusicReview | null>(null);
+  const [allTimeReport, setAllTimeReport] = useState<ListeningDashboardReport | null>(null);
+  const [growthSnaps, setGrowthSnaps] = useState<LibraryGrowthSnapshotRecord[]>([]);
   const [showDefinitions, setShowDefinitions] = useState(false);
+
+  // Rankings state
+  const [rankEntity, setRankEntity] = useState<'artist' | 'album' | 'genre'>('artist');
+  const [rankMetric, setRankMetric] = useState<EntityRankingMetric>('totalListenedSec');
+  const [inspectedRank, setInspectedRank] = useState<EntityRankingRow | null>(null);
+
+  // Calendar / Sessions state
+  const [selectedCalDate, setSelectedCalDate] = useState(getLocalDateIso());
+  const [dayDigest, setDayDigest] = useState<DateListeningDigest | null>(null);
+
+  // Goals & Milestones forms
+  const [newGoalTitle, setNewGoalTitle] = useState('');
+  const [newGoalKind, setNewGoalKind] = useState<MusicDiscoveryGoalConfig['kind']>('new_songs');
+  const [newGoalPeriod, setNewGoalPeriod] = useState<MusicDiscoveryGoalConfig['period']>('week');
+  const [newGoalTarget, setNewGoalTarget] = useState(10);
+  const [newGoalExtra, setNewGoalExtra] = useState('');
+  const [newMsTitle, setNewMsTitle] = useState('');
+  const [newMsMetric, setNewMsMetric] = useState<MusicCustomMilestoneDef['metric']>('hours');
+  const [newMsTarget, setNewMsTarget] = useState(50);
+
+  // Rating History state
+  const [rhDir, setRhDir] = useState<'all' | 'increased' | 'decreased'>('all');
+
+  // Historical Import state
+  const [importFormat, setImportFormat] = useState<'planaday_json' | 'listenbrainz_json' | 'lastfm_csv' | 'spotify_json'>('planaday_json');
 
   const dateBounds = useMemo(() => {
     const now = new Date();
     const toDateIso = getLocalDateIso(now);
     if (rangePreset === 'all') return { fromDateIso: undefined, toDateIso: undefined };
+    if (rangePreset === 'today') return { fromDateIso: toDateIso, toDateIso };
     if (rangePreset === 'custom') return { fromDateIso: customFrom || undefined, toDateIso: customTo || undefined };
     if (rangePreset === 'year') return { fromDateIso: `${now.getFullYear()}-01-01`, toDateIso };
     const days = rangePreset === '7d' ? 7 : rangePreset === '30d' ? 30 : 90;
@@ -70,71 +156,180 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
 
   useEffect(() => {
     let alive = true;
-    void buildListeningDashboardReport({
-      profileScope,
-      fromDateIso: dateBounds.fromDateIso,
-      toDateIso: dateBounds.toDateIso,
-      serverId: serverFilter || undefined,
-      playbackMode: modeFilter,
-    }).then((r) => {
-      if (alive) setReport(r);
+    void Promise.all([
+      buildListeningDashboardReport({
+        profileScope,
+        fromDateIso: dateBounds.fromDateIso,
+        toDateIso: dateBounds.toDateIso,
+        serverId: serverFilter || undefined,
+        playbackMode: modeFilter,
+      }),
+      buildListeningDashboardReport({ profileScope }),
+      listLibraryGrowthSnapshots(profileScope, serverFilter || undefined),
+    ]).then(([r, allR, snaps]) => {
+      if (alive) {
+        setReport(r);
+        setAllTimeReport(allR);
+        setGrowthSnaps(snaps);
+      }
     });
     return () => { alive = false; };
   }, [profileScope, dateBounds.fromDateIso, dateBounds.toDateIso, serverFilter, modeFilter, analyticsVer, ratingsVer]);
 
   useEffect(() => {
+    if (subTab !== 'sessions') return;
     let alive = true;
-    void buildAnnualMusicReview(profileScope, replayYear).then((r) => {
-      if (alive) setReplay(r);
+    void getListeningDigestForDate(profileScope, selectedCalDate).then((d) => {
+      if (alive) setDayDigest(d);
     });
     return () => { alive = false; };
-  }, [profileScope, replayYear, analyticsVer, ratingsVer]);
+  }, [subTab, profileScope, selectedCalDate, analyticsVer, ratingsVer]);
 
-  const libraryInsights = useMemo(() => {
-    const rated = enrichedTracks.filter((t) => t.ratingHalfStars > 0);
-    const highestRated = [...rated].sort((a, b) => b.ratingHalfStars - a.ratingHalfStars || b.playCount - a.playCount).slice(0, 12);
-    const lowestRated = [...rated].sort((a, b) => a.ratingHalfStars - b.ratingHalfStars).slice(0, 12);
-    const neverPlayed = enrichedTracks.filter((t) => t.playCount === 0).slice(0, 20);
-    const forgottenFavorites = enrichedTracks
-      .filter((t) => (t.ratingHalfStars >= 16 || t.track.starred) && (t.daysSinceLastPlayed === null || t.daysSinceLastPlayed >= 30))
-      .sort((a, b) => b.ratingHalfStars - a.ratingHalfStars)
-      .slice(0, 15);
+  const trackById = useMemo(() => {
+    const m = new Map<string, NavidromeTrack>();
+    for (const e of enrichedTracks) m.set(`${e.track.serverId}:${e.track.id}`, e.track);
+    return m;
+  }, [enrichedTracks]);
+
+  const resolveEventsToTracks = (events: Array<{ serverId: string; trackId: string; title: string; artist: string; album: string; durationSec: number }>): NavidromeTrack[] =>
+    events.map((ev) =>
+      trackById.get(`${ev.serverId}:${ev.trackId}`) ?? {
+        id: ev.trackId,
+        serverId: ev.serverId,
+        title: ev.title,
+        artist: ev.artist,
+        album: ev.album,
+        durationSec: ev.durationSec || 0,
+      }
+    );
+
+  const diversity = useMemo(() => (report ? computeListeningDiversity(report) : null), [report]);
+  const rankings = useMemo(
+    () =>
+      report
+        ? buildEntityRankings(report.events, profileScope, rankEntity, rankMetric, { catalogTracks: enrichedTracks })
+        : [],
+    [report, profileScope, rankEntity, rankMetric, enrichedTracks]
+  );
+  const sessions = useMemo(() => (report ? groupEventsIntoSessions(report.events) : []), [report]);
+
+  const ratingTimeline = useMemo(
+    () => musicRatings.getRatingHistoryTimeline(profileScope, { direction: rhDir }),
+    [profileScope, rhDir, ratingsVer]
+  );
+  const ratingTrends = useMemo(() => musicRatings.getRatingTrends(profileScope), [profileScope, ratingsVer]);
+
+  // Music Discovery Goals (integrated directly with Planaday's canonical `goal` records!)
+  const musicGoalRecords = useMemo(
+    () =>
+      (records.filter((r) => r.type === 'goal' && !r.deletedAt && Boolean((r.payload as GoalPayload)?.musicGoal)) as Array<
+        LifeRecord<GoalPayload>
+      >),
+    [records]
+  );
+  const evaluatedGoals = useMemo(() => {
+    const allEvs = allTimeReport?.events ?? [];
+    return musicGoalRecords
+      .map((g) => evaluateMusicDiscoveryGoal(g, { profileScope, allEvents: allEvs, enrichedTracks }))
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }, [musicGoalRecords, allTimeReport, profileScope, enrichedTracks, ratingsVer]);
+
+  // Listening Milestones & Achievements
+  const milestones = useMemo(
+    () =>
+      evaluateMusicMilestones({
+        profileScope,
+        allEvents: allTimeReport?.events ?? [],
+        enrichedTracks,
+        customMilestones: musicCfg.customMilestones,
+      }),
+    [profileScope, allTimeReport, enrichedTracks, musicCfg.customMilestones, ratingsVer]
+  );
+
+  // Audio Quality & Download Storage Analytics
+  const libraryBreakdown = useMemo(() => {
     const formatCounts = new Map<string, number>();
     let totalLibSec = 0;
+    let losslessCount = 0;
     for (const t of enrichedTracks) {
       totalLibSec += t.track.durationSec || 0;
       const fmt = (t.formatLower || 'other').toUpperCase();
       formatCounts.set(fmt, (formatCounts.get(fmt) ?? 0) + 1);
+      if (['FLAC', 'ALAC', 'WAV', 'AIFF', 'DSF', 'WV'].includes(fmt)) losslessCount++;
     }
+    const downloadBytes = offlineRecords.reduce((s, r) => s + (r.sizeBytes || 0), 0);
     return {
       totalTracks: enrichedTracks.length,
-      ratedCount: rated.length,
-      offlineCount: enrichedTracks.filter((t) => t.offline).length,
+      losslessCount,
+      losslessPct: enrichedTracks.length ? Math.round((losslessCount / enrichedTracks.length) * 1000) / 10 : 0,
       totalLibHours: totalLibSec / 3600,
-      highestRated,
-      lowestRated,
-      neverPlayed,
-      forgottenFavorites,
       formats: Array.from(formatCounts.entries()).sort((a, b) => b[1] - a[1]),
+      downloadCount: offlineRecords.length,
+      downloadBytes,
+      quotaBytes: (musicCfg.maxOfflineStorageMb || 2048) * 1024 * 1024,
     };
-  }, [enrichedTracks]);
+  }, [enrichedTracks, offlineRecords, musicCfg.maxOfflineStorageMb]);
 
-  const maxGenreSec = Math.max(1, ...(report?.byGenre.map((g) => g.totalListenedSec) ?? [1]));
-  const maxDecadeSec = Math.max(1, ...(report?.byDecade.map((g) => g.totalListenedSec) ?? [1]));
-  const maxHourMin = Math.max(0.1, ...(report?.byHourOfDay.map((h) => h.minutes) ?? [1]));
+  const handleImportHistoryFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const res = await importHistoricalListeningData(profileScope, text, importFormat, servers[0]?.id || 'imported_history');
+    notify(`Imported ${res.importedCount} historical play(s) (${res.skippedDuplicates} duplicates skipped, ${res.errors} errors).`);
+    e.target.value = '';
+  };
+
+  const handleCreateGoal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newGoalTitle.trim() || `Music Goal (${newGoalKind.replace(/_/g, ' ')})`;
+    const cfg: MusicDiscoveryGoalConfig = {
+      kind: newGoalKind,
+      period: newGoalPeriod,
+      targetCount: Math.max(1, newGoalTarget),
+      targetGenre: newGoalKind === 'explore_genre' ? newGoalExtra.trim() || 'Rock' : undefined,
+      targetArtistName: newGoalKind === 'complete_artist_discography' ? newGoalExtra.trim() : undefined,
+      targetPlaylistName: newGoalKind === 'complete_playlist' ? newGoalExtra.trim() : undefined,
+      autoTrack: true,
+    };
+    await createMusicDiscoveryGoal(title, cfg);
+    setNewGoalTitle('');
+    setNewGoalExtra('');
+    notify(`Created Planaday Goal: "${title}" (visible in Goals & Music)`);
+  };
+
+  const handleAddCustomMilestone = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newMsTitle.trim()) return;
+    const next: MusicCustomMilestoneDef = {
+      id: createId('cms'),
+      title: newMsTitle.trim(),
+      metric: newMsMetric,
+      target: Math.max(1, newMsTarget),
+      notify: true,
+    };
+    onPatchMusic({ customMilestones: [...(musicCfg.customMilestones ?? []), next] });
+    setNewMsTitle('');
+    notify(`Added custom milestone "${next.title}"`);
+  };
+
+  const handleDeleteCustomMilestone = (id: string) => {
+    onPatchMusic({ customMilestones: (musicCfg.customMilestones ?? []).filter((m) => m.id !== id) });
+  };
+
+  const maxRatingBucket = Math.max(1, ...ratingTrends.distribution.map((d) => d.count));
 
   return (
-    <div className="dp-stack" style={{ gap: '1rem' }}>
-      {/* Filters & Export Header */}
+    <div className="dp-stack" style={{ gap: '0.9rem' }}>
+      {/* Header & Global Date/Server/Mode Filters */}
       <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
         <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
           <div>
-            <strong>Music Statistics &amp; Listening Analytics</strong>
+            <strong>Listening Analytics, Heatmaps, Rankings &amp; Music Wrapped</strong>
             <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
-              Measured directly by Planaday across desktop &amp; Android (pauses, buffering &amp; forward seeks excluded; unique coverage capped at 100%).
+              Single shared telemetry core across Desktop &amp; Android (pauses, buffering &amp; forward seeks excluded; unique song coverage capped at 100%).
             </div>
           </div>
-          <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+          <div className="dp-row" style={{ gap: '0.3rem', flexWrap: 'wrap' }}>
             <button type="button" className="dp-btn dp-btn-sm" onClick={() => setShowDefinitions((v) => !v)}>
               {showDefinitions ? 'Hide Definitions' : 'Metric Definitions'}
             </button>
@@ -144,7 +339,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
               disabled={!report}
               onClick={() => report && downloadTextFile(`planaday-music-history-${getLocalDateIso()}.csv`, exportListeningHistoryCsv(report.events), 'text/csv;charset=utf-8')}
             >
-              <Download size={13} aria-hidden="true" /> Export CSV
+              <Download size={13} /> CSV
             </button>
             <button
               type="button"
@@ -152,20 +347,23 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
               disabled={!report}
               onClick={() => report && downloadTextFile(`planaday-music-stats-${getLocalDateIso()}.json`, exportListeningStatsJson(report), 'application/json')}
             >
-              <Download size={13} aria-hidden="true" /> Export JSON
+              <Download size={13} /> JSON
             </button>
           </div>
         </div>
 
-        <div className="dp-row" style={{ gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          {(['7d', '30d', '90d', 'year', 'all', 'custom'] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              className={`dp-btn dp-btn-sm ${rangePreset === p ? 'dp-btn-primary' : ''}`}
-              onClick={() => setRangePreset(p)}
-            >
-              {p === '7d' ? '7 Days' : p === '30d' ? '30 Days' : p === '90d' ? '90 Days' : p === 'year' ? 'This Year' : p === 'all' ? 'All Time' : 'Custom'}
+        <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          {([
+            ['today', 'Daily'],
+            ['7d', 'Weekly'],
+            ['30d', 'Monthly'],
+            ['90d', '90 Days'],
+            ['year', 'Yearly'],
+            ['all', 'Lifetime'],
+            ['custom', 'Custom'],
+          ] as const).map(([p, lbl]) => (
+            <button key={p} type="button" className={`dp-btn dp-btn-sm ${rangePreset === p ? 'dp-btn-primary' : ''}`} onClick={() => setRangePreset(p)}>
+              {lbl}
             </button>
           ))}
           {rangePreset === 'custom' && (
@@ -176,322 +374,623 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
             </>
           )}
           {servers.length > 1 && (
-            <select className="dp-input" value={serverFilter} onChange={(e) => setServerFilter(e.target.value)} aria-label="Filter by server">
+            <select className="dp-input dp-music-compact-select" value={serverFilter} onChange={(e) => setServerFilter(e.target.value)} aria-label="Filter by server">
               <option value="">All Servers</option>
               {servers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           )}
-          <select className="dp-input" value={modeFilter} onChange={(e) => setModeFilter(e.target.value as 'all' | 'offline' | 'streamed')} aria-label="Filter by playback mode">
-            <option value="all">Offline + Streamed</option>
+          <select className="dp-input dp-music-compact-select" value={modeFilter} onChange={(e) => setModeFilter(e.target.value as typeof modeFilter)} aria-label="Playback mode filter">
+            <option value="all">Online + Offline</option>
             <option value="offline">Offline Only</option>
             <option value="streamed">Streamed Only</option>
           </select>
         </div>
 
         {showDefinitions && (
-          <div className="dp-card dp-stack" style={{ gap: '0.3rem', fontSize: '0.8rem', backgroundColor: 'var(--dp-surface-2)' }}>
-            <strong>Statistical Definitions</strong>
-            <p style={{ margin: 0 }}>• <strong>Qualified Play:</strong> Session meeting your configurable play threshold (default ≥ 30s or ≥ 50% unique song coverage).</p>
-            <p style={{ margin: 0 }}>• <strong>Completed Play:</strong> Song reached auto-end or ≥ 80% unique song coverage. Auto-advancing is NEVER counted as a skip.</p>
-            <p style={{ margin: 0 }}>• <strong>Unique Coverage %:</strong> Merged disjoint timeline intervals divided by song length — replaying a chorus adds real listened minutes while keeping coverage ≤ 100%.</p>
-            <p style={{ margin: 0 }}>• <strong>Early / Late Skip:</strong> Manual Next/Previous before completion (Early ≤ 20% or ≤ 30s; Late between early threshold and completion).</p>
-            <p style={{ margin: 0 }}>• <strong>Navidrome Imported vs Planaday Measured:</strong> Historical Navidrome counts are labeled separately and never fabricated into fake daily history.</p>
+          <div className="dp-muted" style={{ fontSize: '0.78rem', padding: '0.5rem 0.65rem', borderRadius: 8, background: 'var(--dp-surface-2)' }}>
+            <strong>Metric Definitions:</strong> <em>Qualified Play</em> = listened &ge;{musicCfg.statsThresholds?.qualifiedPlayMinSec ?? 30}s or &ge;{musicCfg.statsThresholds?.qualifiedPlayMinPct ?? 50}% unique song coverage.{' '}
+            <em>Completed Play</em> = natural track finish or &ge;{musicCfg.statsThresholds?.completedMinPct ?? 80}% unique coverage (auto-advances never count as skips).{' '}
+            <em>Unique Song Coverage</em> merges disjoint audio segments so replays add listened time while unique coverage stays &le;100%.{' '}
+            <em>Diversity</em> = normalized Shannon entropy (0–100%).
           </div>
         )}
       </div>
 
-      {/* Lifetime / Filtered KPI Summary */}
-      {report && (
-        <div className="dp-stats-kpi-grid">
-          <div className="dp-stats-kpi">
-            <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Listening Time</span>
-            <span className="dp-stats-kpi-value">{report.totalHours >= 1 ? `${report.totalHours.toFixed(1)}h` : `${Math.round(report.totalMinutes)}m`}</span>
-            <span className="dp-muted" style={{ fontSize: '0.74rem' }}>{Math.round(report.totalMinutes).toLocaleString()} min total</span>
-          </div>
-          <div className="dp-stats-kpi">
-            <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Qualified Plays</span>
-            <span className="dp-stats-kpi-value">{report.qualifiedPlays.toLocaleString()}</span>
-            <span className="dp-muted" style={{ fontSize: '0.74rem' }}>{report.completedPlays} completed · {report.measuredEventsCount} starts</span>
-          </div>
-          <div className="dp-stats-kpi">
-            <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Avg Song Completion</span>
-            <span className="dp-stats-kpi-value">{Math.round(report.avgCompletionPct)}%</span>
-            <span className="dp-muted" style={{ fontSize: '0.74rem' }}>Skip rate: {Math.round(report.skipPct)}% ({report.earlySkipCount}E / {report.lateSkipCount}L)</span>
-          </div>
-          <div className="dp-stats-kpi">
-            <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Listening Streak</span>
-            <span className="dp-stats-kpi-value"><Flame size={18} style={{ verticalAlign: '-2px' }} aria-hidden="true" /> {report.currentStreakDays}d</span>
-            <span className="dp-muted" style={{ fontSize: '0.74rem' }}>Best streak: {report.longestStreakDays} days</span>
-          </div>
-          <div className="dp-stats-kpi">
-            <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Catalog Explored</span>
-            <span className="dp-stats-kpi-value">{report.uniqueTracksPlayed}</span>
-            <span className="dp-muted" style={{ fontSize: '0.74rem' }}>{report.uniqueArtistsPlayed} artists · {report.uniqueAlbumsPlayed} albums</span>
-          </div>
-          <div className="dp-stats-kpi">
-            <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Offline vs Streamed</span>
-            <span className="dp-stats-kpi-value">{report.offlineEvents} / {report.streamedEvents}</span>
-            <span className="dp-muted" style={{ fontSize: '0.74rem' }}>{report.newDiscoveries.length} new discoveries</span>
-          </div>
-        </div>
-      )}
+      {/* Single-Row Scrollable Analytics Sub-Tablist */}
+      <div className="dp-music-tablist" role="tablist" aria-label="Music Analytics Sections">
+        {([
+          ['overview', 'Overview & Diversity'],
+          ['heatmaps', 'Heatmaps'],
+          ['rankings', 'Artist / Album / Genre Rankings'],
+          ['wrapped', 'Music Wrapped'],
+          ['sessions', 'Sessions & Calendar'],
+          ['goals', `Goals & Milestones (${evaluatedGoals.length})`],
+          ['rating_history', `Rating History (${ratingTimeline.length})`],
+        ] as Array<[StatsSubTab, string]>).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={subTab === id}
+            className="dp-music-tab"
+            onClick={(e) => {
+              setSubTab(id);
+              e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-      {/* Annual Personalized Music Review ("Planaday Replay") */}
-      {replay && (
-        <div className="dp-replay-hero dp-stack" style={{ gap: '0.65rem' }}>
-          <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-            <div className="dp-row" style={{ gap: '0.45rem', alignItems: 'center' }}>
-              <Award size={22} aria-hidden="true" />
-              <h3 style={{ margin: 0 }}>Planaday {replay.year} Replay — Your Year in Music</h3>
+      {/* TAB 1: OVERVIEW, DIVERSITY, RATINGS DISTRIBUTION, QUALITY, STORAGE, GROWTH & IMPORT */}
+      {subTab === 'overview' && report && (
+        <div className="dp-stack" style={{ gap: '0.85rem' }}>
+          <div className="dp-music-kpi-grid">
+            <div className="dp-music-kpi"><span>Listening Time</span><strong>{report.totalHours.toFixed(1)}h ({Math.round(report.totalMinutes)}m)</strong></div>
+            <div className="dp-music-kpi"><span>Qualified / Completed</span><strong>{report.qualifiedPlays} / {report.completedPlays}</strong></div>
+            <div className="dp-music-kpi"><span>Avg Completion / Skip</span><strong>{report.avgCompletionPct.toFixed(0)}% / {report.skipPct.toFixed(1)}%</strong></div>
+            <div className="dp-music-kpi"><span>Unique Songs / Artists</span><strong>{report.uniqueTracksPlayed} / {report.uniqueArtistsPlayed}</strong></div>
+            <div className="dp-music-kpi"><span>Current / Longest Streak</span><strong>{report.currentStreakDays}d / {report.longestStreakDays}d</strong></div>
+            <div className="dp-music-kpi"><span>Artist / Genre Diversity</span><strong>{diversity?.artistDiversityPct.toFixed(0)}% / {diversity?.genreDiversityPct.toFixed(0)}%</strong></div>
+          </div>
+
+          {/* Rating Distribution Chart (0.5★..10★) */}
+          <div className="dp-card dp-stack" style={{ gap: '0.5rem' }}>
+            <div className="dp-row-between">
+              <strong>10-Star Rating Distribution ({ratingTrends.ratedCount} rated · Avg {(ratingTrends.avgHalfStars / 2).toFixed(2)}★)</strong>
             </div>
-            <select
-              className="dp-input"
-              aria-label="Select Replay Year"
-              value={replayYear}
-              onChange={(e) => setReplayYear(Number(e.target.value))}
-            >
-              {[0, 1, 2, 3].map((off) => {
-                const y = new Date().getFullYear() - off;
-                return <option key={y} value={y}>{y}</option>;
-              })}
-            </select>
-          </div>
-          {replay.hasData ? (
-            <div className="dp-stats-kpi-grid">
-              <div className="dp-stats-kpi">
-                <span className="dp-muted">Total Hours</span>
-                <strong>{replay.totalHours.toFixed(1)} hrs ({replay.qualifiedPlays} plays)</strong>
-              </div>
-              <div className="dp-stats-kpi">
-                <span className="dp-muted">Top Artist</span>
-                <strong>{replay.topArtist ? `${replay.topArtist.label} (${Math.round(replay.topArtist.totalListenedSec / 60)}m)` : '—'}</strong>
-              </div>
-              <div className="dp-stats-kpi">
-                <span className="dp-muted">Top Song</span>
-                <strong>{replay.topSong ? `${replay.topSong.title} (${replay.topSong.qualifiedPlays} plays)` : '—'}</strong>
-              </div>
-              <div className="dp-stats-kpi">
-                <span className="dp-muted">Top Album</span>
-                <strong>{replay.topAlbum ? replay.topAlbum.label : '—'}</strong>
-              </div>
-              <div className="dp-stats-kpi">
-                <span className="dp-muted">Peak Hour / Month</span>
-                <strong>
-                  {replay.peakHourOfDay !== null ? `${String(replay.peakHourOfDay).padStart(2, '0')}:00` : '—'}
-                  {replay.peakMonth ? ` · ${replay.peakMonth.monthKey}` : ''}
-                </strong>
-              </div>
-              <div className="dp-stats-kpi">
-                <span className="dp-muted">Discoveries &amp; Offline</span>
-                <strong>{replay.newDiscoveriesCount} new · {Math.round(replay.offlineSharePct)}% offline</strong>
-              </div>
-            </div>
-          ) : (
-            <p className="dp-muted" style={{ margin: 0 }}>
-              No measured listening sessions recorded in {replay.year} yet — Planaday Replay builds automatically from your real listening activity without inventing history.
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* Leaderboards Grid: Most Played Songs, Artists, Albums, Most Skipped, Most Repeated */}
-      {report && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '0.85rem' }}>
-          <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
-            <strong>Most Played Songs</strong>
-            {report.topSongs.slice(0, 12).map((s, i) => (
-              <button
-                key={s.key}
-                type="button"
-                className="dp-btn dp-btn-ghost dp-btn-sm"
-                style={{ justifyContent: 'space-between', width: '100%', textAlign: 'left' }}
-                onClick={() => onPlayTrackById(s.serverId, s.trackId)}
-              >
-                <span>{i + 1}. <strong>{s.title}</strong> · <span className="dp-muted">{s.artist}</span></span>
-                <span className="dp-muted">{s.qualifiedPlays} plays · {s.totalMinutesListened.toFixed(0)}m · {Math.round(s.avgPlayedPct)}%</span>
-              </button>
-            ))}
-            {report.topSongs.length === 0 && <p className="dp-muted">Play songs to populate this chart.</p>}
-          </div>
-
-          <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
-            <strong>Most Listened Artists</strong>
-            {report.topArtists.slice(0, 12).map((a, i) => (
-              <button
-                key={a.key}
-                type="button"
-                className="dp-btn dp-btn-ghost dp-btn-sm"
-                style={{ justifyContent: 'space-between', width: '100%', textAlign: 'left' }}
-                onClick={() => a.entityId && onOpenArtist?.(a.entityId)}
-              >
-                <span>{i + 1}. <strong>{a.label}</strong></span>
-                <span className="dp-muted">{(a.totalListenedSec / 60).toFixed(1)}m · {a.qualifiedPlays} plays</span>
-              </button>
-            ))}
-            {report.topArtists.length === 0 && <p className="dp-muted">No artist activity in selected range.</p>}
-          </div>
-
-          <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
-            <strong>Most Listened Albums</strong>
-            {report.topAlbums.slice(0, 12).map((a, i) => (
-              <button
-                key={a.key}
-                type="button"
-                className="dp-btn dp-btn-ghost dp-btn-sm"
-                style={{ justifyContent: 'space-between', width: '100%', textAlign: 'left' }}
-                onClick={() => a.entityId && onOpenAlbum?.(a.entityId)}
-              >
-                <span>{i + 1}. <strong>{a.label}</strong> {a.subtitle ? <span className="dp-muted">· {a.subtitle}</span> : null}</span>
-                <span className="dp-muted">{(a.totalListenedSec / 60).toFixed(1)}m · {a.qualifiedPlays} plays</span>
-              </button>
-            ))}
-            {report.topAlbums.length === 0 && <p className="dp-muted">No album activity in selected range.</p>}
-          </div>
-
-          <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
-            <strong>Most Skipped &amp; Most Repeated</strong>
-            {report.mostSkippedSongs.slice(0, 6).map((s) => (
-              <div key={`sk_${s.key}`} className="dp-row-between" style={{ fontSize: '0.82rem' }}>
-                <span>⏭ {s.title} <span className="dp-muted">({s.artist})</span></span>
-                <span className="dp-muted">{s.skipCount} skips ({Math.round(s.skipPct)}%)</span>
-              </div>
-            ))}
-            {report.mostRepeatedSongs.slice(0, 6).map((s) => (
-              <div key={`rp_${s.key}`} className="dp-row-between" style={{ fontSize: '0.82rem' }}>
-                <span>🔁 {s.title} <span className="dp-muted">({s.artist})</span></span>
-                <span className="dp-muted">{s.repeatCount} repeats</span>
-              </div>
-            ))}
-            {!report.mostSkippedSongs.length && !report.mostRepeatedSongs.length && (
-              <p className="dp-muted">No skips or repeats recorded in this period.</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Charts: Genre, Decade, Time of Day, Trends */}
-      {report && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '0.85rem' }}>
-          <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
-            <strong>Listening Time by Genre</strong>
-            {report.byGenre.slice(0, 10).map((g) => (
-              <div key={g.key} className="dp-stats-bar-row">
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.label}</span>
-                <div className="dp-stats-bar-track"><div className="dp-stats-bar-fill" style={{ width: `${Math.max(4, (g.totalListenedSec / maxGenreSec) * 100)}%` }} /></div>
-                <span className="dp-muted">{(g.totalListenedSec / 60).toFixed(0)}m</span>
-              </div>
-            ))}
-            {report.byGenre.length === 0 && <p className="dp-muted">No genre data yet.</p>}
-          </div>
-
-          <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
-            <strong>Listening Time by Decade</strong>
-            {report.byDecade.slice(0, 10).map((d) => (
-              <div key={d.key} className="dp-stats-bar-row">
-                <span>{d.label}</span>
-                <div className="dp-stats-bar-track"><div className="dp-stats-bar-fill" style={{ width: `${Math.max(4, (d.totalListenedSec / maxDecadeSec) * 100)}%` }} /></div>
-                <span className="dp-muted">{(d.totalListenedSec / 60).toFixed(0)}m</span>
-              </div>
-            ))}
-            {report.byDecade.length === 0 && <p className="dp-muted">No release-year metadata recorded yet.</p>}
-          </div>
-
-          <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
-            <strong>Activity by Time of Day (00–23h)</strong>
-            <div className="dp-stats-hour-grid" role="img" aria-label="Listening activity by hour of day">
-              {report.byHourOfDay.map((h) => (
-                <div key={h.hour} className="dp-stats-hour-col" title={`${String(h.hour).padStart(2, '0')}:00 — ${h.minutes.toFixed(1)} min (${h.plays} plays)`}>
-                  <div className="dp-stats-hour-bar" style={{ height: `${Math.max(3, (h.minutes / maxHourMin) * 100)}%` }} />
-                  <span className="dp-muted" style={{ fontSize: '0.62rem' }}>{h.hour % 6 === 0 ? h.hour : ''}</span>
+            <div className="dp-music-rating-bars" aria-label="Rating Distribution Chart">
+              {ratingTrends.distribution.map((d) => (
+                <div key={d.halfStars} className="dp-music-vbar-col" title={`${d.label}: ${d.count} songs`}>
+                  <div className="dp-music-vbar-track">
+                    <div className="dp-music-vbar-fill" style={{ height: `${Math.round((d.count / maxRatingBucket) * 100)}%` }} />
+                  </div>
+                  <span style={{ fontSize: '0.64rem' }}>{d.halfStars % 2 === 0 ? d.halfStars / 2 : ''}</span>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
-            <strong>Daily / Monthly / Yearly Trends</strong>
-            {report.byMonth.slice(-6).map((m) => (
-              <div key={m.monthKey} className="dp-row-between" style={{ fontSize: '0.82rem' }}>
-                <span>{m.monthKey}</span>
-                <span className="dp-muted">{m.minutes.toFixed(0)} min · {m.plays} plays</span>
+          {/* Audio Quality Breakdown & Download Storage Analytics */}
+          <div className="dp-music-grid-2">
+            <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
+              <strong>Audio Quality Breakdown ({libraryBreakdown.totalTracks.toLocaleString()} indexed)</strong>
+              <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                Lossless: <strong>{libraryBreakdown.losslessCount.toLocaleString()}</strong> ({libraryBreakdown.losslessPct}%) · Total runtime: <strong>{libraryBreakdown.totalLibHours.toFixed(1)} hrs</strong>
               </div>
-            ))}
-            {report.byDay.slice(-7).length > 0 && (
-              <div className="dp-muted" style={{ fontSize: '0.76rem', marginTop: 4 }}>
-                Last 7 active days: {report.byDay.slice(-7).map((d) => `${d.dateIso.slice(5)} (${Math.round(d.minutes)}m)`).join(' · ')}
+              {libraryBreakdown.formats.slice(0, 8).map(([fmt, cnt]) => (
+                <div key={fmt} className="dp-row-between" style={{ fontSize: '0.8rem' }}>
+                  <span>{fmt}</span>
+                  <span>{cnt.toLocaleString()} ({libraryBreakdown.totalTracks ? Math.round((cnt / libraryBreakdown.totalTracks) * 100) : 0}%)</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
+              <strong>Offline Download Storage &amp; Library Growth</strong>
+              <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                Downloaded: <strong>{libraryBreakdown.downloadCount} tracks</strong> · Using <strong>{fmtBytes(libraryBreakdown.downloadBytes)}</strong> of {fmtBytes(libraryBreakdown.quotaBytes)} cap
+              </div>
+              <div className="dp-music-progress-bar">
+                <div style={{ width: `${Math.min(100, (libraryBreakdown.downloadBytes / Math.max(1, libraryBreakdown.quotaBytes)) * 100)}%` }} />
+              </div>
+              {growthSnaps.length > 0 ? (
+                <div className="dp-stack" style={{ gap: '0.2rem', marginTop: '0.35rem' }}>
+                  <strong style={{ fontSize: '0.8rem' }}>Library Growth History ({growthSnaps.length} snapshots)</strong>
+                  {growthSnaps.slice(-5).map((sn) => (
+                    <div key={sn.id} className="dp-row-between" style={{ fontSize: '0.75rem' }}>
+                      <span>{sn.dateIso}</span>
+                      <span>{sn.totalTracks} tracks · {sn.totalAlbums} albums · {sn.ratedCount} rated</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="dp-muted" style={{ fontSize: '0.76rem' }}>
+                  Sync your catalog in Songs to record daily library growth snapshots automatically.
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Import Historical Listening Data */}
+          <div className="dp-card dp-stack" style={{ gap: '0.5rem' }}>
+            <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
+              <div>
+                <strong><Upload size={14} style={{ verticalAlign: '-2px' }} /> Import Historical Listening Data</strong>
+                <div className="dp-muted" style={{ fontSize: '0.76rem' }}>
+                  Safely imports external history (tagged as imported &amp; deduplicated — never invents Planaday milestones).
+                </div>
+              </div>
+              <div className="dp-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+                <select className="dp-input" value={importFormat} onChange={(e) => setImportFormat(e.target.value as typeof importFormat)}>
+                  <option value="planaday_json">Planaday Export JSON</option>
+                  <option value="listenbrainz_json">ListenBrainz JSON</option>
+                  <option value="lastfm_csv">Last.fm CSV</option>
+                  <option value="spotify_json">Spotify Streaming History JSON</option>
+                </select>
+                <label className="dp-btn dp-btn-sm dp-btn-primary" style={{ cursor: 'pointer' }}>
+                  <Upload size={13} /> Choose File
+                  <input type="file" accept=".json,.csv" style={{ display: 'none' }} onChange={(e) => void handleImportHistoryFile(e)} />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: INTERACTIVE LISTENING HEATMAPS */}
+      {subTab === 'heatmaps' && (
+        <MusicHeatmapsPanel
+          events={report?.events ?? []}
+          onPlayTrackById={onPlayTrackById}
+        />
+      )}
+
+      {/* TAB 3: CUSTOMIZABLE ARTIST, ALBUM & GENRE RANKINGS */}
+      {subTab === 'rankings' && (
+        <div className="dp-card dp-stack" style={{ gap: '0.75rem' }}>
+          <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div className="dp-row" style={{ gap: '0.3rem' }}>
+              {(['artist', 'album', 'genre'] as const).map((et) => (
+                <button key={et} type="button" className={`dp-btn dp-btn-sm ${rankEntity === et ? 'dp-btn-primary' : ''}`} onClick={() => { setRankEntity(et); setInspectedRank(null); }}>
+                  {et === 'artist' ? 'Artists' : et === 'album' ? 'Albums' : 'Genres'}
+                </button>
+              ))}
+            </div>
+            <label className="dp-field-inline">
+              <span>Rank By</span>
+              <select className="dp-input" value={rankMetric} onChange={(e) => setRankMetric(e.target.value as EntityRankingMetric)}>
+                <option value="totalListenedSec">Total Listening Time</option>
+                <option value="qualifiedPlays">Qualified Plays</option>
+                <option value="completedPlays">Completed Plays</option>
+                <option value="avgRatingHalfStars">Average Rating (10★)</option>
+                <option value="avgCompletionPct">Average Song Completion %</option>
+                <option value="uniqueSongsExplored">Unique Songs Explored</option>
+                <option value="listeningFrequencyPerMonth">Listening Frequency (/mo)</option>
+                <option value="recentActivityScore">Recent Listening Activity (14d)</option>
+                <option value="skipPct">Skip Percentage</option>
+              </select>
+            </label>
+          </div>
+
+          {rankings.length === 0 ? (
+            <div className="dp-muted" style={{ fontSize: '0.84rem' }}>No measured listening data in this date range yet.</div>
+          ) : (
+            <div className="dp-music-table-scroll" role="region" aria-label="Customizable Music Rankings" tabIndex={0}>
+              <table className="dp-music-table">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">{rankEntity === 'artist' ? 'Artist' : rankEntity === 'album' ? 'Album' : 'Genre'}</th>
+                    <th scope="col">Time</th>
+                    <th scope="col">Plays</th>
+                    <th scope="col">Completed</th>
+                    <th scope="col">Avg ★</th>
+                    <th scope="col">Comp %</th>
+                    <th scope="col">Unique Songs</th>
+                    <th scope="col">Freq/mo</th>
+                    <th scope="col">Skip %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rankings.slice(0, 60).map((row, idx) => (
+                    <tr
+                      key={row.key}
+                      className={inspectedRank?.key === row.key ? 'is-selected' : undefined}
+                      onClick={() => setInspectedRank(row)}
+                    >
+                      <td>{idx + 1}</td>
+                      <td>
+                        <strong>{row.label}</strong>
+                        {row.subtitle && <div className="dp-muted" style={{ fontSize: '0.73rem' }}>{row.subtitle}</div>}
+                      </td>
+                      <td>{(row.totalListenedSec / 60).toFixed(1)}m</td>
+                      <td>{row.qualifiedPlays}</td>
+                      <td>{row.completedPlays}</td>
+                      <td>{row.avgRatingHalfStars > 0 ? `${(row.avgRatingHalfStars / 2).toFixed(1)}★` : '—'}</td>
+                      <td>{row.avgCompletionPct.toFixed(0)}%</td>
+                      <td>{row.uniqueSongsExplored}/{row.catalogTracksCount}</td>
+                      <td>{row.listeningFrequencyPerMonth.toFixed(1)}</td>
+                      <td>{row.skipPct.toFixed(1)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {inspectedRank && (
+            <div className="dp-music-completion-row">
+              <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
+                <strong>{inspectedRank.label} — Underlying Statistics</strong>
+                <div className="dp-row" style={{ gap: '0.3rem' }}>
+                  {inspectedRank.entityType === 'album' && inspectedRank.entityId && onOpenAlbum && (
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => onOpenAlbum(inspectedRank.entityId!)}>Open Album</button>
+                  )}
+                  {inspectedRank.entityType === 'artist' && inspectedRank.entityId && onOpenArtist && (
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => onOpenArtist(inspectedRank.entityId!)}>Open Artist</button>
+                  )}
+                </div>
+              </div>
+              <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                First played: {inspectedRank.firstPlayedAt?.slice(0, 10) || '—'} · Last played: {inspectedRank.lastPlayedAt?.slice(0, 10) || '—'} · Recent 14d score: {inspectedRank.recentActivityScore} · Rated tracks: {inspectedRank.ratedTracksCount}
+              </div>
+              {inspectedRank.topTrackTitles.length > 0 && (
+                <div style={{ fontSize: '0.78rem' }}>
+                  <strong>Top Tracks:</strong> {inspectedRank.topTrackTitles.join(' · ')}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: PERSONAL MUSIC WRAPPED & PERIOD COMPARISON */}
+      {subTab === 'wrapped' && (
+        <MusicWrappedPanel
+          profileScope={profileScope}
+          serverId={serverFilter || undefined}
+          refreshKey={analyticsVer + ratingsVer}
+          onPlayTrackById={onPlayTrackById}
+          onToast={notify}
+        />
+      )}
+
+      {/* TAB 5: LISTENING SESSIONS & INTERACTIVE LISTENING CALENDAR */}
+      {subTab === 'sessions' && (
+        <div className="dp-stack" style={{ gap: '0.85rem' }}>
+          {/* Interactive Listening History Calendar Day Inspector */}
+          <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
+            <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div>
+                <strong><Calendar size={15} style={{ verticalAlign: '-2px' }} /> Listening History Calendar</strong>
+                <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                  Select any date to inspect exact listening sessions, artists, rating changes, discoveries, and replay the entire day.
+                </div>
+              </div>
+              <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                <input type="date" className="dp-input" value={selectedCalDate} onChange={(e) => setSelectedCalDate(e.target.value)} aria-label="Select history date" />
+                {dayDigest && dayDigest.events.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm dp-btn-primary"
+                      onClick={() => onPlayTracks(resolveEventsToTracks(dayDigest.events), `Listening on ${selectedCalDate}`)}
+                    >
+                      <Play size={13} /> Replay Day ({dayDigest.events.length})
+                    </button>
+                    {onOpenPlaylistModal && (
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        onClick={() => onOpenPlaylistModal(resolveEventsToTracks(dayDigest.events), `Listening ${selectedCalDate}`)}
+                      >
+                        <ListPlus size={13} /> Playlist from Day
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {dayDigest && (
+              <div className="dp-stack" style={{ gap: '0.55rem' }}>
+                <div className="dp-music-kpi-grid">
+                  <div className="dp-music-kpi"><span>Total Time</span><strong>{dayDigest.totalMinutes} min</strong></div>
+                  <div className="dp-music-kpi"><span>Sessions / Plays</span><strong>{dayDigest.sessions.length} / {dayDigest.qualifiedPlays}</strong></div>
+                  <div className="dp-music-kpi"><span>Artists / Albums</span><strong>{dayDigest.uniqueArtists.length} / {dayDigest.uniqueAlbums.length}</strong></div>
+                  <div className="dp-music-kpi"><span>Discoveries / Skips</span><strong>{dayDigest.newDiscoveries.length} / {dayDigest.skippedCount}</strong></div>
+                  <div className="dp-music-kpi"><span>Ratings Changed</span><strong>{dayDigest.ratingChanges.length}</strong></div>
+                </div>
+                {dayDigest.events.length === 0 && dayDigest.ratingChanges.length === 0 ? (
+                  <div className="dp-muted" style={{ fontSize: '0.82rem' }}>No measured listening or rating changes on {selectedCalDate}.</div>
+                ) : (
+                  <div className="dp-music-track-list" style={{ maxHeight: 240, overflowY: 'auto' }}>
+                    {dayDigest.events.map((ev) => (
+                      <div key={ev.id} className="dp-music-track-row">
+                        <span className="dp-muted" style={{ width: 44 }}>{ev.startedAt.slice(11, 16)}</span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 600 }}>{ev.title}</div>
+                          <div className="dp-muted" style={{ fontSize: '0.75rem' }}>{ev.artist} · {ev.album} · {Math.round(ev.listenedSec)}s ({ev.uniqueCoveragePct.toFixed(0)}%)</div>
+                        </div>
+                        <span className="dp-badge">{ev.outcome.replace('_', ' ')}</span>
+                        <button type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTrackById(ev.serverId, ev.trackId)}><Play size={12} /></button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {dayDigest.ratingChanges.length > 0 && (
+                  <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                    <strong>Ratings changed on {selectedCalDate}:</strong>{' '}
+                    {dayDigest.ratingChanges.map((rc) => `${rc.title} (${formatHalfStars(rc.previousHalfStars)} → ${formatHalfStars(rc.newHalfStars)})`).join(' · ')}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Complete Chronological Listening Sessions */}
+          <div className="dp-card dp-stack" style={{ gap: '0.6rem' }}>
+            <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
+              <strong><History size={15} style={{ verticalAlign: '-2px' }} /> Listening Session History ({sessions.length} sessions)</strong>
+              {onOpenPlaylistModal && report && report.events.length > 0 && (
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={() => onOpenPlaylistModal(resolveEventsToTracks(report.events.slice(0, 100)), `Listening History (${rangePreset})`)}
+                >
+                  <ListPlus size={13} /> Playlist from Period
+                </button>
+              )}
+            </div>
+            {sessions.length === 0 ? (
+              <div className="dp-muted" style={{ fontSize: '0.82rem' }}>Play songs to record grouped listening sessions with exact track sequences.</div>
+            ) : (
+              <div className="dp-stack" style={{ gap: '0.5rem' }}>
+                {sessions.slice(0, 25).map((sess) => (
+                  <div key={sess.sessionGroupId} className="dp-music-completion-row">
+                    <div className="dp-row-between" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <div>
+                        <strong>{sess.dateIso} · {sess.startedAt.slice(11, 16)}–{sess.endedAt.slice(11, 16)}</strong>{' '}
+                        {sess.playlistName && <span className="dp-badge">Via {sess.playlistName}</span>}
+                      </div>
+                      <div className="dp-row" style={{ gap: '0.3rem' }}>
+                        <button
+                          type="button"
+                          className="dp-btn dp-btn-sm dp-btn-primary"
+                          onClick={() => onPlayTracks(resolveEventsToTracks(sess.events), `Session ${sess.dateIso}`)}
+                        >
+                          <Play size={12} /> Replay Session ({sess.events.length})
+                        </button>
+                        {onOpenPlaylistModal && (
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            onClick={() => onOpenPlaylistModal(resolveEventsToTracks(sess.events), `Session ${sess.dateIso}`)}
+                          >
+                            <ListPlus size={12} /> Save
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="dp-muted" style={{ fontSize: '0.76rem' }}>
+                      {(sess.totalListenedSec / 60).toFixed(1)} min · {sess.qualifiedPlays} plays · {sess.completedPlays} completed · {sess.skipCount} skips · {sess.deviceId}
+                    </div>
+                    <div className="dp-muted" style={{ fontSize: '0.74rem' }}>
+                      Sequence: {sess.events.slice(0, 8).map((e) => e.title).join(' → ')}{sess.events.length > 8 ? ` (+${sess.events.length - 8} more)` : ''}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Rating & Library Insights: Highest Rated, Lowest Rated, Forgotten Favorites, Never Played */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '0.85rem' }}>
-        <div className="dp-card dp-stack" style={{ gap: '0.4rem' }}>
-          <div className="dp-row-between">
-            <strong>Highest-Rated Songs</strong>
-            {libraryInsights.highestRated.length > 0 && (
-              <button type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTracks(libraryInsights.highestRated.map((x) => x.track))}>
-                <Play size={12} aria-hidden="true" /> Play
+      {/* TAB 6: MUSIC DISCOVERY GOALS & LISTENING MILESTONES */}
+      {subTab === 'goals' && (
+        <div className="dp-stack" style={{ gap: '0.85rem' }}>
+          {/* Discovery Goals synced with Planaday Goals */}
+          <div className="dp-card dp-stack" style={{ gap: '0.7rem' }}>
+            <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div>
+                <strong><Target size={15} style={{ verticalAlign: '-2px' }} /> Music Discovery Goals (Synced with Planaday Goals)</strong>
+                <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                  Progress updates automatically from actual listening and rating events — zero manual check-offs needed.
+                </div>
+              </div>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('goals')}>
+                Open Goals Tab
               </button>
+            </div>
+
+            <div className="dp-row" style={{ gap: '0.3rem', flexWrap: 'wrap' }}>
+              {MUSIC_GOAL_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.title}
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={async () => {
+                    await createMusicDiscoveryGoal(tpl.title, tpl.config);
+                    notify(`Added Goal: ${tpl.title}`);
+                  }}
+                >
+                  <Plus size={12} /> {tpl.title}
+                </button>
+              ))}
+            </div>
+
+            <form className="dp-music-inline-filters" onSubmit={(e) => void handleCreateGoal(e)}>
+              <input className="dp-input" placeholder="Custom goal title…" value={newGoalTitle} onChange={(e) => setNewGoalTitle(e.target.value)} style={{ flex: 1, minWidth: 160 }} />
+              <select className="dp-input" value={newGoalKind} onChange={(e) => setNewGoalKind(e.target.value as MusicDiscoveryGoalConfig['kind'])}>
+                <option value="new_songs">New Songs Heard</option>
+                <option value="new_artists">New Artists Discovered</option>
+                <option value="complete_albums">Complete Full Albums</option>
+                <option value="rate_songs">Rate Songs</option>
+                <option value="explore_genre">Explore Genre</option>
+                <option value="complete_playlist">Complete Playlist</option>
+                <option value="complete_artist_discography">Artist Discography</option>
+              </select>
+              <select className="dp-input" value={newGoalPeriod} onChange={(e) => setNewGoalPeriod(e.target.value as MusicDiscoveryGoalConfig['period'])}>
+                <option value="week">Weekly</option>
+                <option value="month">Monthly</option>
+                <option value="year">Yearly</option>
+                <option value="lifetime">Lifetime</option>
+              </select>
+              <input type="number" className="dp-input" min={1} max={10000} value={newGoalTarget} onChange={(e) => setNewGoalTarget(Number(e.target.value) || 1)} style={{ width: 78 }} />
+              {(newGoalKind === 'explore_genre' || newGoalKind === 'complete_artist_discography' || newGoalKind === 'complete_playlist') && (
+                <input
+                  className="dp-input"
+                  placeholder={newGoalKind === 'explore_genre' ? 'Genre name…' : newGoalKind === 'complete_artist_discography' ? 'Artist name…' : 'Playlist name…'}
+                  value={newGoalExtra}
+                  onChange={(e) => setNewGoalExtra(e.target.value)}
+                />
+              )}
+              <button type="submit" className="dp-btn dp-btn-sm dp-btn-primary">Create Goal</button>
+            </form>
+
+            {evaluatedGoals.length === 0 ? (
+              <div className="dp-muted" style={{ fontSize: '0.82rem' }}>No music discovery goals yet — pick a preset above or create your own.</div>
+            ) : (
+              <div className="dp-stack" style={{ gap: '0.45rem' }}>
+                {evaluatedGoals.map((g) => (
+                  <div key={g.goalId} className="dp-music-completion-row">
+                    <div className="dp-row-between">
+                      <strong>{g.completed ? '✅ ' : '🎯 '}{g.title}</strong>
+                      <span className="dp-badge">{g.percent}% ({g.windowLabel})</span>
+                    </div>
+                    <div className="dp-music-progress-bar">
+                      <div style={{ width: `${g.percent}%` }} />
+                    </div>
+                    <div className="dp-muted" style={{ fontSize: '0.76rem' }}>{g.detailText}</div>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
-          {libraryInsights.highestRated.map((t) => (
-            <div key={t.track.id} className="dp-row-between" style={{ fontSize: '0.82rem' }}>
-              <span>{t.track.title} <span className="dp-muted">· {t.track.artist}</span></span>
-              <strong>{formatHalfStars(t.ratingHalfStars)}</strong>
-            </div>
-          ))}
-          {libraryInsights.highestRated.length === 0 && <p className="dp-muted">Rate songs (1–10★) to see your top rated list.</p>}
-        </div>
 
-        <div className="dp-card dp-stack" style={{ gap: '0.4rem' }}>
-          <strong>Lowest-Rated Songs</strong>
-          {libraryInsights.lowestRated.map((t) => (
-            <div key={t.track.id} className="dp-row-between" style={{ fontSize: '0.82rem' }}>
-              <span>{t.track.title} <span className="dp-muted">· {t.track.artist}</span></span>
-              <span className="dp-muted">{formatHalfStars(t.ratingHalfStars)}</span>
+          {/* Listening Milestones & Achievements */}
+          <div className="dp-card dp-stack" style={{ gap: '0.7rem' }}>
+            <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
+              <div>
+                <strong><Award size={15} style={{ verticalAlign: '-2px' }} /> Listening Milestones &amp; Achievements</strong>
+                <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                  Strictly computed from verified Planaday playback &amp; ratings — never invented from missing history.
+                </div>
+              </div>
+              <label className="dp-row" style={{ gap: '0.35rem', fontSize: '0.8rem' }}>
+                <input
+                  type="checkbox"
+                  checked={musicCfg.milestoneNotificationsEnabled !== false}
+                  onChange={(e) => onPatchMusic({ milestoneNotificationsEnabled: e.target.checked })}
+                />
+                Milestone notifications
+              </label>
             </div>
-          ))}
-          {libraryInsights.lowestRated.length === 0 && <p className="dp-muted">No rated songs yet.</p>}
-        </div>
 
-        <div className="dp-card dp-stack" style={{ gap: '0.4rem' }}>
-          <div className="dp-row-between">
-            <strong><Sparkles size={14} aria-hidden="true" /> Forgotten Favorites</strong>
-            {libraryInsights.forgottenFavorites.length > 0 && (
-              <button type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTracks(libraryInsights.forgottenFavorites.map((x) => x.track))}>
-                <Play size={12} aria-hidden="true" /> Play
-              </button>
+            <form className="dp-music-inline-filters" onSubmit={handleAddCustomMilestone}>
+              <input className="dp-input" placeholder="Custom milestone title…" value={newMsTitle} onChange={(e) => setNewMsTitle(e.target.value)} style={{ flex: 1, minWidth: 160 }} />
+              <select className="dp-input" value={newMsMetric} onChange={(e) => setNewMsMetric(e.target.value as MusicCustomMilestoneDef['metric'])}>
+                <option value="hours">Listening Hours</option>
+                <option value="unique_songs">Unique Songs</option>
+                <option value="qualified_plays">Qualified Plays</option>
+                <option value="artists">Artists Explored</option>
+                <option value="rated_songs">Songs Rated</option>
+                <option value="completed_albums">Completed Albums</option>
+                <option value="streak_days">Streak Days</option>
+                <option value="genres">Genres Explored</option>
+              </select>
+              <input type="number" className="dp-input" min={1} value={newMsTarget} onChange={(e) => setNewMsTarget(Number(e.target.value) || 1)} style={{ width: 84 }} />
+              <button type="submit" className="dp-btn dp-btn-sm dp-btn-primary"><Plus size={12} /> Add Milestone</button>
+            </form>
+
+            <div className="dp-music-grid-2">
+              {milestones.map((m) => (
+                <div key={m.id} className={`dp-music-completion-row ${m.achieved ? 'is-achieved' : ''}`}>
+                  <div className="dp-row-between">
+                    <strong>{m.emoji} {m.title}</strong>
+                    <div className="dp-row" style={{ gap: '0.3rem' }}>
+                      <span className="dp-badge">{m.achieved ? `Unlocked ${m.achievedDateIso || ''}` : `${m.percent}%`}</span>
+                      {m.isCustom && (
+                        <button type="button" className="dp-btn dp-btn-sm" onClick={() => handleDeleteCustomMilestone(m.id)} aria-label="Delete milestone">
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="dp-music-progress-bar">
+                    <div style={{ width: `${m.percent}%` }} />
+                  </div>
+                  <div className="dp-muted" style={{ fontSize: '0.75rem' }}>
+                    {m.currentValue} / {m.targetValue} {m.unit} · {m.description}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 7: COMPLETE RATING HISTORY & TRENDS */}
+      {subTab === 'rating_history' && (
+        <div className="dp-stack" style={{ gap: '0.85rem' }}>
+          <div className="dp-music-grid-2">
+            <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
+              <strong><TrendingUp size={14} style={{ verticalAlign: '-2px' }} /> Biggest Rating Risers ({ratingTrends.risers.length})</strong>
+              {ratingTrends.risers.length === 0 ? (
+                <div className="dp-muted" style={{ fontSize: '0.8rem' }}>No songs have increased in rating yet.</div>
+              ) : (
+                ratingTrends.risers.slice(0, 8).map((r) => (
+                  <div key={r.trackId} className="dp-row-between" style={{ fontSize: '0.8rem' }}>
+                    <span><strong>{r.title}</strong> <span className="dp-muted">— {r.artist}</span></span>
+                    <span className="dp-badge">{formatHalfStars(r.firstHalfStars)} → {formatHalfStars(r.currentHalfStars)} (+{(r.netDeltaHalfStars / 2).toFixed(1)}★)</span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
+              <strong><TrendingDown size={14} style={{ verticalAlign: '-2px' }} /> Biggest Rating Drops ({ratingTrends.fallers.length})</strong>
+              {ratingTrends.fallers.length === 0 ? (
+                <div className="dp-muted" style={{ fontSize: '0.8rem' }}>No songs have decreased in rating yet.</div>
+              ) : (
+                ratingTrends.fallers.slice(0, 8).map((r) => (
+                  <div key={r.trackId} className="dp-row-between" style={{ fontSize: '0.8rem' }}>
+                    <span><strong>{r.title}</strong> <span className="dp-muted">— {r.artist}</span></span>
+                    <span className="dp-badge">{formatHalfStars(r.firstHalfStars)} → {formatHalfStars(r.currentHalfStars)} ({(r.netDeltaHalfStars / 2).toFixed(1)}★)</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="dp-card dp-stack" style={{ gap: '0.6rem' }}>
+            <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
+              <strong>Complete Rating Change History ({ratingTimeline.length})</strong>
+              <div className="dp-row" style={{ gap: '0.3rem' }}>
+                {(['all', 'increased', 'decreased'] as const).map((d) => (
+                  <button key={d} type="button" className={`dp-btn dp-btn-sm ${rhDir === d ? 'dp-btn-primary' : ''}`} onClick={() => setRhDir(d)}>
+                    {d === 'all' ? 'All Changes' : d === 'increased' ? 'Increased' : 'Decreased'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {ratingTimeline.length === 0 ? (
+              <div className="dp-muted" style={{ fontSize: '0.82rem' }}>Rate songs to build a full audit log with 1-click rating restore.</div>
+            ) : (
+              <div className="dp-music-track-list" style={{ maxHeight: 360, overflowY: 'auto' }}>
+                {ratingTimeline.slice(0, 100).map((entry) => (
+                  <div key={entry.id} className="dp-music-track-row">
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600 }}>{entry.title}</div>
+                      <div className="dp-muted" style={{ fontSize: '0.75rem' }}>
+                        {entry.artist} · {entry.album} · {entry.dateIso} {entry.ratedAt.slice(11, 16)} ({entry.source})
+                      </div>
+                    </div>
+                    <span className="dp-badge">
+                      {formatHalfStars(entry.previousHalfStars)} → {formatHalfStars(entry.newHalfStars)}
+                    </span>
+                    {entry.currentHalfStars !== entry.previousHalfStars && (
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        onClick={async () => {
+                          await musicRatings.restorePreviousRating(profileScope, entry.serverId, entry.trackId, entry.previousHalfStars);
+                          notify(`Restored "${entry.title}" to ${formatHalfStars(entry.previousHalfStars)} (Smart Playlists updated)`);
+                        }}
+                      >
+                        <RotateCcw size={12} /> Restore {formatHalfStars(entry.previousHalfStars)}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
           </div>
-          {libraryInsights.forgottenFavorites.slice(0, 8).map((t) => (
-            <div key={t.track.id} className="dp-row-between" style={{ fontSize: '0.82rem' }}>
-              <span>{t.track.title} <span className="dp-muted">· {t.track.artist}</span></span>
-              <span className="dp-muted">{t.daysSinceLastPlayed !== null ? `${t.daysSinceLastPlayed}d ago` : 'Unplayed'}</span>
-            </div>
-          ))}
-          {libraryInsights.forgottenFavorites.length === 0 && <p className="dp-muted">All high-rated/starred songs were played recently.</p>}
         </div>
-
-        <div className="dp-card dp-stack" style={{ gap: '0.4rem' }}>
-          <strong>Library Health &amp; Never-Played ({libraryInsights.neverPlayed.length}+)</strong>
-          <div className="dp-muted" style={{ fontSize: '0.8rem' }}>
-            {libraryInsights.totalTracks.toLocaleString()} indexed tracks · {libraryInsights.totalLibHours.toFixed(1)} hrs · {libraryInsights.ratedCount} rated · {libraryInsights.offlineCount} offline
-          </div>
-          <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
-            {libraryInsights.formats.slice(0, 6).map(([fmt, cnt]) => (
-              <span key={fmt} className="dp-badge">{fmt}: {cnt.toLocaleString()}</span>
-            ))}
-          </div>
-          {libraryInsights.neverPlayed.slice(0, 5).map((t) => (
-            <div key={t.track.id} className="dp-row-between" style={{ fontSize: '0.78rem' }}>
-              <span>🆕 {t.track.title} <span className="dp-muted">· {t.track.artist}</span></span>
-              <button type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTracks([t.track])}>Play</button>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
     </div>
   );
 };

@@ -21,7 +21,7 @@ import {
   toggleTrackStar,
   type NavidromeTrack,
 } from './navidrome';
-import { offlineMusicDb, offlineMusicManager } from './offlineMusic';
+import { offlineMusicDb, offlineMusicManager, type ListeningSessionEvent } from './offlineMusic';
 import { musicRatings } from './musicRatings';
 import { musicAnalytics } from './musicAnalytics';
 import { buildShuffledTracks, markTrackPlayedInNoRepeatDeck } from './musicShuffle';
@@ -69,6 +69,8 @@ export interface MusicPlayerSnapshot {
   quickRateOpen: boolean;
   activeRadioSeed: RadioSeed | null;
   activePlaylistId: string | null;
+  activePlaylistName: string | null;
+  activeQueueSource: ListeningSessionEvent['queueSource'] | null;
   activeServerId: string | null;
 }
 
@@ -237,6 +239,8 @@ class PlanadayMusicPlayerStore {
     quickRateOpen: false,
     activeRadioSeed: null,
     activePlaylistId: null,
+    activePlaylistName: null,
+    activeQueueSource: null,
     activeServerId: null,
   };
 
@@ -503,6 +507,8 @@ class PlanadayMusicPlayerStore {
         playing,
         speed: this.state.speed,
         playlistId: this.state.activePlaylistId ?? undefined,
+        playlistName: this.state.activePlaylistName ?? undefined,
+        queueSource: this.state.activeQueueSource ?? undefined,
         source: 'planaday_android_media3',
         previousEndReason: endReason,
       });
@@ -946,6 +952,8 @@ class PlanadayMusicPlayerStore {
     opts: {
       startPositionSec?: number;
       playlistId?: string | null;
+      playlistName?: string | null;
+      queueSource?: ListeningSessionEvent['queueSource'] | null;
       radioSeed?: RadioSeed | null;
       shuffleActive?: boolean;
       shuffleScopeKey?: string | null;
@@ -968,6 +976,8 @@ class PlanadayMusicPlayerStore {
     this.state.error = null;
     this.state.buffering = autoPlay;
     this.state.activePlaylistId = opts.playlistId ?? null;
+    this.state.activePlaylistName = opts.playlistName ?? null;
+    this.state.activeQueueSource = opts.queueSource ?? (opts.radioSeed ? 'radio' : opts.playlistId ? 'manual_playlist' : 'direct');
     this.state.activeRadioSeed = opts.radioSeed ?? null;
     if (typeof opts.shuffleActive === 'boolean') this.state.shuffle = opts.shuffleActive;
     this.activeShuffleScopeKey = opts.shuffleScopeKey ?? null;
@@ -1030,6 +1040,8 @@ class PlanadayMusicPlayerStore {
           playing: autoPlay,
           speed: this.state.speed,
           playlistId: this.state.activePlaylistId ?? undefined,
+          playlistName: this.state.activePlaylistName ?? undefined,
+          queueSource: this.state.activeQueueSource ?? undefined,
           source: 'planaday_android_media3',
           previousEndReason: 'replaced',
         });
@@ -1167,6 +1179,8 @@ class PlanadayMusicPlayerStore {
             playing: true,
             speed: this.state.speed,
             playlistId: this.state.activePlaylistId ?? undefined,
+            playlistName: this.state.activePlaylistName ?? undefined,
+            queueSource: this.state.activeQueueSource ?? undefined,
             source: 'planaday_web',
             previousEndReason,
           });
@@ -1724,6 +1738,8 @@ class PlanadayMusicPlayerStore {
       quickRateOpen: false,
       activeRadioSeed: null,
       activePlaylistId: null,
+      activePlaylistName: null,
+      activeQueueSource: null,
       activeServerId: null,
     };
     this.emit();

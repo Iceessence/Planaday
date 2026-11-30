@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
   CheckCircle2,
   Compass,
@@ -7,6 +8,7 @@ import {
   Disc3,
   Download,
   FileDown,
+  FileText,
   FileUp,
   Folder,
   Heart,
@@ -25,6 +27,7 @@ import {
   Server,
   Shuffle,
   Sparkles,
+  Star,
   Trash2,
   User,
   WifiOff,
@@ -42,7 +45,13 @@ import {
   type MusicSortField,
 } from '../../core/musicCatalog';
 import { musicPlayer } from '../../core/musicPlayer';
-import { musicAnalytics } from '../../core/musicAnalytics';
+import { musicAnalytics, recordLibraryGrowthSnapshot } from '../../core/musicAnalytics';
+import { loadExcludedDuplicateIds } from '../../core/musicDiagnostics';
+import {
+  computePlaylistStatistics,
+  createOrGetMusicEntityNote,
+  musicAnnotations,
+} from '../../core/musicPlaylistStats';
 import { DEFAULT_RADIO_PREFS, generateRadioTracks, type RadioSeed } from '../../core/musicRadio';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { buildShuffledTracks, DEFAULT_SHUFFLE_WEIGHTS, SHUFFLE_MODE_CATALOG } from '../../core/musicShuffle';
@@ -93,17 +102,32 @@ import {
 } from '../../core/navidrome';
 import {
   getOfflineProfileScope,
+  offlineMusicDb,
   offlineMusicManager,
   type CustomSmartPlaylistRecord,
+  type ListeningSessionEvent,
   type OfflineTrackRecord,
 } from '../../core/offlineMusic';
-import type { MusicConfig, MusicShuffleMode, MusicStreamQuality, NavidromeServerConfig } from '../../core/types';
+import type {
+  LifeRecord,
+  MusicConfig,
+  MusicShuffleMode,
+  MusicStreamQuality,
+  NavidromeServerConfig,
+  NotePayload,
+} from '../../core/types';
 import { MusicLibraryView } from './MusicLibraryView';
-import { MusicStatsView } from './MusicStatsView';
 import { PlaylistManagerModal } from './PlaylistManagerModal';
 import { SmartPlaylistBuilderModal } from './SmartPlaylistBuilderModal';
 import { StarRatingControl } from './StarRatingControl';
 import '../../styles/music.css';
+
+// Lazy-loaded analytical, discovery, diagnostics & rating queue interfaces for crisp initial load
+const MusicStatsView = React.lazy(() => import('./MusicStatsView').then((m) => ({ default: m.MusicStatsView })));
+const MusicDiscoveryView = React.lazy(() => import('./MusicDiscoveryView').then((m) => ({ default: m.MusicDiscoveryView })));
+const MusicDiagnosticsView = React.lazy(() => import('./MusicDiagnosticsView').then((m) => ({ default: m.MusicDiagnosticsView })));
+const MusicRatingQueueView = React.lazy(() => import('./MusicRatingQueueView').then((m) => ({ default: m.MusicRatingQueueView })));
+const PlaylistStatsPanel = React.lazy(() => import('./PlaylistStatsPanel').then((m) => ({ default: m.PlaylistStatsPanel })));
 
 type MusicSection =
   | 'discover'
@@ -112,6 +136,9 @@ type MusicSection =
   | 'artists'
   | 'playlists'
   | 'radio'
+  | 'explore'
+  | 'rating_queue'
+  | 'diagnostics'
   | 'genres'
   | 'favorites'
   | 'stats'
@@ -132,13 +159,19 @@ function fmtBytes(bytes: number): string {
 }
 
 export const MusicView: React.FC = () => {
-  const { settings, patchSettings, pushToast } = useApp();
+  const { settings, patchSettings, pushToast, records, setActiveView, setSelectedNoteId } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
   const downloadJobs = useSyncExternalStore(offlineMusicManager.subscribe, offlineMusicManager.getJobsSnapshot);
   const activeFlights = useSyncExternalStore(musicActionGuard.subscribe, musicActionGuard.getSnapshot);
   const ratingsVer = useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
   const analyticsVer = useSyncExternalStore(musicAnalytics.subscribe, musicAnalytics.getVersion);
   const catalogVer = useSyncExternalStore(musicCatalog.subscribe, musicCatalog.getVersion);
+  const annotationsVer = useSyncExternalStore(musicAnnotations.subscribe, musicAnnotations.getVersion);
+
+  const [excludedDuplicateIds, setExcludedDuplicateIds] = useState<Set<string>>(() => new Set());
+  const [allListeningEvents, setAllListeningEvents] = useState<ListeningSessionEvent[]>([]);
+  const [externalSavedViewId, setExternalSavedViewId] = useState<string | null>(null);
+  const [manualSmartRefreshTick, setManualSmartRefreshTick] = useState(0);
 
   const musicCfg: MusicConfig = { ...DEFAULT_MUSIC_CONFIG, ...(settings.musicConfig ?? {}) };
   const profileScope = getOfflineProfileScope(settings);
@@ -243,6 +276,8 @@ export const MusicView: React.FC = () => {
   useEffect(() => {
     void musicRatings.ensureScopeLoaded(profileScope);
     void musicAnalytics.ensureScopeLoaded(profileScope);
+    void musicAnnotations.ensureScopeLoaded(profileScope);
+    void loadExcludedDuplicateIds(profileScope).then(setExcludedDuplicateIds);
     void listCustomSmartPlaylists(profileScope).then(setCustomSmartPlaylists);
     if (activeServer) {
       void musicCatalog.loadCatalog(profileScope, activeServer.id).then(setCatalogTracks);
@@ -250,6 +285,34 @@ export const MusicView: React.FC = () => {
       setCatalogTracks([]);
     }
   }, [profileScope, activeServer?.id]);
+
+  // Listen for cross-app deep-links to open a specific Saved Library View from Dashboard or Custom Tabs
+  useEffect(() => {
+    const pendingId = window.sessionStorage?.getItem('planaday_pending_music_saved_view');
+    if (pendingId) {
+      window.sessionStorage.removeItem('planaday_pending_music_saved_view');
+      setSection('library');
+      setExternalSavedViewId(pendingId);
+    }
+    const onOpenSavedView = (ev: Event) => {
+      const id = (ev as CustomEvent<{ viewId?: string }>).detail?.viewId;
+      if (id) {
+        setSection('library');
+        setSelectedAlbum(null);
+        setSelectedArtist(null);
+        setSelectedPlaylist(null);
+        setExternalSavedViewId(id);
+      }
+    };
+    window.addEventListener('planaday:open-music-saved-view', onOpenSavedView);
+    return () => window.removeEventListener('planaday:open-music-saved-view', onOpenSavedView);
+  }, []);
+
+  // Load listening events lazily when viewing Playlists stats or Stats tab
+  useEffect(() => {
+    if (section !== 'playlists' && section !== 'stats') return;
+    void offlineMusicDb.listeningEvents.where('profileScope').equals(profileScope).toArray().then(setAllListeningEvents);
+  }, [section, profileScope, analyticsVer]);
 
   useEffect(() => {
     if (activeServer) {
@@ -276,6 +339,7 @@ export const MusicView: React.FC = () => {
   const enrichedCatalog = useMemo<EnrichedLibraryTrack[]>(() => {
     void ratingsVer;
     void analyticsVer;
+    void annotationsVer;
     const map = new Map<string, NavidromeTrack>();
     for (const t of catalogTracks) map.set(`${t.serverId}:${t.id}`, t);
     for (const r of offlineRecords) {
@@ -286,7 +350,76 @@ export const MusicView: React.FC = () => {
     }
     const nowMs = Date.now();
     return Array.from(map.values()).map((t) => enrichTrackForLibrary(t, profileScope, offlineTrackIdSet, nowMs));
-  }, [catalogTracks, offlineRecords, activeServer?.id, profileScope, offlineTrackIdSet, ratingsVer, analyticsVer]);
+  }, [catalogTracks, offlineRecords, activeServer?.id, profileScope, offlineTrackIdSet, ratingsVer, analyticsVer, annotationsVer]);
+
+  const allCustomTags = useMemo(() => {
+    void annotationsVer;
+    return musicAnnotations.getAllCustomTags(profileScope);
+  }, [profileScope, annotationsVer]);
+
+  const offlineByTrackId = useMemo(
+    () => new Map(offlineRecords.map((r) => [r.trackId, r])),
+    [offlineRecords]
+  );
+
+  // Comprehensive 20-metric statistics for all manual, custom smart & auto-rating playlists
+  const playlistStatsList = useMemo(() => {
+    if (section !== 'playlists') return [];
+    void manualSmartRefreshTick;
+    const dupFilter = musicCfg.excludeDuplicatesFromSmartPlaylists ? excludedDuplicateIds : undefined;
+    const enrichedById = new Map(enrichedCatalog.map((e) => [e.track.id, e]));
+    const out = [];
+
+    for (const pl of playlists) {
+      const memberTracks = (pl.entries ?? []).map(
+        (t) => enrichedById.get(t.id) ?? enrichTrackForLibrary(t, profileScope, offlineTrackIdSet)
+      );
+      out.push(
+        computePlaylistStatistics(
+          {
+            id: pl.id,
+            name: pl.name,
+            kind: 'manual',
+            tracks: memberTracks,
+            createdAt: pl.created,
+            updatedAt: pl.changed ?? pl.created,
+          },
+          allListeningEvents,
+          offlineByTrackId
+        )
+      );
+    }
+    for (const sp of [...customSmartPlaylists, ...getBuiltInExampleSmartPlaylists(profileScope)]) {
+      const matched = runCustomSmartPlaylist(sp, enrichedCatalog, Date.now(), dupFilter);
+      out.push(
+        computePlaylistStatistics(
+          {
+            id: sp.id,
+            name: sp.name,
+            kind: 'smart',
+            tracks: matched,
+            createdAt: sp.createdAt,
+            updatedAt: sp.updatedAt,
+          },
+          allListeningEvents,
+          offlineByTrackId
+        )
+      );
+    }
+    return out;
+  }, [
+    section,
+    playlists,
+    customSmartPlaylists,
+    enrichedCatalog,
+    allListeningEvents,
+    offlineByTrackId,
+    profileScope,
+    offlineTrackIdSet,
+    excludedDuplicateIds,
+    musicCfg.excludeDuplicatesFromSmartPlaylists,
+    manualSmartRefreshTick,
+  ]);
 
   const autoRatingPlaylists = useMemo(
     () => getAutomaticRatingPlaylists(Boolean(musicCfg.allowHalfStarMinimum)),
@@ -486,11 +619,15 @@ export const MusicView: React.FC = () => {
       }
     );
     if (res.status === 'completed' && res.value) {
+      const updated = musicCatalog.getCachedTracks(profileScope, activeServer.id).map((t) =>
+        enrichTrackForLibrary(t, profileScope, offlineTrackIdSet)
+      );
+      void recordLibraryGrowthSnapshot(profileScope, activeServer.id, updated, offlineRecords);
       pushToast(`Indexed ${res.value.indexed.toLocaleString()} songs into local Planaday library cache!`);
     } else if (res.status === 'error' || res.status === 'timed_out') {
       pushToast(res.error || 'Library indexing failed.');
     }
-  }, [activeServer, profileScope, settings, pushToast]);
+  }, [activeServer, profileScope, settings, pushToast, offlineTrackIdSet, offlineRecords]);
 
   const handleStartRadio = useCallback(
     async (seed: RadioSeed) => {
@@ -542,11 +679,13 @@ export const MusicView: React.FC = () => {
             scopeKey,
             mode,
             weights: musicCfg.shuffleWeights ?? DEFAULT_SHUFFLE_WEIGHTS,
+            excludedDuplicateIds: musicCfg.excludeDuplicatesFromShuffle !== false ? excludedDuplicateIds : undefined,
           });
           if (!isCurrent() || !built.tracks.length) return null;
           await musicPlayer.playQueue(built.tracks, 0, true, {
             shuffleActive: true,
             shuffleScopeKey: scopeKey,
+            queueSource: 'shuffle',
             unshuffledSource: tracks,
           });
           return built;
@@ -615,6 +754,22 @@ export const MusicView: React.FC = () => {
     }
     if (out.length) void musicCatalog.upsertTracks(profileScope, out);
     return out;
+  };
+
+  const handleOpenMusicNote = async (entityType: 'album' | 'artist', entityId: string, entityTitle: string, subtitle?: string) => {
+    const existingNotes = records.filter((r) => r.type === 'note' && !r.deletedAt) as Array<LifeRecord<NotePayload>>;
+    const note = await createOrGetMusicEntityNote({
+      profileScope,
+      serverId: activeServer?.id || 'local',
+      entityType,
+      entityId,
+      entityTitle,
+      subtitle,
+      existingNotes,
+    });
+    setSelectedNoteId(note.id);
+    setActiveView('notes');
+    pushToast(`Opened canonical Planaday note for ${entityTitle}`);
   };
 
   const openAlbum = async (albumId: string) => {
@@ -1101,7 +1256,7 @@ export const MusicView: React.FC = () => {
           )}
         </div>
 
-        <div className="dp-music-tabs" role="tablist" aria-label="Music library sections">
+        <div className="dp-music-tablist" role="tablist" aria-label="Music library sections">
           {(
             [
               ['discover', 'Discover', <Compass key="d" size={14} aria-hidden="true" />],
@@ -1110,9 +1265,12 @@ export const MusicView: React.FC = () => {
               ['artists', 'Artists', <User key="ar" size={14} aria-hidden="true" />],
               ['playlists', 'Playlists & Smart', <ListMusic key="pl" size={14} aria-hidden="true" />],
               ['radio', 'Radio & Shuffle', <Radio key="rd" size={14} aria-hidden="true" />],
+              ['explore', 'Explore & Mixes', <Sparkles key="ex" size={14} aria-hidden="true" />],
+              ['rating_queue', 'Rating Queue', <Star key="rq" size={14} aria-hidden="true" />],
+              ['diagnostics', 'Health & Dupes', <AlertTriangle key="dg" size={14} aria-hidden="true" />],
               ...(musicCfg.layoutMode === 'advanced' ? [['genres', 'Genres & Folders', <Folder key="g" size={14} aria-hidden="true" />] as const] : []),
               ['favorites', 'Favorites', <Heart key="f" size={14} aria-hidden="true" />],
-              ['stats', 'Stats & Replay', <BarChart3 key="st" size={14} aria-hidden="true" />],
+              ['stats', 'Stats & Wrapped', <BarChart3 key="st" size={14} aria-hidden="true" />],
               ['downloads', `Offline (${offlineRecords.length})`, <Download key="dl" size={14} aria-hidden="true" />],
               ['servers', 'Servers & Audio', <Server key="sv" size={14} aria-hidden="true" />],
             ] as Array<[MusicSection, string, React.ReactNode]>
@@ -1122,18 +1280,44 @@ export const MusicView: React.FC = () => {
               type="button"
               role="tab"
               aria-selected={section === id}
-              className={`dp-btn dp-btn-sm ${section === id ? 'dp-btn-primary' : ''}`}
-              onClick={() => {
+              className="dp-music-tab"
+              onClick={(e) => {
                 setSection(id);
                 setSelectedAlbum(null);
                 setSelectedArtist(null);
                 setSelectedPlaylist(null);
+                e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
               }}
             >
               {icon} {label}
             </button>
           ))}
         </div>
+
+        {/* Pinned Saved Library Views in Music Navigation */}
+        {(musicCfg.librarySavedViews ?? []).some((v) => v.pinnedToNav) && (
+          <div className="dp-row" style={{ gap: '0.3rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="dp-muted" style={{ fontSize: '0.75rem' }}>Saved Views:</span>
+            {(musicCfg.librarySavedViews ?? [])
+              .filter((v) => v.pinnedToNav)
+              .map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={() => {
+                    setSection('library');
+                    setSelectedAlbum(null);
+                    setSelectedArtist(null);
+                    setSelectedPlaylist(null);
+                    setExternalSavedViewId(v.id);
+                  }}
+                >
+                  {v.emoji || '📌'} {v.name}
+                </button>
+              ))}
+          </div>
+        )}
       </div>
 
       {/* Live Search Results */}
@@ -1240,6 +1424,13 @@ export const MusicView: React.FC = () => {
                   >
                     <Download size={14} aria-hidden="true" /> Download Album
                   </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() => void handleOpenMusicNote('album', selectedAlbum.id, selectedAlbum.name, selectedAlbum.artist)}
+                  >
+                    <FileText size={14} aria-hidden="true" /> Album Note
+                  </button>
                 </div>
               </div>
             </div>
@@ -1308,6 +1499,13 @@ export const MusicView: React.FC = () => {
                   >
                     <ListPlus size={14} aria-hidden="true" /> Add All to Playlist
                   </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() => void handleOpenMusicNote('artist', selectedArtist.id, selectedArtist.name)}
+                  >
+                    <FileText size={14} aria-hidden="true" /> Artist Note
+                  </button>
                 </>
               )}
               <button type="button" className="dp-btn dp-btn-sm" onClick={() => setSelectedArtist(null)}>
@@ -1330,7 +1528,14 @@ export const MusicView: React.FC = () => {
               <button
                 type="button"
                 className="dp-btn dp-btn-sm dp-btn-primary"
-                onClick={() => selectedPlaylist.entries && void musicPlayer.playQueue(selectedPlaylist.entries, 0, true, { playlistId: selectedPlaylist.id })}
+                onClick={() =>
+                  selectedPlaylist.entries &&
+                  void musicPlayer.playQueue(selectedPlaylist.entries, 0, true, {
+                    playlistId: selectedPlaylist.id,
+                    playlistName: selectedPlaylist.name,
+                    queueSource: 'manual_playlist',
+                  })
+                }
               >
                 <Play size={14} aria-hidden="true" /> Play
               </button>
@@ -1548,6 +1753,8 @@ export const MusicView: React.FC = () => {
           musicCfg={musicCfg}
           enrichedTracks={enrichedCatalog}
           allGenres={genres.map((g) => g.name)}
+          allCustomTags={allCustomTags}
+          externalSavedViewId={externalSavedViewId}
           indexingText={pendingIndex?.progressText || pendingIndex?.label}
           onPatchMusic={patchMusic}
           onSyncFullLibrary={() => void handleSyncFullLibrary()}
@@ -1843,22 +2050,44 @@ export const MusicView: React.FC = () => {
                   Combine nested AND/OR rules across 25 fields (ratings, plays, skip %, completion %, format, year, offline, dates).
                 </div>
               </div>
-              <button
-                type="button"
-                className="dp-btn dp-btn-primary dp-btn-sm"
-                onClick={() => {
-                  setEditingSmartPlaylist(null);
-                  setBuilderModalOpen(true);
-                }}
-              >
-                <Plus size={14} aria-hidden="true" /> Build Smart Playlist
-              </button>
+              <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                <select
+                  className="dp-input"
+                  aria-label="Smart playlist refresh mode"
+                  value={musicCfg.smartPlaylistRefreshMode || 'reactive'}
+                  onChange={(e) => patchMusic({ smartPlaylistRefreshMode: e.target.value as MusicConfig['smartPlaylistRefreshMode'] })}
+                >
+                  <option value="reactive">Auto-Refresh: Instant</option>
+                  <option value="on_open">Auto-Refresh: On Open</option>
+                  <option value="manual">Auto-Refresh: Manual</option>
+                </select>
+                {musicCfg.smartPlaylistRefreshMode === 'manual' && (
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => setManualSmartRefreshTick((t) => t + 1)}>
+                    <RefreshCw size={13} /> Refresh Now
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-primary dp-btn-sm"
+                  onClick={() => {
+                    setEditingSmartPlaylist(null);
+                    setBuilderModalOpen(true);
+                  }}
+                >
+                  <Plus size={14} aria-hidden="true" /> Build Smart Playlist
+                </button>
+              </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '0.5rem' }}>
               {[...customSmartPlaylists, ...builtInSmartTemplates].map((sp) => {
                 const isCustom = customSmartPlaylists.some((c) => c.id === sp.id);
-                const matched = runCustomSmartPlaylist(sp, enrichedCatalog);
+                const matched = runCustomSmartPlaylist(
+                  sp,
+                  enrichedCatalog,
+                  Date.now(),
+                  musicCfg.excludeDuplicatesFromSmartPlaylists ? excludedDuplicateIds : undefined
+                );
                 return (
                   <div key={sp.id} className="dp-card dp-stack" style={{ padding: '0.65rem', gap: '0.35rem' }}>
                     <div className="dp-row-between">
@@ -1942,7 +2171,17 @@ export const MusicView: React.FC = () => {
                   <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
                     {smartTracks.tracks.length > 0 && (
                       <>
-                        <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={() => void musicPlayer.playQueue(smartTracks.tracks, 0, true)}>
+                        <button
+                          type="button"
+                          className="dp-btn dp-btn-sm dp-btn-primary"
+                          onClick={() =>
+                            void musicPlayer.playQueue(smartTracks.tracks, 0, true, {
+                              playlistId: smartTracks.id,
+                              playlistName: smartTracks.title,
+                              queueSource: 'smart_playlist',
+                            })
+                          }
+                        >
                           <Play size={13} aria-hidden="true" /> Play All ({smartTracks.tracks.length})
                         </button>
                         <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleShuffleTracks(smartTracks.tracks, smartTracks.id, smartTracks.title)}>
@@ -1985,6 +2224,16 @@ export const MusicView: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Comprehensive 20-Metric Playlist Statistics & Side-by-Side Comparison */}
+          <Suspense fallback={<div className="dp-card dp-muted">Loading playlist statistics…</div>}>
+            <PlaylistStatsPanel
+              statsList={playlistStatsList}
+              onSelectPlaylist={(id) => {
+                if (playlists.some((p) => p.id === id)) void openPlaylist(id);
+              }}
+            />
+          </Suspense>
         </div>
       )}
 
@@ -2128,6 +2377,66 @@ export const MusicView: React.FC = () => {
         </div>
       )}
 
+      {/* Explore, Forgotten Favorites, Never-Played, Completion & Daily/Weekly Mixes */}
+      {!selectedAlbum && !selectedArtist && !selectedPlaylist && section === 'explore' && (
+        <Suspense fallback={<div className="dp-card dp-muted">Loading Discovery &amp; Mixes…</div>}>
+          <MusicDiscoveryView
+            musicCfg={musicCfg}
+            enrichedTracks={enrichedCatalog}
+            excludedDuplicateIds={excludedDuplicateIds}
+            onPatchMusic={patchMusic}
+            onPlayTracks={(tracks, label, queueSource) => {
+              void musicPlayer.playQueue(tracks, 0, true, { queueSource: queueSource || 'direct' });
+              if (label) pushToast(`Playing ${label} (${tracks.length} tracks)`);
+            }}
+            onShuffleTracks={(tracks, scopeKey, label) => void handleShuffleTracks(tracks, scopeKey, label)}
+            onStartForgottenRadio={() => void handleStartRadio({ kind: 'forgotten_favorites', label: 'Forgotten Favorites Radio' })}
+            onOpenPlaylistModal={(tracks, defaultName) => setPlaylistModalState({ open: true, tracks, defaultName: defaultName || 'New Playlist' })}
+            onOpenAlbum={(alId) => void openAlbum(alId)}
+            onOpenArtist={(arId) => void openArtist(arId)}
+            onOpenRatingQueue={() => setSection('rating_queue')}
+          />
+        </Suspense>
+      )}
+
+      {/* Dedicated Rating Queue */}
+      {!selectedAlbum && !selectedArtist && !selectedPlaylist && section === 'rating_queue' && (
+        <Suspense fallback={<div className="dp-card dp-muted">Loading Rating Queue…</div>}>
+          <MusicRatingQueueView
+            profileScope={profileScope}
+            musicCfg={musicCfg}
+            enrichedTracks={enrichedCatalog}
+            allGenres={genres.map((g) => g.name)}
+            onPatchMusic={patchMusic}
+            onRateTrack={async (track, halfStars) => {
+              await handleRateTrack(track, halfStars);
+            }}
+            onPlayQueueTracks={(tracks, idx = 0) =>
+              void musicPlayer.playQueue(tracks, idx, true, { queueSource: 'rating_queue' })
+            }
+            onToast={(m) => pushToast(m)}
+          />
+        </Suspense>
+      )}
+
+      {/* Library Health Diagnostics & Duplicate Song Detector */}
+      {!selectedAlbum && !selectedArtist && !selectedPlaylist && section === 'diagnostics' && (
+        <Suspense fallback={<div className="dp-card dp-muted">Scanning library diagnostics…</div>}>
+          <MusicDiagnosticsView
+            profileScope={profileScope}
+            musicCfg={musicCfg}
+            enrichedTracks={enrichedCatalog}
+            offlineRecords={offlineRecords}
+            downloadJobs={downloadJobs}
+            excludedDuplicateIds={excludedDuplicateIds}
+            onExcludedDuplicatesChanged={() => void loadExcludedDuplicateIds(profileScope).then(setExcludedDuplicateIds)}
+            onPatchMusic={patchMusic}
+            onPlayTrack={(t) => void musicPlayer.playQueue([t], 0, true)}
+            onToast={(m) => pushToast(m)}
+          />
+        </Suspense>
+      )}
+
       {section === 'genres' && (
         <div className="dp-stack" style={{ gap: '1rem' }}>
           <div className="dp-card dp-stack">
@@ -2200,19 +2509,31 @@ export const MusicView: React.FC = () => {
       )}
 
       {section === 'stats' && (
-        <MusicStatsView
-          profileScope={profileScope}
-          servers={profileServers}
-          enrichedTracks={enrichedCatalog}
-          onPlayTrackById={(serverId, trackId) => {
-            const match = enrichedCatalog.find((t) => t.track.serverId === serverId && t.track.id === trackId);
-            if (match) void musicPlayer.playQueue([match.track], 0, true);
-            else pushToast('Index your library in Songs to play directly from historical stats.');
-          }}
-          onPlayTracks={(tracks) => void musicPlayer.playQueue(tracks, 0, true)}
-          onOpenAlbum={(alId) => void openAlbum(alId)}
-          onOpenArtist={(arId) => void openArtist(arId)}
-        />
+        <Suspense fallback={<div className="dp-card dp-muted">Loading Listening Analytics &amp; Wrapped…</div>}>
+          <MusicStatsView
+            profileScope={profileScope}
+            musicCfg={musicCfg}
+            servers={profileServers}
+            enrichedTracks={enrichedCatalog}
+            offlineRecords={offlineRecords}
+            onPatchMusic={patchMusic}
+            onPlayTrackById={(serverId, trackId) => {
+              const match = enrichedCatalog.find((t) => t.track.serverId === serverId && t.track.id === trackId);
+              if (match) void musicPlayer.playQueue([match.track], 0, true);
+              else pushToast('Index your library in Songs to play directly from historical stats.');
+            }}
+            onPlayTracks={(tracks, label) => {
+              void musicPlayer.playQueue(tracks, 0, true);
+              if (label) pushToast(`Replaying ${label}`);
+            }}
+            onOpenPlaylistModal={(tracks, defaultName) =>
+              setPlaylistModalState({ open: true, tracks, defaultName: defaultName || 'Listening History Playlist' })
+            }
+            onOpenAlbum={(alId) => void openAlbum(alId)}
+            onOpenArtist={(arId) => void openArtist(arId)}
+            onToast={(m) => pushToast(m)}
+          />
+        </Suspense>
       )}
 
       {section === 'downloads' && (

@@ -2012,7 +2012,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
 
           {/* Optional Music Widget & Daily Listening Stats on Today */}
           {settings.musicConfig?.showOnToday && <MusicWidget compact title="Music Player" />}
-          {settings.musicConfig?.showStatsInSpreads !== false && <ListeningStatsSummary days={1} label="Today Listening" />}
+          {settings.musicConfig?.showStatsInSpreads !== false && <ListeningStatsSummary dateIso={activeDate} days={1} label="Day Listening" />}
 
           {settings.showFactsWidget && mp.todayShowFacts ? (
             <div className="dp-card dp-stack" style={{ padding: 12, gap: 8, background: 'var(--dp-surface-2)' }}>

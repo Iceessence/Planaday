@@ -325,6 +325,30 @@ export const DEFAULT_MUSIC_CONFIG: MusicConfig = {
   libraryColumnWidths: {},
   librarySavedViews: [],
   mediaNotificationActions: ['favorite', 'rate_down', 'rate_up', 'quick_rate'],
+  forgottenFavoritesCriteria: {
+    minRatingHalfStars: 16,
+    minHistoricalPlays: 2,
+    minDaysSinceLastPlayed: 30,
+  },
+  smartPlaylistRefreshMode: 'reactive',
+  excludeDuplicatesFromShuffle: true,
+  excludeDuplicatesFromSmartPlaylists: false,
+  customMilestones: [],
+  milestoneNotificationsEnabled: true,
+  showListeningInCalendar: false,
+  ratingQueuePrefs: {
+    autoAdvanceOnRate: true,
+    previewSeconds: 0,
+    fullSongMode: true,
+  },
+  recommendationWeights: {
+    ratingWeight: 0.35,
+    recencyWeight: 0.2,
+    discoveryWeight: 0.25,
+    completionWeight: 0.25,
+    skipPenaltyWeight: 0.45,
+    genreAffinityWeight: 0.25,
+  },
 };
 
 export const DEFAULT_ENTITLEMENT_STATE: EntitlementState = {

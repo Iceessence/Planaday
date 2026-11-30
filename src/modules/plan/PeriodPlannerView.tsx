@@ -255,6 +255,7 @@ export const PeriodPlannerView: React.FC = () => {
         extraRight={
           <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
             <ListeningStatsSummary
+              dateIso={activeDate}
               days={plannerPeriod === 'year' ? 365 : plannerPeriod === 'month' ? 30 : 7}
               label={plannerPeriod === 'year' ? 'Year Listening' : plannerPeriod === 'month' ? 'Month Listening' : 'Week Listening'}
             />

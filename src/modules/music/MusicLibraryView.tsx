@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   CheckSquare,
   Columns3,
@@ -45,6 +45,8 @@ interface MusicLibraryViewProps {
   musicCfg: MusicConfig;
   enrichedTracks: EnrichedLibraryTrack[];
   allGenres: string[];
+  allCustomTags?: string[];
+  externalSavedViewId?: string | null;
   indexingText?: string;
   onPatchMusic: (patch: Partial<MusicConfig>) => void;
   onSyncFullLibrary: () => void;
@@ -77,6 +79,8 @@ export const MusicLibraryView: React.FC<MusicLibraryViewProps> = ({
   musicCfg,
   enrichedTracks,
   allGenres,
+  allCustomTags = [],
+  externalSavedViewId = null,
   indexingText,
   onPatchMusic,
   onSyncFullLibrary,
@@ -165,6 +169,24 @@ export const MusicLibraryView: React.FC<MusicLibraryViewProps> = ({
     onPatchMusic({ libraryVisibleColumns: next });
   };
 
+  const applySavedView = (v: MusicSavedLibraryView) => {
+    setFilter((v.filters || {}) as MusicLibraryFilterCriteria);
+    onPatchMusic({
+      librarySortField: v.sortField,
+      librarySortDir: v.sortDir,
+      librarySecondarySortField: v.secondarySortField,
+      ...(v.visibleColumns?.length ? { libraryVisibleColumns: v.visibleColumns } : {}),
+      ...(v.viewStyle ? { libraryViewStyle: v.viewStyle } : {}),
+    });
+  };
+
+  useEffect(() => {
+    if (!externalSavedViewId) return;
+    const found = savedViews.find((v) => v.id === externalSavedViewId);
+    if (found) applySavedView(found);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalSavedViewId]);
+
   const saveReusableView = () => {
     const name = viewNameDraft.trim();
     if (!name) return;
@@ -174,10 +196,20 @@ export const MusicLibraryView: React.FC<MusicLibraryViewProps> = ({
       sortField,
       sortDir,
       secondarySortField: secondarySort,
+      visibleColumns: [...visibleColumns],
+      viewStyle,
+      pinnedToNav: true,
+      pinnedToDashboard: false,
       filters: filter as Record<string, unknown>,
     };
     onPatchMusic({ librarySavedViews: [...savedViews, entry] });
     setViewNameDraft('');
+  };
+
+  const toggleSavedViewPin = (id: string, field: 'pinnedToNav' | 'pinnedToDashboard') => {
+    onPatchMusic({
+      librarySavedViews: savedViews.map((v) => (v.id === id ? { ...v, [field]: !v[field] } : v)),
+    });
   };
 
   const renderCellValue = (item: EnrichedLibraryTrack, col: MusicSortField) => {
@@ -379,16 +411,39 @@ export const MusicLibraryView: React.FC<MusicLibraryViewProps> = ({
                 <button
                   type="button"
                   className="dp-btn dp-btn-sm"
-                  onClick={() => {
-                    setFilter((v.filters || {}) as MusicLibraryFilterCriteria);
-                    onPatchMusic({
-                      librarySortField: v.sortField,
-                      librarySortDir: v.sortDir,
-                      librarySecondarySortField: v.secondarySortField,
-                    });
-                  }}
+                  onClick={() => applySavedView(v)}
                 >
-                  {v.name}
+                  {v.emoji || '📌'} {v.name}
+                </button>
+                <button
+                  type="button"
+                  className={`dp-btn dp-btn-sm ${v.pinnedToNav ? 'dp-btn-primary' : ''}`}
+                  title="Pin to Music Navigation"
+                  onClick={() => toggleSavedViewPin(v.id, 'pinnedToNav')}
+                >
+                  Nav
+                </button>
+                <button
+                  type="button"
+                  className={`dp-btn dp-btn-sm ${v.pinnedToDashboard ? 'dp-btn-primary' : ''}`}
+                  title="Pin to Home & Custom Tab Music Widgets"
+                  onClick={() => toggleSavedViewPin(v.id, 'pinnedToDashboard')}
+                >
+                  Widget
+                </button>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  title="Convert saved view into an automatically updating smart playlist"
+                  onClick={() =>
+                    onSaveFilterAsSmartPlaylist(
+                      (v.filters || {}) as MusicLibraryFilterCriteria,
+                      (v.sortField as MusicSortField) || 'rating',
+                      v.sortDir || 'desc'
+                    )
+                  }
+                >
+                  → Smart
                 </button>
                 <button
                   type="button"
@@ -581,6 +636,22 @@ export const MusicLibraryView: React.FC<MusicLibraryViewProps> = ({
                   onChange={(e) => setFilter((f) => ({ ...f, maxSkipPct: e.target.value ? Number(e.target.value) : null }))}
                 />
               </label>
+
+              {allCustomTags.length > 0 && (
+                <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
+                  <span>Custom Tag</span>
+                  <select
+                    className="dp-input"
+                    value={filter.customTags?.[0] || ''}
+                    onChange={(e) => setFilter((f) => ({ ...f, customTags: e.target.value ? [e.target.value] : undefined }))}
+                  >
+                    <option value="">Any custom tag</option>
+                    {allCustomTags.map((tg) => (
+                      <option key={tg} value={tg}>#{tg}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
 
             <div className="dp-row" style={{ gap: '0.75rem', flexWrap: 'wrap', fontSize: '0.82rem' }}>

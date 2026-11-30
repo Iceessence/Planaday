@@ -1278,7 +1278,26 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                 {w.type === 'smart_home' && (
                   <SmartHomeWidget compact title={w.title || 'Smart Home'} entityIds={w.smartHomeEntityIds} />
                 )}
-                {w.type === 'music' && <MusicWidget compact title={w.title || 'Music'} />}
+                {w.type === 'music' && (
+                  <div className="dp-stack" style={{ gap: '0.45rem' }}>
+                    {isEditing && (settings.musicConfig?.librarySavedViews?.length ?? 0) > 0 && (
+                      <label className="dp-row" style={{ gap: 6, fontSize: '0.8rem' }}>
+                        <span>Saved Library View:</span>
+                        <select
+                          className="dp-select"
+                          value={w.musicSavedViewId || ''}
+                          onChange={(e) => patchWidget(w.id, (cur) => ({ ...cur, musicSavedViewId: e.target.value || undefined }))}
+                        >
+                          <option value="">Default Music Player</option>
+                          {(settings.musicConfig?.librarySavedViews ?? []).map((v) => (
+                            <option key={v.id} value={v.id}>{v.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <MusicWidget compact title={w.title || 'Music'} savedViewId={w.musicSavedViewId} />
+                  </div>
+                )}
               </section>
             );
           })}

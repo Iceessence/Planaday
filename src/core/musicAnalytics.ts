@@ -11,15 +11,18 @@
 // - O(1) incremental per-track pre-aggregation on session finalization, plus fast multi-dimensional dashboards & Annual Wrapped Review.
 // - Clearly distinguishes Planaday-measured stats from imported historical Navidrome play counts (never inventing history!).
 
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { NavidromeTrack } from './navidrome';
 import {
   offlineMusicDb,
   type ActiveSessionCheckpoint,
+  type LibraryGrowthSnapshotRecord,
   type ListeningHistoryEntry,
   type ListeningSessionEvent,
+  type OfflineTrackRecord,
   type TrackListeningStatsRecord,
 } from './offlineMusic';
-import { musicRatings } from './musicRatings';
+import { musicRatings, type RatingHistoryTimelineEntry } from './musicRatings';
 import type { MusicStatsThresholds } from './types';
 
 export const DEFAULT_STATS_THRESHOLDS: MusicStatsThresholds = {
@@ -182,12 +185,15 @@ export function deriveTrackMetrics(
 
 interface LiveSession {
   sessionId: string;
+  sessionGroupId: string;
   profileScope: string;
   serverId: string;
   track: NavidromeTrack;
   deviceId: string;
   offline: boolean;
   playlistId?: string;
+  playlistName?: string;
+  queueSource?: ListeningSessionEvent['queueSource'];
   startedAtIso: string;
   startedAtMs: number;
   lastWallMs: number | null; // null while paused or buffering!
@@ -206,6 +212,8 @@ interface LiveSession {
 class MusicAnalyticsTracker {
   private active: LiveSession | null = null;
   private lastFinishedTrackKey: string | null = null;
+  private activeSessionGroupId: string | null = null;
+  private lastSessionEndMs = 0;
   private statsCacheByScope = new Map<string, Map<string, TrackListeningStatsRecord>>();
   private listeners = new Set<() => void>();
   private version = 0;
@@ -281,6 +289,8 @@ class MusicAnalyticsTracker {
     playing: boolean;
     speed?: number;
     playlistId?: string;
+    playlistName?: string;
+    queueSource?: ListeningSessionEvent['queueSource'];
     source: 'planaday_web' | 'planaday_android_media3';
     previousEndReason?: 'manual_skip' | 'auto_ended' | 'replaced' | 'stopped';
     nowMs?: number;
@@ -292,18 +302,27 @@ class MusicAnalyticsTracker {
       await this.finalizeActiveSession(opts.previousEndReason ?? 'replaced', nowMs);
     }
 
+    // Group continuous tracks played within 30 minutes into one listening session
+    if (!this.activeSessionGroupId || nowMs - this.lastSessionEndMs > 30 * 60_000) {
+      this.activeSessionGroupId = `grp_${opts.profileScope}_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+    this.lastSessionEndMs = nowMs;
+
     const isRepeat = this.lastFinishedTrackKey === trackKey;
     const sessionId = `ms_${opts.profileScope}_${opts.track.serverId}_${opts.track.id}_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
     const pos = Math.max(0, opts.startPositionSec || 0);
 
     this.active = {
       sessionId,
+      sessionGroupId: this.activeSessionGroupId,
       profileScope: opts.profileScope,
       serverId: opts.track.serverId,
       track: opts.track,
       deviceId: getCurrentDeviceId(),
       offline: opts.offline,
       playlistId: opts.playlistId,
+      playlistName: opts.playlistName,
+      queueSource: opts.queueSource,
       startedAtIso: new Date(nowMs).toISOString(),
       startedAtMs: nowMs,
       lastWallMs: opts.playing ? nowMs : null,
@@ -459,6 +478,9 @@ class MusicAnalyticsTracker {
       deviceId: s.deviceId,
       offline: s.offline,
       playlistId: s.playlistId,
+      playlistName: s.playlistName,
+      queueSource: s.queueSource,
+      sessionGroupId: s.sessionGroupId,
       startedAt: s.startedAtIso,
       lastCheckpointAt: new Date(nowMs).toISOString(),
       listenedSec: s.listenedSec,
@@ -483,6 +505,9 @@ class MusicAnalyticsTracker {
         deviceId: cp.deviceId,
         offline: cp.offline,
         playlistId: cp.playlistId,
+        playlistName: cp.playlistName,
+        queueSource: cp.queueSource,
+        sessionGroupId: cp.sessionGroupId,
         startedAtIso: cp.startedAt,
         endedAtIso: cp.lastCheckpointAt,
         listenedSec: cp.listenedSec,
@@ -562,6 +587,7 @@ class MusicAnalyticsTracker {
 
     const trackKey = makeStatsKey(s.profileScope, s.serverId, s.track.id);
     this.lastFinishedTrackKey = trackKey;
+    this.lastSessionEndMs = nowMs;
 
     return this.commitFinalizedEvent({
       sessionId: s.sessionId,
@@ -570,6 +596,9 @@ class MusicAnalyticsTracker {
       deviceId: s.deviceId,
       offline: s.offline,
       playlistId: s.playlistId,
+      playlistName: s.playlistName,
+      queueSource: s.queueSource,
+      sessionGroupId: s.sessionGroupId,
       startedAtIso: s.startedAtIso,
       endedAtIso: new Date(nowMs).toISOString(),
       listenedSec: s.listenedSec,
@@ -587,6 +616,10 @@ class MusicAnalyticsTracker {
     deviceId: string;
     offline: boolean;
     playlistId?: string;
+    playlistName?: string;
+    queueSource?: ListeningSessionEvent['queueSource'];
+    sessionGroupId?: string;
+    imported?: boolean;
     startedAtIso: string;
     endedAtIso: string;
     listenedSec: number;
@@ -663,6 +696,10 @@ class MusicAnalyticsTracker {
       offline: args.offline,
       deviceId: args.deviceId,
       playlistId: args.playlistId,
+      playlistName: args.playlistName,
+      queueSource: args.queueSource,
+      sessionGroupId: args.sessionGroupId,
+      imported: args.imported,
       startedAt: args.startedAtIso,
       endedAt: args.endedAtIso,
       dateIso: getLocalDateIso(endDate),
@@ -787,6 +824,8 @@ class MusicAnalyticsTracker {
   public __resetForTests(): void {
     this.active = null;
     this.lastFinishedTrackKey = null;
+    this.activeSessionGroupId = null;
+    this.lastSessionEndMs = 0;
     this.statsCacheByScope.clear();
     this.version = 0;
     this.thresholds = { ...DEFAULT_STATS_THRESHOLDS };
@@ -1267,4 +1306,1338 @@ export function exportListeningStatsJson(report: ListeningDashboardReport): stri
     null,
     2
   );
+}
+
+
+// ============================================================================
+// EXPANDED ANALYTICS: HEATMAPS, SESSIONS, RANKINGS, WRAPPED, EXPORTS & CALENDAR
+// Built on the single authoritative `listeningEvents` / `trackStats` architecture!
+// ============================================================================
+
+export type HeatmapMetric = 'minutes' | 'plays' | 'completed' | 'skipped' | 'unique_songs';
+
+export interface HeatmapCell {
+  key: string;
+  label: string;
+  value: number;
+  intensity: 0 | 1 | 2 | 3 | 4;
+  eventCount: number;
+  events: ListeningSessionEvent[];
+}
+
+export interface AnnualHeatmapDayCell extends HeatmapCell {
+  dateIso: string;
+  dayOfWeek: number; // 0=Sun..6=Sat
+  weekIndex: number; // 0..53
+}
+
+export interface ListeningHeatmapsBundle {
+  metric: HeatmapMetric;
+  year: number;
+  availableYears: number[];
+  annualDays: AnnualHeatmapDayCell[];
+  dayByHourMatrix: HeatmapCell[][]; // [7 days Sun..Sat][24 hours 0..23]
+  byHourOfDay: HeatmapCell[];       // 24 cells
+  byDayOfWeek: HeatmapCell[];       // 7 cells
+  byWeek: HeatmapCell[];
+  byMonth: HeatmapCell[];
+  byYear: HeatmapCell[];
+  maxValues: {
+    annualDay: number;
+    dayByHour: number;
+    hour: number;
+    dayOfWeek: number;
+    week: number;
+    month: number;
+    year: number;
+  };
+}
+
+const DAY_OF_WEEK_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function computeBucketMetricValue(events: ListeningSessionEvent[], metric: HeatmapMetric): number {
+  if (!events.length) return 0;
+  switch (metric) {
+    case 'minutes':
+      return Math.round((events.reduce((s, e) => s + e.listenedSec, 0) / 60) * 10) / 10;
+    case 'plays':
+      return events.reduce((s, e) => s + (e.qualifiedPlay ? 1 : 0), 0);
+    case 'completed':
+      return events.reduce((s, e) => s + (e.completedPlay ? 1 : 0), 0);
+    case 'skipped':
+      return events.reduce((s, e) => s + (e.skipped ? 1 : 0), 0);
+    case 'unique_songs': {
+      const set = new Set<string>();
+      for (const e of events) set.add(`${e.serverId}:${e.trackId}`);
+      return set.size;
+    }
+  }
+}
+
+function quantizeIntensity(value: number, max: number): 0 | 1 | 2 | 3 | 4 {
+  if (value <= 0 || max <= 0) return 0;
+  const ratio = value / max;
+  if (ratio <= 0.25) return 1;
+  if (ratio <= 0.5) return 2;
+  if (ratio <= 0.75) return 3;
+  return 4;
+}
+
+function parseLocalDayOfWeek(dateIso: string): number {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  return new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1)).getUTCDay();
+}
+
+export function buildListeningHeatmaps(
+  events: ListeningSessionEvent[],
+  metric: HeatmapMetric,
+  selectedYear?: number
+): ListeningHeatmapsBundle {
+  const yearSet = new Set<number>([new Date().getFullYear()]);
+  for (const e of events) {
+    const y = Number(e.dateIso.slice(0, 4));
+    if (Number.isFinite(y) && y > 1990) yearSet.add(y);
+  }
+  const availableYears = Array.from(yearSet).sort((a, b) => b - a);
+  const year = selectedYear && yearSet.has(selectedYear) ? selectedYear : availableYears[0];
+
+  const byDate = new Map<string, ListeningSessionEvent[]>();
+  const byDowHour: ListeningSessionEvent[][][] = Array.from({ length: 7 }, () =>
+    Array.from({ length: 24 }, () => [] as ListeningSessionEvent[])
+  );
+  const byHour: ListeningSessionEvent[][] = Array.from({ length: 24 }, () => []);
+  const byDow: ListeningSessionEvent[][] = Array.from({ length: 7 }, () => []);
+  const byWeekMap = new Map<string, ListeningSessionEvent[]>();
+  const byMonthMap = new Map<string, ListeningSessionEvent[]>();
+  const byYearMap = new Map<string, ListeningSessionEvent[]>();
+
+  for (const ev of events) {
+    const dow = parseLocalDayOfWeek(ev.dateIso);
+    const hr = Math.max(0, Math.min(23, ev.hourOfDay || 0));
+    byDowHour[dow][hr].push(ev);
+    byHour[hr].push(ev);
+    byDow[dow].push(ev);
+    (byDate.get(ev.dateIso) ?? byDate.set(ev.dateIso, []).get(ev.dateIso)!).push(ev);
+    const wk = getIsoWeekKey(ev.dateIso);
+    (byWeekMap.get(wk) ?? byWeekMap.set(wk, []).get(wk)!).push(ev);
+    const mo = ev.dateIso.slice(0, 7);
+    (byMonthMap.get(mo) ?? byMonthMap.set(mo, []).get(mo)!).push(ev);
+    const yr = ev.dateIso.slice(0, 4);
+    (byYearMap.get(yr) ?? byYearMap.set(yr, []).get(yr)!).push(ev);
+  }
+
+  // GitHub-style full-year calendar grid (Jan 1 .. Dec 31 of `year`)
+  const jan1 = new Date(Date.UTC(year, 0, 1));
+  const startDow = jan1.getUTCDay();
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const totalDays = isLeap ? 366 : 365;
+  const rawAnnual: Array<{ dateIso: string; dow: number; weekIndex: number; value: number; events: ListeningSessionEvent[] }> = [];
+  let maxAnnual = 0;
+
+  for (let i = 0; i < totalDays; i++) {
+    const dt = new Date(Date.UTC(year, 0, 1 + i));
+    const dateIso = dt.toISOString().slice(0, 10);
+    const dow = dt.getUTCDay();
+    const weekIndex = Math.floor((startDow + i) / 7);
+    const list = byDate.get(dateIso) ?? [];
+    const value = computeBucketMetricValue(list, metric);
+    if (value > maxAnnual) maxAnnual = value;
+    rawAnnual.push({ dateIso, dow, weekIndex, value, events: list });
+  }
+
+  const annualDays: AnnualHeatmapDayCell[] = rawAnnual.map((d) => ({
+    key: d.dateIso,
+    label: d.dateIso,
+    dateIso: d.dateIso,
+    dayOfWeek: d.dow,
+    weekIndex: d.weekIndex,
+    value: d.value,
+    intensity: quantizeIntensity(d.value, maxAnnual),
+    eventCount: d.events.length,
+    events: d.events,
+  }));
+
+  let maxDayByHour = 0;
+  const rawMatrix = byDowHour.map((row) =>
+    row.map((list) => {
+      const value = computeBucketMetricValue(list, metric);
+      if (value > maxDayByHour) maxDayByHour = value;
+      return { value, list };
+    })
+  );
+  const dayByHourMatrix: HeatmapCell[][] = rawMatrix.map((row, dow) =>
+    row.map((cell, hr) => ({
+      key: `${dow}-${hr}`,
+      label: `${DAY_OF_WEEK_LABELS[dow]} ${String(hr).padStart(2, '0')}:00`,
+      value: cell.value,
+      intensity: quantizeIntensity(cell.value, maxDayByHour),
+      eventCount: cell.list.length,
+      events: cell.list,
+    }))
+  );
+
+  const finalizeLinear = (entries: Array<{ key: string; label: string; list: ListeningSessionEvent[] }>) => {
+    let maxVal = 0;
+    const vals = entries.map((e) => {
+      const v = computeBucketMetricValue(e.list, metric);
+      if (v > maxVal) maxVal = v;
+      return { ...e, value: v };
+    });
+    return {
+      maxVal,
+      cells: vals.map((e) => ({
+        key: e.key,
+        label: e.label,
+        value: e.value,
+        intensity: quantizeIntensity(e.value, maxVal),
+        eventCount: e.list.length,
+        events: e.list,
+      })),
+    };
+  };
+
+  const hourRes = finalizeLinear(byHour.map((list, h) => ({ key: String(h), label: `${String(h).padStart(2, '0')}:00`, list })));
+  const dowRes = finalizeLinear(byDow.map((list, d) => ({ key: String(d), label: DAY_OF_WEEK_LABELS[d], list })));
+  const weekRes = finalizeLinear(
+    Array.from(byWeekMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([k, list]) => ({ key: k, label: k, list }))
+  );
+  const monthRes = finalizeLinear(
+    Array.from(byMonthMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([k, list]) => ({ key: k, label: k, list }))
+  );
+  const yearRes = finalizeLinear(
+    Array.from(byYearMap.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([k, list]) => ({ key: k, label: k, list }))
+  );
+
+  return {
+    metric,
+    year,
+    availableYears,
+    annualDays,
+    dayByHourMatrix,
+    byHourOfDay: hourRes.cells,
+    byDayOfWeek: dowRes.cells,
+    byWeek: weekRes.cells,
+    byMonth: monthRes.cells,
+    byYear: yearRes.cells,
+    maxValues: {
+      annualDay: maxAnnual,
+      dayByHour: maxDayByHour,
+      hour: hourRes.maxVal,
+      dayOfWeek: dowRes.maxVal,
+      week: weekRes.maxVal,
+      month: monthRes.maxVal,
+      year: yearRes.maxVal,
+    },
+  };
+}
+
+// --- Listening Session Reconstructor (Exact Sequences + 1-Click Replay) ---
+
+export interface ReconstructedListeningSession {
+  sessionGroupId: string;
+  dateIso: string;
+  startedAt: string;
+  endedAt: string;
+  totalListenedSec: number;
+  qualifiedPlays: number;
+  completedPlays: number;
+  skipCount: number;
+  uniqueTracks: number;
+  deviceId: string;
+  playlistName?: string;
+  events: ListeningSessionEvent[]; // exact chronological playback order!
+}
+
+export function groupEventsIntoSessions(
+  events: ListeningSessionEvent[],
+  gapMinutes = 30
+): ReconstructedListeningSession[] {
+  if (!events.length) return [];
+  const asc = [...events].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const groups: ListeningSessionEvent[][] = [];
+  let cur: ListeningSessionEvent[] = [];
+  let lastEndMs = 0;
+
+  for (const ev of asc) {
+    const startMs = Date.parse(ev.startedAt) || Date.parse(ev.endedAt) || 0;
+    const endMs = Date.parse(ev.endedAt) || startMs;
+    const sameExplicitGroup =
+      cur.length > 0 && ev.sessionGroupId && cur[cur.length - 1].sessionGroupId === ev.sessionGroupId;
+    const withinGap = cur.length > 0 && startMs - lastEndMs <= gapMinutes * 60_000;
+
+    if (cur.length === 0 || sameExplicitGroup || withinGap) {
+      cur.push(ev);
+    } else {
+      groups.push(cur);
+      cur = [ev];
+    }
+    lastEndMs = Math.max(lastEndMs, endMs);
+  }
+  if (cur.length) groups.push(cur);
+
+  return groups
+    .map((list, idx) => {
+      const first = list[0];
+      const last = list[list.length - 1];
+      const uniq = new Set(list.map((e) => `${e.serverId}:${e.trackId}`));
+      const playlistName = list.find((e) => e.playlistName)?.playlistName;
+      return {
+        sessionGroupId: first.sessionGroupId || `session_${first.dateIso}_${idx}`,
+        dateIso: first.dateIso,
+        startedAt: first.startedAt,
+        endedAt: last.endedAt,
+        totalListenedSec: Math.round(list.reduce((s, e) => s + e.listenedSec, 0)),
+        qualifiedPlays: list.filter((e) => e.qualifiedPlay).length,
+        completedPlays: list.filter((e) => e.completedPlay).length,
+        skipCount: list.filter((e) => e.skipped).length,
+        uniqueTracks: uniq.size,
+        deviceId: first.deviceId || 'unknown',
+        playlistName,
+        events: list,
+      };
+    })
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+// --- Customizable Artist, Album & Genre Rankings (All 9 Ranking Metrics) ---
+
+export type EntityRankingMetric =
+  | 'totalListenedSec'
+  | 'qualifiedPlays'
+  | 'completedPlays'
+  | 'avgRatingHalfStars'
+  | 'avgCompletionPct'
+  | 'uniqueSongsExplored'
+  | 'listeningFrequencyPerMonth'
+  | 'recentActivityScore'
+  | 'skipPct';
+
+export interface EntityRankingRow {
+  key: string;
+  label: string;
+  subtitle?: string;
+  entityType: 'artist' | 'album' | 'genre';
+  entityId?: string;
+  serverId?: string;
+  totalListenedSec: number;
+  qualifiedPlays: number;
+  completedPlays: number;
+  totalStarts: number;
+  skipCount: number;
+  skipPct: number;
+  avgCompletionPct: number;
+  avgRatingHalfStars: number;
+  ratedTracksCount: number;
+  uniqueSongsExplored: number;
+  catalogTracksCount: number;
+  listeningFrequencyPerMonth: number;
+  recentActivityScore: number; // weighted plays in last 14 days
+  firstPlayedAt: string | null;
+  lastPlayedAt: string | null;
+  topTrackTitles: string[];
+}
+
+export function buildEntityRankings(
+  events: ListeningSessionEvent[],
+  profileScope: string,
+  entityType: 'artist' | 'album' | 'genre',
+  sortBy: EntityRankingMetric = 'totalListenedSec',
+  opts: {
+    catalogTracks?: Array<{ track: NavidromeTrack; ratingHalfStars: number }>;
+    nowMs?: number;
+  } = {}
+): EntityRankingRow[] {
+  const nowMs = opts.nowMs ?? Date.now();
+  const recent14dMs = nowMs - 14 * 86_400_000;
+
+  // Map catalog track counts & average ratings per entity
+  const catalogMeta = new Map<string, { count: number; ratingSum: number; ratedCount: number }>();
+  for (const item of opts.catalogTracks ?? []) {
+    const t = item.track;
+    const key =
+      entityType === 'artist'
+        ? (t.artist || 'Unknown Artist').toLowerCase()
+        : entityType === 'album'
+          ? `${t.serverId}:${t.albumId || (t.album || 'Unknown Album').toLowerCase()}`
+          : (t.genre || 'Untagged').toLowerCase();
+    const cur = catalogMeta.get(key) ?? { count: 0, ratingSum: 0, ratedCount: 0 };
+    cur.count++;
+    if (item.ratingHalfStars > 0) {
+      cur.ratingSum += item.ratingHalfStars;
+      cur.ratedCount++;
+    }
+    catalogMeta.set(key, cur);
+  }
+
+  const buckets = new Map<string, {
+    label: string;
+    subtitle?: string;
+    entityId?: string;
+    serverId?: string;
+    totalListenedSec: number;
+    qualifiedPlays: number;
+    completedPlays: number;
+    totalStarts: number;
+    skipCount: number;
+    sumCoverage: number;
+    trackSet: Set<string>;
+    trackCounts: Map<string, number>;
+    ratingByTrack: Map<string, number>;
+    firstPlayedAt: string | null;
+    lastPlayedAt: string | null;
+    recentScore: number;
+  }>();
+
+  for (const ev of events) {
+    const key =
+      entityType === 'artist'
+        ? (ev.artist || 'Unknown Artist').toLowerCase()
+        : entityType === 'album'
+          ? `${ev.serverId}:${ev.albumId || (ev.album || 'Unknown Album').toLowerCase()}`
+          : (ev.genre || 'Untagged').toLowerCase();
+    const label =
+      entityType === 'artist'
+        ? ev.artist || 'Unknown Artist'
+        : entityType === 'album'
+          ? ev.album || 'Unknown Album'
+          : ev.genre || 'Untagged';
+
+    let b = buckets.get(key);
+    if (!b) {
+      b = {
+        label,
+        subtitle: entityType === 'album' ? ev.artist : undefined,
+        entityId: entityType === 'artist' ? ev.artistId : entityType === 'album' ? ev.albumId : undefined,
+        serverId: ev.serverId,
+        totalListenedSec: 0,
+        qualifiedPlays: 0,
+        completedPlays: 0,
+        totalStarts: 0,
+        skipCount: 0,
+        sumCoverage: 0,
+        trackSet: new Set(),
+        trackCounts: new Map(),
+        ratingByTrack: new Map(),
+        firstPlayedAt: null,
+        lastPlayedAt: null,
+        recentScore: 0,
+      };
+      buckets.set(key, b);
+    }
+
+    b.totalStarts++;
+    b.totalListenedSec += ev.listenedSec;
+    if (ev.qualifiedPlay) b.qualifiedPlays++;
+    if (ev.completedPlay) b.completedPlays++;
+    if (ev.skipped) b.skipCount++;
+    b.sumCoverage += ev.uniqueCoveragePct;
+    const tk = `${ev.serverId}:${ev.trackId}`;
+    b.trackSet.add(tk);
+    b.trackCounts.set(ev.title, (b.trackCounts.get(ev.title) ?? 0) + (ev.qualifiedPlay ? 1 : 0.25));
+
+    const r = musicRatings.getCachedHalfStars(profileScope, ev.serverId, ev.trackId);
+    if (r > 0) b.ratingByTrack.set(tk, r);
+
+    if (!b.firstPlayedAt || ev.startedAt < b.firstPlayedAt) b.firstPlayedAt = ev.startedAt;
+    if (!b.lastPlayedAt || ev.endedAt > b.lastPlayedAt) b.lastPlayedAt = ev.endedAt;
+    const endMs = Date.parse(ev.endedAt) || 0;
+    if (endMs >= recent14dMs) {
+      b.recentScore += ev.listenedSec / 60 + (ev.completedPlay ? 2 : ev.qualifiedPlay ? 1 : 0);
+    }
+  }
+
+  const rows: EntityRankingRow[] = [];
+  for (const [key, b] of buckets.entries()) {
+    const cat = catalogMeta.get(key);
+    let avgRatingHalfStars = 0;
+    let ratedTracksCount = 0;
+    if (cat && cat.ratedCount > 0) {
+      avgRatingHalfStars = Math.round((cat.ratingSum / cat.ratedCount) * 10) / 10;
+      ratedTracksCount = cat.ratedCount;
+    } else if (b.ratingByTrack.size > 0) {
+      const sum = Array.from(b.ratingByTrack.values()).reduce((s, x) => s + x, 0);
+      avgRatingHalfStars = Math.round((sum / b.ratingByTrack.size) * 10) / 10;
+      ratedTracksCount = b.ratingByTrack.size;
+    }
+
+    const firstMs = b.firstPlayedAt ? Date.parse(b.firstPlayedAt) : NaN;
+    const spanMonths = Number.isFinite(firstMs) ? Math.max(1, (nowMs - firstMs) / (30 * 86_400_000)) : 1;
+    const topTrackTitles = Array.from(b.trackCounts.entries())
+      .sort((a, x) => x[1] - a[1])
+      .slice(0, 5)
+      .map(([t]) => t);
+
+    rows.push({
+      key,
+      label: b.label,
+      subtitle: b.subtitle,
+      entityType,
+      entityId: b.entityId,
+      serverId: b.serverId,
+      totalListenedSec: Math.round(b.totalListenedSec),
+      qualifiedPlays: b.qualifiedPlays,
+      completedPlays: b.completedPlays,
+      totalStarts: b.totalStarts,
+      skipCount: b.skipCount,
+      skipPct: b.totalStarts > 0 ? Math.round((b.skipCount / b.totalStarts) * 1000) / 10 : 0,
+      avgCompletionPct: b.totalStarts > 0 ? Math.round(Math.min(100, b.sumCoverage / b.totalStarts) * 10) / 10 : 0,
+      avgRatingHalfStars,
+      ratedTracksCount,
+      uniqueSongsExplored: b.trackSet.size,
+      catalogTracksCount: cat?.count ?? b.trackSet.size,
+      listeningFrequencyPerMonth: Math.round((b.qualifiedPlays / spanMonths) * 10) / 10,
+      recentActivityScore: Math.round(b.recentScore * 10) / 10,
+      firstPlayedAt: b.firstPlayedAt,
+      lastPlayedAt: b.lastPlayedAt,
+      topTrackTitles,
+    });
+  }
+
+  return rows.sort((a, b) => (b[sortBy] - a[sortBy]) || (b.totalListenedSec - a.totalListenedSec));
+}
+
+// --- Diversity Statistics (Shannon Entropy Normalized 0..100) ---
+
+export interface DiversityStats {
+  artistDiversityPct: number;
+  genreDiversityPct: number;
+  topArtistSharePct: number;
+  topGenreSharePct: number;
+  uniqueArtists: number;
+  uniqueGenres: number;
+}
+
+export function computeListeningDiversity(report: ListeningDashboardReport): DiversityStats {
+  const calcEntropyPct = (groups: GroupStatRow[]) => {
+    const total = groups.reduce((s, g) => s + g.totalListenedSec, 0);
+    if (total <= 0 || groups.length <= 1) return { diversityPct: groups.length === 1 ? 0 : 0, topSharePct: groups.length ? 100 : 0 };
+    let h = 0;
+    for (const g of groups) {
+      if (g.totalListenedSec <= 0) continue;
+      const p = g.totalListenedSec / total;
+      h -= p * Math.log2(p);
+    }
+    const maxH = Math.log2(groups.length);
+    return {
+      diversityPct: maxH > 0 ? Math.round((h / maxH) * 1000) / 10 : 0,
+      topSharePct: Math.round((groups[0].totalListenedSec / total) * 1000) / 10,
+    };
+  };
+
+  const a = calcEntropyPct(report.topArtists);
+  const g = calcEntropyPct(report.byGenre);
+  return {
+    artistDiversityPct: a.diversityPct,
+    genreDiversityPct: g.diversityPct,
+    topArtistSharePct: a.topSharePct,
+    topGenreSharePct: g.topSharePct,
+    uniqueArtists: report.topArtists.length,
+    uniqueGenres: report.byGenre.length,
+  };
+}
+
+// --- Personal Music Wrapped (Weekly / Monthly / Quarterly / Annual / Lifetime / Custom) & Period Comparison ---
+
+export type WrappedPreset = 'weekly' | 'monthly' | 'quarterly' | 'annual' | 'lifetime' | 'custom';
+
+export interface MusicWrappedReport {
+  preset: WrappedPreset;
+  title: string;
+  subtitle: string;
+  fromDateIso?: string;
+  toDateIso?: string;
+  hasData: boolean;
+  totalHours: number;
+  totalMinutes: number;
+  totalPlays: number;
+  completedPlays: number;
+  uniqueSongs: number;
+  uniqueArtists: number;
+  uniqueAlbums: number;
+  longestStreakDays: number;
+  avgCompletionPct: number;
+  skipPct: number;
+  offlineSharePct: number;
+  peakHourOfDay: number | null;
+  peakDayOfWeek: string | null;
+  topSongs: ComputedTrackMetrics[];
+  topArtists: GroupStatRow[];
+  topAlbums: GroupStatRow[];
+  favoriteGenres: GroupStatRow[];
+  highestRatedSongs: Array<{ trackId: string; serverId: string; title: string; artist: string; album: string; halfStars: number }>;
+  mostSkippedSongs: ComputedTrackMetrics[];
+  newDiscoveries: ListeningDashboardReport['newDiscoveries'];
+  diversity: DiversityStats;
+  trendsByDay: ListeningDashboardReport['byDay'];
+  trendsByMonth: ListeningDashboardReport['byMonth'];
+  preferenceShifts: Array<{ genre: string; currentSharePct: number; previousSharePct: number; deltaPct: number }>;
+  milestonesReachedInPeriod: string[];
+  heatmap: ListeningHeatmapsBundle;
+}
+
+export interface PeriodComparisonReport {
+  labelA: string;
+  labelB: string;
+  hoursA: number;
+  hoursB: number;
+  hoursDelta: number;
+  playsA: number;
+  playsB: number;
+  playsDelta: number;
+  uniqueSongsA: number;
+  uniqueSongsB: number;
+  uniqueArtistsA: number;
+  uniqueArtistsB: number;
+  completionPctA: number;
+  completionPctB: number;
+  skipPctA: number;
+  skipPctB: number;
+  diversityA: DiversityStats;
+  diversityB: DiversityStats;
+  genreShifts: Array<{ genre: string; shareAPct: number; shareBPct: number; deltaPct: number }>;
+  newArtistsInB: string[];
+  droppedArtistsFromA: string[];
+}
+
+export function resolveWrappedBounds(
+  preset: WrappedPreset,
+  anchorDateIso = getLocalDateIso(),
+  customFrom?: string,
+  customTo?: string
+): { title: string; subtitle: string; fromDateIso?: string; toDateIso?: string; prevFrom?: string; prevTo?: string } {
+  const [y, m, d] = anchorDateIso.split('-').map(Number);
+  const anchor = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1));
+  const iso = (dt: Date) => dt.toISOString().slice(0, 10);
+
+  if (preset === 'lifetime') {
+    return { title: 'Lifetime Music Review', subtitle: 'All measured Planaday listening history' };
+  }
+  if (preset === 'custom') {
+    return {
+      title: 'Custom Music Wrapped',
+      subtitle: `${customFrom || 'Start'} to ${customTo || anchorDateIso}`,
+      fromDateIso: customFrom || undefined,
+      toDateIso: customTo || anchorDateIso,
+    };
+  }
+  if (preset === 'weekly') {
+    const start = new Date(anchor.getTime() - 6 * 86_400_000);
+    const prevEnd = new Date(start.getTime() - 86_400_000);
+    const prevStart = new Date(prevEnd.getTime() - 6 * 86_400_000);
+    return {
+      title: 'Weekly Music Review',
+      subtitle: `${iso(start)} – ${iso(anchor)}`,
+      fromDateIso: iso(start),
+      toDateIso: iso(anchor),
+      prevFrom: iso(prevStart),
+      prevTo: iso(prevEnd),
+    };
+  }
+  if (preset === 'monthly') {
+    const start = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), 1));
+    const end = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + 1, 0));
+    const prevStart = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() - 1, 1));
+    const prevEnd = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), 0));
+    return {
+      title: `Monthly Music Wrapped · ${iso(start).slice(0, 7)}`,
+      subtitle: `${iso(start)} – ${iso(end)}`,
+      fromDateIso: iso(start),
+      toDateIso: iso(end),
+      prevFrom: iso(prevStart),
+      prevTo: iso(prevEnd),
+    };
+  }
+  if (preset === 'quarterly') {
+    const q = Math.floor(anchor.getUTCMonth() / 3);
+    const start = new Date(Date.UTC(anchor.getUTCFullYear(), q * 3, 1));
+    const end = new Date(Date.UTC(anchor.getUTCFullYear(), q * 3 + 3, 0));
+    const prevStart = new Date(Date.UTC(anchor.getUTCFullYear(), (q - 1) * 3, 1));
+    const prevEnd = new Date(Date.UTC(anchor.getUTCFullYear(), q * 3, 0));
+    return {
+      title: `Q${q + 1} ${anchor.getUTCFullYear()} Music Wrapped`,
+      subtitle: `${iso(start)} – ${iso(end)}`,
+      fromDateIso: iso(start),
+      toDateIso: iso(end),
+      prevFrom: iso(prevStart),
+      prevTo: iso(prevEnd),
+    };
+  }
+  // annual
+  const yr = anchor.getUTCFullYear();
+  return {
+    title: `${yr} Annual Music Wrapped`,
+    subtitle: `${yr}-01-01 – ${yr}-12-31`,
+    fromDateIso: `${yr}-01-01`,
+    toDateIso: `${yr}-12-31`,
+    prevFrom: `${yr - 1}-01-01`,
+    prevTo: `${yr - 1}-12-31`,
+  };
+}
+
+export function compareListeningPeriods(
+  reportA: ListeningDashboardReport,
+  reportB: ListeningDashboardReport,
+  labelA: string,
+  labelB: string
+): PeriodComparisonReport {
+  const totalA = Math.max(1, reportA.totalListenedSec);
+  const totalB = Math.max(1, reportB.totalListenedSec);
+  const genreKeys = new Set([...reportA.byGenre.map((g) => g.label), ...reportB.byGenre.map((g) => g.label)]);
+  const mapA = new Map(reportA.byGenre.map((g) => [g.label, (g.totalListenedSec / totalA) * 100]));
+  const mapB = new Map(reportB.byGenre.map((g) => [g.label, (g.totalListenedSec / totalB) * 100]));
+  const genreShifts = Array.from(genreKeys)
+    .map((genre) => {
+      const shareAPct = Math.round((mapA.get(genre) ?? 0) * 10) / 10;
+      const shareBPct = Math.round((mapB.get(genre) ?? 0) * 10) / 10;
+      return { genre, shareAPct, shareBPct, deltaPct: Math.round((shareBPct - shareAPct) * 10) / 10 };
+    })
+    .sort((x, y) => Math.abs(y.deltaPct) - Math.abs(x.deltaPct))
+    .slice(0, 12);
+
+  const artistsA = new Set(reportA.topArtists.map((a) => a.label));
+  const artistsB = new Set(reportB.topArtists.map((a) => a.label));
+  const newArtistsInB = reportB.topArtists.filter((a) => !artistsA.has(a.label)).slice(0, 10).map((a) => a.label);
+  const droppedArtistsFromA = reportA.topArtists.filter((a) => !artistsB.has(a.label)).slice(0, 10).map((a) => a.label);
+
+  return {
+    labelA,
+    labelB,
+    hoursA: Math.round(reportA.totalHours * 100) / 100,
+    hoursB: Math.round(reportB.totalHours * 100) / 100,
+    hoursDelta: Math.round((reportB.totalHours - reportA.totalHours) * 100) / 100,
+    playsA: reportA.qualifiedPlays,
+    playsB: reportB.qualifiedPlays,
+    playsDelta: reportB.qualifiedPlays - reportA.qualifiedPlays,
+    uniqueSongsA: reportA.uniqueTracksPlayed,
+    uniqueSongsB: reportB.uniqueTracksPlayed,
+    uniqueArtistsA: reportA.uniqueArtistsPlayed,
+    uniqueArtistsB: reportB.uniqueArtistsPlayed,
+    completionPctA: Math.round(reportA.avgCompletionPct * 10) / 10,
+    completionPctB: Math.round(reportB.avgCompletionPct * 10) / 10,
+    skipPctA: Math.round(reportA.skipPct * 10) / 10,
+    skipPctB: Math.round(reportB.skipPct * 10) / 10,
+    diversityA: computeListeningDiversity(reportA),
+    diversityB: computeListeningDiversity(reportB),
+    genreShifts,
+    newArtistsInB,
+    droppedArtistsFromA,
+  };
+}
+
+export async function buildMusicWrapped(
+  profileScope: string,
+  preset: WrappedPreset,
+  opts: { anchorDateIso?: string; customFrom?: string; customTo?: string; serverId?: string } = {}
+): Promise<MusicWrappedReport> {
+  const bounds = resolveWrappedBounds(preset, opts.anchorDateIso, opts.customFrom, opts.customTo);
+  const [report, prevReport] = await Promise.all([
+    buildListeningDashboardReport({
+      profileScope,
+      fromDateIso: bounds.fromDateIso,
+      toDateIso: bounds.toDateIso,
+      serverId: opts.serverId,
+    }),
+    bounds.prevFrom && bounds.prevTo
+      ? buildListeningDashboardReport({
+          profileScope,
+          fromDateIso: bounds.prevFrom,
+          toDateIso: bounds.prevTo,
+          serverId: opts.serverId,
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const heatmapYear = bounds.toDateIso ? Number(bounds.toDateIso.slice(0, 4)) : new Date().getFullYear();
+  const heatmap = buildListeningHeatmaps(report.events, 'minutes', heatmapYear);
+
+  const peakHour = report.byHourOfDay.reduce<{ hour: number; minutes: number } | null>(
+    (best, cur) => (cur.minutes > (best?.minutes ?? 0) ? cur : best),
+    null
+  );
+  const peakDow = heatmap.byDayOfWeek.reduce<HeatmapCell | null>(
+    (best, cur) => (cur.value > (best?.value ?? 0) ? cur : best),
+    null
+  );
+  const totalMode = report.offlineEvents + report.streamedEvents;
+
+  // Highest-rated songs listened to in period (or rated in period)
+  await musicRatings.ensureScopeLoaded(profileScope);
+  const highestRatedSongs = report.topSongs
+    .filter((s) => s.ratingHalfStars > 0)
+    .sort((a, b) => b.ratingHalfStars - a.ratingHalfStars || b.qualifiedPlays - a.qualifiedPlays)
+    .slice(0, 10)
+    .map((s) => ({
+      trackId: s.trackId,
+      serverId: s.serverId,
+      title: s.title,
+      artist: s.artist,
+      album: s.album,
+      halfStars: s.ratingHalfStars,
+    }));
+
+  const preferenceShifts = prevReport
+    ? compareListeningPeriods(prevReport, report, 'Previous', bounds.title).genreShifts.map((g) => ({
+        genre: g.genre,
+        currentSharePct: g.shareBPct,
+        previousSharePct: g.shareAPct,
+        deltaPct: g.deltaPct,
+      }))
+    : [];
+
+  const milestonesReachedInPeriod: string[] = [];
+  if (report.totalHours >= 100) milestonesReachedInPeriod.push(`100+ listening hours (${report.totalHours.toFixed(1)}h)`);
+  else if (report.totalHours >= 25) milestonesReachedInPeriod.push(`25+ listening hours (${report.totalHours.toFixed(1)}h)`);
+  if (report.uniqueTracksPlayed >= 500) milestonesReachedInPeriod.push(`${report.uniqueTracksPlayed} unique songs explored`);
+  else if (report.uniqueTracksPlayed >= 100) milestonesReachedInPeriod.push(`100+ unique songs (${report.uniqueTracksPlayed})`);
+  if (report.longestStreakDays >= 7) milestonesReachedInPeriod.push(`${report.longestStreakDays}-day listening streak`);
+  if (report.newDiscoveries.length >= 25) milestonesReachedInPeriod.push(`${report.newDiscoveries.length} brand-new discoveries`);
+
+  return {
+    preset,
+    title: bounds.title,
+    subtitle: bounds.subtitle,
+    fromDateIso: bounds.fromDateIso,
+    toDateIso: bounds.toDateIso,
+    hasData: report.measuredEventsCount > 0,
+    totalHours: Math.round(report.totalHours * 100) / 100,
+    totalMinutes: Math.round(report.totalMinutes * 10) / 10,
+    totalPlays: report.qualifiedPlays,
+    completedPlays: report.completedPlays,
+    uniqueSongs: report.uniqueTracksPlayed,
+    uniqueArtists: report.uniqueArtistsPlayed,
+    uniqueAlbums: report.uniqueAlbumsPlayed,
+    longestStreakDays: report.longestStreakDays,
+    avgCompletionPct: Math.round(report.avgCompletionPct * 10) / 10,
+    skipPct: Math.round(report.skipPct * 10) / 10,
+    offlineSharePct: totalMode > 0 ? Math.round((report.offlineEvents / totalMode) * 1000) / 10 : 0,
+    peakHourOfDay: peakHour ? peakHour.hour : null,
+    peakDayOfWeek: peakDow && peakDow.value > 0 ? peakDow.label : null,
+    topSongs: report.topSongs.slice(0, 10),
+    topArtists: report.topArtists.slice(0, 10),
+    topAlbums: report.topAlbums.slice(0, 10),
+    favoriteGenres: report.byGenre.slice(0, 8),
+    highestRatedSongs,
+    mostSkippedSongs: report.mostSkippedSongs.slice(0, 8),
+    newDiscoveries: report.newDiscoveries.slice(0, 15),
+    diversity: computeListeningDiversity(report),
+    trendsByDay: report.byDay,
+    trendsByMonth: report.byMonth,
+    preferenceShifts,
+    milestonesReachedInPeriod,
+    heatmap,
+  };
+}
+
+/**
+ * Generates a high-resolution PNG share card for Personal Music Wrapped using standard 2D Canvas
+ * (100% local, cross-browser, never sends private listening data to external services).
+ */
+export async function exportWrappedToPngBlob(wrapped: MusicWrappedReport): Promise<Blob | null> {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1350;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createLinearGradient(0, 0, 1080, 1350);
+  grad.addColorStop(0, '#161b26');
+  grad.addColorStop(0.5, '#1f293d');
+  grad.addColorStop(1, '#121620');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1080, 1350);
+
+  // Subtle decorative glow circles
+  ctx.fillStyle = 'rgba(210, 148, 72, 0.14)';
+  ctx.beginPath();
+  ctx.arc(920, 180, 260, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(92, 164, 140, 0.12)';
+  ctx.beginPath();
+  ctx.arc(160, 1180, 280, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#e5b168';
+  ctx.font = 'bold 26px system-ui, sans-serif';
+  ctx.fillText('PLANADAY MUSIC WRAPPED', 72, 92);
+
+  ctx.fillStyle = '#f8f5ef';
+  ctx.font = 'bold 54px system-ui, sans-serif';
+  ctx.fillText(wrapped.title.slice(0, 34), 72, 164);
+
+  ctx.fillStyle = '#aeb7c7';
+  ctx.font = '26px system-ui, sans-serif';
+  ctx.fillText(wrapped.subtitle, 72, 208);
+
+  // KPI cards (2x3)
+  const kpis = [
+    ['Listening Hours', `${wrapped.totalHours.toFixed(1)}h`],
+    ['Qualified Plays', String(wrapped.totalPlays)],
+    ['Unique Songs', String(wrapped.uniqueSongs)],
+    ['Unique Artists', String(wrapped.uniqueArtists)],
+    ['Longest Streak', `${wrapped.longestStreakDays} days`],
+    ['Avg Completion', `${wrapped.avgCompletionPct.toFixed(0)}%`],
+  ];
+  kpis.forEach(([label, value], i) => {
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    const x = 72 + col * 320;
+    const y = 250 + row * 130;
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(x, y, 296, 108);
+    ctx.fillStyle = '#aeb7c7';
+    ctx.font = '20px system-ui, sans-serif';
+    ctx.fillText(label, x + 20, y + 36);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 38px system-ui, sans-serif';
+    ctx.fillText(value, x + 20, y + 84);
+  });
+
+  // Top Artists
+  ctx.fillStyle = '#e5b168';
+  ctx.font = 'bold 28px system-ui, sans-serif';
+  ctx.fillText('Top Artists', 72, 566);
+  wrapped.topArtists.slice(0, 5).forEach((a, idx) => {
+    const y = 612 + idx * 46;
+    ctx.fillStyle = '#f8f5ef';
+    ctx.font = '24px system-ui, sans-serif';
+    ctx.fillText(`${idx + 1}. ${a.label.slice(0, 32)}`, 72, y);
+    ctx.fillStyle = '#9aa6ba';
+    ctx.fillText(`${(a.totalListenedSec / 60).toFixed(0)}m · ${a.qualifiedPlays} plays`, 660, y);
+  });
+
+  // Top Songs
+  ctx.fillStyle = '#e5b168';
+  ctx.font = 'bold 28px system-ui, sans-serif';
+  ctx.fillText('Top Songs', 72, 886);
+  wrapped.topSongs.slice(0, 5).forEach((s, idx) => {
+    const y = 932 + idx * 46;
+    ctx.fillStyle = '#f8f5ef';
+    ctx.font = '24px system-ui, sans-serif';
+    ctx.fillText(`${idx + 1}. ${s.title.slice(0, 26)} — ${s.artist.slice(0, 18)}`, 72, y);
+    ctx.fillStyle = '#9aa6ba';
+    ctx.fillText(`${s.qualifiedPlays} plays`, 840, y);
+  });
+
+  // Top Genres Footer
+  ctx.fillStyle = '#e5b168';
+  ctx.font = 'bold 24px system-ui, sans-serif';
+  ctx.fillText('Top Genres & Diversity', 72, 1200);
+  ctx.fillStyle = '#d3dbe8';
+  ctx.font = '22px system-ui, sans-serif';
+  const genreLine = wrapped.favoriteGenres.slice(0, 4).map((g) => g.label).join(' · ') || 'Not yet tagged';
+  ctx.fillText(
+    `${genreLine}  |  Artist Diversity ${wrapped.diversity.artistDiversityPct.toFixed(0)}%`,
+    72,
+    1240
+  );
+
+  ctx.fillStyle = '#7e8aa0';
+  ctx.font = '18px system-ui, sans-serif';
+  ctx.fillText('Generated privately on-device by Planaday Music (zero external AI upload)', 72, 1304);
+
+  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'));
+}
+
+/**
+ * Generates a vector PDF summary of Personal Music Wrapped completely offline using `pdf-lib`.
+ */
+export async function exportWrappedToPdfBytes(wrapped: MusicWrappedReport): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([612, 792]);
+  const fontBold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const fontReg = await pdf.embedFont(StandardFonts.Helvetica);
+
+  const safeAscii = (s: string) => s.replace(/[^\x20-\x7E]/g, '?');
+  let y = 744;
+
+  page.drawText('PLANADAY MUSIC WRAPPED', { x: 48, y, size: 11, font: fontBold, color: rgb(0.65, 0.42, 0.16) });
+  y -= 24;
+  page.drawText(safeAscii(wrapped.title), { x: 48, y, size: 22, font: fontBold, color: rgb(0.12, 0.15, 0.2) });
+  y -= 18;
+  page.drawText(safeAscii(wrapped.subtitle), { x: 48, y, size: 11, font: fontReg, color: rgb(0.38, 0.42, 0.48) });
+  y -= 28;
+
+  const summaryLine = `Hours: ${wrapped.totalHours.toFixed(1)}h  |  Plays: ${wrapped.totalPlays}  |  Songs: ${wrapped.uniqueSongs}  |  Artists: ${wrapped.uniqueArtists}  |  Albums: ${wrapped.uniqueAlbums}  |  Streak: ${wrapped.longestStreakDays}d`;
+  page.drawText(safeAscii(summaryLine), { x: 48, y, size: 10.5, font: fontBold, color: rgb(0.18, 0.22, 0.28) });
+  y -= 16;
+  const qualityLine = `Avg Completion: ${wrapped.avgCompletionPct.toFixed(1)}%  |  Skip Rate: ${wrapped.skipPct.toFixed(1)}%  |  Offline Share: ${wrapped.offlineSharePct.toFixed(1)}%  |  Artist Diversity: ${wrapped.diversity.artistDiversityPct.toFixed(0)}%`;
+  page.drawText(safeAscii(qualityLine), { x: 48, y, size: 9.5, font: fontReg, color: rgb(0.35, 0.39, 0.45) });
+  y -= 28;
+
+  const drawList = (heading: string, rows: string[]) => {
+    if (y < 90) return;
+    page.drawText(safeAscii(heading), { x: 48, y, size: 13, font: fontBold, color: rgb(0.14, 0.18, 0.26) });
+    y -= 16;
+    if (!rows.length) {
+      page.drawText('No measured entries in this period.', { x: 56, y, size: 9.5, font: fontReg, color: rgb(0.45, 0.48, 0.54) });
+      y -= 18;
+      return;
+    }
+    for (const line of rows) {
+      if (y < 60) break;
+      page.drawText(safeAscii(line.slice(0, 92)), { x: 56, y, size: 9.5, font: fontReg, color: rgb(0.18, 0.2, 0.24) });
+      y -= 14;
+    }
+    y -= 10;
+  };
+
+  drawList(
+    'Top Songs',
+    wrapped.topSongs.slice(0, 8).map((s, i) => `${i + 1}. ${s.title} - ${s.artist} (${s.qualifiedPlays} plays, ${s.totalMinutesListened.toFixed(1)}m, ${s.avgPlayedPct.toFixed(0)}% avg)`)
+  );
+  drawList(
+    'Top Artists',
+    wrapped.topArtists.slice(0, 8).map((a, i) => `${i + 1}. ${a.label} (${(a.totalListenedSec / 60).toFixed(1)}m, ${a.qualifiedPlays} plays, ${a.uniqueTracks} songs)`)
+  );
+  drawList(
+    'Top Albums',
+    wrapped.topAlbums.slice(0, 6).map((a, i) => `${i + 1}. ${a.label} - ${a.subtitle || ''} (${(a.totalListenedSec / 60).toFixed(1)}m, ${a.qualifiedPlays} plays)`)
+  );
+  drawList(
+    'Favorite Genres & Milestones',
+    [
+      ...wrapped.favoriteGenres.slice(0, 5).map((g) => `Genre: ${g.label} (${(g.totalListenedSec / 60).toFixed(1)}m, ${g.qualifiedPlays} plays)`),
+      ...wrapped.milestonesReachedInPeriod.map((m) => `Milestone: ${m}`),
+    ]
+  );
+
+  page.drawText('Generated locally by Planaday Music (private on-device data; no external AI transmission).', {
+    x: 48,
+    y: 36,
+    size: 8.5,
+    font: fontReg,
+    color: rgb(0.45, 0.48, 0.54),
+  });
+
+  return pdf.save();
+}
+
+// --- Historical Listening Data Importer (Planaday JSON / ListenBrainz JSON / Last.fm CSV / Spotify JSON) ---
+
+export async function importHistoricalListeningData(
+  profileScope: string,
+  rawText: string,
+  format: 'planaday_json' | 'listenbrainz_json' | 'lastfm_csv' | 'spotify_json',
+  defaultServerId = 'imported_history'
+): Promise<{ importedCount: number; skippedDuplicates: number; errors: number }> {
+  let importedCount = 0;
+  let skippedDuplicates = 0;
+  let errors = 0;
+  const toPut: ListeningSessionEvent[] = [];
+
+  const mkDeterministicId = (ts: string, artist: string, title: string) => {
+    const clean = `${profileScope}|${ts}|${artist.toLowerCase()}|${title.toLowerCase()}`;
+    let hash = 2166136261;
+    for (let i = 0; i < clean.length; i++) {
+      hash ^= clean.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return `imp_${(hash >>> 0).toString(16)}_${ts.slice(0, 10)}`;
+  };
+
+  const pushCandidate = (c: {
+    id?: string;
+    title: string;
+    artist: string;
+    album?: string;
+    genre?: string;
+    year?: number;
+    durationSec?: number;
+    listenedSec?: number;
+    playedAtIso: string;
+    trackId?: string;
+    serverId?: string;
+  }) => {
+    if (!c.title?.trim() || !c.artist?.trim()) {
+      errors++;
+      return;
+    }
+    const dt = new Date(c.playedAtIso);
+    if (!Number.isFinite(dt.getTime())) {
+      errors++;
+      return;
+    }
+    const iso = dt.toISOString();
+    const dur = Math.max(1, Math.round(c.durationSec || c.listenedSec || 180));
+    const listened = Math.max(1, Math.round(c.listenedSec || dur));
+    const cov = Math.min(100, Math.round((listened / dur) * 1000) / 10);
+    const id = c.id || mkDeterministicId(iso, c.artist, c.title);
+
+    toPut.push({
+      id,
+      profileScope,
+      serverId: c.serverId || defaultServerId,
+      trackId: c.trackId || `imp_trk_${c.artist.toLowerCase().replace(/[^a-z0-9]/g, '')}_${c.title.toLowerCase().replace(/[^a-z0-9]/g, '')}`,
+      title: c.title.trim(),
+      artist: c.artist.trim(),
+      albumArtist: c.artist.trim(),
+      album: (c.album || 'Imported History').trim(),
+      genre: c.genre?.trim() || undefined,
+      year: c.year,
+      durationSec: dur,
+      listenedSec: listened,
+      uniqueCoveredSec: Math.min(dur, listened),
+      uniqueCoveragePct: cov,
+      outcome: cov >= 80 ? 'completed' : listened >= 30 ? 'qualified' : 'partial',
+      qualifiedPlay: listened >= 30 || cov >= 50,
+      completedPlay: cov >= 80,
+      skipped: cov < 50 && listened < 30,
+      earlySkip: listened < 30 && cov <= 20,
+      lateSkip: false,
+      isRepeat: false,
+      offline: false,
+      deviceId: 'historical_import',
+      imported: true,
+      startedAt: new Date(dt.getTime() - listened * 1000).toISOString(),
+      endedAt: iso,
+      dateIso: getLocalDateIso(dt),
+      hourOfDay: dt.getHours(),
+      source: 'historical_import',
+    });
+  };
+
+  try {
+    if (format === 'planaday_json') {
+      const parsed = JSON.parse(rawText) as { events?: ListeningSessionEvent[] };
+      for (const ev of parsed.events ?? []) {
+        pushCandidate({
+          id: ev.id,
+          title: ev.title,
+          artist: ev.artist,
+          album: ev.album,
+          genre: ev.genre,
+          year: ev.year,
+          durationSec: ev.durationSec,
+          listenedSec: ev.listenedSec,
+          playedAtIso: ev.endedAt || ev.startedAt,
+          trackId: ev.trackId,
+          serverId: ev.serverId,
+        });
+      }
+    } else if (format === 'listenbrainz_json') {
+      const parsed = JSON.parse(rawText);
+      const arr = Array.isArray(parsed) ? parsed : parsed?.payload?.listens ?? [];
+      for (const item of arr) {
+        const meta = item.track_metadata || item;
+        const tsMs = typeof item.listened_at === 'number' ? item.listened_at * 1000 : Date.parse(item.listened_at || '');
+        pushCandidate({
+          title: meta.track_name || meta.title || '',
+          artist: meta.artist_name || meta.artist || '',
+          album: meta.release_name || meta.album || '',
+          durationSec: Math.round((meta.additional_info?.duration_ms ?? 180_000) / 1000),
+          playedAtIso: new Date(tsMs).toISOString(),
+        });
+      }
+    } else if (format === 'spotify_json') {
+      const parsed = JSON.parse(rawText);
+      const arr = Array.isArray(parsed) ? parsed : [];
+      for (const item of arr) {
+        const title = item.master_metadata_track_name || item.trackName || '';
+        const artist = item.master_metadata_album_artist_name || item.artistName || '';
+        const album = item.master_metadata_album_album_name || '';
+        const msPlayed = Number(item.ms_played ?? item.msPlayed ?? 0);
+        const ts = item.ts || item.endTime || '';
+        pushCandidate({
+          title,
+          artist,
+          album,
+          listenedSec: Math.round(msPlayed / 1000),
+          durationSec: Math.max(30, Math.round(msPlayed / 1000)),
+          playedAtIso: ts,
+        });
+      }
+    } else if (format === 'lastfm_csv') {
+      // CSV format: artist,album,track,date_uts_or_iso (header optional)
+      const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      for (let i = 0; i < lines.length; i++) {
+        const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+        if (i === 0 && /artist/i.test(cols[0])) continue;
+        if (cols.length < 4) {
+          errors++;
+          continue;
+        }
+        const [artist, album, title, rawDate] = cols;
+        const asNum = Number(rawDate);
+        const iso = Number.isFinite(asNum) && asNum > 1_000_000_000 ? new Date(asNum * 1000).toISOString() : rawDate;
+        pushCandidate({ artist, album, title, playedAtIso: iso });
+      }
+    }
+  } catch {
+    return { importedCount: 0, skippedDuplicates: 0, errors: 1 };
+  }
+
+  // Deduplicate against existing listeningEvents
+  const existing = await offlineMusicDb.listeningEvents.where('profileScope').equals(profileScope).primaryKeys();
+  const existingSet = new Set(existing);
+  const fresh: ListeningSessionEvent[] = [];
+  for (const ev of toPut) {
+    if (existingSet.has(ev.id)) {
+      skippedDuplicates++;
+    } else {
+      existingSet.add(ev.id);
+      fresh.push(ev);
+    }
+  }
+
+  if (fresh.length) {
+    await offlineMusicDb.listeningEvents.bulkPut(fresh);
+    importedCount = fresh.length;
+    // Notify subscribers cleanly
+    await musicAnalytics.ensureScopeLoaded(profileScope);
+  }
+  return { importedCount, skippedDuplicates, errors };
+}
+
+// --- Listening History Calendar Digest & Fast Period Map (Calendar / Daily / Weekly / Monthly / Yearly Spreads) ---
+
+export interface DateListeningDigest {
+  dateIso: string;
+  totalMinutes: number;
+  qualifiedPlays: number;
+  completedPlays: number;
+  skippedCount: number;
+  events: ListeningSessionEvent[];
+  sessions: ReconstructedListeningSession[];
+  uniqueArtists: string[];
+  uniqueAlbums: string[];
+  newDiscoveries: ListeningSessionEvent[];
+  skippedEvents: ListeningSessionEvent[];
+  ratingChanges: RatingHistoryTimelineEntry[];
+}
+
+export async function getListeningDigestForDate(
+  profileScope: string,
+  dateIso: string
+): Promise<DateListeningDigest> {
+  await musicRatings.ensureScopeLoaded(profileScope);
+  const allEvents = await offlineMusicDb.listeningEvents.where('profileScope').equals(profileScope).toArray();
+  const dayEvents = allEvents
+    .filter((e) => e.dateIso === dateIso)
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+
+  const firstEverByTrack = new Map<string, string>();
+  for (const ev of allEvents) {
+    const k = `${ev.serverId}:${ev.trackId}`;
+    const prev = firstEverByTrack.get(k);
+    if (!prev || ev.dateIso < prev) firstEverByTrack.set(k, ev.dateIso);
+  }
+
+  const seenDisc = new Set<string>();
+  const newDiscoveries: ListeningSessionEvent[] = [];
+  for (const ev of dayEvents) {
+    const k = `${ev.serverId}:${ev.trackId}`;
+    if (firstEverByTrack.get(k) === dateIso && !seenDisc.has(k)) {
+      seenDisc.add(k);
+      newDiscoveries.push(ev);
+    }
+  }
+
+  const ratingChanges = musicRatings.getRatingHistoryTimeline(profileScope, {
+    fromDateIso: dateIso,
+    toDateIso: dateIso,
+  });
+
+  return {
+    dateIso,
+    totalMinutes: Math.round((dayEvents.reduce((s, e) => s + e.listenedSec, 0) / 60) * 10) / 10,
+    qualifiedPlays: dayEvents.filter((e) => e.qualifiedPlay).length,
+    completedPlays: dayEvents.filter((e) => e.completedPlay).length,
+    skippedCount: dayEvents.filter((e) => e.skipped).length,
+    events: dayEvents,
+    sessions: groupEventsIntoSessions(dayEvents),
+    uniqueArtists: Array.from(new Set(dayEvents.map((e) => e.artist).filter(Boolean))),
+    uniqueAlbums: Array.from(new Set(dayEvents.map((e) => e.album).filter(Boolean))),
+    newDiscoveries,
+    skippedEvents: dayEvents.filter((e) => e.skipped),
+    ratingChanges,
+  };
+}
+
+export async function getListeningDailySummaryMap(
+  profileScope: string,
+  fromDateIso: string,
+  toDateIso: string
+): Promise<Map<string, { minutes: number; plays: number; topArtist: string }>> {
+  const rows = await offlineMusicDb.listeningEvents
+    .where('profileScope')
+    .equals(profileScope)
+    .filter((e) => e.dateIso >= fromDateIso && e.dateIso <= toDateIso)
+    .toArray();
+  const byDay = new Map<string, { sec: number; plays: number; artists: Map<string, number> }>();
+  for (const ev of rows) {
+    let cur = byDay.get(ev.dateIso);
+    if (!cur) {
+      cur = { sec: 0, plays: 0, artists: new Map() };
+      byDay.set(ev.dateIso, cur);
+    }
+    cur.sec += ev.listenedSec;
+    if (ev.qualifiedPlay) cur.plays++;
+    if (ev.artist) cur.artists.set(ev.artist, (cur.artists.get(ev.artist) ?? 0) + ev.listenedSec);
+  }
+  const out = new Map<string, { minutes: number; plays: number; topArtist: string }>();
+  for (const [dateIso, v] of byDay.entries()) {
+    const topArtist = Array.from(v.artists.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+    out.set(dateIso, { minutes: Math.round(v.sec / 60), plays: v.plays, topArtist });
+  }
+  return out;
+}
+
+// --- Library Growth History Snapshots ---
+
+export async function recordLibraryGrowthSnapshot(
+  profileScope: string,
+  serverId: string,
+  enrichedTracks: Array<{ track: NavidromeTrack; ratingHalfStars: number; formatLower: string }>,
+  downloads: OfflineTrackRecord[],
+  dateIso = getLocalDateIso()
+): Promise<LibraryGrowthSnapshotRecord | null> {
+  if (!serverId || !enrichedTracks.length) return null;
+  const albumSet = new Set<string>();
+  const artistSet = new Set<string>();
+  let totalDurationSec = 0;
+  let losslessCount = 0;
+  let ratedCount = 0;
+  let ratingSum = 0;
+  const lossless = new Set(['flac', 'alac', 'wav', 'aiff', 'aif', 'dsf', 'dff', 'wv', 'ape']);
+
+  for (const item of enrichedTracks) {
+    albumSet.add(item.track.albumId || `${item.track.artist}::${item.track.album}`.toLowerCase());
+    artistSet.add((item.track.artist || '').toLowerCase());
+    totalDurationSec += item.track.durationSec || 0;
+    if (lossless.has(item.formatLower)) losslessCount++;
+    if (item.ratingHalfStars > 0) {
+      ratedCount++;
+      ratingSum += item.ratingHalfStars;
+    }
+  }
+
+  const serverDownloads = downloads.filter((d) => d.serverId === serverId);
+  const snap: LibraryGrowthSnapshotRecord = {
+    id: `${profileScope}:${serverId}:${dateIso}`,
+    profileScope,
+    serverId,
+    dateIso,
+    totalTracks: enrichedTracks.length,
+    totalAlbums: albumSet.size,
+    totalArtists: artistSet.size,
+    totalDurationSec: Math.round(totalDurationSec),
+    losslessCount,
+    downloadedCount: serverDownloads.length,
+    downloadedBytes: serverDownloads.reduce((s, d) => s + (d.sizeBytes || 0), 0),
+    ratedCount,
+    avgHalfStars: ratedCount > 0 ? Math.round((ratingSum / ratedCount) * 10) / 10 : 0,
+  };
+  await offlineMusicDb.listeningSnapshots.put(snap).catch(() => undefined);
+  return snap;
+}
+
+export async function listLibraryGrowthSnapshots(
+  profileScope: string,
+  serverId?: string
+): Promise<LibraryGrowthSnapshotRecord[]> {
+  const rows = await offlineMusicDb.listeningSnapshots.where('profileScope').equals(profileScope).toArray();
+  return rows
+    .filter((r) => !serverId || r.serverId === serverId)
+    .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
 }

@@ -66,6 +66,13 @@ export interface NavidromeTrack {
   replayGainAlbumDb?: number | null;
   replayGainTrackPeak?: number | null;
   path?: string;
+  musicBrainzId?: string;
+  isrc?: string;
+  acoustId?: string;
+  fileHash?: string;
+  comment?: string;
+  moods?: string[];
+  bpm?: number;
 }
 
 export interface NavidromeAlbum {
@@ -404,6 +411,13 @@ function mapRawTrack(serverId: string, raw: Record<string, any>): NavidromeTrack
     replayGainAlbumDb: typeof rg.albumGain === 'number' ? rg.albumGain : null,
     replayGainTrackPeak: typeof rg.trackPeak === 'number' ? rg.trackPeak : null,
     path: raw.path ? String(raw.path) : undefined,
+    musicBrainzId: raw.musicBrainzId ? String(raw.musicBrainzId) : undefined,
+    isrc: Array.isArray(raw.isrc) ? String(raw.isrc[0] || '') || undefined : raw.isrc ? String(raw.isrc) : undefined,
+    acoustId: raw.acoustId ? String(raw.acoustId) : undefined,
+    fileHash: raw.hash ? String(raw.hash) : raw.md5 ? String(raw.md5) : undefined,
+    comment: raw.comment ? String(raw.comment) : undefined,
+    moods: Array.isArray(raw.moods) ? raw.moods.map(String) : undefined,
+    bpm: typeof raw.bpm === 'number' ? raw.bpm : undefined,
   };
 }
 

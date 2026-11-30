@@ -1,7 +1,10 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
-import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Edit3, Flame, Info, Plane, Play, Plus, Target, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarPlus, Edit3, Flame, Info, Music2, Plane, Play, Plus, Target, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { evaluateMusicDiscoveryGoal, type EvaluatedMusicGoal } from '../../core/musicPlaylistStats';
+import { getOfflineProfileScope, offlineMusicDb, type ListeningSessionEvent } from '../../core/offlineMusic';
+import { musicRatings } from '../../core/musicRatings';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { scheduleActionOnCalendar } from '../../core/planActions';
 import { addDaysIso } from '../../core/temporal';
@@ -86,6 +89,32 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
     () => records.filter((r) => r.type === 'goal') as Array<LifeRecord<GoalPayload>>,
     [records]
   );
+
+  // Lazy-load Planaday Music events ONLY when the user has created optional Music Discovery Goals
+  const [musicEvents, setMusicEvents] = useState<ListeningSessionEvent[]>([]);
+  const hasMusicGoals = useMemo(() => goals.some((g) => Boolean(g.payload?.musicGoal)), [goals]);
+  const musicProfileScope = getOfflineProfileScope(settings);
+  useEffect(() => {
+    if (!hasMusicGoals) return;
+    void musicRatings.ensureScopeLoaded(musicProfileScope);
+    void offlineMusicDb.listeningEvents.where('profileScope').equals(musicProfileScope).toArray().then(setMusicEvents);
+  }, [hasMusicGoals, musicProfileScope]);
+
+  const musicGoalProgressById = useMemo(() => {
+    const map = new Map<string, EvaluatedMusicGoal>();
+    if (!hasMusicGoals) return map;
+    for (const g of goals) {
+      if (!g.payload?.musicGoal) continue;
+      const evaluated = evaluateMusicDiscoveryGoal(g, {
+        profileScope: musicProfileScope,
+        allEvents: musicEvents,
+        enrichedTracks: [],
+        todayIso: logicalToday,
+      });
+      if (evaluated) map.set(g.id, evaluated);
+    }
+    return map;
+  }, [goals, hasMusicGoals, musicProfileScope, musicEvents, logicalToday]);
   const filteredGoals = useMemo(() => {
     const q = ghSearch.trim().toLowerCase();
     const list = goals.filter((g) => !q || g.title.toLowerCase().includes(q));
@@ -183,16 +212,24 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           {filteredGoals.map((g) => {
             const ms = g.payload.milestones ?? [];
             const doneCount = ms.filter((m) => m.done).length;
-            const pct = ms.length > 0 ? Math.round((doneCount / ms.length) * 100) : 0;
+            const musicEval = musicGoalProgressById.get(g.id);
+            const pct = musicEval ? Math.round(musicEval.percent) : ms.length > 0 ? Math.round((doneCount / ms.length) * 100) : 0;
             return (
               <div key={g.id} className="dp-card dp-stack" style={{ padding: 14 }}>
                 <div className="dp-between">
                   <div>
                     <strong>{g.title}</strong>
+                    {musicEval && (
+                      <span className="dp-pill" style={{ marginInlineStart: 8 }}>
+                        <Music2 size={11} style={{ verticalAlign: '-1px' }} /> Auto Music Goal ({musicEval.windowLabel})
+                      </span>
+                    )}
                     {g.payload.targetDate && <span className="dp-pill" style={{ marginInlineStart: 8 }}>Target: {g.payload.targetDate}</span>}
                   </div>
                   <div className="dp-row" style={{ gap: 6 }}>
-                    <span className="dp-pill highlight">{pct}% ({doneCount}/{ms.length})</span>
+                    <span className="dp-pill highlight">
+                      {musicEval ? `${pct}% (${musicEval.currentValue}/${musicEval.targetValue})` : `${pct}% (${doneCount}/${ms.length})`}
+                    </span>
                     <button
                       type="button"
                       className="dp-icon-btn"
