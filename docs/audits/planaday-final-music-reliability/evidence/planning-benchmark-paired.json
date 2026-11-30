@@ -1,0 +1,60 @@
+{
+  "baselineRev": "b6be23b9aa54551371294452606bf09cdf952fdc",
+  "environment": "Isolated Windows Node and Vitest. Same 10000-record fixture with baseline and candidate alternated in separate processes.",
+  "runs": [
+    {
+      "trial": 1,
+      "baseline": {
+        "year10kAggregationMs": 411.11,
+        "monthSummaryFrom10kMs": 118.26,
+        "dailyNotes1kSingleDateSortMs": 0.45,
+        "indexedDbFullScan2kMs": 7.94,
+        "indexedDbSelectiveWindow2kMs": 9.41
+      },
+      "candidate": {
+        "year10kAggregationMs": 9.25,
+        "monthSummaryFrom10kMs": 11.54,
+        "dailyNotes1kSingleDateSortMs": 0.35,
+        "indexedDbFullScan2kMs": 7.91,
+        "indexedDbSelectiveWindow2kMs": 8.85
+      },
+      "verifiedMarchTaskCount": 278
+    },
+    {
+      "trial": 2,
+      "baseline": {
+        "year10kAggregationMs": 391.2,
+        "monthSummaryFrom10kMs": 119.54,
+        "dailyNotes1kSingleDateSortMs": 0.37,
+        "indexedDbFullScan2kMs": 7.97,
+        "indexedDbSelectiveWindow2kMs": 9.62
+      },
+      "candidate": {
+        "year10kAggregationMs": 11.43,
+        "monthSummaryFrom10kMs": 10.21,
+        "dailyNotes1kSingleDateSortMs": 0.38,
+        "indexedDbFullScan2kMs": 7.76,
+        "indexedDbSelectiveWindow2kMs": 10.09
+      },
+      "verifiedMarchTaskCount": 278
+    },
+    {
+      "trial": 3,
+      "baseline": {
+        "year10kAggregationMs": 367.88,
+        "monthSummaryFrom10kMs": 113.59,
+        "dailyNotes1kSingleDateSortMs": 0.37,
+        "indexedDbFullScan2kMs": 7.79,
+        "indexedDbSelectiveWindow2kMs": 8.88
+      },
+      "candidate": {
+        "year10kAggregationMs": 8.81,
+        "monthSummaryFrom10kMs": 10.62,
+        "dailyNotes1kSingleDateSortMs": 0.38,
+        "indexedDbFullScan2kMs": 7.76,
+        "indexedDbSelectiveWindow2kMs": 9.43
+      },
+      "verifiedMarchTaskCount": 278
+    }
+  ]
+}

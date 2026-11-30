@@ -1,0 +1,52 @@
+{
+  "browser": "158.0.8127.88",
+  "checks": [
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "workflow": "Pasted photographed layout, checked metadata, previewed and saved",
+      "saved": [
+        {
+          "transactionId": "110944",
+          "transactionDate": "2026-11-28",
+          "count": 31,
+          "totalCents": 7224
+        }
+      ]
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "workflow": "Pasted photographed layout, checked metadata, previewed and saved",
+      "saved": [
+        {
+          "transactionId": "110944",
+          "transactionDate": "2026-11-28",
+          "count": 31,
+          "totalCents": 7224
+        }
+      ]
+    },
+    {
+      "workflow": "Indexed 620 songs in short pages, played, selected position 511, reloaded, restored selection and verified opaque mobile overlay",
+      "searchOffsets": [
+        0,
+        250,
+        500,
+        620
+      ],
+      "restoredQueueSize": 620,
+      "restoredTrack": "Fixture track 212",
+      "elapsedMs": 1778
+    },
+    {
+      "workflow": "Four rapid Artist Radio clicks used one recommendation request",
+      "radioRequests": 1,
+      "elapsedMs": 252
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "platform": "16",
+  "checks": [
+    {
+      "workflow": "Live Media3 rendering, seek gap, pause, duplicate track IDs, scoped peek and acknowledgement",
+      "queueIndex": 610,
+      "segments": [
+        [
+          0.42,
+          2.271
+        ],
+        [
+          8.02,
+          9.074
+        ]
+      ],
+      "listenedSec": 2.902
+    },
+    {
+      "workflow": "Force-stopped Android process and recovered the same native session ID",
+      "listenedSec": 4.194,
+      "interrupted": true
+    },
+    {
+      "workflow": "Android Keystore round trip, account namespaces and credential deletion"
+    },
+    {
+      "workflow": "Downloaded a synthetic WAV, played it in airplane mode and measured separate repeat-one sessions",
+      "downloadedBytes": 384044
+    }
+  ]
+}

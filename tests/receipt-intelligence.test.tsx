@@ -67,6 +67,26 @@ describe('Planaday Intelligent Receipt Scanning, Reconciliation & Inventory Mana
     await resetDb();
   });
 
+  it('reads the photographed register columns and separates item count and payment details', () => {
+    const original = fs.readFileSync(path.join('tests', 'fixtures', 'trader-joes-0272-original-layout.txt'), 'utf8');
+    const collapsed = original.replace(/0272[ \t]+4[ \t]+110944[ \t]+11-28-2026[ \t]+15:08/, '0272 4 110944 11-28-2026 15:08');
+    for (const text of [original, collapsed, collapsed.replace('15:08', '|')]) {
+      const receipt = parseReceiptText(text);
+      expect(receipt.metadata).toMatchObject({ storeNumber: '0272', transactionId: '110944',
+        transactionDate: '2026-11-28', printedItemCount: 31, printedTaxCents: 11, printedTotalCents: 7224 });
+      expect(receipt.computedSubtotalCents).toBe(7213);
+      expect(receipt.computedTotalCents).toBe(7224);
+      expect(receipt.lines.reduce((sum, row) => sum + row.quantity, 0)).toBe(31);
+    }
+    expect(parseReceiptText(collapsed).metadata.transactionTime).toBe('15:08');
+    expect(parseReceiptText("TRADER JOE'S\nItems in Transaction:31").metadata.transactionId).toBeUndefined();
+    const sanitized = sanitizeReceiptTextForPrivacy(`${collapsed}\nCard 4000 0000 0000 0002\nCVV: 123\nType: Contactless  Auth Code: 135790`);
+    expect(sanitized).toContain('0272 4 110944 11-28-2026 15:08');
+    expect(sanitized).toContain('Card ****0002');
+    expect(sanitized).toContain('CVV: [MASKED]');
+    expect(sanitized).toContain('Auth Code: [MASKED]');
+  });
+
   it.each(['11 / 29 / 26', '29 NOV 2026', '20261129'])('recognizes a Trader Joe’s footer with date %s', footerDate => {
     const receipt = parseReceiptText([
       "TRADER JOE'S #0272", 'ORDER #A9042', 'ORGANIC OATS 3.99 F',

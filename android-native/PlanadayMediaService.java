@@ -2,13 +2,14 @@ package com.dayplana.planner;
 
 import android.app.PendingIntent;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.media.audiofx.Equalizer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -37,6 +38,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Native Android Jetpack Media3 / ExoPlayer MediaSessionService for Planaday Music.
@@ -52,8 +54,6 @@ public class PlanadayMediaService extends MediaSessionService {
     public static final String CMD_RATE_DOWN = "com.dayplana.planner.MEDIA_RATE_DOWN";
     public static final String CMD_RATE_UP = "com.dayplana.planner.MEDIA_RATE_UP";
     public static final String CMD_QUICK_RATE = "com.dayplana.planner.MEDIA_QUICK_RATE";
-    private static final String PREFS_TELEMETRY = "planaday_media_bg_telemetry";
-    private static final String KEY_EVENTS_JSON = "events_json";
 
     private static volatile PlanadayMediaService instance = null;
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -76,11 +76,28 @@ public class PlanadayMediaService extends MediaSessionService {
 
     // Background-safe native listening telemetry (survives WebView eviction while screen is off)
     private String activeSessionId = null;
-    private String activeTrackId = null;
+    private MediaItem activeTrack = null;
     private long activeTrackStartedAtMs = 0L;
-    private long lastPlayingWallMs = 0L;
+    private long anchorWallMs = -1;
+    private long anchorPositionMs;
+    private float playbackSpeed = 1.0f;
+    private boolean activeRepeat;
     private double activeListenedSec = 0.0;
-    private double activeMaxPosSec = 0.0;
+    private final List<long[]> coverage = new ArrayList<>();
+    private final Runnable playbackCheckpoint = new Runnable() {
+        @Override public void run() {
+            if (player != null && player.isPlaying()) {
+                capturePlayback(player.getCurrentPosition());
+                writePlaybackEvent(false, false, false);
+            }
+            mainHandler.postDelayed(this, 5000);
+        }
+    };
+
+    static Bundle identity(@Nullable MediaItem item) {
+        Bundle extras = item == null ? null : item.mediaMetadata.extras;
+        return extras == null ? Bundle.EMPTY : extras;
+    }
 
     public static PlanadayMediaService getInstance() {
         return instance;
@@ -90,6 +107,7 @@ public class PlanadayMediaService extends MediaSessionService {
     public void onCreate() {
         super.onCreate();
         instance = this;
+        PlanadayPlaybackJournal.get(this).recoverInterruptedPlayback();
         enabledActions.add("favorite");
         enabledActions.add("rate_down");
         enabledActions.add("rate_up");
@@ -109,55 +127,72 @@ public class PlanadayMediaService extends MediaSessionService {
         player.addListener(new Player.Listener() {
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
-                long now = System.currentTimeMillis();
                 if (isPlaying) {
-                    if (activeTrackId == null && player.getCurrentMediaItem() != null) {
-                        beginNativeTelemetryForCurrent(now);
-                    }
-                    lastPlayingWallMs = now;
+                    if (activeTrack == null) beginNativeTelemetryForCurrent(false);
+                    anchorPlayback(player.getCurrentPosition());
                 } else {
-                    flushActiveWallDelta(now);
-                    lastPlayingWallMs = 0L;
+                    capturePlayback(player.getCurrentPosition());
+                    anchorWallMs = -1;
+                    writePlaybackEvent(false, false, false);
                 }
                 PlanadayMediaPlugin.emitStateSnapshot();
             }
 
             @Override
+            public void onPositionDiscontinuity(@NonNull Player.PositionInfo oldPosition,
+                    @NonNull Player.PositionInfo newPosition, int reason) {
+                if (sameQueueItem(activeTrack, oldPosition.mediaItem)) capturePlayback(oldPosition.positionMs);
+                anchorWallMs = -1;
+                if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION && sameQueueItem(activeTrack, newPosition.mediaItem)) {
+                    anchorPlayback(newPosition.positionMs);
+                }
+                writePlaybackEvent(false, false, false);
+            }
+
+            @Override
+            public void onPlaybackParametersChanged(@NonNull PlaybackParameters parameters) {
+                capturePlayback(player.getCurrentPosition());
+                playbackSpeed = parameters.speed;
+            }
+
+            @Override
             public void onPlaybackStateChanged(int playbackState) {
                 if (playbackState == Player.STATE_ENDED) {
-                    finalizeNativeTelemetry(true, false, System.currentTimeMillis());
-                } else if (playbackState == Player.STATE_BUFFERING) {
-                    flushActiveWallDelta(System.currentTimeMillis());
-                    lastPlayingWallMs = 0L;
+                    capturePlayback(player.getCurrentPosition());
+                    finalizeNativeTelemetry(true, false);
                 }
                 PlanadayMediaPlugin.emitStateSnapshot();
             }
 
             @Override
             public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
-                long now = System.currentTimeMillis();
                 boolean autoEnded = (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT);
                 boolean manualSeek = (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK);
                 lastTransitionReason = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ? "auto"
                         : reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ? "repeat"
                         : reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ? "seek"
                         : "playlist_changed";
-                if (activeTrackId != null) {
-                    finalizeNativeTelemetry(autoEnded, manualSeek, now);
-                }
-                if (mediaItem != null) {
-                    beginNativeTelemetryForCurrent(now);
+                finalizeNativeTelemetry(autoEnded, manualSeek);
+                if (mediaItem != null) beginNativeTelemetryForCurrent(reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT);
+                if (player.isPlaying()) anchorPlayback(player.getCurrentPosition());
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                    Bundle meta = identity(mediaItem);
+                    currentTrackStarred = meta.getBoolean("starred");
+                    currentTrackHalfStars = meta.getInt("ratingHalfStars");
+                    refreshCustomLayout();
                 }
                 PlanadayMediaPlugin.emitStateSnapshot();
             }
 
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
-                flushActiveWallDelta(System.currentTimeMillis());
-                lastPlayingWallMs = 0L;
-                PlanadayMediaPlugin.emitError(error.getMessage() != null ? error.getMessage() : "Playback error");
+                capturePlayback(player.getCurrentPosition());
+                anchorWallMs = -1;
+                writePlaybackEvent(false, false, false);
+                PlanadayMediaPlugin.emitError(error.getMessage() != null ? error.getMessage() : "Playback error", error.getErrorCodeName());
             }
         });
+        mainHandler.postDelayed(playbackCheckpoint, 5000);
 
         Intent launchIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
         if (launchIntent == null) {
@@ -195,19 +230,23 @@ public class PlanadayMediaService extends MediaSessionService {
                     @NonNull Bundle args
             ) {
                 String act = customCommand.customAction;
+                boolean saved = false;
                 if (CMD_FAVORITE.equals(act)) {
-                    currentTrackStarred = !currentTrackStarred;
-                    refreshCustomLayout();
-                    PlanadayMediaPlugin.emitCustomAction("toggle_favorite");
-                } else if (CMD_RATE_DOWN.equals(act)) {
-                    PlanadayMediaPlugin.emitCustomAction("rate_down");
-                } else if (CMD_RATE_UP.equals(act)) {
-                    PlanadayMediaPlugin.emitCustomAction("rate_up");
+                    saved = saveCommand("favorite", !currentTrackStarred);
+                    if (saved) currentTrackStarred = !currentTrackStarred;
+                } else if (CMD_RATE_DOWN.equals(act) || CMD_RATE_UP.equals(act)) {
+                    int target = Math.max(0, Math.min(20, currentTrackHalfStars + (CMD_RATE_UP.equals(act) ? 1 : -1)));
+                    saved = saveCommand("rating", target);
+                    if (saved) currentTrackHalfStars = target;
                 } else if (CMD_QUICK_RATE.equals(act)) {
-                    PlanadayMediaPlugin.emitCustomAction("open_quick_rate");
-                    launchQuickRateUi();
+                    saved = saveCommand("quick_rate", null);
+                    if (saved) launchQuickRateUi();
                 }
-                return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+                if (saved) {
+                    refreshCustomLayout();
+                    PlanadayMediaPlugin.emitCustomAction("journal");
+                }
+                return Futures.immediateFuture(new SessionResult(saved ? SessionResult.RESULT_SUCCESS : SessionResult.RESULT_ERROR_UNKNOWN));
             }
         };
 
@@ -264,8 +303,14 @@ public class PlanadayMediaService extends MediaSessionService {
         } catch (Exception ignored) {}
     }
 
-    public void updateTrackActions(boolean starred, int ratingHalfStars, @Nullable List<String> actions) {
+    public void updateTrackActions(String scope, String serverId, String trackId, boolean starred,
+            int ratingHalfStars, @Nullable List<String> actions) {
         mainHandler.post(() -> {
+            if (player == null) return;
+            MediaItem item = player.getCurrentMediaItem();
+            Bundle meta = identity(item);
+            if (item == null || !item.mediaId.equals(trackId) || !scope.equals(meta.getString("profileScope"))
+                    || !serverId.equals(meta.getString("serverId"))) return;
             currentTrackStarred = starred;
             currentTrackHalfStars = Math.max(0, Math.min(20, ratingHalfStars));
             if (actions != null && !actions.isEmpty()) {
@@ -275,72 +320,135 @@ public class PlanadayMediaService extends MediaSessionService {
         });
     }
 
-    private void beginNativeTelemetryForCurrent(long nowMs) {
-        if (player == null) return;
-        MediaItem cur = player.getCurrentMediaItem();
-        if (cur == null || cur.mediaId == null || cur.mediaId.isEmpty()) return;
-        activeTrackId = cur.mediaId;
-        activeSessionId = "bg_m3_" + cur.mediaId + "_" + nowMs;
-        activeTrackStartedAtMs = nowMs;
-        activeListenedSec = 0.0;
-        activeMaxPosSec = Math.max(0.0, player.getCurrentPosition() / 1000.0);
-        lastPlayingWallMs = player.isPlaying() ? nowMs : 0L;
-    }
-
-    private void flushActiveWallDelta(long nowMs) {
-        if (activeTrackId == null || lastPlayingWallMs <= 0L) return;
-        double deltaSec = Math.max(0.0, (nowMs - lastPlayingWallMs) / 1000.0);
-        if (deltaSec > 0.0 && deltaSec < 3600.0) {
-            activeListenedSec += deltaSec;
-        }
-        if (player != null) {
-            activeMaxPosSec = Math.max(activeMaxPosSec, Math.max(0.0, player.getCurrentPosition() / 1000.0));
-        }
-        lastPlayingWallMs = nowMs;
-    }
-
-    private void finalizeNativeTelemetry(boolean completed, boolean manualSkip, long nowMs) {
-        flushActiveWallDelta(nowMs);
-        lastPlayingWallMs = 0L;
-        // Only persist native background telemetry when WebView plugin isn't actively receiving live JS events
-        if (activeTrackId != null && activeListenedSec >= 3.0 && !PlanadayMediaPlugin.isBridgeActive()) {
-            try {
-                SharedPreferences prefs = getSharedPreferences(PREFS_TELEMETRY, MODE_PRIVATE);
-                JSONArray arr = new JSONArray(prefs.getString(KEY_EVENTS_JSON, "[]"));
-                JSONObject obj = new JSONObject();
-                obj.put("sessionId", activeSessionId);
-                obj.put("trackId", activeTrackId);
-                obj.put("listenedSec", Math.round(activeListenedSec * 10.0) / 10.0);
-                obj.put("uniqueCoveredSec", Math.round(Math.min(activeListenedSec, activeMaxPosSec) * 10.0) / 10.0);
-                obj.put("completed", completed);
-                obj.put("manualSkip", manualSkip);
-                obj.put("startedAtMs", activeTrackStartedAtMs);
-                obj.put("endedAtMs", nowMs);
-                arr.put(obj);
-                // Bound stored background events cleanly
-                JSONArray trimmed = new JSONArray();
-                int start = Math.max(0, arr.length() - 200);
-                for (int i = start; i < arr.length(); i++) trimmed.put(arr.get(i));
-                prefs.edit().putString(KEY_EVENTS_JSON, trimmed.toString()).apply();
-            } catch (Exception ignored) {}
-        }
-        activeTrackId = null;
-        activeSessionId = null;
-        activeListenedSec = 0.0;
-        activeMaxPosSec = 0.0;
-    }
-
-    public JSONArray consumeBackgroundTelemetryEvents() {
+    private boolean saveCommand(String kind, @Nullable Object value) {
+        MediaItem item = player != null ? player.getCurrentMediaItem() : null;
+        Bundle meta = identity(item);
+        String scope = meta.getString("profileScope", "");
+        String serverId = meta.getString("serverId", "");
+        if (item == null || scope.isEmpty() || serverId.isEmpty()) return false;
         try {
-            SharedPreferences prefs = getSharedPreferences(PREFS_TELEMETRY, MODE_PRIVATE);
-            String raw = prefs.getString(KEY_EVENTS_JSON, "[]");
-            prefs.edit().remove(KEY_EVENTS_JSON).apply();
-            return new JSONArray(raw);
-        } catch (Exception e) {
-            return new JSONArray();
+            String id = "m3_action_" + UUID.randomUUID();
+            JSONObject action = new JSONObject();
+            action.put("id", id);
+            action.put("kind", kind);
+            action.put("trackId", item.mediaId);
+            action.put("serverId", serverId);
+            action.put("title", item.mediaMetadata.title);
+            action.put("artist", item.mediaMetadata.artist);
+            action.put("album", item.mediaMetadata.albumTitle);
+            action.put("durationSec", meta.getDouble("durationSec", 0.0));
+            if ("favorite".equals(kind)) action.put("starred", value);
+            if ("rating".equals(kind)) action.put("halfStars", value);
+            PlanadayPlaybackJournal.get(this).put(id, scope, true, action);
+            return true;
+        } catch (Exception error) {
+            Log.e("PlanadayMedia", "Couldn't save playback command", error);
+            return false;
         }
     }
 
+    private void beginNativeTelemetryForCurrent(boolean repeat) {
+        MediaItem item = player.getCurrentMediaItem();
+        if (identity(item).getString("profileScope", "").isEmpty()) return;
+        activeTrack = item;
+        activeSessionId = "m3_" + UUID.randomUUID();
+        activeRepeat = repeat;
+        activeTrackStartedAtMs = System.currentTimeMillis();
+    }
+
+    private static boolean sameQueueItem(@Nullable MediaItem a, @Nullable MediaItem b) {
+        return a != null && b != null && (a == b || a.equals(b));
+    }
+
+    private void anchorPlayback(long positionMs) {
+        if (activeTrack == null || !player.isPlaying()) return;
+        anchorPositionMs = Math.max(0L, positionMs);
+        anchorWallMs = SystemClock.elapsedRealtime();
+    }
+
+    private void capturePlayback(long positionMs) {
+        if (activeTrack == null || anchorWallMs < 0 || positionMs < 0) return;
+        long now = SystemClock.elapsedRealtime();
+        long from = anchorPositionMs;
+        long elapsedMs = now - anchorWallMs;
+        anchorPositionMs = positionMs;
+        anchorWallMs = now;
+        if (positionMs <= from || elapsedMs <= 0) return;
+
+        // Position snapshots must never count an unreported discontinuity as audible coverage.
+        if (positionMs - from > elapsedMs * playbackSpeed + 500) return;
+
+        // Segment boundaries come from the player clock. Repeated coverage is merged separately
+        // from listening effort, which continues to accumulate when the same passage plays again.
+        activeListenedSec += Math.min(elapsedMs, (positionMs - from) / playbackSpeed) / 1000.0;
+        long start = from;
+        long end = positionMs;
+        int index = 0;
+        while (index < coverage.size() && coverage.get(index)[1] < start) index++;
+        while (index < coverage.size() && coverage.get(index)[0] <= end) {
+            long[] overlap = coverage.remove(index);
+            start = Math.min(start, overlap[0]);
+            end = Math.max(end, overlap[1]);
+        }
+        coverage.add(index, new long[]{start, end});
+    }
+
+    private void writePlaybackEvent(boolean ready, boolean completed, boolean manualSkip) {
+        if (activeTrack == null || activeListenedSec <= 0 || coverage.isEmpty()) return;
+        Bundle meta = identity(activeTrack);
+        try {
+            JSONArray segments = new JSONArray();
+            for (long[] range : coverage) {
+                segments.put(new JSONArray().put(range[0] / 1000.0).put(range[1] / 1000.0));
+            }
+            JSONObject row = new JSONObject();
+            row.put("kind", "listening");
+            row.put("id", activeSessionId);
+            row.put("trackId", activeTrack.mediaId);
+            row.put("serverId", meta.getString("serverId"));
+            row.put("title", activeTrack.mediaMetadata.title);
+            row.put("artist", activeTrack.mediaMetadata.artist);
+            row.put("album", activeTrack.mediaMetadata.albumTitle);
+            row.put("albumArtist", meta.getString("albumArtist"));
+            row.put("albumId", meta.getString("albumId"));
+            row.put("artistId", meta.getString("artistId"));
+            row.put("genre", meta.getString("genre"));
+            row.put("year", meta.getInt("year", 0));
+            row.put("playlistId", meta.getString("playlistId"));
+            row.put("playlistName", meta.getString("playlistName"));
+            row.put("queueSource", meta.getString("queueSource"));
+            row.put("offline", meta.getBoolean("offline"));
+            row.put("durationSec", meta.getDouble("durationSec", 0.0));
+            row.put("listenedSec", activeListenedSec);
+            row.put("segments", segments);
+            row.put("completed", completed);
+            row.put("manualSkip", manualSkip);
+            row.put("isRepeat", activeRepeat);
+            row.put("startedAtMs", activeTrackStartedAtMs);
+            row.put("endedAtMs", System.currentTimeMillis());
+            PlanadayPlaybackJournal.get(this).put(activeSessionId, meta.getString("profileScope"), ready, row);
+        } catch (Exception error) {
+            Log.e("PlanadayMedia", "Couldn't write listening checkpoint", error);
+        }
+    }
+
+    private void finalizeNativeTelemetry(boolean completed, boolean manualSkip) {
+        writePlaybackEvent(true, completed, manualSkip);
+        if (activeListenedSec > 0) PlanadayMediaPlugin.emitCustomAction("journal");
+        activeTrack = null;
+        activeSessionId = null;
+        anchorWallMs = -1;
+        activeListenedSec = 0.0;
+        coverage.clear();
+    }
+
+    public String getPlaybackSessionId() {
+        return activeSessionId;
+    }
+
+    public double getPlaybackListenedSec() {
+        return activeListenedSec;
+    }
     public String getLastTransitionReason() {
         return lastTransitionReason;
     }
@@ -354,14 +462,17 @@ public class PlanadayMediaService extends MediaSessionService {
     @Override
     public void onTaskRemoved(@Nullable Intent rootIntent) {
         if (player == null || !player.getPlayWhenReady() || player.getMediaItemCount() == 0) {
-            finalizeNativeTelemetry(false, false, System.currentTimeMillis());
+            if (player != null) capturePlayback(player.getCurrentPosition());
+            finalizeNativeTelemetry(false, false);
             stopSelf();
         }
     }
 
     @Override
     public void onDestroy() {
-        finalizeNativeTelemetry(false, false, System.currentTimeMillis());
+        mainHandler.removeCallbacks(playbackCheckpoint);
+        if (player != null) capturePlayback(player.getCurrentPosition());
+        finalizeNativeTelemetry(false, false);
         releaseEqualizer();
         if (fadeRunnable != null) {
             mainHandler.removeCallbacks(fadeRunnable);
@@ -567,12 +678,14 @@ public class PlanadayMediaService extends MediaSessionService {
             String title,
             String artist,
             String album,
-            @Nullable String artworkUrl
+            @Nullable String artworkUrl,
+            Bundle identity
     ) {
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
                 .setTitle(title != null ? title : "Unknown Track")
                 .setArtist(artist != null ? artist : "")
-                .setAlbumTitle(album != null ? album : "");
+                .setAlbumTitle(album != null ? album : "")
+                .setExtras(identity);
         if (artworkUrl != null && !artworkUrl.trim().isEmpty()) {
             try {
                 meta.setArtworkUri(Uri.parse(artworkUrl.trim()));

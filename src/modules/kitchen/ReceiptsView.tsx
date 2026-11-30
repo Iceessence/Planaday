@@ -1535,6 +1535,10 @@ export const ReceiptsView: React.FC = () => {
                         </div>
                       </label>
                       <label className="dp-stack" style={{ gap: 2 }}>
+                        <span className="dp-muted">Transaction ID</span>
+                        <input className="dp-input" value={transactionId} onChange={(e) => setTransactionId(e.target.value)} />
+                      </label>
+                      <label className="dp-stack" style={{ gap: 2 }}>
                         <span className="dp-muted">Printed Total ({fieldConfidence.total}%)</span>
                         <input
                           type="number"

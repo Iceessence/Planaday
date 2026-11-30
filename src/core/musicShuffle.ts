@@ -144,7 +144,6 @@ export interface BuildShuffleOptions {
   mode: MusicShuffleMode;
   weights?: Partial<MusicShuffleWeights>;
   anchorFirstTrackId?: string;
-  maxMaterializedWindow?: number; // For 100k+ tracks, materialize first window while persisting full remaining IDs!
   excludedDuplicateIds?: ReadonlySet<string>;
   nowMs?: number;
 }
@@ -158,7 +157,7 @@ export interface ShuffleResult {
 }
 
 /**
- * Builds a complete or progressive shuffled playback order across ANY scope and persists
+ * Builds the complete shuffled playback order across any scope and persists
  * no-repeat deck history so tracks never repeat prematurely across restarts!
  */
 export async function buildShuffledTracks(
@@ -258,13 +257,8 @@ export async function buildShuffledTracks(
     }
   }
 
-  // Progressive queue window for huge 100k+ libraries (never drops eligible tracks — persists remaining IDs in deck!)
-  const windowLimit = opts.maxMaterializedWindow ?? 400;
-  const materialized = ordered.length > windowLimit ? ordered.slice(0, windowLimit) : ordered;
-  const remainingTrackIds = ordered.length > windowLimit ? ordered.slice(windowLimit).map((t) => t.id) : [];
-
-  if (opts.mode === 'no_repeat' || remainingTrackIds.length > 0) {
-    const nextPlayed = Array.from(new Set([...playedSet, ...materialized.slice(0, 1).map((t) => t.id)]));
+  if (opts.mode === 'no_repeat') {
+    const nextPlayed = Array.from(new Set([...playedSet, ...ordered.slice(0, 1).map((t) => t.id)]));
     await offlineMusicDb.shuffleDecks
       .put({
         id: deckId,
@@ -272,17 +266,17 @@ export async function buildShuffledTracks(
         scopeKey: opts.scopeKey,
         mode: opts.mode,
         playedTrackIds: nextPlayed,
-        remainingTrackIds,
+        remainingTrackIds: [],
         updatedAt: new Date().toISOString(),
       })
       .catch(() => undefined);
   }
 
   return {
-    tracks: materialized,
+    tracks: ordered,
     mode: opts.mode,
     totalEligible: eligible.length,
-    remainingInDeck: remainingTrackIds.length,
+    remainingInDeck: Math.max(0, ordered.length - 1),
     isIntelligentWeighted,
   };
 }

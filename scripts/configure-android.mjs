@@ -163,6 +163,8 @@ const nativeFiles = [
   'PlanadayAlarmReceiver.java',
   'PlanadayAlarmAudioPlugin.java',
   'PlanadayMediaService.java',
+  'PlanadayPlaybackJournal.java',
+  'PlanadaySecureVaultPlugin.java',
   'PlanadayMediaPlugin.java',
   'PlanadayOfflineMusicPlugin.java',
 ];
@@ -307,7 +309,7 @@ writeFileSync(resolve(layoutDir, 'planaday_chrono_expanded.xml'), `<?xml version
 </LinearLayout>
 `);
 
-// Register all 5 native Planaday Capacitor plugins & Quick-Rate deep-link forwarding in MainActivity.java
+// Register the native Planaday Capacitor plugins & Quick-Rate deep-link forwarding in MainActivity.java
 const mainActivityPath = resolve(javaPkgDir, 'MainActivity.java');
 if (existsSync(mainActivityPath)) {
   const updatedMainActivity = `package com.dayplana.planner;
@@ -324,6 +326,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PlanadayAlarmAudioPlugin.class);
         registerPlugin(PlanadayMediaPlugin.class);
         registerPlugin(PlanadayOfflineMusicPlugin.class);
+        registerPlugin(PlanadaySecureVaultPlugin.class);
         super.onCreate(savedInstanceState);
         dispatchPlanadayIntent(getIntent());
     }
@@ -339,7 +342,7 @@ public class MainActivity extends BridgeActivity {
         if (intent == null) return;
         String action = intent.getStringExtra("planaday_action");
         if ("quick_rate_music".equals(action)) {
-            PlanadayMediaPlugin.emitCustomAction("open_quick_rate");
+            PlanadayMediaPlugin.emitCustomAction("journal");
             if (getBridge() != null && getBridge().getWebView() != null) {
                 getBridge().getWebView().post(() ->
                     getBridge().getWebView().evaluateJavascript(

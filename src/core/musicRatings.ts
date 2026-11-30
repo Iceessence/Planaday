@@ -219,6 +219,7 @@ class MusicRatingsStore {
     halfStarsInput: number,
     opts: {
       source?: TrackRatingHistoryItem['source'];
+      deliveryId?: string;
       allowHalfStarMinimum?: boolean;
       syncToNavidrome?: boolean;
       server?: NavidromeServerConfig | null;
@@ -228,38 +229,30 @@ class MusicRatingsStore {
   ): Promise<{ record: TrackRatingRecord; navidromeSynced: boolean }> {
     const map = await this.ensureScopeLoaded(profileScope);
     const key = makeRatingKey(profileScope, track.serverId, track.id);
-    const existing = map.get(key);
-    const previousHalfStars = existing?.halfStars ?? 0;
     const halfStars = clampHalfStars(halfStarsInput, opts.allowHalfStarMinimum ?? true);
-    const now = new Date().toISOString();
-
-    const nextHistory: TrackRatingHistoryItem[] = [
-      ...(existing?.history ?? []),
-      { previousHalfStars, halfStars, ratedAt: now, source: opts.source ?? 'planaday' as const },
-    ].slice(-100);
-
-    let syncedNavidromeStars = existing?.syncedNavidromeStars ?? null;
     let navidromeSynced = false;
-
-    const rec: TrackRatingRecord = {
-      key,
-      profileScope,
-      serverId: track.serverId,
-      trackId: track.id,
-      halfStars,
-      updatedAt: now,
-      syncedNavidromeStars,
-      history: nextHistory,
-      title: track.title,
-      artist: track.artist,
-      album: track.album,
-      durationSec: track.durationSec,
-    };
-
-    // Persist authoritative Planaday rating immediately before any network call
-    await offlineMusicDb.ratings.put(rec);
+    const { rec, change } = await offlineMusicDb.transaction('rw', offlineMusicDb.ratings, async () => {
+      const existing = await offlineMusicDb.ratings.get(key);
+      if (existing && opts.deliveryId && existing.history.some(entry => entry.deliveryId === opts.deliveryId)) {
+        return { rec: existing };
+      }
+      const now = new Date().toISOString();
+      const change: TrackRatingHistoryItem = {
+        previousHalfStars: existing?.halfStars ?? 0, halfStars, ratedAt: now,
+        source: opts.source ?? 'planaday', deliveryId: opts.deliveryId,
+      };
+      const rec: TrackRatingRecord = {
+        key, profileScope, serverId: track.serverId, trackId: track.id, halfStars, updatedAt: now,
+        syncedNavidromeStars: existing?.syncedNavidromeStars ?? null,
+        history: [...(existing?.history ?? []), change].slice(-100),
+        title: track.title, artist: track.artist, album: track.album, durationSec: track.durationSec,
+      };
+      await offlineMusicDb.ratings.put(rec);
+      return { rec, change };
+    });
+    if (!change) return { record: rec, navidromeSynced: rec.syncedNavidromeStars === halfStarsToNavidromeFiveStar(rec.halfStars) };
     map.set(key, rec);
-    this.emit({ profileScope, serverId: track.serverId, trackId: track.id, previousHalfStars, halfStars });
+    this.emit({ profileScope, serverId: track.serverId, trackId: track.id, previousHalfStars: change.previousHalfStars ?? 0, halfStars });
 
     if (opts.syncToNavidrome && opts.server && opts.server.id === track.serverId) {
       const approxFive = halfStarsToNavidromeFiveStar(halfStars);
@@ -269,9 +262,10 @@ class MusicRatingsStore {
       }).catch(() => false);
       if (ok) {
         navidromeSynced = true;
-        syncedNavidromeStars = approxFive;
-        rec.syncedNavidromeStars = approxFive;
-        await offlineMusicDb.ratings.put(rec).catch(() => undefined);
+        const updated = await offlineMusicDb.ratings.where(':id').equals(key)
+          .filter(row => row.updatedAt === rec.updatedAt && row.halfStars === halfStars)
+          .modify({ syncedNavidromeStars: approxFive }).catch(() => 0);
+        if (updated) rec.syncedNavidromeStars = approxFive;
       }
     }
 

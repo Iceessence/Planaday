@@ -83,7 +83,7 @@ public class PlanadayOfflineMusicPlugin extends Plugin {
         String ext = call.getString("ext", "mp3");
         String profileScope = call.getString("profileScope", "default");
         boolean wifiOnly = Boolean.TRUE.equals(call.getBoolean("wifiOnly", false));
-        long maxBytes = call.getLong("maxStorageBytes", 0L);
+        long maxBytes = call.getData().optLong("maxStorageBytes", 0L);
 
         if (trackId == null || trackId.trim().isEmpty() || urlStr == null || urlStr.trim().isEmpty()) {
             call.reject("Missing trackId or download URL.");

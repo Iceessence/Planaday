@@ -1,5 +1,7 @@
 # Planaday setup and updates
 
+For the music reliability candidate, build your server, Windows and Android artifacts from the same candidate commit. Use the candidate commit in the archive commands below in place of the original release tag. Review the fixture verification and open release gates before updating your live stack. [5.0.0 music reliability candidate](../audits/planaday-final-music-reliability/README.md)
+
 This guide upgrades your existing Dockge stack **dayplana** and installs matching **Planaday 5.0.0** Windows and Android clients. The web app comes with the server. Windows and Android each ship their own web bundle and need their own updates.
 
 | Open | Address |

@@ -36,7 +36,7 @@ export interface RunMusicActionOptions {
   lane: MusicActionLane;
   actionKey: string;
   label: string;
-  timeoutMs?: number;
+  timeoutMs?: number | null;
   /**
    * 'dedupe' (default): If an identical `actionKey` is already running in this lane, ignore duplicate taps
    * and return the in-flight promise. If a DIFFERENT `actionKey` arrives, cancel the previous one (latest-intent-wins).
@@ -166,7 +166,7 @@ class MusicActionGuard {
       }
     };
 
-    const timeoutId = setTimeout(() => {
+    const timeoutId = opts.timeoutMs === null ? null : setTimeout(() => {
       const cur = this.flights.get(opts.lane);
       if (cur && cur.seq === seq) {
         timedOut = true;
@@ -199,7 +199,7 @@ class MusicActionGuard {
           error: err instanceof Error ? err.message : `${opts.label} failed.`,
         };
       } finally {
-        clearTimeout(timeoutId);
+        if (timeoutId !== null) clearTimeout(timeoutId);
         const cur = this.flights.get(opts.lane);
         if (cur && cur.seq === seq) {
           this.flights.delete(opts.lane);

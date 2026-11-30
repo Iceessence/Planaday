@@ -49,6 +49,7 @@ export interface ListeningHistoryEntry {
 }
 
 export interface TrackRatingHistoryItem {
+  deliveryId?: string;
   previousHalfStars?: number; // 0..20 before this change
   halfStars: number; // 0..20 (0=unrated, 1=0.5★, 2=1.0★ .. 20=10.0★)
   ratedAt: string;
@@ -283,6 +284,9 @@ export interface PersistedPlayerState {
   streamQuality?: MusicStreamQuality;
   queue: NavidromeTrack[];
   unshuffledQueue?: NavidromeTrack[];
+  queueRevision?: string;
+  queueLength?: number;
+  originalQueueLength?: number;
   shuffleOrder?: number[];
   shuffleMode?: MusicShuffleMode;
   currentIndex: number;
@@ -292,9 +296,29 @@ export interface PersistedPlayerState {
   volume: number;
   speed: number;
   activePlaylistId?: string | null;
+  activePlaylistName?: string | null;
+  queueSource?: ListeningSessionEvent['queueSource'] | null;
+  shuffleScopeKey?: string | null;
   radioSeed?: unknown;
   wasPlaying?: boolean;
   updatedAt: string;
+}
+
+export interface PlaybackQueueChunk {
+  id: string;
+  stateId: string;
+  order: 'active' | 'original';
+  offset: number;
+  tracks: NavidromeTrack[];
+}
+
+export interface CatalogIndexProgress {
+  id: string;
+  method: 'search3_sweep' | 'album_sweep';
+  offset: number;
+  indexed: number;
+  pageKey?: string;
+  complete: boolean;
 }
 
 export interface DownloadJobProgress {
@@ -312,11 +336,13 @@ class OfflineMusicMetaDB extends Dexie {
   downloads!: Table<OfflineTrackRecord, string>;
   history!: Table<ListeningHistoryEntry, string>;
   playerState!: Table<PersistedPlayerState, string>;
+  queueChunks!: Table<PlaybackQueueChunk, string>;
   ratings!: Table<TrackRatingRecord, string>;
   trackStats!: Table<TrackListeningStatsRecord, string>;
   listeningEvents!: Table<ListeningSessionEvent, string>;
   activeSessions!: Table<ActiveSessionCheckpoint, string>;
   catalog!: Table<CatalogTrackRecord, string>;
+  catalogIndex!: Table<CatalogIndexProgress, string>;
   smartPlaylists!: Table<CustomSmartPlaylistRecord, string>;
   shuffleDecks!: Table<ShuffleDeckRecord, string>;
   excludedDuplicates!: Table<ExcludedDuplicateRecord, string>;
@@ -359,6 +385,8 @@ class OfflineMusicMetaDB extends Dexie {
       savedQueues: 'id, profileScope, updatedAt',
       listeningSnapshots: 'id, profileScope, serverId, dateIso',
     });
+    this.version(4).stores({ queueChunks: 'id, stateId' });
+    this.version(5).stores({ catalogIndex: 'id' });
   }
 }
 

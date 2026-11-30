@@ -30,6 +30,28 @@ interface VaultStoreEntry {
   secrets: Record<string, VaultCipherEnvelope>;
 }
 
+interface AndroidSecureVault {
+  readSecret(input: { scope: string; name: string }): Promise<{ found: boolean; value: string }>;
+  writeSecret(input: { scope: string; name: string; value: string; ifMissing?: boolean }): Promise<{ value: string }>;
+}
+
+function getAndroidVault(): AndroidSecureVault | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const { Capacitor } = window as unknown as {
+    Capacitor?: { getPlatform?(): string; Plugins?: { PlanadaySecureVault?: AndroidSecureVault } };
+  };
+  if (Capacitor?.getPlatform?.() === 'android') return Capacitor.Plugins?.PlanadaySecureVault;
+}
+
+async function removeLegacySecret(name: string): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const store = (await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined;
+    if (!store?.secrets?.[name]) return;
+    delete store.secrets[name];
+    await db.settings.put(store as never);
+  });
+}
+
 function bytesToB64(bytes: Uint8Array): string {
   if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
   let out = '';
@@ -299,6 +321,12 @@ export async function saveVaultSecret(secretName: string, plaintext: string): Pr
   const cleanName = secretName.trim();
   if (!cleanName) return;
   const trimmed = plaintext.trim();
+  const native = getAndroidVault();
+  if (native) {
+    await native.writeSecret({ scope: db.name, name: cleanName, value: trimmed });
+    await removeLegacySecret(cleanName).catch(() => undefined);
+    return;
+  }
   const store = ((await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined) ?? {
     id: VAULT_STORE_ID,
     secrets: {},
@@ -346,8 +374,26 @@ export async function saveVaultSecret(secretName: string, plaintext: string): Pr
 }
 
 export async function loadVaultSecret(secretName: string): Promise<string> {
+  const name = secretName.trim();
+  const native = getAndroidVault();
+  if (!native) return loadLegacySecret(name);
+  if (!name) return '';
+  try {
+    const existing = await native.readSecret({ scope: db.name, name });
+    if (existing.found) return existing.value;
+    const legacy = await loadLegacySecret(name);
+    if (!legacy) return '';
+    const installed = await native.writeSecret({ scope: db.name, name, value: legacy, ifMissing: true });
+    await removeLegacySecret(name).catch(() => undefined);
+    return installed.value;
+  } catch {
+    return '';
+  }
+}
+
+async function loadLegacySecret(name: string): Promise<string> {
   const store = (await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined;
-  const env = store?.secrets?.[secretName.trim()];
+  const env = store?.secrets?.[name];
   if (!env) return '';
 
   if (env.alg === 'chacha20-hmac-sha256') {
@@ -385,6 +431,7 @@ export async function loadVaultSecret(secretName: string): Promise<string> {
 }
 
 export async function hasVaultSecret(secretName: string): Promise<boolean> {
+  if (getAndroidVault()) return Boolean(await loadVaultSecret(secretName));
   const store = (await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined;
   return Boolean(store?.secrets?.[secretName.trim()]);
 }

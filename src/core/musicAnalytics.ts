@@ -530,16 +530,22 @@ class MusicAnalyticsTracker {
     profileScope: string;
     track: NavidromeTrack;
     listenedSec: number;
-    uniqueCoveredSec: number;
+    uniqueCoveredSec?: number;
+    segments?: Array<[number, number]>;
     completed: boolean;
     manualSkip: boolean;
     offline: boolean;
     startedAtIso: string;
     endedAtIso: string;
+    interrupted?: boolean;
+    isRepeat?: boolean;
+    playlistId?: string;
+    playlistName?: string;
+    queueSource?: ListeningSessionEvent['queueSource'];
   }): Promise<void> {
-    if (!ev.sessionId || ev.listenedSec < 1) return;
+    if (!ev.sessionId || ev.listenedSec <= 0) return;
     const dur = Math.max(1, ev.track.durationSec || 1);
-    const covEnd = Math.min(dur, Math.max(0, ev.uniqueCoveredSec));
+    const covEnd = Math.min(dur, Math.max(0, ev.uniqueCoveredSec ?? 0));
     await this.commitFinalizedEvent({
       sessionId: ev.sessionId,
       profileScope: ev.profileScope,
@@ -549,9 +555,12 @@ class MusicAnalyticsTracker {
       startedAtIso: ev.startedAtIso,
       endedAtIso: ev.endedAtIso,
       listenedSec: ev.listenedSec,
-      segments: covEnd > 0 ? [[0, covEnd]] : [],
-      endReason: ev.completed ? 'auto_ended' : ev.manualSkip ? 'manual_skip' : 'stopped',
-      isRepeat: false,
+      segments: ev.segments ?? (covEnd > 0 ? [[0, covEnd]] : []),
+      endReason: ev.interrupted ? 'crash_recovery' : ev.completed ? 'auto_ended' : ev.manualSkip ? 'manual_skip' : 'stopped',
+      isRepeat: ev.isRepeat ?? false,
+      playlistId: ev.playlistId,
+      playlistName: ev.playlistName,
+      queueSource: ev.queueSource,
       source: 'planaday_android_bg_checkpoint',
     });
   }
@@ -634,14 +643,8 @@ class MusicAnalyticsTracker {
 
     const dur = Math.max(0, args.track.durationSec || 0);
     const merged = mergeCoverageSegments(args.segments, dur);
-    let uniqueCoveredSec = computeUniqueCoveredSeconds(merged, dur);
-    let uniqueCoveragePct = dur > 0 ? Math.min(100, (uniqueCoveredSec / dur) * 100) : 0;
-
-    // If auto-ended cleanly after continuous listening near the end, count remaining tail safely
-    if (args.endReason === 'auto_ended' && dur > 0 && args.listenedSec >= dur * 0.75) {
-      uniqueCoveragePct = Math.max(uniqueCoveragePct, Math.min(100, (args.listenedSec / dur) * 100));
-      uniqueCoveredSec = Math.min(dur, (uniqueCoveragePct / 100) * dur);
-    }
+    const uniqueCoveredSec = computeUniqueCoveredSeconds(merged, dur);
+    const uniqueCoveragePct = dur > 0 ? Math.min(100, (uniqueCoveredSec / dur) * 100) : 0;
 
     const t = this.thresholds;
     const completedPlay =
@@ -707,8 +710,6 @@ class MusicAnalyticsTracker {
       source: args.source,
     };
 
-    await offlineMusicDb.listeningEvents.put(event);
-
     // Also keep lightweight legacy `history` table in sync for Today/Home spread widgets
     const histEntry: ListeningHistoryEntry = {
       id: event.id,
@@ -731,13 +732,14 @@ class MusicAnalyticsTracker {
       deviceId: event.deviceId,
       playlistId: event.playlistId,
     };
-    await offlineMusicDb.history.put(histEntry).catch(() => undefined);
-
     // Incremental O(1) update to pre-aggregated per-track stats
     const map = await this.ensureScopeLoaded(args.profileScope);
     const key = makeStatsKey(args.profileScope, args.track.serverId, args.track.id);
-    const prev = map.get(key);
-    const next: TrackListeningStatsRecord = {
+    const result = await offlineMusicDb.transaction('rw', [offlineMusicDb.listeningEvents, offlineMusicDb.history, offlineMusicDb.trackStats], async () => {
+      const existing = await offlineMusicDb.listeningEvents.get(event.id);
+      if (existing) return { event: existing };
+      const prev = await offlineMusicDb.trackStats.get(key);
+      const next: TrackListeningStatsRecord = {
       key,
       profileScope: args.profileScope,
       serverId: args.track.serverId,
@@ -762,18 +764,24 @@ class MusicAnalyticsTracker {
       sumCoveragePct: Math.round(((prev?.sumCoveragePct ?? 0) + uniqueCoveragePct) * 10) / 10,
       repeatCount: (prev?.repeatCount ?? 0) + (args.isRepeat ? 1 : 0),
       uniqueSessions: (prev?.uniqueSessions ?? 0) + 1,
-      firstPlayedAt: prev?.firstPlayedAt ?? args.startedAtIso,
-      lastPlayedAt: args.endedAtIso,
+      firstPlayedAt: prev?.firstPlayedAt && prev.firstPlayedAt < args.startedAtIso ? prev.firstPlayedAt : args.startedAtIso,
+      lastPlayedAt: prev?.lastPlayedAt && prev.lastPlayedAt > args.endedAtIso ? prev.lastPlayedAt : args.endedAtIso,
       offlinePlays: (prev?.offlinePlays ?? 0) + (args.offline ? 1 : 0),
       streamedPlays: (prev?.streamedPlays ?? 0) + (!args.offline ? 1 : 0),
       importedNavidromePlayCount: Math.max(prev?.importedNavidromePlayCount ?? 0, args.track.playCount ?? 0),
       updatedAt: args.endedAtIso,
     };
 
-    await offlineMusicDb.trackStats.put(next);
-    map.set(key, next);
-    this.emit();
-    return event;
+      await offlineMusicDb.listeningEvents.add(event);
+      await offlineMusicDb.history.put(histEntry);
+      await offlineMusicDb.trackStats.put(next);
+      return { event, next };
+    });
+    if (result.next) {
+      map.set(key, result.next);
+      this.emit();
+    }
+    return result.event;
   }
 
   private async recordImportedNavidromeCount(profileScope: string, track: NavidromeTrack): Promise<void> {

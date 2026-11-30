@@ -80,7 +80,6 @@ import {
   fetchMusicFolders,
   fetchPlaylistDetail,
   fetchPlaylists,
-  fetchRandomSongs,
   fetchStarred,
   getServersForActiveProfile,
   getStreamQualityParams,
@@ -608,7 +607,7 @@ export const MusicView: React.FC = () => {
   const handleSyncFullLibrary = useCallback(async () => {
     if (!activeServer) return;
     const res = await musicActionGuard.run(
-      { lane: 'library_index', actionKey: `index:${activeServer.id}`, label: 'Indexing Navidrome library', timeoutMs: 120_000 },
+      { lane: 'library_index', actionKey: `index:${activeServer.id}`, label: 'Indexing Navidrome library', timeoutMs: null },
       async ({ signal, setProgress }) => {
         const out = await musicCatalog.syncFullLibraryIndex(profileScope, activeServer, {
           settings,
@@ -698,35 +697,35 @@ export const MusicView: React.FC = () => {
         pushToast(res.error || 'Shuffle failed.');
       }
     },
-    [musicCfg.shuffleMode, musicCfg.shuffleWeights, profileScope, pushToast]
+    [musicCfg.shuffleMode, musicCfg.shuffleWeights, musicCfg.excludeDuplicatesFromShuffle, excludedDuplicateIds, profileScope, pushToast]
   );
 
   const handleShuffleAllLibrary = useCallback(async () => {
-    if (enrichedCatalog.length > 0) {
-      await handleShuffleTracks(enrichedCatalog.map((x) => x.track), 'all_library', 'Entire Library');
-      return;
-    }
     if (!activeServer) return;
     const res = await musicActionGuard.run(
-      { lane: 'playback_intent', actionKey: 'shuffle:all_library_remote', label: 'Fetching library tracks for shuffle', timeoutMs: 20_000 },
+      { lane: 'playback_intent', actionKey: `shuffle:all_library:${activeServer.id}`, label: 'Preparing entire library shuffle', timeoutMs: null },
       async ({ signal, isCurrent }) => {
-        const pool = await fetchRandomSongs(activeServer, { size: 150, settings, signal });
-        if (!isCurrent() || !pool.length) return null;
-        void musicCatalog.upsertTracks(profileScope, pool);
-        const built = await buildShuffledTracks(pool, {
-          profileScope,
-          scopeKey: 'all_library',
-          mode: musicCfg.shuffleMode ?? 'no_repeat',
-          weights: musicCfg.shuffleWeights,
-        });
-        await musicPlayer.playQueue(built.tracks, 0, true, { shuffleActive: true, shuffleScopeKey: 'all_library', unshuffledSource: pool });
-        return built;
-      }
+        const indexing = await musicActionGuard.run(
+          { lane: 'library_index', actionKey: `index:${activeServer.id}`, label: 'Indexing Navidrome library', timeoutMs: null },
+          ({ signal: indexSignal, setProgress }) => musicCatalog.syncFullLibraryIndex(profileScope, activeServer, {
+            settings, signal: indexSignal, useCompletedIndex: true, onProgress: info => setProgress(info.phase),
+          }),
+        );
+        if (indexing.status === 'error') throw new Error(indexing.error);
+        if (signal.aborted || !isCurrent() || !indexing.value) return null;
+        return musicCatalog.loadCatalog(profileScope, activeServer.id);
+      },
     );
     if (res.status === 'completed' && res.value) {
-      pushToast(`Shuffled ${res.value.tracks.length} songs from your library!`);
+      if (!res.value.length) {
+        pushToast('This music library has no tracks to shuffle.');
+      } else {
+        await handleShuffleTracks(res.value, 'all_library', 'Entire Library');
+      }
+    } else if (res.status === 'error') {
+      pushToast(res.error || 'Could not prepare the library for shuffle.');
     }
-  }, [enrichedCatalog, activeServer, handleShuffleTracks, profileScope, settings, musicCfg.shuffleMode, musicCfg.shuffleWeights, pushToast]);
+  }, [activeServer, handleShuffleTracks, profileScope, settings, pushToast]);
 
   const collectTracksForArtists = async (artistIds: string[], signal?: AbortSignal): Promise<NavidromeTrack[]> => {
     if (!activeServer) return [];

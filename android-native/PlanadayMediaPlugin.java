@@ -3,6 +3,7 @@ package com.dayplana.planner;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -88,11 +89,13 @@ public class PlanadayMediaPlugin extends Plugin {
         });
     }
 
-    public static void emitError(String message) {
+    public static void emitError(String message, String code) {
         PlanadayMediaPlugin inst = activeInstance;
         if (inst == null) return;
-        JSObject ev = new JSObject();
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        JSObject ev = svc != null && svc.getPlayer() != null ? buildStateObject(svc, svc.getPlayer()) : new JSObject();
         ev.put("error", message);
+        ev.put("code", code);
         inst.notifyListeners("mediaError", ev, false);
     }
 
@@ -114,6 +117,13 @@ public class PlanadayMediaPlugin extends Plugin {
         state.put("currentIndex", p.getCurrentMediaItemIndex());
         MediaItem cur = p.getCurrentMediaItem();
         state.put("trackId", cur != null ? cur.mediaId : "");
+        Bundle identity = PlanadayMediaService.identity(cur);
+        state.put("profileScope", identity.getString("profileScope", ""));
+        state.put("serverId", identity.getString("serverId", ""));
+        state.put("offline", identity.getBoolean("offline"));
+        state.put("queueIndex", identity.getInt("queueIndex", -1));
+        state.put("sessionId", svc.getPlaybackSessionId());
+        state.put("listenedSec", svc.getPlaybackListenedSec());
         state.put("positionMs", Math.max(0L, p.getCurrentPosition()));
         state.put("durationMs", Math.max(0L, p.getDuration()));
         state.put("shuffle", p.getShuffleModeEnabled());
@@ -134,13 +144,24 @@ public class PlanadayMediaPlugin extends Plugin {
             if (obj == null) continue;
             String uri = obj.optString("uri", "");
             if (uri.isEmpty()) continue;
+            Bundle identity = new Bundle();
+            for (String key : new String[]{"profileScope", "serverId", "albumArtist", "albumId", "artistId", "genre",
+                    "playlistId", "playlistName", "queueSource"}) {
+                identity.putString(key, obj.optString(key, ""));
+            }
+            identity.putInt("queueIndex", obj.optInt("queueIndex", -1));
+            identity.putInt("year", obj.optInt("year", 0));
+            identity.putInt("ratingHalfStars", obj.optInt("ratingHalfStars", 0));
+            identity.putDouble("durationSec", obj.optDouble("durationSec", 0.0));
+            identity.putBoolean("offline", obj.optBoolean("offline"));
+            identity.putBoolean("starred", obj.optBoolean("starred"));
             list.add(PlanadayMediaService.buildMediaItem(
                     obj.optString("id", ""),
                     uri,
                     obj.optString("title", "Unknown Track"),
                     obj.optString("artist", ""),
                     obj.optString("album", ""),
-                    obj.optString("artworkUrl", "")
+                    obj.optString("artworkUrl", ""), identity
             ));
         }
         return list;
@@ -151,7 +172,7 @@ public class PlanadayMediaPlugin extends Plugin {
         ensureServiceSession();
         List<MediaItem> list = parseItems(call.getArray("items"));
         int startIndex = call.getInt("startIndex", 0);
-        long startPositionMs = call.getLong("startPositionMs", 0L);
+        long startPositionMs = call.getData().optLong("startPositionMs", 0L);
         boolean autoPlay = Boolean.TRUE.equals(call.getBoolean("autoPlay", true));
 
         Runnable apply = () -> {
@@ -223,21 +244,49 @@ public class PlanadayMediaPlugin extends Plugin {
             }
         }
         PlanadayMediaService svc = PlanadayMediaService.getInstance();
-        if (svc != null) svc.updateTrackActions(starred, halfStars, actions);
+        if (svc != null) svc.updateTrackActions(call.getString("profileScope", ""), call.getString("serverId", ""),
+                call.getString("trackId", ""), starred, halfStars, actions);
         call.resolve(new JSObject().put("ok", true));
     }
 
     @PluginMethod
-    public void consumeBackgroundTelemetry(PluginCall call) {
-        PlanadayMediaService svc = PlanadayMediaService.getInstance();
-        JSObject out = new JSObject();
-        if (svc == null) {
-            out.put("events", new JSArray());
-            call.resolve(out);
-            return;
+    public void keepCurrentQueueItem(PluginCall call) {
+        mainHandler.post(() -> {
+            PlanadayMediaService service = PlanadayMediaService.getInstance();
+            ExoPlayer player = service == null ? null : service.getPlayer();
+            if (player != null && player.getMediaItemCount() > 1) {
+                int current = player.getCurrentMediaItemIndex();
+                player.removeMediaItems(current + 1, player.getMediaItemCount());
+                player.removeMediaItems(0, current);
+            }
+            call.resolve(new JSObject().put("ok", true));
+        });
+    }
+
+    @PluginMethod
+    public void readPlaybackJournal(PluginCall call) {
+        String scope = call.getString("profileScope", "");
+        if (scope.isEmpty()) { call.reject("Playback profile is required"); return; }
+        try {
+            PlanadayPlaybackJournal journal = PlanadayPlaybackJournal.get(getContext());
+            if (PlanadayMediaService.getInstance() == null) journal.recoverInterruptedPlayback();
+            call.resolve(new JSObject().put("events", journal.read(scope)));
+        } catch (Exception error) {
+            call.reject("Couldn't read the playback journal", error);
         }
-        out.put("events", svc.consumeBackgroundTelemetryEvents());
-        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void acknowledgePlaybackJournal(PluginCall call) {
+        String scope = call.getString("profileScope", "");
+        JSArray ids = call.getArray("ids");
+        if (scope.isEmpty() || ids == null || ids.length() > 100) { call.reject("Invalid journal acknowledgement"); return; }
+        try {
+            PlanadayPlaybackJournal.get(getContext()).acknowledge(scope, ids);
+            call.resolve(new JSObject().put("ok", true));
+        } catch (Exception error) {
+            call.reject("Couldn't acknowledge playback journal", error);
+        }
     }
 
     @PluginMethod
@@ -251,7 +300,8 @@ public class PlanadayMediaPlugin extends Plugin {
                 if (count > 0) {
                     if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare();
                     p.play();
-                    call.resolve(new JSObject().put("ok", true).put("playing", true).put("mediaItemCount", count));
+                    call.resolve(new JSObject().put("ok", true).put("playing", p.isPlaying())
+                            .put("playWhenReady", p.getPlayWhenReady()).put("mediaItemCount", count));
                     return;
                 }
             }
@@ -311,7 +361,7 @@ public class PlanadayMediaPlugin extends Plugin {
 
     @PluginMethod
     public void seekTo(PluginCall call) {
-        long posMs = Math.max(0L, call.getLong("positionMs", 0L));
+        long posMs = Math.max(0L, call.getData().optLong("positionMs", 0L));
         mainHandler.post(() -> {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (svc != null && svc.getPlayer() != null) {

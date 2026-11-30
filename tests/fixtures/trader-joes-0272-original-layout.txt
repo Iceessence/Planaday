@@ -1,0 +1,62 @@
+TRADER JOE'S
+
+16701 SE. Mill Plain Blvd.
+Vancouver, WA 98684
+Store #0272 - 360-322-3554
+
+SALE TRANSACTION
+
+TOFU FIRM ORGANIC 14 OZ            $1.99
+HOL JOE JOES CANDY CANE            $4.49
+TOMATO BASIL MARINARA              $1.99
+TOMATO BASIL MARINARA              $1.99
+TOMATO BASIL MARINARA              $1.99
+TOMATO BASIL MARINARA              $1.99
+GYOZA DIPPING SAUCE                $2.99
+THAI RED CURRY SAUCE               $3.49
+SALSA ESPECIAL MEDIUM              $2.99
+ORG TOM & RSTD RD PEPPR            $3.49
+HOL CANDY CANE GREEN TEA           $2.79
+HOL CANDY CANE GREEN TEA           $2.79
+PLAIN PIZZA DOUGH                  $1.69
+PLAIN PIZZA DOUGH                  $1.69
+BANANA EACH                        $1.38
+6 @ $0.23
+HOL YOGURT GREEK EGG NOG           $0.99
+CHICKEN BREAKFAST SAUSAG           $2.99
+CHIA SEED ORGANIC BLACK            $4.99
+SHREDDED HASH BROWNS               $2.49
+PEANUT BUTTER PRETZEL SA           $2.69
+PASTA RIGATONI                     $1.29
+PEANUT BUTTER PRETZEL SA           $2.69
+ALMOND CASHEW CHOC MIX             $6.49
+UNSALTED DRY ROASTED PEC           $5.49
+ROASTED & SALTED SUNFLOW           $2.99
+T HOL BROOM CINNAMON MINI          $1.29
+
+            Tax:   $1.29 @ 8.9%    $0.11
+
+Items in Transaction:31
+Balance to pay                     $72.24
+VISA                               $72.24
+-----------------------------------------
+   PAYMENT CARD PURCHASE TRANSACTION
+           CUSTOMER COPY
+
+VISA CREDIT                     ***********0000
+Type: CONTACTLESS     Auth Code: [REDACTED]
+MID: [REDACTED]       TID: [REDACTED]
+TOTAL PURCHASE                     $72.24
+
+      No Cardholder Verification
+
+      Please retain for your records
+
+-----------------------------------------
+W. [REDACTED]
+STORE   TILL    TRANS.   DATE
+0272    4       110944   11-28-2026 15:08
+
+        THANK YOU FOR SHOPPING AT
+              TRADER JOE'S
+           www.traderjoes.com

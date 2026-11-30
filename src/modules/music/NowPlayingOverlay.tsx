@@ -65,6 +65,8 @@ function formatTrackTime(sec: number): string {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
+const QUEUE_PAGE_SIZE = 50;
+
 export const QuickRateModal: React.FC = () => {
   const { settings, pushToast } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
@@ -174,6 +176,7 @@ export const NowPlayingOverlay: React.FC = () => {
   const [bookmarkLabelDraft, setBookmarkLabelDraft] = useState('');
   const [savedQueues, setSavedQueues] = useState<SavedPlaybackQueueRecord[]>([]);
   const [queueNameDraft, setQueueNameDraft] = useState('');
+  const [queuePage, setQueuePage] = useState(0);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const musicCfg = settings.musicConfig;
@@ -181,6 +184,10 @@ export const NowPlayingOverlay: React.FC = () => {
   const servers = getServersForActiveProfile(musicCfg?.servers ?? [], settings.activeProfileId);
   const activeServer = servers.find((s) => s.id === snap.currentTrack?.serverId) ?? servers.find((s) => s.id === musicCfg?.activeServerId) ?? servers[0] ?? null;
   const track = snap.currentTrack;
+  const lastQueuePage = Math.max(0, Math.ceil(snap.queue.length / QUEUE_PAGE_SIZE) - 1);
+  const activeQueuePage = Math.min(queuePage, lastQueuePage);
+  const firstQueueIndex = activeQueuePage * QUEUE_PAGE_SIZE;
+  const currentTrackPage = Math.max(0, Math.floor(snap.currentIndex / QUEUE_PAGE_SIZE));
 
   // Promote fullscreen Now Playing into the browser Top Layer via native <dialog>.showModal()
   // so underlying content is marked inert and scroll chaining is blocked cleanly without mutating html/body overflow!
@@ -487,7 +494,10 @@ export const NowPlayingOverlay: React.FC = () => {
               key={id}
               type="button"
               className={`dp-btn dp-btn-sm ${tab === id ? 'dp-btn-primary' : ''}`}
-              onClick={() => setTab(id)}
+              onClick={() => {
+                if (id === 'queue' && tab !== 'queue') setQueuePage(currentTrackPage);
+                setTab(id);
+              }}
             >
               {ic} {lbl}
             </button>
@@ -970,7 +980,19 @@ export const NowPlayingOverlay: React.FC = () => {
                 </div>
               )}
               <div className="dp-stack" style={{ gap: '0.35rem' }}>
-                {snap.queue.map((qt, idx) => {
+                {lastQueuePage > 0 && (
+                  <div className="dp-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }} aria-label="Queue pages">
+                    <button type="button" className="dp-btn dp-btn-sm" disabled={activeQueuePage === 0}
+                      onClick={() => setQueuePage(activeQueuePage - 1)}>Previous tracks</button>
+                    <span className="dp-muted" role="status">{(firstQueueIndex + 1).toLocaleString()}–{Math.min(firstQueueIndex + QUEUE_PAGE_SIZE, snap.queue.length).toLocaleString()} of {snap.queue.length.toLocaleString()}</span>
+                    <button type="button" className="dp-btn dp-btn-sm" disabled={activeQueuePage === lastQueuePage}
+                      onClick={() => setQueuePage(activeQueuePage + 1)}>Next tracks</button>
+                    <button type="button" className="dp-btn dp-btn-sm" disabled={activeQueuePage === currentTrackPage}
+                      onClick={() => setQueuePage(currentTrackPage)}>Current track</button>
+                  </div>
+                )}
+                {snap.queue.slice(firstQueueIndex, firstQueueIndex + QUEUE_PAGE_SIZE).map((qt, offset) => {
+                  const idx = firstQueueIndex + offset;
                   const qRating = musicRatings.getCachedHalfStars(profileScope, qt.serverId, qt.id);
                   return (
                     <div key={`${qt.id}_${idx}`} className={`dp-music-track-row ${idx === snap.currentIndex ? 'is-playing' : ''}`}>
@@ -978,7 +1000,7 @@ export const NowPlayingOverlay: React.FC = () => {
                         type="button"
                         className="dp-btn dp-btn-sm"
                         style={{ flex: 1, justifyContent: 'flex-start', textAlign: 'left', minWidth: 150 }}
-                        onClick={() => void musicPlayer.playQueue(snap.queue, idx, true)}
+                        onClick={() => void musicPlayer.playQueuedTrack(idx)}
                       >
                         <span>
                           {idx === snap.currentIndex ? '▶ ' : `${idx + 1}. `}

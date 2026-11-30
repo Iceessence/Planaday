@@ -13,9 +13,11 @@ import {
 import {
   enrichTrackForLibrary,
   filterAndSortLibraryTracks,
+  musicCatalog,
   type EnrichedLibraryTrack,
 } from '../src/core/musicCatalog';
 import { musicPlayer } from '../src/core/musicPlayer';
+import { PlaybackQueueStore } from '../src/core/musicQueueStore';
 import {
   formatHalfStars,
   halfStarsToNavidromeFiveStar,
@@ -35,6 +37,7 @@ import {
   type SmartPlaylistRuleGroup,
 } from '../src/core/musicSmartPlaylists';
 import type { NavidromeTrack } from '../src/core/navidrome';
+import * as navidrome from '../src/core/navidrome';
 import { offlineMusicDb } from '../src/core/offlineMusic';
 
 function makeTrack(id: string, overrides: Partial<NavidromeTrack> = {}): NavidromeTrack {
@@ -66,17 +69,111 @@ describe('Planaday Music Critical Repairs, 10-Star Ratings, Smart Playlists, Shu
     musicPlayer.__resetForTests();
     musicRatings.__resetForTests();
     musicAnalytics.__resetForTests();
+    musicCatalog.__resetForTests();
     await offlineMusicDb.downloads.clear();
     await offlineMusicDb.history.clear();
     await offlineMusicDb.playerState.clear();
+    await offlineMusicDb.queueChunks.clear();
     await offlineMusicDb.ratings.clear();
     await offlineMusicDb.trackStats.clear();
     await offlineMusicDb.listeningEvents.clear();
     await offlineMusicDb.activeSessions.clear();
     await offlineMusicDb.catalog.clear();
+    await offlineMusicDb.catalogIndex.clear();
     await offlineMusicDb.smartPlaylists.clear();
     await offlineMusicDb.shuffleDecks.clear();
     delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+  });
+
+  it('restores an entire shuffled playlist and an exact cursor beyond the old 500-track limit', async () => {
+    const original = Array.from({ length: 1025 }, (_, index) => makeTrack(`large_${index}`));
+    const built = await buildShuffledTracks(original, { profileScope: 'local_primary', scopeKey: 'large', mode: 'no_repeat' });
+    expect(built.tracks).toHaveLength(original.length);
+    expect(new Set(built.tracks.map(track => track.id))).toEqual(new Set(original.map(track => track.id)));
+    const queue = [...original].reverse();
+    const state = { id: 'player_state_local_primary', serverId: 'srv_home', currentIndex: 624, positionSec: 79.421,
+      shuffle: true, shuffleMode: 'no_repeat' as const, repeatMode: 'all' as const, volume: 0.7, speed: 1.25,
+      activePlaylistName: 'Large queue', queueSource: 'radio' as const, shuffleScopeKey: 'artist:aurora',
+      radioSeed: { kind: 'artist', id: 'aurora', label: 'Aurora Radio' }, updatedAt: new Date().toISOString() };
+    const store = new PlaybackQueueStore();
+    await store.save(state, queue, original);
+    const revision = (await offlineMusicDb.playerState.get(state.id))?.queueRevision;
+    const chunks = await offlineMusicDb.queueChunks.toArray();
+    expect(chunks).toHaveLength(10);
+    await store.save({ ...state, positionSec: 80.123 }, queue, original);
+    expect(await offlineMusicDb.queueChunks.toArray()).toEqual(chunks);
+    const restored = await new PlaybackQueueStore().load(state.id);
+    expect(restored).toMatchObject({ ...state, positionSec: 80.123, queueRevision: revision, queue, unshuffledQueue: original });
+    await musicPlayer.hydratePersistedState('local_primary');
+    expect(musicPlayer.getSnapshot()).toMatchObject({ queue, currentIndex: 624,
+      currentTrack: { id: queue[624].id }, positionSec: 80.123, activeRadioSeed: state.radioSeed });
+  });
+
+  it('resumes a catalog scan from committed pages even when the server returns short pages', async () => {
+    const fixture = Array.from({ length: 575 }, (_, index) => makeTrack(`catalog_${index}`));
+    const offsets: number[] = [];
+    let unavailable = true;
+    vi.spyOn(navidrome, 'searchNavidromeLibrary').mockImplementation(async (_server, _query, options) => {
+      const offset = options?.songOffset ?? 0;
+      offsets.push(offset);
+      if (offset === 250 && unavailable) throw new Error('Fixture connection lost');
+      return { songs: fixture.slice(offset, offset + 250), albums: [], artists: [] };
+    });
+    const server = { id: 'srv_home' } as Parameters<typeof musicCatalog.syncFullLibraryIndex>[1];
+    await expect(musicCatalog.syncFullLibraryIndex('local_primary', server)).rejects.toThrow('Fixture connection lost');
+    expect(await offlineMusicDb.catalog.count()).toBe(250);
+    expect(await offlineMusicDb.catalogIndex.get('local_primary:srv_home')).toMatchObject({ offset: 250, complete: false });
+    unavailable = false;
+    musicCatalog.__resetForTests();
+    await expect(musicCatalog.syncFullLibraryIndex('local_primary', server)).resolves.toMatchObject({ indexed: 575 });
+    expect(offsets).toEqual([0, 250, 250, 500, 575]);
+    const restored = await musicCatalog.loadCatalog('local_primary', 'srv_home');
+    expect(restored).toHaveLength(fixture.length);
+    expect(new Set(restored.map(track => track.id))).toEqual(new Set(fixture.map(track => track.id)));
+  });
+
+  it('imports real playback intervals once, even when the native journal event is delivered concurrently', async () => {
+    const track = makeTrack('exact_intervals', { durationSec: 100 });
+    const payload = { sessionId: 'm3_exact', profileScope: 'local_primary', track, listenedSec: 90,
+      segments: [[5, 15], [8, 12], [95, 100]] as Array<[number, number]>, completed: true, manualSkip: false,
+      offline: true, isRepeat: true, startedAtIso: '2026-11-28T18:00:00.000Z', endedAtIso: '2026-11-28T18:02:00.000Z' };
+    await Promise.all([musicAnalytics.ingestNativeBackgroundEvent(payload), musicAnalytics.ingestNativeBackgroundEvent(payload)]);
+    expect(await offlineMusicDb.listeningEvents.toArray()).toEqual([expect.objectContaining({
+      listenedSec: 90, uniqueCoveredSec: 15, uniqueCoveragePct: 15, completedPlay: false, isRepeat: true, offline: true,
+    })]);
+    expect(await offlineMusicDb.history.count()).toBe(1);
+    expect((await offlineMusicDb.trackStats.toArray())[0]).toMatchObject({ totalStarts: 1, totalListenedSec: 90 });
+    const action = { source: 'media_notification' as const, deliveryId: 'm3_command_once' };
+    await Promise.all([musicRatings.setRating('local_primary', track, 11, action), musicRatings.setRating('local_primary', track, 11, action)]);
+    const [rating] = await offlineMusicDb.ratings.toArray();
+    expect(rating.halfStars).toBe(11);
+    expect(rating.history).toHaveLength(1);
+  });
+
+  it('retries a native journal acknowledgement and imports more than 200 sessions without duplicate totals', async () => {
+    let pending = Array.from({ length: 235 }, (_, index) => ({
+      id: `native_${index}`, kind: 'listening' as const, serverId: 'srv_home', trackId: 'background',
+      title: 'Background playback', artist: 'Fixture', album: 'Fixture', durationSec: 300,
+      listenedSec: 2, segments: [[30, 32]], startedAtMs: Date.now() - 3000, endedAtMs: Date.now(),
+    }));
+    const acknowledge = vi.fn()
+      .mockResolvedValueOnce({ ok: false })
+      .mockImplementation(async ({ ids }: { ids: string[] }) => {
+        pending = pending.filter(event => !ids.includes(event.id));
+        return { ok: true };
+      });
+    const read = vi.fn().mockImplementation(async () => ({ events: pending.slice(0, 100) }));
+    (window as unknown as { Capacitor: unknown }).Capacitor = { isNativePlatform: () => true, Plugins: {
+      PlanadayMedia: { getState: async () => ({ mediaItemCount: 0 }), readPlaybackJournal: read, acknowledgePlaybackJournal: acknowledge },
+    } };
+    await musicPlayer.syncFromLiveNativeSession();
+    await vi.waitFor(() => expect(acknowledge).toHaveBeenCalledTimes(1));
+    expect(pending).toHaveLength(235);
+    expect(await offlineMusicDb.listeningEvents.count()).toBe(100);
+    await musicPlayer.syncFromLiveNativeSession();
+    await vi.waitFor(() => expect(pending).toHaveLength(0), { timeout: 2500 });
+    expect(await offlineMusicDb.listeningEvents.count()).toBe(235);
+    expect((await offlineMusicDb.trackStats.toArray())[0]).toMatchObject({ totalStarts: 235, totalListenedSec: 470 });
   });
 
   it('guarantees opaque Now Playing CSS tokens and hides mobile shell overlays when expanded', () => {
@@ -185,6 +282,8 @@ describe('Planaday Music Critical Repairs, 10-Star Ratings, Smart Playlists, Shu
     expect(musicPlayer.getSnapshot().playing).toBe(false); // Never lies about playing state!
 
     // Pressing Play recreates native queue at exact saved position 74,000ms!
+    getState.mockResolvedValueOnce({ playing: false, mediaItemCount: 0, trackId: '' })
+      .mockResolvedValueOnce({ playing: false, buffering: true, playWhenReady: true, mediaItemCount: 2, trackId: t1.id });
     await musicPlayer.play();
     expect(setQueue).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -193,6 +292,9 @@ describe('Planaday Music Critical Repairs, 10-Star Ratings, Smart Playlists, Shu
         autoPlay: true,
       })
     );
+    expect(musicPlayer.getSnapshot()).toMatchObject({ playing: false, buffering: true });
+    getState.mockResolvedValue({ playing: true, mediaItemCount: 2, trackId: t1.id });
+    await musicPlayer.syncFromLiveNativeSession();
     expect(musicPlayer.getSnapshot().playing).toBe(true);
   });
 

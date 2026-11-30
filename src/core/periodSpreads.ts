@@ -229,7 +229,8 @@ function isHabitScheduledOnDate(habit: LifeRecord<HabitPayload>, dateIso: string
 type DayEvent = { event: LifeRecord<CalendarEventPayload>; occurrenceDate: string; minutes: number; startMin: number; endMin: number };
 
 function eventClockBounds(event: CalendarEventPayload) {
-  const dateSpan = Math.max(0, diffDaysIso(event.startDate, event.endDate || event.startDate));
+  const dateSpan = event.endDate && event.endDate !== event.startDate
+    ? Math.max(0, diffDaysIso(event.startDate, event.endDate)) : 0;
   const startMin = timeToMinutes(event.startTime || '09:00');
   const clockEnd = event.endTime ? timeToMinutes(event.endTime) : startMin + 30;
   const endMin = dateSpan * 1440 + clockEnd + (dateSpan === 0 && clockEnd < startMin ? 1440 : 0);
@@ -257,18 +258,18 @@ export function expandEventDatesInRange(
     const span = ev.payload.allDay ? dateSpan : Math.floor((Math.max(endOffset, startMinute + 1) - 1) / 1440);
     const starts = ev.recurrence
       ? expandRecurrenceDates(startDate, ev.recurrence, {
-          rangeStart: addDaysIso(rangeStart, -span),
+          rangeStart: span === 0 ? rangeStart : addDaysIso(rangeStart, -span),
           rangeEnd,
         })
-      : startDate <= rangeEnd && addDaysIso(startDate, span) >= rangeStart
+      : startDate <= rangeEnd && (span === 0 ? startDate : addDaysIso(startDate, span)) >= rangeStart
         ? [startDate]
         : [];
     for (const occStart of starts) {
       if (ev.recurrence && exceptions.has(`${ev.id}:${occStart}`)) continue;
-      const first = Math.max(0, diffDaysIso(occStart, rangeStart));
-      const last = Math.min(span, diffDaysIso(occStart, rangeEnd));
+      const first = occStart >= rangeStart ? 0 : diffDaysIso(occStart, rangeStart);
+      const last = span === 0 ? 0 : Math.min(span, diffDaysIso(occStart, rangeEnd));
       for (let offset = first; offset <= last; offset++) {
-        const day = addDaysIso(occStart, offset);
+        const day = offset === 0 ? occStart : addDaysIso(occStart, offset);
         const list = byDay.get(day) ?? [];
         const startMin = Math.max(0, startMinute - offset * 1440);
         const endMin = Math.min(1440, endOffset - offset * 1440);

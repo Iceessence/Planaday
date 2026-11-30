@@ -1,0 +1,8 @@
+{
+  "name": "planaday-desktop",
+  "version": "5.0.0",
+  "windowTitle": "Notes | Planaday",
+  "isolatedProfile": true,
+  "desktopBridge": true,
+  "notesOpened": true
+}

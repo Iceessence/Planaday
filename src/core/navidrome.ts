@@ -654,6 +654,7 @@ export async function fetchAlbumList(
   type: AlbumListCategory,
   opts: {
     size?: number;
+    requireSuccess?: boolean;
     offset?: number;
     fromYear?: number;
     toYear?: number;
@@ -678,6 +679,7 @@ export async function fetchAlbumList(
     },
     opts
   );
+  if (opts.requireSuccess && !res.ok) throw new Error(res.error || 'Could not load Navidrome albums.');
   const raw = res.data?.albumList2?.album ?? [];
   return raw.map((a) => mapRawAlbum(server.id, a));
 }
@@ -751,6 +753,7 @@ export async function searchNavidromeLibrary(
   query: string,
   opts: {
     songCount?: number;
+    requireSuccess?: boolean;
     albumCount?: number;
     artistCount?: number;
     songOffset?: number;
@@ -777,6 +780,7 @@ export async function searchNavidromeLibrary(
     },
     opts
   );
+  if (opts.requireSuccess && !res.ok) throw new Error(res.error || 'Could not search Navidrome.');
   const r = res.data?.searchResult3;
   return {
     songs: (r?.song ?? []).map((s) => mapRawTrack(server.id, s)),

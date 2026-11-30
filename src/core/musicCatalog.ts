@@ -10,7 +10,7 @@ import {
   searchNavidromeLibrary,
   type NavidromeTrack,
 } from './navidrome';
-import { offlineMusicDb, type CatalogTrackRecord } from './offlineMusic';
+import { offlineMusicDb, type CatalogIndexProgress, type CatalogTrackRecord } from './offlineMusic';
 import { musicRatings } from './musicRatings';
 import { musicAnalytics } from './musicAnalytics';
 import type { AppSettings, NavidromeServerConfig } from './types';
@@ -347,6 +347,7 @@ export function countActiveFilters(f: MusicLibraryFilterCriteria): number {
 
 class MusicCatalogStore {
   private memoryByScopeServer = new Map<string, Map<string, NavidromeTrack>>();
+  private loadedCatalogs = new Set<string>();
   private metaCache = new Map<string, { value: unknown; expiresAt: number }>();
   private listeners = new Set<() => void>();
   private version = 0;
@@ -401,7 +402,7 @@ class MusicCatalogStore {
   public async loadCatalog(profileScope: string, serverId: string): Promise<NavidromeTrack[]> {
     const sk = this.scopeKey(profileScope, serverId);
     const cached = this.memoryByScopeServer.get(sk);
-    if (cached && cached.size > 0) return Array.from(cached.values());
+    if (this.loadedCatalogs.has(sk)) return Array.from(cached?.values() ?? []);
 
     const rows = await offlineMusicDb.catalog
       .where('profileScope')
@@ -410,6 +411,8 @@ class MusicCatalogStore {
       .toArray();
     const map = new Map<string, NavidromeTrack>();
     for (const r of rows) map.set(r.trackId, r.track);
+    for (const [id, track] of this.memoryByScopeServer.get(sk) ?? []) map.set(id, track);
+    this.loadedCatalogs.add(sk);
     this.memoryByScopeServer.set(sk, map);
     this.emit();
     return Array.from(map.values());
@@ -420,19 +423,11 @@ class MusicCatalogStore {
     return map ? Array.from(map.values()) : [];
   }
 
-  public async upsertTracks(profileScope: string, tracks: NavidromeTrack[]): Promise<void> {
-    if (!tracks.length) return;
+  public async upsertTracks(profileScope: string, tracks: NavidromeTrack[], progress?: CatalogIndexProgress): Promise<void> {
     const now = new Date().toISOString();
     const records: CatalogTrackRecord[] = [];
     for (const track of tracks) {
       if (!track.id || !track.serverId) continue;
-      const sk = this.scopeKey(profileScope, track.serverId);
-      let map = this.memoryByScopeServer.get(sk);
-      if (!map) {
-        map = new Map();
-        this.memoryByScopeServer.set(sk, map);
-      }
-      map.set(track.id, track);
       records.push({
         key: `${profileScope}:${track.serverId}:${track.id}`,
         profileScope,
@@ -447,17 +442,26 @@ class MusicCatalogStore {
         cachedAt: now,
       });
     }
-    if (records.length) {
+    if (progress) {
+      await offlineMusicDb.transaction('rw', [offlineMusicDb.catalog, offlineMusicDb.catalogIndex], async () => {
+        await offlineMusicDb.catalog.bulkPut(records);
+        await offlineMusicDb.catalogIndex.put(progress);
+      });
+    } else if (records.length) {
       await offlineMusicDb.catalog.bulkPut(records).catch(() => undefined);
-      this.emit();
     }
+    for (const row of records) {
+      const sk = this.scopeKey(profileScope, row.serverId);
+      let map = this.memoryByScopeServer.get(sk);
+      if (!map) {
+        map = new Map();
+        this.memoryByScopeServer.set(sk, map);
+      }
+      map.set(row.trackId, row.track);
+    }
+    if (!progress && records.length) this.emit();
   }
 
-  /**
-   * Progressively indexes the full Navidrome song library into local IndexedDB (`catalog`)
-   * using OpenSubsonic `search3` empty-query pagination (fast single-endpoint song sweeps!)
-   * with automatic album-walk fallback for servers that restrict empty `search3` queries.
-   */
   public async syncFullLibraryIndex(
     profileScope: string,
     server: NavidromeServerConfig,
@@ -465,75 +469,81 @@ class MusicCatalogStore {
       settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
       signal?: AbortSignal;
       onProgress?: (info: { indexed: number; phase: string }) => void;
-      maxTracks?: number;
+      useCompletedIndex?: boolean;
       fetchImpl?: typeof fetch;
     } = {}
-  ): Promise<{ indexed: number; method: 'search3_sweep' | 'album_sweep' }> {
-    const pageSize = 500;
-    const hardCap = opts.maxTracks ?? 150_000;
-    let offset = 0;
-    let totalIndexed = 0;
+  ): Promise<{ indexed: number; method: CatalogIndexProgress['method'] }> {
+    const id = this.scopeKey(profileScope, server.id);
+    const saved = await offlineMusicDb.catalogIndex.get(id);
+    const initial: CatalogIndexProgress = { id, method: 'search3_sweep', offset: 0, indexed: 0, complete: false };
+    let progress = saved && (!saved.complete || opts.useCompletedIndex) ? saved : initial;
+    let changed = false;
+    let lastProgressAt = 0;
+    const { signal } = opts;
+    const reportProgress = () => {
+      const now = Date.now();
+      if (now - lastProgressAt < 500) return;
+      lastProgressAt = now;
+      opts.onProgress?.({ indexed: progress.indexed, phase: 'Indexed ' + progress.indexed.toLocaleString() + ' songs…' });
+    };
+    const writePage = async (ids: string[], tracks: NavidromeTrack[]) => {
+      const pageKey = JSON.stringify([ids[0], ids[ids.length - 1], ids.length]);
+      if (pageKey === progress.pageKey) throw new Error('The music server returned the same page twice. Indexing is paused.');
+      const next = { ...progress, pageKey, offset: progress.offset + ids.length, indexed: progress.indexed + tracks.length };
+      await this.upsertTracks(profileScope, tracks, next);
+      progress = next;
+      changed = true;
+      reportProgress();
+    };
 
-    // 1. Fast OpenSubsonic `search3` with empty query (`""`) supported natively by Navidrome
-    while (totalIndexed < hardCap) {
-      if (opts.signal?.aborted) break;
-      const res = await searchNavidromeLibrary(server, '', {
-        songCount: pageSize,
-        albumCount: 0,
-        artistCount: 0,
-        songOffset: offset,
-        settings: opts.settings,
-        signal: opts.signal,
-        fetchImpl: opts.fetchImpl,
-      });
-      if (!res.songs.length) break;
-      await this.upsertTracks(profileScope, res.songs);
-      totalIndexed += res.songs.length;
-      opts.onProgress?.({ indexed: totalIndexed, phase: `Indexed ${totalIndexed.toLocaleString()} songs…` });
-      if (res.songs.length < pageSize) break;
-      offset += pageSize;
-    }
-
-    if (totalIndexed > 0 || opts.signal?.aborted) {
-      return { indexed: totalIndexed, method: 'search3_sweep' };
-    }
-
-    // 2. Fallback: paginate `getAlbumList2` + bounded parallel `getAlbum`
-    let albumOffset = 0;
-    const albumBatch = 100;
-    while (totalIndexed < hardCap && !opts.signal?.aborted) {
-      const albums = await fetchAlbumList(server, 'alphabeticalByName', {
-        size: albumBatch,
-        offset: albumOffset,
-        settings: opts.settings,
-        signal: opts.signal,
-        fetchImpl: opts.fetchImpl,
-      });
-      if (!albums.length) break;
-      for (let i = 0; i < albums.length; i += 6) {
-        if (opts.signal?.aborted) break;
-        const slice = albums.slice(i, i + 6);
-        const details = await Promise.all(
-          slice.map((al) => fetchAlbumDetail(server, al.id, { settings: opts.settings, signal: opts.signal, fetchImpl: opts.fetchImpl }).catch(() => null))
-        );
-        const batchTracks: NavidromeTrack[] = [];
-        for (const d of details) {
-          if (d?.songs?.length) batchTracks.push(...d.songs);
+    await this.loadCatalog(profileScope, server.id);
+    reportProgress();
+    try {
+      while (!progress.complete && !signal?.aborted && progress.method === 'search3_sweep') {
+        const songs = await searchNavidromeLibrary(server, '', {
+          ...opts, requireSuccess: true, songCount: 500, artistCount: 0, albumCount: 0, songOffset: progress.offset,
+        }).then(result => result.songs).catch(error => {
+          if (progress.offset > 0 || signal?.aborted) throw error;
+          return [];
+        });
+        if (signal?.aborted) break;
+        if (!songs.length) {
+          // Some OpenSubsonic servers allow browsing albums only.
+          progress = progress.offset > 0 ? { ...progress, complete: true } : { ...initial, method: 'album_sweep' };
+          await offlineMusicDb.catalogIndex.put(progress);
+          break;
         }
-        if (batchTracks.length) {
-          await this.upsertTracks(profileScope, batchTracks);
-          totalIndexed += batchTracks.length;
-          opts.onProgress?.({ indexed: totalIndexed, phase: `Indexed ${totalIndexed.toLocaleString()} songs…` });
-        }
+        await writePage(songs.map(track => track.id), songs);
       }
-      if (albums.length < albumBatch) break;
-      albumOffset += albumBatch;
+
+      while (!progress.complete && !signal?.aborted && progress.method === 'album_sweep') {
+        const albums = await fetchAlbumList(server, 'alphabeticalByName', {
+          ...opts, requireSuccess: true, size: 100, offset: progress.offset,
+        });
+        if (signal?.aborted) break;
+        if (!albums.length) {
+          progress = { ...progress, complete: true };
+          await offlineMusicDb.catalogIndex.put(progress);
+          break;
+        }
+        const tracks: NavidromeTrack[] = [];
+        for (let i = 0; i < albums.length && !signal?.aborted; i += 6) {
+          const details = await Promise.all(albums.slice(i, i + 6).map(album => fetchAlbumDetail(server, album.id, opts)));
+          if (signal?.aborted) break;
+          if (details.some(detail => !detail)) throw new Error('An album could not be read. Retry to resume indexing.');
+          for (const detail of details) tracks.push(...(detail?.songs ?? []));
+        }
+        if (!signal?.aborted) await writePage(albums.map(album => album.id), tracks);
+      }
+      return { indexed: progress.indexed, method: progress.method };
+    } finally {
+      if (changed) this.emit();
     }
-    return { indexed: totalIndexed, method: 'album_sweep' };
   }
 
   public __resetForTests(): void {
     this.memoryByScopeServer.clear();
+    this.loadedCatalogs.clear();
     this.metaCache.clear();
     this.version = 0;
   }

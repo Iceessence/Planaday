@@ -169,14 +169,32 @@ export function preprocessReceiptRgba(
  */
 export function sanitizeReceiptTextForPrivacy(rawText: string): string {
   if (!rawText) return '';
-  let out = rawText;
-  // Mask 13-19 digit card numbers (with optional spaces or hyphens), preserving only last 4
-  out = out.replace(/\b(?:\d[ -]?){12,15}(\d{4})\b/g, (_m, last4: string) => `****${last4}`);
+  // Keep the complete, validated store/till/transaction/date/time footer. Its adjacent numeric
+  // columns otherwise resemble a formatted card number when OCR collapses whitespace.
+  let previousLine = '';
+  let out = rawText.replace(/[^\r\n]+/g, line => {
+    const footer = receiptRegisterFooter(line, previousLine);
+    previousLine = line;
+    return footer ? line : line.replace(/(?<!\d)(?:\d[ \t-]?){12,18}\d(?!\d)/g, number =>
+      `****${number.replace(/\D/g, '').slice(-4)}`);
+  });
   // Mask CVV / CVC / CID / PIN values
   out = out.replace(/\b(CVV|CVC|CID|PIN)\s*[:#-]?\s*\d{3,6}\b/gi, '$1: [MASKED]');
-  // Mask explicit AUTH/APPROVAL codes longer than 6 chars if labeled with SECRET/TOKEN
+  out = out.replace(/\b(AUTH(?:ORIZATION)?\s+(?:CODE|NUMBER)|APPROVAL\s+CODE)\s*[:#-]?\s*[A-Z0-9]{3,20}\b/gi,
+    '$1: [MASKED]');
+  // Mask explicit payment token and chip-cryptogram values.
   out = out.replace(/\b(TOKEN|AID|TC|TVR|TSI|ARQC)\s*[:#-]?\s*[A-F0-9]{10,}\b/gi, '$1: [MASKED]');
   return out;
+}
+
+function receiptRegisterFooter(line: string, previousLine = '') {
+  const match = line.match(/^\s*(\d{4})\s+(\d{1,2})\s+(\d{6})\s+(\d{1,2}[/.-]\d{1,2}[/.-]20\d{2})(?:\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?))?\s*\|?\s*$/i);
+  if (!match) return null;
+  const labeled = /^\s*STORE\s+TILL\s+TRANS[.,]?\s+DATE\s*$/i.test(previousLine);
+  if (!match[5] && !labeled) return null;
+  const date = normalizeReceiptDate(match[4]);
+  const time = match[5] ? normalizeReceiptTime(match[5]) : undefined;
+  return date && (!match[5] || time) ? { storeNumber: match[1], transactionId: match[3], date, time } : null;
 }
 
 /**
@@ -671,6 +689,24 @@ export function parseReceiptText(
 
   for (let i = 0; i < rawLines.length; i++) {
     const line = rawLines[i];
+    const footer = receiptRegisterFooter(line, rawLines[i - 1]);
+    if (footer) {
+      storeNumber ??= footer.storeNumber;
+      transactionId = footer.transactionId;
+      hasExplicitTransactionId = true;
+      transactionDate = footer.date;
+      transactionTime = footer.time ?? transactionTime;
+      dateConfidence = estimateLineConfidence(line, wordConfMap, defaultConf);
+      nonItemLineIndices.add(i);
+      continue;
+    }
+    const itemCountMatch = line.match(/\b(?:ITEMS\s+IN\s+TRANSACTION|ITEMS\s*SOLD|TOTAL\s*(?:NUMBER\s*OF\s*)?ITEMS|NUMBER\s*OF\s*ITEMS|ITEM\s*COUNT)\s*[:#]?\s*(\d{1,4})\b/i)
+      || line.match(/^\s*(\d{1,4})\s+ITEMS?\s*(?:SOLD|PURCHASED)?\s*$/i);
+    if (itemCountMatch) {
+      printedItemCount = Number(itemCountMatch[1]);
+      nonItemLineIndices.add(i);
+      continue;
+    }
 
     // Date detection
     if (!transactionDate) {
@@ -729,14 +765,6 @@ export function parseReceiptText(
     } else if (!paymentMaskedId) {
       const maskedAny = line.match(/(?:CARD|ACCT|ACCOUNT)\s*[:#]?\s*(?:\*{2,}|X{2,})(\d{4})\b/i);
       if (maskedAny) paymentMaskedId = `****${maskedAny[1]}`;
-    }
-
-    // Printed item count
-    const ic = line.match(/\b(?:ITEMS\s*SOLD|TOTAL\s*(?:NUMBER\s*OF\s*)?ITEMS|NUMBER\s*OF\s*ITEMS|ITEM\s*COUNT)\s*[:#]?\s*(\d{1,4})\b/i)
-      || line.match(/^\s*(\d{1,4})\s+ITEMS?\s*(?:SOLD|PURCHASED)?\s*$/i);
-    if (ic) {
-      printedItemCount = Number(ic[1]);
-      nonItemLineIndices.add(i);
     }
 
     // Totals & tax lines
