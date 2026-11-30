@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createId, DEFAULT_MUSIC_CONFIG } from '../../core/db';
-import { isFeatureEntitled } from '../../core/entitlements';
+import { getBuildDistributionChannel, isFeatureEntitled } from '../../core/entitlements';
 import { musicPlayer } from '../../core/musicPlayer';
 import {
   createNavidromePlaylist,
@@ -113,7 +113,7 @@ export const MusicView: React.FC = () => {
     [profileServers, musicCfg.activeServerId]
   );
 
-  const entitled = isFeatureEntitled(settings, 'music');
+  const entitled = getBuildDistributionChannel() !== 'play_store' || isFeatureEntitled(settings, 'music');
 
   const [section, setSection] = useState<MusicSection>(() => (activeServer ? 'discover' : 'servers'));
   const [searchQuery, setSearchQuery] = useState('');
@@ -169,6 +169,7 @@ export const MusicView: React.FC = () => {
   const [srvProfileId, setSrvProfileId] = useState(settings.activeProfileId || 'all');
   const [srvUseProxy, setSrvUseProxy] = useState(true);
   const [srvTestStatus, setSrvTestStatus] = useState<string>('');
+  const [srvTesting, setSrvTesting] = useState(false);
   const [srvCapabilities, setSrvCapabilities] = useState<NavidromeCapabilities | null>(null);
   const [lbTokenInput, setLbTokenInput] = useState('');
 
@@ -247,6 +248,7 @@ export const MusicView: React.FC = () => {
     async (reset = true) => {
       if (!activeServer) return;
       setLoading(true);
+      setErrorBanner(null);
       const nextOffset = reset ? 0 : albumOffset + 40;
       try {
         const list = await fetchAlbumList(activeServer, albumCategory, {
@@ -260,6 +262,8 @@ export const MusicView: React.FC = () => {
         setAlbumsList((prev) => (reset ? list : [...prev, ...list]));
         setAlbumOffset(nextOffset);
         void resolveCoversBatch(list.map((a) => a.coverArt));
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : 'Unable to load albums from Navidrome.');
       } finally {
         setLoading(false);
       }
@@ -273,29 +277,37 @@ export const MusicView: React.FC = () => {
     else if (section === 'albums') void loadAlbumsPage(true);
     else if (section === 'artists') {
       setLoading(true);
+      setErrorBanner(null);
       void fetchArtists(activeServer, { settings })
         .then((a) => setArtistsList(a))
+        .catch((err) => setErrorBanner(err instanceof Error ? err.message : 'Unable to load artists from Navidrome.'))
         .finally(() => setLoading(false));
     } else if (section === 'playlists') {
       setLoading(true);
+      setErrorBanner(null);
       void fetchPlaylists(activeServer, { settings })
         .then((p) => setPlaylists(p))
+        .catch((err) => setErrorBanner(err instanceof Error ? err.message : 'Unable to load playlists from Navidrome.'))
         .finally(() => setLoading(false));
     } else if (section === 'genres') {
       setLoading(true);
+      setErrorBanner(null);
       void Promise.all([fetchGenres(activeServer, { settings }), fetchMusicFolders(activeServer, { settings })])
         .then(([g, f]) => {
           setGenres(g);
           setFolders(f);
         })
+        .catch((err) => setErrorBanner(err instanceof Error ? err.message : 'Unable to load genres from Navidrome.'))
         .finally(() => setLoading(false));
     } else if (section === 'favorites') {
       setLoading(true);
+      setErrorBanner(null);
       void fetchStarred(activeServer, { settings })
         .then((s) => {
           setStarred(s);
           void resolveCoversBatch(s.albums.map((a) => a.coverArt));
         })
+        .catch((err) => setErrorBanner(err instanceof Error ? err.message : 'Unable to load favorites from Navidrome.'))
         .finally(() => setLoading(false));
     } else if (section === 'downloads' || section === 'history') {
       void refreshOfflineAndHistory();
@@ -417,6 +429,7 @@ export const MusicView: React.FC = () => {
 
   const handleSaveServer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (srvTesting) return;
     if (!srvLocalUrl.trim() && !srvRemoteUrl.trim()) {
       pushToast('Enter at least a Local LAN or Remote Navidrome URL.');
       return;
@@ -437,22 +450,31 @@ export const MusicView: React.FC = () => {
       profileId: srvProfileId,
       timeoutMs: 10000,
     };
+    setSrvTesting(true);
     setSrvTestStatus('Testing connection & detecting OpenSubsonic extensions…');
-    const test = await testNavidromeConnection(newServer, { settings, passwordOverride: srvPassword });
-    if (!test.ok) {
-      setSrvTestStatus(`Connection failed: ${test.error || 'Check URL and credentials'}`);
-      return;
+    try {
+      const test = await testNavidromeConnection(newServer, { settings, passwordOverride: srvPassword });
+      if (!test.ok) {
+        setSrvTestStatus(`Connection failed: ${test.error || 'Check URL and credentials'}`);
+        return;
+      }
+      await saveNavidromePassword(id, srvPassword);
+      newServer.lastServerVersion = test.capabilities?.serverVersion;
+      newServer.openSubsonicExtensions = test.capabilities?.extensions;
+      setSrvCapabilities(test.capabilities ?? null);
+      setSrvPassword('');
+      const nextServers = [...musicCfg.servers, newServer];
+      patchMusic({ enabled: true, servers: nextServers, activeServerId: id });
+      setSrvTestStatus(`Connected to ${test.capabilities?.type} ${test.capabilities?.serverVersion} via ${test.capabilities?.activeUrl}`);
+      pushToast(`Connected Navidrome server "${newServer.name}"!`);
+      setSection('discover');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save Navidrome server credentials.';
+      setSrvTestStatus(`Could not save server: ${msg}`);
+      pushToast(msg);
+    } finally {
+      setSrvTesting(false);
     }
-    await saveNavidromePassword(id, srvPassword);
-    newServer.lastServerVersion = test.capabilities?.serverVersion;
-    newServer.openSubsonicExtensions = test.capabilities?.extensions;
-    setSrvCapabilities(test.capabilities ?? null);
-    setSrvPassword('');
-    const nextServers = [...musicCfg.servers, newServer];
-    patchMusic({ enabled: true, servers: nextServers, activeServerId: id });
-    setSrvTestStatus(`Connected to ${test.capabilities?.type} ${test.capabilities?.serverVersion} via ${test.capabilities?.activeUrl}`);
-    pushToast(`Connected Navidrome server "${newServer.name}"!`);
-    setSection('discover');
   };
 
   const handleDownloadTrack = async (track: NavidromeTrack, playlistId?: string) => {
@@ -1376,8 +1398,8 @@ export const MusicView: React.FC = () => {
               Route browser requests through authenticated Planaday Docker proxy (prevents CORS & keeps credentials out of media URLs)
             </label>
             <div className="dp-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-              <button type="submit" className="dp-btn primary">
-                Test & Save Navidrome Server
+              <button type="submit" className="dp-btn primary" disabled={srvTesting}>
+                {srvTesting ? 'Testing & Saving…' : 'Test & Save Navidrome Server'}
               </button>
               {srvTestStatus && <span className="dp-muted" style={{ fontSize: '0.82rem' }}>{srvTestStatus}</span>}
             </div>
@@ -1513,9 +1535,13 @@ export const MusicView: React.FC = () => {
                   type="button"
                   className="dp-btn dp-btn-sm"
                   onClick={async () => {
-                    await saveListenBrainzToken(lbTokenInput);
-                    setLbTokenInput('');
-                    pushToast('Saved encrypted ListenBrainz scrobble token.');
+                    try {
+                      await saveListenBrainzToken(lbTokenInput);
+                      setLbTokenInput('');
+                      pushToast('Saved encrypted ListenBrainz scrobble token.');
+                    } catch (err) {
+                      pushToast(err instanceof Error ? err.message : 'Unable to save ListenBrainz token.');
+                    }
                   }}
                 >
                   Save Token

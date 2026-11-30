@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportFullJsonBackup } from '../src/core/backup';
+import { db } from '../src/core/db';
 import {
   filterSmartPlaylistFromPool,
   getServersForActiveProfile,
+  loadNavidromePassword,
   md5Hex,
   saveNavidromePassword,
   searchNavidromeLibrary,
@@ -193,5 +195,49 @@ describe('Navidrome Subsonic/OpenSubsonic API, Security & Mandatory Phase 1 Offl
     expect(filterSmartPlaylistFromPool('decade_90s', pool, now).map((t) => t.id)).toEqual(['1']);
     expect(filterSmartPlaylistFromPool('focus', pool, now).map((t) => t.id)).toEqual(['2']);
     expect(filterSmartPlaylistFromPool('workout', pool, now).map((t) => t.id)).toEqual(['1', '3']);
+  });
+
+  it('encrypts, decrypts, and authenticates Navidrome passwords on plain LAN HTTP when crypto.subtle is unavailable', async () => {
+    const origCrypto = globalThis.crypto;
+    // Simulate a non-HTTPS LAN browser origin (e.g. http://192.168.88.31:3005) where crypto.subtle is undefined
+    Object.defineProperty(globalThis, 'crypto', {
+      configurable: true,
+      value: {
+        getRandomValues: (arr: Uint8Array) => origCrypto.getRandomValues(arr),
+        subtle: undefined,
+      },
+    });
+    try {
+      await saveNavidromePassword('srv_lan_http', 'LanHttpSecret!2026');
+      const loaded = await loadNavidromePassword('srv_lan_http');
+      expect(loaded).toBe('LanHttpSecret!2026');
+
+      // Ciphertext stored in IndexedDB must not contain plaintext and must use ChaCha20+HMAC-SHA256
+      const vaultRow = (await db.settings.get('device-vault-secrets-v1')) as unknown as {
+        id: string;
+        secrets: Record<string, { alg?: string; ivB64: string; ctB64: string; macB64?: string; updatedAt: string }>;
+      };
+      const entry = vaultRow.secrets['navidrome_pwd_srv_lan_http'];
+      expect(entry.alg).toBe('chacha20-hmac-sha256');
+      expect(JSON.stringify(vaultRow)).not.toContain('LanHttpSecret!2026');
+
+      // Tampering with ciphertext must fail HMAC verification and return empty string
+      const tampered = {
+        ...vaultRow,
+        secrets: {
+          ...vaultRow.secrets,
+          navidrome_pwd_srv_lan_http: { ...entry, ctB64: 'AAAA' + entry.ctB64.slice(4) },
+        },
+      };
+      await db.settings.put(tampered as never);
+      expect(await loadNavidromePassword('srv_lan_http')).toBe('');
+
+      // Ordinary Planaday JSON backup must never include the vault key or secret
+      const backupJson = await exportFullJsonBackup();
+      expect(backupJson).not.toContain('LanHttpSecret!2026');
+      expect(backupJson).not.toContain('device-vault-key-v1');
+    } finally {
+      Object.defineProperty(globalThis, 'crypto', { configurable: true, value: origCrypto });
+    }
   });
 });

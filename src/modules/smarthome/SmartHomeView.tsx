@@ -606,25 +606,31 @@ export const SmartHomeView: React.FC = () => {
               type="button"
               className="dp-btn dp-btn-primary dp-btn-sm"
               onClick={async () => {
-                if (tokenDraft.trim()) {
-                  await saveHomeAssistantToken(tokenDraft.trim());
-                  setHasSavedToken(true);
-                  setTokenDraft('');
-                }
-                const nextCfg: HomeAssistantConfig = {
-                  ...cfg,
-                  enabled: true,
-                  localUrl: localUrlDraft.trim().replace(/\/+$/, ''),
-                  remoteUrl: remoteUrlDraft.trim().replace(/\/+$/, ''),
-                  dashboardPath: dashboardPathDraft.trim() || '/lovelace/0',
-                };
-                await patchSettings({ homeAssistantConfig: nextCfg });
-                const res = await testHomeAssistantConnection(nextCfg, settings);
-                setStatusMessage(res.message);
-                pushToast(res.message, { tone: res.ok ? 'ok' : 'warn' });
-                if (res.ok) {
-                  setTab('controls');
-                  void refreshStates();
+                try {
+                  if (tokenDraft.trim()) {
+                    await saveHomeAssistantToken(tokenDraft.trim());
+                    setHasSavedToken(true);
+                    setTokenDraft('');
+                  }
+                  const nextCfg: HomeAssistantConfig = {
+                    ...cfg,
+                    enabled: true,
+                    localUrl: localUrlDraft.trim().replace(/\/+$/, ''),
+                    remoteUrl: remoteUrlDraft.trim().replace(/\/+$/, ''),
+                    dashboardPath: dashboardPathDraft.trim() || '/lovelace/0',
+                  };
+                  await patchSettings({ homeAssistantConfig: nextCfg });
+                  const res = await testHomeAssistantConnection(nextCfg, settings);
+                  setStatusMessage(res.message);
+                  pushToast(res.message, { tone: res.ok ? 'ok' : 'warn' });
+                  if (res.ok) {
+                    setTab('controls');
+                    void refreshStates();
+                  }
+                } catch (err) {
+                  const msg = err instanceof Error ? err.message : 'Unable to save Home Assistant credentials.';
+                  setStatusMessage(msg);
+                  pushToast(msg, { tone: 'warn' });
                 }
               }}
             >

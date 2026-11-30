@@ -263,10 +263,14 @@ export const AiAssistantView: React.FC = () => {
                   type="button"
                   className="dp-btn dp-btn-sm"
                   onClick={async () => {
-                    await saveAiApiKey(apiKeyDraft);
-                    setHasSavedKey(Boolean(apiKeyDraft.trim()));
-                    setApiKeyDraft('');
-                    pushToast('Saved encrypted API key to local device vault.');
+                    try {
+                      await saveAiApiKey(apiKeyDraft);
+                      setHasSavedKey(Boolean(apiKeyDraft.trim()));
+                      setApiKeyDraft('');
+                      pushToast('Saved encrypted API key to local device vault.');
+                    } catch (err) {
+                      pushToast(err instanceof Error ? err.message : 'Unable to save API key.', { tone: 'warn' });
+                    }
                   }}
                 >
                   Save Key
@@ -294,15 +298,21 @@ export const AiAssistantView: React.FC = () => {
               type="button"
               className="dp-btn dp-btn-primary dp-btn-sm"
               onClick={async () => {
-                if (apiKeyDraft.trim()) {
-                  await saveAiApiKey(apiKeyDraft.trim());
-                  setHasSavedKey(true);
-                  setApiKeyDraft('');
+                try {
+                  if (apiKeyDraft.trim()) {
+                    await saveAiApiKey(apiKeyDraft.trim());
+                    setHasSavedKey(true);
+                    setApiKeyDraft('');
+                  }
+                  const res = await testAiConnection(cfg);
+                  setTestStatus(res.message);
+                  setDiscoveredModels(res.models);
+                  pushToast(res.message, { tone: res.ok ? 'ok' : 'warn' });
+                } catch (err) {
+                  const msg = err instanceof Error ? err.message : 'Unable to test AI connection.';
+                  setTestStatus(msg);
+                  pushToast(msg, { tone: 'warn' });
                 }
-                const res = await testAiConnection(cfg);
-                setTestStatus(res.message);
-                setDiscoveredModels(res.models);
-                pushToast(res.message, { tone: res.ok ? 'ok' : 'warn' });
               }}
             >
               <Play size={13} /> Test Connection
