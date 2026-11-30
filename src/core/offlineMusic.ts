@@ -7,7 +7,7 @@
 
 import Dexie, { type Table } from 'dexie';
 import { getStreamQualityParams, resolveNavidromeMediaUrl, type NavidromeTrack } from './navidrome';
-import type { AppSettings, MusicStreamQuality, NavidromeServerConfig } from './types';
+import type { AppSettings, MusicShuffleMode, MusicStreamQuality, NavidromeServerConfig } from './types';
 
 export interface OfflineTrackRecord {
   key: string; // `${profileScope}:${serverId}:${trackId}`
@@ -33,23 +33,189 @@ export interface ListeningHistoryEntry {
   trackId: string;
   title: string;
   artist: string;
+  albumArtist?: string;
   album: string;
   genre?: string;
+  year?: number;
   durationSec: number;
   listenedSec: number;
   playedAt: string; // ISO
   dateIso: string; // YYYY-MM-DD for Daily/Weekly/Monthly/Yearly spread stats
+  outcome?: 'completed' | 'qualified' | 'partial' | 'early_skip' | 'late_skip';
+  uniqueCoveragePct?: number;
+  offline?: boolean;
+  deviceId?: string;
+  playlistId?: string;
+}
+
+export interface TrackRatingHistoryItem {
+  halfStars: number; // 0..20 (0=unrated, 1=0.5★, 2=1.0★ .. 20=10.0★)
+  ratedAt: string;
+  source: 'planaday' | 'navidrome_import' | 'media_notification' | 'bulk';
+}
+
+export interface TrackRatingRecord {
+  key: string; // `${profileScope}:${serverId}:${trackId}`
+  profileScope: string;
+  serverId: string;
+  trackId: string;
+  halfStars: number; // exact integer half-star units 0..20
+  updatedAt: string;
+  syncedNavidromeStars?: number | null;
+  history: TrackRatingHistoryItem[];
+  // Rescan resilience fallback fingerprint
+  title?: string;
+  artist?: string;
+  album?: string;
+  durationSec?: number;
+}
+
+export interface TrackListeningStatsRecord {
+  key: string; // `${profileScope}:${serverId}:${trackId}`
+  profileScope: string;
+  serverId: string;
+  trackId: string;
+  title: string;
+  artist: string;
+  albumArtist?: string;
+  album: string;
+  albumId?: string;
+  artistId?: string;
+  genre?: string;
+  year?: number;
+  durationSec: number;
+  totalStarts: number;
+  qualifiedPlays: number;
+  completedPlays: number;
+  partialPlays: number;
+  totalListenedSec: number;
+  skipCount: number;
+  earlySkipCount: number;
+  lateSkipCount: number;
+  sumCoveragePct: number; // divide by totalStarts for average unique song % played
+  repeatCount: number;    // consecutive/session repeats of this track
+  uniqueSessions: number;
+  firstPlayedAt: string | null;
+  lastPlayedAt: string | null;
+  offlinePlays: number;
+  streamedPlays: number;
+  importedNavidromePlayCount: number;
+  updatedAt: string;
+}
+
+export interface ListeningSessionEvent {
+  id: string; // deterministic sessionId for deduplication across native/JS/sync
+  profileScope: string;
+  serverId: string;
+  trackId: string;
+  title: string;
+  artist: string;
+  albumArtist?: string;
+  album: string;
+  albumId?: string;
+  artistId?: string;
+  genre?: string;
+  year?: number;
+  durationSec: number;
+  listenedSec: number;
+  uniqueCoveredSec: number;
+  uniqueCoveragePct: number; // 0..100 strictly capped
+  outcome: 'completed' | 'qualified' | 'partial' | 'early_skip' | 'late_skip';
+  qualifiedPlay: boolean;
+  completedPlay: boolean;
+  skipped: boolean;
+  earlySkip: boolean;
+  lateSkip: boolean;
+  isRepeat: boolean;
+  offline: boolean;
+  deviceId: string;
+  playlistId?: string;
+  startedAt: string;
+  endedAt: string;
+  dateIso: string; // YYYY-MM-DD local date
+  hourOfDay: number; // 0..23 local hour
+  source: 'planaday_web' | 'planaday_android_media3' | 'planaday_android_bg_checkpoint';
+}
+
+export interface ActiveSessionCheckpoint {
+  id: string; // `active_session_${profileScope}`
+  sessionId: string;
+  profileScope: string;
+  serverId: string;
+  track: NavidromeTrack;
+  deviceId: string;
+  offline: boolean;
+  playlistId?: string;
+  startedAt: string;
+  lastCheckpointAt: string;
+  listenedSec: number;
+  segments: Array<[number, number]>;
+  lastPosSec: number;
+  isRepeat: boolean;
+  source: 'planaday_web' | 'planaday_android_media3';
+}
+
+export interface CatalogTrackRecord {
+  key: string; // `${profileScope}:${serverId}:${trackId}`
+  profileScope: string;
+  serverId: string;
+  trackId: string;
+  track: NavidromeTrack;
+  artistLower: string;
+  albumLower: string;
+  titleLower: string;
+  genreLower: string;
+  year: number;
+  cachedAt: string;
+}
+
+export interface CustomSmartPlaylistRecord {
+  id: string;
+  profileScope: string;
+  name: string;
+  description?: string;
+  emoji?: string;
+  ruleGroup: unknown; // SmartPlaylistRuleGroup typed in musicSmartPlaylists.ts
+  sortField: string;
+  sortDir: 'asc' | 'desc';
+  secondarySortField?: string;
+  maxTracks?: number | null;
+  maxDurationMin?: number | null;
+  autoUpdate: boolean;
+  materializedNavidromeId?: string | null;
+  materializedServerId?: string | null;
+  autoDownloadOffline?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShuffleDeckRecord {
+  id: string; // `deck_${profileScope}_${scopeKey}`
+  profileScope: string;
+  scopeKey: string;
+  mode: MusicShuffleMode;
+  playedTrackIds: string[];
+  remainingTrackIds: string[];
+  updatedAt: string;
 }
 
 export interface PersistedPlayerState {
   id: string; // `player_state_${profileScope}`
+  serverId?: string | null;
+  streamQuality?: MusicStreamQuality;
   queue: NavidromeTrack[];
+  unshuffledQueue?: NavidromeTrack[];
+  shuffleOrder?: number[];
+  shuffleMode?: MusicShuffleMode;
   currentIndex: number;
   positionSec: number;
   shuffle: boolean;
   repeatMode: 'off' | 'all' | 'one';
   volume: number;
   speed: number;
+  activePlaylistId?: string | null;
+  radioSeed?: unknown;
+  wasPlaying?: boolean;
   updatedAt: string;
 }
 
@@ -68,6 +234,13 @@ class OfflineMusicMetaDB extends Dexie {
   downloads!: Table<OfflineTrackRecord, string>;
   history!: Table<ListeningHistoryEntry, string>;
   playerState!: Table<PersistedPlayerState, string>;
+  ratings!: Table<TrackRatingRecord, string>;
+  trackStats!: Table<TrackListeningStatsRecord, string>;
+  listeningEvents!: Table<ListeningSessionEvent, string>;
+  activeSessions!: Table<ActiveSessionCheckpoint, string>;
+  catalog!: Table<CatalogTrackRecord, string>;
+  smartPlaylists!: Table<CustomSmartPlaylistRecord, string>;
+  shuffleDecks!: Table<ShuffleDeckRecord, string>;
 
   constructor() {
     super('planaday-offline-music-meta-v1');
@@ -75,6 +248,18 @@ class OfflineMusicMetaDB extends Dexie {
       downloads: 'key, profileScope, serverId, trackId, albumId, downloadedAt',
       history: 'id, profileScope, dateIso, playedAt, trackId',
       playerState: 'id',
+    });
+    this.version(2).stores({
+      downloads: 'key, profileScope, serverId, trackId, albumId, downloadedAt',
+      history: 'id, profileScope, dateIso, playedAt, trackId',
+      playerState: 'id',
+      ratings: 'key, profileScope, serverId, trackId, halfStars, updatedAt',
+      trackStats: 'key, profileScope, serverId, trackId, qualifiedPlays, totalListenedSec, skipCount, lastPlayedAt',
+      listeningEvents: 'id, profileScope, serverId, trackId, dateIso, startedAt, outcome',
+      activeSessions: 'id',
+      catalog: 'key, profileScope, serverId, trackId, artistLower, albumLower, genreLower, year',
+      smartPlaylists: 'id, profileScope, updatedAt',
+      shuffleDecks: 'id, profileScope, scopeKey',
     });
   }
 }

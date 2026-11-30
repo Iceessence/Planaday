@@ -1,34 +1,65 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  BarChart3,
   CheckCircle2,
   Compass,
+  Copy,
   Disc3,
   Download,
+  FileDown,
+  FileUp,
   Folder,
   Heart,
-  History,
-  LayoutGrid,
-  List,
+  Library,
   ListMusic,
+  ListPlus,
+  Loader2,
   Mic2,
   Music2,
   Pause,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   Search,
   Server,
   Shuffle,
-  Sliders,
   Sparkles,
   Trash2,
   User,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createId, DEFAULT_MUSIC_CONFIG } from '../../core/db';
 import { getBuildDistributionChannel, isFeatureEntitled } from '../../core/entitlements';
+import { musicActionGuard } from '../../core/musicActionGuard';
+import {
+  enrichTrackForLibrary,
+  musicCatalog,
+  type EnrichedLibraryTrack,
+  type MusicLibraryFilterCriteria,
+  type MusicSortField,
+} from '../../core/musicCatalog';
 import { musicPlayer } from '../../core/musicPlayer';
+import { musicAnalytics } from '../../core/musicAnalytics';
+import { DEFAULT_RADIO_PREFS, generateRadioTracks, type RadioSeed } from '../../core/musicRadio';
+import { formatHalfStars, musicRatings } from '../../core/musicRatings';
+import { buildShuffledTracks, DEFAULT_SHUFFLE_WEIGHTS, SHUFFLE_MODE_CATALOG } from '../../core/musicShuffle';
+import {
+  deleteCustomSmartPlaylist,
+  evaluateAutomaticRatingPlaylist,
+  exportTracksToM3U,
+  getAutomaticRatingPlaylists,
+  getBuiltInExampleSmartPlaylists,
+  listCustomSmartPlaylists,
+  materializeSmartPlaylistToNavidrome,
+  parseM3UEntries,
+  runCustomSmartPlaylist,
+  saveCustomSmartPlaylist,
+  type SmartPlaylistRuleGroup,
+  type SmartRuleCondition,
+} from '../../core/musicSmartPlaylists';
 import {
   createNavidromePlaylist,
   deleteNavidromePlaylist,
@@ -41,18 +72,16 @@ import {
   fetchPlaylistDetail,
   fetchPlaylists,
   fetchRandomSongs,
-  fetchSimilarSongs,
   fetchStarred,
-  filterSmartPlaylistFromPool,
   getServersForActiveProfile,
   getStreamQualityParams,
   resolveNavidromeMediaUrl,
   saveListenBrainzToken,
   saveNavidromePassword,
   searchNavidromeLibrary,
-  SMART_PLAYLIST_CATALOG,
   testNavidromeConnection,
   toggleTrackStar,
+  updateNavidromePlaylist,
   type AlbumListCategory,
   type NavidromeAlbum,
   type NavidromeArtist,
@@ -61,26 +90,31 @@ import {
   type NavidromeGenre,
   type NavidromePlaylist,
   type NavidromeTrack,
-  type SmartPlaylistKind,
 } from '../../core/navidrome';
 import {
   getOfflineProfileScope,
-  offlineMusicDb,
   offlineMusicManager,
-  type ListeningHistoryEntry,
+  type CustomSmartPlaylistRecord,
   type OfflineTrackRecord,
 } from '../../core/offlineMusic';
-import type { MusicConfig, MusicStreamQuality, NavidromeServerConfig } from '../../core/types';
+import type { MusicConfig, MusicShuffleMode, MusicStreamQuality, NavidromeServerConfig } from '../../core/types';
+import { MusicLibraryView } from './MusicLibraryView';
+import { MusicStatsView } from './MusicStatsView';
+import { PlaylistManagerModal } from './PlaylistManagerModal';
+import { SmartPlaylistBuilderModal } from './SmartPlaylistBuilderModal';
+import { StarRatingControl } from './StarRatingControl';
 import '../../styles/music.css';
 
 type MusicSection =
   | 'discover'
+  | 'library'
   | 'albums'
   | 'artists'
   | 'playlists'
+  | 'radio'
   | 'genres'
   | 'favorites'
-  | 'history'
+  | 'stats'
   | 'downloads'
   | 'servers';
 
@@ -101,6 +135,10 @@ export const MusicView: React.FC = () => {
   const { settings, patchSettings, pushToast } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
   const downloadJobs = useSyncExternalStore(offlineMusicManager.subscribe, offlineMusicManager.getJobsSnapshot);
+  const activeFlights = useSyncExternalStore(musicActionGuard.subscribe, musicActionGuard.getSnapshot);
+  const ratingsVer = useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
+  const analyticsVer = useSyncExternalStore(musicAnalytics.subscribe, musicAnalytics.getVersion);
+  const catalogVer = useSyncExternalStore(musicCatalog.subscribe, musicCatalog.getVersion);
 
   const musicCfg: MusicConfig = { ...DEFAULT_MUSIC_CONFIG, ...(settings.musicConfig ?? {}) };
   const profileScope = getOfflineProfileScope(settings);
@@ -143,22 +181,36 @@ export const MusicView: React.FC = () => {
   const [selectedAlbum, setSelectedAlbum] = useState<NavidromeAlbum | null>(null);
   const [selectedArtist, setSelectedArtist] = useState<NavidromeArtist | null>(null);
   const [selectedPlaylist, setSelectedPlaylist] = useState<NavidromePlaylist | null>(null);
-  const [smartTracks, setSmartTracks] = useState<{ title: string; basis: string; tracks: NavidromeTrack[] } | null>(null);
+  const [playlistSearch, setPlaylistSearch] = useState('');
+  const [renamePlaylistDraft, setRenamePlaylistDraft] = useState('');
+  const [smartTracks, setSmartTracks] = useState<{ id: string; title: string; basis: string; tracks: NavidromeTrack[]; existingNavidromeId?: string | null } | null>(null);
+  const [customSmartPlaylists, setCustomSmartPlaylists] = useState<CustomSmartPlaylistRecord[]>([]);
+  const [builderModalOpen, setBuilderModalOpen] = useState(false);
+  const [editingSmartPlaylist, setEditingSmartPlaylist] = useState<CustomSmartPlaylistRecord | null>(null);
+  const [playlistModalState, setPlaylistModalState] = useState<{ open: boolean; tracks: NavidromeTrack[]; defaultName: string }>({
+    open: false,
+    tracks: [],
+    defaultName: 'New Playlist',
+  });
+  const [selectedAlbumIds, setSelectedAlbumIds] = useState<Set<string>>(() => new Set());
+  const [selectedArtistIds, setSelectedArtistIds] = useState<Set<string>>(() => new Set());
   const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [catalogTracks, setCatalogTracks] = useState<NavidromeTrack[]>([]);
 
-  // Offline & History state
+  // Offline state
   const [offlineRecords, setOfflineRecords] = useState<OfflineTrackRecord[]>([]);
   const [offlineUsage, setOfflineUsage] = useState<{ usedBytes: number; count: number; backend: string }>({
     usedBytes: 0,
     count: 0,
     backend: 'Local Storage',
   });
-  const [historyEntries, setHistoryEntries] = useState<ListeningHistoryEntry[]>([]);
 
-  // Playlist creation form
+  // Playlist creation & M3U import
   const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [mergeSourceId, setMergeSourceId] = useState('');
+  const m3uFileRef = useRef<HTMLInputElement | null>(null);
 
   // Server editor state
   const [srvName, setSrvName] = useState('Home Navidrome');
@@ -172,6 +224,7 @@ export const MusicView: React.FC = () => {
   const [srvTesting, setSrvTesting] = useState(false);
   const [srvCapabilities, setSrvCapabilities] = useState<NavidromeCapabilities | null>(null);
   const [lbTokenInput, setLbTokenInput] = useState('');
+  const [decadePick, setDecadePick] = useState(2000);
 
   const searchAbortRef = useRef<AbortController | null>(null);
 
@@ -182,25 +235,65 @@ export const MusicView: React.FC = () => {
     [musicCfg, patchSettings]
   );
 
-  // Keep player store context synchronized with active server & profile scope
+  // Synchronize player context, ratings, analytics & persisted catalog
   useEffect(() => {
     musicPlayer.setContext(activeServer, settings, profileScope);
   }, [activeServer, settings, profileScope]);
 
-  const refreshOfflineAndHistory = useCallback(async () => {
-    const [recs, usage, hist] = await Promise.all([
+  useEffect(() => {
+    void musicRatings.ensureScopeLoaded(profileScope);
+    void musicAnalytics.ensureScopeLoaded(profileScope);
+    void listCustomSmartPlaylists(profileScope).then(setCustomSmartPlaylists);
+    if (activeServer) {
+      void musicCatalog.loadCatalog(profileScope, activeServer.id).then(setCatalogTracks);
+    } else {
+      setCatalogTracks([]);
+    }
+  }, [profileScope, activeServer?.id]);
+
+  useEffect(() => {
+    if (activeServer) {
+      setCatalogTracks(musicCatalog.getCachedTracks(profileScope, activeServer.id));
+    }
+  }, [catalogVer, profileScope, activeServer?.id]);
+
+  const refreshOffline = useCallback(async () => {
+    const [recs, usage] = await Promise.all([
       offlineMusicManager.listOfflineTracks(profileScope),
       offlineMusicManager.getProfileStorageUsageBytes(profileScope),
-      offlineMusicDb.history.where('profileScope').equals(profileScope).reverse().limit(120).toArray(),
     ]);
     setOfflineRecords(recs);
     setOfflineUsage(usage);
-    setHistoryEntries(hist);
   }, [profileScope]);
 
   useEffect(() => {
-    void refreshOfflineAndHistory();
-  }, [refreshOfflineAndHistory, downloadJobs.length]);
+    void refreshOffline();
+  }, [refreshOffline, downloadJobs.length]);
+
+  const offlineTrackIdSet = useMemo(() => new Set(offlineRecords.map((r) => r.trackId)), [offlineRecords]);
+
+  // Enrich full catalog + offline tracks cleanly for Library, Automatic Rating Playlists & Smart Playlists
+  const enrichedCatalog = useMemo<EnrichedLibraryTrack[]>(() => {
+    void ratingsVer;
+    void analyticsVer;
+    const map = new Map<string, NavidromeTrack>();
+    for (const t of catalogTracks) map.set(`${t.serverId}:${t.id}`, t);
+    for (const r of offlineRecords) {
+      if (!activeServer || r.serverId === activeServer.id) {
+        const k = `${r.serverId}:${r.trackId}`;
+        if (!map.has(k)) map.set(k, r.track);
+      }
+    }
+    const nowMs = Date.now();
+    return Array.from(map.values()).map((t) => enrichTrackForLibrary(t, profileScope, offlineTrackIdSet, nowMs));
+  }, [catalogTracks, offlineRecords, activeServer?.id, profileScope, offlineTrackIdSet, ratingsVer, analyticsVer]);
+
+  const autoRatingPlaylists = useMemo(
+    () => getAutomaticRatingPlaylists(Boolean(musicCfg.allowHalfStarMinimum)),
+    [musicCfg.allowHalfStarMinimum]
+  );
+
+  const builtInSmartTemplates = useMemo(() => getBuiltInExampleSmartPlaylists(profileScope), [profileScope]);
 
   const resolveCoversBatch = useCallback(
     async (ids: Array<string | undefined>) => {
@@ -221,8 +314,20 @@ export const MusicView: React.FC = () => {
     [activeServer, coverUrls, settings]
   );
 
-  const loadDiscover = useCallback(async () => {
+  const loadDiscover = useCallback(async (forceRefresh = false) => {
     if (!activeServer) return;
+    const cacheKey = `discover:${activeServer.id}`;
+    if (!forceRefresh) {
+      const cached = musicCatalog.getMetaCache<{ rec: NavidromeAlbum[]; newA: NavidromeAlbum[]; freq: NavidromeAlbum[]; rand: NavidromeAlbum[] }>(cacheKey);
+      if (cached) {
+        setRecentAlbums(cached.rec);
+        setNewestAlbums(cached.newA);
+        setFrequentAlbums(cached.freq);
+        setRandomAlbums(cached.rand);
+        void resolveCoversBatch([...cached.rec, ...cached.newA, ...cached.freq, ...cached.rand].map((a) => a.coverArt));
+        return;
+      }
+    }
     setLoading(true);
     setErrorBanner(null);
     try {
@@ -232,6 +337,7 @@ export const MusicView: React.FC = () => {
         fetchAlbumList(activeServer, 'frequent', { size: 12, settings }),
         fetchAlbumList(activeServer, 'random', { size: 12, settings }),
       ]);
+      musicCatalog.setMetaCache(cacheKey, { rec, newA, freq, rand }, 120_000);
       setRecentAlbums(rec);
       setNewestAlbums(newA);
       setFrequentAlbums(freq);
@@ -247,9 +353,19 @@ export const MusicView: React.FC = () => {
   const loadAlbumsPage = useCallback(
     async (reset = true) => {
       if (!activeServer) return;
+      const nextOffset = reset ? 0 : albumOffset + 40;
+      const cacheKey = `albums:${activeServer.id}:${albumCategory}:${selectedGenre}:${yearFrom}:${yearTo}:${nextOffset}`;
+      if (reset) {
+        const cached = musicCatalog.getMetaCache<NavidromeAlbum[]>(cacheKey);
+        if (cached) {
+          setAlbumsList(cached);
+          setAlbumOffset(0);
+          void resolveCoversBatch(cached.map((a) => a.coverArt));
+          return;
+        }
+      }
       setLoading(true);
       setErrorBanner(null);
-      const nextOffset = reset ? 0 : albumOffset + 40;
       try {
         const list = await fetchAlbumList(activeServer, albumCategory, {
           size: 40,
@@ -259,6 +375,7 @@ export const MusicView: React.FC = () => {
           toYear: albumCategory === 'byYear' ? yearTo : undefined,
           settings,
         });
+        if (reset) musicCatalog.setMetaCache(cacheKey, list, 120_000);
         setAlbumsList((prev) => (reset ? list : [...prev, ...list]));
         setAlbumOffset(nextOffset);
         void resolveCoversBatch(list.map((a) => a.coverArt));
@@ -276,10 +393,18 @@ export const MusicView: React.FC = () => {
     if (section === 'discover') void loadDiscover();
     else if (section === 'albums') void loadAlbumsPage(true);
     else if (section === 'artists') {
+      const cached = musicCatalog.getMetaCache<NavidromeArtist[]>(`artists:${activeServer.id}`);
+      if (cached) {
+        setArtistsList(cached);
+        return;
+      }
       setLoading(true);
       setErrorBanner(null);
       void fetchArtists(activeServer, { settings })
-        .then((a) => setArtistsList(a))
+        .then((a) => {
+          musicCatalog.setMetaCache(`artists:${activeServer.id}`, a, 180_000);
+          setArtistsList(a);
+        })
         .catch((err) => setErrorBanner(err instanceof Error ? err.message : 'Unable to load artists from Navidrome.'))
         .finally(() => setLoading(false));
     } else if (section === 'playlists') {
@@ -289,28 +414,32 @@ export const MusicView: React.FC = () => {
         .then((p) => setPlaylists(p))
         .catch((err) => setErrorBanner(err instanceof Error ? err.message : 'Unable to load playlists from Navidrome.'))
         .finally(() => setLoading(false));
-    } else if (section === 'genres') {
-      setLoading(true);
-      setErrorBanner(null);
-      void Promise.all([fetchGenres(activeServer, { settings }), fetchMusicFolders(activeServer, { settings })])
-        .then(([g, f]) => {
-          setGenres(g);
-          setFolders(f);
-        })
-        .catch((err) => setErrorBanner(err instanceof Error ? err.message : 'Unable to load genres from Navidrome.'))
-        .finally(() => setLoading(false));
+    } else if (section === 'genres' || section === 'library' || section === 'radio') {
+      const cachedG = musicCatalog.getMetaCache<NavidromeGenre[]>(`genres:${activeServer.id}`);
+      if (cachedG) {
+        setGenres(cachedG);
+      } else {
+        void Promise.all([fetchGenres(activeServer, { settings }), fetchMusicFolders(activeServer, { settings })])
+          .then(([g, f]) => {
+            musicCatalog.setMetaCache(`genres:${activeServer.id}`, g, 180_000);
+            setGenres(g);
+            setFolders(f);
+          })
+          .catch(() => undefined);
+      }
     } else if (section === 'favorites') {
       setLoading(true);
       setErrorBanner(null);
       void fetchStarred(activeServer, { settings })
         .then((s) => {
           setStarred(s);
+          void musicCatalog.upsertTracks(profileScope, s.songs);
           void resolveCoversBatch(s.albums.map((a) => a.coverArt));
         })
         .catch((err) => setErrorBanner(err instanceof Error ? err.message : 'Unable to load favorites from Navidrome.'))
         .finally(() => setLoading(false));
-    } else if (section === 'downloads' || section === 'history') {
-      void refreshOfflineAndHistory();
+    } else if (section === 'downloads') {
+      void refreshOffline();
     }
   }, [section, activeServer?.id, albumCategory, selectedGenre]);
 
@@ -330,17 +459,163 @@ export const MusicView: React.FC = () => {
         .then((res) => {
           if (!ctrl.signal.aborted) {
             setSearchResults(res);
+            void musicCatalog.upsertTracks(profileScope, res.songs);
             void resolveCoversBatch(res.albums.map((a) => a.coverArt));
           }
         })
         .finally(() => {
           if (!ctrl.signal.aborted) setSearching(false);
         });
-    }, 260);
+    }, 240);
     return () => window.clearTimeout(timer);
   }, [searchQuery, activeServer?.id]);
 
-  const offlineTrackIdSet = useMemo(() => new Set(offlineRecords.map((r) => r.trackId)), [offlineRecords]);
+  // --- Single-Flight Guarded Async Actions (Section 3: Zero duplicate taps, Cancelable, Latest-Intent-Wins!) ---
+
+  const handleSyncFullLibrary = useCallback(async () => {
+    if (!activeServer) return;
+    const res = await musicActionGuard.run(
+      { lane: 'library_index', actionKey: `index:${activeServer.id}`, label: 'Indexing Navidrome library', timeoutMs: 120_000 },
+      async ({ signal, setProgress }) => {
+        const out = await musicCatalog.syncFullLibraryIndex(profileScope, activeServer, {
+          settings,
+          signal,
+          onProgress: (p) => setProgress(p.phase),
+        });
+        return out;
+      }
+    );
+    if (res.status === 'completed' && res.value) {
+      pushToast(`Indexed ${res.value.indexed.toLocaleString()} songs into local Planaday library cache!`);
+    } else if (res.status === 'error' || res.status === 'timed_out') {
+      pushToast(res.error || 'Library indexing failed.');
+    }
+  }, [activeServer, profileScope, settings, pushToast]);
+
+  const handleStartRadio = useCallback(
+    async (seed: RadioSeed) => {
+      if (!activeServer) {
+        pushToast('Connect a Navidrome server first to start Radio.');
+        return;
+      }
+      const actionKey = `radio:${seed.kind}:${seed.artistId || seed.albumId || seed.trackId || seed.genre || seed.decade || 'mix'}`;
+      const res = await musicActionGuard.run(
+        { lane: 'playback_intent', actionKey, label: `Starting ${seed.label}`, timeoutMs: 20_000, policy: 'dedupe' },
+        async ({ signal, isCurrent, setProgress }) => {
+          const generated = await generateRadioTracks(activeServer, seed, {
+            profileScope,
+            prefs: musicCfg.radioPrefs ?? DEFAULT_RADIO_PREFS,
+            settings,
+            signal,
+            onProgress: setProgress,
+          });
+          if (!isCurrent()) return null;
+          if (!generated.tracks.length) {
+            throw new Error(`No matching tracks found for ${seed.label}.`);
+          }
+          setProgress(`Starting playback (${generated.tracks.length} tracks)…`);
+          await musicPlayer.playQueue(generated.tracks, 0, true, { radioSeed: seed });
+          return generated;
+        }
+      );
+      if (res.status === 'completed' && res.value) {
+        pushToast(`${seed.label}: ${res.value.tracks.length} tracks (${res.value.sourceDescription})`);
+      } else if (res.status === 'error' || res.status === 'timed_out') {
+        pushToast(res.error || `Unable to start ${seed.label}.`);
+      }
+    },
+    [activeServer, profileScope, musicCfg.radioPrefs, settings, pushToast]
+  );
+
+  const handleShuffleTracks = useCallback(
+    async (tracks: NavidromeTrack[], scopeKey: string, label: string, overrideMode?: MusicShuffleMode) => {
+      if (!tracks.length) {
+        pushToast('No tracks available to shuffle.');
+        return;
+      }
+      const mode = overrideMode ?? musicCfg.shuffleMode ?? 'no_repeat';
+      const res = await musicActionGuard.run(
+        { lane: 'playback_intent', actionKey: `shuffle:${scopeKey}:${mode}`, label: `Shuffling ${label}`, timeoutMs: 15_000, policy: 'dedupe' },
+        async ({ isCurrent }) => {
+          const built = await buildShuffledTracks(tracks, {
+            profileScope,
+            scopeKey,
+            mode,
+            weights: musicCfg.shuffleWeights ?? DEFAULT_SHUFFLE_WEIGHTS,
+          });
+          if (!isCurrent() || !built.tracks.length) return null;
+          await musicPlayer.playQueue(built.tracks, 0, true, {
+            shuffleActive: true,
+            shuffleScopeKey: scopeKey,
+            unshuffledSource: tracks,
+          });
+          return built;
+        }
+      );
+      if (res.status === 'completed' && res.value) {
+        const modeMeta = SHUFFLE_MODE_CATALOG.find((m) => m.id === res.value!.mode);
+        pushToast(`Shuffled ${label} (${res.value.totalEligible.toLocaleString()} eligible · ${modeMeta?.label ?? mode})`);
+      } else if (res.status === 'error' || res.status === 'timed_out') {
+        pushToast(res.error || 'Shuffle failed.');
+      }
+    },
+    [musicCfg.shuffleMode, musicCfg.shuffleWeights, profileScope, pushToast]
+  );
+
+  const handleShuffleAllLibrary = useCallback(async () => {
+    if (enrichedCatalog.length > 0) {
+      await handleShuffleTracks(enrichedCatalog.map((x) => x.track), 'all_library', 'Entire Library');
+      return;
+    }
+    if (!activeServer) return;
+    const res = await musicActionGuard.run(
+      { lane: 'playback_intent', actionKey: 'shuffle:all_library_remote', label: 'Fetching library tracks for shuffle', timeoutMs: 20_000 },
+      async ({ signal, isCurrent }) => {
+        const pool = await fetchRandomSongs(activeServer, { size: 150, settings, signal });
+        if (!isCurrent() || !pool.length) return null;
+        void musicCatalog.upsertTracks(profileScope, pool);
+        const built = await buildShuffledTracks(pool, {
+          profileScope,
+          scopeKey: 'all_library',
+          mode: musicCfg.shuffleMode ?? 'no_repeat',
+          weights: musicCfg.shuffleWeights,
+        });
+        await musicPlayer.playQueue(built.tracks, 0, true, { shuffleActive: true, shuffleScopeKey: 'all_library', unshuffledSource: pool });
+        return built;
+      }
+    );
+    if (res.status === 'completed' && res.value) {
+      pushToast(`Shuffled ${res.value.tracks.length} songs from your library!`);
+    }
+  }, [enrichedCatalog, activeServer, handleShuffleTracks, profileScope, settings, musicCfg.shuffleMode, musicCfg.shuffleWeights, pushToast]);
+
+  const collectTracksForArtists = async (artistIds: string[], signal?: AbortSignal): Promise<NavidromeTrack[]> => {
+    if (!activeServer) return [];
+    const out: NavidromeTrack[] = [];
+    for (const aid of artistIds) {
+      if (signal?.aborted) break;
+      const detail = await fetchArtistDetail(activeServer, aid, { settings, signal }).catch(() => null);
+      for (const al of detail?.albums ?? []) {
+        if (signal?.aborted) break;
+        const alDetail = await fetchAlbumDetail(activeServer, al.id, { settings, signal }).catch(() => null);
+        if (alDetail?.songs?.length) out.push(...alDetail.songs);
+      }
+    }
+    if (out.length) void musicCatalog.upsertTracks(profileScope, out);
+    return out;
+  };
+
+  const collectTracksForAlbums = async (albumIds: string[], signal?: AbortSignal): Promise<NavidromeTrack[]> => {
+    if (!activeServer) return [];
+    const out: NavidromeTrack[] = [];
+    for (const alId of albumIds) {
+      if (signal?.aborted) break;
+      const alDetail = await fetchAlbumDetail(activeServer, alId, { settings, signal }).catch(() => null);
+      if (alDetail?.songs?.length) out.push(...alDetail.songs);
+    }
+    if (out.length) void musicCatalog.upsertTracks(profileScope, out);
+    return out;
+  };
 
   const openAlbum = async (albumId: string) => {
     if (!activeServer) return;
@@ -351,6 +626,7 @@ export const MusicView: React.FC = () => {
         setSelectedAlbum(detail);
         setSelectedArtist(null);
         setSelectedPlaylist(null);
+        if (detail.songs?.length) void musicCatalog.upsertTracks(profileScope, detail.songs);
         void resolveCoversBatch([detail.coverArt]);
       }
     } finally {
@@ -381,51 +657,46 @@ export const MusicView: React.FC = () => {
       const detail = await fetchPlaylistDetail(activeServer, playlistId, { settings });
       if (detail) {
         setSelectedPlaylist(detail);
+        setRenamePlaylistDraft(detail.name);
+        setPlaylistSearch('');
         setSelectedAlbum(null);
         setSelectedArtist(null);
+        if (detail.entries?.length) void musicCatalog.upsertTracks(profileScope, detail.entries);
       }
     } finally {
       setLoading(false);
     }
   };
 
-  const runSmartPlaylist = async (kind: SmartPlaylistKind) => {
-    if (!activeServer) return;
-    setLoading(true);
-    try {
-      const def = SMART_PLAYLIST_CATALOG.find((x) => x.id === kind)!;
-      let tracks: NavidromeTrack[] = [];
-      if (kind === 'random_album_discovery') {
-        const rand = await fetchAlbumList(activeServer, 'random', { size: 1, settings });
-        if (rand[0]) {
-          const full = await fetchAlbumDetail(activeServer, rand[0].id, { settings });
-          tracks = full?.songs ?? [];
-        }
-      } else if (kind === 'decade_90s' || kind === 'decade_2000s') {
-        tracks = await fetchRandomSongs(activeServer, {
-          size: 50,
-          fromYear: kind === 'decade_90s' ? 1990 : 2000,
-          toYear: kind === 'decade_90s' ? 1999 : 2009,
-          settings,
-        });
-      } else {
-        const [pool, favs] = await Promise.all([
-          fetchRandomSongs(activeServer, { size: 120, settings }),
-          fetchStarred(activeServer, { settings }),
-        ]);
-        const mergedMap = new Map<string, NavidromeTrack>();
-        for (const t of [...favs.songs, ...pool]) mergedMap.set(t.id, t);
-        tracks = filterSmartPlaylistFromPool(kind, Array.from(mergedMap.values()));
-      }
-      setSmartTracks({
-        title: `${def.emoji} ${def.name}`,
-        basis: def.matchBasis === 'metadata_and_history' ? 'Metadata & Listening History Rule' : 'Server Recommendation API',
-        tracks,
+  const handleRateTrack = useCallback(
+    async (track: NavidromeTrack, halfStars: number) => {
+      await musicRatings.setRating(profileScope, track, halfStars, {
+        source: 'planaday',
+        allowHalfStarMinimum: musicCfg.allowHalfStarMinimum,
+        syncToNavidrome: musicCfg.syncRatingsToNavidrome,
+        server: activeServer,
+        settings,
       });
-    } finally {
-      setLoading(false);
-    }
-  };
+      if (snap.currentTrack?.id === track.id) {
+        void musicPlayer.syncNativeCustomActions(track);
+      }
+    },
+    [profileScope, musicCfg.allowHalfStarMinimum, musicCfg.syncRatingsToNavidrome, activeServer, settings, snap.currentTrack?.id]
+  );
+
+  const handleBulkRateTracks = useCallback(
+    async (tracks: NavidromeTrack[], halfStars: number) => {
+      const count = await musicRatings.bulkSetRating(profileScope, tracks, halfStars, {
+        source: 'bulk',
+        allowHalfStarMinimum: musicCfg.allowHalfStarMinimum,
+        syncToNavidrome: musicCfg.syncRatingsToNavidrome,
+        server: activeServer,
+        settings,
+      });
+      pushToast(`Rated ${count} songs as ${formatHalfStars(halfStars)}!`);
+    },
+    [profileScope, musicCfg.allowHalfStarMinimum, musicCfg.syncRatingsToNavidrome, activeServer, settings, pushToast]
+  );
 
   const handleSaveServer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -488,7 +759,7 @@ export const MusicView: React.FC = () => {
       settings,
     });
     pushToast(res.ok ? (res.alreadyDownloaded ? 'Already downloaded offline.' : `Downloaded "${track.title}"`) : res.error || 'Download failed');
-    void refreshOfflineAndHistory();
+    void refreshOffline();
   };
 
   const handleDownloadCollection = async (tracks: NavidromeTrack[], label: string, playlistId?: string) => {
@@ -503,34 +774,136 @@ export const MusicView: React.FC = () => {
       settings,
     });
     pushToast(`${label}: ${res.downloaded} downloaded, ${res.skipped} already cached${res.failed ? `, ${res.failed} failed (${res.lastError || ''})` : ''}`);
-    void refreshOfflineAndHistory();
+    void refreshOffline();
   };
 
-  const renderAlbumGrid = (albums: NavidromeAlbum[], emptyMsg: string) => {
+  const handleSaveFilterAsSmartPlaylist = (filter: MusicLibraryFilterCriteria, sortField: MusicSortField, sortDir: 'asc' | 'desc') => {
+    const conditions: SmartRuleCondition[] = [];
+    const add = (field: SmartRuleCondition['field'], operator: SmartRuleCondition['operator'], value?: string | number | boolean) =>
+      conditions.push({ kind: 'condition', id: `c_${conditions.length}_${Date.now()}`, field, operator, value });
+
+    if (filter.formats?.length) add('format', 'equals', filter.formats[0]);
+    if (filter.losslessOnly) add('lossless', 'is_true');
+    if (filter.genres?.length) add('genre', 'contains', filter.genres[0]);
+    if (typeof filter.minRatingHalfStars === 'number' && filter.minRatingHalfStars > 0) add('rating', 'gte', filter.minRatingHalfStars / 2);
+    if (typeof filter.maxRatingHalfStars === 'number' && filter.maxRatingHalfStars > 0) add('rating', 'lte', filter.maxRatingHalfStars / 2);
+    if (filter.unratedOnly) add('rating', 'equals', 0);
+    if (filter.starredOnly) add('starred', 'is_true');
+    if (filter.offlineOnly) add('offline', 'is_true');
+    if (typeof filter.minYear === 'number') add('year', 'gte', filter.minYear);
+    if (typeof filter.maxYear === 'number') add('year', 'lte', filter.maxYear);
+    if (typeof filter.minDurationSec === 'number') add('durationSec', 'gte', filter.minDurationSec);
+    if (typeof filter.notPlayedInDays === 'number' && filter.notPlayedInDays > 0) add('daysSinceLastPlayed', 'gte', filter.notPlayedInDays);
+    if (typeof filter.minAvgCompletionPct === 'number') add('avgCompletionPct', 'gte', filter.minAvgCompletionPct);
+    if (typeof filter.maxSkipPct === 'number') add('skipPct', 'lte', filter.maxSkipPct);
+    if (filter.neverPlayedOnly) add('playCount', 'equals', 0);
+
+    const ruleGroup: SmartPlaylistRuleGroup = {
+      kind: 'group',
+      id: `g_${Date.now()}`,
+      match: 'all',
+      children: conditions.length ? conditions : [{ kind: 'condition', id: 'c0', field: 'rating', operator: 'gte', value: 8 }],
+    };
+    const now = new Date().toISOString();
+    setEditingSmartPlaylist({
+      id: `sp_${Date.now()}`,
+      profileScope,
+      name: 'Filtered Smart Playlist',
+      emoji: '🎛️',
+      description: 'Created from active library filters',
+      ruleGroup,
+      sortField,
+      sortDir,
+      maxTracks: 150,
+      maxDurationMin: null,
+      autoUpdate: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    setBuilderModalOpen(true);
+  };
+
+  const handleImportM3U = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !activeServer) return;
+    const text = await file.text();
+    const entries = parseM3UEntries(text);
+    if (!entries.length) {
+      pushToast('No tracks found in M3U file.');
+      return;
+    }
+    const matched: NavidromeTrack[] = [];
+    const byTitleArtist = new Map<string, NavidromeTrack>();
+    for (const item of enrichedCatalog) {
+      byTitleArtist.set(`${item.track.artist.toLowerCase()}::${item.track.title.toLowerCase()}`, item.track);
+      byTitleArtist.set(item.track.title.toLowerCase(), item.track);
+    }
+    for (const ent of entries) {
+      const hit =
+        byTitleArtist.get(`${ent.artist.toLowerCase()}::${ent.title.toLowerCase()}`) ||
+        byTitleArtist.get(ent.title.toLowerCase());
+      if (hit) matched.push(hit);
+    }
+    if (!matched.length) {
+      pushToast(`Parsed ${entries.length} M3U entries, but none matched your indexed catalog. Click "Index Full Library" in Songs first.`);
+      return;
+    }
+    setPlaylistModalState({
+      open: true,
+      tracks: matched,
+      defaultName: file.name.replace(/\.m3u8?$/i, ''),
+    });
+  };
+
+  // --- Shared Renderers ---
+
+  const renderAlbumGrid = (albums: NavidromeAlbum[], emptyMsg: string, selectable = false) => {
     if (!albums.length) return <p className="dp-muted">{emptyMsg}</p>;
     return (
       <div className={`dp-music-grid ${musicCfg.libraryViewStyle === 'compact' ? 'density-compact' : ''}`}>
-        {albums.map((album, idx) => (
-          <button
-            key={`${album.id}_${idx}`}
-            type="button"
-            className={`dp-music-album-card ${idx >= 8 ? 'dp-music-card-deferred' : ''}`}
-            onClick={() => void openAlbum(album.id)}
-          >
-            <div className="dp-music-art-box">
-              {album.coverArt && coverUrls[album.coverArt] ? (
-                <img src={coverUrls[album.coverArt]} alt={`${album.name} artwork`} loading="lazy" />
-              ) : (
-                <Disc3 size={34} />
+        {albums.map((album, idx) => {
+          const isSel = selectedAlbumIds.has(album.id);
+          return (
+            <div key={`${album.id}_${idx}`} className={`dp-music-album-card ${isSel ? 'is-selected' : ''} ${idx >= 8 ? 'dp-music-card-deferred' : ''}`}>
+              {selectable && (
+                <label style={{ position: 'absolute', top: 10, right: 10, zIndex: 2, background: 'var(--dp-paper)', borderRadius: 6, padding: '2px 4px', border: '1px solid var(--dp-border)' }}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Select album ${album.name}`}
+                    checked={isSel}
+                    onChange={() =>
+                      setSelectedAlbumIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(album.id)) next.delete(album.id);
+                        else next.add(album.id);
+                        return next;
+                      })
+                    }
+                  />
+                </label>
               )}
+              <button
+                type="button"
+                style={{ all: 'unset', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '0.4rem', width: '100%' }}
+                onClick={() => void openAlbum(album.id)}
+              >
+                <div className="dp-music-art-box">
+                  {album.coverArt && coverUrls[album.coverArt] ? (
+                    <img src={coverUrls[album.coverArt]} alt={`${album.name} artwork`} loading="lazy" />
+                  ) : (
+                    <Disc3 size={34} aria-hidden="true" />
+                  )}
+                </div>
+                <strong style={{ fontSize: '0.88rem', lineHeight: 1.25 }}>{album.name}</strong>
+                <span className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                  {album.artist}
+                  {album.year ? ` · ${album.year}` : ''}
+                </span>
+              </button>
             </div>
-            <strong style={{ fontSize: '0.88rem', lineHeight: 1.25 }}>{album.name}</strong>
-            <span className="dp-muted" style={{ fontSize: '0.78rem' }}>
-              {album.artist}
-              {album.year ? ` · ${album.year}` : ''}
-            </span>
-          </button>
-        ))}
+          );
+        })}
       </div>
     );
   };
@@ -538,44 +911,56 @@ export const MusicView: React.FC = () => {
   const renderTrackList = (tracks: NavidromeTrack[], playlistId?: string) => {
     if (!tracks.length) return <p className="dp-muted">No tracks found.</p>;
     return (
-      <div className="dp-stack" style={{ gap: '0.25rem' }}>
+      <div className="dp-stack" style={{ gap: '0.3rem' }}>
         {tracks.map((t, i) => {
           const isCurrent = snap.currentTrack?.id === t.id;
           const isOffline = offlineTrackIdSet.has(t.id);
+          const halfStars = musicRatings.getCachedHalfStars(profileScope, t.serverId, t.id);
           return (
-            <div key={`${t.id}_${i}`} className={`dp-music-track-row ${isCurrent ? 'is-playing' : ''} ${i >= 12 ? 'dp-music-track-row-deferred' : ''}`}>
+            <div key={`${t.id}_${i}`} className={`dp-music-track-row ${isCurrent ? 'is-playing' : ''} ${i >= 16 ? 'dp-music-track-row-deferred' : ''}`}>
               <button
                 type="button"
                 className="dp-music-icon-btn"
                 aria-label={isCurrent && snap.playing ? `Pause ${t.title}` : `Play ${t.title}`}
                 onClick={() => {
                   if (isCurrent) void musicPlayer.togglePlayPause();
-                  else void musicPlayer.playQueue(tracks, i, true);
+                  else void musicPlayer.playQueue(tracks, i, true, { playlistId });
                 }}
               >
-                {isCurrent && snap.playing ? <Pause size={15} /> : <Play size={15} />}
+                {isCurrent && snap.playing ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
               </button>
-              <div style={{ flex: 1, minWidth: 160 }}>
+              <div style={{ flex: 1, minWidth: 150 }}>
                 <div style={{ fontWeight: isCurrent ? 700 : 600, fontSize: '0.9rem' }}>
                   {t.track ? `${t.track}. ` : ''}
                   {t.title}
                 </div>
                 <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
                   {t.artist} · {t.album}
-                  {musicCfg.libraryViewStyle === 'detailed' && t.suffix ? ` · ${t.suffix.toUpperCase()} ${t.bitRate || ''}kbps` : ''}
+                  {t.suffix ? ` · ${t.suffix.toUpperCase()}${t.bitRate ? ` ${t.bitRate}k` : ''}` : ''}
                 </div>
               </div>
-              <span className="dp-muted" style={{ fontSize: '0.78rem' }}>{fmtDur(t.durationSec)}</span>
+              <StarRatingControl
+                mode="compact"
+                halfStars={halfStars}
+                allowHalfStarMinimum={musicCfg.allowHalfStarMinimum}
+                showSlider={false}
+                showQuickButtons={false}
+                onChange={(h) => void handleRateTrack(t, h)}
+              />
+              <span className="dp-muted" style={{ fontSize: '0.78rem', fontVariantNumeric: 'tabular-nums' }}>{fmtDur(t.durationSec)}</span>
               {isOffline && (
                 <span className="dp-badge" title="Verified offline file">
-                  <CheckCircle2 size={12} /> Offline
+                  <CheckCircle2 size={12} aria-hidden="true" /> Offline
                 </span>
               )}
+              <button type="button" className="dp-btn dp-btn-sm" title="Track Radio" aria-label={`Track Radio for ${t.title}`} onClick={() => void handleStartRadio({ kind: 'track', label: `${t.title} Radio`, trackId: t.id, trackTitle: t.title, artistName: t.artist, genre: t.genre })}>
+                <Radio size={13} aria-hidden="true" />
+              </button>
+              <button type="button" className="dp-btn dp-btn-sm" title="Add to Playlist" aria-label={`Add ${t.title} to playlist`} onClick={() => setPlaylistModalState({ open: true, tracks: [t], defaultName: t.title })}>
+                <ListPlus size={13} aria-hidden="true" />
+              </button>
               <button type="button" className="dp-btn dp-btn-sm" title="Play Next" onClick={() => { musicPlayer.playNext(t); pushToast(`Queued "${t.title}" next`); }}>
                 Next
-              </button>
-              <button type="button" className="dp-btn dp-btn-sm" title="Add to Queue" onClick={() => { musicPlayer.addToQueue(t); pushToast(`Added "${t.title}" to queue`); }}>
-                +Q
               </button>
               {activeServer && (
                 <>
@@ -585,10 +970,10 @@ export const MusicView: React.FC = () => {
                     aria-label={t.starred ? 'Remove favorite' : 'Favorite track'}
                     onClick={() => void toggleTrackStar(activeServer, t.id, !t.starred, { settings }).then(() => pushToast(t.starred ? 'Removed favorite' : 'Favorited!'))}
                   >
-                    <Heart size={13} fill={t.starred ? 'currentColor' : 'none'} />
+                    <Heart size={13} fill={t.starred ? 'currentColor' : 'none'} aria-hidden="true" />
                   </button>
                   <button type="button" className="dp-btn dp-btn-sm" aria-label="Download offline" onClick={() => void handleDownloadTrack(t, playlistId)}>
-                    <Download size={13} />
+                    <Download size={13} aria-hidden="true" />
                   </button>
                 </>
               )}
@@ -599,42 +984,39 @@ export const MusicView: React.FC = () => {
     );
   };
 
-  // Listening analytics summary
-  const analytics = useMemo(() => {
-    const totalSec = historyEntries.reduce((s, h) => s + (h.listenedSec || h.durationSec || 0), 0);
-    const byArtist = new Map<string, number>();
-    const byGenre = new Map<string, number>();
-    for (const h of historyEntries) {
-      byArtist.set(h.artist, (byArtist.get(h.artist) ?? 0) + 1);
-      if (h.genre) byGenre.set(h.genre, (byGenre.get(h.genre) ?? 0) + 1);
-    }
-    const topArtists = Array.from(byArtist.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    const topGenres = Array.from(byGenre.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    return { totalMin: Math.round(totalSec / 60), plays: historyEntries.length, topArtists, topGenres };
-  }, [historyEntries]);
+  const pendingPlayback = activeFlights.playback_intent;
+  const pendingIndex = activeFlights.library_index;
+  const radioPrefs = { ...DEFAULT_RADIO_PREFS, ...(musicCfg.radioPrefs ?? {}) };
+  const shuffleWeights = { ...DEFAULT_SHUFFLE_WEIGHTS, ...(musicCfg.shuffleWeights ?? {}) };
+  const currentShuffleMode = musicCfg.shuffleMode ?? 'no_repeat';
 
   return (
     <div className="dp-music-shell">
       <div className="dp-music-hero">
         <div>
           <h1 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', textWrap: 'balance' }}>
-            <Music2 size={24} /> Planaday Music
+            <Music2 size={24} aria-hidden="true" /> Planaday Music
           </h1>
           <div className="dp-muted" style={{ fontSize: '0.84rem', marginTop: '0.2rem' }}>
             {activeServer
-              ? `${activeServer.name} (${activeServer.username}) · ${getStreamQualityParams(musicCfg.streamQuality).label}`
+              ? `${activeServer.name} (${activeServer.username}) · ${getStreamQualityParams(musicCfg.streamQuality).label} · ${enrichedCatalog.length.toLocaleString()} indexed`
               : 'Connect your self-hosted Navidrome server or play offline downloads'}
           </div>
         </div>
 
         <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
+          {activeServer && (
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleShuffleAllLibrary()} disabled={Boolean(pendingPlayback)}>
+              <Shuffle size={14} aria-hidden="true" /> Shuffle All
+            </button>
+          )}
           {offlineRecords.length > 0 && (
             <button
               type="button"
               className="dp-btn dp-btn-sm"
-              onClick={() => void musicPlayer.playQueue(offlineRecords.map((r) => r.track), 0, true)}
+              onClick={() => void handleShuffleTracks(offlineRecords.map((r) => r.track), 'offline', `Offline (${offlineRecords.length})`)}
             >
-              <WifiOff size={14} /> Play Offline ({offlineRecords.length})
+              <WifiOff size={14} aria-hidden="true" /> Shuffle Offline ({offlineRecords.length})
             </button>
           )}
           <button
@@ -645,17 +1027,34 @@ export const MusicView: React.FC = () => {
             Layout: {musicCfg.layoutMode === 'simple' ? 'Simple' : 'Advanced'}
           </button>
           {snap.currentTrack && (
-            <button type="button" className="dp-btn dp-btn-sm primary" onClick={() => musicPlayer.setNowPlayingOpen(true)}>
+            <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={() => musicPlayer.setNowPlayingOpen(true)}>
               Now Playing
             </button>
           )}
         </div>
       </div>
 
+      {/* Immediate Pending Action Banner with Cancel button (Section 3) */}
+      {(pendingPlayback || pendingIndex) && (
+        <div className="dp-music-pending-bar" role="status" aria-live="polite">
+          <div className="dp-row" style={{ gap: '0.5rem', alignItems: 'center' }}>
+            <Loader2 size={16} className="dp-music-spin" aria-hidden="true" />
+            <strong>{(pendingPlayback || pendingIndex)!.progressText || (pendingPlayback || pendingIndex)!.label}</strong>
+          </div>
+          <button
+            type="button"
+            className="dp-btn dp-btn-sm"
+            onClick={() => musicActionGuard.cancel((pendingPlayback || pendingIndex)!.lane)}
+          >
+            <X size={13} aria-hidden="true" /> Cancel
+          </button>
+        </div>
+      )}
+
       {!entitled && (
         <div className="dp-banner" role="status">
           <span>
-            Navidrome Music Player is an optional <strong>Planaday Pro</strong> module (self-hosted & founder licenses include full access; users connect their own Navidrome server). Existing offline metadata stays readable.
+            Navidrome Music Player is an optional <strong>Planaday Pro</strong> module (self-hosted &amp; founder licenses include full access; users connect their own Navidrome server). Existing offline metadata stays readable.
           </span>
         </div>
       )}
@@ -673,7 +1072,7 @@ export const MusicView: React.FC = () => {
       <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
         <div className="dp-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: '1 1 240px' }}>
-            <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', opacity: 0.6 }} />
+            <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', opacity: 0.6 }} aria-hidden="true" />
             <input
               type="search"
               className="dp-input"
@@ -688,7 +1087,10 @@ export const MusicView: React.FC = () => {
               className="dp-input"
               aria-label="Active Navidrome server"
               value={activeServer?.id || ''}
-              onChange={(e) => patchMusic({ activeServerId: e.target.value })}
+              onChange={(e) => {
+                musicActionGuard.cancel('library_load');
+                patchMusic({ activeServerId: e.target.value });
+              }}
             >
               {profileServers.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -697,46 +1099,22 @@ export const MusicView: React.FC = () => {
               ))}
             </select>
           )}
-          <div className="dp-row" style={{ gap: '0.25rem' }}>
-            <button
-              type="button"
-              className={`dp-btn dp-btn-sm ${musicCfg.libraryViewStyle === 'grid' ? 'primary' : ''}`}
-              aria-label="Grid layout"
-              onClick={() => patchMusic({ libraryViewStyle: 'grid' })}
-            >
-              <LayoutGrid size={14} />
-            </button>
-            <button
-              type="button"
-              className={`dp-btn dp-btn-sm ${musicCfg.libraryViewStyle === 'list' ? 'primary' : ''}`}
-              aria-label="List layout"
-              onClick={() => patchMusic({ libraryViewStyle: 'list' })}
-            >
-              <List size={14} />
-            </button>
-            <button
-              type="button"
-              className={`dp-btn dp-btn-sm ${musicCfg.libraryViewStyle === 'detailed' ? 'primary' : ''}`}
-              aria-label="Detailed technical layout"
-              onClick={() => patchMusic({ libraryViewStyle: 'detailed' })}
-            >
-              <Sliders size={14} />
-            </button>
-          </div>
         </div>
 
         <div className="dp-music-tabs" role="tablist" aria-label="Music library sections">
           {(
             [
-              ['discover', 'Discover', <Compass key="d" size={14} />],
-              ['albums', 'Albums', <Disc3 key="al" size={14} />],
-              ['artists', 'Artists', <User key="ar" size={14} />],
-              ['playlists', 'Playlists & Smart', <ListMusic key="pl" size={14} />],
-              ...(musicCfg.layoutMode === 'advanced' ? [['genres', 'Genres & Folders', <Folder key="g" size={14} />] as const] : []),
-              ['favorites', 'Favorites', <Heart key="f" size={14} />],
-              ...(musicCfg.layoutMode === 'advanced' ? [['history', 'History & Stats', <History key="h" size={14} />] as const] : []),
-              ['downloads', `Offline (${offlineRecords.length})`, <Download key="dl" size={14} />],
-              ['servers', 'Servers & Audio', <Server key="sv" size={14} />],
+              ['discover', 'Discover', <Compass key="d" size={14} aria-hidden="true" />],
+              ['library', `Songs (${enrichedCatalog.length})`, <Library key="lb" size={14} aria-hidden="true" />],
+              ['albums', 'Albums', <Disc3 key="al" size={14} aria-hidden="true" />],
+              ['artists', 'Artists', <User key="ar" size={14} aria-hidden="true" />],
+              ['playlists', 'Playlists & Smart', <ListMusic key="pl" size={14} aria-hidden="true" />],
+              ['radio', 'Radio & Shuffle', <Radio key="rd" size={14} aria-hidden="true" />],
+              ...(musicCfg.layoutMode === 'advanced' ? [['genres', 'Genres & Folders', <Folder key="g" size={14} aria-hidden="true" />] as const] : []),
+              ['favorites', 'Favorites', <Heart key="f" size={14} aria-hidden="true" />],
+              ['stats', 'Stats & Replay', <BarChart3 key="st" size={14} aria-hidden="true" />],
+              ['downloads', `Offline (${offlineRecords.length})`, <Download key="dl" size={14} aria-hidden="true" />],
+              ['servers', 'Servers & Audio', <Server key="sv" size={14} aria-hidden="true" />],
             ] as Array<[MusicSection, string, React.ReactNode]>
           ).map(([id, label, icon]) => (
             <button
@@ -744,7 +1122,7 @@ export const MusicView: React.FC = () => {
               type="button"
               role="tab"
               aria-selected={section === id}
-              className={`dp-btn dp-btn-sm ${section === id ? 'primary' : ''}`}
+              className={`dp-btn dp-btn-sm ${section === id ? 'dp-btn-primary' : ''}`}
               onClick={() => {
                 setSection(id);
                 setSelectedAlbum(null);
@@ -761,9 +1139,21 @@ export const MusicView: React.FC = () => {
       {/* Live Search Results */}
       {searchQuery.trim() && (
         <div className="dp-card dp-stack">
-          <div className="dp-row-between">
+          <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
             <strong>Search Results for "{searchQuery.trim()}"</strong>
-            {searching && <span className="dp-muted">Searching…</span>}
+            <div className="dp-row" style={{ gap: '0.35rem' }}>
+              {searching && <span className="dp-muted">Searching…</span>}
+              {searchResults && searchResults.songs.length > 0 && (
+                <>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleShuffleTracks(searchResults.songs, `search_${searchQuery.trim()}`, 'Search Results')}>
+                    <Shuffle size={13} aria-hidden="true" /> Shuffle Results
+                  </button>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => setPlaylistModalState({ open: true, tracks: searchResults.songs, defaultName: `Search · ${searchQuery.trim()}` })}>
+                    <ListPlus size={13} aria-hidden="true" /> Playlist from Results
+                  </button>
+                </>
+              )}
+            </div>
           </div>
           {searchResults && (
             <>
@@ -771,7 +1161,7 @@ export const MusicView: React.FC = () => {
                 <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
                   {searchResults.artists.slice(0, 8).map((ar) => (
                     <button key={ar.id} type="button" className="dp-btn dp-btn-sm" onClick={() => void openArtist(ar.id)}>
-                      <Mic2 size={13} /> {ar.name}
+                      <Mic2 size={13} aria-hidden="true" /> {ar.name}
                     </button>
                   ))}
                 </div>
@@ -795,7 +1185,7 @@ export const MusicView: React.FC = () => {
                 {selectedAlbum.coverArt && coverUrls[selectedAlbum.coverArt] ? (
                   <img src={coverUrls[selectedAlbum.coverArt]} alt={selectedAlbum.name} />
                 ) : (
-                  <Disc3 size={36} />
+                  <Disc3 size={36} aria-hidden="true" />
                 )}
               </div>
               <div>
@@ -807,28 +1197,48 @@ export const MusicView: React.FC = () => {
                 <div className="dp-row" style={{ gap: '0.4rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    className="dp-btn dp-btn-sm primary"
+                    className="dp-btn dp-btn-sm dp-btn-primary"
                     onClick={() => selectedAlbum.songs && void musicPlayer.playQueue(selectedAlbum.songs, 0, true)}
                   >
-                    <Play size={14} /> Play Album
+                    <Play size={14} aria-hidden="true" /> Play Album
                   </button>
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm"
-                    onClick={() => {
-                      if (!selectedAlbum.songs?.length) return;
-                      const shuffled = [...selectedAlbum.songs].sort(() => Math.random() - 0.5);
-                      void musicPlayer.playQueue(shuffled, 0, true);
-                    }}
+                    onClick={() => selectedAlbum.songs && void handleShuffleTracks(selectedAlbum.songs, `album_${selectedAlbum.id}`, selectedAlbum.name)}
                   >
-                    <Shuffle size={14} /> Shuffle
+                    <Shuffle size={14} aria-hidden="true" /> Shuffle
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    disabled={pendingPlayback?.actionKey === `radio:album:${selectedAlbum.id}`}
+                    onClick={() =>
+                      void handleStartRadio({
+                        kind: 'album',
+                        label: `${selectedAlbum.name} Radio`,
+                        albumId: selectedAlbum.id,
+                        albumName: selectedAlbum.name,
+                        artistName: selectedAlbum.artist,
+                        genre: selectedAlbum.genre,
+                      })
+                    }
+                  >
+                    <Radio size={14} aria-hidden="true" /> Album Radio
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() => selectedAlbum.songs && setPlaylistModalState({ open: true, tracks: selectedAlbum.songs, defaultName: selectedAlbum.name })}
+                  >
+                    <ListPlus size={14} aria-hidden="true" /> Add Album to Playlist
                   </button>
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm"
                     onClick={() => selectedAlbum.songs && void handleDownloadCollection(selectedAlbum.songs, selectedAlbum.name)}
                   >
-                    <Download size={14} /> Download Album Offline
+                    <Download size={14} aria-hidden="true" /> Download Album
                   </button>
                 </div>
               </div>
@@ -843,28 +1253,62 @@ export const MusicView: React.FC = () => {
 
       {selectedArtist && (
         <div className="dp-card dp-stack">
-          <div className="dp-row-between">
+          <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
             <div>
               <h2 style={{ margin: 0 }}>{selectedArtist.name}</h2>
               {selectedArtist.biography && <p className="dp-muted" style={{ fontSize: '0.84rem', maxWidth: 680 }}>{selectedArtist.biography.slice(0, 320)}</p>}
             </div>
-            <div className="dp-row" style={{ gap: '0.4rem' }}>
+            <div className="dp-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
               {activeServer && (
-                <button
-                  type="button"
-                  className="dp-btn dp-btn-sm"
-                  onClick={async () => {
-                    const sim = await fetchSimilarSongs(activeServer, selectedArtist.id, 25, { settings });
-                    if (sim.length) {
-                      void musicPlayer.playQueue(sim, 0, true);
-                      pushToast(`Playing ${sim.length} similar tracks via Navidrome recommendations`);
-                    } else {
-                      pushToast('Server returned no similar tracks for this artist.');
+                <>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm dp-btn-primary"
+                    disabled={pendingPlayback?.actionKey === `radio:artist:${selectedArtist.id}`}
+                    onClick={() =>
+                      void handleStartRadio({
+                        kind: 'artist',
+                        label: `${selectedArtist.name} Radio`,
+                        artistId: selectedArtist.id,
+                        artistName: selectedArtist.name,
+                      })
                     }
-                  }}
-                >
-                  <Sparkles size={14} /> Artist Radio
-                </button>
+                  >
+                    {pendingPlayback?.actionKey === `radio:artist:${selectedArtist.id}` ? (
+                      <><Loader2 size={14} className="dp-music-spin" aria-hidden="true" /> Starting Radio…</>
+                    ) : (
+                      <><Sparkles size={14} aria-hidden="true" /> Artist Radio</>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() =>
+                      void musicActionGuard.run(
+                        { lane: 'playback_intent', actionKey: `shuffle_artist:${selectedArtist.id}`, label: `Loading ${selectedArtist.name} songs` },
+                        async ({ signal, isCurrent }) => {
+                          const tracks = await collectTracksForArtists([selectedArtist.id], signal);
+                          if (!isCurrent() || !tracks.length) return;
+                          const built = await buildShuffledTracks(tracks, { profileScope, scopeKey: `artist_${selectedArtist.id}`, mode: currentShuffleMode, weights: shuffleWeights });
+                          await musicPlayer.playQueue(built.tracks, 0, true, { shuffleActive: true, unshuffledSource: tracks });
+                          pushToast(`Shuffled ${tracks.length} songs by ${selectedArtist.name}`);
+                        }
+                      )
+                    }
+                  >
+                    <Shuffle size={14} aria-hidden="true" /> Shuffle All Artist Songs
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={async () => {
+                      const tracks = await collectTracksForArtists([selectedArtist.id]);
+                      if (tracks.length) setPlaylistModalState({ open: true, tracks, defaultName: `All of ${selectedArtist.name}` });
+                    }}
+                  >
+                    <ListPlus size={14} aria-hidden="true" /> Add All to Playlist
+                  </button>
+                </>
               )}
               <button type="button" className="dp-btn dp-btn-sm" onClick={() => setSelectedArtist(null)}>
                 Back
@@ -882,24 +1326,91 @@ export const MusicView: React.FC = () => {
               <h2 style={{ margin: 0 }}>{selectedPlaylist.name}</h2>
               <div className="dp-muted">{selectedPlaylist.songCount} tracks · {fmtDur(selectedPlaylist.durationSec)}</div>
             </div>
-            <div className="dp-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+            <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className="dp-btn dp-btn-sm primary"
-                onClick={() => selectedPlaylist.entries && void musicPlayer.playQueue(selectedPlaylist.entries, 0, true)}
+                className="dp-btn dp-btn-sm dp-btn-primary"
+                onClick={() => selectedPlaylist.entries && void musicPlayer.playQueue(selectedPlaylist.entries, 0, true, { playlistId: selectedPlaylist.id })}
               >
-                <Play size={14} /> Play Playlist
+                <Play size={14} aria-hidden="true" /> Play
               </button>
               <button
                 type="button"
                 className="dp-btn dp-btn-sm"
-                onClick={() =>
-                  selectedPlaylist.entries &&
-                  void handleDownloadCollection(selectedPlaylist.entries, selectedPlaylist.name, selectedPlaylist.id)
-                }
+                onClick={() => selectedPlaylist.entries && void handleShuffleTracks(selectedPlaylist.entries, `pl_${selectedPlaylist.id}`, selectedPlaylist.name)}
               >
-                <Download size={14} /> Download Playlist Offline
+                <Shuffle size={14} aria-hidden="true" /> Shuffle
               </button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => selectedPlaylist.entries && void handleDownloadCollection(selectedPlaylist.entries, selectedPlaylist.name, selectedPlaylist.id)}
+              >
+                <Download size={14} aria-hidden="true" /> Download
+              </button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => {
+                  if (!selectedPlaylist.entries?.length) return;
+                  const m3u = exportTracksToM3U(selectedPlaylist.name, selectedPlaylist.entries);
+                  const blob = new Blob([m3u], { type: 'audio/x-mpegurl' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `${selectedPlaylist.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.m3u`;
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}
+              >
+                <FileDown size={14} aria-hidden="true" /> Export M3U
+              </button>
+              {activeServer && (
+                <>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={async () => {
+                      const entries = selectedPlaylist.entries ?? [];
+                      const seen = new Set<string>();
+                      const dupIndexes: number[] = [];
+                      entries.forEach((tr, idx) => {
+                        if (seen.has(tr.id)) dupIndexes.push(idx);
+                        else seen.add(tr.id);
+                      });
+                      if (!dupIndexes.length) {
+                        pushToast('No duplicate tracks in this playlist.');
+                        return;
+                      }
+                      const res = await updateNavidromePlaylist(activeServer, selectedPlaylist.id, { songIndexToRemove: dupIndexes }, { settings });
+                      if (res.ok) {
+                        pushToast(`Removed ${dupIndexes.length} duplicate track(s).`);
+                        void openPlaylist(selectedPlaylist.id);
+                      }
+                    }}
+                  >
+                    Remove Duplicates
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={async () => {
+                      const entries = selectedPlaylist.entries ?? [];
+                      const ids = entries.map((x) => x.id);
+                      const created = await createNavidromePlaylist(activeServer, `${selectedPlaylist.name} (Copy)`, ids.slice(0, 50), { settings });
+                      if (created.ok && created.playlistId) {
+                        for (let i = 50; i < ids.length; i += 50) {
+                          await updateNavidromePlaylist(activeServer, created.playlistId, { songIdToAdd: ids.slice(i, i + 50) }, { settings });
+                        }
+                        setPlaylists(await fetchPlaylists(activeServer, { settings }));
+                        pushToast(`Duplicated "${selectedPlaylist.name}"!`);
+                      }
+                    }}
+                  >
+                    <Copy size={13} aria-hidden="true" /> Duplicate
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="dp-btn dp-btn-sm"
@@ -908,14 +1419,84 @@ export const MusicView: React.FC = () => {
                   pushToast(`Set "${selectedPlaylist.name}" as Pomodoro Focus Playlist!`);
                 }}
               >
-                Set as Pomodoro Playlist
+                Set as Pomodoro
               </button>
               <button type="button" className="dp-btn dp-btn-sm" onClick={() => setSelectedPlaylist(null)}>
                 Back
               </button>
             </div>
           </div>
-          {renderTrackList(selectedPlaylist.entries ?? [], selectedPlaylist.id)}
+
+          {/* Search within playlist, Rename, and Merge */}
+          <div className="dp-row" style={{ gap: '0.45rem', flexWrap: 'wrap' }}>
+            <input
+              type="search"
+              className="dp-input"
+              placeholder="Search inside this playlist…"
+              value={playlistSearch}
+              onChange={(e) => setPlaylistSearch(e.target.value)}
+            />
+            {activeServer && (
+              <>
+                <input className="dp-input" value={renamePlaylistDraft} onChange={(e) => setRenamePlaylistDraft(e.target.value)} aria-label="Rename playlist" />
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={async () => {
+                    if (!renamePlaylistDraft.trim()) return;
+                    const res = await updateNavidromePlaylist(activeServer, selectedPlaylist.id, { name: renamePlaylistDraft.trim() }, { settings });
+                    if (res.ok) {
+                      setSelectedPlaylist({ ...selectedPlaylist, name: renamePlaylistDraft.trim() });
+                      setPlaylists(await fetchPlaylists(activeServer, { settings }));
+                      pushToast('Renamed playlist.');
+                    }
+                  }}
+                >
+                  Rename
+                </button>
+                {playlists.length > 1 && (
+                  <>
+                    <select className="dp-input" value={mergeSourceId} onChange={(e) => setMergeSourceId(e.target.value)} aria-label="Merge another playlist">
+                      <option value="">Merge playlist into this…</option>
+                      {playlists.filter((p) => p.id !== selectedPlaylist.id).map((p) => (
+                        <option key={p.id} value={p.id}>{p.name} ({p.songCount})</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      disabled={!mergeSourceId}
+                      onClick={async () => {
+                        const src = await fetchPlaylistDetail(activeServer, mergeSourceId, { settings });
+                        const existing = new Set((selectedPlaylist.entries ?? []).map((x) => x.id));
+                        const toAdd = (src?.entries ?? []).map((x) => x.id).filter((id) => !existing.has(id));
+                        if (!toAdd.length) {
+                          pushToast('No new tracks to merge.');
+                          return;
+                        }
+                        for (let i = 0; i < toAdd.length; i += 50) {
+                          await updateNavidromePlaylist(activeServer, selectedPlaylist.id, { songIdToAdd: toAdd.slice(i, i + 50) }, { settings });
+                        }
+                        pushToast(`Merged ${toAdd.length} tracks into "${selectedPlaylist.name}"!`);
+                        setMergeSourceId('');
+                        void openPlaylist(selectedPlaylist.id);
+                      }}
+                    >
+                      Merge
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+
+          {renderTrackList(
+            (selectedPlaylist.entries ?? []).filter((t) => {
+              const q = playlistSearch.trim().toLowerCase();
+              return !q || `${t.title} ${t.artist} ${t.album}`.toLowerCase().includes(q);
+            }),
+            selectedPlaylist.id
+          )}
         </div>
       )}
 
@@ -926,9 +1507,9 @@ export const MusicView: React.FC = () => {
             <div className="dp-card dp-stack">
               <strong>Connect your Navidrome Server</strong>
               <p className="dp-muted">
-                Mount your TrueNAS library read-only with <code>docker-compose.navidrome.yml</code>, then add your server in the <strong>Servers & Audio</strong> tab.
+                Mount your TrueNAS library read-only with <code>docker-compose.navidrome.yml</code>, then add your server in the <strong>Servers &amp; Audio</strong> tab.
               </p>
-              <button type="button" className="dp-btn primary" onClick={() => setSection('servers')}>
+              <button type="button" className="dp-btn dp-btn-primary" onClick={() => setSection('servers')}>
                 Configure Navidrome Server
               </button>
             </div>
@@ -937,8 +1518,8 @@ export const MusicView: React.FC = () => {
               <div className="dp-card dp-stack">
                 <div className="dp-row-between">
                   <strong>Recently Played</strong>
-                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void loadDiscover()} disabled={loading}>
-                    <RefreshCw size={13} /> Refresh
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void loadDiscover(true)} disabled={loading}>
+                    <RefreshCw size={13} aria-hidden="true" /> Refresh
                   </button>
                 </div>
                 {renderAlbumGrid(recentAlbums, loading ? 'Loading albums…' : 'No recently played albums yet.')}
@@ -960,38 +1541,98 @@ export const MusicView: React.FC = () => {
         </div>
       )}
 
+      {!selectedAlbum && !selectedArtist && !selectedPlaylist && section === 'library' && (
+        <MusicLibraryView
+          profileScope={profileScope}
+          activeServer={activeServer}
+          musicCfg={musicCfg}
+          enrichedTracks={enrichedCatalog}
+          allGenres={genres.map((g) => g.name)}
+          indexingText={pendingIndex?.progressText || pendingIndex?.label}
+          onPatchMusic={patchMusic}
+          onSyncFullLibrary={() => void handleSyncFullLibrary()}
+          onShuffleTracks={(tracks, scopeKey, label) => void handleShuffleTracks(tracks, scopeKey, label)}
+          onOpenPlaylistModal={(tracks, defaultName) => setPlaylistModalState({ open: true, tracks, defaultName: defaultName || 'New Playlist' })}
+          onSaveFilterAsSmartPlaylist={handleSaveFilterAsSmartPlaylist}
+          onStartTrackRadio={(t) => void handleStartRadio({ kind: 'track', label: `${t.title} Radio`, trackId: t.id, trackTitle: t.title, artistName: t.artist, genre: t.genre })}
+          onDownloadTracks={(tracks, label) => void handleDownloadCollection(tracks, label)}
+          onToggleStar={(t) => activeServer && void toggleTrackStar(activeServer, t.id, !t.starred, { settings }).then(() => pushToast(t.starred ? 'Removed favorite' : 'Favorited!'))}
+          onRateTrack={(t, h) => void handleRateTrack(t, h)}
+          onBulkRateTracks={(tracks, h) => void handleBulkRateTracks(tracks, h)}
+          onOpenAlbum={(alId) => void openAlbum(alId)}
+          onOpenArtist={(arId) => void openArtist(arId)}
+        />
+      )}
+
       {!selectedAlbum && section === 'albums' && (
         <div className="dp-card dp-stack">
-          <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-            <select
-              className="dp-input"
-              aria-label="Album sort/filter"
-              value={albumCategory}
-              onChange={(e) => setAlbumCategory(e.target.value as AlbumListCategory)}
-            >
-              <option value="alphabeticalByName">A–Z by Album</option>
-              <option value="alphabeticalByArtist">A–Z by Artist</option>
-              <option value="newest">Recently Added</option>
-              <option value="recent">Recently Played</option>
-              <option value="frequent">Most Played</option>
-              <option value="highest">Highest Rated</option>
-              <option value="starred">Favorited Albums</option>
-              <option value="random">Random Discovery</option>
-              <option value="byYear">Filter by Release Years</option>
-              <option value="byGenre">Filter by Genre</option>
-            </select>
-            {albumCategory === 'byYear' && (
-              <div className="dp-row" style={{ gap: '0.35rem' }}>
-                <input type="number" className="dp-input" style={{ width: 88 }} value={yearFrom} onChange={(e) => setYearFrom(Number(e.target.value))} />
-                <span>to</span>
-                <input type="number" className="dp-input" style={{ width: 88 }} value={yearTo} onChange={(e) => setYearTo(Number(e.target.value))} />
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => void loadAlbumsPage(true)}>
-                  Apply
+          <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+              <select
+                className="dp-input"
+                aria-label="Album sort/filter"
+                value={albumCategory}
+                onChange={(e) => setAlbumCategory(e.target.value as AlbumListCategory)}
+              >
+                <option value="alphabeticalByName">A–Z by Album</option>
+                <option value="alphabeticalByArtist">A–Z by Artist</option>
+                <option value="newest">Recently Added</option>
+                <option value="recent">Recently Played</option>
+                <option value="frequent">Most Played</option>
+                <option value="highest">Highest Rated</option>
+                <option value="starred">Favorited Albums</option>
+                <option value="random">Random Discovery</option>
+                <option value="byYear">Filter by Release Years</option>
+                <option value="byGenre">Filter by Genre</option>
+              </select>
+              {albumCategory === 'byYear' && (
+                <div className="dp-row" style={{ gap: '0.35rem' }}>
+                  <input type="number" className="dp-input" style={{ width: 88 }} value={yearFrom} onChange={(e) => setYearFrom(Number(e.target.value))} />
+                  <span>to</span>
+                  <input type="number" className="dp-input" style={{ width: 88 }} value={yearTo} onChange={(e) => setYearTo(Number(e.target.value))} />
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void loadAlbumsPage(true)}>
+                    Apply
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {selectedAlbumIds.size > 0 && (
+              <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                <span className="dp-badge">{selectedAlbumIds.size} albums selected</span>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm dp-btn-primary"
+                  onClick={() =>
+                    void musicActionGuard.run(
+                      { lane: 'playback_intent', actionKey: `shuffle_albums:${selectedAlbumIds.size}`, label: 'Shuffling selected albums' },
+                      async ({ signal, isCurrent }) => {
+                        const tracks = await collectTracksForAlbums(Array.from(selectedAlbumIds), signal);
+                        if (!isCurrent() || !tracks.length) return;
+                        const built = await buildShuffledTracks(tracks, { profileScope, scopeKey: 'selected_albums', mode: currentShuffleMode, weights: shuffleWeights });
+                        await musicPlayer.playQueue(built.tracks, 0, true, { shuffleActive: true, unshuffledSource: tracks });
+                        pushToast(`Shuffled ${tracks.length} songs from ${selectedAlbumIds.size} albums!`);
+                      }
+                    )
+                  }
+                >
+                  <Shuffle size={13} aria-hidden="true" /> Shuffle Selected Albums
                 </button>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={async () => {
+                    const tracks = await collectTracksForAlbums(Array.from(selectedAlbumIds));
+                    if (tracks.length) setPlaylistModalState({ open: true, tracks, defaultName: `${selectedAlbumIds.size} Albums Mix` });
+                  }}
+                >
+                  <ListPlus size={13} aria-hidden="true" /> Add to Playlist
+                </button>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => setSelectedAlbumIds(new Set())}>Clear</button>
               </div>
             )}
           </div>
-          {renderAlbumGrid(albumsList, loading ? 'Loading albums…' : 'No albums loaded.')}
+          {renderAlbumGrid(albumsList, loading ? 'Loading albums…' : 'No albums loaded.', true)}
           {albumsList.length >= 40 && (
             <button type="button" className="dp-btn" onClick={() => void loadAlbumsPage(false)} disabled={loading}>
               Load More Albums
@@ -1002,31 +1643,85 @@ export const MusicView: React.FC = () => {
 
       {!selectedArtist && section === 'artists' && (
         <div className="dp-card dp-stack">
-          <strong>Artists & Album Artists ({artistsList.length})</strong>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '0.5rem' }}>
-            {artistsList.map((ar, idx) => (
-              <button
-                key={ar.id}
-                type="button"
-                className={`dp-btn ${idx >= 24 ? 'dp-music-track-row-deferred' : ''}`}
-                style={{ justifyContent: 'space-between' }}
-                onClick={() => void openArtist(ar.id)}
-              >
-                <span>{ar.name}</span>
-                <span className="dp-muted" style={{ fontSize: '0.76rem' }}>{ar.albumCount ?? 0}</span>
-              </button>
-            ))}
+          <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+            <strong>Artists &amp; Album Artists ({artistsList.length})</strong>
+            {selectedArtistIds.size > 0 && (
+              <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                <span className="dp-badge">{selectedArtistIds.size} artists selected</span>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm dp-btn-primary"
+                  onClick={() =>
+                    void musicActionGuard.run(
+                      { lane: 'playback_intent', actionKey: `shuffle_artists:${selectedArtistIds.size}`, label: 'Shuffling selected artists' },
+                      async ({ signal, isCurrent }) => {
+                        const tracks = await collectTracksForArtists(Array.from(selectedArtistIds), signal);
+                        if (!isCurrent() || !tracks.length) return;
+                        const built = await buildShuffledTracks(tracks, { profileScope, scopeKey: 'selected_artists', mode: currentShuffleMode, weights: shuffleWeights });
+                        await musicPlayer.playQueue(built.tracks, 0, true, { shuffleActive: true, unshuffledSource: tracks });
+                        pushToast(`Shuffled ${tracks.length} songs from ${selectedArtistIds.size} artists!`);
+                      }
+                    )
+                  }
+                >
+                  <Shuffle size={13} aria-hidden="true" /> Shuffle Selected Artists
+                </button>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={async () => {
+                    const tracks = await collectTracksForArtists(Array.from(selectedArtistIds));
+                    if (tracks.length) setPlaylistModalState({ open: true, tracks, defaultName: `${selectedArtistIds.size} Artists Mix` });
+                  }}
+                >
+                  <ListPlus size={13} aria-hidden="true" /> Add to Playlist
+                </button>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => setSelectedArtistIds(new Set())}>Clear</button>
+              </div>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(215px, 1fr))', gap: '0.5rem' }}>
+            {artistsList.map((ar, idx) => {
+              const isSel = selectedArtistIds.has(ar.id);
+              return (
+                <div key={ar.id} className={`dp-row ${idx >= 24 ? 'dp-music-track-row-deferred' : ''}`} style={{ gap: 4 }}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Select artist ${ar.name}`}
+                    checked={isSel}
+                    onChange={() =>
+                      setSelectedArtistIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(ar.id)) next.delete(ar.id);
+                        else next.add(ar.id);
+                        return next;
+                      })
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="dp-btn"
+                    style={{ flex: 1, justifyContent: 'space-between', minWidth: 0 }}
+                    onClick={() => void openArtist(ar.id)}
+                  >
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ar.name}</span>
+                    <span className="dp-muted" style={{ fontSize: '0.76rem' }}>{ar.albumCount ?? 0}</span>
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
       {!selectedPlaylist && section === 'playlists' && (
         <div className="dp-stack" style={{ gap: '1rem' }}>
+          {/* Manual Navidrome Playlists + M3U Import */}
           <div className="dp-card dp-stack">
-            <div className="dp-row-between">
+            <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
               <strong>Your Navidrome Playlists ({playlists.length})</strong>
               {activeServer && (
-                <div className="dp-row" style={{ gap: '0.35rem' }}>
+                <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
                   <input
                     className="dp-input"
                     placeholder="New playlist name…"
@@ -1035,7 +1730,7 @@ export const MusicView: React.FC = () => {
                   />
                   <button
                     type="button"
-                    className="dp-btn dp-btn-sm primary"
+                    className="dp-btn dp-btn-sm dp-btn-primary"
                     onClick={async () => {
                       if (!newPlaylistName.trim()) return;
                       const res = await createNavidromePlaylist(activeServer, newPlaylistName.trim(), [], { settings });
@@ -1048,8 +1743,12 @@ export const MusicView: React.FC = () => {
                       }
                     }}
                   >
-                    <Plus size={14} /> Create
+                    <Plus size={14} aria-hidden="true" /> Create
                   </button>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => m3uFileRef.current?.click()}>
+                    <FileUp size={14} aria-hidden="true" /> Import M3U
+                  </button>
+                  <input ref={m3uFileRef} type="file" accept=".m3u,.m3u8,text/plain" style={{ display: 'none' }} onChange={(e) => void handleImportM3U(e)} />
                 </div>
               )}
             </div>
@@ -1065,7 +1764,7 @@ export const MusicView: React.FC = () => {
                       style={{ flex: 1, justifyContent: 'flex-start' }}
                       onClick={() => void openPlaylist(pl.id)}
                     >
-                      <ListMusic size={14} /> <strong>{pl.name}</strong>
+                      <ListMusic size={14} aria-hidden="true" /> <strong>{pl.name}</strong>
                       <span className="dp-muted" style={{ marginLeft: '0.5rem' }}>
                         {pl.songCount} songs · {fmtDur(pl.durationSec)}
                       </span>
@@ -1083,7 +1782,7 @@ export const MusicView: React.FC = () => {
                           }
                         }}
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={13} aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -1092,40 +1791,337 @@ export const MusicView: React.FC = () => {
             )}
           </div>
 
+          {/* Automatic Half-Star Rating-Based Smart Playlists (Section 8) */}
           <div className="dp-card dp-stack">
-            <strong>Smart Playlists (Metadata & Listening History Rules)</strong>
-            <p className="dp-muted" style={{ fontSize: '0.8rem', margin: 0 }}>
-              Built from Navidrome tags, ratings, play counts, release years, and dates — clearly distinguished from audio-waveform similarity.
-            </p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.5rem' }}>
-              {SMART_PLAYLIST_CATALOG.map((sp) => (
-                <button
-                  key={sp.id}
-                  type="button"
-                  className="dp-card"
-                  style={{ textAlign: 'left', cursor: 'pointer', padding: '0.65rem' }}
-                  onClick={() => void runSmartPlaylist(sp.id)}
-                >
-                  <strong>
-                    {sp.emoji} {sp.name}
-                  </strong>
-                  <div className="dp-muted" style={{ fontSize: '0.76rem', marginTop: '0.2rem' }}>{sp.description}</div>
+            <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
+              <div>
+                <strong>Automatic Rating Playlists (1.0★ – 10.0★ Half-Step + Ranges)</strong>
+                <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                  Maintained automatically whenever you rate any song — zero manual updates needed!
+                </div>
+              </div>
+              {activeServer && enrichedCatalog.length === 0 && (
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleSyncFullLibrary()}>
+                  <RefreshCw size={13} aria-hidden="true" /> Index Library
                 </button>
-              ))}
+              )}
             </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: '0.45rem' }}>
+              {autoRatingPlaylists.map((def) => {
+                const matched = evaluateAutomaticRatingPlaylist(def, enrichedCatalog);
+                return (
+                  <button
+                    key={def.id}
+                    type="button"
+                    className="dp-card"
+                    style={{ textAlign: 'left', cursor: 'pointer', padding: '0.55rem 0.65rem' }}
+                    onClick={() =>
+                      setSmartTracks({
+                        id: def.id,
+                        title: `${def.emoji} ${def.name}`,
+                        basis: 'Automatic Live Planaday Rating Playlist',
+                        tracks: matched.map((x) => x.track),
+                      })
+                    }
+                  >
+                    <div className="dp-row-between">
+                      <strong style={{ fontSize: '0.84rem' }}>{def.emoji} {def.name}</strong>
+                      <span className="dp-badge">{matched.length}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Advanced Custom Smart Playlist Builder + 9 Curated Templates (Section 9) */}
+          <div className="dp-card dp-stack">
+            <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
+              <div>
+                <strong>Advanced Rule-Based Smart Playlists ({customSmartPlaylists.length} Custom + {builtInSmartTemplates.length} Templates)</strong>
+                <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                  Combine nested AND/OR rules across 25 fields (ratings, plays, skip %, completion %, format, year, offline, dates).
+                </div>
+              </div>
+              <button
+                type="button"
+                className="dp-btn dp-btn-primary dp-btn-sm"
+                onClick={() => {
+                  setEditingSmartPlaylist(null);
+                  setBuilderModalOpen(true);
+                }}
+              >
+                <Plus size={14} aria-hidden="true" /> Build Smart Playlist
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '0.5rem' }}>
+              {[...customSmartPlaylists, ...builtInSmartTemplates].map((sp) => {
+                const isCustom = customSmartPlaylists.some((c) => c.id === sp.id);
+                const matched = runCustomSmartPlaylist(sp, enrichedCatalog);
+                return (
+                  <div key={sp.id} className="dp-card dp-stack" style={{ padding: '0.65rem', gap: '0.35rem' }}>
+                    <div className="dp-row-between">
+                      <strong>{sp.emoji || '✨'} {sp.name}</strong>
+                      <span className="dp-badge">{matched.length}</span>
+                    </div>
+                    {sp.description && <div className="dp-muted" style={{ fontSize: '0.76rem' }}>{sp.description}</div>}
+                    <div className="dp-row" style={{ gap: '0.3rem', flexWrap: 'wrap', marginTop: 'auto' }}>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm dp-btn-primary"
+                        onClick={() =>
+                          setSmartTracks({
+                            id: sp.id,
+                            title: `${sp.emoji || '✨'} ${sp.name}`,
+                            basis: isCustom ? 'Custom Nested Rule Smart Playlist' : 'Built-in Rule Template',
+                            tracks: matched.map((x) => x.track),
+                            existingNavidromeId: sp.materializedNavidromeId,
+                          })
+                        }
+                      >
+                        Open
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        onClick={() => {
+                          setEditingSmartPlaylist(isCustom ? sp : { ...sp, id: `sp_${Date.now()}`, name: `${sp.name} (Custom)` });
+                          setBuilderModalOpen(true);
+                        }}
+                      >
+                        {isCustom ? 'Edit' : 'Customize'}
+                      </button>
+                      {isCustom && (
+                        <>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            aria-label={`Duplicate ${sp.name}`}
+                            onClick={async () => {
+                              const copy: CustomSmartPlaylistRecord = {
+                                ...sp,
+                                id: `sp_${Date.now()}`,
+                                name: `${sp.name} (Copy)`,
+                                materializedNavidromeId: null,
+                                createdAt: new Date().toISOString(),
+                                updatedAt: new Date().toISOString(),
+                              };
+                              await saveCustomSmartPlaylist(copy);
+                              setCustomSmartPlaylists(await listCustomSmartPlaylists(profileScope));
+                              pushToast(`Duplicated "${sp.name}"`);
+                            }}
+                          >
+                            <Copy size={12} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            aria-label={`Delete ${sp.name}`}
+                            onClick={async () => {
+                              await deleteCustomSmartPlaylist(sp.id);
+                              setCustomSmartPlaylists(await listCustomSmartPlaylists(profileScope));
+                            }}
+                          >
+                            <Trash2 size={12} aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
             {smartTracks && (
-              <div className="dp-stack" style={{ marginTop: '0.75rem' }}>
-                <div className="dp-row-between">
+              <div className="dp-stack" style={{ marginTop: '0.75rem', borderTop: '1px solid var(--dp-border)', paddingTop: '0.75rem' }}>
+                <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
                   <div>
                     <strong>{smartTracks.title}</strong> <span className="dp-badge">{smartTracks.basis}</span>
                   </div>
-                  {smartTracks.tracks.length > 0 && (
-                    <button type="button" className="dp-btn dp-btn-sm primary" onClick={() => void musicPlayer.playQueue(smartTracks.tracks, 0, true)}>
-                      <Play size={13} /> Play All ({smartTracks.tracks.length})
-                    </button>
-                  )}
+                  <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {smartTracks.tracks.length > 0 && (
+                      <>
+                        <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={() => void musicPlayer.playQueue(smartTracks.tracks, 0, true)}>
+                          <Play size={13} aria-hidden="true" /> Play All ({smartTracks.tracks.length})
+                        </button>
+                        <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleShuffleTracks(smartTracks.tracks, smartTracks.id, smartTracks.title)}>
+                          <Shuffle size={13} aria-hidden="true" /> Shuffle
+                        </button>
+                        <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleDownloadCollection(smartTracks.tracks, smartTracks.title, smartTracks.id)}>
+                          <Download size={13} aria-hidden="true" /> Download Smart Playlist
+                        </button>
+                        {activeServer && (
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            onClick={async () => {
+                              const res = await materializeSmartPlaylistToNavidrome(activeServer, smartTracks.title, smartTracks.tracks, {
+                                existingNavidromeId: smartTracks.existingNavidromeId,
+                                settings,
+                              });
+                              if (res.ok && res.playlistId) {
+                                const custom = customSmartPlaylists.find((c) => c.id === smartTracks.id);
+                                if (custom) {
+                                  await saveCustomSmartPlaylist({ ...custom, materializedNavidromeId: res.playlistId, materializedServerId: activeServer.id });
+                                  setCustomSmartPlaylists(await listCustomSmartPlaylists(profileScope));
+                                }
+                                setPlaylists(await fetchPlaylists(activeServer, { settings }));
+                                pushToast(`Materialized "${smartTracks.title}" (${res.trackCount} songs) to Navidrome!`);
+                              } else {
+                                pushToast(res.error || 'Could not materialize playlist to Navidrome.');
+                              }
+                            }}
+                          >
+                            Sync to Navidrome Playlist
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => setSmartTracks(null)}>Close</button>
+                  </div>
                 </div>
                 {renderTrackList(smartTracks.tracks)}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Dedicated Radio & Shuffle Control Center (Sections 10 & 11) */}
+      {!selectedAlbum && !selectedArtist && !selectedPlaylist && section === 'radio' && (
+        <div className="dp-stack" style={{ gap: '1rem' }}>
+          <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
+            <strong>Radio &amp; Discovery Stations</strong>
+            <p className="dp-muted" style={{ fontSize: '0.8rem', margin: 0 }}>
+              Uses Navidrome recommendations APIs when available, with transparent metadata &amp; listening-history fallback (never misrepresented as waveform similarity).
+            </p>
+            <div className="dp-row" style={{ gap: '0.45rem', flexWrap: 'wrap' }}>
+              <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => void handleStartRadio({ kind: 'discovery', label: 'Discovery Radio' })}>
+                <Sparkles size={14} aria-hidden="true" /> Discovery Radio
+              </button>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleStartRadio({ kind: 'favorites', label: 'Favorite Music Radio' })}>
+                <Heart size={14} aria-hidden="true" /> Favorite Music Radio
+              </button>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleStartRadio({ kind: 'highly_rated', label: 'Highly Rated (8★+) Radio' })}>
+                🏆 Highly Rated Radio
+              </button>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleStartRadio({ kind: 'forgotten_favorites', label: 'Forgotten Favorites Radio' })}>
+                🕰️ Forgotten Favorites Radio
+              </button>
+              <div className="dp-row" style={{ gap: 4 }}>
+                <select className="dp-input" value={decadePick} onChange={(e) => setDecadePick(Number(e.target.value))} aria-label="Decade">
+                  {[1960, 1970, 1980, 1990, 2000, 2010, 2020].map((d) => <option key={d} value={d}>{d}s</option>)}
+                </select>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleStartRadio({ kind: 'decade', label: `${decadePick}s Radio`, decade: decadePick })}>
+                  <Radio size={14} aria-hidden="true" /> Decade Radio
+                </button>
+              </div>
+              {snap.currentTrack && (
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={() =>
+                    void handleStartRadio({
+                      kind: 'track',
+                      label: `${snap.currentTrack!.title} Radio`,
+                      trackId: snap.currentTrack!.id,
+                      trackTitle: snap.currentTrack!.title,
+                      artistName: snap.currentTrack!.artist,
+                      genre: snap.currentTrack!.genre,
+                    })
+                  }
+                >
+                  🎵 Current Track Radio
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.6rem' }}>
+              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
+                <span>Radio Size ({radioPrefs.size} songs)</span>
+                <input type="range" min={15} max={150} step={5} value={radioPrefs.size} onChange={(e) => patchMusic({ radioPrefs: { ...radioPrefs, size: Number(e.target.value) } })} />
+              </label>
+              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
+                <span>Artist Diversity ({Math.round(radioPrefs.artistDiversity * 100)}%)</span>
+                <input type="range" min={0} max={100} value={Math.round(radioPrefs.artistDiversity * 100)} onChange={(e) => patchMusic({ radioPrefs: { ...radioPrefs, artistDiversity: Number(e.target.value) / 100 } })} />
+              </label>
+              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
+                <span>Discovery Weight ({Math.round(radioPrefs.discoveryWeight * 100)}%)</span>
+                <input type="range" min={0} max={100} value={Math.round(radioPrefs.discoveryWeight * 100)} onChange={(e) => patchMusic({ radioPrefs: { ...radioPrefs, discoveryWeight: Number(e.target.value) / 100 } })} />
+              </label>
+              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
+                <span>Exclude Recently Played (days)</span>
+                <input type="number" className="dp-input" min={0} max={180} value={radioPrefs.excludeRecentlyPlayedDays} onChange={(e) => patchMusic({ radioPrefs: { ...radioPrefs, excludeRecentlyPlayedDays: Math.max(0, Number(e.target.value) || 0) } })} />
+              </label>
+              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
+                <span>Minimum Rating</span>
+                <select className="dp-input" value={radioPrefs.minRatingHalfStars} onChange={(e) => patchMusic({ radioPrefs: { ...radioPrefs, minRatingHalfStars: Number(e.target.value) } })}>
+                  <option value={0}>Any Rating</option>
+                  {[12, 14, 16, 17, 18, 19, 20].map((h) => <option key={h} value={h}>{formatHalfStars(h)}+</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="dp-row" style={{ gap: '0.85rem', flexWrap: 'wrap', fontSize: '0.82rem' }}>
+              <label className="dp-row" style={{ gap: 5 }}><input type="checkbox" checked={radioPrefs.includeUnrated} onChange={(e) => patchMusic({ radioPrefs: { ...radioPrefs, includeUnrated: e.target.checked } })} /> Include unrated songs</label>
+              <label className="dp-row" style={{ gap: 5 }}><input type="checkbox" checked={radioPrefs.continuousExtension} onChange={(e) => patchMusic({ radioPrefs: { ...radioPrefs, continuousExtension: e.target.checked } })} /> Continuous infinite queue extension</label>
+            </div>
+          </div>
+
+          {/* 12 Configurable Shuffle Modes (Random vs Weighted Intelligent) */}
+          <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
+            <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
+              <div>
+                <strong>Shuffle Modes (True Random vs Weighted Intelligent)</strong>
+                <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                  Shuffled queues persist across restarts and never re-roll when pausing or navigating.
+                </div>
+              </div>
+              <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => void handleShuffleAllLibrary()}>
+                <Shuffle size={14} aria-hidden="true" /> Launch Active Shuffle Mode
+              </button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '0.5rem' }}>
+              {SHUFFLE_MODE_CATALOG.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`dp-card ${currentShuffleMode === m.id ? 'is-selected' : ''}`}
+                  style={{
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    padding: '0.6rem',
+                    borderColor: currentShuffleMode === m.id ? 'var(--dp-accent)' : undefined,
+                  }}
+                  onClick={() => patchMusic({ shuffleMode: m.id })}
+                >
+                  <div className="dp-row-between">
+                    <strong style={{ fontSize: '0.85rem' }}>{m.label}</strong>
+                    <span className="dp-badge">{m.category === 'random' ? 'Random' : 'Weighted'}</span>
+                  </div>
+                  <div className="dp-muted" style={{ fontSize: '0.75rem', marginTop: 4 }}>{m.description}</div>
+                </button>
+              ))}
+            </div>
+
+            {currentShuffleMode === 'balanced_discovery' && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.5rem' }}>
+                <label className="dp-stack" style={{ gap: 2, fontSize: '0.78rem' }}>
+                  <span>High-Rating Weight ({Math.round(shuffleWeights.ratingWeight * 100)}%)</span>
+                  <input type="range" min={0} max={100} value={Math.round(shuffleWeights.ratingWeight * 100)} onChange={(e) => patchMusic({ shuffleWeights: { ...shuffleWeights, ratingWeight: Number(e.target.value) / 100 } })} />
+                </label>
+                <label className="dp-stack" style={{ gap: 2, fontSize: '0.78rem' }}>
+                  <span>Less-Played Weight ({Math.round(shuffleWeights.lessPlayedWeight * 100)}%)</span>
+                  <input type="range" min={0} max={100} value={Math.round(shuffleWeights.lessPlayedWeight * 100)} onChange={(e) => patchMusic({ shuffleWeights: { ...shuffleWeights, lessPlayedWeight: Number(e.target.value) / 100 } })} />
+                </label>
+                <label className="dp-stack" style={{ gap: 2, fontSize: '0.78rem' }}>
+                  <span>Forgotten Weight ({Math.round(shuffleWeights.forgottenWeight * 100)}%)</span>
+                  <input type="range" min={0} max={100} value={Math.round(shuffleWeights.forgottenWeight * 100)} onChange={(e) => patchMusic({ shuffleWeights: { ...shuffleWeights, forgottenWeight: Number(e.target.value) / 100 } })} />
+                </label>
+                <label className="dp-stack" style={{ gap: 2, fontSize: '0.78rem' }}>
+                  <span>Skip Penalty ({Math.round(shuffleWeights.skipPenaltyWeight * 100)}%)</span>
+                  <input type="range" min={0} max={100} value={Math.round(shuffleWeights.skipPenaltyWeight * 100)} onChange={(e) => patchMusic({ shuffleWeights: { ...shuffleWeights, skipPenaltyWeight: Number(e.target.value) / 100 } })} />
+                </label>
               </div>
             )}
           </div>
@@ -1135,21 +2131,31 @@ export const MusicView: React.FC = () => {
       {section === 'genres' && (
         <div className="dp-stack" style={{ gap: '1rem' }}>
           <div className="dp-card dp-stack">
-            <strong>Genres ({genres.length})</strong>
-            <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
+            <strong>Genres ({genres.length}) — Click to Browse, Shuffle, or Start Genre Radio</strong>
+            <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
               {genres.map((g) => (
-                <button
-                  key={g.name}
-                  type="button"
-                  className="dp-btn dp-btn-sm"
-                  onClick={() => {
-                    setSelectedGenre(g.name);
-                    setAlbumCategory('byGenre');
-                    setSection('albums');
-                  }}
-                >
-                  {g.name} ({g.songCount})
-                </button>
+                <div key={g.name} className="dp-row" style={{ gap: 2 }}>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() => {
+                      setSelectedGenre(g.name);
+                      setAlbumCategory('byGenre');
+                      setSection('albums');
+                    }}
+                  >
+                    {g.name} ({g.songCount})
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    title={`${g.name} Radio`}
+                    aria-label={`Start ${g.name} Radio`}
+                    onClick={() => void handleStartRadio({ kind: 'genre', label: `${g.name} Radio`, genre: g.name })}
+                  >
+                    <Radio size={12} aria-hidden="true" />
+                  </button>
+                </div>
               ))}
             </div>
           </div>
@@ -1161,7 +2167,7 @@ export const MusicView: React.FC = () => {
               <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
                 {folders.map((f) => (
                   <span key={f.id} className="dp-badge">
-                    <Folder size={13} /> {f.name}
+                    <Folder size={13} aria-hidden="true" /> {f.name}
                   </span>
                 ))}
               </div>
@@ -1172,15 +2178,18 @@ export const MusicView: React.FC = () => {
 
       {section === 'favorites' && (
         <div className="dp-card dp-stack">
-          <div className="dp-row-between">
+          <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
             <strong>Starred Favorites ({starred.songs.length} songs · {starred.albums.length} albums)</strong>
             {starred.songs.length > 0 && (
-              <div className="dp-row" style={{ gap: '0.35rem' }}>
-                <button type="button" className="dp-btn dp-btn-sm primary" onClick={() => void musicPlayer.playQueue(starred.songs, 0, true)}>
-                  <Play size={13} /> Play Favorites
+              <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={() => void musicPlayer.playQueue(starred.songs, 0, true)}>
+                  <Play size={13} aria-hidden="true" /> Play Favorites
+                </button>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleShuffleTracks(starred.songs, 'favorites', 'Favorites')}>
+                  <Shuffle size={13} aria-hidden="true" /> Shuffle Favorites
                 </button>
                 <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleDownloadCollection(starred.songs, 'Favorites')}>
-                  <Download size={13} /> Download All Favorites
+                  <Download size={13} aria-hidden="true" /> Download All Favorites
                 </button>
               </div>
             )}
@@ -1190,27 +2199,20 @@ export const MusicView: React.FC = () => {
         </div>
       )}
 
-      {section === 'history' && (
-        <div className="dp-card dp-stack">
-          <strong>Listening History & Personal Stats ({analytics.plays} plays · {analytics.totalMin} min)</strong>
-          <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-            {analytics.topArtists.map(([artist, count]) => (
-              <span key={artist} className="dp-badge">
-                {artist}: {count} plays
-              </span>
-            ))}
-          </div>
-          <div className="dp-stack" style={{ gap: '0.3rem', maxHeight: 420, overflowY: 'auto' }}>
-            {historyEntries.map((h) => (
-              <div key={h.id} className="dp-row-between" style={{ padding: '0.35rem 0.5rem', borderBottom: '1px solid var(--dp-border)' }}>
-                <div>
-                  <strong>{h.title}</strong> · <span className="dp-muted">{h.artist}</span>
-                </div>
-                <span className="dp-muted" style={{ fontSize: '0.75rem' }}>{new Date(h.playedAt).toLocaleString()}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+      {section === 'stats' && (
+        <MusicStatsView
+          profileScope={profileScope}
+          servers={profileServers}
+          enrichedTracks={enrichedCatalog}
+          onPlayTrackById={(serverId, trackId) => {
+            const match = enrichedCatalog.find((t) => t.track.serverId === serverId && t.track.id === trackId);
+            if (match) void musicPlayer.playQueue([match.track], 0, true);
+            else pushToast('Index your library in Songs to play directly from historical stats.');
+          }}
+          onPlayTracks={(tracks) => void musicPlayer.playQueue(tracks, 0, true)}
+          onOpenAlbum={(alId) => void openAlbum(alId)}
+          onOpenArtist={(arId) => void openArtist(arId)}
+        />
       )}
 
       {section === 'downloads' && (
@@ -1219,7 +2221,7 @@ export const MusicView: React.FC = () => {
             <div>
               <strong>Offline Music Downloads ({offlineUsage.count} verified tracks)</strong>
               <div className="dp-muted" style={{ fontSize: '0.8rem' }}>
-                Used: {fmtBytes(offlineUsage.usedBytes)} / {musicCfg.maxOfflineStorageMb} MB · Backend: {offlineUsage.backend} (excluded from Planaday backups & sync!)
+                Used: {fmtBytes(offlineUsage.usedBytes)} / {musicCfg.maxOfflineStorageMb} MB · Backend: {offlineUsage.backend} (excluded from Planaday backups &amp; sync!)
               </div>
             </div>
             <div className="dp-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -1227,21 +2229,28 @@ export const MusicView: React.FC = () => {
                 <>
                   <button
                     type="button"
-                    className="dp-btn dp-btn-sm primary"
+                    className="dp-btn dp-btn-sm dp-btn-primary"
                     onClick={() => void musicPlayer.playQueue(offlineRecords.map((r) => r.track), 0, true)}
                   >
-                    <Play size={13} /> Play All Offline
+                    <Play size={13} aria-hidden="true" /> Play All Offline
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() => void handleShuffleTracks(offlineRecords.map((r) => r.track), 'offline', 'Offline Downloads')}
+                  >
+                    <Shuffle size={13} aria-hidden="true" /> Shuffle Offline
                   </button>
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm"
                     onClick={async () => {
                       await offlineMusicManager.clearAllProfileDownloads(profileScope);
-                      void refreshOfflineAndHistory();
+                      void refreshOffline();
                       pushToast('Cleared all offline music files for this profile.');
                     }}
                   >
-                    <Trash2 size={13} /> Clear Profile Downloads
+                    <Trash2 size={13} aria-hidden="true" /> Clear Profile Downloads
                   </button>
                 </>
               )}
@@ -1315,7 +2324,7 @@ export const MusicView: React.FC = () => {
 
           {offlineRecords.length === 0 ? (
             <p className="dp-muted">
-              No downloaded songs yet for this profile. Click the Download icon on any song, album, playlist, or Favorites to make it playable in airplane mode!
+              No downloaded songs yet for this profile. Click the Download icon on any song, album, playlist, Smart Playlist, or Favorites to make it playable in airplane mode!
             </p>
           ) : (
             <div className="dp-stack" style={{ gap: '0.3rem' }}>
@@ -1327,7 +2336,7 @@ export const MusicView: React.FC = () => {
                     aria-label={`Play offline track ${rec.track.title}`}
                     onClick={() => void musicPlayer.playQueue(offlineRecords.map((x) => x.track), idx, true)}
                   >
-                    <Play size={14} />
+                    <Play size={14} aria-hidden="true" />
                   </button>
                   <div style={{ flex: 1 }}>
                     <strong>{rec.track.title}</strong>
@@ -1335,16 +2344,24 @@ export const MusicView: React.FC = () => {
                       {rec.track.artist} · {rec.track.album} · {fmtBytes(rec.sizeBytes)} · {rec.quality}
                     </div>
                   </div>
+                  <StarRatingControl
+                    mode="compact"
+                    halfStars={musicRatings.getCachedHalfStars(profileScope, rec.serverId, rec.trackId)}
+                    allowHalfStarMinimum={musicCfg.allowHalfStarMinimum}
+                    showSlider={false}
+                    showQuickButtons={false}
+                    onChange={(h) => void handleRateTrack(rec.track, h)}
+                  />
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm"
                     aria-label={`Remove offline track ${rec.track.title}`}
                     onClick={async () => {
                       await offlineMusicManager.removeDownloadedTrack(profileScope, rec.serverId, rec.trackId);
-                      void refreshOfflineAndHistory();
+                      void refreshOffline();
                     }}
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={13} aria-hidden="true" />
                   </button>
                 </div>
               ))}
@@ -1358,7 +2375,7 @@ export const MusicView: React.FC = () => {
           <form className="dp-card dp-stack" onSubmit={(e) => void handleSaveServer(e)}>
             <strong>Connect Navidrome / OpenSubsonic Server</strong>
             <p className="dp-muted" style={{ fontSize: '0.8rem', margin: 0 }}>
-              Passwords are encrypted on-device with Web Crypto AES-GCM and NEVER included in backups, logs, or planner sync payloads. Each family profile can connect its own Navidrome account!
+              Passwords are encrypted on-device and NEVER included in backups, logs, or planner sync payloads. Each family profile can connect its own Navidrome account!
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.6rem' }}>
               <label className="dp-stack" style={{ gap: '0.2rem' }}>
@@ -1395,10 +2412,10 @@ export const MusicView: React.FC = () => {
             </div>
             <label className="dp-row" style={{ gap: '0.4rem' }}>
               <input type="checkbox" checked={srvUseProxy} onChange={(e) => setSrvUseProxy(e.target.checked)} />
-              Route browser requests through authenticated Planaday Docker proxy (prevents CORS & keeps credentials out of media URLs)
+              Route browser requests through authenticated Planaday Docker proxy (prevents CORS &amp; keeps credentials out of media URLs)
             </label>
             <div className="dp-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-              <button type="submit" className="dp-btn primary" disabled={srvTesting}>
+              <button type="submit" className="dp-btn dp-btn-primary" disabled={srvTesting}>
                 {srvTesting ? 'Testing & Saving…' : 'Test & Save Navidrome Server'}
               </button>
               {srvTestStatus && <span className="dp-muted" style={{ fontSize: '0.82rem' }}>{srvTestStatus}</span>}
@@ -1422,7 +2439,7 @@ export const MusicView: React.FC = () => {
                   <div className="dp-row" style={{ gap: '0.35rem' }}>
                     <button
                       type="button"
-                      className={`dp-btn dp-btn-sm ${activeServer?.id === s.id ? 'primary' : ''}`}
+                      className={`dp-btn dp-btn-sm ${activeServer?.id === s.id ? 'dp-btn-primary' : ''}`}
                       onClick={() => patchMusic({ activeServerId: s.id })}
                     >
                       {activeServer?.id === s.id ? 'Active' : 'Use'}
@@ -1430,6 +2447,7 @@ export const MusicView: React.FC = () => {
                     <button
                       type="button"
                       className="dp-btn dp-btn-sm"
+                      aria-label={`Remove server ${s.name}`}
                       onClick={async () => {
                         await saveNavidromePassword(s.id, '');
                         const remaining = musicCfg.servers.filter((x) => x.id !== s.id);
@@ -1437,7 +2455,7 @@ export const MusicView: React.FC = () => {
                         pushToast(`Removed server "${s.name}" and erased encrypted password.`);
                       }}
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={13} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -1445,8 +2463,9 @@ export const MusicView: React.FC = () => {
             </div>
           )}
 
+          {/* Streaming, Ratings, Analytics Thresholds & Android Media Notification Preferences */}
           <div className="dp-card dp-stack">
-            <strong>Streaming Quality, Mini-Player & Scrobbling Preferences</strong>
+            <strong>Streaming Quality, Ratings, Statistics Thresholds &amp; Mini-Player Preferences</strong>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.6rem' }}>
               <label className="dp-stack" style={{ gap: '0.2rem' }}>
                 <span>Streaming Quality</span>
@@ -1489,9 +2508,55 @@ export const MusicView: React.FC = () => {
                   <option value="ambient">Ambient Pulse</option>
                 </select>
               </label>
+
+              <label className="dp-stack" style={{ gap: '0.2rem' }}>
+                <span>Qualified Play Min Seconds</span>
+                <input
+                  type="number"
+                  className="dp-input"
+                  min={5}
+                  max={240}
+                  value={musicCfg.statsThresholds?.qualifiedPlayMinSec ?? 30}
+                  onChange={(e) =>
+                    patchMusic({
+                      statsThresholds: {
+                        ...(musicCfg.statsThresholds ?? DEFAULT_MUSIC_CONFIG.statsThresholds!),
+                        qualifiedPlayMinSec: Math.max(5, Number(e.target.value) || 30),
+                      },
+                    })
+                  }
+                />
+              </label>
+
+              <label className="dp-stack" style={{ gap: '0.2rem' }}>
+                <span>Completed Song Min Coverage (%)</span>
+                <input
+                  type="number"
+                  className="dp-input"
+                  min={50}
+                  max={100}
+                  value={musicCfg.statsThresholds?.completedMinPct ?? 80}
+                  onChange={(e) =>
+                    patchMusic({
+                      statsThresholds: {
+                        ...(musicCfg.statsThresholds ?? DEFAULT_MUSIC_CONFIG.statsThresholds!),
+                        completedMinPct: Math.max(50, Math.min(100, Number(e.target.value) || 80)),
+                      },
+                    })
+                  }
+                />
+              </label>
             </div>
 
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.85rem' }}>
+              <label className="dp-row" style={{ gap: '0.35rem' }}>
+                <input type="checkbox" checked={Boolean(musicCfg.syncRatingsToNavidrome)} onChange={(e) => patchMusic({ syncRatingsToNavidrome: e.target.checked })} />
+                Sync approximate 1–5★ ratings to Navidrome (keeps Planaday 10★ precision intact)
+              </label>
+              <label className="dp-row" style={{ gap: '0.35rem' }}>
+                <input type="checkbox" checked={Boolean(musicCfg.allowHalfStarMinimum)} onChange={(e) => patchMusic({ allowHalfStarMinimum: e.target.checked })} />
+                Allow 0.5★ minimum ratings
+              </label>
               <label className="dp-row" style={{ gap: '0.35rem' }}>
                 <input type="checkbox" checked={musicCfg.gaplessEnabled} onChange={(e) => patchMusic({ gaplessEnabled: e.target.checked })} />
                 Gapless Playback
@@ -1551,6 +2616,40 @@ export const MusicView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Modals: Smart Playlist Rule Builder & Manual Playlist Manager */}
+      <SmartPlaylistBuilderModal
+        open={builderModalOpen}
+        profileScope={profileScope}
+        initial={editingSmartPlaylist}
+        allTracks={enrichedCatalog}
+        onClose={() => setBuilderModalOpen(false)}
+        onSave={async (rec) => {
+          await saveCustomSmartPlaylist(rec);
+          setCustomSmartPlaylists(await listCustomSmartPlaylists(profileScope));
+          setBuilderModalOpen(false);
+          pushToast(`Saved Smart Playlist "${rec.name}"!`);
+          if (rec.autoDownloadOffline && activeServer) {
+            const matched = runCustomSmartPlaylist(rec, enrichedCatalog).map((x) => x.track);
+            if (matched.length) void handleDownloadCollection(matched, rec.name, rec.id);
+          }
+        }}
+      />
+
+      <PlaylistManagerModal
+        open={playlistModalState.open}
+        server={activeServer}
+        settings={settings}
+        tracks={playlistModalState.tracks}
+        defaultName={playlistModalState.defaultName}
+        existingPlaylists={playlists}
+        onClose={() => setPlaylistModalState((s) => ({ ...s, open: false }))}
+        onCompleted={async (msg) => {
+          setPlaylistModalState((s) => ({ ...s, open: false }));
+          pushToast(msg);
+          if (activeServer) setPlaylists(await fetchPlaylists(activeServer, { settings }).catch(() => playlists));
+        }}
+      />
     </div>
   );
 };

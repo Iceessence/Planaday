@@ -671,7 +671,7 @@ export async function fetchAlbumList(
 export async function fetchAlbumDetail(
   server: NavidromeServerConfig,
   albumId: string,
-  opts: { settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null; fetchImpl?: typeof fetch } = {}
+  opts: { settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null; signal?: AbortSignal; fetchImpl?: typeof fetch } = {}
 ): Promise<NavidromeAlbum | null> {
   const res = await navidromeCall<{ album?: Record<string, unknown> }>(server, 'getAlbum', { id: albumId }, opts);
   return res.data?.album ? mapRawAlbum(server.id, res.data.album) : null;
@@ -679,7 +679,7 @@ export async function fetchAlbumDetail(
 
 export async function fetchArtists(
   server: NavidromeServerConfig,
-  opts: { settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null; fetchImpl?: typeof fetch } = {}
+  opts: { settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null; signal?: AbortSignal; fetchImpl?: typeof fetch } = {}
 ): Promise<NavidromeArtist[]> {
   const res = await navidromeCall<{ artists?: { index?: Array<{ artist?: Array<Record<string, unknown>> }> } }>(
     server,
@@ -708,7 +708,7 @@ export async function fetchArtists(
 export async function fetchArtistDetail(
   server: NavidromeServerConfig,
   artistId: string,
-  opts: { settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null; fetchImpl?: typeof fetch } = {}
+  opts: { settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null; signal?: AbortSignal; fetchImpl?: typeof fetch } = {}
 ): Promise<NavidromeArtist | null> {
   const [artistRes, infoRes] = await Promise.all([
     navidromeCall<{ artist?: Record<string, unknown> }>(server, 'getArtist', { id: artistId }, opts),
@@ -965,6 +965,7 @@ export async function fetchRandomSongs(
     fromYear?: number;
     toYear?: number;
     settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
+    signal?: AbortSignal;
     fetchImpl?: typeof fetch;
   } = {}
 ): Promise<NavidromeTrack[]> {
@@ -981,7 +982,7 @@ export async function fetchSimilarSongs(
   server: NavidromeServerConfig,
   trackOrArtistId: string,
   count = 25,
-  opts: { settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null; fetchImpl?: typeof fetch } = {}
+  opts: { settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null; signal?: AbortSignal; fetchImpl?: typeof fetch } = {}
 ): Promise<NavidromeTrack[]> {
   const res = await navidromeCall<{ similarSongs2?: { song?: Array<Record<string, unknown>> } }>(
     server,

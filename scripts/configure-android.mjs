@@ -307,11 +307,12 @@ writeFileSync(resolve(layoutDir, 'planaday_chrono_expanded.xml'), `<?xml version
 </LinearLayout>
 `);
 
-// Register all 5 native Planaday Capacitor plugins in MainActivity.java
+// Register all 5 native Planaday Capacitor plugins & Quick-Rate deep-link forwarding in MainActivity.java
 const mainActivityPath = resolve(javaPkgDir, 'MainActivity.java');
 if (existsSync(mainActivityPath)) {
   const updatedMainActivity = `package com.dayplana.planner;
 
+import android.content.Intent;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 
@@ -324,6 +325,30 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PlanadayMediaPlugin.class);
         registerPlugin(PlanadayOfflineMusicPlugin.class);
         super.onCreate(savedInstanceState);
+        dispatchPlanadayIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        dispatchPlanadayIntent(intent);
+    }
+
+    private void dispatchPlanadayIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getStringExtra("planaday_action");
+        if ("quick_rate_music".equals(action)) {
+            PlanadayMediaPlugin.emitCustomAction("open_quick_rate");
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().post(() ->
+                    getBridge().getWebView().evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('planaday:quick-rate-music'));",
+                        null
+                    )
+                );
+            }
+        }
     }
 }
 `;

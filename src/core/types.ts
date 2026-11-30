@@ -1450,6 +1450,58 @@ export interface NavidromeServerConfig {
   // Password is NEVER stored here — encrypted in secureVault under `navidrome_pwd_<id>`
 }
 
+export type MusicShuffleMode =
+  | 'uniform_random'
+  | 'no_repeat'
+  | 'artist_separation'
+  | 'album_separation'
+  | 'favor_high_rated'
+  | 'favor_less_played'
+  | 'rediscover_forgotten'
+  | 'favor_recent_additions'
+  | 'avoid_recently_played'
+  | 'avoid_frequently_skipped'
+  | 'balanced_discovery'
+  | 'album_shuffle';
+
+export interface MusicShuffleWeights {
+  ratingWeight: number;       // 0..1
+  lessPlayedWeight: number;   // 0..1
+  forgottenWeight: number;    // 0..1
+  recentAddWeight: number;    // 0..1
+  skipPenaltyWeight: number;  // 0..1
+  artistSeparationGap: number; // 1..8 tracks
+  albumSeparationGap: number;  // 1..8 tracks
+}
+
+export interface MusicRadioPreferences {
+  size: number;                  // 15..200
+  artistDiversity: number;       // 0..1
+  genreDiversity: number;        // 0..1
+  minRatingHalfStars: number;    // 0..20 (0 = any)
+  excludeRecentlyPlayedDays: number; // 0..180
+  includeUnrated: boolean;
+  discoveryWeight: number;       // 0..1
+  continuousExtension: boolean;
+}
+
+export interface MusicStatsThresholds {
+  qualifiedPlayMinSec: number;   // default 30s
+  qualifiedPlayMinPct: number;   // default 50%
+  completedMinPct: number;       // default 80%
+  earlySkipMaxPct: number;       // default 20%
+  earlySkipMaxSec: number;       // default 30s
+}
+
+export interface MusicSavedLibraryView {
+  id: string;
+  name: string;
+  sortField: string;
+  sortDir: 'asc' | 'desc';
+  secondarySortField?: string;
+  filters: Record<string, unknown>;
+}
+
 export interface MusicConfig {
   enabled: boolean;
   servers: NavidromeServerConfig[];
@@ -1458,6 +1510,7 @@ export interface MusicConfig {
   downloadQuality: MusicStreamQuality;
   wifiOnlyDownloads: boolean;
   autoDownloadPlaylistIds: string[];
+  autoDownloadSmartPlaylistIds?: string[];
   maxOfflineStorageMb: number; // default 2048 MB
   gaplessEnabled: boolean;
   crossfadeSec: number; // 0..12
@@ -1470,7 +1523,7 @@ export interface MusicConfig {
   visualizerStyle: 'bars' | 'wave' | 'ambient';
   miniPlayerPosition: 'bottom' | 'sidebar' | 'topbar' | 'hidden';
   layoutMode: 'simple' | 'advanced';
-  libraryViewStyle: 'grid' | 'list' | 'compact' | 'detailed';
+  libraryViewStyle: 'grid' | 'list' | 'compact' | 'detailed' | 'table';
   albumArtAccent: boolean;
   showOnToday: boolean;
   showOnHome: boolean;
@@ -1483,6 +1536,20 @@ export interface MusicConfig {
   relaxPlaylistId?: string | null;
   chorePlaylistId?: string | null;
   haDefaultMediaPlayerEntityId?: string | null;
+  // Enhanced Music Organization, Ratings, Shuffle, Radio, Analytics & Media Notification Controls
+  syncRatingsToNavidrome?: boolean;
+  allowHalfStarMinimum?: boolean; // allow 0.5-star ratings in addition to 1.0..10.0
+  shuffleMode?: MusicShuffleMode;
+  shuffleWeights?: MusicShuffleWeights;
+  radioPrefs?: MusicRadioPreferences;
+  statsThresholds?: MusicStatsThresholds;
+  librarySortField?: string;
+  librarySortDir?: 'asc' | 'desc';
+  librarySecondarySortField?: string;
+  libraryVisibleColumns?: string[];
+  libraryColumnWidths?: Record<string, number>;
+  librarySavedViews?: MusicSavedLibraryView[];
+  mediaNotificationActions?: Array<'favorite' | 'rate_up' | 'rate_down' | 'quick_rate' | 'shuffle' | 'repeat'>;
 }
 
 export interface SchedulingContextDef {

@@ -1,11 +1,17 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
+  CheckCircle2,
   ChevronDown,
   Download,
   Heart,
   ListMusic,
+  ListPlus,
   Mic2,
   Moon,
+  Music2,
   Pause,
   Play,
   Repeat,
@@ -15,25 +21,25 @@ import {
   SkipForward,
   Sliders,
   Speaker,
-  Star,
   Trash2,
   Volume2,
-  ArrowUp,
-  ArrowDown,
-  CheckCircle2,
+  X,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { EQ_PRESETS, musicPlayer } from '../../core/musicPlayer';
+import { formatHalfStars, musicRatings } from '../../core/musicRatings';
+import { deriveTrackMetrics, musicAnalytics } from '../../core/musicAnalytics';
 import {
+  createNavidromePlaylist,
   fetchTrackLyrics,
   getServersForActiveProfile,
-  setTrackRating,
   toggleTrackStar,
   type NavidromeLyrics,
 } from '../../core/navidrome';
 import { getOfflineProfileScope, offlineMusicManager } from '../../core/offlineMusic';
 import { callHomeAssistantService, fetchHomeAssistantStates, type HaEntityState } from '../../core/homeAssistant';
 import { AudioVisualizer } from './AudioVisualizer';
+import { StarRatingControl } from './StarRatingControl';
 import '../../styles/music.css';
 
 function formatTrackTime(sec: number): string {
@@ -43,23 +49,143 @@ function formatTrackTime(sec: number): string {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
+export const QuickRateModal: React.FC = () => {
+  const { settings, pushToast } = useApp();
+  const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
+  useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+
+  const track = snap.currentTrack;
+  const profileScope = getOfflineProfileScope(settings);
+  const musicCfg = settings.musicConfig;
+  const servers = getServersForActiveProfile(musicCfg?.servers ?? [], settings.activeProfileId);
+  const activeServer = servers.find((s) => s.id === track?.serverId) ?? servers[0] ?? null;
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el || !snap.quickRateOpen || !track) return;
+    if (typeof el.showModal === 'function' && !el.open) {
+      try { el.showModal(); } catch { /* jsdom/already open */ }
+    }
+    return () => {
+      if (el.open) {
+        try { el.close(); } catch { /* ignore */ }
+      }
+    };
+  }, [snap.quickRateOpen, track?.id]);
+
+  if (!snap.quickRateOpen || !track) return null;
+  const halfStars = musicRatings.getCachedHalfStars(profileScope, track.serverId, track.id);
+
+  const handleSaveHalfStars = async (nextHalf: number) => {
+    await musicRatings.setRating(profileScope, track, nextHalf, {
+      source: 'planaday',
+      allowHalfStarMinimum: musicCfg?.allowHalfStarMinimum,
+      syncToNavidrome: musicCfg?.syncRatingsToNavidrome,
+      server: activeServer,
+      settings,
+    });
+    void musicPlayer.syncNativeCustomActions(track);
+    pushToast(nextHalf > 0 ? `Rated "${track.title}" ${formatHalfStars(nextHalf)}` : `Cleared rating for "${track.title}"`);
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="dp-quick-rate-dialog"
+      aria-label="Quick Rate Song"
+      onCancel={(e) => {
+        e.preventDefault();
+        musicPlayer.setQuickRateOpen(false);
+      }}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) musicPlayer.setQuickRateOpen(false);
+      }}
+    >
+      <div className="dp-stack" style={{ gap: '0.85rem' }}>
+        <div className="dp-row-between">
+          <div>
+            <strong>Rate Song (1–10★)</strong>
+            <div className="dp-muted" style={{ fontSize: '0.82rem' }}>
+              {track.title} · {track.artist}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="dp-btn dp-btn-sm"
+            aria-label="Close Quick Rate"
+            onClick={() => musicPlayer.setQuickRateOpen(false)}
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+
+        <StarRatingControl
+          halfStars={halfStars}
+          allowHalfStarMinimum={musicCfg?.allowHalfStarMinimum}
+          onChange={handleSaveHalfStars}
+        />
+
+        <div className="dp-row-between">
+          <span className="dp-muted" style={{ fontSize: '0.76rem' }}>
+            Stored in exact half-star units in Planaday{musicCfg?.syncRatingsToNavidrome ? ' (approximate 5★ sync enabled)' : ''}.
+          </span>
+          <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => musicPlayer.setQuickRateOpen(false)}>
+            Done
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+};
+
 export const NowPlayingOverlay: React.FC = () => {
   const { settings, patchSettings, pushToast } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
   const progressSnap = useSyncExternalStore(musicPlayer.subscribeProgress, musicPlayer.getSnapshot);
+  useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
+  useSyncExternalStore(musicAnalytics.subscribe, musicAnalytics.getVersion);
 
-  const [tab, setTab] = useState<'player' | 'lyrics' | 'queue' | 'audio' | 'speakers'>('player');
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const [tab, setTab] = useState<'player' | 'details' | 'lyrics' | 'queue' | 'audio' | 'speakers'>('player');
   const [lyrics, setLyrics] = useState<NavidromeLyrics | null>(null);
   const [loadingLyrics, setLoadingLyrics] = useState(false);
   const [haPlayers, setHaPlayers] = useState<HaEntityState[]>([]);
   const [isOfflineReady, setIsOfflineReady] = useState(false);
+  const [artAccentHex, setArtAccentHex] = useState<string | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const musicCfg = settings.musicConfig;
   const profileScope = getOfflineProfileScope(settings);
   const servers = getServersForActiveProfile(musicCfg?.servers ?? [], settings.activeProfileId);
-  const activeServer = servers.find((s) => s.id === musicCfg?.activeServerId) ?? servers[0] ?? null;
+  const activeServer = servers.find((s) => s.id === snap.currentTrack?.serverId) ?? servers.find((s) => s.id === musicCfg?.activeServerId) ?? servers[0] ?? null;
   const track = snap.currentTrack;
+
+  // Promote fullscreen Now Playing into the browser Top Layer via native <dialog>.showModal()
+  // so underlying content is marked inert and scroll chaining is blocked cleanly without mutating html/body overflow!
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el || !snap.nowPlayingOpen || !track) return;
+    if (typeof el.showModal === 'function' && !el.open) {
+      try {
+        el.showModal();
+      } catch {
+        // Fallback when showModal is unsupported or already open (e.g., jsdom)
+        el.setAttribute('open', 'true');
+      }
+    } else if (!el.open) {
+      el.setAttribute('open', 'true');
+    }
+    return () => {
+      if (el.open) {
+        try {
+          el.close();
+        } catch {
+          el.removeAttribute('open');
+        }
+      }
+    };
+  }, [snap.nowPlayingOpen, Boolean(track)]);
 
   useEffect(() => {
     if (!snap.nowPlayingOpen) return;
@@ -79,6 +205,42 @@ export const NowPlayingOverlay: React.FC = () => {
       setIsOfflineReady(Boolean(rec));
     });
   }, [track?.id, profileScope]);
+
+  // Extract subtle accent color from album artwork (only tints the opaque theme canvas)
+  useEffect(() => {
+    if (!musicCfg?.albumArtAccent || !snap.currentCoverUrl || typeof Image === 'undefined') {
+      setArtAccentHex(null);
+      return;
+    }
+    let alive = true;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!alive) return;
+      try {
+        const c = document.createElement('canvas');
+        c.width = 8;
+        c.height = 8;
+        const ctx = c.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, 8, 8);
+        const data = ctx.getImageData(0, 0, 8, 8).data;
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          r += data[i]; g += data[i + 1]; b += data[i + 2]; n++;
+        }
+        if (n > 0) {
+          const hex = `#${[r / n, g / n, b / n].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+          setArtAccentHex(hex);
+        }
+      } catch {
+        setArtAccentHex(null);
+      }
+    };
+    img.onerror = () => { if (alive) setArtAccentHex(null); };
+    img.src = snap.currentCoverUrl;
+    return () => { alive = false; };
+  }, [snap.currentCoverUrl, musicCfg?.albumArtAccent]);
 
   useEffect(() => {
     if (tab !== 'lyrics' || !track || !activeServer) return;
@@ -109,6 +271,11 @@ export const NowPlayingOverlay: React.FC = () => {
 
   const duration = Math.max(1, progressSnap.durationSec || track.durationSec || 1);
   const pos = Math.min(duration, Math.max(0, progressSnap.positionSec));
+  const remaining = Math.max(0, duration - pos);
+  const ratingRec = musicRatings.getCachedRecord(profileScope, track.serverId, track.id);
+  const halfStars = ratingRec?.halfStars ?? 0;
+  const rawTrackStats = musicAnalytics.getCachedStats(profileScope, track.serverId, track.id);
+  const trackMetrics = rawTrackStats ? deriveTrackMetrics(rawTrackStats, halfStars) : null;
 
   const handleTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
@@ -120,11 +287,10 @@ export const NowPlayingOverlay: React.FC = () => {
     const dx = t.clientX - touchStartRef.current.x;
     const dy = t.clientY - touchStartRef.current.y;
     touchStartRef.current = null;
-    if (dy > 90 && Math.abs(dx) < 60) {
-      musicPlayer.setNowPlayingOpen(false);
-    } else if (dx < -70 && Math.abs(dy) < 50) {
+    // Only trigger swipe-down minimize from upper portion if scrolled to top, and horizontal skip on strong swipe
+    if (dx < -85 && Math.abs(dy) < 45) {
       void musicPlayer.next();
-    } else if (dx > 70 && Math.abs(dy) < 50) {
+    } else if (dx > 85 && Math.abs(dy) < 45) {
       void musicPlayer.previous();
     }
   };
@@ -137,14 +303,21 @@ export const NowPlayingOverlay: React.FC = () => {
     if (!ok) {
       musicPlayer.updateCurrentTrackMeta({ starred: !nextStar });
       pushToast('Could not update favorite on Navidrome.');
+    } else {
+      void musicPlayer.syncNativeCustomActions({ ...track, starred: nextStar });
     }
   };
 
-  const handleRating = async (stars: 0 | 1 | 2 | 3 | 4 | 5) => {
-    if (!activeServer) return;
-    musicPlayer.updateCurrentTrackMeta({ userRating: stars });
-    const ok = await setTrackRating(activeServer, track.id, stars, { settings });
-    if (!ok) pushToast('Could not save rating on Navidrome.');
+  const handleHalfStarRating = async (nextHalfStars: number) => {
+    await musicRatings.setRating(profileScope, track, nextHalfStars, {
+      source: 'planaday',
+      allowHalfStarMinimum: musicCfg?.allowHalfStarMinimum,
+      syncToNavidrome: musicCfg?.syncRatingsToNavidrome,
+      server: activeServer,
+      settings,
+    });
+    void musicPlayer.syncNativeCustomActions(track);
+    pushToast(nextHalfStars > 0 ? `Rated "${track.title}" ${formatHalfStars(nextHalfStars)}` : `Cleared rating for "${track.title}"`);
   };
 
   const handleDownloadCurrent = async () => {
@@ -162,6 +335,15 @@ export const NowPlayingOverlay: React.FC = () => {
     } else {
       pushToast(res.error || 'Download failed.');
     }
+  };
+
+  const handleSaveQueueAsPlaylist = async () => {
+    if (!activeServer || !snap.queue.length) return;
+    const name = `Queue · ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    const ids = snap.queue.filter((t) => t.serverId === activeServer.id).map((t) => t.id);
+    if (!ids.length) return;
+    const res = await createNavidromePlaylist(activeServer, name, ids.slice(0, 50), { settings });
+    pushToast(res.ok ? `Saved queue as Navidrome playlist "${name}"` : res.error || 'Could not save queue as playlist.');
   };
 
   const handleApplyEqPreset = (presetId: string) => {
@@ -192,442 +374,550 @@ export const NowPlayingOverlay: React.FC = () => {
   const eqLabels = ['60 Hz', '230 Hz', '910 Hz', '3.6 kHz', '14 kHz'];
 
   return (
-    <div
-      className="dp-now-playing-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      className="dp-now-playing-dialog dp-now-playing-backdrop"
       aria-label="Now Playing"
+      style={artAccentHex ? ({ '--dp-music-accent': artAccentHex } as React.CSSProperties) : undefined}
+      onCancel={(e) => {
+        e.preventDefault();
+        musicPlayer.setNowPlayingOpen(false);
+      }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      <div className="dp-now-playing-inner">
-        <div className="dp-row-between">
+      <header className="dp-now-playing-header">
+        <div className="dp-row" style={{ gap: '0.5rem', alignItems: 'center' }}>
           <button
             type="button"
             className="dp-btn dp-btn-sm"
             onClick={() => musicPlayer.setNowPlayingOpen(false)}
             aria-label="Minimize Now Playing"
           >
-            <ChevronDown size={18} /> Minimize
+            <ChevronDown size={18} aria-hidden="true" /> Minimize
           </button>
-          <span className="dp-muted" style={{ fontSize: '0.82rem' }}>
-            {snap.playingOffline ? 'Offline File' : 'Navidrome Stream'} · {snap.backend === 'android_media3' ? 'Android Media3' : 'Desktop/Web Audio'}
+          <span className="dp-muted" style={{ fontSize: '0.78rem' }}>
+            {snap.playingOffline ? 'Offline File' : 'Navidrome'} · {snap.backend === 'android_media3' ? 'Media3' : 'Web Audio'}
           </span>
-          <div className="dp-row" style={{ gap: '0.35rem' }}>
-            <button type="button" className={`dp-btn dp-btn-sm ${tab === 'player' ? 'primary' : ''}`} onClick={() => setTab('player')}>
-              Player
-            </button>
-            <button type="button" className={`dp-btn dp-btn-sm ${tab === 'lyrics' ? 'primary' : ''}`} onClick={() => setTab('lyrics')}>
-              <Mic2 size={14} /> Lyrics
-            </button>
-            <button type="button" className={`dp-btn dp-btn-sm ${tab === 'queue' ? 'primary' : ''}`} onClick={() => setTab('queue')}>
-              <ListMusic size={14} /> Queue ({snap.queue.length})
-            </button>
-            <button type="button" className={`dp-btn dp-btn-sm ${tab === 'audio' ? 'primary' : ''}`} onClick={() => setTab('audio')}>
-              <Sliders size={14} /> Audio & EQ
-            </button>
-            <button type="button" className={`dp-btn dp-btn-sm ${tab === 'speakers' ? 'primary' : ''}`} onClick={() => setTab('speakers')}>
-              <Speaker size={14} /> Speakers
-            </button>
-          </div>
         </div>
 
-        {tab === 'player' && (
-          <div className="dp-now-playing-stage">
-            <div className="dp-music-art-box" style={{ maxWidth: 340, margin: '0 auto' }}>
-              {snap.currentCoverUrl ? (
-                <img src={snap.currentCoverUrl} alt={`${track.album} cover`} />
-              ) : (
-                <span style={{ fontSize: '4rem' }}>🎵</span>
-              )}
-            </div>
+        <nav className="dp-now-playing-tabbar" aria-label="Now Playing views">
+          {(
+            [
+              ['player', 'Player', null],
+              ['details', 'Details & Stats', <BarChart3 key="st" size={14} aria-hidden="true" />],
+              ['lyrics', 'Lyrics', <Mic2 key="ly" size={14} aria-hidden="true" />],
+              ['queue', `Queue (${snap.queue.length})`, <ListMusic key="q" size={14} aria-hidden="true" />],
+              ['audio', 'Audio & EQ', <Sliders key="eq" size={14} aria-hidden="true" />],
+              ['speakers', 'Speakers', <Speaker key="sp" size={14} aria-hidden="true" />],
+            ] as const
+          ).map(([id, lbl, ic]) => (
+            <button
+              key={id}
+              type="button"
+              className={`dp-btn dp-btn-sm ${tab === id ? 'dp-btn-primary' : ''}`}
+              onClick={() => setTab(id)}
+            >
+              {ic} {lbl}
+            </button>
+          ))}
+        </nav>
+      </header>
 
-            <div className="dp-stack" style={{ gap: '0.85rem' }}>
-              <div>
-                <h2 style={{ margin: 0, textWrap: 'balance' }}>{track.title}</h2>
-                <div className="dp-muted" style={{ fontSize: '1rem', marginTop: '0.2rem' }}>
-                  {track.artist} — {track.album}
-                  {track.year ? ` (${track.year})` : ''}
+      <div className="dp-now-playing-scroll">
+        <div className="dp-now-playing-inner">
+          {tab === 'player' && (
+            <div className="dp-now-playing-stage">
+              <div className="dp-now-playing-art-wrap">
+                <div className="dp-music-art-box">
+                  {snap.currentCoverUrl ? (
+                    <img src={snap.currentCoverUrl} alt={`${track.album} cover`} />
+                  ) : (
+                    <Music2 size={64} opacity={0.55} aria-hidden="true" />
+                  )}
                 </div>
-                {snap.pipelineInfo && (
-                  <div className="dp-badge" style={{ marginTop: '0.45rem', display: 'inline-block', fontSize: '0.74rem' }}>
-                    {snap.pipelineInfo}
+              </div>
+
+              <div className="dp-stack" style={{ gap: '0.85rem', minWidth: 0 }}>
+                <div>
+                  <h2 style={{ margin: 0, textWrap: 'balance', fontSize: '1.45rem' }}>{track.title}</h2>
+                  <div className="dp-muted" style={{ fontSize: '0.96rem', marginTop: '0.2rem' }}>
+                    {track.artist} — {track.album}
+                    {track.year ? ` (${track.year})` : ''}
                   </div>
-                )}
-              </div>
-
-              <div className="dp-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleToggleFavorite()} aria-label="Favorite track">
-                  <Heart size={15} fill={track.starred ? 'currentColor' : 'none'} /> {track.starred ? 'Favorited' : 'Favorite'}
-                </button>
-                <div className="dp-row" role="group" aria-label="Track rating" style={{ gap: '0.15rem' }}>
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      className="dp-btn dp-btn-sm"
-                      style={{ padding: '0.2rem 0.35rem' }}
-                      aria-label={`Rate ${star} stars`}
-                      onClick={() => void handleRating((track.userRating === star ? 0 : star) as 0 | 1 | 2 | 3 | 4 | 5)}
-                    >
-                      <Star size={14} fill={(track.userRating ?? 0) >= star ? 'currentColor' : 'none'} />
-                    </button>
-                  ))}
+                  <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
+                    {snap.pipelineInfo && (
+                      <span className="dp-badge" style={{ fontSize: '0.73rem' }}>
+                        {snap.pipelineInfo}
+                      </span>
+                    )}
+                    {trackMetrics && (
+                      <button type="button" className="dp-badge" style={{ cursor: 'pointer', fontSize: '0.73rem' }} onClick={() => setTab('details')}>
+                        {trackMetrics.qualifiedPlays} plays · {Math.round(trackMetrics.avgPlayedPct)}% avg · {trackMetrics.totalMinutesListened.toFixed(1)} min
+                      </button>
+                    )}
+                    {snap.activeRadioSeed && (
+                      <span className="dp-badge" style={{ fontSize: '0.73rem' }}>
+                        Radio: {snap.activeRadioSeed.label}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleDownloadCurrent()}>
-                  {isOfflineReady ? <CheckCircle2 size={14} /> : <Download size={14} />}{' '}
-                  {isOfflineReady ? 'Available Offline' : 'Download Offline'}
-                </button>
-              </div>
 
-              {musicCfg?.visualizerEnabled !== false && (
-                <AudioVisualizer
-                  playing={snap.playing}
-                  styleMode={musicCfg?.visualizerStyle ?? 'bars'}
-                  accentColor={settings.customTokens?.primaryAccent || '#a97434'}
+                {/* Full Ten-Star Half-Step Rating Widget */}
+                <StarRatingControl
+                  halfStars={halfStars}
+                  allowHalfStarMinimum={musicCfg?.allowHalfStarMinimum}
+                  showSlider={false}
+                  showQuickButtons={false}
+                  onChange={handleHalfStarRating}
                 />
-              )}
 
-              <div>
-                <input
-                  type="range"
-                  className="dp-music-slider"
-                  aria-label="Seek track position"
-                  aria-valuetext={`${formatTrackTime(pos)} of ${formatTrackTime(duration)}`}
-                  min={0}
-                  max={duration}
-                  step={1}
-                  value={pos}
-                  style={
-                    {
+                <div className="dp-row" style={{ gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleToggleFavorite()} aria-label="Favorite track">
+                    <Heart size={15} fill={track.starred ? 'currentColor' : 'none'} aria-hidden="true" /> {track.starred ? 'Favorited' : 'Favorite'}
+                  </button>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleDownloadCurrent()}>
+                    {isOfflineReady ? <CheckCircle2 size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}{' '}
+                    {isOfflineReady ? 'Available Offline' : 'Download Offline'}
+                  </button>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => setTab('details')}>
+                    <BarChart3 size={14} aria-hidden="true" /> Song Stats
+                  </button>
+                </div>
+
+                {musicCfg?.visualizerEnabled !== false && (
+                  <AudioVisualizer
+                    playing={snap.playing}
+                    styleMode={musicCfg?.visualizerStyle ?? 'bars'}
+                    accentColor={artAccentHex || settings.customTokens?.primaryAccent || '#a97434'}
+                  />
+                )}
+
+                <div>
+                  <input
+                    type="range"
+                    className="dp-music-slider"
+                    aria-label="Seek track position"
+                    aria-valuetext={`${formatTrackTime(pos)} of ${formatTrackTime(duration)}`}
+                    min={0}
+                    max={duration}
+                    step={1}
+                    value={pos}
+                    style={{
                       '--attr-min': 0,
                       '--attr-max': duration,
                       '--control-value': pos,
-                    } as React.CSSProperties
-                  }
-                  onChange={(e) => void musicPlayer.seekTo(Number(e.target.value))}
-                />
-                <div className="dp-row-between dp-muted" style={{ fontSize: '0.8rem', marginTop: '-0.35rem' }}>
-                  <span>{formatTrackTime(pos)}</span>
-                  <span>{formatTrackTime(duration)}</span>
+                    } as React.CSSProperties}
+                    onChange={(e) => void musicPlayer.seekTo(Number(e.target.value))}
+                  />
+                  <div className="dp-row-between dp-muted" style={{ fontSize: '0.8rem', marginTop: '-0.3rem', fontVariantNumeric: 'tabular-nums' }}>
+                    <span>{formatTrackTime(pos)}</span>
+                    <span>−{formatTrackTime(remaining)} / {formatTrackTime(duration)}</span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="dp-row" style={{ justifyContent: 'center', gap: '0.75rem' }}>
-                <button
-                  type="button"
-                  className={`dp-music-icon-btn ${snap.shuffle ? 'primary' : ''}`}
-                  aria-label="Toggle Shuffle"
-                  onClick={() => musicPlayer.toggleShuffle()}
-                >
-                  <Shuffle size={18} />
-                </button>
-                <button type="button" className="dp-music-icon-btn" aria-label="Previous track" onClick={() => void musicPlayer.previous()}>
-                  <SkipBack size={20} />
-                </button>
-                <button
-                  type="button"
-                  className="dp-music-icon-btn primary"
-                  style={{ minWidth: 56, minHeight: 56 }}
-                  aria-label={snap.playing ? 'Pause' : 'Play'}
-                  onClick={() => void musicPlayer.togglePlayPause()}
-                >
-                  {snap.playing ? <Pause size={24} /> : <Play size={24} />}
-                </button>
-                <button type="button" className="dp-music-icon-btn" aria-label="Next track" onClick={() => void musicPlayer.next()}>
-                  <SkipForward size={20} />
-                </button>
-                <button
-                  type="button"
-                  className={`dp-music-icon-btn ${snap.repeatMode !== 'off' ? 'primary' : ''}`}
-                  aria-label={`Repeat mode: ${snap.repeatMode}`}
-                  onClick={() => musicPlayer.cycleRepeatMode()}
-                >
-                  {snap.repeatMode === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}
-                </button>
-              </div>
+                <div className="dp-now-playing-transport">
+                  <button
+                    type="button"
+                    className={`dp-music-icon-btn ${snap.shuffle ? 'primary' : ''}`}
+                    aria-label={`Toggle Shuffle (${snap.shuffleMode})`}
+                    title={`Shuffle (${snap.shuffleMode})`}
+                    onClick={() => musicPlayer.toggleShuffle()}
+                  >
+                    <Shuffle size={18} aria-hidden="true" />
+                  </button>
+                  <button type="button" className="dp-music-icon-btn" aria-label="Previous track" onClick={() => void musicPlayer.previous()}>
+                    <SkipBack size={20} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-music-icon-btn primary"
+                    style={{ minWidth: 58, minHeight: 58 }}
+                    aria-label={snap.playing ? 'Pause' : 'Play'}
+                    onClick={() => void musicPlayer.togglePlayPause()}
+                  >
+                    {snap.playing ? <Pause size={25} aria-hidden="true" /> : <Play size={25} aria-hidden="true" />}
+                  </button>
+                  <button type="button" className="dp-music-icon-btn" aria-label="Next track" onClick={() => void musicPlayer.next()}>
+                    <SkipForward size={20} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className={`dp-music-icon-btn ${snap.repeatMode !== 'off' ? 'primary' : ''}`}
+                    aria-label={`Repeat mode: ${snap.repeatMode}`}
+                    onClick={() => musicPlayer.cycleRepeatMode()}
+                  >
+                    {snap.repeatMode === 'one' ? <Repeat1 size={18} aria-hidden="true" /> : <Repeat size={18} aria-hidden="true" />}
+                  </button>
+                </div>
 
-              <div className="dp-row" style={{ gap: '0.65rem', alignItems: 'center' }}>
-                <Volume2 size={16} />
-                <input
-                  type="range"
-                  className="dp-music-slider"
-                  aria-label="Music playback volume"
-                  aria-valuetext={`${Math.round(snap.volume * 100)} percent`}
-                  min={0}
-                  max={100}
-                  value={Math.round(snap.volume * 100)}
-                  style={
-                    {
+                <div className="dp-row" style={{ gap: '0.65rem', alignItems: 'center' }}>
+                  <Volume2 size={16} aria-hidden="true" />
+                  <input
+                    type="range"
+                    className="dp-music-slider"
+                    aria-label="Music playback volume"
+                    aria-valuetext={`${Math.round(snap.volume * 100)} percent`}
+                    min={0}
+                    max={100}
+                    value={Math.round(snap.volume * 100)}
+                    style={{
                       '--attr-min': 0,
                       '--attr-max': 100,
                       '--control-value': Math.round(snap.volume * 100),
-                    } as React.CSSProperties
-                  }
-                  onChange={(e) => musicPlayer.setVolume(Number(e.target.value) / 100)}
-                />
-                <span className="dp-muted" style={{ fontSize: '0.8rem', minWidth: 38 }}>
-                  {Math.round(snap.volume * 100)}%
-                </span>
-              </div>
-              {snap.error && (
-                <div className="dp-banner danger" role="alert">
-                  {snap.error}
+                    } as React.CSSProperties}
+                    onChange={(e) => musicPlayer.setVolume(Number(e.target.value) / 100)}
+                  />
+                  <span className="dp-muted" style={{ fontSize: '0.8rem', minWidth: 38, fontVariantNumeric: 'tabular-nums' }}>
+                    {Math.round(snap.volume * 100)}%
+                  </span>
                 </div>
+
+                {snap.error && (
+                  <div className="dp-banner danger" role="alert" style={{ margin: 0 }}>
+                    {snap.error}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'details' && (
+            <div className="dp-stack" style={{ gap: '0.85rem' }}>
+              <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
+                <strong>Song Details & Technical Metadata</strong>
+                <div className="dp-stats-kpi-grid">
+                  <div className="dp-stats-kpi"><span className="dp-muted">Format</span><strong>{(track.suffix || 'Unknown').toUpperCase()}</strong></div>
+                  <div className="dp-stats-kpi"><span className="dp-muted">Bitrate</span><strong>{track.bitRate ? `${track.bitRate} kbps` : '—'}</strong></div>
+                  <div className="dp-stats-kpi"><span className="dp-muted">Sample / Depth</span><strong>{track.samplingRate ? `${(track.samplingRate / 1000).toFixed(1)} kHz` : '—'}{track.bitDepth ? ` / ${track.bitDepth}-bit` : ''}</strong></div>
+                  <div className="dp-stats-kpi"><span className="dp-muted">File Size</span><strong>{track.sizeBytes ? `${(track.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : '—'}</strong></div>
+                  <div className="dp-stats-kpi"><span className="dp-muted">Genre / Year</span><strong>{track.genre || 'Untagged'}{track.year ? ` · ${track.year}` : ''}</strong></div>
+                  <div className="dp-stats-kpi"><span className="dp-muted">Playback Source</span><strong>{snap.playingOffline ? 'Offline Local File' : 'Navidrome Stream'}</strong></div>
+                </div>
+                <StarRatingControl
+                  halfStars={halfStars}
+                  allowHalfStarMinimum={musicCfg?.allowHalfStarMinimum}
+                  onChange={handleHalfStarRating}
+                />
+              </div>
+
+              <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
+                <strong>Planaday Listening Statistics — {track.title}</strong>
+                {trackMetrics ? (
+                  <div className="dp-stats-kpi-grid">
+                    <div className="dp-stats-kpi"><span className="dp-muted">Qualified Plays</span><span className="dp-stats-kpi-value">{trackMetrics.qualifiedPlays}</span></div>
+                    <div className="dp-stats-kpi"><span className="dp-muted">Completed / Starts</span><span className="dp-stats-kpi-value">{trackMetrics.completedPlays} / {trackMetrics.totalStarts}</span></div>
+                    <div className="dp-stats-kpi"><span className="dp-muted">Time Listened</span><span className="dp-stats-kpi-value">{trackMetrics.totalMinutesListened.toFixed(1)}m</span></div>
+                    <div className="dp-stats-kpi"><span className="dp-muted">Avg Song Played</span><span className="dp-stats-kpi-value">{Math.round(trackMetrics.avgPlayedPct)}%</span></div>
+                    <div className="dp-stats-kpi"><span className="dp-muted">Skips (Early / Late)</span><span className="dp-stats-kpi-value">{trackMetrics.skipCount} ({trackMetrics.earlySkipCount}/{trackMetrics.lateSkipCount})</span></div>
+                    <div className="dp-stats-kpi"><span className="dp-muted">Skip Rate</span><span className="dp-stats-kpi-value">{Math.round(trackMetrics.skipPct)}%</span></div>
+                    <div className="dp-stats-kpi"><span className="dp-muted">Repeats</span><span className="dp-stats-kpi-value">{trackMetrics.repeatCount}</span></div>
+                    <div className="dp-stats-kpi"><span className="dp-muted">Offline / Streamed</span><span className="dp-stats-kpi-value">{trackMetrics.offlinePlays} / {trackMetrics.streamedPlays}</span></div>
+                    <div className="dp-stats-kpi"><span className="dp-muted">First Played</span><strong>{trackMetrics.firstPlayedAt ? new Date(trackMetrics.firstPlayedAt).toLocaleDateString() : '—'}</strong></div>
+                    <div className="dp-stats-kpi"><span className="dp-muted">Last Played</span><strong>{trackMetrics.lastPlayedAt ? new Date(trackMetrics.lastPlayedAt).toLocaleString() : '—'}</strong></div>
+                    <div className="dp-stats-kpi"><span className="dp-muted">Imported Navidrome Plays</span><strong>{trackMetrics.importedNavidromePlayCount}</strong></div>
+                  </div>
+                ) : (
+                  <p className="dp-muted">No finalized Planaday playback sessions recorded for this song yet (imported Navidrome play count: {track.playCount ?? 0}).</p>
+                )}
+
+                {ratingRec?.history?.length ? (
+                  <div className="dp-stack" style={{ gap: '0.25rem' }}>
+                    <strong style={{ fontSize: '0.86rem' }}>Rating History</strong>
+                    {ratingRec.history.slice(-8).reverse().map((h, i) => (
+                      <div key={i} className="dp-row-between dp-muted" style={{ fontSize: '0.78rem' }}>
+                        <span>{formatHalfStars(h.halfStars)} ({h.source})</span>
+                        <span>{new Date(h.ratedAt).toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          )}
+
+          {tab === 'lyrics' && (
+            <div className="dp-card dp-stack">
+              <div className="dp-row-between">
+                <strong>Lyrics — {track.title}</strong>
+                {lyrics && <span className="dp-badge">{lyrics.synced ? 'Synced LRC' : lyrics.source === 'none' ? 'Unavailable' : 'Unsynced'}</span>}
+              </div>
+              {loadingLyrics ? (
+                <p className="dp-muted">Fetching lyrics from Navidrome…</p>
+              ) : lyrics && lyrics.lines.length > 0 ? (
+                <div className="dp-stack" style={{ gap: '0.45rem' }}>
+                  {lyrics.lines.map((line, i) => {
+                    const nextMs = lyrics.lines[i + 1]?.startMs;
+                    const curMs = progressSnap.positionSec * 1000;
+                    const active =
+                      lyrics.synced &&
+                      typeof line.startMs === 'number' &&
+                      curMs >= line.startMs &&
+                      (typeof nextMs !== 'number' || curMs < nextMs);
+                    return (
+                      <div
+                        key={i}
+                        style={{
+                          fontSize: active ? '1.12rem' : '0.95rem',
+                          fontWeight: active ? 700 : 400,
+                          color: active ? 'var(--dp-accent)' : 'var(--dp-ink)',
+                          cursor: typeof line.startMs === 'number' ? 'pointer' : 'default',
+                        }}
+                        onClick={() => {
+                          if (typeof line.startMs === 'number') void musicPlayer.seekTo(line.startMs / 1000);
+                        }}
+                      >
+                        {line.text || '♪'}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="dp-muted">No embedded or OpenSubsonic lyrics found for this track on your Navidrome server.</p>
               )}
             </div>
-          </div>
-        )}
+          )}
 
-        {tab === 'lyrics' && (
-          <div className="dp-card dp-stack">
-            <div className="dp-row-between">
-              <strong>Lyrics — {track.title}</strong>
-              {lyrics && <span className="dp-badge">{lyrics.synced ? 'Synced LRC' : lyrics.source === 'none' ? 'Unavailable' : 'Unsynced'}</span>}
-            </div>
-            {loadingLyrics ? (
-              <p className="dp-muted">Fetching lyrics from Navidrome…</p>
-            ) : lyrics && lyrics.lines.length > 0 ? (
-              <div className="dp-stack" style={{ maxHeight: '58vh', overflowY: 'auto', gap: '0.4rem' }}>
-                {lyrics.lines.map((line, i) => {
-                  const nextMs = lyrics.lines[i + 1]?.startMs;
-                  const curMs = progressSnap.positionSec * 1000;
-                  const active =
-                    lyrics.synced &&
-                    typeof line.startMs === 'number' &&
-                    curMs >= line.startMs &&
-                    (typeof nextMs !== 'number' || curMs < nextMs);
+          {tab === 'queue' && (
+            <div className="dp-card dp-stack">
+              <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
+                <strong>Playback Queue ({snap.queue.length} tracks)</strong>
+                <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                  {activeServer && snap.queue.length > 0 && (
+                    <>
+                      <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleSaveQueueAsPlaylist()}>
+                        <ListPlus size={14} aria-hidden="true" /> Save as Playlist
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        onClick={async () => {
+                          const res = await offlineMusicManager.downloadCollection(snap.queue, activeServer, {
+                            profileScope,
+                            quality: musicCfg?.downloadQuality ?? 'original',
+                            wifiOnly: musicCfg?.wifiOnlyDownloads ?? true,
+                            maxStorageMb: musicCfg?.maxOfflineStorageMb ?? 2048,
+                            settings,
+                          });
+                          pushToast(`Queue download: ${res.downloaded} saved, ${res.skipped} cached${res.failed ? `, ${res.failed} failed` : ''}`);
+                        }}
+                      >
+                        <Download size={14} aria-hidden="true" /> Download Queue
+                      </button>
+                    </>
+                  )}
+                  {snap.queue.length > 1 && (
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => musicPlayer.clearQueue()}>
+                      Clear Upcoming
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="dp-stack" style={{ gap: '0.35rem' }}>
+                {snap.queue.map((qt, idx) => {
+                  const qRating = musicRatings.getCachedHalfStars(profileScope, qt.serverId, qt.id);
                   return (
-                    <div
-                      key={i}
-                      style={{
-                        fontSize: active ? '1.12rem' : '0.95rem',
-                        fontWeight: active ? 700 : 400,
-                        color: active ? 'var(--dp-accent)' : 'var(--dp-text)',
-                        cursor: typeof line.startMs === 'number' ? 'pointer' : 'default',
-                      }}
-                      onClick={() => {
-                        if (typeof line.startMs === 'number') void musicPlayer.seekTo(line.startMs / 1000);
-                      }}
-                    >
-                      {line.text || '♪'}
+                    <div key={`${qt.id}_${idx}`} className={`dp-music-track-row ${idx === snap.currentIndex ? 'is-playing' : ''}`}>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        style={{ flex: 1, justifyContent: 'flex-start', textAlign: 'left', minWidth: 150 }}
+                        onClick={() => void musicPlayer.playQueue(snap.queue, idx, true)}
+                      >
+                        <span>
+                          {idx === snap.currentIndex ? '▶ ' : `${idx + 1}. `}
+                          <strong>{qt.title}</strong> · <span className="dp-muted">{qt.artist}</span>
+                        </span>
+                      </button>
+                      <StarRatingControl
+                        mode="compact"
+                        halfStars={qRating}
+                        allowHalfStarMinimum={musicCfg?.allowHalfStarMinimum}
+                        showSlider={false}
+                        showQuickButtons={false}
+                        onChange={(nextH) =>
+                          void musicRatings.setRating(profileScope, qt, nextH, {
+                            source: 'planaday',
+                            allowHalfStarMinimum: musicCfg?.allowHalfStarMinimum,
+                            syncToNavidrome: musicCfg?.syncRatingsToNavidrome,
+                            server: activeServer,
+                            settings,
+                          })
+                        }
+                      />
+                      <button type="button" className="dp-btn dp-btn-sm" aria-label="Move up" disabled={idx === 0} onClick={() => musicPlayer.moveQueueItem(idx, idx - 1)}>
+                        <ArrowUp size={13} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        aria-label="Move down"
+                        disabled={idx === snap.queue.length - 1}
+                        onClick={() => musicPlayer.moveQueueItem(idx, idx + 1)}
+                      >
+                        <ArrowDown size={13} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="dp-btn dp-btn-sm" aria-label="Remove from queue" onClick={() => musicPlayer.removeQueueItem(idx)}>
+                        <Trash2 size={13} aria-hidden="true" />
+                      </button>
                     </div>
                   );
                 })}
               </div>
-            ) : (
-              <p className="dp-muted">No embedded or OpenSubsonic lyrics found for this track on your Navidrome server.</p>
-            )}
-          </div>
-        )}
-
-        {tab === 'queue' && (
-          <div className="dp-card dp-stack">
-            <div className="dp-row-between">
-              <strong>Playback Queue ({snap.queue.length} tracks)</strong>
-              {activeServer && snap.queue.length > 0 && (
-                <button
-                  type="button"
-                  className="dp-btn dp-btn-sm"
-                  onClick={async () => {
-                    const res = await offlineMusicManager.downloadCollection(snap.queue, activeServer, {
-                      profileScope,
-                      quality: musicCfg?.downloadQuality ?? 'original',
-                      wifiOnly: musicCfg?.wifiOnlyDownloads ?? true,
-                      maxStorageMb: musicCfg?.maxOfflineStorageMb ?? 2048,
-                      settings,
-                    });
-                    pushToast(`Queue download: ${res.downloaded} saved, ${res.skipped} cached${res.failed ? `, ${res.failed} failed` : ''}`);
-                  }}
-                >
-                  <Download size={14} /> Download Queue Offline
-                </button>
-              )}
             </div>
-            <div className="dp-stack" style={{ maxHeight: '58vh', overflowY: 'auto', gap: '0.35rem' }}>
-              {snap.queue.map((qt, idx) => (
-                <div key={`${qt.id}_${idx}`} className={`dp-music-track-row ${idx === snap.currentIndex ? 'is-playing' : ''}`}>
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-sm"
-                    style={{ flex: 1, justifyContent: 'flex-start', textAlign: 'left' }}
-                    onClick={() => void musicPlayer.playQueue(snap.queue, idx, true)}
+          )}
+
+          {tab === 'audio' && musicCfg && (
+            <div className="dp-card dp-stack">
+              <strong>Equalizer, Sleep Timer & Playback Speed</strong>
+              <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                <label className="dp-row" style={{ gap: '0.35rem' }}>
+                  <Moon size={15} aria-hidden="true" /> Sleep Timer:
+                  <select
+                    className="dp-input"
+                    value={snap.sleepTimerEndsAtMs ? 'active' : 'off'}
+                    onChange={(e) => musicPlayer.setSleepTimer(e.target.value === 'off' ? null : Number(e.target.value))}
                   >
-                    <span>
-                      {idx === snap.currentIndex ? '▶ ' : `${idx + 1}. `}
-                      <strong>{qt.title}</strong> · <span className="dp-muted">{qt.artist}</span>
-                    </span>
-                  </button>
-                  <button type="button" className="dp-btn dp-btn-sm" aria-label="Move up" disabled={idx === 0} onClick={() => musicPlayer.moveQueueItem(idx, idx - 1)}>
-                    <ArrowUp size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-sm"
-                    aria-label="Move down"
-                    disabled={idx === snap.queue.length - 1}
-                    onClick={() => musicPlayer.moveQueueItem(idx, idx + 1)}
+                    <option value="off">Off</option>
+                    {snap.sleepTimerEndsAtMs && <option value="active">Active ({Math.max(1, Math.ceil((snap.sleepTimerEndsAtMs - Date.now()) / 60000))}m left)</option>}
+                    <option value="15">15 minutes</option>
+                    <option value="30">30 minutes</option>
+                    <option value="45">45 minutes</option>
+                    <option value="60">60 minutes</option>
+                  </select>
+                </label>
+
+                <label className="dp-row" style={{ gap: '0.35rem' }}>
+                  Speed:
+                  <select className="dp-input" value={String(snap.speed)} onChange={(e) => musicPlayer.setSpeed(Number(e.target.value))}>
+                    {[0.75, 0.9, 1, 1.1, 1.25, 1.5, 2].map((sp) => (
+                      <option key={sp} value={String(sp)}>
+                        {sp}×
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="dp-row" style={{ gap: '0.35rem' }}>
+                  ReplayGain:
+                  <select
+                    className="dp-input"
+                    value={musicCfg.replayGainMode}
+                    onChange={(e) =>
+                      void patchSettings({ musicConfig: { ...musicCfg, replayGainMode: e.target.value as 'off' | 'track' | 'album' } })
+                    }
                   >
-                    <ArrowDown size={13} />
+                    <option value="off">Off</option>
+                    <option value="track">Track Gain</option>
+                    <option value="album">Album Gain</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.35rem' }}>
+                {EQ_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`dp-btn dp-btn-sm ${musicCfg.eqPreset === p.id ? 'dp-btn-primary' : ''}`}
+                    onClick={() => handleApplyEqPreset(p.id)}
+                  >
+                    {p.name}
                   </button>
-                  <button type="button" className="dp-btn dp-btn-sm" aria-label="Remove from queue" onClick={() => musicPlayer.removeQueueItem(idx)}>
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+                ))}
+              </div>
 
-        {tab === 'audio' && musicCfg && (
-          <div className="dp-card dp-stack">
-            <strong>Equalizer, Sleep Timer & Playback Speed</strong>
-            <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-              <label className="dp-row" style={{ gap: '0.35rem' }}>
-                <Moon size={15} /> Sleep Timer:
-                <select
-                  className="dp-input"
-                  value={snap.sleepTimerEndsAtMs ? 'active' : 'off'}
-                  onChange={(e) => musicPlayer.setSleepTimer(e.target.value === 'off' ? null : Number(e.target.value))}
-                >
-                  <option value="off">Off</option>
-                  {snap.sleepTimerEndsAtMs && <option value="active">Active ({Math.max(1, Math.ceil((snap.sleepTimerEndsAtMs - Date.now()) / 60000))}m left)</option>}
-                  <option value="15">15 minutes</option>
-                  <option value="30">30 minutes</option>
-                  <option value="45">45 minutes</option>
-                  <option value="60">60 minutes</option>
-                </select>
-              </label>
-
-              <label className="dp-row" style={{ gap: '0.35rem' }}>
-                Speed:
-                <select className="dp-input" value={String(snap.speed)} onChange={(e) => musicPlayer.setSpeed(Number(e.target.value))}>
-                  {[0.75, 0.9, 1, 1.1, 1.25, 1.5, 2].map((sp) => (
-                    <option key={sp} value={String(sp)}>
-                      {sp}×
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="dp-row" style={{ gap: '0.35rem' }}>
-                ReplayGain:
-                <select
-                  className="dp-input"
-                  value={musicCfg.replayGainMode}
-                  onChange={(e) =>
-                    void patchSettings({ musicConfig: { ...musicCfg, replayGainMode: e.target.value as 'off' | 'track' | 'album' } })
-                  }
-                >
-                  <option value="off">Off</option>
-                  <option value="track">Track Gain</option>
-                  <option value="album">Album Gain</option>
-                </select>
-              </label>
-            </div>
-
-            <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.35rem' }}>
-              {EQ_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`dp-btn dp-btn-sm ${musicCfg.eqPreset === p.id ? 'primary' : ''}`}
-                  onClick={() => handleApplyEqPreset(p.id)}
-                >
-                  {p.name}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '0.5rem' }}>
-              {eqLabels.map((lbl, idx) => {
-                const dbVal = musicCfg.eqBandsDb?.[idx] ?? 0;
-                return (
-                  <label key={lbl} className="dp-stack" style={{ gap: '0.25rem', alignItems: 'center' }}>
-                    <span className="dp-muted" style={{ fontSize: '0.75rem' }}>{lbl}</span>
-                    <input
-                      type="range"
-                      className="dp-music-slider"
-                      min={-12}
-                      max={12}
-                      step={1}
-                      value={dbVal}
-                      aria-label={`Equalizer ${lbl}`}
-                      aria-valuetext={`${dbVal > 0 ? '+' : ''}${dbVal} dB`}
-                      style={{ '--attr-min': -12, '--attr-max': 12, '--control-value': dbVal } as React.CSSProperties}
-                      onChange={(e) => handleEqBandChange(idx, Number(e.target.value))}
-                    />
-                    <span style={{ fontSize: '0.76rem' }}>{dbVal > 0 ? `+${dbVal}` : dbVal} dB</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {tab === 'speakers' && (
-          <div className="dp-card dp-stack">
-            <strong>Home Assistant Speakers & Music Assistant</strong>
-            {!settings.homeAssistantConfig?.enabled ? (
-              <p className="dp-muted">
-                Enable Home Assistant in Smart Home to control compatible speakers, multiroom volume, or Music Assistant destinations.
-              </p>
-            ) : haPlayers.length === 0 ? (
-              <p className="dp-muted">No `media_player.*` entities found on your Home Assistant server.</p>
-            ) : (
-              <div className="dp-stack" style={{ gap: '0.5rem' }}>
-                {haPlayers.map((mp) => {
-                  const vol = typeof mp.attributes.volume_level === 'number' ? Math.round(mp.attributes.volume_level * 100) : 50;
-                  const isMass = Boolean(mp.attributes.mass_player_type || mp.entity_id.includes('mass'));
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '0.5rem' }}>
+                {eqLabels.map((lbl, idx) => {
+                  const dbVal = musicCfg.eqBandsDb?.[idx] ?? 0;
                   return (
-                    <div key={mp.entity_id} className="dp-card" style={{ padding: '0.65rem' }}>
-                      <div className="dp-row-between">
-                        <div>
-                          <strong>{String(mp.attributes.friendly_name || mp.entity_id)}</strong>
-                          {isMass && <span className="dp-badge" style={{ marginLeft: '0.4rem' }}>Music Assistant</span>}
-                          <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
-                            State: {mp.state}
-                            {mp.attributes.media_title ? ` · ${String(mp.attributes.media_title)}` : ''}
+                    <label key={lbl} className="dp-stack" style={{ gap: '0.25rem', alignItems: 'center' }}>
+                      <span className="dp-muted" style={{ fontSize: '0.75rem' }}>{lbl}</span>
+                      <input
+                        type="range"
+                        className="dp-music-slider"
+                        min={-12}
+                        max={12}
+                        step={1}
+                        value={dbVal}
+                        aria-label={`Equalizer ${lbl}`}
+                        aria-valuetext={`${dbVal > 0 ? '+' : ''}${dbVal} dB`}
+                        style={{ '--attr-min': -12, '--attr-max': 12, '--control-value': dbVal } as React.CSSProperties}
+                        onChange={(e) => handleEqBandChange(idx, Number(e.target.value))}
+                      />
+                      <span style={{ fontSize: '0.76rem' }}>{dbVal > 0 ? `+${dbVal}` : dbVal} dB</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {tab === 'speakers' && (
+            <div className="dp-card dp-stack">
+              <strong>Home Assistant Speakers & Music Assistant</strong>
+              {!settings.homeAssistantConfig?.enabled ? (
+                <p className="dp-muted">
+                  Enable Home Assistant in Smart Home to control compatible speakers, multiroom volume, or Music Assistant destinations.
+                </p>
+              ) : haPlayers.length === 0 ? (
+                <p className="dp-muted">No `media_player.*` entities found on your Home Assistant server.</p>
+              ) : (
+                <div className="dp-stack" style={{ gap: '0.5rem' }}>
+                  {haPlayers.map((mp) => {
+                    const vol = typeof mp.attributes.volume_level === 'number' ? Math.round(mp.attributes.volume_level * 100) : 50;
+                    const isMass = Boolean(mp.attributes.mass_player_type || mp.entity_id.includes('mass'));
+                    return (
+                      <div key={mp.entity_id} className="dp-card" style={{ padding: '0.65rem' }}>
+                        <div className="dp-row-between">
+                          <div>
+                            <strong>{String(mp.attributes.friendly_name || mp.entity_id)}</strong>
+                            {isMass && <span className="dp-badge" style={{ marginLeft: '0.4rem' }}>Music Assistant</span>}
+                            <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                              State: {mp.state}
+                              {mp.attributes.media_title ? ` · ${String(mp.attributes.media_title)}` : ''}
+                            </div>
+                          </div>
+                          <div className="dp-row" style={{ gap: '0.3rem' }}>
+                            <button type="button" className="dp-btn dp-btn-sm" aria-label="Speaker previous" onClick={() => void handleHaPlayerControl(mp.entity_id, 'media_previous_track')}>
+                              ⏮
+                            </button>
+                            <button type="button" className="dp-btn dp-btn-sm" aria-label="Speaker play pause" onClick={() => void handleHaPlayerControl(mp.entity_id, 'media_play_pause')}>
+                              ⏯
+                            </button>
+                            <button type="button" className="dp-btn dp-btn-sm" aria-label="Speaker next" onClick={() => void handleHaPlayerControl(mp.entity_id, 'media_next_track')}>
+                              ⏭
+                            </button>
                           </div>
                         </div>
-                        <div className="dp-row" style={{ gap: '0.3rem' }}>
-                          <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleHaPlayerControl(mp.entity_id, 'media_previous_track')}>
-                            ⏮
-                          </button>
-                          <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleHaPlayerControl(mp.entity_id, 'media_play_pause')}>
-                            ⏯
-                          </button>
-                          <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleHaPlayerControl(mp.entity_id, 'media_next_track')}>
-                            ⏭
-                          </button>
+                        <div className="dp-row" style={{ gap: '0.5rem', marginTop: '0.4rem', alignItems: 'center' }}>
+                          <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Vol {vol}%</span>
+                          <input
+                            type="range"
+                            className="dp-music-slider"
+                            min={0}
+                            max={100}
+                            value={vol}
+                            aria-label={`Volume for ${mp.entity_id}`}
+                            style={{ '--attr-min': 0, '--attr-max': 100, '--control-value': vol } as React.CSSProperties}
+                            onChange={(e) =>
+                              void handleHaPlayerControl(mp.entity_id, 'volume_set', { volume_level: Number(e.target.value) / 100 })
+                            }
+                          />
                         </div>
                       </div>
-                      <div className="dp-row" style={{ gap: '0.5rem', marginTop: '0.4rem', alignItems: 'center' }}>
-                        <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Vol {vol}%</span>
-                        <input
-                          type="range"
-                          className="dp-music-slider"
-                          min={0}
-                          max={100}
-                          value={vol}
-                          aria-label={`Volume for ${mp.entity_id}`}
-                          style={{ '--attr-min': 0, '--attr-max': 100, '--control-value': vol } as React.CSSProperties}
-                          onChange={(e) =>
-                            void handleHaPlayerControl(mp.entity_id, 'volume_set', { volume_level: Number(e.target.value) / 100 })
-                          }
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-                <p className="dp-muted" style={{ fontSize: '0.76rem', margin: 0 }}>
-                  Note: Not all Home Assistant media players accept direct authenticated Navidrome stream URLs; for seamless multiroom Navidrome casting, pair Home Assistant with the optional Music Assistant add-on.
-                </p>
-              </div>
-            )}
-          </div>
-        )}
+                    );
+                  })}
+                  <p className="dp-muted" style={{ fontSize: '0.76rem', margin: 0 }}>
+                    Note: Not all Home Assistant media players accept direct authenticated Navidrome stream URLs; for seamless multiroom Navidrome casting, pair Home Assistant with the optional Music Assistant add-on.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </dialog>
   );
 };

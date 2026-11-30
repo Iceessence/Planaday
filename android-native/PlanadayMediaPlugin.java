@@ -31,7 +31,7 @@ import java.util.List;
 /**
  * Capacitor plugin bridging Planaday's isolated music store with native Android Media3 / ExoPlayer
  * inside PlanadayMediaService. Ensures one authoritative playback session with lock-screen,
- * Bluetooth AVRCP, and headphone media controls.
+ * Bluetooth AVRCP, headphone media controls, custom Favorite/Rating actions, and session recovery.
  */
 @UnstableApi
 @CapacitorPlugin(name = "PlanadayMedia")
@@ -39,6 +39,10 @@ public class PlanadayMediaPlugin extends Plugin {
     private static volatile PlanadayMediaPlugin activeInstance = null;
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ListenableFuture<MediaController> controllerFuture = null;
+
+    public static boolean isBridgeActive() {
+        return activeInstance != null;
+    }
 
     @Override
     public void load() {
@@ -64,7 +68,7 @@ public class PlanadayMediaPlugin extends Plugin {
         try {
             SessionToken token = new SessionToken(ctx, new ComponentName(ctx, PlanadayMediaService.class));
             controllerFuture = new MediaController.Builder(ctx, token).buildAsync();
-            controllerFuture.addListener(() -> emitStateSnapshot(), ContextCompat.getMainExecutor(ctx));
+            controllerFuture.addListener(PlanadayMediaPlugin::emitStateSnapshot, ContextCompat.getMainExecutor(ctx));
         } catch (Exception ignored) {
             try {
                 ctx.startService(new Intent(ctx, PlanadayMediaService.class));
@@ -92,12 +96,21 @@ public class PlanadayMediaPlugin extends Plugin {
         inst.notifyListeners("mediaError", ev, false);
     }
 
+    public static void emitCustomAction(String action) {
+        PlanadayMediaPlugin inst = activeInstance;
+        if (inst == null || action == null) return;
+        JSObject ev = new JSObject();
+        ev.put("action", action);
+        inst.notifyListeners("mediaAction", ev, false);
+    }
+
     private static JSObject buildStateObject(PlanadayMediaService svc, ExoPlayer p) {
         JSObject state = new JSObject();
         state.put("playing", p.isPlaying());
         state.put("playWhenReady", p.getPlayWhenReady());
         state.put("buffering", p.getPlaybackState() == Player.STATE_BUFFERING);
         state.put("ended", p.getPlaybackState() == Player.STATE_ENDED);
+        state.put("mediaItemCount", p.getMediaItemCount());
         state.put("currentIndex", p.getCurrentMediaItemIndex());
         MediaItem cur = p.getCurrentMediaItem();
         state.put("trackId", cur != null ? cur.mediaId : "");
@@ -108,40 +121,52 @@ public class PlanadayMediaPlugin extends Plugin {
         state.put("repeatMode", rep == Player.REPEAT_MODE_ONE ? "one" : (rep == Player.REPEAT_MODE_ALL ? "all" : "off"));
         state.put("speed", p.getPlaybackParameters().speed);
         state.put("codecInfo", svc.describeAudioFormat());
+        state.put("transitionReason", svc.getLastTransitionReason());
         return state;
+    }
+
+    private static List<MediaItem> parseItems(JSArray arr) {
+        List<MediaItem> list = new ArrayList<>();
+        if (arr == null) return list;
+        JSONArray raw = arr;
+        for (int i = 0; i < raw.length(); i++) {
+            JSONObject obj = raw.optJSONObject(i);
+            if (obj == null) continue;
+            String uri = obj.optString("uri", "");
+            if (uri.isEmpty()) continue;
+            list.add(PlanadayMediaService.buildMediaItem(
+                    obj.optString("id", ""),
+                    uri,
+                    obj.optString("title", "Unknown Track"),
+                    obj.optString("artist", ""),
+                    obj.optString("album", ""),
+                    obj.optString("artworkUrl", "")
+            ));
+        }
+        return list;
     }
 
     @PluginMethod
     public void setQueue(PluginCall call) {
         ensureServiceSession();
-        JSArray arr = call.getArray("items");
+        List<MediaItem> list = parseItems(call.getArray("items"));
         int startIndex = call.getInt("startIndex", 0);
         long startPositionMs = call.getLong("startPositionMs", 0L);
         boolean autoPlay = Boolean.TRUE.equals(call.getBoolean("autoPlay", true));
 
-        List<MediaItem> list = new ArrayList<>();
-        if (arr != null) {
-            JSONArray raw = arr;
-            for (int i = 0; i < raw.length(); i++) {
-                JSONObject obj = raw.optJSONObject(i);
-                if (obj == null) continue;
-                String uri = obj.optString("uri", "");
-                if (uri.isEmpty()) continue;
-                list.add(PlanadayMediaService.buildMediaItem(
-                        obj.optString("id", ""),
-                        uri,
-                        obj.optString("title", "Unknown Track"),
-                        obj.optString("artist", ""),
-                        obj.optString("album", ""),
-                        obj.optString("artworkUrl", "")
-                ));
-            }
-        }
-
         Runnable apply = () -> {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (svc == null) {
-                call.reject("Media playback service is initializing; retry shortly.");
+                // Retry once more cleanly if MediaSessionService is cold-starting
+                mainHandler.postDelayed(() -> {
+                    PlanadayMediaService retrySvc = PlanadayMediaService.getInstance();
+                    if (retrySvc == null) {
+                        call.reject("Media playback service is initializing; retry shortly.");
+                        return;
+                    }
+                    retrySvc.setQueueItems(list, startIndex, startPositionMs, autoPlay);
+                    call.resolve(new JSObject().put("ok", true).put("count", list.size()));
+                }, 450);
                 return;
             }
             svc.setQueueItems(list, startIndex, startPositionMs, autoPlay);
@@ -151,8 +176,68 @@ public class PlanadayMediaPlugin extends Plugin {
         if (PlanadayMediaService.getInstance() != null) {
             apply.run();
         } else {
-            mainHandler.postDelayed(apply, 350);
+            mainHandler.postDelayed(apply, 300);
         }
+    }
+
+    @PluginMethod
+    public void appendQueueItems(PluginCall call) {
+        List<MediaItem> list = parseItems(call.getArray("items"));
+        Integer insertAtObj = call.getInt("insertAt");
+        int insertAt = insertAtObj != null ? insertAtObj : -1;
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        if (svc != null && !list.isEmpty()) {
+            svc.appendQueueItems(list, insertAt);
+        }
+        call.resolve(new JSObject().put("ok", true).put("count", list.size()));
+    }
+
+    @PluginMethod
+    public void moveQueueItem(PluginCall call) {
+        int fromIndex = call.getInt("fromIndex", -1);
+        int toIndex = call.getInt("toIndex", -1);
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        if (svc != null) svc.moveQueueItem(fromIndex, toIndex);
+        call.resolve(new JSObject().put("ok", true));
+    }
+
+    @PluginMethod
+    public void removeQueueItem(PluginCall call) {
+        int index = call.getInt("index", -1);
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        if (svc != null) svc.removeQueueItem(index);
+        call.resolve(new JSObject().put("ok", true));
+    }
+
+    @PluginMethod
+    public void updateTrackActions(PluginCall call) {
+        boolean starred = Boolean.TRUE.equals(call.getBoolean("starred", false));
+        int halfStars = call.getInt("ratingHalfStars", 0);
+        JSArray arr = call.getArray("actions");
+        List<String> actions = null;
+        if (arr != null) {
+            actions = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                String v = arr.optString(i, "");
+                if (!v.isEmpty()) actions.add(v);
+            }
+        }
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        if (svc != null) svc.updateTrackActions(starred, halfStars, actions);
+        call.resolve(new JSObject().put("ok", true));
+    }
+
+    @PluginMethod
+    public void consumeBackgroundTelemetry(PluginCall call) {
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        JSObject out = new JSObject();
+        if (svc == null) {
+            out.put("events", new JSArray());
+            call.resolve(out);
+            return;
+        }
+        out.put("events", svc.consumeBackgroundTelemetryEvents());
+        call.resolve(out);
     }
 
     @PluginMethod
@@ -161,9 +246,16 @@ public class PlanadayMediaPlugin extends Plugin {
         mainHandler.post(() -> {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (svc != null && svc.getPlayer() != null) {
-                svc.getPlayer().play();
+                ExoPlayer p = svc.getPlayer();
+                int count = p.getMediaItemCount();
+                if (count > 0) {
+                    if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare();
+                    p.play();
+                    call.resolve(new JSObject().put("ok", true).put("playing", true).put("mediaItemCount", count));
+                    return;
+                }
             }
-            call.resolve(new JSObject().put("ok", true));
+            call.resolve(new JSObject().put("ok", false).put("playing", false).put("mediaItemCount", 0));
         });
     }
 
@@ -291,7 +383,7 @@ public class PlanadayMediaPlugin extends Plugin {
         mainHandler.post(() -> {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (svc == null || svc.getPlayer() == null) {
-                call.resolve(new JSObject().put("playing", false).put("positionMs", 0).put("durationMs", 0));
+                call.resolve(new JSObject().put("playing", false).put("mediaItemCount", 0).put("positionMs", 0).put("durationMs", 0));
                 return;
             }
             call.resolve(buildStateObject(svc, svc.getPlayer()));

@@ -1,7 +1,9 @@
 import React, { Suspense, lazy, useEffect, useSyncExternalStore } from 'react';
-import { ListMusic, Maximize2, Music2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ListMusic, Maximize2, Music2, Pause, Play, SkipBack, SkipForward, Star } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { musicPlayer } from '../../core/musicPlayer';
+import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { getServersForActiveProfile } from '../../core/navidrome';
 import { getOfflineProfileScope } from '../../core/offlineMusic';
 import '../../styles/music.css';
@@ -10,14 +12,40 @@ const LazyNowPlayingOverlay = lazy(() =>
   import('../../modules/music/NowPlayingOverlay').then((m) => ({ default: m.NowPlayingOverlay }))
 );
 
+const LazyQuickRateModal = lazy(() =>
+  import('../../modules/music/NowPlayingOverlay').then((m) => ({ default: m.QuickRateModal }))
+);
+
 export const NowPlayingPortal: React.FC = React.memo(() => {
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
-  if (!snap.nowPlayingOpen || !snap.currentTrack) return null;
-  return (
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (snap.nowPlayingOpen && snap.currentTrack) {
+      document.documentElement.setAttribute('data-now-playing-open', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-now-playing-open');
+    }
+    return () => {
+      document.documentElement.removeAttribute('data-now-playing-open');
+    };
+  }, [snap.nowPlayingOpen, snap.currentTrack]);
+
+  const showOverlay = snap.nowPlayingOpen && Boolean(snap.currentTrack);
+  const showQuickRate = snap.quickRateOpen && Boolean(snap.currentTrack);
+  if (!showOverlay && !showQuickRate) return null;
+
+  const content = (
     <Suspense fallback={null}>
-      <LazyNowPlayingOverlay />
+      {showOverlay && <LazyNowPlayingOverlay />}
+      {showQuickRate && <LazyQuickRateModal />}
     </Suspense>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(content, document.body);
+  }
+  return content;
 });
 
 const MiniPlayerProgressBar: React.FC = React.memo(() => {
@@ -31,9 +59,10 @@ const MiniPlayerProgressBar: React.FC = React.memo(() => {
         left: 0,
         right: 0,
         top: 0,
-        height: 2.5,
-        background: 'color-mix(in srgb, var(--dp-border) 50%, transparent)',
+        height: 3,
+        background: 'var(--dp-surface-2, #f2ebdc)',
         overflow: 'hidden',
+        borderRadius: '14px 14px 0 0',
       }}
     >
       <div
@@ -51,6 +80,7 @@ const MiniPlayerProgressBar: React.FC = React.memo(() => {
 export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }> = React.memo(({ slot }) => {
   const { settings, setActiveView } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
+  useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
 
   const musicCfg = settings.musicConfig;
   const preferredPos = musicCfg?.miniPlayerPosition ?? 'bottom';
@@ -64,10 +94,21 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
     musicPlayer.setContext(activeSrv, settings, profileScope);
   }, [preferredPos, slot, musicCfg, settings, profileScope]);
 
-  if (preferredPos !== slot) return null;
-  if (!snap.currentTrack) return null;
+  // Signal mobile FAB clearance when bottom mini-player is active
+  const visible = preferredPos === slot && Boolean(snap.currentTrack) && !snap.nowPlayingOpen;
+  useEffect(() => {
+    if (slot !== 'bottom' || typeof document === 'undefined') return;
+    if (visible) document.documentElement.setAttribute('data-music-mini-active', 'true');
+    else document.documentElement.removeAttribute('data-music-mini-active');
+    return () => {
+      document.documentElement.removeAttribute('data-music-mini-active');
+    };
+  }, [slot, visible]);
+
+  if (!visible || !snap.currentTrack) return null;
 
   const track = snap.currentTrack;
+  const halfStars = musicRatings.getCachedHalfStars(profileScope, track.serverId, track.id);
 
   return (
     <div
@@ -103,7 +144,8 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
             borderRadius: 8,
             overflow: 'hidden',
             flexShrink: 0,
-            background: 'color-mix(in srgb, var(--dp-accent) 18%, var(--dp-surface-muted))',
+            background: 'var(--dp-surface-2, #f2ebdc)',
+            border: '1px solid var(--dp-border)',
             display: 'grid',
             placeItems: 'center',
           }}
@@ -111,7 +153,7 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
           {snap.currentCoverUrl ? (
             <img src={snap.currentCoverUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           ) : (
-            <Music2 size={16} />
+            <Music2 size={16} aria-hidden="true" />
           )}
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
@@ -121,13 +163,14 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
           <div className="dp-muted" style={{ fontSize: '0.75rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {track.artist}
             {snap.playingOffline ? ' · Offline' : ''}
+            {halfStars > 0 ? ` · ${formatHalfStars(halfStars)}` : ''}
           </div>
         </div>
       </button>
 
       <div className="dp-row" style={{ gap: '0.25rem', flexShrink: 0 }}>
         <button type="button" className="dp-music-icon-btn" aria-label="Previous track" onClick={() => void musicPlayer.previous()}>
-          <SkipBack size={15} />
+          <SkipBack size={15} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -135,21 +178,28 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
           aria-label={snap.playing ? 'Pause music' : 'Play music'}
           onClick={() => void musicPlayer.togglePlayPause()}
         >
-          {snap.playing ? <Pause size={16} /> : <Play size={16} />}
+          {snap.playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
         </button>
         <button type="button" className="dp-music-icon-btn" aria-label="Next track" onClick={() => void musicPlayer.next()}>
-          <SkipForward size={15} />
+          <SkipForward size={15} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="dp-music-icon-btn"
+          aria-label="Quick rate current song"
+          title="Quick Rate (1–10★)"
+          onClick={() => musicPlayer.setQuickRateOpen(true)}
+        >
+          <Star size={14} fill={halfStars > 0 ? 'currentColor' : 'none'} aria-hidden="true" />
         </button>
         {slot !== 'topbar' && (
           <button
             type="button"
             className="dp-music-icon-btn"
-            aria-label="Open music queue"
-            onClick={() => {
-              musicPlayer.setNowPlayingOpen(true);
-            }}
+            aria-label="Open Now Playing and queue"
+            onClick={() => musicPlayer.setNowPlayingOpen(true)}
           >
-            <ListMusic size={15} />
+            <ListMusic size={15} aria-hidden="true" />
           </button>
         )}
         <button
@@ -158,7 +208,7 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
           aria-label="Open Music library"
           onClick={() => setActiveView('music')}
         >
-          <Maximize2 size={14} />
+          <Maximize2 size={14} aria-hidden="true" />
         </button>
       </div>
     </div>
