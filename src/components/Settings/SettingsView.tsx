@@ -214,7 +214,7 @@ export const SettingsView: React.FC = () => {
   const [pairCodeInput, setPairCodeInput] = useState('');
   const [generatedPairCode, setGeneratedPairCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [deviceList, setDeviceList] = useState<{
-    devices: DeviceSignIn[]; canRemove: boolean; base: string; savedBase: string; ownerTokenId: string;
+    devices: DeviceSignIn[]; canRemove: boolean; serverId?: string; savedBase: string; ownerTokenId: string;
     authToken: AppSettings['syncAuthToken'];
   } | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -250,7 +250,8 @@ export const SettingsView: React.FC = () => {
           if (!current()) return;
           if (Array.isArray(dJson.devices)) {
             setDeviceList({ devices: dJson.devices, canRemove: dJson.canRemoveDevices === true,
-              base, savedBase: scope.base, ownerTokenId: data.principal.tokenId, authToken: token });
+              serverId: typeof data.serverId === 'string' ? data.serverId : undefined,
+              savedBase: scope.base, ownerTokenId: data.principal.tokenId, authToken: token });
             return;
           }
         }
@@ -273,8 +274,17 @@ export const SettingsView: React.FC = () => {
         (action === 'remove' && !deviceList.canRemove)) return false;
     authLock.current = true; setAuthBusy(true);
     try {
+      const scope = authScope.current;
+      const base = await resolveSyncAuthenticationBase({
+        ...scope.settings,
+        signedInServerId: deviceList.serverId ?? scope.settings.signedInServerId,
+      });
+      const latest = authScope.current;
+      if (latest.base !== scope.base || latest.settings.syncAuthToken !== deviceList.authToken ||
+          latest.settings.signedInServerId !== scope.settings.signedInServerId ||
+          latest.settings.lastSyncServerId !== scope.settings.lastSyncServerId) return false;
       const path = action === 'remove' ? '/api/auth/devices/remove' : '/api/auth/revoke';
-      const res = await fetch(`${deviceList.base}${path}`, {
+      const res = await fetch(`${base}${path}`, {
         method: 'POST',
         redirect: 'error',
         signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined,
