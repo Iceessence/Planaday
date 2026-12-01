@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
@@ -32,7 +33,8 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const PLANADAY_SERVER_VERSION = '5.0.0';
+const packageManifest = createRequire(import.meta.url)('../package.json') as { version: string };
+export const PLANADAY_SERVER_VERSION = packageManifest.version;
 export const PLANADAY_SYNC_PROTOCOL_VERSION = 2;
 
 const ALLOWED_BLOB_MIME_RE =

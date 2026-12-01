@@ -18,7 +18,7 @@ export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
     date: '2026-11-30',
     title: 'Authorized device list cleanup',
     highlights: ['Repeated sign-ins for the same installation are grouped. Revoked entries are hidden unless requested.'],
-    bugFixes: ['Device actions check the server response before reporting success.'],
+    bugFixes: ['Device actions check the server response before reporting success.', 'Connection checks display the packaged server version.'],
     performanceAndSync: [],
     mobileAndUx: ['See which sign-in you are using and when the other sign-ins were last used.'],
     storageAndData: ['Server owners can remove old sign-ins. A removed sign-in loses access and stays in the server audit history.'],

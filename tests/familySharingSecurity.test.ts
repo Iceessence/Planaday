@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildDayplanaServer } from '../server/index';
 import { ServerAuthStore } from '../server/auth';
+import { PLANADAY_RELEASE } from '../src/core/releaseInfo';
 
 describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
   const cleanups: Array<() => Promise<void>> = [];
@@ -73,6 +74,7 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
     const list = async () => (await request('/api/auth/devices', owner.token)).json();
     const remove = (tokenId: string, token = owner.token) => request('/api/auth/devices/remove', token, { tokenId });
     const now = new Date().toISOString();
+    expect((await request('/api/health')).json().version).toBe(PLANADAY_RELEASE.version);
     const saved = await request('/api/sync/push', owner.token, { deviceId: fields.deviceId, operations: [{
       opId: 'create-note', recordId: 'device-cleanup-note', operation: 'upsert', baseRev: 0,
       record: { id: 'device-cleanup-note', type: 'note', workspaceId: 'ws_personal', title: 'Keep this note',

@@ -9,6 +9,7 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 - Group repeated sign-ins for the same account and installation. Show the current sign-in, creation time, and last activity. Hide revoked sign-ins by default.
 - Let owners remove individual old sign-ins with confirmation on a 5.0.2 server. Removal revokes the selected sign-in, protects the current session, and records an audit event.
 - Grouping and hiding revoked entries also work with the previous 5.0.0 and 5.0.1 servers.
+- Report the packaged server version in connection checks and server storage diagnostics.
 
 ## [5.0.1] — November 30, 2026 — Phase 01 candidate
 
