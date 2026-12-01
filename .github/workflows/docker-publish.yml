@@ -38,15 +38,21 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout release tools
-        uses: actions/checkout@v4
-
       - name: Checkout application source
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source_ref || github.sha }}
-          path: source
           persist-credentials: false
+
+      - name: Checkout release tools from this workflow's commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            docs/deployment
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -55,7 +61,6 @@ jobs:
 
       - name: Read the source version and commit
         id: pkg
-        working-directory: source
         env:
           SOURCE_REF: ${{ inputs.source_ref }}
           PUBLISH: ${{ inputs.publish }}
@@ -98,7 +103,6 @@ jobs:
           done
 
       - name: Typecheck, test & build before Docker publish
-        working-directory: source
         run: |
           npm ci
           npm run typecheck
@@ -106,7 +110,6 @@ jobs:
           npm run build
 
       - name: Build the image once
-        working-directory: source
         env:
           IMAGE: ${{ steps.pkg.outputs.image }}
           VERSION: ${{ steps.pkg.outputs.version }}
@@ -126,7 +129,7 @@ jobs:
         run: |
           for previous in $PREVIOUS_IMAGES; do docker pull --quiet "$previous"; done
           # shellcheck disable=SC2086
-          node scripts/verify-server-image.mjs planaday-candidate:verify "$VERSION" $PREVIOUS_IMAGES
+          node .release-tools/scripts/verify-server-image.mjs planaday-candidate:verify "$VERSION" $PREVIOUS_IMAGES
 
       - name: Publish the tested image
         id: push
