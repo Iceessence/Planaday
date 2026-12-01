@@ -3,7 +3,7 @@
 | Checkpoint | Status | Application source |
 | --- | --- | --- |
 | Master Development Program Initialization | Complete, November 30, 2026 | Planaday `5.0.0` at `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2` |
-| Consolidated Prompt 01 | Verified Windows and fresh-install Android prerelease published. Full phase acceptance and merge remain open. | [v5.0.1-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.1-rc.1) at `1c8860767d615501715f70d01fe7828c051df4fd`. [Phase record](phases/01.md) |
+| Consolidated Prompt 01 | Windows, signed Android and Docker 5.0.2 prerelease published. Owner confirmed desktop LAN sync and both saved addresses. Device list cleanup passed browser and server upgrade/rollback checks. Full phase acceptance and merge remain open. | [v5.0.2-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.2-rc.1) at `81f6c11e819f463a5354b0aead54617c175d6f0d`. [Phase record](phases/01.md) |
 | Consolidated Prompts 02–30 | Not started | Execute in the [prescribed sequence](DEVELOPMENT_ROADMAP.md). |
 | Consolidated Prompts 31–32 | Deferred infrastructure phases. Not started. | Separate owner authorization and verified readiness are required. |
 
