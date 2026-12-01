@@ -2,6 +2,8 @@
 
 Use this runbook for the existing Capacitor app with package ID `com.dayplana.planner`. Identify the exact installed distribution and version code before selecting an update.
 
+The owner's working GitHub Actions archive matches build **5021**, version **5.0.0**, with APK certificate SHA-256 `c6811e51c0d4c8f606658e75880da653c522f65cf3cd0ec9d571159ee92da729`. The archive download digest identifies the artifact, and the inner APK's signing certificate determines Android update compatibility. The permanent sideload certificate authorized for future builds has SHA-256 `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`. Keep the old installation intact until its data has been backed up, the restore has been verified, and the owner approves the migration. [Artifact evidence](phases/01.md#android-artifact-and-upgrade-evidence)
+
 ## Capture the installed package identity
 
 1. On the installed app, record the version and version code from Android App info, or use Settings → Notifications & Sound → Android permissions and reliability if that screen is available. It reports the installed APK certificate SHA-256.
@@ -10,7 +12,7 @@ Use this runbook for the existing Capacitor app with package ID `com.dayplana.pl
 
 ## Maintain one signing identity per distribution
 
-- Keep the existing compatible sideload keystore in the repository's Actions secret store with `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Set the public `ANDROID_SIGNING_CERT_SHA256` Actions variable only after comparing it with an authorized installed artifact. Set `ANDROID_MINIMUM_INSTALLED_VERSION_CODE` to the highest installed code the planned update must supersede. Keep the private signing material outside Git and chat.
+- Keep the authorized permanent sideload keystore in the repository's Actions secret store with `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. For an existing distribution, compare the public `ANDROID_SIGNING_CERT_SHA256` Actions variable with the installed signer. When starting an approved new distribution, compare it with the authorized key and verify the one-time migration separately. Set `ANDROID_MINIMUM_INSTALLED_VERSION_CODE` to the highest installed code the planned update must supersede. Keep the private signing material outside Git and chat.
 - Run the native workflow with **Require an APK signed by the existing Planaday sideload certificate** for update qualification. It verifies the package, version, certificate and checksum before uploading the APK. Test-only debug APKs use a separate artifact name and can have a different signing certificate each run. Use them on disposable installations.
 - For a Play distribution, verify the upload key and Play-signed installed APK against the appropriate certificates in Play Console. Qualify an actual in-place Play test track update separately.
 

@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The owner supplied **Consolidated Prompt 01 of 32** following initialization on November 30, 2026 (Pacific time). Prompt 01 has a tested local candidate on `codex/planaday-prompt-01` and remains incomplete. GitHub rejected the workflow-changing push because the credential lacks the `workflow` scope. The installed APK's signing lineage and the remaining acceptance items must be resolved before release. See the [active phase record](phases/01.md) and [Android update recovery runbook](ANDROID_UPDATE_RECOVERY.md).
+The owner supplied **Consolidated Prompt 01 of 32** following initialization on November 30, 2026 (Pacific time). GitHub CLI authorization was refreshed for the `workflow` scope, and the `5.0.1` candidate was pushed to `codex/planaday-prompt-01`. The owner identified the working Android artifact as debug build 5021 by its archive digest. A different permanent sideload key was created with the owner's approval and configured in GitHub Actions. The owner's working installation requires a separately qualified backup and authorized migration before changing signing distributions. See the [active phase record](phases/01.md) and [Android update recovery runbook](ANDROID_UPDATE_RECOVERY.md).
 
 The verified application baseline is Planaday **5.0.0** at commit `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2`. At initialization, a fresh fetch and direct GitHub ref lookup confirmed that local `main`, `origin/main`, and GitHub `main` matched before the documentation commit. Repo and default branch were verified with GitHub CLI. See the [initialization record](IMPLEMENTATION_PROGRESS.md) for the documentation checkpoint and [verification evidence](TESTING_AND_VERIFICATION.md) for the rerun.
 
