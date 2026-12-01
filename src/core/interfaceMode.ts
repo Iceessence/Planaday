@@ -95,6 +95,14 @@ export function isSimpleMode(settings: Pick<AppSettings, 'interfaceMode'> | null
   return settings?.interfaceMode === 'simple';
 }
 
+export function enableSmartHomeNavigation(settings: AppSettings): Partial<AppSettings> {
+  return {
+    enabledModules: { ...settings.enabledModules, smart_home: true },
+    simpleModeOverrides: { ...settings.simpleModeOverrides, smart_home: true },
+    hiddenSidebarViews: settings.hiddenSidebarViews.filter(view => view !== 'smart_home'),
+  };
+}
+
 export function hasAdvancedFeature(
   settings: Pick<AppSettings, 'interfaceMode' | 'simpleModeOverrides' | 'carryForwardTasksInSimpleMode'> | null | undefined,
   feature: AdvancedFeatureKey

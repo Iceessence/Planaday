@@ -16,7 +16,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useApp, useSyncState } from '../../core/AppContext';
-import { formatServerTestResult, normalizeServerUrl, testServerConnection } from '../../core/sync';
+import { formatServerTestResult, prepareSyncAddressChange } from '../../core/sync';
 import { ModalDialog } from '../Common/ModalDialog';
 import type { NavView } from '../../core/types';
 
@@ -146,28 +146,13 @@ export const TopBar: React.FC = React.memo(() => {
     testingRef.current = true;
     setTesting(true); setTestMsg('');
     try {
-      const normPrimary = normalizeServerUrl(primaryInput);
-      const normFallback = normalizeServerUrl(fallbackInput);
-      for (const url of [normPrimary, normFallback].filter(Boolean)) {
-        const parsed = new URL(url);
-        if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
-          throw new Error('Use an HTTP(S) server URL without credentials, query parameters or fragments.');
-        }
-      }
-      setPrimaryInput(normPrimary); setFallbackInput(normFallback);
-      const targets = Array.from(new Set([normPrimary, normFallback].filter(Boolean)));
-      const results = await Promise.all((targets.length ? targets : ['']).map((url) => testServerConnection(url)));
-      setTestMsg(results.map(formatServerTestResult).join('\n'));
-      if (!results.some((r) => r.ok)) {
-        setTestMsg((msg) => `${msg}\nExisting settings retained. Check the address and try again.`);
-        return;
-      }
-      // Do not forward a previous server's bearer token to a newly configured address.
-      const changed = normPrimary !== normalizeServerUrl(settings.syncServerUrl || '') || normFallback !== normalizeServerUrl(settings.syncFallbackUrl || '');
-      await patchSettings({ operatingMode: 'docker-sync', syncServerUrl: normPrimary, syncFallbackUrl: normFallback,
-        ...(changed ? { syncAuthToken: '' } : {}) });
-      await triggerSyncNow();
-      pushToast(changed && settings.syncAuthToken ? 'Server changed. Pair this device again in Settings if required.' : 'Server connection saved; sync requested.');
+      const { patch, checks } = await prepareSyncAddressChange(settings, primaryInput, fallbackInput);
+      await patchSettings(patch);
+      setPrimaryInput(patch.syncServerUrl ?? ''); setFallbackInput(patch.syncFallbackUrl ?? '');
+      setTestMsg([...checks.map(formatServerTestResult), 'Addresses saved. Unavailable endpoints will be checked again before use.'].join('\n'));
+      if (checks.some(check => check.ok)) await triggerSyncNow();
+      if (patch.syncAuthToken === '' && settings.syncAuthToken)
+        pushToast('Primary server changed. Pair this device again in Settings if required.');
     } catch (err) {
       setTestMsg(err instanceof Error ? err.message : 'Connection setup failed.');
     } finally { testingRef.current = false; setTesting(false); }

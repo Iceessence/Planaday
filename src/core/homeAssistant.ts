@@ -5,8 +5,8 @@
 // - Enforces explicit confirmation for sensitive security actions (locks, garage/gate covers, alarm panels)
 
 import { loadVaultSecret, saveVaultSecret } from './secureVault';
-import { normalizeServerUrl } from './sync';
-import type { AppSettings, HomeAssistantConfig } from './types';
+import { resolvePlanadayProxyConnection, type SyncConnectionSettings } from './sync';
+import type { HomeAssistantConfig } from './types';
 
 export const HA_TOKEN_VAULT_KEY = 'home_assistant_llat_v1';
 
@@ -116,22 +116,9 @@ export function getCandidateHaUrls(cfg: HomeAssistantConfig): string[] {
   return urls;
 }
 
-function getDockerProxyBase(settings: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'>): {
-  base: string;
-  headers: Record<string, string>;
-} | null {
-  if (settings.operatingMode !== 'docker-sync') return null;
-  const base = normalizeServerUrl(settings.syncServerUrl || settings.syncFallbackUrl || '');
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (settings.syncAuthToken?.trim()) {
-    headers.Authorization = `Bearer ${settings.syncAuthToken.trim()}`;
-  }
-  return { base, headers };
-}
-
 export async function testHomeAssistantConnection(
   cfg: HomeAssistantConfig,
-  settings: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'>,
+  settings: SyncConnectionSettings,
   tokenOverride?: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<{ ok: boolean; activeUrl?: string; viaProxy?: boolean; message: string }> {
@@ -144,7 +131,7 @@ export async function testHomeAssistantConnection(
     return { ok: false, message: 'Enter your Home Assistant Long-Lived Access Token (Profile → Security → Long-Lived Access Tokens).' };
   }
 
-  const proxy = cfg.useServerProxy ? getDockerProxyBase(settings) : null;
+  const proxy = cfg.useServerProxy ? await resolvePlanadayProxyConnection(settings, fetchImpl) : null;
   let lastError = 'Could not connect to Home Assistant.';
 
   for (const url of candidates) {
@@ -153,6 +140,7 @@ export async function testHomeAssistantConnection(
         const res = await fetchImpl(`${proxy.base}/api/ha/test`, {
           method: 'POST',
           headers: proxy.headers,
+          redirect: 'error',
           body: JSON.stringify({ baseUrl: url, token }),
         });
         const json = (await res.json()) as { ok?: boolean; message?: string; error?: string };
@@ -185,7 +173,7 @@ export async function testHomeAssistantConnection(
 
 export async function fetchHomeAssistantStates(
   cfg: HomeAssistantConfig,
-  settings: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'>,
+  settings: SyncConnectionSettings,
   fetchImpl: typeof fetch = fetch
 ): Promise<{ ok: boolean; states: HaEntityState[]; activeUrl?: string; error?: string }> {
   const token = (await loadHomeAssistantToken()).trim();
@@ -194,7 +182,7 @@ export async function fetchHomeAssistantStates(
     return { ok: false, states: [], error: 'Home Assistant URL or token not configured.' };
   }
 
-  const proxy = cfg.useServerProxy ? getDockerProxyBase(settings) : null;
+  const proxy = cfg.useServerProxy ? await resolvePlanadayProxyConnection(settings, fetchImpl) : null;
   let lastError = 'Could not load Home Assistant states.';
 
   for (const url of candidates) {
@@ -203,6 +191,7 @@ export async function fetchHomeAssistantStates(
         const res = await fetchImpl(`${proxy.base}/api/ha/states`, {
           method: 'POST',
           headers: proxy.headers,
+          redirect: 'error',
           body: JSON.stringify({ baseUrl: url, token }),
         });
         const json = (await res.json()) as { ok?: boolean; states?: HaEntityState[]; error?: string };
@@ -234,7 +223,7 @@ export async function fetchHomeAssistantStates(
 
 export async function callHomeAssistantService(
   cfg: HomeAssistantConfig,
-  settings: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'>,
+  settings: SyncConnectionSettings,
   domain: string,
   service: string,
   serviceData: Record<string, unknown> = {},
@@ -253,7 +242,7 @@ export async function callHomeAssistantService(
     return { ok: false, error: 'Home Assistant is not configured.' };
   }
 
-  const proxy = cfg.useServerProxy ? getDockerProxyBase(settings) : null;
+  const proxy = cfg.useServerProxy ? await resolvePlanadayProxyConnection(settings, fetchImpl) : null;
   let lastError = 'Service call failed.';
 
   for (const url of candidates) {
@@ -262,6 +251,7 @@ export async function callHomeAssistantService(
         const res = await fetchImpl(`${proxy.base}/api/ha/call-service`, {
           method: 'POST',
           headers: proxy.headers,
+          redirect: 'error',
           body: JSON.stringify({ baseUrl: url, token, domain, service, serviceData }),
         });
         const json = (await res.json()) as { ok?: boolean; error?: string };

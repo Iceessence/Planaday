@@ -43,7 +43,7 @@ async function readBackupSnapshot() {
     appVersion: PLANADAY_RELEASE.version,
     schemaVersion: PLANADAY_RELEASE.indexedDbSchemaVersion,
     exportedAt: new Date().toISOString(),
-    settings: { ...mergeSettingsObject(initialized, settings), syncAuthToken: undefined,
+    settings: { ...mergeSettingsObject(initialized, settings), syncAuthToken: undefined, aiApiKey: '', ntfyPushUrl: '',
       entitlement: settings.entitlement ? { ...settings.entitlement, purchaseToken: undefined } : undefined },
     records,
     revisions,
@@ -110,13 +110,35 @@ export async function exportFullZipBackup(): Promise<Blob> {
   return new Blob([zipped.slice()], { type: 'application/zip' });
 }
 
+const PORTABLE_PREFERENCE_KEYS = [
+  'plannerTitle', 'cardRadius', 'mobileLayoutMode', 'uiScalePct', 'hiddenSidebarViews', 'collapsedSidebarGroups',
+  'creationMode', 'themePresetId', 'customTokens', 'colorScheme', 'contrastLevel', 'paperMaterial',
+  'spreadPaperOverrides', 'paperGrain', 'bookSpineShadow', 'binderTabs', 'fontPairing', 'fontSizePx', 'lineHeight',
+  'density', 'iconPack', 'reducedMotion', 'hapticsEnabled', 'rtl', 'locale', 'dayBoundaryHour', 'weekStartsOn',
+  'showWeekends', 'defaultTimeZone', 'secondaryTimeZone', 'timeFormat', 'dailyCapacityHours', 'enabledModules',
+  'startupView', 'calendarDateClickAction', 'spreadPreferences', 'mobilePrimaryTabs', 'mobileNavCustomLabels',
+  'mobileNavFavorites', 'mobileNavConfig', 'homeWidgets', 'todayLeftWidgets', 'todayRightWidgets', 'interfaceMode',
+  'simpleModeOverrides', 'carryForwardTasksInSimpleMode', 'shortcuts', 'clockConfig',
+] as const satisfies readonly (keyof AppSettings)[];
+
 export async function importJsonBackup(
   jsonText: string,
-  options: { queueForSyncReconcile?: boolean } = {}
+  options: { queueForSyncReconcile?: boolean; preferencesOnly?: boolean } = {}
 ): Promise<{ importedRecords: number }> {
   const parsed = JSON.parse(jsonText) as DayplanaBackupPayload;
   if (!parsed || parsed.format !== 'dayplana-backup-v2' || !Array.isArray(parsed.records)) {
     throw new Error('Invalid Planaday/Dayplana backup JSON format.');
+  }
+
+  if (options.preferencesOnly) {
+    if (!parsed.settings || typeof parsed.settings !== 'object') throw new Error('Backup preferences are missing.');
+    const preferences = Object.fromEntries(PORTABLE_PREFERENCE_KEYS.flatMap(key =>
+      parsed.settings[key] === undefined ? [] : [[key, parsed.settings[key]]])) as Partial<AppSettings>;
+    await db.transaction('rw', db.settings, async () => {
+      const current = await getOrInitSettings();
+      await db.settings.put(mergeSettingsObject(current, preferences));
+    });
+    return { importedRecords: 0 };
   }
 
   const now = new Date().toISOString();
@@ -137,6 +159,10 @@ export async function importJsonBackup(
         id: 'app-settings',
         deviceId: current.deviceId,
         syncAuthToken: undefined,
+        ...(current.aiApiKey
+          ? { aiApiKey: current.aiApiKey, aiEndpoint: current.aiEndpoint, aiConfig: current.aiConfig }
+          : { aiApiKey: '' }),
+        ntfyPushUrl: current.ntfyPushUrl,
         signedInServerId: current.signedInServerId,
         signedInUserId: current.signedInUserId,
         signedInUsername: current.signedInUsername,
@@ -168,7 +194,7 @@ export async function importJsonBackup(
 
 export async function importZipBackup(
   zipFile: Blob,
-  options: { maxExpandedBytes?: number } = {}
+  options: { maxExpandedBytes?: number; preferencesOnly?: boolean } = {}
 ): Promise<{ importedRecords: number; importedBlobs: number; verifiedIntegrity: boolean; missingBlobs: string[] }> {
   const ab = await blobToArrayBuffer(zipFile);
   let expandedBytes = 0;
@@ -177,7 +203,8 @@ export async function importZipBackup(
   const extracted = unzipSync(new Uint8Array(ab), { filter: file => {
     expandedBytes += file.originalSize;
     if (expandedBytes > maxExpandedBytes) throw new Error('Backup exceeds the configured expanded-size safety limit.');
-    return file.name === 'dayplana-data.json' || file.name === 'manifest.json' || /^blobs\/[a-f0-9]{16,64}$/i.test(file.name);
+    return file.name === 'dayplana-data.json' || file.name === 'manifest.json' ||
+      (!options.preferencesOnly && /^blobs\/[a-f0-9]{16,64}$/i.test(file.name));
   } });
   const dataBytes = extracted['dayplana-data.json'];
   if (!dataBytes) {
@@ -199,6 +226,10 @@ export async function importZipBackup(
   }
 
   const jsonText = strFromU8(dataBytes);
+  if (options.preferencesOnly) {
+    await importJsonBackup(jsonText, { preferencesOnly: true });
+    return { importedRecords: 0, importedBlobs: 0, verifiedIntegrity: false, missingBlobs: [] };
+  }
   const parsed = JSON.parse(jsonText) as DayplanaBackupPayload;
   const stagedBlobs: Array<import('./types').BlobRecord> = [];
 

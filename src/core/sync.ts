@@ -11,7 +11,7 @@ import { detectRuntimePlatform } from './nativeAlarms';
 import { getBuildDistributionChannel, isFeatureEntitled } from './entitlements';
 import { blobUrlCache } from './blobCache';
 import { compactOutbox, runOrphanBlobGC, subscribeRepository } from './repository';
-import type { LifeRecord, OperatingMode, OutboxOp, SyncConflict, SyncMode, SyncPolicyConfig } from './types';
+import type { AppSettings, LifeRecord, OperatingMode, OutboxOp, SyncConflict, SyncFallbackEndpoint, SyncMode, SyncPolicyConfig } from './types';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error' | 'standalone' | 'deferred';
 
@@ -91,6 +91,7 @@ let syncTimer: number | null = null;
 let debouncedSyncTimer: number | null = null;
 let unsubRepo: (() => void) | null = null;
 let visibilityHandler: (() => void) | null = null;
+let networkChangeHandler: (() => void) | null = null;
 let activityCleanup: (() => void) | null = null;
 let syncInFlight: Promise<SyncStateSnapshot> | null = null;
 let totalCompactedOps = 0;
@@ -330,6 +331,20 @@ export function normalizeServerUrl(raw: string): string {
   return url;
 }
 
+export function describeSyncAddress(address: string): string {
+  if (!address || address === 'Same-Origin Docker') return 'Same origin';
+  try {
+    const host = new URL(address).hostname.toLowerCase();
+    const [first, second] = host.split('.').map(Number);
+    if (host.endsWith('.ts.net') || (first === 100 && second >= 64 && second <= 127)) return 'Tailscale';
+    if (host === 'localhost' || host.endsWith('.local') || first === 10 || first === 127 ||
+      (first === 192 && second === 168) || (first === 172 && second >= 16 && second <= 31)) return 'Local network';
+    return 'Configured server';
+  } catch {
+    return 'Server address';
+  }
+}
+
 export interface ServerTestResult {
   ok: boolean;
   normalizedUrl: string;
@@ -361,27 +376,24 @@ export async function testServerConnection(rawUrl: string, fetchImpl: typeof fet
   try {
     const fetchWithSignalFallback = async (): Promise<Response> => {
       try {
-        return await fetchImpl(`${normalizedUrl}/api/health`, { signal: controller.signal });
+        return await fetchImpl(`${normalizedUrl}/api/health`, { signal: controller.signal, credentials: 'omit', redirect: 'error' });
       } catch (err) {
         // Cross-realm AbortSignal mismatch (e.g., jsdom AbortController passed to Node fetch)
         if (!controller.signal.aborted && err instanceof TypeError && /AbortSignal|signal/i.test(err.message)) {
-          return await fetchImpl(`${normalizedUrl}/api/health`);
+          return await fetchImpl(`${normalizedUrl}/api/health`, { credentials: 'omit', redirect: 'error' });
         }
         throw err;
       }
     };
-    const res = await Promise.race([
-      fetchWithSignalFallback(),
-      new Promise<never>((_, reject) => {
-        timerId = setTimeout(() => {
-          const err = new Error('Connection timed out');
-          err.name = 'TimeoutError';
-          reject(err);
-          controller.abort();
-        }, 5500);
-      }),
-    ]);
-    if (timerId) clearTimeout(timerId);
+    const timeout = new Promise<never>((_, reject) => {
+      timerId = setTimeout(() => {
+        const err = new Error('Connection timed out');
+        err.name = 'TimeoutError';
+        reject(err);
+        controller.abort();
+      }, 5500);
+    });
+    const res = await Promise.race([fetchWithSignalFallback(), timeout]);
     const contentType = res.headers?.get?.('content-type') ?? 'application/json';
     if (!res.ok) {
       return {
@@ -399,7 +411,7 @@ export async function testServerConnection(rawUrl: string, fetchImpl: typeof fet
         error: 'Target returned HTML instead of Planaday Sync API — check that you included port :3000 (not Dockge port 5001).',
       };
     }
-    const json = (await res.json()) as {
+    const json = (await Promise.race([res.json(), timeout])) as {
       ok?: boolean;
       app?: string;
       legacyApp?: string;
@@ -429,7 +441,6 @@ export async function testServerConnection(rawUrl: string, fetchImpl: typeof fet
       recordCount: json.recordCount,
     };
   } catch (err) {
-    if (timerId) clearTimeout(timerId);
     return {
       ok: false,
       normalizedUrl,
@@ -439,16 +450,70 @@ export async function testServerConnection(rawUrl: string, fetchImpl: typeof fet
           ? 'Connection timed out — if away from home Wi-Fi, use your Docker host Tailscale IP (http://100.x.y.z:3000).'
           : `Could not reach ${normalizedUrl || 'same-origin server'} — verify Docker is running and use http://LAN_IP:3000 or Tailscale http://100.x.y.z:3000.`,
     };
+  } finally {
+    if (timerId) clearTimeout(timerId);
   }
+}
+
+export async function prepareSyncAddressChange(
+  settings: AppSettings,
+  primaryInput: string,
+  fallbackInput: string,
+  options: { extra?: SyncFallbackEndpoint[]; fetchImpl?: typeof fetch } = {},
+): Promise<{ patch: Partial<AppSettings>; checks: ServerTestResult[] }> {
+  const validate = (input: string) => {
+    const trimmed = input.trim();
+    if (!trimmed) return '';
+    if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed))
+      throw new Error('Use an HTTP or HTTPS server address.');
+    const url = normalizeServerUrl(trimmed);
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash)
+      throw new Error('Use an HTTP(S) server address without credentials, query parameters, or fragments.');
+    return url;
+  };
+  const primary = validate(primaryInput);
+  const fallback = validate(fallbackInput);
+  const extra = options.extra?.map(endpoint => ({ ...endpoint, url: validate(endpoint.url) })).filter(endpoint => endpoint.url);
+  const previous = normalizeServerUrl(settings.syncServerUrl);
+  const primaryChanged = primary !== previous;
+  if (settings.signedInServerId && primaryChanged)
+    throw new Error('Keep the signed-in primary address and add another address in the fallback field.');
+  const enabledTargets = getCandidateServerBases({ ...settings, syncServerUrl: primary, syncFallbackUrl: fallback,
+    syncFallbackEndpoints: extra ?? settings.syncFallbackEndpoints });
+  const targets = [...new Set([
+    ...enabledTargets,
+    ...(extra ?? []).filter(endpoint => !endpoint.enabled).map(endpoint => endpoint.url),
+  ])];
+  const checks = await Promise.all((targets.length ? targets : ['']).map(url => testServerConnection(url, options.fetchImpl)));
+  const primaryId = checks.find(check => check.normalizedUrl === primary && check.ok)?.serverId;
+  const expected = settings.signedInServerId ?? (!primaryChanged ? settings.lastSyncServerId : undefined) ??
+    primaryId ?? checks.find(check => check.ok && check.serverId)?.serverId;
+  if (settings.signedInServerId && primaryId && primaryId !== settings.signedInServerId)
+    throw new Error('The primary address is reporting a different Planaday server. Existing settings were kept.');
+  if (expected && checks.some(check => check.normalizedUrl !== primary && enabledTargets.includes(check.normalizedUrl) &&
+    check.ok && check.serverId && check.serverId !== expected))
+    throw new Error('The fallback belongs to a different Planaday server. Existing addresses and sign-in were kept.');
+  const preservesAuth = !primaryChanged || Boolean(primaryId && primaryId === settings.lastSyncServerId);
+  return {
+    patch: {
+      operatingMode: 'docker-sync',
+      syncServerUrl: primaryChanged ? primary : settings.syncServerUrl,
+      syncFallbackUrl: fallback,
+      ...(extra === undefined ? {} : { syncFallbackEndpoints: extra }),
+      ...(preservesAuth ? {} : { syncAuthToken: '' }),
+    },
+    checks,
+  };
 }
 
 export async function fetchServerStorageInfo(fetchImpl: typeof fetch = fetch): Promise<ServerStorageInfo | null> {
   const settings = await getOrInitSettings();
-  const candidates = getCandidateServerBases(settings.syncServerUrl, settings.syncFallbackUrl || '');
+  const candidates = getCandidateServerBases(settings);
   const headers = buildAuthHeaders(settings.syncAuthToken);
-  for (const base of candidates) {
+  for await (const base of authorizedSyncBases(settings, candidates, fetchImpl)) {
     try {
-      const res = await fetchImpl(`${base}/api/storage/info`, { headers });
+      const res = await fetchImpl(`${base}/api/storage/info`, { headers, redirect: 'error' });
       if (res.ok) {
         const json = (await res.json()) as ServerStorageInfo;
         if (json.ok) return json;
@@ -464,11 +529,11 @@ export async function triggerServerSqliteBackup(
   fetchImpl: typeof fetch = fetch
 ): Promise<{ ok: boolean; filePath?: string; sizeBytes?: number; error?: string }> {
   const settings = await getOrInitSettings();
-  const candidates = getCandidateServerBases(settings.syncServerUrl, settings.syncFallbackUrl || '');
+  const candidates = getCandidateServerBases(settings);
   const headers = buildAuthHeaders(settings.syncAuthToken);
-  for (const base of candidates) {
+  for await (const base of authorizedSyncBases(settings, candidates, fetchImpl)) {
     try {
-      const res = await fetchImpl(`${base}/api/storage/backup`, { method: 'POST', headers });
+      const res = await fetchImpl(`${base}/api/storage/backup`, { method: 'POST', headers, redirect: 'error' });
       const json = (await res.json()) as { ok?: boolean; filePath?: string; sizeBytes?: number; error?: string };
       if (res.ok && json.ok) {
         return { ok: true, filePath: json.filePath, sizeBytes: json.sizeBytes };
@@ -481,17 +546,58 @@ export async function triggerServerSqliteBackup(
   return { ok: false, error: 'Could not reach Planaday sync server.' };
 }
 
-function getCandidateServerBases(primaryRaw: string, fallbackRaw: string): string[] {
+export type SyncConnectionSettings = Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' |
+  'syncFallbackEndpoints' | 'syncAuthToken' | 'signedInServerId' | 'lastSyncServerId'>;
+
+function getCandidateServerBases(settings: Pick<SyncConnectionSettings, 'syncServerUrl' | 'syncFallbackUrl' | 'syncFallbackEndpoints'>): string[] {
   const runtime = detectRuntimePlatform();
-  const primary = normalizeServerUrl(primaryRaw);
-  const fallback = normalizeServerUrl(fallbackRaw);
+  const primary = normalizeServerUrl(settings.syncServerUrl);
   const list: string[] = [];
 
   if (primary) list.push(primary);
   else if (runtime.platform === 'web-pwa') list.push('');
 
-  if (fallback && !list.includes(fallback)) list.push(fallback);
-  return list;
+  const alternates = [settings.syncFallbackUrl, ...(settings.syncFallbackEndpoints ?? [])
+    .filter(endpoint => endpoint.enabled).map(endpoint => endpoint.url)];
+  return [...new Set([...list, ...alternates.map(normalizeServerUrl).filter(Boolean)])];
+}
+
+async function* authorizedSyncBases(settings: SyncConnectionSettings, candidates: string[], fetchImpl: typeof fetch) {
+  const primary = normalizeServerUrl(settings.syncServerUrl);
+  const expected = settings.signedInServerId ?? settings.lastSyncServerId;
+  const probes = candidates.map(async base => {
+    if (!settings.signedInServerId && base === primary) return base;
+    if (!expected && settings.syncAuthToken) return null;
+    const health = await testServerConnection(base, fetchImpl);
+    return health.ok && (expected ? health.serverId === expected : Boolean(health.serverId)) ? base : null;
+  });
+  // Start fallback verification immediately. Prefer the primary when it responds promptly.
+  let preferenceTimer: ReturnType<typeof setTimeout> | undefined;
+  const first = await Promise.race([
+    probes[0] ?? Promise.resolve(null),
+    new Promise<null>(resolve => { preferenceTimer = setTimeout(() => resolve(null), 250); }),
+  ]);
+  if (preferenceTimer) clearTimeout(preferenceTimer);
+  if (first !== null) yield first;
+  const pending = new Map(probes.map((probe, index) => [index, probe.then(base => ({ base, index }))]));
+  if (first !== null) pending.delete(0);
+  while (pending.size) {
+    const { base, index } = await Promise.race(pending.values());
+    pending.delete(index);
+    if (base !== null) yield base;
+  }
+}
+
+export async function selectStoredSyncEndpoint(settings: SyncConnectionSettings, fetchImpl: typeof fetch = fetch): Promise<string | null> {
+  const candidates = getCandidateServerBases(settings);
+  for await (const base of authorizedSyncBases(settings, candidates, fetchImpl)) return base;
+  return null;
+}
+
+export async function resolvePlanadayProxyConnection(settings: SyncConnectionSettings | null | undefined, fetchImpl: typeof fetch) {
+  if (settings?.operatingMode !== 'docker-sync') return null;
+  const base = await selectStoredSyncEndpoint(settings, fetchImpl);
+  return base === null ? null : { base, headers: buildAuthHeaders(settings.syncAuthToken, { 'Content-Type': 'application/json' }) };
 }
 
 /**
@@ -845,13 +951,8 @@ async function syncAgainstBase(
   fetchImpl: typeof fetch,
   allowYieldOnActivity = false
 ): Promise<SyncPassResult> {
-  if (settings.signedInServerId) {
-    if (!settings.syncAuthToken) throw new Error('Sign in again before syncing this account.');
-    const health = await testServerConnection(base, fetchImpl);
-    if (!health.ok || health.serverId !== settings.signedInServerId) {
-      throw new Error('This sync server does not match the signed-in account.');
-    }
-  }
+  if (settings.signedInServerId && !settings.syncAuthToken)
+    throw new Error('Sign in again before syncing this account.');
   const selectiveSet =
     settings.syncPolicy?.selectiveWorkspaceIds && settings.syncPolicy.selectiveWorkspaceIds.length > 0
       ? new Set(settings.syncPolicy.selectiveWorkspaceIds)
@@ -1236,7 +1337,7 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
     return currentState;
   }
 
-  const candidates = getCandidateServerBases(settings.syncServerUrl, settings.syncFallbackUrl || '');
+  const candidates = getCandidateServerBases(settings);
   if (candidates.length === 0) {
     emitSyncState({
       status: 'error',
@@ -1266,10 +1367,11 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
     compactedOpsTotal: totalCompactedOps,
   });
 
-  let lastErr: unknown = null;
-  for (const base of candidates) {
+  let lastErr: unknown = new Error('No saved endpoint could be verified for this Planaday server.');
+  const request: typeof fetch = (input, init) => fetchImpl(input, { ...init, redirect: 'error' });
+  for await (const base of authorizedSyncBases(settings, candidates, fetchImpl)) {
     try {
-      const res = await syncAgainstBase(base, settings, pendingOps, fetchImpl, !manual && policy.mode === 'smart');
+      const res = await syncAgainstBase(base, settings, pendingOps, request, !manual && policy.mode === 'smart');
       const now = new Date().toISOString();
       const remPendingOps = await db.outbox.toArray();
       const remUnsyncedBlobs = await db.blobs.filter((b) => !b.synced && (!scopedHashes || scopedHashes.has(b.hash.toLowerCase()))).count();
@@ -1652,6 +1754,10 @@ export async function startSyncDaemon(): Promise<void> {
       }
     };
     document.addEventListener('visibilitychange', visibilityHandler);
+    networkChangeHandler = () => { void runSyncCycle(fetch, { manual: false }).catch(() => undefined); };
+    window.addEventListener('online', networkChangeHandler);
+    window.addEventListener('offline', networkChangeHandler);
+    (navigator as Navigator & { connection?: EventTarget }).connection?.addEventListener?.('change', networkChangeHandler);
 
     const pollMs =
       policy.mode === 'scheduled'
@@ -1691,6 +1797,12 @@ export function stopSyncDaemon(): void {
   if (visibilityHandler && typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', visibilityHandler);
     visibilityHandler = null;
+  }
+  if (networkChangeHandler && typeof window !== 'undefined') {
+    window.removeEventListener('online', networkChangeHandler);
+    window.removeEventListener('offline', networkChangeHandler);
+    (navigator as Navigator & { connection?: EventTarget }).connection?.removeEventListener?.('change', networkChangeHandler);
+    networkChangeHandler = null;
   }
   if (activityCleanup) {
     activityCleanup();

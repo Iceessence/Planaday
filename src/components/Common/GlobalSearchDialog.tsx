@@ -19,6 +19,7 @@ export const GlobalSearchDialog: React.FC = () => {
   const {
     searchOpen,
     setSearchOpen,
+    setActiveView,
     records,
     settings,
   } = useApp();
@@ -150,6 +151,9 @@ export const GlobalSearchDialog: React.FC = () => {
     openRecord(hit.record);
     setSearchOpen(false);
   };
+  const moduleQuery = term.toLowerCase();
+  const showSmartHome = moduleQuery === 'ha' || (moduleQuery.length > 1 && moduleQuery.split(/\s+/).every(word =>
+    ['smart', 'home', 'assistant', 'homeassistant'].some(name => name.startsWith(word))));
   useEffect(() => {
     if (searchOpen && typeFilter !== 'all' && !currentType) {
       setTypeFilter('all');
@@ -195,6 +199,11 @@ export const GlobalSearchDialog: React.FC = () => {
             }}
           />
         </div>
+        {showSmartHome && (
+          <button type="button" className="dp-btn" onClick={() => { setActiveView('smart_home'); setSearchOpen(false); }}>
+            Open Smart Home (Home Assistant)
+          </button>
+        )}
         <div className="dp-record-search-filters">
           <select
             aria-label="Filter by record type"

@@ -1,14 +1,19 @@
 package com.dayplana.planner;
 
+import android.Manifest;
 import android.app.AlarmManager;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.util.Base64;
 
 import androidx.core.app.NotificationManagerCompat;
@@ -23,6 +28,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.security.MessageDigest;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
@@ -34,6 +40,61 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     private static volatile PlanadayAlarmAudioPlugin activeInstance = null;
     private static final ConcurrentLinkedQueue<JSObject> pendingEvents = new ConcurrentLinkedQueue<>();
     private MediaPlayer previewPlayer = null;
+
+    @PluginMethod
+    public void getDeviceDiagnostics(PluginCall call) {
+        Context context = getContext();
+        PackageManager packages = context.getPackageManager();
+        String packageName = context.getPackageName();
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        boolean hasFullScreenPermission = packages.checkPermission(Manifest.permission.USE_FULL_SCREEN_INTENT, packageName)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean canUseFullScreen = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                ? hasFullScreenPermission : notifications != null && notifications.canUseFullScreenIntent();
+        JSObject out = new JSObject()
+                .put("packageName", packageName)
+                .put("androidApi", Build.VERSION.SDK_INT)
+                .put("camera", context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                .put("approximateLocation", context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                .put("preciseLocation", context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                .put("notifications", NotificationManagerCompat.from(context).areNotificationsEnabled())
+                .put("exactAlarms", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms != null && alarms.canScheduleExactAlarms())
+                .put("fullScreenAlarms", canUseFullScreen);
+        try {
+            PackageInfo info = packages.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES);
+            out.put("versionName", info.versionName).put("versionCode", info.getLongVersionCode());
+            JSArray fingerprints = new JSArray();
+            if (info.signingInfo != null) {
+                for (android.content.pm.Signature signer : info.signingInfo.getApkContentsSigners()) {
+                    byte[] digest = MessageDigest.getInstance("SHA-256").digest(signer.toByteArray());
+                    StringBuilder hex = new StringBuilder(64);
+                    for (byte item : digest) {
+                        hex.append(Character.forDigit((item & 0xff) >>> 4, 16));
+                        hex.append(Character.forDigit(item & 0x0f, 16));
+                    }
+                    fingerprints.put(hex.toString());
+                }
+            }
+            out.put("signingCertificates", fingerprints);
+        } catch (Exception ignored) {
+            // Permission state remains useful when package metadata is unavailable.
+        }
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void openAppPermissionSettings(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", getContext().getPackageName(), null));
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (RuntimeException error) {
+            call.reject("Android application settings are unavailable.");
+        }
+    }
 
     @Override
     public void load() {

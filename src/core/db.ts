@@ -878,9 +878,6 @@ export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSe
     if (current.signedInServerId && patch.syncServerUrl !== undefined && patch.syncServerUrl !== current.syncServerUrl) {
       throw new Error('Sign out before connecting this device to another server.');
     }
-    if (current.signedInServerId && patch.syncFallbackUrl && patch.syncFallbackUrl !== current.syncFallbackUrl) {
-      throw new Error('Change the fallback server before signing in.');
-    }
     const merged = mergeSettingsObject(current, patch);
     await db.settings.put(merged);
     return merged;

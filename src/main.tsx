@@ -5,7 +5,7 @@ import './styles/shell.css';
 import './styles/modules.css';
 import './styles/print.css';
 import { ensureTemporal } from './core/temporal';
-import { checkAccountAtStartup } from './core/accountSession';
+import { checkAccountAtStartup, LegacyAccountRecoveryError, openLegacyRecoverySignIn } from './core/accountSession';
 import { ACCOUNT_DATABASE_KEY, db, getActiveDatabaseName } from './core/db';
 import { loadStopwatches } from './core/stopwatchService';
 import { App } from './App';
@@ -42,7 +42,24 @@ void bootstrap().catch((error) => {
   console.error('Planaday startup failed', error);
   const root = document.getElementById('root');
   if (root) {
-    root.textContent = 'Planaday could not start. Your local data has not been intentionally changed. Reload to retry.';
-    root.setAttribute('role', 'alert');
+    ReactDOM.createRoot(root).render(
+      <main className="dp-paper-sheet dp-stack" style={{ maxWidth: 540, margin: '2rem auto', padding: '1.5rem' }}>
+        <h1>Planaday recovery</h1>
+        <p role="alert">{error instanceof LegacyAccountRecoveryError
+          ? error.message
+          : 'Planaday could not open your workspace. Keep the installed app and its storage intact, then retry.'}</p>
+        <button type="button" className="dp-btn dp-btn-primary" onClick={() => window.location.reload()}>Retry opening Planaday</button>
+        {error instanceof LegacyAccountRecoveryError && (
+          <button type="button" className="dp-btn" onClick={event => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            void openLegacyRecoverySignIn().catch(() => {
+              button.disabled = false;
+              button.textContent = 'Could not open sign-in. Try again';
+            });
+          }}>Open sign-in</button>
+        )}
+      </main>,
+    );
   }
 });

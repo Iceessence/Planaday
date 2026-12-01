@@ -9,7 +9,7 @@
 //   and optional Last.fm / ListenBrainz scrobbling hooks
 
 import { loadVaultSecret, saveVaultSecret } from './secureVault';
-import { normalizeServerUrl } from './sync';
+import { resolvePlanadayProxyConnection } from './sync';
 import type { AppSettings, MusicStreamQuality, NavidromeServerConfig } from './types';
 
 export const LASTFM_SESSION_VAULT_KEY = 'music_lastfm_session_v1';
@@ -329,18 +329,6 @@ export function getStreamQualityParams(quality: MusicStreamQuality): { maxBitRat
   }
 }
 
-function getDockerProxyConfig(
-  settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null
-): { base: string; headers: Record<string, string> } | null {
-  if (!settings || settings.operatingMode !== 'docker-sync') return null;
-  const base = normalizeServerUrl(settings.syncServerUrl || settings.syncFallbackUrl || '');
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (settings.syncAuthToken?.trim()) {
-    headers.Authorization = `Bearer ${settings.syncAuthToken.trim()}`;
-  }
-  return { base, headers };
-}
-
 function buildDirectSubsonicUrl(
   baseUrl: string,
   username: string,
@@ -469,7 +457,7 @@ export async function navidromeCall<T = Record<string, unknown>>(
     ? [preferred, ...candidates.filter((u) => u !== preferred)]
     : candidates;
 
-  const proxy = server.useServerProxy ? getDockerProxyConfig(opts.settings) : null;
+  const proxy = server.useServerProxy ? await resolvePlanadayProxyConnection(opts.settings, fetchImpl) : null;
   const timeoutMs = Math.max(3000, Math.min(30000, server.timeoutMs ?? 10000));
   let lastError = 'Could not reach Navidrome server.';
 
@@ -483,6 +471,7 @@ export async function navidromeCall<T = Record<string, unknown>>(
         const res = await fetchImpl(`${proxy.base}/api/navidrome/rest`, {
           method: 'POST',
           headers: proxy.headers,
+          redirect: 'error',
           signal: ctrl.signal,
           body: JSON.stringify({
             baseUrl: url,
@@ -600,16 +589,18 @@ export async function resolveNavidromeMediaUrl(
 
   const password = (await loadNavidromePassword(server.id)).trim();
   const candidates = getCandidateNavidromeUrls(server);
-  const url = healthyUrlCache.get(server.id) || candidates[0];
+  const preferred = healthyUrlCache.get(server.id);
+  const url = preferred && candidates.includes(preferred) ? preferred : candidates[0];
   if (!url || !password) return '';
 
-  const proxy = server.useServerProxy ? getDockerProxyConfig(opts.settings) : null;
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const proxy = server.useServerProxy ? await resolvePlanadayProxyConnection(opts.settings, fetchImpl) : null;
   if (proxy) {
     try {
-      const fetchImpl = opts.fetchImpl ?? fetch;
       const res = await fetchImpl(`${proxy.base}/api/navidrome/ticket`, {
         method: 'POST',
         headers: proxy.headers,
+        redirect: 'error',
         body: JSON.stringify({
           baseUrl: url,
           username: server.username,

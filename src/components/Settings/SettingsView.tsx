@@ -21,9 +21,11 @@ import {
 } from '../../core/backup';
 import {
   fetchServerStorageInfo,
+  describeSyncAddress,
   formatServerTestResult,
   normalizeServerUrl,
   resolveConflict,
+  prepareSyncAddressChange,
   testServerConnection,
   triggerServerSqliteBackup,
   type ServerStorageInfo,
@@ -48,7 +50,7 @@ import {
 } from '../../core/nativeAlarms';
 import { PLANADAY_RELEASE } from '../../core/releaseInfo';
 import { DAILY_NOTES_MODES } from '../../core/dailyNotes';
-import { ADVANCED_FEATURE_CATALOG } from '../../core/interfaceMode';
+import { ADVANCED_FEATURE_CATALOG, enableSmartHomeNavigation, isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
 import {
   FREE_EDITION_FEATURES,
   getBuildDistributionChannel,
@@ -60,9 +62,10 @@ import {
   restorePlayPurchases,
   verifySignedOwnerLicense,
 } from '../../core/entitlements';
-import type { AdvancedFeatureKey, AppSettings, DailyNotesMode, InterfaceMode, ItemTitleClickAction, MobileNavLayoutConfig, ModuleCustomizationPrefs } from '../../core/types';
+import type { AdvancedFeatureKey, AppSettings, DailyNotesMode, InterfaceMode, ItemTitleClickAction, MobileNavLayoutConfig, ModuleCustomizationPrefs, SyncFallbackEndpoint } from '../../core/types';
 import { DEFAULT_GPU_CONFIG, DEFAULT_MOBILE_NAV_CONFIG, DEFAULT_MODULE_PREFS, DEFAULT_SYNC_POLICY } from '../../core/db';
 import { DEFAULT_MOBILE_PRIMARY_TABS, MOBILE_NAV_LABEL_MAP } from '../Shell/MobileNav';
+import { AndroidReliabilityPanel } from './AndroidReliabilityPanel';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
 
 const PAPER_OPTIONS: Array<{ id: PaperMaterial; label: string }> = [
@@ -94,6 +97,8 @@ const MODULE_META: Array<{ id: ModuleId; label: string; group: string; optional?
   { id: 'digital_planner', label: 'Physical-Style Digital Planner', group: 'Core' },
   { id: 'reports', label: 'Advanced Reports & Analytics', group: 'Core' },
   { id: 'lab', label: 'Comprehensive Laboratory Management', group: 'Professional Workspace' },
+  { id: 'smart_home', label: 'Smart Home (Home Assistant)', group: 'Integrations', optional: true },
+  { id: 'music', label: 'Music (Navidrome)', group: 'Integrations', optional: true },
   { id: 'calculator', label: 'Calculator, Lab Math, 2D/3D Graph & Converters', group: 'Create & Math' },
   { id: 'spreadsheets', label: 'Integrated Spreadsheets & Live Data Sheets', group: 'Create & Math' },
   { id: 'presentations', label: 'Presentation Creator & Presenter View', group: 'Create & Math' },
@@ -153,9 +158,10 @@ export const SettingsView: React.FC = () => {
     pushToast,
     logicalToday,
     openCustomTab,
+    setActiveView,
   } = useApp();
 
-  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'sync' | 'export' | 'schedule' | 'plan'>('theme');
+  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'integrations' | 'sync' | 'export' | 'schedule' | 'plan'>('theme');
   const [ownerLicenseInput, setOwnerLicenseInput] = useState('');
   const [licenseStatusMsg, setLicenseStatusMsg] = useState('');
   const [billingBusy, setBillingBusy] = useState(false);
@@ -180,6 +186,7 @@ export const SettingsView: React.FC = () => {
   const [newTabColor, setNewTabColor] = useState('#a97434');
   const [syncPrimaryDraft, setSyncPrimaryDraft] = useState(settings.syncServerUrl || '');
   const [syncFallbackDraft, setSyncFallbackDraft] = useState(settings.syncFallbackUrl || '');
+  const [syncExtraDrafts, setSyncExtraDrafts] = useState<SyncFallbackEndpoint[]>(settings.syncFallbackEndpoints ?? []);
   const [syncTestOutput, setSyncTestOutput] = useState('');
   const [syncTesting, setSyncTesting] = useState(false);
   const syncLock = useRef(false);
@@ -262,10 +269,21 @@ export const SettingsView: React.FC = () => {
     const timer = window.setInterval(() => { void refresh(); }, 60_000);
     document.addEventListener('visibilitychange', refresh);
     return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [tab, settings.syncServerUrl, settings.syncFallbackUrl, settings.syncAuthToken]);
+  }, [tab, settings.syncServerUrl, settings.syncFallbackUrl, settings.syncFallbackEndpoints, settings.syncAuthToken]);
   // Reflect saved addresses changed in the top bar without overwriting ongoing edits on unrelated renders.
   useEffect(() => { setSyncPrimaryDraft(settings.syncServerUrl || ''); }, [settings.syncServerUrl]);
   useEffect(() => { setSyncFallbackDraft(settings.syncFallbackUrl || ''); }, [settings.syncFallbackUrl]);
+  useEffect(() => { setSyncExtraDrafts(settings.syncFallbackEndpoints ?? []); }, [settings.syncFallbackEndpoints]);
+  const editSyncAlternate = (index: number, patch: Partial<SyncFallbackEndpoint>) => {
+    setSyncExtraDrafts(current => current.map((endpoint, i) => i === index ? { ...endpoint, ...patch } : endpoint));
+  };
+  const moveSyncAlternate = (index: number, offset: number) => {
+    setSyncExtraDrafts(current => {
+      const next = [...current];
+      [next[index], next[index + offset]] = [next[index + offset], next[index]];
+      return next;
+    });
+  };
   const runLocalBackup = async (action: () => Promise<void>) => {
     if (backupLock.current) return;
     backupLock.current = true; setLocalBackupBusy(true);
@@ -279,6 +297,7 @@ export const SettingsView: React.FC = () => {
   }, [moduleQuery]);
 
   const importBackupRef = useRef<HTMLInputElement | null>(null);
+  const importPreferencesRef = useRef<HTMLInputElement | null>(null);
   const importThemeRef = useRef<HTMLInputElement | null>(null);
 
   const guarded = useMemo(() => tab === 'theme' ? computeGuardedTheme(settings.customTokens, settings.contrastLevel === 'AAA' ? 7.0 : 4.5) : null, [tab, settings.customTokens, settings.contrastLevel]);
@@ -297,16 +316,17 @@ export const SettingsView: React.FC = () => {
     });
   };
 
-  const handleBackupImport = async (file: File) => {
+  const handleBackupImport = async (file: File, preferencesOnly = false) => {
     try {
       if (/\.zip$/i.test(file.name)) {
-        const res = await importZipBackup(file);
-        pushToast(`Imported ${res.importedRecords} records & ${res.importedBlobs} binary blobs from ZIP.`);
+        const res = await importZipBackup(file, { preferencesOnly });
+        if (!preferencesOnly) pushToast(`Imported ${res.importedRecords} records & ${res.importedBlobs} binary blobs from ZIP.`);
       } else {
         const txt = await file.text();
-        const res = await importJsonBackup(txt);
-        pushToast(`Imported ${res.importedRecords} records from JSON backup.`);
+        const res = await importJsonBackup(txt, { preferencesOnly });
+        if (!preferencesOnly) pushToast(`Imported ${res.importedRecords} records from JSON backup.`);
       }
+      if (preferencesOnly) pushToast('Restored appearance, navigation, and planner preferences.');
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Backup import failed', { tone: 'danger' });
     }
@@ -342,6 +362,7 @@ export const SettingsView: React.FC = () => {
               ['notifications', 'Notifications & Sound'],
               ['profiles', 'Family Profiles'],
               ['modules', 'Tabs & Modules'],
+              ['integrations', 'Integrations'],
               ['sync', '3-Mode Sync'],
               ['schedule', 'Clock & Rollover'],
               ['plan', 'Plan & Licensing'],
@@ -362,8 +383,26 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* --- TAB: NOTIFICATIONS, VOLUME, LEAD TIMES & CHIME STYLES --- */}
+      {tab === 'integrations' && (
+        <div className="dp-card dp-stack">
+          <h3>Smart Home (Home Assistant)</h3>
+          <p className="dp-muted">Open Smart Home to manage your connection, dashboards, and pinned devices.</p>
+          <div className="dp-row">
+            <button type="button" className="dp-btn dp-btn-primary" onClick={() => setActiveView('smart_home')}>
+              Open Smart Home
+            </button>
+            <button type="button" className="dp-btn" disabled={settings.enabledModules.smart_home !== false &&
+              !settings.hiddenSidebarViews.includes('smart_home') && isViewVisibleInInterfaceMode(settings, 'smart_home')}
+              onClick={() => void patchSettings(enableSmartHomeNavigation(settings)).catch(() => pushToast('Could not save Smart Home navigation.', { tone: 'warn' }))}>
+              Show Smart Home in navigation
+            </button>
+          </div>
+        </div>
+      )}
+
       {tab === 'notifications' && (
         <div className="dp-stack">
+          <AndroidReliabilityPanel />
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
             <div className="dp-between">
               <h4><Bell size={16} /> Master Notification &amp; Sound Controls</h4>
@@ -1677,9 +1716,10 @@ export const SettingsView: React.FC = () => {
                 </div>
                 <input
                   type="checkbox"
-                  checked={settings.enabledModules[m.id] !== false}
+                  checked={settings.enabledModules[m.id] !== false && (m.id !== 'smart_home' ||
+                    (!settings.hiddenSidebarViews.includes('smart_home') && isViewVisibleInInterfaceMode(settings, 'smart_home')))}
                   onChange={(e) =>
-                    void patchSettings({
+                    void patchSettings(m.id === 'smart_home' && e.target.checked ? enableSmartHomeNavigation(settings) : {
                       enabledModules: { ...settings.enabledModules, [m.id]: e.target.checked },
                     })
                   }
@@ -2319,6 +2359,46 @@ export const SettingsView: React.FC = () => {
                 onChange={(e) => setSyncFallbackDraft(e.target.value)}
               />
             </label>
+            <div className="dp-stack" style={{ gap: 8 }}>
+              {syncExtraDrafts.map((endpoint, index) => (
+                <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }} key={index}>
+                  <label className="dp-row">
+                    <input type="checkbox" checked={endpoint.enabled} disabled={syncTesting || authBusy}
+                      onChange={event => editSyncAlternate(index, { enabled: event.target.checked })} />
+                    Enable fallback {index + 2}
+                  </label>
+                  <input className="dp-input" aria-label={`Fallback ${index + 2} address`}
+                    placeholder="https://planner.example.com" type="text" inputMode="url" autoCapitalize="none"
+                    spellCheck={false} value={endpoint.url} disabled={syncTesting || authBusy}
+                    onChange={event => editSyncAlternate(index, { url: event.target.value })} />
+                  <button type="button" className="dp-btn dp-btn-sm"
+                    disabled={!endpoint.url.trim() || syncTesting || authBusy}
+                    onClick={async () => {
+                      if (syncLock.current) return;
+                      syncLock.current = true;
+                      setSyncTesting(true);
+                      try {
+                        const result = await testServerConnection(endpoint.url);
+                        const expected = settings.signedInServerId ?? settings.lastSyncServerId;
+                        setSyncTestOutput(expected && result.ok && result.serverId !== expected
+                          ? 'That endpoint could not be verified for the saved Planaday server.'
+                          : formatServerTestResult(result));
+                      } finally {
+                        syncLock.current = false;
+                        setSyncTesting(false);
+                      }
+                    }}>Test fallback {index + 2}</button>
+                  <button type="button" className="dp-btn dp-btn-sm" aria-label={`Move fallback ${index + 2} earlier`}
+                    disabled={index === 0 || syncTesting || authBusy} onClick={() => moveSyncAlternate(index, -1)}>↑</button>
+                  <button type="button" className="dp-btn dp-btn-sm" aria-label={`Move fallback ${index + 2} later`}
+                    disabled={index === syncExtraDrafts.length - 1 || syncTesting || authBusy} onClick={() => moveSyncAlternate(index, 1)}>↓</button>
+                  <button type="button" className="dp-btn dp-btn-sm" aria-label={`Remove fallback ${index + 2}`}
+                    disabled={syncTesting || authBusy} onClick={() => setSyncExtraDrafts(current => current.filter((_, i) => i !== index))}>Remove</button>
+                </div>
+              ))}
+              <button type="button" className="dp-btn dp-btn-sm" style={{ alignSelf: 'start' }} disabled={syncTesting || authBusy}
+                onClick={() => setSyncExtraDrafts(current => [...current, { url: '', enabled: true }])}>Add another fallback</button>
+            </div>
             <div className="dp-row">
               <button
                 type="button"
@@ -2328,21 +2408,11 @@ export const SettingsView: React.FC = () => {
                   if (syncLock.current) return;
                   syncLock.current = true; setSyncTesting(true); setSyncTestOutput('');
                   try {
-                    const normP = normalizeServerUrl(syncPrimaryDraft), normF = normalizeServerUrl(syncFallbackDraft);
-                    for (const url of [normP, normF].filter(Boolean)) {
-                      const parsed = new URL(url);
-                      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error('Use an HTTP(S) server URL without credentials, query or fragment.');
-                    }
-                    setSyncPrimaryDraft(normP); setSyncFallbackDraft(normF);
-                    const urls = Array.from(new Set([normP, normF].filter(Boolean)));
-                    const results = await Promise.all((urls.length ? urls : ['']).map((url) => testServerConnection(url)));
-                    const report = results.map(formatServerTestResult);
-                    setSyncTestOutput(report.join('\n'));
-                    if (!results.some((r) => r.ok)) { setSyncTestOutput((msg) => `${msg}\nExisting settings retained.`); return; }
-                    const changed = normP !== savedBase || normF !== normalizeServerUrl(settings.syncFallbackUrl || '');
-                    await patchSettings({ operatingMode: 'docker-sync', syncServerUrl: normP, syncFallbackUrl: normF, ...(changed ? { syncAuthToken: '' } : {}) });
-                    if (changed && settings.syncAuthToken) pushToast('Server changed. Pair this device again if required.');
-                    await triggerSyncNow();
+                    const { patch, checks } = await prepareSyncAddressChange(settings, syncPrimaryDraft, syncFallbackDraft, { extra: syncExtraDrafts });
+                    await patchSettings(patch);
+                    setSyncTestOutput([...checks.map(formatServerTestResult), 'Addresses saved. Unavailable endpoints will be checked again before use.'].join('\n'));
+                    if (patch.syncAuthToken === '' && settings.syncAuthToken) pushToast('Primary server changed. Pair this device again if required.');
+                    if (checks.some(check => check.ok)) await triggerSyncNow();
                   } catch (err) { setSyncTestOutput(err instanceof Error ? err.message : 'Connection setup failed.'); }
                   finally { syncLock.current = false; setSyncTesting(false); }
                 }}
@@ -2368,6 +2438,9 @@ export const SettingsView: React.FC = () => {
                   Last synced: {new Date(syncState.lastSyncAt).toLocaleString()}
                   {typeof syncState.lastSyncDurationMs === 'number' ? ` (${syncState.lastSyncDurationMs}ms)` : ''}
                 </span>
+              )}
+              {syncState.serverReachable && syncState.activeServerUrl && (
+                <span className="dp-pill">Connected via {describeSyncAddress(syncState.activeServerUrl)} · {syncState.activeServerUrl}</span>
               )}
               {syncState.errorMessage && (
                 <span style={{ color: 'var(--dp-danger)', fontSize: '0.82rem' }}>{syncState.errorMessage}</span>
@@ -3198,6 +3271,14 @@ export const SettingsView: React.FC = () => {
               <button type="button" className="dp-btn" disabled={localBackupBusy} onClick={() => importBackupRef.current?.click()}>
                 Import JSON / ZIP Backup
               </button>
+              <button type="button" className="dp-btn" disabled={localBackupBusy} onClick={() => importPreferencesRef.current?.click()}>
+                Restore appearance and planner preferences
+              </button>
+              <input ref={importPreferencesRef} type="file" accept=".json,.zip" hidden onChange={e => {
+                const file = e.target.files?.[0];
+                if (file) void runLocalBackup(() => handleBackupImport(file, true));
+                e.target.value = '';
+              }} />
               <input
                 ref={importBackupRef}
                 type="file"

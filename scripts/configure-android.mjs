@@ -14,8 +14,10 @@ if (!/^[1-9]\d*$/.test(versionCode) || Number(versionCode) > 2_100_000_000 ||
   (!requestedCode && (minor > 9 || patch > 9))) {
   throw new Error('Supply a valid Android version code as the second argument.');
 }
-if (readJson('capacitor.config.json').appId !== 'com.dayplana.planner') {
-  throw new Error('Expected Planaday application ID com.dayplana.planner.');
+const capacitor = readJson('capacitor.config.json');
+if (capacitor.appId !== 'com.dayplana.planner' || capacitor.server?.androidScheme !== 'http' ||
+  (capacitor.server.hostname ?? 'localhost') !== 'localhost' || capacitor.server.url) {
+  throw new Error('Preserve the Planaday application ID com.dayplana.planner and packaged WebView origin http://localhost.');
 }
 
 const androidMain = 'android/app/src/main';
@@ -29,6 +31,9 @@ const gradlePath = resolve(root, 'android/app/build.gradle');
 const variablesPath = resolve(root, 'android/variables.gradle');
 let manifest = readFileSync(manifestPath, 'utf8');
 let gradle = readFileSync(gradlePath, 'utf8');
+if (!/^\s*applicationId\s+['"]com\.dayplana\.planner['"]\s*$/m.test(gradle)) {
+  throw new Error('The generated Android application ID must be com.dayplana.planner.');
+}
 const codePattern = /^([ \t]*versionCode\s+)\d+[ \t]*$/m;
 const namePattern = /^([ \t]*versionName\s+)"[^"]+"[ \t]*$/m;
 if (!manifest.includes('<application') || !manifest.includes('</activity>') ||
@@ -50,6 +55,8 @@ const permissions = [
   'VIBRATE',
   'WAKE_LOCK',
   'CAMERA',
+  'ACCESS_COARSE_LOCATION',
+  'ACCESS_FINE_LOCATION',
   'FOREGROUND_SERVICE',
   'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
   'MODIFY_AUDIO_SETTINGS',

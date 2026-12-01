@@ -1714,6 +1714,11 @@ export interface GpuConfig {
   preferLocalFallback: boolean;
 }
 
+export interface SyncFallbackEndpoint {
+  url: string;
+  enabled: boolean;
+}
+
 export interface AppSettings {
   id: 'app-settings';
   deviceId: string;
@@ -1737,6 +1742,7 @@ export interface AppSettings {
   operatingMode: OperatingMode;
   syncServerUrl: string; // Primary URL: empty in same-origin Docker browser, or e.g. http://192.168.88.31:3000
   syncFallbackUrl: string; // Optional Tailscale / Remote fallback URL: e.g. http://100.x.y.z:3000 or https://host.ts.net
+  syncFallbackEndpoints?: SyncFallbackEndpoint[]; // Extra addresses for this logical Planaday server, ordered by preference.
   syncAuthToken?: string; // Paired device Bearer token stored in IndexedDB (never localStorage) (PD-004 / PF-04)
   lastSyncSeq: number;
   /** Workspace selection fingerprint associated with the pull cursor; absent on older installs. */

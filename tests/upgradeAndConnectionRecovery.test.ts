@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { activateAccount, checkAccountAtStartup } from '../src/core/accountSession';
+import { exportFullJsonBackup, exportFullZipBackup, importZipBackup } from '../src/core/backup';
+import { createDefaultSettings, db, getOrInitSettings, updateSettings } from '../src/core/db';
+import { enableSmartHomeNavigation, isViewVisibleInInterfaceMode } from '../src/core/interfaceMode';
+import { createRecord, updateRecord } from '../src/core/repository';
+import { fetchServerStorageInfo, prepareSyncAddressChange, selectStoredSyncEndpoint } from '../src/core/sync';
+
+const primary = 'http://planner.local:3000';
+const fallback = 'https://planner.test.ts.net';
+const remote = 'https://planner.example.test';
+const server = 'srv_fixture';
+const health = (serverId = server) => Response.json({ app: 'planaday', ok: true, serverId });
+const signedIn = () => ({
+  ...createDefaultSettings(),
+  syncServerUrl: primary,
+  syncFallbackUrl: fallback,
+  syncAuthToken: 'fixture-device-token',
+  signedInServerId: server,
+  signedInUserId: 'usr_owner',
+});
+
+describe('Upgrade and connection recovery', () => {
+  beforeEach(async () => {
+    await Promise.all([db.settings.clear(), db.records.clear(), db.outbox.clear(), db.revisions.clear(), db.blobs.clear()]);
+  });
+
+  it('saves a verified alternate while LAN is unavailable without resetting a session or sync state', async () => {
+    await db.settings.put({ ...signedIn(), syncFallbackUrl: '', lastSyncSeq: 42 });
+    const saved = await getOrInitSettings();
+    const request = vi.fn<typeof fetch>(async (input, options) => {
+      expect(new Headers(options?.headers).has('Authorization')).toBe(false);
+      expect(options).toMatchObject({ credentials: 'omit', redirect: 'error' });
+      if (String(input).startsWith(primary)) throw new TypeError('LAN unavailable');
+      return health();
+    });
+    const { patch } = await prepareSyncAddressChange(saved, primary, fallback, {
+      extra: [{ url: remote, enabled: false }], fetchImpl: request,
+    });
+    await updateSettings(patch);
+    expect(await getOrInitSettings()).toMatchObject({
+      syncServerUrl: primary,
+      syncFallbackUrl: fallback,
+      syncFallbackEndpoints: [{ url: remote, enabled: false }],
+      syncAuthToken: saved.syncAuthToken,
+      lastSyncSeq: 42,
+    });
+  });
+
+  it('uses the responsive verified endpoint while an earlier probe hangs, excluding disabled endpoints', async () => {
+    const request = vi.fn<typeof fetch>((input, options) => {
+      if (String(input).startsWith(primary)) {
+        return new Promise((_, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(new Error('probe timed out')), { once: true });
+        });
+      }
+      return Promise.resolve(health());
+    });
+    const result = await selectStoredSyncEndpoint({
+      ...signedIn(),
+      syncFallbackEndpoints: [{ url: remote, enabled: false }],
+    }, request);
+    expect(result).toBe(fallback);
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      `${primary}/api/health`, `${fallback}/api/health`,
+    ]);
+  });
+
+  it('sends no authenticated storage request to a fallback with a different server identity', async () => {
+    await db.settings.put(signedIn());
+    const request = vi.fn<typeof fetch>(async (input) => {
+      if (String(input).startsWith(primary)) throw new TypeError('LAN unavailable');
+      return health('srv_other');
+    });
+    expect(await fetchServerStorageInfo(request)).toBeNull();
+    expect(request).toHaveBeenCalledTimes(2);
+    for (const [url, opts] of request.mock.calls) {
+      expect(String(url)).toMatch(/\/api\/health$/);
+      expect(new Headers(opts?.headers).has('Authorization')).toBe(false);
+    }
+  });
+
+  it('keeps settings on the bound account when signing in through a second address', async () => {
+    await db.settings.put({ ...signedIn(), onboardingCompleted: true, lastSyncSeq: 25 });
+    const request = vi.fn<typeof fetch>(async () => Response.json({
+      serverId: server,
+      principal: { userId: 'usr_owner', username: 'owner', displayName: 'Owner', role: 'owner', privateWorkspaceId: 'ws_personal' },
+    }));
+    await expect(activateAccount(fallback, 'fixture-renewed-token', 'usr_owner', request)).resolves.toEqual({ reloading: false });
+    expect(await getOrInitSettings()).toMatchObject({
+      syncServerUrl: primary, syncFallbackUrl: fallback, syncAuthToken: 'fixture-renewed-token',
+      lastSyncSeq: 25, onboardingCompleted: true,
+    });
+  });
+
+  it('retains legacy settings and credentials when startup cannot verify the server', async () => {
+    const prior = { ...signedIn(), activeWorkspaceId: 'ws_user_legacy', onboardingCompleted: true };
+    await db.settings.put(prior);
+    const request = vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); });
+    await expect(checkAccountAtStartup(request)).rejects.toThrow(/legacy account can be verified/);
+    expect(await db.settings.get('app-settings')).toEqual(prior);
+  });
+
+  it('excludes legacy plaintext secrets from ordinary exports and restores preferences without rolling back records', async () => {
+    await db.settings.put({ ...signedIn(), plannerTitle: 'Original title', aiApiKey: 'legacy-fixture-key',
+      ntfyPushUrl: 'https://notify.example.test/private-fixture-topic' });
+    const note = await createRecord('note', 'Original note', { content: 'Original' });
+    const exported = JSON.parse(await exportFullJsonBackup());
+    expect(exported.settings).not.toHaveProperty('syncAuthToken');
+    expect(exported.settings).toMatchObject({ aiApiKey: '', ntfyPushUrl: '' });
+    const zip = await exportFullZipBackup();
+    await updateRecord(note.id, { title: 'Newer note' });
+    await updateSettings({ plannerTitle: 'Temporary title' });
+    const queue = await db.outbox.toArray();
+    await importZipBackup(zip, { preferencesOnly: true });
+    expect(await db.outbox.toArray()).toEqual(queue);
+    expect(await db.records.get(note.id)).toMatchObject({ title: 'Newer note' });
+    expect(await getOrInitSettings()).toMatchObject({
+      plannerTitle: 'Original title', syncAuthToken: 'fixture-device-token', aiApiKey: 'legacy-fixture-key',
+    });
+  });
+
+  it('opts Smart Home into Simple Mode while preserving unrelated hidden modules', () => {
+    const settings = {
+      ...createDefaultSettings(), interfaceMode: 'simple' as const, hiddenSidebarViews: ['smart_home', 'music'] as const,
+    };
+    const current = { ...settings, hiddenSidebarViews: [...settings.hiddenSidebarViews] };
+    const enabled = { ...current, ...enableSmartHomeNavigation(current) };
+    expect(isViewVisibleInInterfaceMode(enabled, 'smart_home')).toBe(true);
+    expect(enabled.hiddenSidebarViews).toEqual(['music']);
+    expect(enabled.enabledModules.smart_home).toBe(true);
+    expect(enabled.homeAssistantConfig).toBe(current.homeAssistantConfig);
+  });
+});

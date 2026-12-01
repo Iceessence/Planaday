@@ -102,7 +102,7 @@ export const CommandPalette: React.FC = () => {
       ['music', 'Go to Navidrome Music Player', 'music'],
       ['ai_assistant', 'Go to Local & BYOK AI Assistant'],
     ];
-    const enabledNavItems = navItems.filter(([, , mod]) => !mod || isModuleEnabled(mod));
+    const enabledNavItems = navItems.filter(([view, , mod]) => view === 'smart_home' || !mod || isModuleEnabled(mod));
     const customTabActions: PaletteAction[] = (settings.customTabs ?? []).map((ct) => ({
       id: `custom-tab-${ct.id}`,
       group: 'Custom Tabs',

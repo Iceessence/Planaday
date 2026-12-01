@@ -5,6 +5,11 @@ on:
     branches: ["main"]
   workflow_dispatch:
     inputs:
+      require_signed_apk:
+        description: "Require an APK signed by the existing Planaday sideload certificate"
+        required: false
+        default: false
+        type: boolean
       build_release_aab:
         description: "Build signed Android App Bundle (.aab) when repository signing secrets are configured"
         required: false
@@ -58,7 +63,7 @@ jobs:
           echo "ANDROID_VERSION_CODE=$ANDROID_VERSION_CODE" >> "$GITHUB_ENV"
           node scripts/configure-android.mjs . "$ANDROID_VERSION_CODE"
 
-      - name: Build Signed Android Release APK (or Debug Fallback when secrets absent)
+      - name: Build Android APK
         id: android_apk
         working-directory: android
         env:
@@ -66,9 +71,16 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUIRE_SIGNED_APK: ${{ inputs.require_signed_apk }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
           chmod +x ./gradlew
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            expected_cert="$(printf '%s' "$ANDROID_SIGNING_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')"
+            if ! [[ "$expected_cert" =~ ^[[:xdigit:]]{64}$ ]]; then
+              echo "::error::Set ANDROID_SIGNING_CERT_SHA256 to the verified certificate of the existing sideload distribution."
+              exit 1
+            fi
             keystore="$(mktemp --suffix=.jks)"
             trap 'rm -f "$keystore"' EXIT
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
@@ -81,18 +93,66 @@ jobs:
             echo "apk_path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
             echo "artifact_name=Planaday-Android-Signed-Release-APK" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::ANDROID_KEYSTORE_* repository secrets are not all configured. Building an unsigned/debug APK fallback (cannot upgrade a permanently signed install in place; configure all 4 secrets for seamless in-place APK upgrades)."
+            if [ "$REQUIRE_SIGNED_APK" = true ] || [ -n "$ANDROID_SIGNING_CERT_SHA256$ANDROID_KEYSTORE_BASE64$ANDROID_KEYSTORE_PASSWORD$ANDROID_KEY_ALIAS$ANDROID_KEY_PASSWORD" ]; then
+              echo "::error::The existing signing keystore and all signing secrets are required for an update APK."
+              exit 1
+            fi
+            echo "::warning::This debug APK is for disposable test installs. The signing certificate can differ between runs."
             ./gradlew assembleDebug --no-daemon
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "apk_path=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
-            echo "artifact_name=Planaday-Android-Debug-APK" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=Planaday-Android-Debug-Test-Only-APK" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Verify Android APK identity, version and signing certificate
+        env:
+          APK: ${{ steps.android_apk.outputs.apk_path }}
+          SIGNED: ${{ steps.android_apk.outputs.signed }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+          ANDROID_MINIMUM_INSTALLED_VERSION_CODE: ${{ vars.ANDROID_MINIMUM_INSTALLED_VERSION_CODE }}
+        run: |
+          build_tools="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          apk="android/$APK"
+          "$build_tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-signing.txt"
+          "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
+          expected_name="$(node -p 'require("./package.json").version')"
+          grep -F "package: name='com.dayplana.planner' versionCode='$ANDROID_VERSION_CODE' versionName='$expected_name'" "$RUNNER_TEMP/apk-badging.txt"
+          actual_cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-signing.txt" | tr 'A-F' 'a-f')"
+          if ! [[ "$actual_cert" =~ ^[[:xdigit:]]{64}$ ]] || [ "$(grep -c 'certificate SHA-256 digest:' "$RUNNER_TEMP/apk-signing.txt")" -ne 1 ]; then
+            echo "::error::Expected a single verified Android APK signer."
+            exit 1
+          fi
+          if [ "$SIGNED" = true ]; then
+            expected_cert="$(printf '%s' "$ANDROID_SIGNING_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')"
+            if [ "$actual_cert" != "$expected_cert" ]; then
+              echo "::error::APK signature does not match the authorized sideload certificate."
+              exit 1
+            fi
+            minimum_code="${ANDROID_MINIMUM_INSTALLED_VERSION_CODE:-0}"
+            if ! [[ "$minimum_code" =~ ^(0|[1-9][0-9]{0,9})$ ]] || [ "$ANDROID_VERSION_CODE" -le "$minimum_code" ]; then
+              echo "::error::APK version code must exceed the configured installed baseline."
+              exit 1
+            fi
+            if grep -q "^application-debuggable" "$RUNNER_TEMP/apk-badging.txt"; then
+              echo "::error::The release APK must not be debuggable."
+              exit 1
+            fi
+          fi
+          apk_dir="$(dirname "$apk")"
+          (cd "$apk_dir" && sha256sum "$(basename "$apk")") > "$apk_dir/SHA256SUMS"
+          printf 'ApplicationId=com.dayplana.planner\nVersionName=%s\nVersionCode=%s\nCertificateSHA256=%s\nReleaseSigned=%s\nSourceCommit=%s\nBuild=%s.%s\n' \
+            "$expected_name" "$ANDROID_VERSION_CODE" "$actual_cert" "$SIGNED" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$apk_dir/build-info.txt"
+          cat "$apk_dir/build-info.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Downloadable Android APK
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.android_apk.outputs.artifact_name }}
-          path: ${{ steps.android_apk.outputs.apk_path }}
+          if-no-files-found: error
+          path: |
+            ${{ steps.android_apk.outputs.apk_path }}
+            android/app/build/outputs/apk/*/SHA256SUMS
+            android/app/build/outputs/apk/*/build-info.txt
 
       - name: Build Signed Android App Bundle (.aab) for Google Play (Optional, Secret-Gated)
         if: inputs.build_release_aab
@@ -117,6 +177,10 @@ jobs:
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+          bundle="app/build/outputs/bundle/release/app-release.aab"
+          jarsigner -verify "$bundle"
+          keytool -printcert -jarfile "$bundle" > "$RUNNER_TEMP/planaday-bundle-cert.txt"
+          grep -q 'SHA256:' "$RUNNER_TEMP/planaday-bundle-cert.txt"
 
       - name: Upload Signed Android App Bundle (.aab)
         if: inputs.build_release_aab

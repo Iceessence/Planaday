@@ -898,6 +898,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         patch.operatingMode !== undefined ||
         patch.syncServerUrl !== undefined ||
         patch.syncFallbackUrl !== undefined ||
+        patch.syncFallbackEndpoints !== undefined ||
         patch.syncAuthToken !== undefined ||
         patch.syncPolicy !== undefined
       ) {
