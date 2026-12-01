@@ -112,7 +112,8 @@ jobs:
           ANDROID_MINIMUM_INSTALLED_VERSION_CODE: ${{ vars.ANDROID_MINIMUM_INSTALLED_VERSION_CODE }}
         run: |
           build_tools="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          apk="android/$APK"
+          apk="$APK"
+          test -f "$apk"
           "$build_tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-signing.txt"
           "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
           expected_name="$(node -p 'require("./package.json").version')"

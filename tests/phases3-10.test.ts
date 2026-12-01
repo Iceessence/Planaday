@@ -10,6 +10,7 @@ import { computeWetNirComparison, type WetNirPairRecord } from '../src/core/labS
 import { partitionTabsByPage, type PlannerNavTab } from '../src/modules/planner/DigitalPlannerView';
 import { BUILTIN_STICKERS, STICKER_CATEGORIES } from '../src/data/stickers';
 import { PLANADAY_CHANGELOG } from '../src/data/changelog';
+import { PLANADAY_RELEASE } from '../src/core/releaseInfo';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -270,7 +271,8 @@ describe('Phases 3–10 — Task Calendar, Duration/Distraction, Lab Wet/NIR Sta
     expect(PLANADAY_CHANGELOG.some((c) => c.version === '3.0.0')).toBe(true);
     expect(PLANADAY_CHANGELOG.some((c) => c.version === '4.0.0')).toBe(true);
     expect(PLANADAY_CHANGELOG.some((c) => c.version === '4.1.0')).toBe(true);
-    expect(PLANADAY_CHANGELOG[0].version).toBe('5.0.0');
+    expect(PLANADAY_CHANGELOG.some((c) => c.version === '5.0.0')).toBe(true);
+    expect(PLANADAY_CHANGELOG[0].version).toBe(PLANADAY_RELEASE.version);
     expect(window.localStorage.length).toBe(0);
   });
 });

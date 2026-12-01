@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.1',
+    date: '2026-11-30',
+    title: 'Saved connections and Android update recovery',
+    highlights: ['Find Smart Home from Settings, navigation, or Global Search.'],
+    bugFixes: ['Keep the legacy account cache and session when startup cannot verify the saved server.'],
+    performanceAndSync: ['Probe saved addresses independently and verify the server before sending credentials to an alternate address.'],
+    mobileAndUx: ['View Android permissions and APK signing details in Settings.'],
+    storageAndData: ['Restore appearance and planner preferences separately from records and pending changes.'],
+    knownLimitations: ['Earlier GitHub debug APKs signed with a different certificate require a verified backup and migration before changing distributions.'],
+  },
+  {
     version: '5.0.0',
     date: '2026-11-28',
     title: 'Tasks Inbox, lighter attachment sync, and coordinated app updates',

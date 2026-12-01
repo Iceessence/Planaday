@@ -4,6 +4,13 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.1] — November 30, 2026 — Phase 01 candidate
+
+- Keep saved Planaday addresses and sessions together when switching between verified addresses. Retain the legacy cache if startup account verification is unavailable.
+- Find Home Assistant from Settings, navigation, or Global Search. View Android permission and signing diagnostics in Settings.
+- Restore presentation and planner preferences independently of notes, attachments and pending changes. Ordinary exports redact legacy credentials.
+- Establish the permanent Android sideload signing distribution. The earlier GitHub debug APK uses a different certificate and requires a separately verified migration. [Android update and recovery](docs/development-program/ANDROID_UPDATE_RECOVERY.md)
+
 ## [5.0.0] — November 28, 2026
 
 ### Master repair checkpoint
