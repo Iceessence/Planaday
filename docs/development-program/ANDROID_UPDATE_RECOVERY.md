@@ -2,7 +2,9 @@
 
 Use this runbook for the existing Capacitor app with package ID `com.dayplana.planner`. Identify the exact installed distribution and version code before selecting an update.
 
-The owner's working GitHub Actions archive matches build **5021**, version **5.0.0**, with APK certificate SHA-256 `c6811e51c0d4c8f606658e75880da653c522f65cf3cd0ec9d571159ee92da729`. The archive download digest identifies the artifact, and the inner APK's signing certificate determines Android update compatibility. The permanent sideload certificate authorized for future builds has SHA-256 `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`. Keep the old installation intact until its data has been backed up, the restore has been verified, and the owner approves the migration. [Artifact evidence](phases/01.md#android-artifact-and-upgrade-evidence)
+The owner's working GitHub Actions archive matches build **5021**, version **5.0.0**, with APK certificate SHA-256 `c6811e51c0d4c8f606658e75880da653c522f65cf3cd0ec9d571159ee92da729`. The archive download digest identifies the artifact, and the inner APK's signing certificate determines Android update compatibility. The permanent sideload certificate authorized for future builds has SHA-256 `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`. To retain app-local data, keep the old installation intact through backup and restore verification. [Artifact evidence](phases/01.md#android-artifact-and-upgrade-evidence)
+
+The [5.0.1 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.1-rc.1) provides the permanent-signer APK for fresh installation. Android requires removal of a mismatched previously installed package before accepting the fresh installation on that device. Removal deletes app-local data. The owner declined the personal backup check, so release verification covers the clean-install package and the separately tested fixture migration.
 
 ## Capture the installed package identity
 
