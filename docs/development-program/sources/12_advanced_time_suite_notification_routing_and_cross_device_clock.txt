@@ -1,0 +1,903 @@
+# PLANADAY — CONSOLIDATED PROMPT 12 OF 32
+## Advanced Time Suite, notification routing and cross-device clock
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–11 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Extend prompt 05 core scheduling using account/workspace identities and the sync engine. Coordinate OS widgets/watch interfaces via contracts; physical widget implementations are later.
+
+Additional source context:
+- The daily-use goal spans planning, productivity, music, household management, Smart Home, knowledge management, professional work, alarms and timers, time management, personal analytics, automation, and AI-assisted workflows.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Calendar-aware exceptions and reusable profiles
+
+### Vacation, holiday and calendar-aware exceptions
+
+**Requirement reference S05.08**
+
+Support optional:
+
+- Vacation Mode.
+- Holiday Mode.
+- Sick Day Mode.
+- Work From Home Mode.
+- Weekend Mode.
+- Travel Mode.
+- Custom schedule profiles.
+
+Allow manually configured exceptions and explicitly authorized calendar-linked exceptions.
+
+Examples:
+
+- Skip work alarms during vacation.
+- Use a later alarm on public holidays.
+- Pause work alarms while away.
+- Use a different wake-up time when working from home.
+- Resume normal alarms after a trip.
+
+Allow choosing affected alarms.
+
+Preview affected dates and occurrences.
+
+Support appropriate regional holiday calendars.
+
+Do not automatically disable critical alarms merely because a calendar event has a vacation or holiday label.
+
+Use the last confirmed local schedule when calendar data is unavailable and indicate stale information.
+
+### Alarm profiles and templates
+
+**Requirement reference S05.09**
+
+Provide reusable profiles:
+
+- Normal Workday.
+- Weekend.
+- Early Shift.
+- Late Shift.
+- Vacation.
+- Travel.
+- Exercise.
+- Study.
+- Custom.
+
+Profiles may include:
+
+- Multiple alarms.
+- Wake-up times.
+- Sounds.
+- Snooze settings.
+- Gradual volume settings.
+- Vibration settings.
+- Bedtime schedules.
+- Home Assistant routines.
+- Calendar exceptions.
+- Device-specific behavior.
+
+Support manual switching and optional scheduled activation.
+
+Preview changes before applying them.
+
+Do not delete underlying alarms when switching profiles.
+
+## Workstream 2: World clock, bedtime, sunrise, sleep, focus and analytics
+
+### World Clock and timezone tools
+
+**Requirement reference S05.19**
+
+Support:
+
+- Local time.
+- Multiple cities.
+- Multiple timezones.
+- City and timezone search.
+- Analog clocks.
+- Digital clocks.
+- Twelve-hour and twenty-four-hour formats.
+- Local dates.
+- Daylight saving time.
+- Time differences.
+- Day and night indicators.
+- Favorites.
+- Reordering.
+- Widgets.
+
+Add:
+
+- Meeting time comparisons.
+- Timezone conversion.
+- Date conversion.
+- Multi-city meeting planner.
+- Visual timezone timeline.
+- Travel destination time.
+- Home timezone display.
+- Optional sunrise and sunset.
+
+Use current timezone database rules rather than fixed offsets.
+
+Integrate with Calendar and Travel.
+
+### Bedtime and wake-up schedules
+
+**Requirement reference S05.20**
+
+Support:
+
+- Target bedtime.
+- Target wake-up time.
+- Selected weekdays.
+- Different weekday and weekend schedules.
+- Bedtime reminders.
+- Wake-up alarms.
+- Wind-down reminders.
+- Sleep-duration goals.
+- Time until bedtime.
+- Time until wake-up.
+- Estimated available sleep duration.
+- Vacation exceptions.
+- Pausing schedules.
+- Bedtime profiles.
+
+Support optional routines involving:
+
+- Home Assistant lighting.
+- Climate adjustments.
+- Sleep sounds.
+- Music.
+- Screen-dimming preferences.
+- Supported Do Not Disturb integration.
+- Supported system bedtime settings.
+- Journaling.
+- Reading.
+- Next-day planning.
+
+Do not claim access to privileged Digital Wellbeing or Android Bedtime Mode controls that third-party applications cannot use.
+
+Provide supported alternatives and settings links.
+
+Keep bedtime schedules independent of optional health-data access.
+
+### Sunrise alarms
+
+**Requirement reference S05.21**
+
+Provide:
+
+- Configurable sunrise duration.
+- Gradual screen brightness where supported.
+- Warm-to-bright visual transitions.
+- Peaceful sounds.
+- Independent audio fade-in.
+- Optional Home Assistant lighting.
+- Target light brightness.
+- Color temperature.
+- Room and light selection.
+
+Example:
+
+- Begin gradually brightening bedroom lights twenty minutes before the alarm.
+- Start peaceful audio at the alarm time.
+- Activate an optional morning routine after dismissal.
+
+Respect Android battery and lock-screen restrictions.
+
+If early fullscreen sunrise display is unsupported, provide alternatives such as Home Assistant lighting.
+
+Do not leave the screen unnecessarily active overnight.
+
+The primary alarm must ring even if the sunrise routine fails.
+
+### Sleep sounds and sleep timer
+
+**Requirement reference S05.22**
+
+Provide original or appropriately licensed:
+
+- Rain.
+- Ocean.
+- Forest.
+- White noise.
+- Pink noise.
+- Brown noise.
+- Fan sounds.
+- Ambient music.
+- Soft instrumental sounds.
+- Custom local audio.
+- Downloaded Planaday music.
+
+Support:
+
+- Continuous playback.
+- Sleep timer.
+- Gradual fade-out.
+- Looping.
+- Volume.
+- Saved presets.
+- Optional sound mixing.
+- Automatic stop times.
+
+Reuse appropriate music architecture.
+
+Avoid competing audio engines.
+
+Ensure sleep audio responds correctly when an alarm rings.
+
+Do not represent sleep sounds as medical treatment.
+
+### Focus sessions and advanced routines
+
+**Requirement reference S05.23**
+
+Support:
+
+- Pomodoro.
+- Custom work and break intervals.
+- Long breaks.
+- Repeating cycles.
+- Study timers.
+- Exercise intervals.
+- Cooking sequences.
+- Household routines.
+- Laboratory procedure timers.
+- Multi-stage timers.
+
+Link sessions to:
+
+- Tasks.
+- Projects.
+- Calendar.
+- Goals.
+- Habits.
+- Chores.
+- Laboratory methods.
+- Music playlists.
+- Home Assistant scenes.
+
+Support stage names, durations, sounds, vibration and completion actions.
+
+Allow pausing complete sequences and supported individual stages.
+
+Automation failures must not corrupt timer state.
+
+Clearly document timing limitations for laboratory or consequential workflows.
+
+Do not represent Planaday as validated safety-critical timing equipment.
+
+### Clock and Time Suite analytics
+
+**Requirement reference S05.24**
+
+### Alarm statistics
+
+Track actual:
+
+- Scheduled occurrences.
+- Alarms that rang.
+- Dismissals.
+- Snoozes.
+- Reliably observable missed alarms.
+- Skipped occurrences.
+- Paused occurrences.
+- Average snooze count.
+- Average dismissal latency.
+- Schedule consistency.
+- Execution failures.
+- Scheduling reliability.
+
+### Timer statistics
+
+Track:
+
+- Started timers.
+- Completed timers.
+- Canceled timers.
+- Preset usage.
+- Total timed duration.
+- Active duration.
+- Paused duration.
+- Time by category, task, project and workspace.
+
+### Stopwatch statistics
+
+Track:
+
+- Session count.
+- Total measured duration.
+- Average duration.
+- Longest session.
+- Lap statistics.
+- Activity trends.
+- Historical comparisons.
+
+### Bedtime statistics
+
+Track:
+
+- Scheduled bedtime.
+- Scheduled wake-up.
+- Estimated sleep opportunity.
+- Routine completion.
+- Schedule consistency.
+- User-confirmed bedtime and wake-up.
+
+Do not infer actual sleep duration solely from alarm dismissal or inactivity.
+
+Distinguish measured, estimated and user-entered information.
+
+Provide Daily, Weekly, Monthly and Yearly reports, charts, heatmaps, saved filters and appropriate exports.
+
+## Workstream 3: Cross-module and cross-device time integration
+
+### Integrate Clock throughout Planaday
+
+**Requirement reference S05.25**
+
+Allow access from:
+
+- Today Spread.
+- Calendar.
+- Daily Spread.
+- Tasks.
+- Chores.
+- Goals and Habits.
+- Routines.
+- Projects.
+- Laboratory.
+- Quick Glance.
+- Dashboard.
+- Custom Tabs.
+- Automation.
+- AI Assistant.
+
+Examples:
+
+- Start a focus timer from a task.
+- Start laundry timers from chores.
+- Start cooking timers from recipe steps.
+- Record laboratory stopwatch sessions.
+- Create an alarm from a calendar event.
+- Pause work alarms during vacation.
+- Display tomorrow's first alarm on Today.
+- Activate an office scene during focus.
+- Count focus sessions toward a goal.
+
+Reuse canonical clock services.
+
+### AI-assisted Clock management
+
+**Requirement reference S05.26**
+
+Support structured authorized requests such as:
+
+- Wake me tomorrow at 6:30 AM.
+- Skip tomorrow's work alarm.
+- Pause work alarms for five days.
+- Pause work alarms between December 20 and January 3.
+- Set a forty-five-minute laundry timer.
+- Start a twenty-five-minute focus session.
+- Show my next alarm.
+- Show paused alarms.
+- Create a schedule allowing seven hours in bed.
+
+Require:
+
+- Input validation.
+- Timezone awareness.
+- Clear date interpretation.
+- Permission checks.
+- Bulk-change previews.
+- Execution confirmation.
+- Safe undo where appropriate.
+
+Do not claim successful scheduling until native status is known.
+
+Prevent unauthorized AI actions from disabling critical alarms.
+
+### Widgets, shortcuts and Wear OS
+
+**Requirement reference S05.27**
+
+Provide supported Android home-screen widgets:
+
+- Next alarm.
+- Upcoming alarms.
+- Quick alarm creation.
+- Active timers.
+- Favorite timer presets.
+- Stopwatch.
+- World Clock.
+- Bedtime.
+- Focus.
+- Configurable Clock dashboard.
+
+Provide shortcuts to create alarms, start timers, open stopwatch, open bedtime and start favorite focus sessions.
+
+Investigate useful Android Quick Settings tiles.
+
+Investigate optional Wear OS integration, particularly compatibility with my Google Pixel Watch 5, 45 mm.
+
+Where supported, allow:
+
+- Viewing the next alarm.
+- Alarm notifications.
+- Snooze.
+- Dismiss.
+- Viewing active timers.
+- Starting favorite timers.
+- Pausing and resuming timers.
+- Stopwatch controls.
+- Supported watch complications.
+
+Do not claim a watch application exists unless implemented and tested.
+
+Preserve phone-only operation.
+
+Prevent unintended duplicate alarms across devices.
+
+### Clock synchronization architecture
+
+**Requirement reference S05.28**
+
+Prepare and integrate optional synchronization for:
+
+- Alarm definitions.
+- Profiles.
+- Appropriate sound configuration.
+- Exceptions.
+- Pause schedules.
+- Timer presets.
+- Stopwatch history.
+- Bedtime schedules.
+- Focus templates.
+- Historical analytics.
+
+Separate synchronized definitions from device-specific execution.
+
+Allow selecting:
+
+- Phone only.
+- Desktop only.
+- Selected devices.
+- All authorized devices.
+- Supported wearable.
+
+Do not automatically ring all synchronized devices.
+
+Use explicit execution ownership for active timers and completion actions.
+
+Prevent duplicate execution and preserve offline changes.
+
+Complete distributed verification during original requirements 7.
+
+**Requirement reference S07.07**
+
+Synchronize optional:
+
+- Alarm definitions.
+- Alarm profiles.
+- Alarm exceptions.
+- Pause schedules.
+- Vacation schedules.
+- Timer presets.
+- Stopwatch history.
+- Bedtime schedules.
+- Focus templates.
+- Clock analytics.
+
+Separate shared definitions from device-specific execution.
+
+Support explicit alarm execution destinations:
+
+- Phone only.
+- Desktop only.
+- Selected devices.
+- All authorized devices.
+- Supported wearable.
+
+Do not automatically ring all synchronized devices by default.
+
+Do not create duplicate native scheduling when definitions synchronize.
+
+For active cross-device timers, where supported, use stable session identities and explicit execution ownership.
+
+Prevent duplicate completion actions.
+
+Handle:
+
+- Offline alarm edits.
+- Conflicting alarm schedules.
+- Offline occurrence skipping.
+- Offline pause scheduling.
+- Device disconnection.
+- Device replacement.
+- Timezone changes.
+- Application restart.
+- APK upgrades.
+- Synchronization retries.
+- Clock drift.
+- Ownership changes.
+
+An unavailable server must never prevent a valid local alarm from ringing.
+
+Revoked device ownership must be enforced when connectivity permits, with clear handling of unavoidable offline limitations.
+
+Equivalent repeated requirements in this section are incorporated by reference from S05.28. Apply them in this section’s context as well.
+
+## Workstream 4: Clock/music interaction and interface
+
+### Music interaction and interface quality
+
+**Requirement reference S05.29**
+
+Support configurable alarm interaction with music:
+
+- Pause.
+- Duck.
+- Continue where appropriate.
+- Resume after dismissal.
+- Do not resume automatically.
+- Restore previous playback state.
+
+Use supported audio-focus mechanisms.
+
+Keep alarm and media audio independent.
+
+Do not apply music ReplayGain or equalization to alarms unless explicitly supported and selected.
+
+Do not lose playback position or queue.
+
+Create a beautiful Clock interface with:
+
+- Large readable displays.
+- Clear alarm cards.
+- Compact and detailed layouts.
+- Accessible controls.
+- Predictable gestures.
+- Visible pause and skip indicators.
+- Search and filtering.
+- Favorite presets.
+- Themes.
+- Custom colors.
+- Analog and digital styles.
+- Responsive desktop and Android layouts.
+- Screen-reader support.
+- Font scaling.
+- Reduced-motion support.
+
+Make alarm dismissal especially simple and reliable.
+
+## Workstream 5: Notification ownership, routing and native behavior
+
+### Notification ownership
+
+**Requirement reference S15.01**
+
+Associate every alarm, timer, reminder and notification with its appropriate:
+
+- Originating user.
+- Assigned family member.
+- Workspace.
+- Module.
+- Server.
+- Target device or device group.
+- Scheduled time and timezone.
+- Visibility and privacy configuration.
+
+### Notification appearance
+
+**Requirement reference S15.02**
+
+Allow notifications to optionally display:
+
+- Family member name and avatar.
+- Workspace name, icon and color.
+- Alarm or timer name.
+- Originating module.
+- Associated task or event.
+- Remaining time.
+- Relevant actions.
+
+Examples include Personal — Morning Alarm, Work — Meeting Reminder and Family — Laundry Timer.
+
+Provide privacy options to hide names, workspaces and sensitive content on locked devices.
+
+### Notification settings synchronization
+
+**Requirement reference S15.03**
+
+Allow users to choose whether notification preferences are consistent or independent across:
+
+- All their devices.
+- Individual device categories.
+- Selected devices.
+- Workspaces.
+- Profiles.
+- Authorized family groups.
+- Individual notification categories.
+
+Include configurable synchronization of sounds, vibration preferences, volume, quiet hours, snooze duration, notification appearance and reminder behavior.
+
+Adapt sound selections and platform-specific preferences when identical behavior is unsupported.
+
+Operating-system notification permissions must remain device-specific.
+
+### Alarm and timer routing
+
+**Requirement reference S15.04**
+
+Allow users to select whether alarms and timers activate on:
+
+- The originating device.
+- All their devices.
+- Selected devices.
+- Their currently preferred device.
+- Devices associated with a workspace.
+- Authorized household devices.
+- Devices belonging to an assigned family member who has authorized delivery.
+
+Separate synchronization of alarm definitions from actual alarm activation.
+
+For example, an alarm may exist on every device but only sound on the user's phone.
+
+### Multi-device alarm behavior
+
+**Requirement reference S15.05**
+
+Support configurable behavior including:
+
+- Ring every selected device.
+- Ring one preferred device.
+- Dismiss on every device when one is dismissed.
+- Dismiss devices independently.
+- Synchronize snooze actions.
+- Keep snooze actions device-specific.
+- Synchronize timer progress.
+- Maintain independent copies of timers.
+
+Use stable event identifiers, synchronized scheduling and deduplication.
+
+Handle disconnected devices and delayed events safely.
+
+Do not silently suppress a locally scheduled critical alarm merely because server confirmation is unavailable.
+
+### Android alarm reliability
+
+**Requirement reference S15.06**
+
+Preserve and improve:
+
+- Full-screen alarm experiences where Android permits them.
+- Screen wake behavior.
+- Easy dismiss and snooze controls.
+- Peaceful alarm sounds.
+- Gradually increasing volume.
+- Vibration settings.
+- Notification channels.
+- Exact alarm scheduling where authorized.
+- Restoration after device reboot.
+
+Correctly handle notification permissions, exact alarm permissions, full-screen intent restrictions and battery optimization.
+
+Alarms must continue functioning when switching workspaces or profiles, closing the application or losing server connectivity, subject to operating-system restrictions.
+
+### Unified notification center
+
+**Requirement reference S15.07**
+
+Create a notification center with filtering by workspace, family member, device, module, priority, date and read status.
+
+Allow users to synchronize read and dismissed states across devices or maintain them independently.
+
+Provide independently configurable quiet hours, notification routing rules and escalation preferences.
+
+### Family notification policies
+
+**Requirement reference S15.08**
+
+Allow authorized family administrators to configure shared household notification defaults and assigned reminders.
+
+Allow members to independently customize ordinary personal preferences.
+
+Do not expose private notification content to unrelated family profiles.
+
+### Validation
+
+**Requirement reference S15.09**
+
+Test overlapping alarms, multiple profiles, synchronized and independent settings, offline operation, reboot restoration, device switching, simultaneous dismissals, duplicate notifications and locked-device privacy.
+
+Document expected behavior when devices are disconnected or operating-system permissions are unavailable.
+
+### Notifications
+
+**Requirement reference S42.05**
+
+Ensure notifications identify the correct account, workspace and profile when relevant.
+
+Allow users to control notification visibility for each account and workspace.
+
+Prevent private information from appearing in another account's notification context.
+
+## Workstream 6: Complete Time Suite acceptance
+
+### Mandatory testing
+
+**Requirement reference S05.30**
+
+Test:
+
+- Fresh and upgraded APKs.
+- Screen-on alarms.
+- Screen-off alarms.
+- Screen wake.
+- Fullscreen presentation.
+- Lock-screen snooze.
+- Lock-screen dismissal.
+- Immediate sound and vibration cancellation.
+- Background execution.
+- Ordinary process termination.
+- Offline execution.
+- Server outages.
+- Music interaction.
+- Reboot recovery.
+- Timezone changes.
+- Daylight saving transitions.
+- Doze.
+- Battery Saver.
+- Missing permissions.
+- Skip today.
+- Skip tomorrow.
+- Skip multiple dates.
+- Restore occurrence.
+- Pause five days.
+- Pause between dates.
+- Resume early.
+- Extend pause.
+- Automatic resumption.
+- Overlapping pause intervals.
+- Sound previews.
+- Imported sounds.
+- Local fallback.
+- Actual gradual-volume progression.
+- Multiple timers.
+- Sequential and parallel timers.
+- Timer completion.
+- Notification actions.
+- Stopwatch laps.
+- Saved sessions.
+- Wall-clock changes.
+- World Clock.
+- Bedtime.
+- Sunrise routines.
+- Widgets.
+- AI actions.
+- Home Assistant integration.
+- Duplicate execution prevention.
+
+Use deterministic clocks for recurrence tests and actual native scheduling where applicable.
+
+Measure timer drift and scheduling lateness separately.
+
+Measure software gain progression and physical output where practical.
+
+Distinguish automated, emulator and physical-device results.
+
+Run applicable automated tests, typechecks, builds and Android packaging.
+
+### Required deliverables
+
+**Requirement reference S05.31**
+
+Provide:
+
+1. Updated repository.
+2. Comprehensive changelog.
+3. Google Clock feature-parity matrix.
+4. Native alarm architecture documentation.
+5. Timer and stopwatch architecture documentation.
+6. Fullscreen alarm verification.
+7. Fullscreen timer verification.
+8. Screen-wake and lock-screen results.
+9. Alarm scheduling reliability results.
+10. Alarm exception documentation.
+11. Pause and vacation verification.
+12. Gradual-volume measurements.
+13. Sound library inventory and licensing.
+14. Timer accuracy results.
+15. Stopwatch accuracy results.
+16. World Clock documentation.
+17. Bedtime documentation.
+18. Sunrise alarm documentation.
+19. Focus and interval timer documentation.
+20. Clock analytics definitions.
+21. Widget and shortcut verification.
+22. Wear OS feasibility and implementation status.
+23. Music and Home Assistant integration results.
+24. APK upgrade and reboot recovery results.
+25. Permission and Android policy limitations.
+26. Automated test and build results.
+27. Updated durable implementation checklist.
+
+Do not declare Planaday ready to replace Google Clock until essential alarm reliability has actually been verified.
+
+Implement a comprehensive native time-management system without sacrificing battery life, data integrity or playback reliability.
+
+### Final native Clock acceptance testing
+
+**Requirement reference S08.13**
+
+This is release-blocking.
+
+Verify:
+
+- Screen-on alarm execution.
+- Screen-off alarm execution.
+- Screen wake.
+- Fullscreen alarm presentation where permitted.
+- Lock-screen dismissal.
+- Lock-screen snoozing.
+- Immediate cancellation of audio and vibration.
+- Background alarm execution.
+- Ordinary process termination recovery.
+- Offline alarm operation.
+- Reboot recovery.
+- APK upgrade recovery.
+- Timezone changes.
+- Doze.
+- Battery Saver.
+- Permission-denial handling.
+- Local sound fallback.
+- Peaceful alarm sounds.
+- Gradual-volume progression.
+- Stable media volume.
+- Skip today's alarm.
+- Skip tomorrow's alarm.
+- Skip selected occurrences.
+- Pause for five days.
+- Pause between dates.
+- Resume early.
+- Automatically resume after vacation.
+- Preserve recurrence after dismissal.
+- Multiple simultaneous alarms.
+- Multiple timers.
+- Fullscreen timer completion.
+- Timer accuracy.
+- Stopwatch accuracy.
+- Notification controls.
+- World Clock.
+- Bedtime.
+- Sunrise.
+- Sleep sounds.
+- Focus sessions.
+- Widgets.
+- Clock synchronization.
+- AI authorization.
+
+Measure timer accuracy, scheduling lateness and actual gain progression.
+
+Complete the current Google Clock feature-parity matrix.
+
+Document privileged or device-specific features that cannot be reproduced.
+
+Do not claim reliable behavior after Android force-stop or on fully powered-off devices unless actually supported.
+
+Equivalent repeated requirements in this section are incorporated by reference from S05.30. Apply them in this section’s context as well.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

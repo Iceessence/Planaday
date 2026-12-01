@@ -4,6 +4,8 @@ Dayplana merges the warmth, calm, and spatial joy of a beloved physical paper pl
 
 See the [deployment and update guide](docs/deployment/README.md) for Dockge, Android, Windows, and device pairing.
 
+The [development program handoff](docs/development-program/DEVELOPMENT_HANDOFF.md) records the 32-phase sequence, current checkpoint, and GitHub release requirements for future development sessions.
+
 ## Architecture & Core Non-Negotiables
 - **Unified Life Graph**: Single authoritative record store (`IndexedDB` via Dexie locally + `node:sqlite` WAL in Docker) — never duplicates lists across Today, Tasks, Chores, Calendar, Notes, Diary, or Kitchen.
 - **Zero `localStorage` & Zero Word Limits**: All records, 100k+ word notes, revisions, and content-addressed binary blobs (photos, PDFs, voice memos, custom stickers) live in IndexedDB + Blob store locally and `/data` in Docker.

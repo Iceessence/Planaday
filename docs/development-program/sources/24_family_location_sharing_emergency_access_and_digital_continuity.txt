@@ -1,0 +1,231 @@
+# PLANADAY — CONSOLIDATED PROMPT 24 OF 32
+## Family location sharing, emergency access and digital continuity
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–23 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Build two opt-in, separately scoped privacy-sensitive capabilities: transparent family location and limited trusted-contact emergency access. Never create hidden tracking or an encryption bypass.
+
+Additional source context:
+- Location sharing must be optional, transparent and controllable by the person whose location is shared.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Consent-based family location
+
+### Location sharing
+
+**Requirement reference S53.01**
+
+Allow authorized users to share their location with selected family members, friends or trusted contacts.
+
+Support:
+
+- One-time location sharing.
+- Temporary live location sharing.
+- Scheduled sharing.
+- Continuous sharing when explicitly enabled.
+- Approximate location.
+- Precise location.
+- Immediate sharing suspension.
+
+Clearly display who can currently access the user's location.
+
+### Family map
+
+**Requirement reference S53.02**
+
+Create a family map displaying authorized members and supported information such as:
+
+- Last reported location.
+- Last update time.
+- Location accuracy.
+- Sharing status.
+- Saved places.
+- Optional device battery information.
+- Optional estimated arrival information when supported.
+
+Never present stale locations as live locations.
+
+### Saved places
+
+**Requirement reference S53.03**
+
+Allow users to create configurable places such as home, work, school, gym, grocery store and other custom locations.
+
+Support configurable geofence boundaries.
+
+### Location-based automation
+
+**Requirement reference S53.04**
+
+Allow users to create authorized automations such as:
+
+- Remind me when I arrive home.
+- Display my shopping list when I arrive at the store.
+- Switch to my work workspace when I arrive at work.
+- Notify selected recipients when I arrive at an authorized destination.
+- Start a permitted Home Assistant automation when I arrive home.
+
+Require explicit permission for automations involving another person's location.
+
+### Privacy controls
+
+**Requirement reference S53.05**
+
+Provide independent controls for recipients, precision, sharing schedules, history retention and notification behavior.
+
+Allow users to revoke access immediately.
+
+Prevent hidden location tracking, silent permission changes and unauthorized historical location access.
+
+Do not allow ordinary workspace administrators to bypass individual location consent.
+
+### Location history
+
+**Requirement reference S53.06**
+
+Make location history optional and disabled by default.
+
+Allow configurable retention periods, deletion and export.
+
+Encrypt sensitive location information appropriately.
+
+### Battery optimization
+
+**Requirement reference S53.07**
+
+Use supported geofencing and adaptive location update mechanisms.
+
+Avoid continuous high-accuracy GPS polling unless explicitly necessary and authorized.
+
+Provide battery-saving modes.
+
+### Platform permissions
+
+**Requirement reference S53.08**
+
+Use appropriate Android foreground and background location permissions.
+
+Explain why each permission is needed.
+
+Respect operating system restrictions and applicable app store policies.
+
+### Testing
+
+**Requirement reference S53.09**
+
+Test permission denial, revoked sharing, stale locations, offline devices, inaccurate GPS, geofence transitions and unauthorized access attempts.
+
+Document map provider requirements, potential costs and platform limitations.
+
+Do not represent this module as a guaranteed emergency or personal safety service.
+
+## Workstream 2: Emergency access and digital continuity
+
+### Trusted contacts
+
+**Requirement reference S54.01**
+
+Allow users to designate one or more trusted contacts from existing Planaday accounts.
+
+Require explicit acceptance from the designated contact.
+
+Allow trusted contacts to be removed or replaced.
+
+### Emergency access scopes
+
+**Requirement reference S54.02**
+
+Allow users to select exactly which information may become accessible, including:
+
+- Emergency contact information.
+- Selected documents.
+- Household instructions.
+- Pet care instructions.
+- Important notes.
+- Selected schedules.
+- Selected financial documents.
+- Family workspace information.
+- Other explicitly authorized content.
+
+Do not grant unrestricted master account access by default.
+
+### Access mechanisms
+
+**Requirement reference S54.03**
+
+Support configurable mechanisms such as:
+
+- Immediate access to predefined emergency information.
+- User-approved access requests.
+- Delayed access requests.
+- Preauthorized digital continuity arrangements.
+
+Allow users to configure waiting periods and receive notifications when access is requested.
+
+Provide clear cancellation and revocation mechanisms.
+
+Do not automatically interpret inactivity as proof of death or incapacity.
+
+### Security
+
+**Requirement reference S54.04**
+
+Require strong authentication for configuring emergency access and accepting sensitive requests.
+
+Implement tamper-resistant audit records, notification safeguards and abuse prevention.
+
+Emergency access must not reveal passwords, authentication tokens or private encryption keys unless a separately designed and explicitly authorized recovery mechanism permits the necessary access.
+
+### Encrypted content
+
+**Requirement reference S54.05**
+
+Integrate with the end-to-end encryption architecture.
+
+Require users to explicitly configure how designated encrypted information may be recovered or shared.
+
+Do not introduce hidden decryption backdoors.
+
+### Emergency information card
+
+**Requirement reference S54.06**
+
+Allow users to create an optional emergency information card containing selected contact information, instructions and other user-provided details.
+
+Allow users to control whether the card is accessible from a locked device where supported.
+
+Clearly distinguish emergency information from professional medical or emergency services.
+
+### Digital continuity
+
+**Requirement reference S54.07**
+
+Allow users to designate future ownership arrangements for selected workspaces, projects, family information and shared records.
+
+Provide clear handling of conflicting ownership and organization policies.
+
+### Testing
+
+**Requirement reference S54.08**
+
+Test unauthorized requests, canceled requests, waiting periods, revoked contacts, lost devices, encrypted content and notification failures.
+
+Document the limitations of the emergency access system and ensure users understand that it does not replace legal estate planning or emergency services.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

@@ -1,0 +1,184 @@
+# PLANADAY — CONSOLIDATED PROMPT 31 OF 32
+## ATLAS production hosting, security, scalability and deployment
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–30 before starting. Do not undo their work.
+
+Work on my existing ATLAS self-hosted infrastructure, not a replacement deployment. Inspect the actual topology, versions, services, credentials access and backups; do not assume IPs, VM IDs, disks, radio models or storage pools. Preserve all existing production services and data. Make safe read-only inspections first; require my explicit authorization before production cutover, destructive operations, or Home Assistant Green reset/repurposing. If access is unavailable, provide verified commands/configuration proposals and label them unexecuted. Report actual findings, changes, validation, blockers, rollback and documentation; coordinate Planaday integration with the preceding implementation records. Do not expose unrelated home-network services or infrastructure administration to ordinary users.
+
+PHASE OBJECTIVE
+Send this prompt to the AI with authorized access to ATLAS infrastructure. Stage and verify before exposing any public endpoints.
+
+Deferred infrastructure stage: use the application acceptance evidence from prompt 30 as the baseline. No earlier application phase requires this hosting migration. After authorized changes, rerun affected prompt 30 acceptance checks, including backup/restore, connectivity, authentication, authorization, sync, performance, security, monitoring and rollback. Record actual results and do not certify a changed deployment until its release blockers are resolved.
+
+Additional source context:
+- Evaluate the existing ATLAS infrastructure to support a secure, reliable, scalable multi-user self-hosted Planaday platform.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: ATLAS hosting and infrastructure safeguards
+
+### Infrastructure architecture
+
+**Requirement reference S21.01**
+
+Evaluate appropriate separation of:
+
+- Proxmox host.
+- Docker and Dockge services.
+- Planaday frontend.
+- Planaday backend.
+- Database.
+- File and attachment storage.
+- Background processing.
+- Settings synchronization.
+- Data synchronization.
+- Collaboration services.
+- Cross-server federation.
+- Home Assistant.
+- Local AI services.
+- Infrastructure monitoring.
+- Backup services.
+
+Prefer logical isolation and maintainability without unnecessarily splitting a small application into excessive microservices.
+
+Keep Home Assistant independent of Planaday availability.
+
+### Production security
+
+**Requirement reference S21.02**
+
+Implement appropriate:
+
+- HTTPS.
+- Tailscale connectivity.
+- Restricted network access.
+- Firewall rules.
+- Secure reverse proxy configuration.
+- Secret management.
+- Database access restrictions.
+- Rate limiting.
+- Least-privilege service accounts.
+- Security logging.
+- Vulnerability monitoring.
+- Service isolation.
+
+Never expose Proxmox, Dockge, raw database ports or unrestricted Home Assistant administration directly to ordinary Planaday users or the public internet.
+
+If users outside my household require access, provide a secure architecture that does not grant access to unrelated home network services.
+
+### Multi-server support
+
+**Requirement reference S21.03**
+
+Support multiple independently hosted Planaday server instances.
+
+Define secure server identity, certificate management, trusted federation, account linking and connection verification.
+
+Ensure independent servers cannot automatically access each other's data or settings.
+
+Provide explicit administrative authorization for shared infrastructure monitoring or cross-server configuration management.
+
+### Multi-user and multi-device capacity
+
+**Requirement reference S21.04**
+
+Benchmark realistic workloads involving increasing numbers of:
+
+- User accounts.
+- Profiles.
+- Families.
+- Workspaces.
+- Registered devices.
+- Concurrent sessions.
+- Settings synchronization groups.
+- Settings updates.
+- Notifications.
+- Collaboration events.
+- Attachments.
+- Background synchronization operations.
+
+Evaluate CPU, RAM, database performance, storage, concurrent connections and network throughput.
+
+Determine when caching, database tuning, worker processes or hardware upgrades are needed.
+
+Do not invent supported user counts without benchmark evidence.
+
+### Settings infrastructure
+
+**Requirement reference S21.05**
+
+Ensure the centralized settings system uses efficient storage, indexing, versioning, caching and synchronization.
+
+Avoid duplicating the complete settings configuration for every combination of user, workspace and device.
+
+Use sparse overrides and efficient effective-settings resolution where appropriate.
+
+Prevent broad administrative settings updates from producing unnecessary database load or synchronization storms.
+
+### Backup architecture
+
+**Requirement reference S21.06**
+
+Implement scheduled, encrypted backups with configurable retention and independent backup destinations.
+
+Include:
+
+- Planaday database.
+- User attachments.
+- Settings definitions.
+- Settings values and overrides.
+- Synchronization groups.
+- Administrative policies.
+- Server configuration.
+- Critical application secrets using secure methods.
+- Home Assistant configuration.
+- Relevant Proxmox virtual machines.
+
+Test actual restoration rather than only backup creation.
+
+Verify that restored settings and policies retain their correct scopes and ownership.
+
+### Infrastructure monitoring
+
+**Requirement reference S21.07**
+
+Provide operational metrics for the Planaday Server Owner Control Center.
+
+Use restricted metrics collection interfaces.
+
+Monitor application health, resource utilization, synchronization queues, collaboration connections, database performance and backup results.
+
+Ensure metrics cannot expose private user content or credentials.
+
+### Safe deployment
+
+**Requirement reference S21.08**
+
+Implement versioned releases, migration verification, staging environments, health checks and rollback procedures.
+
+Preserve Android and desktop compatibility during server upgrades.
+
+Test schema changes affecting accounts, workspaces, devices and settings before production deployment.
+
+Do not perform destructive operations, credential rotations or production networking changes without explicit authorization.
+
+### Deliverables
+
+**Requirement reference S21.09**
+
+Provide:
+
+- Production architecture.
+- Infrastructure configuration.
+- Deployment instructions.
+- Benchmark results.
+- Security assessment.
+- Backup and recovery strategy.
+- Monitoring documentation.
+- Remaining limitations.
+- Scaling recommendations.
+
+Clearly distinguish implemented changes from recommendations and unverified assumptions.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

@@ -1,0 +1,3 @@
+# Preserve the bytes supplied in the consolidated prompt archive.
+00_* -text whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof
+[0-3][0-9]_*.txt -text whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof

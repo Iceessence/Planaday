@@ -1,0 +1,338 @@
+# PLANADAY — CONSOLIDATED PROMPT 21 OF 32
+## Android launcher widgets, system shortcuts and desktop quick actions
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–20 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Implement actual native launcher widgets, system tiles and shortcuts, not just in-app cards. Use existing module registry, account scoping, settings, clocks and sharing contracts.
+
+Additional source context:
+- These must be actual Android launcher widgets, not merely in-app dashboard components.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Native Android launcher widgets
+
+### Native implementation
+
+**Requirement reference S43.01**
+
+Inspect the current Android application architecture and implement native widget functionality using Jetpack Glance, AppWidgetProvider, RemoteViews or other appropriate supported Android APIs.
+
+Integrate the native widget layer with Planaday's existing application and local database.
+
+If Planaday uses a web-based application wrapper, implement the necessary native bridge rather than attempting to display an ordinary web application inside an Android widget.
+
+### Quick-action widgets
+
+**Requirement reference S43.02**
+
+Allow users to create widgets for:
+
+- Create note.
+- Create task.
+- Create calendar event.
+- Create reminder.
+- Create alarm.
+- Start timer.
+- Start stopwatch.
+- Start focus session.
+- Create shopping list.
+- Add shopping list item.
+- Log expense.
+- Scan receipt.
+- Scan handwritten note.
+- Record voice note.
+- Open selected workspace.
+- Open selected module.
+- Open selected document.
+- Log habit.
+- Add journal entry.
+- Quick search.
+
+Where Android permits, allow actions to complete directly from the widget.
+
+Otherwise, open the appropriate lightweight creation interface with the correct account, workspace and profile already selected.
+
+### Information widgets
+
+**Requirement reference S43.03**
+
+Implement widgets for:
+
+- Today's agenda.
+- Upcoming events.
+- Weekly calendar.
+- Monthly calendar.
+- Upcoming tasks.
+- Overdue tasks.
+- Chores.
+- Shopping lists.
+- Habit progress.
+- Daily goals.
+- Notes.
+- Pinned notes.
+- Countdown events.
+- Active timers.
+- Upcoming alarms.
+- Focus sessions.
+- Music playback.
+- Daily statistics.
+- Productivity analytics.
+- Budget summaries.
+- Weather where configured.
+- Family schedules.
+- Home Assistant status and permitted controls.
+- Server connection status.
+
+### Interactive widgets
+
+**Requirement reference S43.04**
+
+Where supported, allow users to:
+
+- Complete tasks.
+- Complete chores.
+- Check off shopping items.
+- Log habits.
+- Start, pause and stop timers.
+- Control music playback.
+- Navigate calendar dates.
+- Refresh displayed information.
+- Activate authorized smart-home controls.
+
+Do not require opening the full application for every supported interaction.
+
+### Customization
+
+**Requirement reference S43.05**
+
+Allow each widget instance to have independent settings for:
+
+- Account.
+- Workspace.
+- Family profile.
+- Module.
+- Data source.
+- Filters.
+- Sorting.
+- Date range.
+- Number of displayed items.
+- Font size.
+- Information density.
+- Background color.
+- Transparency.
+- Accent color.
+- Border radius where supported.
+- Light, dark or system theme.
+- Simple or Advanced mode.
+
+Support multiple instances of the same widget with different configurations.
+
+### Widget sizes
+
+**Requirement reference S43.06**
+
+Support responsive launcher sizing, including practical equivalents of:
+
+- 1x1.
+- 2x1.
+- 2x2.
+- 3x2.
+- 4x1.
+- 4x2.
+- 4x4.
+- Larger resizable widgets.
+
+Adapt content to actual available dimensions instead of assuming all Android launchers use identical grid sizes.
+
+### Custom widget builder
+
+**Requirement reference S43.07**
+
+Create an in-app widget configuration system that allows users to combine supported information and quick-action components into personalized widgets.
+
+Support saved widget presets and reusable layouts.
+
+Respect native Android widget layout and interaction limitations.
+
+### Performance
+
+**Requirement reference S43.08**
+
+Use local cached data for fast rendering.
+
+Update widgets when relevant application data changes.
+
+Avoid unnecessary background polling, network requests and battery consumption.
+
+Respect Android background execution and widget update restrictions.
+
+### Security
+
+**Requirement reference S43.09**
+
+Prevent widgets from exposing private data after account logout or session revocation.
+
+Allow sensitive information to be hidden.
+
+Require authentication before protected operations.
+
+Ensure widget actions cannot be manipulated to access another account or workspace.
+
+### Testing
+
+**Requirement reference S43.10**
+
+Test widgets on real Android devices, including Pixel devices, different launchers, screen sizes, application updates, device restarts, offline operation and multiple accounts.
+
+Verify widgets remain configured after normal APK updates.
+
+Implement functional widgets rather than placeholder previews.
+
+## Workstream 2: OS shortcuts, quick actions and deep links
+
+### Android application shortcuts
+
+**Requirement reference S44.01**
+
+Implement long-press application icon shortcuts for frequently used actions, including:
+
+- New note.
+- New task.
+- New event.
+- Start timer.
+- Scan document.
+- Open daily planner.
+
+Support configurable dynamic shortcuts where permitted.
+
+Allow users to pin supported shortcuts to their Android home screen.
+
+### Android Quick Settings tiles
+
+**Requirement reference S44.02**
+
+Implement supported Quick Settings tiles for actions such as:
+
+- Start or stop focus mode.
+- Start a timer.
+- Quick capture.
+- Open Planaday.
+- Toggle supported Planaday automation modes.
+
+Respect Android tile limitations and user authorization requirements.
+
+### Android sharing integration
+
+**Requirement reference S44.03**
+
+Register Planaday as an appropriate Android share target.
+
+Allow users to share supported content into Planaday from other applications, including:
+
+- Text.
+- URLs.
+- Images.
+- PDFs.
+- Documents.
+- Audio files.
+- Receipts.
+
+Provide an import interface that allows users to select the destination account, workspace, profile and module.
+
+Preserve original files where appropriate.
+
+### Deep links
+
+**Requirement reference S44.04**
+
+Create a secure deep-link architecture that can open specific:
+
+- Notes.
+- Tasks.
+- Calendar events.
+- Workspaces.
+- Profiles.
+- Documents.
+- Shared items.
+- Invitations.
+- Widget actions.
+
+Validate every deep link and enforce account permissions before opening content.
+
+Do not place authentication tokens or sensitive data in shareable URLs.
+
+### Desktop integration
+
+**Requirement reference S44.05**
+
+Where supported by the desktop platform, implement:
+
+- System tray controls.
+- Global keyboard shortcuts.
+- Quick capture windows.
+- Desktop notifications.
+- Start menu shortcuts.
+- File association handling.
+- Quick access to timers and alarms.
+- Lightweight floating productivity windows.
+
+Allow users to configure or disable individual integrations.
+
+### Universal quick capture
+
+**Requirement reference S44.06**
+
+Create a lightweight quick-capture interface that can open without loading every Planaday module.
+
+Allow users to quickly capture information and assign it to the appropriate module immediately or later.
+
+Ensure captured content is safely saved locally and synchronized according to existing synchronization rules.
+
+### Performance and validation
+
+**Requirement reference S44.07**
+
+Quick actions must feel immediate and must not require unnecessary full application initialization.
+
+Test system integration, permission handling, deep-link security, offline capture and account isolation.
+
+## Workstream 3: Widget and shortcut acceptance
+
+### Widget testing
+
+**Requirement reference S46.04**
+
+Test every implemented widget and supported size.
+
+Verify:
+
+- Correct account and workspace selection.
+- Accurate displayed information.
+- Functional quick actions.
+- Interactive controls.
+- Widget resizing.
+- Multiple widget instances.
+- Offline operation.
+- Application upgrades.
+- Device restarts.
+- Account logout.
+- Revoked permissions.
+- Battery consumption.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

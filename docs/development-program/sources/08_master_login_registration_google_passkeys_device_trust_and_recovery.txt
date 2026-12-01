@@ -1,0 +1,684 @@
+# PLANADAY — CONSOLIDATED PROMPT 08 OF 32
+## Master login, registration, Google, passkeys, device trust and recovery
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–07 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Implement master login and account security using prompt 07, with safe onboarding, recovery and staged cutover. Use one identity across Google, passwords and passkeys; do not rely on mutable usernames or email as primary IDs.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Profile locks and device security
+
+### Authentication options
+
+**Requirement reference S13.01**
+
+Support appropriate combinations of:
+
+- Username and password.
+- Email and password.
+- Profile PIN.
+- Device biometrics.
+- Fingerprint authentication.
+- Facial authentication through operating-system APIs.
+- Passkeys using WebAuthn/FIDO2 and Android credential APIs.
+- Authenticator-based two-factor authentication.
+- Recovery codes.
+- Secure account recovery.
+
+Distinguish local profile unlocking from authentication to a remote Planaday server.
+
+### Family profile protection
+
+**Requirement reference S13.02**
+
+Allow family members to independently decide whether their profile requires authentication.
+
+Support convenient unlocked profiles and separately protected profiles.
+
+Offer configurable automatic locking after inactivity, device lock, application restart or profile switching.
+
+Protected profiles must not be bypassable through navigation, deep links, API requests, cached information or settings changes.
+
+Family administrators must not automatically gain access to another independent adult's protected profile.
+
+### Device-specific security
+
+**Requirement reference S13.03**
+
+Allow users to configure security preferences for:
+
+- All their devices.
+- Specific device categories.
+- Selected devices.
+- Individual devices.
+- Shared household devices.
+- Individual workspaces where appropriate.
+
+For example, a user may require biometrics every time Planaday opens on a phone while allowing a longer inactivity timeout on a trusted desktop.
+
+Allow authorized security preferences to synchronize through the universal settings system.
+
+Authentication credentials, biometric registrations and private passkey material must not be synchronized through the ordinary Planaday settings engine.
+
+Use operating-system and credential-provider mechanisms for supported passkey synchronization.
+
+### Security policies and precedence
+
+**Requirement reference S13.04**
+
+Allow server owners and appropriate administrators to configure minimum security requirements within their authorized scopes.
+
+Examples include session expiration, required authentication methods, minimum authentication strength and protected administrative operations.
+
+Personal preferences may increase security beyond minimum requirements but must not weaken applicable mandatory security policies.
+
+Clearly explain when a setting is unavailable because of a policy.
+
+### Sensitive modules
+
+**Requirement reference S13.05**
+
+Allow additional authentication for finances, private notes, journals, documents, security settings and sensitive smart-home controls.
+
+Support profile-wide, workspace-specific and device-specific protection settings.
+
+Enforce protection across Android, desktop and backend APIs.
+
+### Credential protection
+
+**Requirement reference S13.06**
+
+Use modern password hashing such as Argon2id where appropriate.
+
+Use Android Keystore, operating-system credential storage or equivalent protected storage.
+
+Implement token expiration, refresh-token rotation, session revocation, rate limiting and brute-force protection.
+
+Never store plaintext passwords, PINs, recovery codes or private passkey keys in databases or logs.
+
+Passkeys must use valid relying-party identifiers, secure origins and verified challenges.
+
+Protect offline profile data and clearly document limitations of local device security.
+
+### Device and session dashboard
+
+**Requirement reference S13.07**
+
+Display:
+
+- Registered devices.
+- Device names and categories.
+- Active sessions.
+- Last login.
+- Last synchronization.
+- Trusted-device status.
+- Authentication methods.
+- Registered passkeys.
+- Security events.
+- Device-specific policies.
+- Session revocation controls.
+
+Allow users to rename, remove and revoke individual devices.
+
+Offer a clearly defined local data removal mechanism where supported without promising remote deletion from a permanently offline device.
+
+### Update persistence
+
+**Requirement reference S13.08**
+
+Preserve secure sessions across compatible Android and desktop application updates.
+
+Do not unnecessarily require users to recreate accounts or credentials.
+
+Handle invalidated credentials and revoked devices safely.
+
+### Validation
+
+**Requirement reference S13.09**
+
+Test authentication bypass attempts, expired sessions, stolen tokens, brute-force attacks, offline profile locks, account recovery, synchronized security preferences, device-specific overrides and administrative policy enforcement.
+
+Document the security model and remaining limitations.
+
+## Workstream 2: Master login, account registration and onboarding
+
+### Objective
+
+**Requirement reference S32.objective**
+
+Create a beautiful, fast, professional master login experience that is consistent across Android, desktop and supported web platforms.
+
+### Master login page
+
+**Requirement reference S32.01**
+
+Every time Planaday is opened without a valid remembered session, display the master login page before allowing access to protected application content.
+
+Include:
+
+- Planaday logo and branding.
+- Username or email field.
+- Password field.
+- Show or hide password.
+- Sign In button.
+- Continue with Google.
+- Sign in with a passkey.
+- Remember this device or Keep me signed in.
+- Forgot password.
+- Forgot username.
+- Create account.
+- Server connection options when applicable.
+- Clear offline and connection status indicators.
+
+If a user has enabled automatic login and has a valid remembered session, securely restore the session and bypass the login page.
+
+### Account registration
+
+**Requirement reference S32.02**
+
+Provide two primary registration paths:
+
+- Create an account with Google.
+- Create a standard Planaday account.
+
+Standard registration should support:
+
+- Unique username.
+- Email address.
+- Password.
+- Password confirmation.
+- Display name.
+- Optional profile picture.
+- Optional phone number.
+- Required policy acknowledgments where applicable.
+
+Provide real-time username availability checks and clear password requirements.
+
+Google users must also create or confirm a unique Planaday username during onboarding.
+
+### First-time onboarding
+
+**Requirement reference S32.03**
+
+Create an optional onboarding process that helps users:
+
+- Create their first workspace.
+- Choose Simple or Advanced mode.
+- Select enabled modules.
+- Configure appearance.
+- Connect to a server.
+- Configure synchronization.
+- Enable passkeys.
+- Configure automatic login.
+- Enable relevant notifications.
+- Discover friends.
+- Create family profiles.
+- Configure home screen widgets.
+
+Allow users to skip nonessential steps and finish them later.
+
+### User interface requirements
+
+**Requirement reference S32.04**
+
+Create a responsive interface with:
+
+- Light and dark themes.
+- System theme support.
+- Accessible typography.
+- Proper mobile keyboard behavior.
+- Autofill and password manager support.
+- Clear validation messages.
+- Loading indicators.
+- Large touch targets.
+- Keyboard navigation.
+- Screen reader compatibility.
+
+Ensure all input fields remain fully visible when the Android keyboard opens.
+
+Prevent duplicate account submissions and duplicate login requests.
+
+### Error handling
+
+**Requirement reference S32.05**
+
+Provide understandable messages for invalid credentials, unavailable servers, expired sessions, unavailable usernames, unverified accounts and network failures.
+
+Do not reveal whether a private email address belongs to an account through unauthenticated recovery responses.
+
+### Completion
+
+**Requirement reference S32.06**
+
+Implement the complete interface and connect it to real authentication services.
+
+Test every registration and login path on Android, desktop and web where supported.
+
+## Workstream 3: Google authentication and secure linking
+
+### Google authentication
+
+**Requirement reference S33.01**
+
+Allow users to:
+
+- Create a Planaday account using Google.
+- Sign in using an existing Google account.
+- Choose between multiple Google accounts.
+- Link Google to an existing Planaday account.
+- Unlink Google when another valid authentication method exists.
+
+Use official Google Identity integrations and supported native credential APIs.
+
+Use secure OAuth/OpenID Connect flows appropriate to each platform, including authorization code with PKCE where applicable.
+
+Do not use insecure embedded authentication webviews or expose confidential client secrets inside the APK or frontend.
+
+### Account identity
+
+**Requirement reference S33.02**
+
+Google authentication must not replace the permanent Planaday user identity.
+
+Every Google-authenticated user must still have:
+
+- A permanent Planaday user ID.
+- A unique Planaday username.
+- A configurable display name.
+- Independent Planaday privacy settings.
+- Workspace memberships.
+- Friends and collaboration permissions.
+
+Allow users to use their Google profile picture or upload a separate Planaday profile picture.
+
+### Account linking
+
+**Requirement reference S33.03**
+
+Allow an existing username/password user to connect Google without creating a duplicate account.
+
+Require secure verification before linking authentication providers.
+
+Do not automatically merge accounts solely because an email address appears to match.
+
+Prevent account takeover through unverified provider linking.
+
+Allow Google-created accounts to add a password or passkey later.
+
+### Google permissions
+
+**Requirement reference S33.04**
+
+Request only the minimum permissions necessary for authentication.
+
+Google Contacts, Google Calendar, Gmail and Google Drive integrations must be independently authorized.
+
+Signing in with Google must not automatically grant access to unrelated Google account information.
+
+### Platform support
+
+**Requirement reference S33.05**
+
+Implement appropriate authentication flows for:
+
+- Android.
+- Desktop.
+- Web.
+- Self-hosted deployments where supported.
+
+Handle application redirects, deep links, canceled authentication, expired tokens and account switching.
+
+### Infrastructure and documentation
+
+**Requirement reference S33.06**
+
+Document all required Google Cloud configuration, OAuth client IDs, redirect URIs, package names, signing certificate fingerprints and consent screen requirements.
+
+Use environment variables or secure configuration for sensitive information.
+
+Provide clear setup instructions for production and development environments.
+
+Do not claim Google authentication is fully operational until the required provider configuration and real-device authentication have been verified.
+
+## Workstream 4: Passkeys, biometrics and app lock
+
+### Passkey support
+
+**Requirement reference S34.01**
+
+Allow users to create and use passkeys as an alternative to passwords.
+
+Support compatible authentication methods including:
+
+- Android fingerprint authentication.
+- Android face authentication where supported.
+- Device PIN or screen lock.
+- Google Password Manager passkeys.
+- Windows Hello.
+- Compatible platform credential managers.
+- Compatible hardware security keys.
+- Cross-device passkey authentication where supported.
+
+Use WebAuthn/FIDO2 and native credential APIs appropriate to the platform.
+
+Never store raw biometric information.
+
+### Passkey management
+
+**Requirement reference S34.02**
+
+Create an account settings section that allows users to:
+
+- Create a passkey.
+- Register multiple passkeys.
+- Name individual passkeys.
+- View creation dates.
+- View last-used dates where available.
+- Remove passkeys.
+- Register replacement passkeys.
+- View available recovery methods.
+
+Prevent users from accidentally removing their final usable authentication or recovery method.
+
+### Authentication experience
+
+**Requirement reference S34.03**
+
+Provide a Sign in with Passkey option on the master login page.
+
+Allow users to enable passkeys during registration, onboarding or account settings.
+
+Support passkey-only accounts where secure recovery is configured.
+
+Clearly distinguish between account-level passkey authentication and local biometric application unlocking.
+
+### Optional application lock
+
+**Requirement reference S34.04**
+
+Allow users to independently enable a local Planaday application lock.
+
+Configurable lock behavior should include:
+
+- Every application launch.
+- After 1 minute of inactivity.
+- After 5 minutes.
+- After 15 minutes.
+- After 30 minutes.
+- After 1 hour.
+- After device restart.
+- Never.
+
+Allow sensitive workspaces or modules to require additional authentication.
+
+### Security requirements
+
+**Requirement reference S34.05**
+
+Use cryptographically secure challenges, proper relying-party validation, origin verification, replay protection and secure credential storage.
+
+Configure Android Digital Asset Links and associated domain requirements where necessary.
+
+Do not bypass passkey security checks to support arbitrary server URLs.
+
+Document how passkeys work with custom and self-hosted Planaday servers.
+
+### Testing
+
+**Requirement reference S34.06**
+
+Test passkey registration, authentication, deletion, cross-device usage, lost-device recovery, canceled biometric prompts and unsupported devices.
+
+Provide password or another verified recovery method when passkeys are unavailable.
+
+## Workstream 5: Trusted devices and session persistence
+
+### Automatic login
+
+**Requirement reference S35.01**
+
+When signing in, allow users to choose:
+
+- Keep me signed in.
+- Remember this device.
+- Require authentication every time.
+
+If automatic login is enabled, securely restore the authenticated session whenever Planaday opens.
+
+Do not require users to repeatedly enter credentials because of ordinary application restarts, APK updates or temporary server connection failures.
+
+### Secure session storage
+
+**Requirement reference S35.02**
+
+Use appropriate secure credential storage for each platform:
+
+- Android Keystore-backed secure storage.
+- Desktop operating system credential vaults.
+- Secure web session mechanisms.
+
+Do not store plaintext passwords, sensitive refresh tokens or private authentication keys in ordinary preferences, unencrypted databases or browser local storage.
+
+Implement token expiration, refresh token rotation, session revocation and secure session renewal.
+
+### Trusted device management
+
+**Requirement reference S35.03**
+
+Create a device management page showing:
+
+- Device name.
+- Device type.
+- Operating system.
+- Application version.
+- First sign-in date.
+- Last activity.
+- Trusted status.
+- Current device indicator.
+
+Allow users to rename devices, remove devices, revoke sessions and sign out of all other devices.
+
+### Offline access
+
+**Requirement reference S35.04**
+
+Allow previously authenticated users to access permitted locally stored data when the server is temporarily unavailable.
+
+Distinguish between an offline device, an expired online session and an explicitly revoked account.
+
+Define configurable offline authorization limits.
+
+Prevent unauthorized access to protected data after logout or detected account revocation.
+
+Queue permitted offline changes for synchronization when connectivity returns.
+
+### Application updates
+
+**Requirement reference S35.05**
+
+Ensure normal Android APK upgrades preserve:
+
+- Authentication sessions.
+- User settings.
+- Server connections.
+- Workspace configuration.
+- Local databases.
+- Pending synchronization operations.
+- Widget configuration.
+- Device identity.
+
+Maintain stable Android package identifiers and compatible signing certificates.
+
+Do not use destructive database migrations.
+
+### Session controls
+
+**Requirement reference S35.06**
+
+Allow configurable remembered-session durations and require recent authentication for sensitive account operations.
+
+Implement clear handling of session expiration, credential changes, stolen devices and revoked sessions.
+
+Test application upgrades using actual existing user data and previously authenticated installations.
+
+### Multiple accounts
+
+**Requirement reference S42.01**
+
+Allow users to sign into multiple independent Planaday accounts on the same device.
+
+Provide a secure account switcher.
+
+Allow users to:
+
+- Add another account.
+- Switch accounts.
+- Remember selected accounts.
+- Require authentication when switching.
+- Remove an account from the device.
+- Sign out of one account without signing out of others.
+
+Prevent data, cached content, notifications and permissions from leaking between accounts.
+
+## Workstream 6: Account recovery, MFA and security controls
+
+### Account recovery
+
+**Requirement reference S41.01**
+
+Support secure recovery through:
+
+- Verified email.
+- Verified phone number where configured.
+- Recovery codes.
+- Existing authenticated devices where appropriate.
+- Registered passkeys.
+- Other securely configured authentication methods.
+
+Provide forgotten username and forgotten password workflows.
+
+Do not allow recovery methods to weaken stronger authentication protections.
+
+### Multi-factor authentication
+
+**Requirement reference S41.02**
+
+Support optional multi-factor authentication using:
+
+- Authenticator applications.
+- Recovery codes.
+- Supported security keys.
+- Other appropriate verified authentication methods.
+
+Allow users to configure backup authentication methods.
+
+### Password security
+
+**Requirement reference S41.03**
+
+Use modern password hashing such as Argon2id with appropriate parameters for the deployment environment.
+
+Support long passwords, password managers and paste functionality.
+
+Check for commonly compromised passwords using privacy-preserving methods where practical.
+
+Implement rate limiting and protections against credential stuffing and brute-force attempts.
+
+### Security notifications
+
+**Requirement reference S41.04**
+
+Notify users of significant security events, including:
+
+- New device sign-in.
+- Password changes.
+- Recovery attempts.
+- Email changes.
+- Phone number changes.
+- Passkey registration.
+- Authentication provider changes.
+- Suspicious account activity.
+- Session revocation.
+
+Allow users to review and respond to security events.
+
+### Security activity history
+
+**Requirement reference S41.05**
+
+Create an account security dashboard displaying:
+
+- Recent sign-ins.
+- Active sessions.
+- Registered devices.
+- Connected authentication providers.
+- Registered passkeys.
+- Recovery methods.
+- Recent security changes.
+
+Do not expose sensitive tokens or authentication secrets.
+
+### Sensitive operations
+
+**Requirement reference S41.06**
+
+Require recent authentication for actions such as:
+
+- Changing passwords.
+- Changing recovery information.
+- Removing authentication methods.
+- Deleting accounts.
+- Transferring ownership.
+- Exporting sensitive account data.
+- Revoking all sessions.
+
+### Security validation
+
+**Requirement reference S41.07**
+
+Perform security testing covering authentication bypass, broken access control, session fixation, token replay, account enumeration, injection vulnerabilities, CSRF, XSS and privilege escalation where applicable.
+
+Document unresolved security limitations and do not claim production readiness while critical vulnerabilities remain.
+
+## Workstream 7: Account authentication acceptance
+
+### Authentication testing
+
+**Requirement reference S46.01**
+
+Test:
+
+- Username/password registration.
+- Email/password authentication.
+- Google registration.
+- Google Sign-In.
+- Account linking.
+- Passkey registration.
+- Passkey authentication.
+- Automatic login.
+- Session expiration.
+- Offline authentication.
+- Password recovery.
+- Username recovery.
+- Multi-factor authentication.
+- Account switching.
+- Device revocation.
+- Account deletion.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

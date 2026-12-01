@@ -1,0 +1,29 @@
+# Testing and verification
+
+## Initialization rerun
+
+November 30, 2026 (Pacific time), Planaday `5.0.0` at `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2`, Windows, Node `24.22.3`, Vitest `3.2.7`, Vite `6.4.6`. The existing `node_modules` was used. The shell had Node but no `npm` command on its PATH, so the same installed script executables were invoked through Node.
+
+| Check | Result |
+| --- | --- |
+| Client and server TypeScript | Passed. `node node_modules/typescript/bin/tsc --noEmit` and `node node_modules/typescript/bin/tsc -p tsconfig.server.json --noEmit`. |
+| Repository automated suite | Passed. `node node_modules/vitest/vitest.mjs run --reporter=dot --no-color`. **305 tests in 41 suites**, 10.50 s. Existing React `act()` and PDF.js Node environment warnings appeared. |
+| Web and server production build | Passed. `node node_modules/vite/bin/vite.js build` and `node node_modules/typescript/bin/tsc -p tsconfig.server.json`. Vite emitted a large chunk warning, five circular chunk notices, and a mixed import warning. |
+| Focused synthetic performance run | Passed. **24 tests in 5 suites** using one worker. See [measurements and command](PERFORMANCE_BASELINE.md). |
+| Base Docker Compose syntax | Passed. `docker compose -f docker-compose.yml config --quiet`. |
+| Dockge Compose syntax | Passed with `PLANADAY_IMAGE=planaday:initialization-fixture`, `PLANADAY_DB_VOLUME=planaday_init_fixture`, and `PLANADAY_BLOBS_DIR=/tmp/planaday_init_fixture` set only in the command process. The initial run without stack variables required `PLANADAY_IMAGE`. Command `docker compose -f docs/deployment/dockge.compose.yml config --quiet`. |
+| Supplied roadmap integrity | Passed archive CRC verification and byte comparison of all 35 entries against both the extracted copies and staged Git blobs. The coverage contained 772 unique IDs across 66 original files, with 698 content sections, 66 preambles and 8 shared contract entries. All 32 phase records matched their source mappings, and the CSV and deduplication log linked 66 exact repeats. |
+| Documentation integrity | Passed staged Git whitespace check, verified 288 local documentation links, and confirmed all staged paths were within the program documentation or its two root entry points. |
+
+The scale test writes its result into a tracked historical audit file. The initialization run preserved the new observations in [Performance baseline](PERFORMANCE_BASELINE.md) and restored that historical file. The workspace was clean before the tests.
+
+## Available test and build infrastructure
+
+- [Vite and Vitest configuration](../../vite.config.ts) and [setup](../../tests/setup.ts) use jsdom, fake IndexedDB, and the Temporal polyfill. The [test directory](../../tests) includes unit, DOM, storage/backup, sync, local HTTP/SQLite integration, native bridge mocks, and synthetic scale tests. Existing test filenames with phase numbers predate this program and have their original scope.
+- [Audit suites and replay evidence](../audits) include browser, disposable Android emulator, local server, and packaged Windows scenarios. [Music reliability](../audits/planaday-final-music-reliability/README.md) and [ecosystem stabilization](../audits/planaday-ecosystem-stabilization/README.md) document repeatable workflows.
+- The existing baseline commit has successful GitHub Actions runs for [Android and Windows packaging](https://github.com/Iceessence/Planaday/actions/runs/46355183959) and [Docker image build and publishing](https://github.com/Iceessence/Planaday/actions/runs/46355183869). Their reported head SHA matches the application baseline. Initialization did not trigger a new run or download/validate their artifacts.
+- Initialization included no local native packaging, browser/emulator, physical-device, live-integration, or Docker runtime rerun. It did not exercise production data or installed signing lineage. See [known gaps](KNOWN_ISSUES.md) and [release procedure](GITHUB_RELEASE_MANAGEMENT.md).
+
+## Record future evidence
+
+For every applicable verification, record date, commit, command, fixture size and origin, platform/runtime, result, and the artifact or sanitized evidence link. Label unit, integration, browser, emulator, physical-device, hosted build, and live-host checks individually. Record exit codes, exclusions, warnings, failures, recovery and remaining verification. Use fixtures and disposable profiles for destructive cases.

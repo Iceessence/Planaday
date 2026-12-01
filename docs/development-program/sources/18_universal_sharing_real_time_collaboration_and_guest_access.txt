@@ -1,0 +1,538 @@
+# PLANADAY — CONSOLIDATED PROMPT 18 OF 32
+## Universal sharing, real-time collaboration and guest access
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–17 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Build a common resource-sharing ACL and collaboration engine for eligible modules, with explicit permissions, guest lifecycle and E2EE compatibility. Do not create per-module incompatible sharing.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Universal sharing and permissions
+
+### Universal sharing architecture
+
+**Requirement reference S17.01**
+
+Audit every existing module and integrate eligible content into a common sharing interface.
+
+Include:
+
+- Tasks and reminders.
+- Chores and schedules.
+- Calendar events and calendars.
+- Notes and journals.
+- Documents and PDFs.
+- Images and attachments.
+- Projects and boards.
+- Goals and habits.
+- Shopping lists.
+- Meal plans and recipes.
+- Budgets and financial records.
+- Fitness plans.
+- Playlists and music metadata.
+- Dashboards.
+- Templates.
+- Workspace configurations.
+- Alarms and timers.
+- Automation definitions.
+- Reports and analytics.
+- Other existing and future content types.
+
+Do not share passwords, authentication secrets, private integration tokens or restricted material.
+
+Respect media licensing and file access permissions.
+
+**Requirement reference S40.01**
+
+Allow users to share supported content with:
+
+- Individual Planaday users.
+- Friends.
+- Friend groups.
+- Family members.
+- Workspace members.
+- External recipients through controlled links where supported.
+
+Support sharing across existing modules, including:
+
+- Notes.
+- Calendar events.
+- Tasks.
+- Chores.
+- Shopping lists.
+- Checklists.
+- Projects.
+- Documents.
+- Habits.
+- Goals.
+- Meal plans.
+- Recipes.
+- Budgets.
+- Playlists.
+- Dashboards.
+- Templates.
+- Analytics reports.
+- Other applicable existing and future content.
+
+Do not share private credentials, integration secrets or restricted system information.
+
+### Sharing destinations
+
+**Requirement reference S17.02**
+
+Allow users to share with:
+
+- Individual friends.
+- Family members.
+- Friend groups.
+- Family groups.
+- Authorized workspaces.
+- Organizations where supported.
+- Restricted external guests.
+- Compatible trusted Planaday servers.
+
+Provide consistent sharing actions throughout the application.
+
+### Sharing modes
+
+**Requirement reference S17.03**
+
+Support:
+
+- Send an independent copy.
+- Share a read-only live item.
+- Allow comments.
+- Allow editing.
+- Allow task completion.
+- Allow limited management.
+- Share as a template.
+- Transfer ownership with confirmation.
+
+Clearly distinguish independent copies from continuously synchronized shared originals.
+
+**Requirement reference S40.02**
+
+Support:
+
+- Share an editable live item.
+- Share a reusable template.
+- Transfer ownership where supported.
+- Invite someone to a workspace.
+- Publish a controlled external link.
+
+Clearly explain the difference between sharing a copy and collaborating on the original.
+
+Equivalent repeated requirements in this section are incorporated by reference from S17.03. Apply them in this section’s context as well.
+
+### Settings and configuration sharing
+
+**Requirement reference S17.04**
+
+Allow users to share eligible configurations including:
+
+- Appearance presets.
+- Themes.
+- Dashboard layouts.
+- Module configurations.
+- Navigation layouts.
+- Workspace templates.
+- Simple or Advanced mode preferences.
+- Notification presets.
+- Settings synchronization presets.
+- Custom settings groups.
+- Approved automation templates.
+
+Support importing settings as an independent copy or subscribing to an explicitly shared configuration where appropriate.
+
+Allow recipients to select which devices, workspaces or profiles should receive the configuration.
+
+Provide previews and allow individual settings to be excluded.
+
+Do not automatically subscribe recipients to future configuration changes without consent.
+
+### Shared workspace settings
+
+**Requirement reference S17.05**
+
+Allow workspace owners to define shared workspace defaults while preserving authorized individual preferences.
+
+For example, a family may share one chore schedule while each member uses a different dashboard layout.
+
+Distinguish shared content, shared configuration, inherited defaults, mandatory policies and private overrides.
+
+### Permission management
+
+**Requirement reference S17.06**
+
+Implement granular server-enforced permissions for viewing, commenting, editing, creating associated records, deleting, downloading, exporting, inviting collaborators and managing shares.
+
+Support expiration, revocation and audit history.
+
+Shared items must not provide access to unrelated records or private attachments.
+
+Synchronizing a configuration must not grant access to resources referenced by that configuration.
+
+**Requirement reference S40.03**
+
+Implement granular permissions including:
+
+- Owner.
+- Administrator.
+- Editor.
+- Contributor.
+- Commenter.
+- Viewer.
+- Custom permissions where appropriate.
+
+Allow owners to configure whether recipients can edit, delete, export, duplicate, comment, invite others or reshare content.
+
+Support expiration dates and immediate access revocation.
+
+Enforce permissions on the backend, not only in the interface.
+
+### Sharing dashboard and center
+
+**Requirement reference S17.07**
+
+Create a centralized dashboard containing:
+
+- Shared with me.
+- Shared by me.
+- Incoming invitations.
+- Outgoing invitations.
+- Active collaborators.
+- Permission levels.
+- Expired shares.
+- Recently modified content.
+- Shared configuration subscriptions.
+
+Allow owners to review and revoke access.
+
+**Requirement reference S40.05**
+
+Create a central Sharing Center containing:
+
+- Shared with me.
+- Shared by me.
+- Pending invitations.
+- Active collaborations.
+- Shared links.
+- Expired links.
+- Recently shared items.
+- Permission management.
+
+### Cross-server sharing
+
+**Requirement reference S17.08**
+
+Extend secure federation to supported content and configuration sharing.
+
+Implement explicit consent, versioning, ownership tracking, attachment verification and revocation behavior.
+
+Warn users that independently downloaded or copied information cannot always be remotely deleted.
+
+**Requirement reference S40.06**
+
+Design a secure mechanism for collaboration between users connected to different Planaday servers.
+
+Do not expose private server endpoints or require users to open unsafe network access.
+
+Support authenticated federation or a trusted relay where infrastructure permits.
+
+Make data hosting location, ownership and synchronization behavior clear to users.
+
+### Validation
+
+**Requirement reference S17.09**
+
+Maintain a module coverage matrix showing which content supports sharing, copying, templates and collaboration.
+
+Test revoked permissions, unauthorized access, attachment leakage, configuration imports, cross-profile sharing and cross-server communication.
+
+Implement real functionality rather than placeholder sharing controls.
+
+### Collaboration
+
+**Requirement reference S40.04**
+
+Where appropriate, implement:
+
+- Live synchronization.
+- Concurrent editing.
+- Change history.
+- Comments.
+- Mentions.
+- Activity feeds.
+- Assignment tracking.
+- Version history.
+- Conflict resolution.
+- Offline editing and reconciliation.
+
+Use appropriate concurrency strategies for each content type.
+
+### Completion
+
+**Requirement reference S40.07**
+
+Integrate the universal sharing framework into existing modules rather than building unrelated sharing implementations for each module.
+
+Test permission escalation, revoked access, concurrent changes, offline conflicts, cross-workspace isolation and cross-server behavior.
+
+## Workstream 2: Collaborative workspaces, editing and lifecycle
+
+### Collaborative workspaces
+
+**Requirement reference S18.01**
+
+Allow authorized users to create and join shared workspaces containing multiple modules and collaborative resources.
+
+Support owners, administrators, editors, contributors, commenters, viewers and custom restricted roles.
+
+Workspace membership must not grant access to unrelated private information.
+
+### Collaborative editing
+
+**Requirement reference S18.02**
+
+Implement suitable real-time or near-real-time collaboration for eligible modules.
+
+Support:
+
+- Documents and notes.
+- Shared calendars.
+- Project boards.
+- Tasks.
+- Chore completion.
+- Shopping lists.
+- Budgeting.
+- Goals.
+- Dashboards.
+- Meal plans.
+- Templates.
+- Smart-home dashboards.
+
+Use appropriate synchronization techniques for each data type, including versioned updates, optimistic concurrency, CRDTs or operational transformation where justified.
+
+Avoid unnecessary complexity for simple records.
+
+### Collaborative settings
+
+**Requirement reference S18.03**
+
+Allow workspace owners and administrators to configure shared workspace defaults.
+
+Provide options for collaborators to:
+
+- Use a consistent workspace appearance.
+- Use a common set of modules.
+- Use synchronized dashboard layouts.
+- Use shared module configurations.
+- Maintain personal appearance overrides.
+- Maintain independent dashboard layouts.
+- Customize their own devices.
+- Use independent Simple or Advanced modes where permitted.
+
+Support collaborative configuration updates and version history.
+
+Distinguish changes to shared workspace settings from changes to one user's personal view.
+
+### Collaboration features
+
+**Requirement reference S18.04**
+
+Add:
+
+- Comments and threaded discussions.
+- Mentions.
+- Task assignment.
+- Activity history.
+- Edit history.
+- Version restoration.
+- Change notifications.
+- Optional editing presence.
+- Collaborator avatars.
+- Attachments.
+- Completion tracking.
+- Approval workflows where appropriate.
+
+Allow users to send eligible Planaday content directly to friends through a sharing inbox with an accompanying message.
+
+### Collaboration preferences
+
+**Requirement reference S18.05**
+
+Integrate collaboration preferences with the universal settings system.
+
+Allow configurable synchronization of presence preferences, collaboration notifications, default sharing behavior, activity visibility and interface settings.
+
+Do not allow a personal preference to weaken an existing security policy or grant additional permissions.
+
+### Offline collaboration
+
+**Requirement reference S18.06**
+
+Allow users to edit supported shared items while disconnected.
+
+Synchronize safely when connectivity returns.
+
+Provide meaningful conflict resolution and never silently discard edits.
+
+Prevent outdated offline clients from restoring revoked permissions or overwritten policies.
+
+### Ownership and lifecycle
+
+**Requirement reference S18.07**
+
+Handle users leaving workspaces, changing roles, transferring ownership and losing access.
+
+Protect private drafts and user-specific preferences.
+
+Define what happens to inherited settings and synchronization groups after membership changes.
+
+### Performance
+
+**Requirement reference S18.08**
+
+Use efficient event subscriptions, incremental updates and scoped WebSocket connections.
+
+Avoid downloading entire workspaces whenever one record or setting changes.
+
+Suspend unnecessary subscriptions for inactive workspaces.
+
+Preserve Android responsiveness with numerous collaborators and large datasets.
+
+### Validation
+
+**Requirement reference S18.09**
+
+Test multiple simultaneous users, devices, workspaces and servers.
+
+Test conflicting edits, disconnected clients, shared configuration updates, private overrides and restricted permissions.
+
+Verify collaboration functionality for every supported content type.
+
+## Workstream 3: Guest accounts and temporary access
+
+### Guest invitations
+
+**Requirement reference S55.01**
+
+Allow authorized users to invite guests through:
+
+- Secure invitation links.
+- Email invitations.
+- QR codes.
+- Workspace invitations.
+- Event invitations.
+- Project invitations.
+
+Support configurable invitation expiration and usage limits.
+
+### Guest capabilities
+
+**Requirement reference S55.02**
+
+Allow guests to perform explicitly authorized actions such as:
+
+- View shared notes.
+- Complete assigned tasks.
+- Edit collaborative documents.
+- Respond to events.
+- Participate in shared shopping lists.
+- Join focus sessions.
+- Comment on projects.
+- Submit information through supported forms.
+
+Guests must not automatically gain access to unrelated account or workspace data.
+
+### Guest identity
+
+**Requirement reference S55.03**
+
+Assign guests a unique internal identity.
+
+Allow configurable verification through email or other appropriate methods.
+
+Preserve guest activity attribution and audit history.
+
+### Permission controls
+
+**Requirement reference S55.04**
+
+Support read-only, comment, contributor and custom guest permissions.
+
+Allow owners to configure expiration, permitted actions, export permissions and access revocation.
+
+Require authentication for sensitive content where appropriate.
+
+### Guest conversion
+
+**Requirement reference S55.05**
+
+Allow guests to convert into permanent Planaday accounts.
+
+Preserve their authorized contributions, activity history and relevant invitations.
+
+Prevent duplicate identities and unauthorized ownership transfers.
+
+### External sharing experience
+
+**Requirement reference S55.06**
+
+Create a lightweight, responsive interface that works in supported browsers without requiring full application installation.
+
+Allow users to optionally open shared content in the native application.
+
+### Security
+
+**Requirement reference S55.07**
+
+Use high-entropy invitation tokens, secure validation, expiration, rate limiting and appropriate session management.
+
+Prevent guest access from bypassing encryption, blocking or workspace permissions.
+
+### Testing
+
+**Requirement reference S55.08**
+
+Test expired invitations, revoked access, duplicate invitations, guest conversion, unauthorized sharing, account switching and cross-server collaboration.
+
+## Workstream 4: Sharing and collaboration acceptance
+
+### Social and collaboration testing
+
+**Requirement reference S46.03**
+
+Test:
+
+- Username uniqueness.
+- User search.
+- Contact discovery.
+- Friend requests.
+- Friend groups.
+- Blocking.
+- Invitations.
+- Content sharing.
+- Permission enforcement.
+- Concurrent editing.
+- Cross-workspace collaboration.
+- Cross-server collaboration.
+- Access revocation.
+- Offline conflicts.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

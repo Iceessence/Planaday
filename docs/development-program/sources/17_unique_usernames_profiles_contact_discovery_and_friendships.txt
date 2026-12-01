@@ -1,0 +1,416 @@
+# PLANADAY — CONSOLIDATED PROMPT 17 OF 32
+## Unique usernames, profiles, contact discovery and friendships
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–16 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Use immutable account IDs; enforce visibility and consent before discovery or federation. No automatic contact uploading or public exposure.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Friends and cross-server social connections
+
+### Unique user identities
+
+**Requirement reference S16.01**
+
+Assign every individual user a permanent, globally unique internal identifier.
+
+Provide user-friendly public identifiers that can be copied and shared.
+
+Support:
+
+- Display names.
+- Public handles within an appropriate server namespace.
+- Profile pictures.
+- Optional biographies.
+- Shareable profile links.
+- QR-code invitations.
+- Server-qualified identifiers.
+
+Allow display names and profile details to change without breaking existing friendships or shared content.
+
+### Friends system and management
+
+**Requirement reference S16.02**
+
+Allow users to:
+
+- Search discoverable users.
+- Send friend requests.
+- Accept or decline requests.
+- Cancel pending requests.
+- Remove friends.
+- Block and unblock users.
+- Create friend groups.
+- Add private nicknames.
+- Favorite frequent collaborators.
+- Control discoverability.
+
+Do not expose private email addresses, IP addresses, credentials or personal information through public profiles.
+
+**Requirement reference S39.01**
+
+Create a dedicated Friends or Connections module containing:
+
+- Friends list.
+- Incoming friend requests.
+- Outgoing friend requests.
+- Suggested friends.
+- Recently added friends.
+- Favorites.
+- Friend groups.
+- Blocked users.
+- Pending invitations.
+
+Allow users to hide this module in workspaces where social functionality is unnecessary.
+
+**Requirement reference S39.02**
+
+Allow users to:
+
+- Send friend requests.
+- Accept requests.
+- Decline requests.
+- Cancel requests.
+- Remove friends.
+- Block users.
+- Unblock users.
+- Report abusive accounts.
+- Organize friends into custom groups.
+- Assign private nicknames.
+
+Support optional groups such as Family, Friends, Coworkers and Project Collaborators.
+
+### Invitations
+
+**Requirement reference S16.03**
+
+Support invitations using unique IDs, links, QR codes and optional email invitations.
+
+Allow invitations to expire and be revoked.
+
+Prevent spam, unwanted contact and account enumeration.
+
+### Social preferences
+
+**Requirement reference S16.04**
+
+Integrate all eligible social settings with the universal settings system.
+
+Support user-wide preferences, workspace-specific presentation, device-specific notification behavior and authorized family defaults.
+
+Allow users to configure:
+
+- Profile discoverability.
+- Who may send friend requests.
+- Who may send shared content.
+- Who may invite them to workspaces.
+- Online status visibility.
+- Optional activity indicators.
+- Friend notification preferences.
+- Friends module visibility.
+- Dashboard presentation.
+
+Keep actual friendships, blocks and account-level privacy restrictions tied to the correct identity.
+
+Do not allow a less restrictive workspace setting to bypass an existing block or mandatory privacy restriction.
+
+### Cross-server connections
+
+**Requirement reference S16.05**
+
+Implement a secure, opt-in federation architecture for compatible independent Planaday servers.
+
+Use authenticated server identities, encrypted transport, explicit trust relationships, secure discovery and abuse prevention.
+
+Support trusted-server allowlists and the ability to disable federation entirely.
+
+Users hosted on the same server must be able to connect without requiring a centralized external service.
+
+Do not assume that a globally unique user ID makes an independent server reachable or trustworthy.
+
+### Social dashboard
+
+**Requirement reference S16.06**
+
+Create a Friends and Connections module containing:
+
+- Friends.
+- Family members.
+- Pending invitations.
+- Recent collaborators.
+- Friend groups.
+- Shared content.
+- Blocked users.
+- Privacy settings.
+
+Allow its appearance and layout to synchronize across devices or remain independently configured.
+
+### Family and managed profiles
+
+**Requirement reference S16.07**
+
+Provide appropriate managed-profile social restrictions and controls.
+
+Independent adult profiles must retain their own social relationships and privacy settings.
+
+Do not automatically merge friendships simply because family members synchronize appearance or module preferences.
+
+### Validation
+
+**Requirement reference S16.08**
+
+Test duplicate identifiers, blocked users, expired invitations, cross-server trust, unauthorized access, synchronized social preferences and independent profile settings.
+
+### User interaction
+
+**Requirement reference S39.03**
+
+From a friend's profile, allow permitted actions such as:
+
+- Share an item.
+- Invite to a workspace.
+- Invite to an event.
+- Assign a collaborative task.
+- Share a checklist.
+- Start a collaborative project.
+- Send a message associated with shared content.
+
+Do not automatically grant access to private data simply because two users are friends.
+
+### Presence and activity
+
+**Requirement reference S39.04**
+
+Optionally support:
+
+- Online.
+- Offline.
+- Away.
+- Busy.
+- Do not disturb.
+- Invisible.
+- Custom status.
+
+Presence and activity sharing must be configurable and private by default.
+
+Do not expose active alarms, timers, location, calendar events or other sensitive activity without explicit permission.
+
+### Notifications
+
+**Requirement reference S39.05**
+
+Implement configurable notifications for friend requests, accepted requests, invitations, shared content, mentions and collaboration activity.
+
+Include the relevant workspace or profile context when permitted.
+
+### Security
+
+**Requirement reference S39.06**
+
+Implement server-side authorization, request rate limits, blocking enforcement, spam prevention and reporting.
+
+Ensure blocked users cannot bypass restrictions through username searches, contact discovery or direct sharing.
+
+Test all relationship state transitions and cross-device synchronization.
+
+## Workstream 2: Global usernames and public profiles
+
+### Unique usernames
+
+**Requirement reference S37.01**
+
+Every master account must have a unique Planaday username, including users who register through Google.
+
+Support usernames such as @exampleuser.
+
+Implement:
+
+- Case-insensitive uniqueness.
+- Real-time availability checks.
+- Configurable username length.
+- Allowed character validation.
+- Reserved usernames.
+- Impersonation protections.
+- Username change restrictions to prevent abuse.
+- Protection against immediate reuse of recently abandoned usernames.
+
+Use immutable internal account IDs for all relationships.
+
+### User profiles
+
+**Requirement reference S37.02**
+
+Allow users to configure:
+
+- Username.
+- Display name.
+- Profile picture.
+- Profile banner.
+- Optional biography.
+- Optional pronouns.
+- Optional interests.
+- Optional website.
+- Optional location.
+- Profile visibility.
+- Online status visibility.
+- Friend request preferences.
+
+Never expose email addresses or phone numbers publicly by default.
+
+### Profile visibility
+
+**Requirement reference S37.03**
+
+Support:
+
+- Public.
+- Friends only.
+- Selected friends.
+- Shared workspace members.
+- Private.
+
+Allow individual profile fields to have separate visibility settings.
+
+### User discovery
+
+**Requirement reference S37.04**
+
+Allow users to find other Planaday users through:
+
+- Exact username.
+- Username search when permitted.
+- Verified email address when permitted.
+- Verified phone number when permitted.
+- Personal QR code.
+- Shareable profile link.
+- Invitation link.
+
+Provide privacy controls for each discovery method.
+
+### Profile differentiation
+
+**Requirement reference S37.05**
+
+Clearly distinguish between a master account identity, a workspace profile and a family member profile.
+
+Allow workspace-specific display names and profile pictures without changing the underlying account identity.
+
+Family profiles that are not independent accounts must not automatically become publicly searchable users.
+
+### Performance and security
+
+**Requirement reference S37.06**
+
+Implement indexed search, rate limiting, pagination, abuse prevention and privacy-aware search results.
+
+Ensure usernames are unique across the intended identity network, including supported self-hosted deployments.
+
+If global username uniqueness requires a centralized identity directory, implement or document that dependency rather than claiming independent servers can guarantee global uniqueness without coordination.
+
+## Workstream 3: Consent-based contact discovery
+
+### Phone number management
+
+**Requirement reference S38.01**
+
+Allow users to add, verify, update and remove a phone number from their account.
+
+Use internationally standardized phone number formatting.
+
+Require proof of ownership before using a phone number for account discovery or recovery.
+
+Phone numbers must remain private unless the user explicitly changes visibility settings.
+
+### Android contact discovery
+
+**Requirement reference S38.02**
+
+Allow users to voluntarily grant Planaday access to their device contacts.
+
+Identify contacts who have registered Planaday accounts and have enabled the relevant discoverability settings.
+
+Show suggested friends with appropriate profile information and an Add Friend button.
+
+Allow users to dismiss suggestions or disable contact discovery completely.
+
+### Google Contacts integration
+
+**Requirement reference S38.03**
+
+Allow users to independently connect Google Contacts through a dedicated authorization flow.
+
+Request only necessary read permissions.
+
+Do not assume Google Sign-In grants access to Google Contacts.
+
+Support disconnecting Google Contacts and removing associated discovery data.
+
+### Email-based discovery
+
+**Requirement reference S38.04**
+
+Allow users to discover friends through verified email addresses and explicitly authorized address books.
+
+Do not scan private email messages for contacts by default.
+
+### Privacy requirements
+
+**Requirement reference S38.05**
+
+Contact discovery must be opt-in.
+
+Implement privacy-preserving contact matching where practical.
+
+Do not expose complete account directories, upload unnecessary address book information or retain unmatched contact data indefinitely.
+
+Do not rely on simple unsalted hashes of phone numbers as sufficient privacy protection.
+
+Provide clear explanations of what information is processed and retained.
+
+### Friend suggestions
+
+**Requirement reference S38.06**
+
+Support suggestions based on:
+
+- Authorized phone contacts.
+- Authorized email contacts.
+- Mutual friends when permitted.
+- Shared workspaces when permitted.
+- Existing invitation relationships.
+
+Allow users to disable individual suggestion sources.
+
+### Invitations
+
+**Requirement reference S38.07**
+
+Allow users to invite contacts who do not currently use Planaday through user-initiated invitation links.
+
+Never automatically send messages to an entire contact list.
+
+### Testing
+
+**Requirement reference S38.08**
+
+Test permission denial, revoked permissions, international phone numbers, duplicate contacts, private accounts, blocked users and disconnected Google accounts.
+
+Contact discovery must not be required to use Planaday.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

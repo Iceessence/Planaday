@@ -1,0 +1,257 @@
+# PLANADAY — CONSOLIDATED PROMPT 19 OF 32
+## Organizations, professional teams and enterprise SSO
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–18 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Extend existing accounts and roles to organizations; do not give organization admins rights over private personal content.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Organization accounts and teams
+
+### Organization architecture
+
+**Requirement reference S56.01**
+
+Allow users to create organizations containing:
+
+- Departments.
+- Teams.
+- Workspaces.
+- Projects.
+- Locations.
+- Facilities.
+- Employees.
+- Contractors.
+- External collaborators.
+- Guests.
+
+A single Planaday master account should be able to belong to multiple organizations without mixing their data.
+
+### Organizational hierarchy
+
+**Requirement reference S56.02**
+
+Support configurable hierarchies, including:
+
+- Organization owner.
+- Organization administrator.
+- Department manager.
+- Team manager.
+- Project manager.
+- Employee.
+- Contractor.
+- Guest.
+- Custom roles.
+
+Allow permissions to be assigned at appropriate organization, department, team, workspace and item levels.
+
+### Employee and team management
+
+**Requirement reference S56.03**
+
+Allow authorized managers to:
+
+- Invite employees.
+- Assign roles.
+- Create teams.
+- Assign tasks.
+- Manage shared schedules.
+- Configure workflows.
+- Manage projects.
+- Create recurring responsibilities.
+- Review authorized operational analytics.
+- Manage onboarding and offboarding.
+
+### Organization settings
+
+**Requirement reference S56.04**
+
+Support organization-wide policies for:
+
+- Enabled modules.
+- Authentication requirements.
+- Session durations.
+- Device trust.
+- Sharing permissions.
+- Guest access.
+- Data retention.
+- Data export.
+- Server hosting.
+- Integrations.
+- Appearance.
+- Branding.
+- Notifications.
+- Simple or Advanced mode.
+
+Clearly distinguish mandatory organization policies from optional user preferences.
+
+### Professional dashboards
+
+**Requirement reference S56.05**
+
+Allow organizations to create dashboards for:
+
+- Project progress.
+- Workload.
+- Task completion.
+- Team schedules.
+- Operational performance.
+- Equipment maintenance.
+- Inventory.
+- Training.
+- Documentation.
+- Quality management.
+- Custom metrics.
+
+Reuse existing Planaday modules and analytics systems where possible.
+
+### Data isolation
+
+**Requirement reference S56.06**
+
+Ensure personal, family and professional information remains isolated.
+
+Organization administrators must not automatically gain access to employees' private accounts, personal workspaces, location history or unrelated activity.
+
+### Audit and compliance capabilities
+
+**Requirement reference S56.07**
+
+Implement configurable audit logs, approval workflows, access reviews, document version history and retention policies.
+
+Provide foundations for regulated workflows without falsely claiming certification or regulatory compliance.
+
+### Offboarding
+
+**Requirement reference S56.08**
+
+Allow organizations to revoke access, remove devices, transfer organization-owned content and preserve necessary records.
+
+Do not delete or seize employees' unrelated personal information.
+
+### Organization hosting
+
+**Requirement reference S56.09**
+
+Support organization-specific servers and authorized self-hosted deployments.
+
+Allow organizations to restrict where their data may be stored or synchronized.
+
+### Testing
+
+**Requirement reference S56.10**
+
+Test organization isolation, role inheritance, permission escalation, employee removal, ownership transfer, external collaboration and account switching.
+
+## Workstream 2: Enterprise SSO and identity provisioning
+
+### Supported authentication standards
+
+**Requirement reference S57.01**
+
+Support appropriate established identity standards, including:
+
+- OpenID Connect.
+- OAuth 2.0 authorization flows.
+- SAML 2.0.
+- SCIM provisioning where applicable.
+
+Use established libraries and identity infrastructure.
+
+### Identity providers
+
+**Requirement reference S57.02**
+
+Prepare integrations for:
+
+- Microsoft Entra ID.
+- Google Workspace.
+- Okta.
+- Authentik.
+- Keycloak.
+- Other standards-compliant identity providers.
+
+Allow organizations to configure their own identity provider.
+
+### Organization login
+
+**Requirement reference S57.03**
+
+Allow users to sign into organization workspaces using approved organizational credentials.
+
+Preserve the distinction between a Planaday master account and organization membership.
+
+Allow users to associate organizational identities with existing Planaday accounts through secure verification.
+
+### User provisioning
+
+**Requirement reference S57.04**
+
+Support configurable:
+
+- Just-in-time account provisioning.
+- Automated employee provisioning.
+- Group mapping.
+- Role mapping.
+- Department mapping.
+- Automated deprovisioning.
+- Membership synchronization.
+
+Do not automatically grant administrative access based on unverified identity attributes.
+
+### Security policies
+
+**Requirement reference S57.05**
+
+Allow organizations to enforce:
+
+- Single sign-on.
+- Multi-factor authentication.
+- Approved identity providers.
+- Session expiration.
+- Trusted devices.
+- Conditional access requirements where supported.
+
+Ensure organization policies do not unnecessarily interfere with unrelated personal workspaces.
+
+### Administration
+
+**Requirement reference S57.06**
+
+Create an identity provider configuration interface with connection testing, certificate management, metadata configuration and clear error diagnostics.
+
+Provide secure administrative recovery procedures in case of identity provider misconfiguration.
+
+### Self-hosted support
+
+**Requirement reference S57.07**
+
+Allow supported self-hosted Planaday organizations to configure private identity providers.
+
+Document domain, certificate, redirect and networking requirements.
+
+### Testing
+
+**Requirement reference S57.08**
+
+Test account linking, provider outages, expired certificates, revoked employees, group changes, incorrect role mappings and authentication bypass attempts.
+
+Do not claim integration with a provider has been verified unless it has been tested against an actual supported configuration.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

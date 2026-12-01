@@ -1,0 +1,773 @@
+﻿Requirement ID,Original file,Original section,New prompt,New prompt title,Workstream,Disposition,Exact repeated blocks/bullets removed
+S01.01,Planaday 1.txt,1. Development instructions,ALL,Shared development contract,"Preservation, continuity and evidence",Consolidated into shared contract,0
+S01.02,Planaday 1.txt,2. Fix Android APK update data loss,01,"Critical data preservation, Android signing, recovery and connection repairs","Upgrade identity, persistence and rollback",Retained,0
+S01.03,Planaday 1.txt,3. Permanent Android signing and update infrastructure,01,"Critical data preservation, Android signing, recovery and connection repairs","Upgrade identity, persistence and rollback",Retained,0
+S01.04,Planaday 1.txt,"4. Upgrade migrations, backup and recovery",01,"Critical data preservation, Android signing, recovery and connection repairs","Upgrade identity, persistence and rollback",Retained,0
+S01.05,Planaday 1.txt,5. Fix LAN and Tailscale connection persistence,01,"Critical data preservation, Android signing, recovery and connection repairs",Immediate connection repair and fallback,Retained,0
+S01.06,Planaday 1.txt,6. Unified connection manager,01,"Critical data preservation, Android signing, recovery and connection repairs",Immediate connection repair and fallback,Retained,0
+S01.07,Planaday 1.txt,7. Fix the missing Home Assistant module,01,"Critical data preservation, Android signing, recovery and connection repairs",Restore missing Smart Home access,Retained,0
+S01.08,Planaday 1.txt,8. Fix accidental music skipping,04,"Native music playback, broken artwork and player reliability",Playback continuity and audio quality,Retained,0
+S01.09,Planaday 1.txt,9. Fix music stuttering and volume fluctuations,04,"Native music playback, broken artwork and player reliability",Playback continuity and audio quality,Retained,0
+S01.10,Planaday 1.txt,10. High-fidelity audio and stable gain,04,"Native music playback, broken artwork and player reliability",Playback continuity and audio quality,Retained,0
+S01.11,Planaday 1.txt,11. Critical native alarm and timer repairs,05,"Native alarms, timers, stopwatch and clock reliability",Reported alarm and timer defects,Retained,0
+S01.12,Planaday 1.txt,12. Essential Android permissions,01,"Critical data preservation, Android signing, recovery and connection repairs",Essential permissions and upgrade persistence,Retained,0
+S01.13,Planaday 1.txt,13. Mandatory Phase 1 testing,30,"Integrated ecosystem audit, commercial release and safe deployment",Baseline reliability acceptance and evidence,Retained,0
+S01.14,Planaday 1.txt,14. Required Phase 1 deliverables,30,"Integrated ecosystem audit, commercial release and safe deployment",Baseline reliability acceptance and evidence,Retained,0
+S01.INTRO,Planaday 1.txt,Original title and preamble,"01,04,05,30",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S02.01,Planaday 2.txt,1. Development continuity,ALL,Shared development contract,"Preservation, continuity and evidence",Consolidated into shared contract,0
+S02.02,Planaday 2.txt,2. Performance objectives,06,"Application performance, offline responsiveness and scalability",Performance goals and module profiling,Retained,0
+S02.03,Planaday 2.txt,3. Profile every existing module,06,"Application performance, offline responsiveness and scalability",Performance goals and module profiling,Retained,0
+S02.04,Planaday 2.txt,4. Application state architecture,06,"Application performance, offline responsiveness and scalability","State, database, planner and navigation optimization",Retained,0
+S02.05,Planaday 2.txt,5. Database and storage optimization,06,"Application performance, offline responsiveness and scalability","State, database, planner and navigation optimization",Retained,0
+S02.06,Planaday 2.txt,"6. Calendar, Notes, Tasks and Chores optimization",06,"Application performance, offline responsiveness and scalability","State, database, planner and navigation optimization",Retained,0
+S02.07,Planaday 2.txt,7. Startup and navigation,06,"Application performance, offline responsiveness and scalability","State, database, planner and navigation optimization",Retained,0
+S02.08,Planaday 2.txt,8. Background processing and GPU usage,06,"Application performance, offline responsiveness and scalability","Background scheduling, sync and measurable performance",Retained,0
+S02.09,Planaday 2.txt,9. Synchronization responsiveness,06,"Application performance, offline responsiveness and scalability","Background scheduling, sync and measurable performance",Retained,0
+S02.10,Planaday 2.txt,10. Performance engineering targets,06,"Application performance, offline responsiveness and scalability","Background scheduling, sync and measurable performance",Retained,0
+S02.11,Planaday 2.txt,11. Large-data scalability benchmarks,06,"Application performance, offline responsiveness and scalability","Background scheduling, sync and measurable performance",Retained,0
+S02.12,Planaday 2.txt,12. Memory and battery efficiency,06,"Application performance, offline responsiveness and scalability","Background scheduling, sync and measurable performance",Retained,0
+S02.13,Planaday 2.txt,13. Native music scalability and queue reliability,04,"Native music playback, broken artwork and player reliability",Playback continuity and audio quality,Retained,0
+S02.14,Planaday 2.txt,14. Performance regression infrastructure,06,"Application performance, offline responsiveness and scalability",Benchmark and regression evidence,Retained,0
+S02.15,Planaday 2.txt,15. Required Phase 2 deliverables,06,"Application performance, offline responsiveness and scalability",Benchmark and regression evidence,Retained,0
+S02.INTRO,Planaday 2.txt,Original title and preamble,"04,06",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S03.01,Planaday 3.txt,1. Development continuity,ALL,Shared development contract,"Preservation, continuity and evidence",Consolidated into shared contract,0
+S03.02,Planaday 3.txt,2. Smart Home module accessibility,20,"Home Assistant, multi-home smart dashboards, AI and automations","Smart Home access, setup and dashboard compatibility",Retained,0
+S03.03,Planaday 3.txt,3. Home Assistant setup wizard,20,"Home Assistant, multi-home smart dashboards, AI and automations","Smart Home access, setup and dashboard compatibility",Retained,0
+S03.04,Planaday 3.txt,4. Existing Home Assistant dashboards,20,"Home Assistant, multi-home smart dashboards, AI and automations","Smart Home access, setup and dashboard compatibility",Retained,0
+S03.05,Planaday 3.txt,5. Comprehensive native Smart Home controls,20,"Home Assistant, multi-home smart dashboards, AI and automations","Native controls, live state and dashboards",Retained,0
+S03.06,Planaday 3.txt,6. Real-time device synchronization,20,"Home Assistant, multi-home smart dashboards, AI and automations","Native controls, live state and dashboards",Retained,0
+S03.07,Planaday 3.txt,7. Native Smart Home dashboard builder,20,"Home Assistant, multi-home smart dashboards, AI and automations","Native controls, live state and dashboards",Retained,0
+S03.08,Planaday 3.txt,8. Smart Home integration across Planaday,20,"Home Assistant, multi-home smart dashboards, AI and automations","Native controls, live state and dashboards",Retained,0
+S03.09,Planaday 3.txt,9. Home Assistant history and analytics,20,"Home Assistant, multi-home smart dashboards, AI and automations","History, automation, AI and media",Retained,0
+S03.10,Planaday 3.txt,10. Local Automation Engine integration,20,"Home Assistant, multi-home smart dashboards, AI and automations","History, automation, AI and media",Retained,0
+S03.11,Planaday 3.txt,11. AI Assistant integration,20,"Home Assistant, multi-home smart dashboards, AI and automations","History, automation, AI and media",Retained,0
+S03.12,Planaday 3.txt,12. Music and media-player integration,20,"Home Assistant, multi-home smart dashboards, AI and automations","History, automation, AI and media",Retained,0
+S03.13,Planaday 3.txt,13. Family sharing and permissions,20,"Home Assistant, multi-home smart dashboards, AI and automations","Permissions, offline behavior and acceptance",Retained,0
+S03.14,Planaday 3.txt,14. Performance and offline behavior,20,"Home Assistant, multi-home smart dashboards, AI and automations","Permissions, offline behavior and acceptance",Retained,0
+S03.15,Planaday 3.txt,15. Mandatory Phase 3 testing,20,"Home Assistant, multi-home smart dashboards, AI and automations","Permissions, offline behavior and acceptance",Retained,0
+S03.16,Planaday 3.txt,16. Required Phase 3 deliverables,20,"Home Assistant, multi-home smart dashboards, AI and automations","Permissions, offline behavior and acceptance",Retained,0
+S03.INTRO,Planaday 3.txt,Original title and preamble,20,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S04.01,Planaday 4.txt,1. Development continuity,ALL,Shared development contract,"Preservation, continuity and evidence",Consolidated into shared contract,0
+S04.02,Planaday 4.txt,2. Canonical listening-event architecture,15,"Music analytics, playlists, listening history and cross-device playback",Canonical listening events and statistics,Retained,0
+S04.03,Planaday 4.txt,3. Extensive individual song statistics,15,"Music analytics, playlists, listening history and cross-device playback",Canonical listening events and statistics,Retained,0
+S04.04,Planaday 4.txt,4. Song-level listening heatmaps,15,"Music analytics, playlists, listening history and cross-device playback",Canonical listening events and statistics,Retained,0
+S04.05,Planaday 4.txt,"5. Artist, album and genre analytics",15,"Music analytics, playlists, listening history and cross-device playback",Canonical listening events and statistics,Retained,0
+S04.06,Planaday 4.txt,6. Library-wide and listening behavior analytics,15,"Music analytics, playlists, listening history and cross-device playback","Discovery, playlists, analytics studio and organization",Retained,0
+S04.07,Planaday 4.txt,7. Rankings and personalized discovery,15,"Music analytics, playlists, listening history and cross-device playback","Discovery, playlists, analytics studio and organization",Retained,0
+S04.08,Planaday 4.txt,8. Comprehensive playlist statistics,15,"Music analytics, playlists, listening history and cross-device playback","Discovery, playlists, analytics studio and organization",Retained,0
+S04.09,Planaday 4.txt,9. Custom Music Analytics Studio,15,"Music analytics, playlists, listening history and cross-device playback","Discovery, playlists, analytics studio and organization",Retained,0
+S04.10,Planaday 4.txt,10. Personal Music Wrapped and achievements,15,"Music analytics, playlists, listening history and cross-device playback","Discovery, playlists, analytics studio and organization",Retained,0
+S04.11,Planaday 4.txt,11. Preserve advanced music organization,15,"Music analytics, playlists, listening history and cross-device playback","Discovery, playlists, analytics studio and organization",Retained,0
+S04.12,Planaday 4.txt,12. Dedicated Metadata Studio,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety",Metadata editing and bulk management,Retained,0
+S04.13,Planaday 4.txt,13. Comprehensive metadata fields,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety",Metadata editing and bulk management,Retained,0
+S04.14,Planaday 4.txt,14. Bulk metadata editing,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety",Metadata editing and bulk management,Retained,0
+S04.15,Planaday 4.txt,15. Automatic song identification,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety","Identification, providers, fingerprinting and cleanup",Retained,0
+S04.16,Planaday 4.txt,16. Online metadata providers,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety","Identification, providers, fingerprinting and cleanup",Retained,0
+S04.17,Planaday 4.txt,17. Acoustic fingerprinting,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety","Identification, providers, fingerprinting and cleanup",Retained,0
+S04.18,Planaday 4.txt,18. Intelligent matching and confidence,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety","Identification, providers, fingerprinting and cleanup",Retained,0
+S04.19,Planaday 4.txt,19. Automatic album identification,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety","Identification, providers, fingerprinting and cleanup",Retained,0
+S04.20,Planaday 4.txt,20. Library cleanup and review,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety","Identification, providers, fingerprinting and cleanup",Retained,0
+S04.21,Planaday 4.txt,21. Artwork management,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S04.22,Planaday 4.txt,22. Preserve read-only TrueNAS music storage,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety",TrueNAS read-only protection and recording identity,Retained,0
+S04.23,Planaday 4.txt,23. Durable recording identity,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety",TrueNAS read-only protection and recording identity,Retained,0
+S04.24,Planaday 4.txt,24. Performance and mandatory testing,15,"Music analytics, playlists, listening history and cross-device playback",Music ecosystem performance and acceptance,Retained,0
+S04.25,Planaday 4.txt,25. Required Phase 4 deliverables,15,"Music analytics, playlists, listening history and cross-device playback",Music ecosystem performance and acceptance,Retained,0
+S04.INTRO,Planaday 4.txt,Original title and preamble,"13,14,15",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S05.01,Planaday 5.txt,1. Development continuity,ALL,Shared development contract,"Preservation, continuity and evidence",Consolidated into shared contract,0
+S05.02,Planaday 5.txt,2. Google Clock feature parity,05,"Native alarms, timers, stopwatch and clock reliability",Clock parity and core native architecture,Retained,0
+S05.03,Planaday 5.txt,3. Fullscreen alarms and screen wake,05,"Native alarms, timers, stopwatch and clock reliability","Alarm scheduling, screen wake and occurrence exceptions",Retained; exact repeats merged,4
+S05.04,Planaday 5.txt,4. Fullscreen timer completion,05,"Native alarms, timers, stopwatch and clock reliability","Alarm scheduling, screen wake and occurrence exceptions",Retained; exact repeats merged,1
+S05.05,Planaday 5.txt,5. Comprehensive alarm scheduling,05,"Native alarms, timers, stopwatch and clock reliability","Alarm scheduling, screen wake and occurrence exceptions",Retained,0
+S05.06,Planaday 5.txt,6. Individual alarm occurrence exceptions,05,"Native alarms, timers, stopwatch and clock reliability","Alarm scheduling, screen wake and occurrence exceptions",Retained; exact repeats merged,3
+S05.07,Planaday 5.txt,7. Temporarily pause alarms,05,"Native alarms, timers, stopwatch and clock reliability","Alarm scheduling, screen wake and occurrence exceptions",Retained; exact repeats merged,2
+S05.08,Planaday 5.txt,"8. Vacation, holiday and calendar-aware exceptions",12,"Advanced Time Suite, notification routing and cross-device clock",Calendar-aware exceptions and reusable profiles,Retained,0
+S05.09,Planaday 5.txt,9. Alarm profiles and templates,12,"Advanced Time Suite, notification routing and cross-device clock",Calendar-aware exceptions and reusable profiles,Retained,0
+S05.10,Planaday 5.txt,10. Peaceful alarm sound library,05,"Native alarms, timers, stopwatch and clock reliability","Sound, volume, hardware controls and native diagnostics",Retained,0
+S05.11,Planaday 5.txt,11. Reliable gradual alarm volume,05,"Native alarms, timers, stopwatch and clock reliability","Sound, volume, hardware controls and native diagnostics",Retained,0
+S05.12,Planaday 5.txt,"12. Snooze, dismissal and missed alarms",05,"Native alarms, timers, stopwatch and clock reliability","Sound, volume, hardware controls and native diagnostics",Retained,0
+S05.13,Planaday 5.txt,"13. Hardware controls, vibration and audio routing",05,"Native alarms, timers, stopwatch and clock reliability","Sound, volume, hardware controls and native diagnostics",Retained,0
+S05.14,Planaday 5.txt,14. Native alarm scheduling architecture,05,"Native alarms, timers, stopwatch and clock reliability","Sound, volume, hardware controls and native diagnostics",Retained,0
+S05.15,Planaday 5.txt,15. Clock reliability diagnostics,05,"Native alarms, timers, stopwatch and clock reliability","Sound, volume, hardware controls and native diagnostics",Retained,0
+S05.16,Planaday 5.txt,16. Advanced countdown timers,05,"Native alarms, timers, stopwatch and clock reliability","Countdown timers, stopwatch and lock-screen controls",Retained,0
+S05.17,Planaday 5.txt,17. Advanced stopwatch,05,"Native alarms, timers, stopwatch and clock reliability","Countdown timers, stopwatch and lock-screen controls",Retained,0
+S05.18,Planaday 5.txt,18. Native notifications and lock-screen controls,05,"Native alarms, timers, stopwatch and clock reliability","Countdown timers, stopwatch and lock-screen controls",Retained,0
+S05.19,Planaday 5.txt,19. World Clock and timezone tools,12,"Advanced Time Suite, notification routing and cross-device clock","World clock, bedtime, sunrise, sleep, focus and analytics",Retained,0
+S05.20,Planaday 5.txt,20. Bedtime and wake-up schedules,12,"Advanced Time Suite, notification routing and cross-device clock","World clock, bedtime, sunrise, sleep, focus and analytics",Retained,0
+S05.21,Planaday 5.txt,21. Sunrise alarms,12,"Advanced Time Suite, notification routing and cross-device clock","World clock, bedtime, sunrise, sleep, focus and analytics",Retained,0
+S05.22,Planaday 5.txt,22. Sleep sounds and sleep timer,12,"Advanced Time Suite, notification routing and cross-device clock","World clock, bedtime, sunrise, sleep, focus and analytics",Retained,0
+S05.23,Planaday 5.txt,23. Focus sessions and advanced routines,12,"Advanced Time Suite, notification routing and cross-device clock","World clock, bedtime, sunrise, sleep, focus and analytics",Retained,0
+S05.24,Planaday 5.txt,24. Clock and Time Suite analytics,12,"Advanced Time Suite, notification routing and cross-device clock","World clock, bedtime, sunrise, sleep, focus and analytics",Retained,0
+S05.25,Planaday 5.txt,25. Integrate Clock throughout Planaday,12,"Advanced Time Suite, notification routing and cross-device clock",Cross-module and cross-device time integration,Retained,0
+S05.26,Planaday 5.txt,26. AI-assisted Clock management,12,"Advanced Time Suite, notification routing and cross-device clock",Cross-module and cross-device time integration,Retained,0
+S05.27,Planaday 5.txt,"27. Widgets, shortcuts and Wear OS",12,"Advanced Time Suite, notification routing and cross-device clock",Cross-module and cross-device time integration,Retained,0
+S05.28,Planaday 5.txt,28. Clock synchronization architecture,12,"Advanced Time Suite, notification routing and cross-device clock",Cross-module and cross-device time integration,Retained,0
+S05.29,Planaday 5.txt,29. Music interaction and interface quality,12,"Advanced Time Suite, notification routing and cross-device clock",Clock/music interaction and interface,Retained,0
+S05.30,Planaday 5.txt,30. Mandatory Phase 5 testing,12,"Advanced Time Suite, notification routing and cross-device clock",Complete Time Suite acceptance,Retained,0
+S05.31,Planaday 5.txt,31. Required Phase 5 deliverables,12,"Advanced Time Suite, notification routing and cross-device clock",Complete Time Suite acceptance,Retained,0
+S05.INTRO,Planaday 5.txt,Original title and preamble,"05,12",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S06.01,Planaday 6.txt,1. Development continuity,ALL,Shared development contract,"Preservation, continuity and evidence",Consolidated into shared contract,0
+S06.02,Planaday 6.txt,2. Centralized permissions manager,16,"Permissions, camera, OCR, receipts, documents, location and weather","Permission manager, camera and scanning",Retained,0
+S06.03,Planaday 6.txt,3. Native camera integration,16,"Permissions, camera, OCR, receipts, documents, location and weather","Permission manager, camera and scanning",Retained,0
+S06.04,Planaday 6.txt,4. Advanced document scanning,16,"Permissions, camera, OCR, receipts, documents, location and weather","Permission manager, camera and scanning",Retained,0
+S06.05,Planaday 6.txt,5. Receipt scanning and reconciliation,16,"Permissions, camera, OCR, receipts, documents, location and weather","Receipts, handwriting, OCR, GPU and barcodes",Retained,0
+S06.06,Planaday 6.txt,6. Handwritten notes and OCR,16,"Permissions, camera, OCR, receipts, documents, location and weather","Receipts, handwriting, OCR, GPU and barcodes",Retained,0
+S06.07,Planaday 6.txt,7. Self-hosted OCR and GPU acceleration,16,"Permissions, camera, OCR, receipts, documents, location and weather","Receipts, handwriting, OCR, GPU and barcodes",Retained,0
+S06.08,Planaday 6.txt,8. Barcode and QR code scanning,16,"Permissions, camera, OCR, receipts, documents, location and weather","Receipts, handwriting, OCR, GPU and barcodes",Retained,0
+S06.09,Planaday 6.txt,9. Location services,16,"Permissions, camera, OCR, receipts, documents, location and weather","Location, weather, travel and reminders",Retained,0
+S06.10,Planaday 6.txt,10. Comprehensive weather integration,16,"Permissions, camera, OCR, receipts, documents, location and weather","Location, weather, travel and reminders",Retained,0
+S06.11,Planaday 6.txt,11. Location-aware Clock and travel,16,"Permissions, camera, OCR, receipts, documents, location and weather","Location, weather, travel and reminders",Retained,0
+S06.12,Planaday 6.txt,12. Optional location-based reminders and automation,16,"Permissions, camera, OCR, receipts, documents, location and weather","Location, weather, travel and reminders",Retained,0
+S06.13,Planaday 6.txt,"13. Media, file and document access",16,"Permissions, camera, OCR, receipts, documents, location and weather","Files, optional capabilities, privacy and diagnostics",Retained,0
+S06.14,Planaday 6.txt,14. Other optional native capabilities,16,"Permissions, camera, OCR, receipts, documents, location and weather","Files, optional capabilities, privacy and diagnostics",Retained,0
+S06.15,Planaday 6.txt,15. Permission persistence and upgrade behavior,16,"Permissions, camera, OCR, receipts, documents, location and weather","Files, optional capabilities, privacy and diagnostics",Retained,0
+S06.16,Planaday 6.txt,16. Privacy and account isolation,16,"Permissions, camera, OCR, receipts, documents, location and weather","Files, optional capabilities, privacy and diagnostics",Retained,0
+S06.17,Planaday 6.txt,17. Device capability diagnostics,16,"Permissions, camera, OCR, receipts, documents, location and weather","Files, optional capabilities, privacy and diagnostics",Retained,0
+S06.18,Planaday 6.txt,18. Mandatory Phase 6 testing,16,"Permissions, camera, OCR, receipts, documents, location and weather",Native capability acceptance,Retained,0
+S06.19,Planaday 6.txt,19. Required Phase 6 deliverables,16,"Permissions, camera, OCR, receipts, documents, location and weather",Native capability acceptance,Retained,0
+S06.INTRO,Planaday 6.txt,Original title and preamble,16,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S07.01,Planaday 7.txt,1. Development continuity,ALL,Shared development contract,"Preservation, continuity and evidence",Consolidated into shared contract,0
+S07.02,Planaday 7.txt,2. Unified synchronization architecture,10,"Multi-server connections, offline-first sync and distributed recovery",Distributed synchronization and timing,Retained,0
+S07.03,Planaday 7.txt,3. Smart synchronization timing,10,"Multi-server connections, offline-first sync and distributed recovery",Distributed synchronization and timing,Retained,0
+S07.04,Planaday 7.txt,4. Complete cross-device music synchronization,15,"Music analytics, playlists, listening history and cross-device playback",Cross-device music synchronization and queue consistency,Retained,0
+S07.05,Planaday 7.txt,5. Recording identity reconciliation,15,"Music analytics, playlists, listening history and cross-device playback",Cross-device music synchronization and queue consistency,Retained,0
+S07.06,Planaday 7.txt,6. Native music queue consistency and background reliability,15,"Music analytics, playlists, listening history and cross-device playback",Cross-device music synchronization and queue consistency,Retained,0
+S07.07,Planaday 7.txt,7. Complete Clock and Time Suite synchronization,12,"Advanced Time Suite, notification routing and cross-device clock",Cross-module and cross-device time integration,Retained; exact repeats merged,1
+S07.08,Planaday 7.txt,8. Complete distributed receipt reconciliation,16,"Permissions, camera, OCR, receipts, documents, location and weather","Receipts, handwriting, OCR, GPU and barcodes",Retained,0
+S07.09,Planaday 7.txt,9. Automation execution recovery,10,"Multi-server connections, offline-first sync and distributed recovery",Automation execution recovery,Retained,0
+S07.10,Planaday 7.txt,10. Sensitive Home Assistant authorization,20,"Home Assistant, multi-home smart dashboards, AI and automations","Permissions, offline behavior and acceptance",Retained,0
+S07.11,Planaday 7.txt,11. Family accounts and workspace isolation,09,"Universal settings, workspaces, families, profiles and customization",Family isolation and ownership,Retained,0
+S07.12,Planaday 7.txt,12. Credential storage and endpoint security,11,"End-to-end encryption, credential security and privacy boundaries","Credential, endpoint and AI security",Retained,0
+S07.13,Planaday 7.txt,13. AI context and action security,11,"End-to-end encryption, credential security and privacy boundaries","Credential, endpoint and AI security",Retained,0
+S07.14,Planaday 7.txt,"14. Camera, location and attachment privacy",16,"Permissions, camera, OCR, receipts, documents, location and weather","Files, optional capabilities, privacy and diagnostics",Retained,0
+S07.15,Planaday 7.txt,15. Connection persistence and failover testing,10,"Multi-server connections, offline-first sync and distributed recovery",Distributed failure and recovery testing,Retained,0
+S07.16,Planaday 7.txt,16. Distributed failure and recovery testing,10,"Multi-server connections, offline-first sync and distributed recovery",Distributed failure and recovery testing,Retained,0
+S07.17,Planaday 7.txt,17. Required Phase 7 deliverables,30,"Integrated ecosystem audit, commercial release and safe deployment",Distributed ecosystem acceptance and evidence,Retained,0
+S07.INTRO,Planaday 7.txt,Original title and preamble,"09,10,11,12,15,16,20,30",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S08.01,Planaday 8.txt,1. Development continuity and final objective,ALL,Shared development contract,"Preservation, continuity and evidence",Consolidated into shared contract,0
+S08.02,Planaday 8.txt,2. Reconcile all previous requirements,30,"Integrated ecosystem audit, commercial release and safe deployment",Coverage reconciliation and release blockers,Retained,0
+S08.03,Planaday 8.txt,3. Beautiful Android and desktop interfaces,03,"Responsive layouts, Chores usability, accessibility and shared UI",Cross-module visual refinement and navigation,Retained,0
+S08.04,Planaday 8.txt,4. Music interface refinement,03,"Responsive layouts, Chores usability, accessibility and shared UI",Cross-module visual refinement and navigation,Retained,0
+S08.05,Planaday 8.txt,5. Smart Home and Clock interface refinement,03,"Responsive layouts, Chores usability, accessibility and shared UI",Cross-module visual refinement and navigation,Retained,0
+S08.06,Planaday 8.txt,6. Navigation and module accessibility,03,"Responsive layouts, Chores usability, accessibility and shared UI",Cross-module visual refinement and navigation,Retained,0
+S08.07,Planaday 8.txt,"7. Complete verification of Calendar, Notes, Tasks and Chores",03,"Responsive layouts, Chores usability, accessibility and shared UI",Planner and Chores acceptance,Retained,0
+S08.08,Planaday 8.txt,8. Every-module functional verification,30,"Integrated ecosystem audit, commercial release and safe deployment",Every-module functional verification,Retained,0
+S08.09,Planaday 8.txt,9. Final APK upgrade acceptance tests,01,"Critical data preservation, Android signing, recovery and connection repairs","Upgrade identity, persistence and rollback",Retained,0
+S08.10,Planaday 8.txt,10. Final connection and Smart Home verification,20,"Home Assistant, multi-home smart dashboards, AI and automations","Permissions, offline behavior and acceptance",Retained; exact repeats merged,2
+S08.11,Planaday 8.txt,11. Final sustained music testing,04,"Native music playback, broken artwork and player reliability",Sustained playback acceptance,Retained,0
+S08.12,Planaday 8.txt,12. Final music analytics and metadata verification,15,"Music analytics, playlists, listening history and cross-device playback",Music ecosystem performance and acceptance,Retained,0
+S08.13,Planaday 8.txt,13. Final native Clock acceptance testing,12,"Advanced Time Suite, notification routing and cross-device clock",Complete Time Suite acceptance,Retained; exact repeats merged,2
+S08.14,Planaday 8.txt,"14. Final camera, location and permissions verification",16,"Permissions, camera, OCR, receipts, documents, location and weather",Native capability acceptance,Retained,0
+S08.15,Planaday 8.txt,15. Final application-wide performance verification,06,"Application performance, offline responsiveness and scalability",Benchmark and regression evidence,Retained; exact repeats merged,9
+S08.16,Planaday 8.txt,16. Final distributed synchronization and security verification,10,"Multi-server connections, offline-first sync and distributed recovery",Distributed failure and recovery testing,Retained; exact repeats merged,1
+S08.17,Planaday 8.txt,17. Commercial release preparation,30,"Integrated ecosystem audit, commercial release and safe deployment","Commercial compliance, release artifacts and rollback",Retained,0
+S08.18,Planaday 8.txt,18. Licensing and platform compliance,30,"Integrated ecosystem audit, commercial release and safe deployment","Commercial compliance, release artifacts and rollback",Retained,0
+S08.19,Planaday 8.txt,19. Release artifacts and build verification,30,"Integrated ecosystem audit, commercial release and safe deployment","Commercial compliance, release artifacts and rollback",Retained,0
+S08.20,Planaday 8.txt,"20. Backup, migration, deployment and rollback",30,"Integrated ecosystem audit, commercial release and safe deployment","Commercial compliance, release artifacts and rollback",Retained,0
+S08.21,Planaday 8.txt,21. Complete final deliverables,30,"Integrated ecosystem audit, commercial release and safe deployment",Final deliverables and release blockers,Retained,0
+S08.22,Planaday 8.txt,22. Release-blocking requirements,30,"Integrated ecosystem audit, commercial release and safe deployment",Final deliverables and release blockers,Retained,0
+S08.INTRO,Planaday 8.txt,Original title and preamble,"01,03,04,06,10,12,15,16,20,30",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S08.final-objective,Planaday 8.txt,FINAL OBJECTIVE,30,"Integrated ecosystem audit, commercial release and safe deployment",Final deliverables and release blockers,Retained,0
+S09.01,Planaday 9.txt,1. Identity and ownership hierarchy,07,"Master identity, database migration and extensible platform foundations",Multi-user identity and data architecture,Retained,0
+S09.02,Planaday 9.txt,2. Universal settings foundations,07,"Master identity, database migration and extensible platform foundations",Multi-user identity and data architecture,Retained,0
+S09.03,Planaday 9.txt,3. Data ownership and isolation,07,"Master identity, database migration and extensible platform foundations",Multi-user identity and data architecture,Retained,0
+S09.04,Planaday 9.txt,4. Existing data migration,07,"Master identity, database migration and extensible platform foundations",Multi-user identity and data architecture,Retained,0
+S09.05,Planaday 9.txt,5. Reusable platform services,07,"Master identity, database migration and extensible platform foundations",Multi-user identity and data architecture,Retained,0
+S09.06,Planaday 9.txt,6. Compatibility and performance,07,"Master identity, database migration and extensible platform foundations",Multi-user identity and data architecture,Retained,0
+S09.07,Planaday 9.txt,7. Completion requirements,07,"Master identity, database migration and extensible platform foundations",Multi-user identity and data architecture,Retained,0
+S09.INTRO,Planaday 9.txt,Original title and preamble,07,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S10.01,Planaday 10.txt,1. Universal settings registry,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.02,Planaday 10.txt,2. Settings scopes,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.03,Planaday 10.txt,3. Synchronization presets,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.04,Planaday 10.txt,4. Fine-grained settings synchronization,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.05,Planaday 10.txt,5. Settings inheritance and precedence,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.06,Planaday 10.txt,6. Administrative settings management,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.07,Planaday 10.txt,7. Bulk settings propagation,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.08,Planaday 10.txt,8. Linking and unlinking settings,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.09,Planaday 10.txt,9. Device-specific exceptions,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.10,Planaday 10.txt,10. Offline synchronization and conflict resolution,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.11,Planaday 10.txt,11. Settings dashboard,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.12,Planaday 10.txt,12. Privacy and multi-server behavior,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.13,Planaday 10.txt,13. Validation,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S10.INTRO,Planaday 10.txt,Original title and preamble,09,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S11.01,Planaday 11.txt,1. Workspace management,09,"Universal settings, workspaces, families, profiles and customization","Workspaces, appearance, devices and modes",Retained,0
+S11.02,Planaday 11.txt,2. Independent module visibility,09,"Universal settings, workspaces, families, profiles and customization","Workspaces, appearance, devices and modes",Retained,0
+S11.03,Planaday 11.txt,3. Appearance customization,09,"Universal settings, workspaces, families, profiles and customization","Workspaces, appearance, devices and modes",Retained,0
+S11.04,Planaday 11.txt,4. Simple and Advanced modes,09,"Universal settings, workspaces, families, profiles and customization","Workspaces, appearance, devices and modes",Retained,0
+S11.05,Planaday 11.txt,5. Multi-device experience,09,"Universal settings, workspaces, families, profiles and customization","Workspaces, appearance, devices and modes",Retained,0
+S11.06,Planaday 11.txt,6. Layout profiles and presets,09,"Universal settings, workspaces, families, profiles and customization","Workspaces, appearance, devices and modes",Retained,0
+S11.07,Planaday 11.txt,7. Workspace and device switching,09,"Universal settings, workspaces, families, profiles and customization","Workspaces, appearance, devices and modes",Retained,0
+S11.08,Planaday 11.txt,8. Workspace server associations,09,"Universal settings, workspaces, families, profiles and customization","Workspaces, appearance, devices and modes",Retained,0
+S11.09,Planaday 11.txt,9. Persistence and performance,09,"Universal settings, workspaces, families, profiles and customization","Workspaces, appearance, devices and modes",Retained,0
+S11.INTRO,Planaday 11.txt,Original title and preamble,09,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S12.01,Planaday 12.txt,1. Family groups,09,"Universal settings, workspaces, families, profiles and customization",Family isolation and ownership,Retained,0
+S12.02,Planaday 12.txt,2. Individual profiles,09,"Universal settings, workspaces, families, profiles and customization",Family isolation and ownership,Retained,0
+S12.03,Planaday 12.txt,3. Family-wide settings,09,"Universal settings, workspaces, families, profiles and customization",Family isolation and ownership,Retained,0
+S12.04,Planaday 12.txt,4. Cross-profile consistency,09,"Universal settings, workspaces, families, profiles and customization",Family isolation and ownership,Retained,0
+S12.05,Planaday 12.txt,5. Shared family functionality,09,"Universal settings, workspaces, families, profiles and customization",Family isolation and ownership,Retained,0
+S12.06,Planaday 12.txt,6. Profile switching,09,"Universal settings, workspaces, families, profiles and customization",Family isolation and ownership,Retained,0
+S12.07,Planaday 12.txt,7. Household devices,09,"Universal settings, workspaces, families, profiles and customization",Family isolation and ownership,Retained,0
+S12.08,Planaday 12.txt,8. Account separation and recovery,09,"Universal settings, workspaces, families, profiles and customization",Family isolation and ownership,Retained,0
+S12.09,Planaday 12.txt,9. Validation,09,"Universal settings, workspaces, families, profiles and customization",Family isolation and ownership,Retained,0
+S12.INTRO,Planaday 12.txt,Original title and preamble,09,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S13.01,Planaday 13.txt,1. Authentication options,08,"Master login, registration, Google, passkeys, device trust and recovery",Profile locks and device security,Retained,0
+S13.02,Planaday 13.txt,2. Family profile protection,08,"Master login, registration, Google, passkeys, device trust and recovery",Profile locks and device security,Retained,0
+S13.03,Planaday 13.txt,3. Device-specific security,08,"Master login, registration, Google, passkeys, device trust and recovery",Profile locks and device security,Retained,0
+S13.04,Planaday 13.txt,4. Security policies and precedence,08,"Master login, registration, Google, passkeys, device trust and recovery",Profile locks and device security,Retained,0
+S13.05,Planaday 13.txt,5. Sensitive modules,08,"Master login, registration, Google, passkeys, device trust and recovery",Profile locks and device security,Retained,0
+S13.06,Planaday 13.txt,6. Credential protection,08,"Master login, registration, Google, passkeys, device trust and recovery",Profile locks and device security,Retained,0
+S13.07,Planaday 13.txt,7. Device and session dashboard,08,"Master login, registration, Google, passkeys, device trust and recovery",Profile locks and device security,Retained,0
+S13.08,Planaday 13.txt,8. Update persistence,08,"Master login, registration, Google, passkeys, device trust and recovery",Profile locks and device security,Retained,0
+S13.09,Planaday 13.txt,9. Validation,08,"Master login, registration, Google, passkeys, device trust and recovery",Profile locks and device security,Retained,0
+S13.INTRO,Planaday 13.txt,Original title and preamble,08,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S14.01,Planaday 14.txt,1. Multiple server configurations,10,"Multi-server connections, offline-first sync and distributed recovery",Server associations and offline-first operation,Retained,0
+S14.02,Planaday 14.txt,2. Configurable server associations,10,"Multi-server connections, offline-first sync and distributed recovery",Server associations and offline-first operation,Retained,0
+S14.03,Planaday 14.txt,3. Connection intelligence,10,"Multi-server connections, offline-first sync and distributed recovery",Server associations and offline-first operation,Retained,0
+S14.04,Planaday 14.txt,4. Offline-first operation,10,"Multi-server connections, offline-first sync and distributed recovery",Server associations and offline-first operation,Retained,0
+S14.05,Planaday 14.txt,5. Universal settings synchronization,10,"Multi-server connections, offline-first sync and distributed recovery",Server associations and offline-first operation,Retained,0
+S14.06,Planaday 14.txt,6. Cross-server preference portability,10,"Multi-server connections, offline-first sync and distributed recovery",Server associations and offline-first operation,Retained,0
+S14.07,Planaday 14.txt,7. Conflict resolution,10,"Multi-server connections, offline-first sync and distributed recovery",Server associations and offline-first operation,Retained,0
+S14.08,Planaday 14.txt,8. Server migration,10,"Multi-server connections, offline-first sync and distributed recovery",Server associations and offline-first operation,Retained,0
+S14.09,Planaday 14.txt,9. Validation,10,"Multi-server connections, offline-first sync and distributed recovery",Server associations and offline-first operation,Retained,0
+S14.INTRO,Planaday 14.txt,Original title and preamble,10,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S15.01,Planaday 15.txt,1. Notification ownership,12,"Advanced Time Suite, notification routing and cross-device clock","Notification ownership, routing and native behavior",Retained,0
+S15.02,Planaday 15.txt,2. Notification appearance,12,"Advanced Time Suite, notification routing and cross-device clock","Notification ownership, routing and native behavior",Retained,0
+S15.03,Planaday 15.txt,3. Notification settings synchronization,12,"Advanced Time Suite, notification routing and cross-device clock","Notification ownership, routing and native behavior",Retained,0
+S15.04,Planaday 15.txt,4. Alarm and timer routing,12,"Advanced Time Suite, notification routing and cross-device clock","Notification ownership, routing and native behavior",Retained,0
+S15.05,Planaday 15.txt,5. Multi-device alarm behavior,12,"Advanced Time Suite, notification routing and cross-device clock","Notification ownership, routing and native behavior",Retained,0
+S15.06,Planaday 15.txt,6. Android alarm reliability,12,"Advanced Time Suite, notification routing and cross-device clock","Notification ownership, routing and native behavior",Retained,0
+S15.07,Planaday 15.txt,7. Unified notification center,12,"Advanced Time Suite, notification routing and cross-device clock","Notification ownership, routing and native behavior",Retained,0
+S15.08,Planaday 15.txt,8. Family notification policies,12,"Advanced Time Suite, notification routing and cross-device clock","Notification ownership, routing and native behavior",Retained,0
+S15.09,Planaday 15.txt,9. Validation,12,"Advanced Time Suite, notification routing and cross-device clock","Notification ownership, routing and native behavior",Retained,0
+S15.INTRO,Planaday 15.txt,Original title and preamble,12,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S16.01,Planaday 16.txt,1. Unique user identities,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S16.02,Planaday 16.txt,2. Friends system,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S16.03,Planaday 16.txt,3. Invitations,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S16.04,Planaday 16.txt,4. Social preferences,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S16.05,Planaday 16.txt,5. Cross-server connections,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S16.06,Planaday 16.txt,6. Social dashboard,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S16.07,Planaday 16.txt,7. Family and managed profiles,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S16.08,Planaday 16.txt,8. Validation,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S16.INTRO,Planaday 16.txt,Original title and preamble,17,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S17.01,Planaday 17.txt,1. Universal sharing architecture,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S17.02,Planaday 17.txt,2. Sharing destinations,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S17.03,Planaday 17.txt,3. Sharing modes,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S17.04,Planaday 17.txt,4. Settings and configuration sharing,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S17.05,Planaday 17.txt,5. Shared workspace settings,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S17.06,Planaday 17.txt,6. Permission management,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S17.07,Planaday 17.txt,7. Sharing dashboard,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S17.08,Planaday 17.txt,8. Cross-server sharing,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S17.09,Planaday 17.txt,9. Validation,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S17.INTRO,Planaday 17.txt,Original title and preamble,18,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S18.01,Planaday 18.txt,1. Collaborative workspaces,18,"Universal sharing, real-time collaboration and guest access","Collaborative workspaces, editing and lifecycle",Retained,0
+S18.02,Planaday 18.txt,2. Collaborative editing,18,"Universal sharing, real-time collaboration and guest access","Collaborative workspaces, editing and lifecycle",Retained,0
+S18.03,Planaday 18.txt,3. Collaborative settings,18,"Universal sharing, real-time collaboration and guest access","Collaborative workspaces, editing and lifecycle",Retained,0
+S18.04,Planaday 18.txt,4. Collaboration features,18,"Universal sharing, real-time collaboration and guest access","Collaborative workspaces, editing and lifecycle",Retained,0
+S18.05,Planaday 18.txt,5. Collaboration preferences,18,"Universal sharing, real-time collaboration and guest access","Collaborative workspaces, editing and lifecycle",Retained,0
+S18.06,Planaday 18.txt,6. Offline collaboration,18,"Universal sharing, real-time collaboration and guest access","Collaborative workspaces, editing and lifecycle",Retained,0
+S18.07,Planaday 18.txt,7. Ownership and lifecycle,18,"Universal sharing, real-time collaboration and guest access","Collaborative workspaces, editing and lifecycle",Retained,0
+S18.08,Planaday 18.txt,8. Performance,18,"Universal sharing, real-time collaboration and guest access","Collaborative workspaces, editing and lifecycle",Retained,0
+S18.09,Planaday 18.txt,9. Validation,18,"Universal sharing, real-time collaboration and guest access","Collaborative workspaces, editing and lifecycle",Retained,0
+S18.INTRO,Planaday 18.txt,Original title and preamble,18,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S19.01,Planaday 19.txt,1. Exclusive server owner role,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.02,Planaday 19.txt,2. Master user statistics,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.03,Planaday 19.txt,3. Universal settings administration,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.04,Planaday 19.txt,4. Administrative scope management,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.05,Planaday 19.txt,5. Bulk configuration management,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.06,Planaday 19.txt,6. Synchronization administration,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.07,Planaday 19.txt,7. Module analytics,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.08,Planaday 19.txt,8. Infrastructure monitoring,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.09,Planaday 19.txt,9. User administration,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.10,Planaday 19.txt,10. Security center,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.11,Planaday 19.txt,11. Backup and maintenance,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.12,Planaday 19.txt,12. Analytics interface,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.13,Planaday 19.txt,13. Privacy and independent servers,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.14,Planaday 19.txt,14. Validation,29,"Server owner control center, administration and diagnostics",Exclusive server-owner control center,Retained,0
+S19.INTRO,Planaday 19.txt,Original title and preamble,29,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S20.01,Planaday 20.txt,1. Multiple Home Assistant instances,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.02,Planaday 20.txt,2. Connection preferences,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.03,Planaday 20.txt,3. Authentication,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.04,Planaday 20.txt,4. Device management,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.05,Planaday 20.txt,5. Custom smart-home dashboards,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.06,Planaday 20.txt,6. Family-specific permissions,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.07,Planaday 20.txt,7. Planaday automations,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.08,Planaday 20.txt,8. Smart-home settings synchronization,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.09,Planaday 20.txt,9. Smart-home analytics,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.10,Planaday 20.txt,10. Connection reliability,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.11,Planaday 20.txt,11. Validation,20,"Home Assistant, multi-home smart dashboards, AI and automations","Multiple homes, dashboards and scoped permissions",Retained,0
+S20.INTRO,Planaday 20.txt,Original title and preamble,20,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S21.01,Planaday 21.txt,1. Infrastructure architecture,31,"ATLAS production hosting, security, scalability and deployment",ATLAS hosting and infrastructure safeguards,Retained,0
+S21.02,Planaday 21.txt,2. Production security,31,"ATLAS production hosting, security, scalability and deployment",ATLAS hosting and infrastructure safeguards,Retained,0
+S21.03,Planaday 21.txt,3. Multi-server support,31,"ATLAS production hosting, security, scalability and deployment",ATLAS hosting and infrastructure safeguards,Retained,0
+S21.04,Planaday 21.txt,4. Multi-user and multi-device capacity,31,"ATLAS production hosting, security, scalability and deployment",ATLAS hosting and infrastructure safeguards,Retained,0
+S21.05,Planaday 21.txt,5. Settings infrastructure,31,"ATLAS production hosting, security, scalability and deployment",ATLAS hosting and infrastructure safeguards,Retained,0
+S21.06,Planaday 21.txt,6. Backup architecture,31,"ATLAS production hosting, security, scalability and deployment",ATLAS hosting and infrastructure safeguards,Retained,0
+S21.07,Planaday 21.txt,7. Infrastructure monitoring,31,"ATLAS production hosting, security, scalability and deployment",ATLAS hosting and infrastructure safeguards,Retained,0
+S21.08,Planaday 21.txt,8. Safe deployment,31,"ATLAS production hosting, security, scalability and deployment",ATLAS hosting and infrastructure safeguards,Retained,0
+S21.09,Planaday 21.txt,9. Deliverables,31,"ATLAS production hosting, security, scalability and deployment",ATLAS hosting and infrastructure safeguards,Retained,0
+S21.INTRO,Planaday 21.txt,Original title and preamble,31,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S22.01,Planaday 22.txt,1. Infrastructure inspection,32,ATLAS Home Assistant OS migration and Green repurposing,Home Assistant OS VM evaluation and migration,Retained,0
+S22.02,Planaday 22.txt,2. Evaluate deployment options,32,ATLAS Home Assistant OS migration and Green repurposing,Home Assistant OS VM evaluation and migration,Retained,0
+S22.03,Planaday 22.txt,3. Virtual machine deployment,32,ATLAS Home Assistant OS migration and Green repurposing,Home Assistant OS VM evaluation and migration,Retained,0
+S22.04,Planaday 22.txt,4. Migration safety,32,ATLAS Home Assistant OS migration and Green repurposing,Home Assistant OS VM evaluation and migration,Retained,0
+S22.05,Planaday 22.txt,5. USB passthrough,32,ATLAS Home Assistant OS migration and Green repurposing,Home Assistant OS VM evaluation and migration,Retained,0
+S22.06,Planaday 22.txt,6. Restore and verification,32,ATLAS Home Assistant OS migration and Green repurposing,Home Assistant OS VM evaluation and migration,Retained,0
+S22.07,Planaday 22.txt,7. Planaday migration compatibility,32,ATLAS Home Assistant OS migration and Green repurposing,Home Assistant OS VM evaluation and migration,Retained,0
+S22.08,Planaday 22.txt,8. Reliability,32,ATLAS Home Assistant OS migration and Green repurposing,Home Assistant OS VM evaluation and migration,Retained,0
+S22.INTRO,Planaday 22.txt,Original title and preamble,32,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S23.01,Planaday 23.txt,1. Evaluate available roles,32,ATLAS Home Assistant OS migration and Green repurposing,Green reuse after verified migration,Retained,0
+S23.02,Planaday 23.txt,2. Independent infrastructure monitoring,32,ATLAS Home Assistant OS migration and Green repurposing,Green reuse after verified migration,Retained,0
+S23.03,Planaday 23.txt,3. Notification system,32,ATLAS Home Assistant OS migration and Green repurposing,Green reuse after verified migration,Retained,0
+S23.04,Planaday 23.txt,4. Disaster recovery,32,ATLAS Home Assistant OS migration and Green repurposing,Green reuse after verified migration,Retained,0
+S23.05,Planaday 23.txt,5. Planaday integration,32,ATLAS Home Assistant OS migration and Green repurposing,Green reuse after verified migration,Retained,0
+S23.06,Planaday 23.txt,6. Documentation,32,ATLAS Home Assistant OS migration and Green repurposing,Green reuse after verified migration,Retained,0
+S23.INTRO,Planaday 23.txt,Original title and preamble,32,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S24.01,Planaday 24.txt,1. Complete functionality audit,30,"Integrated ecosystem audit, commercial release and safe deployment",Every-module functional verification,Retained,0
+S24.02,Planaday 24.txt,2. Universal settings coverage audit,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S24.03,Planaday 24.txt,3. Settings synchronization test scenarios,09,"Universal settings, workspaces, families, profiles and customization",Settings verification scenarios,Retained,0
+S24.04,Planaday 24.txt,4. Application performance,06,"Application performance, offline responsiveness and scalability",Benchmark and regression evidence,Retained,0
+S24.05,Planaday 24.txt,5. Performance targets,06,"Application performance, offline responsiveness and scalability","Background scheduling, sync and measurable performance",Retained,0
+S24.06,Planaday 24.txt,6. Security audit,30,"Integrated ecosystem audit, commercial release and safe deployment",Security and stress acceptance,Retained,0
+S24.07,Planaday 24.txt,7. Stress testing,30,"Integrated ecosystem audit, commercial release and safe deployment",Security and stress acceptance,Retained,0
+S24.08,Planaday 24.txt,8. Data preservation and application updates,01,"Critical data preservation, Android signing, recovery and connection repairs","Upgrade identity, persistence and rollback",Retained,0
+S24.09,Planaday 24.txt,9. UI consistency and usability,03,"Responsive layouts, Chores usability, accessibility and shared UI",Cross-module visual refinement and navigation,Retained,0
+S24.10,Planaday 24.txt,10. Infrastructure and integration audit,30,"Integrated ecosystem audit, commercial release and safe deployment",Infrastructure and integration acceptance,Retained,0
+S24.11,Planaday 24.txt,11. Final release documentation,30,"Integrated ecosystem audit, commercial release and safe deployment",Final deliverables and release blockers,Retained,0
+S24.INTRO,Planaday 24.txt,Original title and preamble,"01,03,06,09,30",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S25.01,Planaday 25.txt,1. Reproduce the reported problems,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S25.02,Planaday 25.txt,2. Fix Android keyboard activation,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S25.03,Planaday 25.txt,3. Repair the Chores location selector,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S25.04,Planaday 25.txt,4. Fix numeric input editing throughout Planaday,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S25.05,Planaday 25.txt,5. Improve shared input components,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S25.06,Planaday 25.txt,6. Audit all existing editable fields,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S25.07,Planaday 25.txt,7. Input performance and state management,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S25.08,Planaday 25.txt,8. Automated testing,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S25.09,Planaday 25.txt,9. Preserve existing data and functionality,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S25.10,Planaday 25.txt,10. Phase 1 delivery requirements,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S25.INTRO,Planaday 25.txt,Original title and preamble,02,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S25.phase-1-acceptance-criteria,Planaday 25.txt,Phase 1 acceptance criteria,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained,0
+S26.01,Planaday 26.txt,1. Redesign the Chores creation and editing interface,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.02,Planaday 26.txt,2. Application-wide field labels,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.03,Planaday 26.txt,3. Application-wide responsive layout audit,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.04,Planaday 26.txt,4. Required viewport support,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.05,Planaday 26.txt,5. Android keyboard resizing and viewport handling,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.06,Planaday 26.txt,6. Fix floating controls and persistent interface overlaps,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.07,Planaday 26.txt,7. Improve shared responsive components,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.08,Planaday 26.txt,8. Accessibility improvements,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.09,Planaday 26.txt,9. Audit every existing module,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.10,Planaday 26.txt,10. Visual quality,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained; exact repeats merged,3
+S26.11,Planaday 26.txt,11. Testing requirements,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.12,Planaday 26.txt,12. Preserve existing data,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.13,Planaday 26.txt,13. Phase 2 delivery requirements,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S26.INTRO,Planaday 26.txt,Original title and preamble,03,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S26.phase-2-acceptance-criteria,Planaday 26.txt,Phase 2 acceptance criteria,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained,0
+S27.01,Planaday 27.txt,1. Reproduce the broken album artwork problem,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.02,Planaday 27.txt,2. Investigate artwork retrieval and rendering,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.03,Planaday 27.txt,3. Establish a shared artwork resolution system,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.04,Planaday 27.txt,4. Fix artwork across every music interface,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.05,Planaday 27.txt,5. Artwork rendering requirements,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.06,Planaday 27.txt,6. Improve embedded artwork extraction,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.07,Planaday 27.txt,7. Discover local folder artwork,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.08,Planaday 27.txt,8. Fix artwork connection management,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.09,Planaday 27.txt,9. Basic caching and performance repairs,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.10,Planaday 27.txt,10. Android media session artwork,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.11,Planaday 27.txt,11. Application-wide image reliability audit,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.12,Planaday 27.txt,12. Testing requirements,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.13,Planaday 27.txt,13. Data preservation,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.14,Planaday 27.txt,14. Phase 3 delivery requirements,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained,0
+S27.INTRO,Planaday 27.txt,Original title and preamble,04,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S27.phase-3-acceptance-criteria,Planaday 27.txt,Phase 3 acceptance criteria,04,"Native music playback, broken artwork and player reliability","Artwork retrieval, extraction and rendering repair",Retained; exact repeats merged,1
+S28.01,Planaday 28.txt,1. Manual album artwork management,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.02,Planaday 28.txt,2. Supported artwork sources,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.03,Planaday 28.txt,3. Image format support,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.04,Planaday 28.txt,4. Artwork preview and editing,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.05,Planaday 28.txt,5. Artwork assignment scope,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.06,Planaday 28.txt,6. Artwork persistence and provenance,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.07,Planaday 28.txt,7. Automatic online artwork discovery,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.08,Planaday 28.txt,8. Online album cover search interface,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.09,Planaday 28.txt,9. Music library artwork health dashboard,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.10,Planaday 28.txt,10. Artwork filters and bulk operations,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained; exact repeats merged,1
+S28.11,Planaday 28.txt,11. Music metadata editing,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety",Metadata editing and bulk management,Retained,0
+S28.12,Planaday 28.txt,12. Optional source-file metadata writing,14,"Music Metadata Studio, fingerprinting, identity and TrueNAS safety",TrueNAS read-only protection and recording identity,Retained,0
+S28.13,Planaday 28.txt,13. Artwork resolution priority,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.14,Planaday 28.txt,14. Artwork storage architecture,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.15,Planaday 28.txt,15. Image optimization,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.16,Planaday 28.txt,16. Artwork caching,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.17,Planaday 28.txt,17. Offline artwork functionality,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.18,Planaday 28.txt,18. Cross-device artwork synchronization,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.19,Planaday 28.txt,19. Security and validation,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.20,Planaday 28.txt,20. Performance requirements,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.21,Planaday 28.txt,21. Testing requirements,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.22,Planaday 28.txt,22. Phase 4 delivery requirements,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S28.INTRO,Planaday 28.txt,Original title and preamble,"13,14",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S28.phase-4-acceptance-criteria,Planaday 28.txt,Phase 4 acceptance criteria,13,"Album artwork management, online discovery and synchronized cache",Artwork management and discovery,Retained,0
+S29.01,Planaday 29.txt,1. Complete application-wide module inventory,03,"Responsive layouts, Chores usability, accessibility and shared UI",Module inventory and shared UI,Retained,0
+S29.02,Planaday 29.txt,2. Audit every module,03,"Responsive layouts, Chores usability, accessibility and shared UI",Module inventory and shared UI,Retained,0
+S29.03,Planaday 29.txt,3. Standardize shared UI architecture,03,"Responsive layouts, Chores usability, accessibility and shared UI",Module inventory and shared UI,Retained,0
+S29.04,Planaday 29.txt,4. Improve persistent mini music player,04,"Native music playback, broken artwork and player reliability",Music player UX,Retained,0
+S29.05,Planaday 29.txt,5. Improve expanded music player,04,"Native music playback, broken artwork and player reliability",Music player UX,Retained,0
+S29.06,Planaday 29.txt,6. Music library visual quality,04,"Native music playback, broken artwork and player reliability",Music player UX,Retained,0
+S29.07,Planaday 29.txt,7. Application-wide image and media reliability,04,"Native music playback, broken artwork and player reliability",Shared media and image reliability,Retained,0
+S29.08,Planaday 29.txt,8. Input performance and state management,02,"Shared input components, Android keyboard and numeric editing","Input defects, keyboard, numeric controls and tests",Retained; exact repeats merged,3
+S29.09,Planaday 29.txt,9. Application-wide performance optimization,06,"Application performance, offline responsiveness and scalability","State, database, planner and navigation optimization",Retained,0
+S29.10,Planaday 29.txt,10. Offline-first reliability,10,"Multi-server connections, offline-first sync and distributed recovery",Distributed synchronization and timing,Retained,0
+S29.11,Planaday 29.txt,11. Music performance,04,"Native music playback, broken artwork and player reliability",Playback continuity and audio quality,Retained,0
+S29.12,Planaday 29.txt,12. Accessibility and touch interaction,03,"Responsive layouts, Chores usability, accessibility and shared UI","Chores, responsive layout and accessibility",Retained; exact repeats merged,5
+S29.13,Planaday 29.txt,13. Visual consistency,03,"Responsive layouts, Chores usability, accessibility and shared UI",Cross-module visual refinement and navigation,Retained; exact repeats merged,1
+S29.14,Planaday 29.txt,14. Regression testing,30,"Integrated ecosystem audit, commercial release and safe deployment",Every-module functional verification,Retained,0
+S29.15,Planaday 29.txt,15. Performance reporting,06,"Application performance, offline responsiveness and scalability",Benchmark and regression evidence,Retained,0
+S29.16,Planaday 29.txt,16. Phase 5 delivery requirements,30,"Integrated ecosystem audit, commercial release and safe deployment",Baseline reliability acceptance and evidence,Retained,0
+S29.INTRO,Planaday 29.txt,Original title and preamble,"02,03,04,06,10,30",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S29.phase-5-acceptance-criteria,Planaday 29.txt,Phase 5 acceptance criteria,30,"Integrated ecosystem audit, commercial release and safe deployment",Baseline reliability acceptance and evidence,Retained,0
+S30.01,Planaday 30.txt,1. Review all previous phases,30,"Integrated ecosystem audit, commercial release and safe deployment",Coverage reconciliation and release blockers,Retained,0
+S30.02,Planaday 30.txt,2. Comprehensive numeric input regression testing,02,"Shared input components, Android keyboard and numeric editing",Input acceptance scenarios,Retained,0
+S30.03,Planaday 30.txt,3. Android keyboard verification,02,"Shared input components, Android keyboard and numeric editing",Input acceptance scenarios,Retained,0
+S30.04,Planaday 30.txt,4. Android keyboard layout verification,03,"Responsive layouts, Chores usability, accessibility and shared UI",Planner and Chores acceptance,Retained; exact repeats merged,1
+S30.05,Planaday 30.txt,5. Responsive layout verification,03,"Responsive layouts, Chores usability, accessibility and shared UI",Planner and Chores acceptance,Retained; exact repeats merged,3
+S30.06,Planaday 30.txt,6. Chores and room health regression testing,03,"Responsive layouts, Chores usability, accessibility and shared UI",Planner and Chores acceptance,Retained,0
+S30.07,Planaday 30.txt,7. Music artwork verification,04,"Native music playback, broken artwork and player reliability",Artwork acceptance,Retained; exact repeats merged,7
+S30.08,Planaday 30.txt,8. Artwork management verification,13,"Album artwork management, online discovery and synchronized cache",Artwork management acceptance,Retained; exact repeats merged,2
+S30.09,Planaday 30.txt,9. Music playback regression testing,04,"Native music playback, broken artwork and player reliability",Sustained playback acceptance,Retained,0
+S30.10,Planaday 30.txt,10. Application-wide functional regression testing,30,"Integrated ecosystem audit, commercial release and safe deployment",Every-module functional verification,Retained,0
+S30.11,Planaday 30.txt,11. Data preservation and Android upgrade compatibility,01,"Critical data preservation, Android signing, recovery and connection repairs","Upgrade identity, persistence and rollback",Retained,0
+S30.12,Planaday 30.txt,12. Synchronization and connection verification,10,"Multi-server connections, offline-first sync and distributed recovery",Distributed failure and recovery testing,Retained,0
+S30.13,Planaday 30.txt,13. Performance verification,06,"Application performance, offline responsiveness and scalability",Benchmark and regression evidence,Retained; exact repeats merged,5
+S30.14,Planaday 30.txt,14. Accessibility verification,03,"Responsive layouts, Chores usability, accessibility and shared UI",Planner and Chores acceptance,Retained; exact repeats merged,3
+S30.15,Planaday 30.txt,15. Automated regression suite,30,"Integrated ecosystem audit, commercial release and safe deployment",Automated regression suite,Retained,0
+S30.16,Planaday 30.txt,16. Security and dependency review,30,"Integrated ecosystem audit, commercial release and safe deployment",Security and stress acceptance,Retained,0
+S30.17,Planaday 30.txt,17. Build final application distributions,30,"Integrated ecosystem audit, commercial release and safe deployment","Commercial compliance, release artifacts and rollback",Retained,0
+S30.18,Planaday 30.txt,18. Versioning and changelog,30,"Integrated ecosystem audit, commercial release and safe deployment","Commercial compliance, release artifacts and rollback",Retained,0
+S30.19,Planaday 30.txt,19. Final implementation report,30,"Integrated ecosystem audit, commercial release and safe deployment",Final deliverables and release blockers,Retained; exact repeats merged,2
+S30.INTRO,Planaday 30.txt,Original title and preamble,"01,02,03,04,06,10,13,30",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S30.final-acceptance-criteria,Planaday 30.txt,FINAL ACCEPTANCE CRITERIA,30,"Integrated ecosystem audit, commercial release and safe deployment",Final deliverables and release blockers,Retained; exact repeats merged,2
+S31.01,Planaday 31.txt,1. Master user accounts,07,"Master identity, database migration and extensible platform foundations",Master account architecture,Retained,0
+S31.02,Planaday 31.txt,2. Supported authentication methods,07,"Master identity, database migration and extensible platform foundations",Master account architecture,Retained,0
+S31.03,Planaday 31.txt,3. Permanent account identity,07,"Master identity, database migration and extensible platform foundations",Master account architecture,Retained,0
+S31.04,Planaday 31.txt,4. Authentication lifecycle,07,"Master identity, database migration and extensible platform foundations",Master account architecture,Retained,0
+S31.05,Planaday 31.txt,5. Architecture requirements,07,"Master identity, database migration and extensible platform foundations",Master account architecture,Retained,0
+S31.06,Planaday 31.txt,6. Completion requirements,07,"Master identity, database migration and extensible platform foundations",Master account architecture,Retained,0
+S31.INTRO,Planaday 31.txt,Original title and preamble,07,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S31.objective,Planaday 31.txt,Objective,07,"Master identity, database migration and extensible platform foundations",Master account architecture,Retained,0
+S32.01,Planaday 32.txt,1. Master login page,08,"Master login, registration, Google, passkeys, device trust and recovery","Master login, account registration and onboarding",Retained,0
+S32.02,Planaday 32.txt,2. Account registration,08,"Master login, registration, Google, passkeys, device trust and recovery","Master login, account registration and onboarding",Retained,0
+S32.03,Planaday 32.txt,3. First-time onboarding,08,"Master login, registration, Google, passkeys, device trust and recovery","Master login, account registration and onboarding",Retained,0
+S32.04,Planaday 32.txt,4. User interface requirements,08,"Master login, registration, Google, passkeys, device trust and recovery","Master login, account registration and onboarding",Retained,0
+S32.05,Planaday 32.txt,5. Error handling,08,"Master login, registration, Google, passkeys, device trust and recovery","Master login, account registration and onboarding",Retained,0
+S32.06,Planaday 32.txt,6. Completion,08,"Master login, registration, Google, passkeys, device trust and recovery","Master login, account registration and onboarding",Retained,0
+S32.INTRO,Planaday 32.txt,Original title and preamble,08,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S32.objective,Planaday 32.txt,Objective,08,"Master login, registration, Google, passkeys, device trust and recovery","Master login, account registration and onboarding",Retained,0
+S33.01,Planaday 33.txt,1. Google authentication,08,"Master login, registration, Google, passkeys, device trust and recovery",Google authentication and secure linking,Retained,0
+S33.02,Planaday 33.txt,2. Account identity,08,"Master login, registration, Google, passkeys, device trust and recovery",Google authentication and secure linking,Retained,0
+S33.03,Planaday 33.txt,3. Account linking,08,"Master login, registration, Google, passkeys, device trust and recovery",Google authentication and secure linking,Retained,0
+S33.04,Planaday 33.txt,4. Google permissions,08,"Master login, registration, Google, passkeys, device trust and recovery",Google authentication and secure linking,Retained,0
+S33.05,Planaday 33.txt,5. Platform support,08,"Master login, registration, Google, passkeys, device trust and recovery",Google authentication and secure linking,Retained,0
+S33.06,Planaday 33.txt,6. Infrastructure and documentation,08,"Master login, registration, Google, passkeys, device trust and recovery",Google authentication and secure linking,Retained,0
+S33.INTRO,Planaday 33.txt,Original title and preamble,08,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S34.01,Planaday 34.txt,1. Passkey support,08,"Master login, registration, Google, passkeys, device trust and recovery","Passkeys, biometrics and app lock",Retained,0
+S34.02,Planaday 34.txt,2. Passkey management,08,"Master login, registration, Google, passkeys, device trust and recovery","Passkeys, biometrics and app lock",Retained,0
+S34.03,Planaday 34.txt,3. Authentication experience,08,"Master login, registration, Google, passkeys, device trust and recovery","Passkeys, biometrics and app lock",Retained,0
+S34.04,Planaday 34.txt,4. Optional application lock,08,"Master login, registration, Google, passkeys, device trust and recovery","Passkeys, biometrics and app lock",Retained,0
+S34.05,Planaday 34.txt,5. Security requirements,08,"Master login, registration, Google, passkeys, device trust and recovery","Passkeys, biometrics and app lock",Retained,0
+S34.06,Planaday 34.txt,6. Testing,08,"Master login, registration, Google, passkeys, device trust and recovery","Passkeys, biometrics and app lock",Retained,0
+S34.INTRO,Planaday 34.txt,Original title and preamble,08,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S35.01,Planaday 35.txt,1. Automatic login,08,"Master login, registration, Google, passkeys, device trust and recovery",Trusted devices and session persistence,Retained,0
+S35.02,Planaday 35.txt,2. Secure session storage,08,"Master login, registration, Google, passkeys, device trust and recovery",Trusted devices and session persistence,Retained,0
+S35.03,Planaday 35.txt,3. Trusted device management,08,"Master login, registration, Google, passkeys, device trust and recovery",Trusted devices and session persistence,Retained,0
+S35.04,Planaday 35.txt,4. Offline access,08,"Master login, registration, Google, passkeys, device trust and recovery",Trusted devices and session persistence,Retained,0
+S35.05,Planaday 35.txt,5. Application updates,08,"Master login, registration, Google, passkeys, device trust and recovery",Trusted devices and session persistence,Retained,0
+S35.06,Planaday 35.txt,6. Session controls,08,"Master login, registration, Google, passkeys, device trust and recovery",Trusted devices and session persistence,Retained,0
+S35.INTRO,Planaday 35.txt,Original title and preamble,08,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S36.01,Planaday 36.txt,1. Existing data inventory,07,"Master identity, database migration and extensible platform foundations",Legacy account migration and ownership,Retained,0
+S36.02,Planaday 36.txt,2. Legacy account migration,07,"Master identity, database migration and extensible platform foundations",Legacy account migration and ownership,Retained,0
+S36.03,Planaday 36.txt,3. Data ownership,07,"Master identity, database migration and extensible platform foundations",Legacy account migration and ownership,Retained,0
+S36.04,Planaday 36.txt,4. Migration safety,07,"Master identity, database migration and extensible platform foundations",Legacy account migration and ownership,Retained,0
+S36.05,Planaday 36.txt,5. Upgrade compatibility,07,"Master identity, database migration and extensible platform foundations",Legacy account migration and ownership,Retained,0
+S36.06,Planaday 36.txt,6. Completion criteria,07,"Master identity, database migration and extensible platform foundations",Legacy account migration and ownership,Retained,0
+S36.INTRO,Planaday 36.txt,Original title and preamble,07,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S37.01,Planaday 37.txt,1. Unique usernames,17,"Unique usernames, profiles, contact discovery and friendships",Global usernames and public profiles,Retained,0
+S37.02,Planaday 37.txt,2. User profiles,17,"Unique usernames, profiles, contact discovery and friendships",Global usernames and public profiles,Retained,0
+S37.03,Planaday 37.txt,3. Profile visibility,17,"Unique usernames, profiles, contact discovery and friendships",Global usernames and public profiles,Retained,0
+S37.04,Planaday 37.txt,4. User discovery,17,"Unique usernames, profiles, contact discovery and friendships",Global usernames and public profiles,Retained,0
+S37.05,Planaday 37.txt,5. Profile differentiation,17,"Unique usernames, profiles, contact discovery and friendships",Global usernames and public profiles,Retained,0
+S37.06,Planaday 37.txt,6. Performance and security,17,"Unique usernames, profiles, contact discovery and friendships",Global usernames and public profiles,Retained,0
+S37.INTRO,Planaday 37.txt,Original title and preamble,17,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S38.01,Planaday 38.txt,1. Phone number management,17,"Unique usernames, profiles, contact discovery and friendships",Consent-based contact discovery,Retained,0
+S38.02,Planaday 38.txt,2. Android contact discovery,17,"Unique usernames, profiles, contact discovery and friendships",Consent-based contact discovery,Retained,0
+S38.03,Planaday 38.txt,3. Google Contacts integration,17,"Unique usernames, profiles, contact discovery and friendships",Consent-based contact discovery,Retained,0
+S38.04,Planaday 38.txt,4. Email-based discovery,17,"Unique usernames, profiles, contact discovery and friendships",Consent-based contact discovery,Retained,0
+S38.05,Planaday 38.txt,5. Privacy requirements,17,"Unique usernames, profiles, contact discovery and friendships",Consent-based contact discovery,Retained,0
+S38.06,Planaday 38.txt,6. Friend suggestions,17,"Unique usernames, profiles, contact discovery and friendships",Consent-based contact discovery,Retained,0
+S38.07,Planaday 38.txt,7. Invitations,17,"Unique usernames, profiles, contact discovery and friendships",Consent-based contact discovery,Retained,0
+S38.08,Planaday 38.txt,8. Testing,17,"Unique usernames, profiles, contact discovery and friendships",Consent-based contact discovery,Retained,0
+S38.INTRO,Planaday 38.txt,Original title and preamble,17,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S39.01,Planaday 39.txt,1. Friends module,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S39.02,Planaday 39.txt,2. Friend management,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S39.03,Planaday 39.txt,3. User interaction,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S39.04,Planaday 39.txt,4. Presence and activity,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S39.05,Planaday 39.txt,5. Notifications,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S39.06,Planaday 39.txt,6. Security,17,"Unique usernames, profiles, contact discovery and friendships",Friends and cross-server social connections,Retained,0
+S39.INTRO,Planaday 39.txt,Original title and preamble,17,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S40.01,Planaday 40.txt,1. Universal sharing,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S40.02,Planaday 40.txt,2. Sharing modes,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained; exact repeats merged,2
+S40.03,Planaday 40.txt,3. Permissions,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S40.04,Planaday 40.txt,4. Collaboration,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S40.05,Planaday 40.txt,5. Sharing center,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S40.06,Planaday 40.txt,6. Cross-server sharing,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S40.07,Planaday 40.txt,7. Completion,18,"Universal sharing, real-time collaboration and guest access",Universal sharing and permissions,Retained,0
+S40.INTRO,Planaday 40.txt,Original title and preamble,18,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S41.01,Planaday 41.txt,1. Account recovery,08,"Master login, registration, Google, passkeys, device trust and recovery","Account recovery, MFA and security controls",Retained,0
+S41.02,Planaday 41.txt,2. Multi-factor authentication,08,"Master login, registration, Google, passkeys, device trust and recovery","Account recovery, MFA and security controls",Retained,0
+S41.03,Planaday 41.txt,3. Password security,08,"Master login, registration, Google, passkeys, device trust and recovery","Account recovery, MFA and security controls",Retained,0
+S41.04,Planaday 41.txt,4. Security notifications,08,"Master login, registration, Google, passkeys, device trust and recovery","Account recovery, MFA and security controls",Retained,0
+S41.05,Planaday 41.txt,5. Security activity history,08,"Master login, registration, Google, passkeys, device trust and recovery","Account recovery, MFA and security controls",Retained,0
+S41.06,Planaday 41.txt,6. Sensitive operations,08,"Master login, registration, Google, passkeys, device trust and recovery","Account recovery, MFA and security controls",Retained,0
+S41.07,Planaday 41.txt,7. Security validation,08,"Master login, registration, Google, passkeys, device trust and recovery","Account recovery, MFA and security controls",Retained,0
+S41.INTRO,Planaday 41.txt,Original title and preamble,08,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S42.01,Planaday 42.txt,1. Multiple accounts,08,"Master login, registration, Google, passkeys, device trust and recovery",Trusted devices and session persistence,Retained,0
+S42.02,Planaday 42.txt,2. Multiple servers,10,"Multi-server connections, offline-first sync and distributed recovery",Multiple accounts and server associations,Retained,0
+S42.03,Planaday 42.txt,3. Workspace-specific hosting,10,"Multi-server connections, offline-first sync and distributed recovery",Multiple accounts and server associations,Retained,0
+S42.04,Planaday 42.txt,4. Settings synchronization,09,"Universal settings, workspaces, families, profiles and customization","Universal settings registry, inheritance and policies",Retained,0
+S42.05,Planaday 42.txt,5. Notifications,12,"Advanced Time Suite, notification routing and cross-device clock","Notification ownership, routing and native behavior",Retained,0
+S42.06,Planaday 42.txt,6. Offline behavior,10,"Multi-server connections, offline-first sync and distributed recovery",Multiple accounts and server associations,Retained,0
+S42.07,Planaday 42.txt,7. Validation,10,"Multi-server connections, offline-first sync and distributed recovery",Distributed failure and recovery testing,Retained,0
+S42.INTRO,Planaday 42.txt,Original title and preamble,"08,09,10,12",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S43.01,Planaday 43.txt,1. Native implementation,21,"Android launcher widgets, system shortcuts and desktop quick actions",Native Android launcher widgets,Retained,0
+S43.02,Planaday 43.txt,2. Quick-action widgets,21,"Android launcher widgets, system shortcuts and desktop quick actions",Native Android launcher widgets,Retained,0
+S43.03,Planaday 43.txt,3. Information widgets,21,"Android launcher widgets, system shortcuts and desktop quick actions",Native Android launcher widgets,Retained,0
+S43.04,Planaday 43.txt,4. Interactive widgets,21,"Android launcher widgets, system shortcuts and desktop quick actions",Native Android launcher widgets,Retained,0
+S43.05,Planaday 43.txt,5. Customization,21,"Android launcher widgets, system shortcuts and desktop quick actions",Native Android launcher widgets,Retained,0
+S43.06,Planaday 43.txt,6. Widget sizes,21,"Android launcher widgets, system shortcuts and desktop quick actions",Native Android launcher widgets,Retained,0
+S43.07,Planaday 43.txt,7. Custom widget builder,21,"Android launcher widgets, system shortcuts and desktop quick actions",Native Android launcher widgets,Retained,0
+S43.08,Planaday 43.txt,8. Performance,21,"Android launcher widgets, system shortcuts and desktop quick actions",Native Android launcher widgets,Retained,0
+S43.09,Planaday 43.txt,9. Security,21,"Android launcher widgets, system shortcuts and desktop quick actions",Native Android launcher widgets,Retained,0
+S43.10,Planaday 43.txt,10. Testing,21,"Android launcher widgets, system shortcuts and desktop quick actions",Native Android launcher widgets,Retained,0
+S43.INTRO,Planaday 43.txt,Original title and preamble,21,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S44.01,Planaday 44.txt,1. Android application shortcuts,21,"Android launcher widgets, system shortcuts and desktop quick actions","OS shortcuts, quick actions and deep links",Retained,0
+S44.02,Planaday 44.txt,2. Android Quick Settings tiles,21,"Android launcher widgets, system shortcuts and desktop quick actions","OS shortcuts, quick actions and deep links",Retained,0
+S44.03,Planaday 44.txt,3. Android sharing integration,21,"Android launcher widgets, system shortcuts and desktop quick actions","OS shortcuts, quick actions and deep links",Retained,0
+S44.04,Planaday 44.txt,4. Deep links,21,"Android launcher widgets, system shortcuts and desktop quick actions","OS shortcuts, quick actions and deep links",Retained,0
+S44.05,Planaday 44.txt,5. Desktop integration,21,"Android launcher widgets, system shortcuts and desktop quick actions","OS shortcuts, quick actions and deep links",Retained,0
+S44.06,Planaday 44.txt,6. Universal quick capture,21,"Android launcher widgets, system shortcuts and desktop quick actions","OS shortcuts, quick actions and deep links",Retained,0
+S44.07,Planaday 44.txt,7. Performance and validation,21,"Android launcher widgets, system shortcuts and desktop quick actions","OS shortcuts, quick actions and deep links",Retained,0
+S44.INTRO,Planaday 44.txt,Original title and preamble,21,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S45.01,Planaday 45.txt,1. Account settings categories,09,"Universal settings, workspaces, families, profiles and customization",Account control center and user privacy settings,Retained,0
+S45.02,Planaday 45.txt,2. Settings inheritance,09,"Universal settings, workspaces, families, profiles and customization",Account control center and user privacy settings,Retained,0
+S45.03,Planaday 45.txt,3. Privacy controls,09,"Universal settings, workspaces, families, profiles and customization",Account control center and user privacy settings,Retained,0
+S45.04,Planaday 45.txt,4. Permission management,09,"Universal settings, workspaces, families, profiles and customization",Account control center and user privacy settings,Retained,0
+S45.05,Planaday 45.txt,5. Data portability,09,"Universal settings, workspaces, families, profiles and customization",Account control center and user privacy settings,Retained,0
+S45.06,Planaday 45.txt,6. Interface requirements,09,"Universal settings, workspaces, families, profiles and customization",Account control center and user privacy settings,Retained,0
+S45.07,Planaday 45.txt,7. Completion,09,"Universal settings, workspaces, families, profiles and customization",Account control center and user privacy settings,Retained,0
+S45.INTRO,Planaday 45.txt,Original title and preamble,09,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S46.01,Planaday 46.txt,1. Authentication testing,08,"Master login, registration, Google, passkeys, device trust and recovery",Account authentication acceptance,Retained,0
+S46.02,Planaday 46.txt,2. Data preservation testing,07,"Master identity, database migration and extensible platform foundations",Legacy account migration and ownership,Retained,0
+S46.03,Planaday 46.txt,3. Social and collaboration testing,18,"Universal sharing, real-time collaboration and guest access",Sharing and collaboration acceptance,Retained,0
+S46.04,Planaday 46.txt,4. Widget testing,21,"Android launcher widgets, system shortcuts and desktop quick actions",Widget and shortcut acceptance,Retained,0
+S46.05,Planaday 46.txt,5. Security audit,30,"Integrated ecosystem audit, commercial release and safe deployment",Security and stress acceptance,Retained,0
+S46.06,Planaday 46.txt,6. Performance audit,06,"Application performance, offline responsiveness and scalability",Benchmark and regression evidence,Retained,0
+S46.07,Planaday 46.txt,7. Regression testing,30,"Integrated ecosystem audit, commercial release and safe deployment",Every-module functional verification,Retained,0
+S46.08,Planaday 46.txt,8. Release preparation,30,"Integrated ecosystem audit, commercial release and safe deployment","Commercial compliance, release artifacts and rollback",Retained,0
+S46.09,Planaday 46.txt,9. Final development report,30,"Integrated ecosystem audit, commercial release and safe deployment",Final deliverables and release blockers,Retained,0
+S46.INTRO,Planaday 46.txt,Original title and preamble,"06,07,08,18,21,30",Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S47.01,Planaday 47.txt,1. Ecosystem architecture,07,"Master identity, database migration and extensible platform foundations","Module registry, capabilities and event architecture",Retained,0
+S47.02,Planaday 47.txt,2. Modular architecture,07,"Master identity, database migration and extensible platform foundations","Module registry, capabilities and event architecture",Retained,0
+S47.03,Planaday 47.txt,3. Universal capability registry,07,"Master identity, database migration and extensible platform foundations","Module registry, capabilities and event architecture",Retained,0
+S47.04,Planaday 47.txt,4. Settings inheritance,07,"Master identity, database migration and extensible platform foundations","Module registry, capabilities and event architecture",Retained,0
+S47.05,Planaday 47.txt,5. Event architecture,07,"Master identity, database migration and extensible platform foundations","Module registry, capabilities and event architecture",Retained,0
+S47.06,Planaday 47.txt,6. Performance,07,"Master identity, database migration and extensible platform foundations","Module registry, capabilities and event architecture",Retained,0
+S47.07,Planaday 47.txt,7. Completion,07,"Master identity, database migration and extensible platform foundations","Module registry, capabilities and event architecture",Retained,0
+S47.INTRO,Planaday 47.txt,Original title and preamble,07,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S48.01,Planaday 48.txt,1. Encryption architecture,11,"End-to-end encryption, credential security and privacy boundaries",Optional end-to-end encryption and key lifecycle,Retained,0
+S48.02,Planaday 48.txt,2. Supported content,11,"End-to-end encryption, credential security and privacy boundaries",Optional end-to-end encryption and key lifecycle,Retained,0
+S48.03,Planaday 48.txt,3. Encryption configuration,11,"End-to-end encryption, credential security and privacy boundaries",Optional end-to-end encryption and key lifecycle,Retained,0
+S48.04,Planaday 48.txt,4. Key management,11,"End-to-end encryption, credential security and privacy boundaries",Optional end-to-end encryption and key lifecycle,Retained,0
+S48.05,Planaday 48.txt,5. Cross-device synchronization,11,"End-to-end encryption, credential security and privacy boundaries",Optional end-to-end encryption and key lifecycle,Retained,0
+S48.06,Planaday 48.txt,6. Encrypted collaboration,11,"End-to-end encryption, credential security and privacy boundaries",Optional end-to-end encryption and key lifecycle,Retained,0
+S48.07,Planaday 48.txt,7. Recovery,11,"End-to-end encryption, credential security and privacy boundaries",Optional end-to-end encryption and key lifecycle,Retained,0
+S48.08,Planaday 48.txt,8. Feature compatibility,11,"End-to-end encryption, credential security and privacy boundaries",Optional end-to-end encryption and key lifecycle,Retained,0
+S48.09,Planaday 48.txt,9. Migration and testing,11,"End-to-end encryption, credential security and privacy boundaries",Optional end-to-end encryption and key lifecycle,Retained,0
+S48.INTRO,Planaday 48.txt,Original title and preamble,11,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S49.01,Planaday 49.txt,1. Native watch application,22,"Wear OS companion, complications, tiles and watch face integration",Native Wear OS companion,Retained,0
+S49.02,Planaday 49.txt,2. Authentication,22,"Wear OS companion, complications, tiles and watch face integration",Native Wear OS companion,Retained,0
+S49.03,Planaday 49.txt,3. Watch modules,22,"Wear OS companion, complications, tiles and watch face integration",Native Wear OS companion,Retained,0
+S49.04,Planaday 49.txt,4. Quick capture,22,"Wear OS companion, complications, tiles and watch face integration",Native Wear OS companion,Retained,0
+S49.05,Planaday 49.txt,5. Alarms and timers,22,"Wear OS companion, complications, tiles and watch face integration",Native Wear OS companion,Retained,0
+S49.06,Planaday 49.txt,6. Standalone operation,22,"Wear OS companion, complications, tiles and watch face integration",Native Wear OS companion,Retained,0
+S49.07,Planaday 49.txt,7. Health and activity integration,22,"Wear OS companion, complications, tiles and watch face integration",Native Wear OS companion,Retained,0
+S49.08,Planaday 49.txt,8. Customization,22,"Wear OS companion, complications, tiles and watch face integration",Native Wear OS companion,Retained,0
+S49.09,Planaday 49.txt,9. Battery optimization,22,"Wear OS companion, complications, tiles and watch face integration",Native Wear OS companion,Retained,0
+S49.10,Planaday 49.txt,10. Testing and builds,22,"Wear OS companion, complications, tiles and watch face integration",Native Wear OS companion,Retained,0
+S49.INTRO,Planaday 49.txt,Original title and preamble,22,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S50.01,Planaday 50.txt,1. Complication data providers,22,"Wear OS companion, complications, tiles and watch face integration","Wear OS complications, tiles and watch face integration",Retained,0
+S50.02,Planaday 50.txt,2. Complication configuration,22,"Wear OS companion, complications, tiles and watch face integration","Wear OS complications, tiles and watch face integration",Retained,0
+S50.03,Planaday 50.txt,3. Wear OS tiles,22,"Wear OS companion, complications, tiles and watch face integration","Wear OS complications, tiles and watch face integration",Retained,0
+S50.04,Planaday 50.txt,4. Custom tile builder,22,"Wear OS companion, complications, tiles and watch face integration","Wear OS complications, tiles and watch face integration",Retained,0
+S50.05,Planaday 50.txt,5. Watch face integration,22,"Wear OS companion, complications, tiles and watch face integration","Wear OS complications, tiles and watch face integration",Retained,0
+S50.06,Planaday 50.txt,6. Updates and privacy,22,"Wear OS companion, complications, tiles and watch face integration","Wear OS complications, tiles and watch face integration",Retained,0
+S50.07,Planaday 50.txt,7. Validation,22,"Wear OS companion, complications, tiles and watch face integration","Wear OS complications, tiles and watch face integration",Retained,0
+S50.INTRO,Planaday 50.txt,Original title and preamble,22,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S51.01,Planaday 51.txt,1. Conversation types,23,"Encrypted messaging, shared focus sessions and accountability",Encrypted messaging,Retained,0
+S51.02,Planaday 51.txt,2. Messaging features,23,"Encrypted messaging, shared focus sessions and accountability",Encrypted messaging,Retained,0
+S51.03,Planaday 51.txt,3. Planaday content integration,23,"Encrypted messaging, shared focus sessions and accountability",Encrypted messaging,Retained,0
+S51.04,Planaday 51.txt,4. Encryption,23,"Encrypted messaging, shared focus sessions and accountability",Encrypted messaging,Retained,0
+S51.05,Planaday 51.txt,5. Notifications,23,"Encrypted messaging, shared focus sessions and accountability",Encrypted messaging,Retained,0
+S51.06,Planaday 51.txt,6. Cross-server communication,23,"Encrypted messaging, shared focus sessions and accountability",Encrypted messaging,Retained,0
+S51.07,Planaday 51.txt,7. Offline messaging,23,"Encrypted messaging, shared focus sessions and accountability",Encrypted messaging,Retained,0
+S51.08,Planaday 51.txt,8. Safety and privacy,23,"Encrypted messaging, shared focus sessions and accountability",Encrypted messaging,Retained,0
+S51.09,Planaday 51.txt,9. Performance,23,"Encrypted messaging, shared focus sessions and accountability",Encrypted messaging,Retained,0
+S51.10,Planaday 51.txt,10. Completion,23,"Encrypted messaging, shared focus sessions and accountability",Encrypted messaging,Retained,0
+S51.INTRO,Planaday 51.txt,Original title and preamble,23,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S52.01,Planaday 52.txt,1. Focus session types,23,"Encrypted messaging, shared focus sessions and accountability",Shared focus and productivity rooms,Retained,0
+S52.02,Planaday 52.txt,2. Timer configuration,23,"Encrypted messaging, shared focus sessions and accountability",Shared focus and productivity rooms,Retained,0
+S52.03,Planaday 52.txt,3. Collaborative sessions,23,"Encrypted messaging, shared focus sessions and accountability",Shared focus and productivity rooms,Retained,0
+S52.04,Planaday 52.txt,4. Accountability,23,"Encrypted messaging, shared focus sessions and accountability",Shared focus and productivity rooms,Retained,0
+S52.05,Planaday 52.txt,5. Productivity room customization,23,"Encrypted messaging, shared focus sessions and accountability",Shared focus and productivity rooms,Retained,0
+S52.06,Planaday 52.txt,6. Analytics,23,"Encrypted messaging, shared focus sessions and accountability",Shared focus and productivity rooms,Retained,0
+S52.07,Planaday 52.txt,7. Device integration,23,"Encrypted messaging, shared focus sessions and accountability",Shared focus and productivity rooms,Retained,0
+S52.08,Planaday 52.txt,8. Testing,23,"Encrypted messaging, shared focus sessions and accountability",Shared focus and productivity rooms,Retained,0
+S52.INTRO,Planaday 52.txt,Original title and preamble,23,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S53.01,Planaday 53.txt,1. Location sharing,24,"Family location sharing, emergency access and digital continuity",Consent-based family location,Retained,0
+S53.02,Planaday 53.txt,2. Family map,24,"Family location sharing, emergency access and digital continuity",Consent-based family location,Retained,0
+S53.03,Planaday 53.txt,3. Saved places,24,"Family location sharing, emergency access and digital continuity",Consent-based family location,Retained,0
+S53.04,Planaday 53.txt,4. Location-based automation,24,"Family location sharing, emergency access and digital continuity",Consent-based family location,Retained,0
+S53.05,Planaday 53.txt,5. Privacy controls,24,"Family location sharing, emergency access and digital continuity",Consent-based family location,Retained,0
+S53.06,Planaday 53.txt,6. Location history,24,"Family location sharing, emergency access and digital continuity",Consent-based family location,Retained,0
+S53.07,Planaday 53.txt,7. Battery optimization,24,"Family location sharing, emergency access and digital continuity",Consent-based family location,Retained,0
+S53.08,Planaday 53.txt,8. Platform permissions,24,"Family location sharing, emergency access and digital continuity",Consent-based family location,Retained,0
+S53.09,Planaday 53.txt,9. Testing,24,"Family location sharing, emergency access and digital continuity",Consent-based family location,Retained,0
+S53.INTRO,Planaday 53.txt,Original title and preamble,24,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S54.01,Planaday 54.txt,1. Trusted contacts,24,"Family location sharing, emergency access and digital continuity",Emergency access and digital continuity,Retained,0
+S54.02,Planaday 54.txt,2. Emergency access scopes,24,"Family location sharing, emergency access and digital continuity",Emergency access and digital continuity,Retained,0
+S54.03,Planaday 54.txt,3. Access mechanisms,24,"Family location sharing, emergency access and digital continuity",Emergency access and digital continuity,Retained,0
+S54.04,Planaday 54.txt,4. Security,24,"Family location sharing, emergency access and digital continuity",Emergency access and digital continuity,Retained,0
+S54.05,Planaday 54.txt,5. Encrypted content,24,"Family location sharing, emergency access and digital continuity",Emergency access and digital continuity,Retained,0
+S54.06,Planaday 54.txt,6. Emergency information card,24,"Family location sharing, emergency access and digital continuity",Emergency access and digital continuity,Retained,0
+S54.07,Planaday 54.txt,7. Digital continuity,24,"Family location sharing, emergency access and digital continuity",Emergency access and digital continuity,Retained,0
+S54.08,Planaday 54.txt,8. Testing,24,"Family location sharing, emergency access and digital continuity",Emergency access and digital continuity,Retained,0
+S54.INTRO,Planaday 54.txt,Original title and preamble,24,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S55.01,Planaday 55.txt,1. Guest invitations,18,"Universal sharing, real-time collaboration and guest access",Guest accounts and temporary access,Retained,0
+S55.02,Planaday 55.txt,2. Guest capabilities,18,"Universal sharing, real-time collaboration and guest access",Guest accounts and temporary access,Retained,0
+S55.03,Planaday 55.txt,3. Guest identity,18,"Universal sharing, real-time collaboration and guest access",Guest accounts and temporary access,Retained,0
+S55.04,Planaday 55.txt,4. Permission controls,18,"Universal sharing, real-time collaboration and guest access",Guest accounts and temporary access,Retained,0
+S55.05,Planaday 55.txt,5. Guest conversion,18,"Universal sharing, real-time collaboration and guest access",Guest accounts and temporary access,Retained,0
+S55.06,Planaday 55.txt,6. External sharing experience,18,"Universal sharing, real-time collaboration and guest access",Guest accounts and temporary access,Retained,0
+S55.07,Planaday 55.txt,7. Security,18,"Universal sharing, real-time collaboration and guest access",Guest accounts and temporary access,Retained,0
+S55.08,Planaday 55.txt,8. Testing,18,"Universal sharing, real-time collaboration and guest access",Guest accounts and temporary access,Retained,0
+S55.INTRO,Planaday 55.txt,Original title and preamble,18,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S56.01,Planaday 56.txt,1. Organization architecture,19,"Organizations, professional teams and enterprise SSO",Organization accounts and teams,Retained,0
+S56.02,Planaday 56.txt,2. Organizational hierarchy,19,"Organizations, professional teams and enterprise SSO",Organization accounts and teams,Retained,0
+S56.03,Planaday 56.txt,3. Employee and team management,19,"Organizations, professional teams and enterprise SSO",Organization accounts and teams,Retained,0
+S56.04,Planaday 56.txt,4. Organization settings,19,"Organizations, professional teams and enterprise SSO",Organization accounts and teams,Retained,0
+S56.05,Planaday 56.txt,5. Professional dashboards,19,"Organizations, professional teams and enterprise SSO",Organization accounts and teams,Retained,0
+S56.06,Planaday 56.txt,6. Data isolation,19,"Organizations, professional teams and enterprise SSO",Organization accounts and teams,Retained,0
+S56.07,Planaday 56.txt,7. Audit and compliance capabilities,19,"Organizations, professional teams and enterprise SSO",Organization accounts and teams,Retained,0
+S56.08,Planaday 56.txt,8. Offboarding,19,"Organizations, professional teams and enterprise SSO",Organization accounts and teams,Retained,0
+S56.09,Planaday 56.txt,9. Organization hosting,19,"Organizations, professional teams and enterprise SSO",Organization accounts and teams,Retained,0
+S56.10,Planaday 56.txt,10. Testing,19,"Organizations, professional teams and enterprise SSO",Organization accounts and teams,Retained,0
+S56.INTRO,Planaday 56.txt,Original title and preamble,19,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S57.01,Planaday 57.txt,1. Supported authentication standards,19,"Organizations, professional teams and enterprise SSO",Enterprise SSO and identity provisioning,Retained,0
+S57.02,Planaday 57.txt,2. Identity providers,19,"Organizations, professional teams and enterprise SSO",Enterprise SSO and identity provisioning,Retained,0
+S57.03,Planaday 57.txt,3. Organization login,19,"Organizations, professional teams and enterprise SSO",Enterprise SSO and identity provisioning,Retained,0
+S57.04,Planaday 57.txt,4. User provisioning,19,"Organizations, professional teams and enterprise SSO",Enterprise SSO and identity provisioning,Retained,0
+S57.05,Planaday 57.txt,5. Security policies,19,"Organizations, professional teams and enterprise SSO",Enterprise SSO and identity provisioning,Retained,0
+S57.06,Planaday 57.txt,6. Administration,19,"Organizations, professional teams and enterprise SSO",Enterprise SSO and identity provisioning,Retained,0
+S57.07,Planaday 57.txt,7. Self-hosted support,19,"Organizations, professional teams and enterprise SSO",Enterprise SSO and identity provisioning,Retained,0
+S57.08,Planaday 57.txt,8. Testing,19,"Organizations, professional teams and enterprise SSO",Enterprise SSO and identity provisioning,Retained,0
+S57.INTRO,Planaday 57.txt,Original title and preamble,19,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S58.01,Planaday 58.txt,1. API architecture,25,"Public API, webhooks and event-driven integration platform",Public API and developer access,Retained,0
+S58.02,Planaday 58.txt,2. Supported resources,25,"Public API, webhooks and event-driven integration platform",Public API and developer access,Retained,0
+S58.03,Planaday 58.txt,3. Authentication,25,"Public API, webhooks and event-driven integration platform",Public API and developer access,Retained,0
+S58.04,Planaday 58.txt,4. Granular scopes,25,"Public API, webhooks and event-driven integration platform",Public API and developer access,Retained,0
+S58.05,Planaday 58.txt,5. Developer portal,25,"Public API, webhooks and event-driven integration platform",Public API and developer access,Retained,0
+S58.06,Planaday 58.txt,6. Integration compatibility,25,"Public API, webhooks and event-driven integration platform",Public API and developer access,Retained,0
+S58.07,Planaday 58.txt,7. API reliability,25,"Public API, webhooks and event-driven integration platform",Public API and developer access,Retained,0
+S58.08,Planaday 58.txt,8. Privacy and encryption,25,"Public API, webhooks and event-driven integration platform",Public API and developer access,Retained,0
+S58.09,Planaday 58.txt,9. Testing,25,"Public API, webhooks and event-driven integration platform",Public API and developer access,Retained,0
+S58.INTRO,Planaday 58.txt,Original title and preamble,25,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S59.01,Planaday 59.txt,1. Event catalog,25,"Public API, webhooks and event-driven integration platform",Webhook delivery and automation,Retained,0
+S59.02,Planaday 59.txt,2. Outgoing webhooks,25,"Public API, webhooks and event-driven integration platform",Webhook delivery and automation,Retained,0
+S59.03,Planaday 59.txt,3. Incoming webhooks,25,"Public API, webhooks and event-driven integration platform",Webhook delivery and automation,Retained,0
+S59.04,Planaday 59.txt,4. Automation builder,25,"Public API, webhooks and event-driven integration platform",Webhook delivery and automation,Retained,0
+S59.05,Planaday 59.txt,5. Reliability,25,"Public API, webhooks and event-driven integration platform",Webhook delivery and automation,Retained,0
+S59.06,Planaday 59.txt,6. Security,25,"Public API, webhooks and event-driven integration platform",Webhook delivery and automation,Retained,0
+S59.07,Planaday 59.txt,7. Monitoring,25,"Public API, webhooks and event-driven integration platform",Webhook delivery and automation,Retained,0
+S59.08,Planaday 59.txt,8. External integrations,25,"Public API, webhooks and event-driven integration platform",Webhook delivery and automation,Retained,0
+S59.09,Planaday 59.txt,9. Testing,25,"Public API, webhooks and event-driven integration platform",Webhook delivery and automation,Retained,0
+S59.INTRO,Planaday 59.txt,Original title and preamble,25,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S60.01,Planaday 60.txt,1. Extension capabilities,26,"Developer SDK, extensions and plugin marketplace","SDK, custom modules and extension sandbox",Retained,0
+S60.02,Planaday 60.txt,2. SDK architecture,26,"Developer SDK, extensions and plugin marketplace","SDK, custom modules and extension sandbox",Retained,0
+S60.03,Planaday 60.txt,3. Developer tooling,26,"Developer SDK, extensions and plugin marketplace","SDK, custom modules and extension sandbox",Retained,0
+S60.04,Planaday 60.txt,4. Extension manifests,26,"Developer SDK, extensions and plugin marketplace","SDK, custom modules and extension sandbox",Retained,0
+S60.05,Planaday 60.txt,5. Security and sandboxing,26,"Developer SDK, extensions and plugin marketplace","SDK, custom modules and extension sandbox",Retained,0
+S60.06,Planaday 60.txt,6. Platform limitations,26,"Developer SDK, extensions and plugin marketplace","SDK, custom modules and extension sandbox",Retained,0
+S60.07,Planaday 60.txt,7. Custom module builder,26,"Developer SDK, extensions and plugin marketplace","SDK, custom modules and extension sandbox",Retained,0
+S60.08,Planaday 60.txt,8. Lifecycle management,26,"Developer SDK, extensions and plugin marketplace","SDK, custom modules and extension sandbox",Retained,0
+S60.09,Planaday 60.txt,9. Testing,26,"Developer SDK, extensions and plugin marketplace","SDK, custom modules and extension sandbox",Retained,0
+S60.INTRO,Planaday 60.txt,Original title and preamble,26,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S61.01,Planaday 61.txt,1. Marketplace categories,26,"Developer SDK, extensions and plugin marketplace",Marketplace and extension lifecycle,Retained,0
+S61.02,Planaday 61.txt,2. Discovery,26,"Developer SDK, extensions and plugin marketplace",Marketplace and extension lifecycle,Retained,0
+S61.03,Planaday 61.txt,3. Installation,26,"Developer SDK, extensions and plugin marketplace",Marketplace and extension lifecycle,Retained,0
+S61.04,Planaday 61.txt,4. Extension management,26,"Developer SDK, extensions and plugin marketplace",Marketplace and extension lifecycle,Retained,0
+S61.05,Planaday 61.txt,5. Developer publishing,26,"Developer SDK, extensions and plugin marketplace",Marketplace and extension lifecycle,Retained,0
+S61.06,Planaday 61.txt,6. Security,26,"Developer SDK, extensions and plugin marketplace",Marketplace and extension lifecycle,Retained,0
+S61.07,Planaday 61.txt,7. Private marketplaces,26,"Developer SDK, extensions and plugin marketplace",Marketplace and extension lifecycle,Retained,0
+S61.08,Planaday 61.txt,8. Future commercial support,26,"Developer SDK, extensions and plugin marketplace",Marketplace and extension lifecycle,Retained,0
+S61.09,Planaday 61.txt,9. Testing,26,"Developer SDK, extensions and plugin marketplace",Marketplace and extension lifecycle,Retained,0
+S61.INTRO,Planaday 61.txt,Original title and preamble,26,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S62.01,Planaday 62.txt,1. Template types,27,Community templates and reusable workspace systems,Template library and workspace portability,Retained,0
+S62.02,Planaday 62.txt,2. Personal template library,27,Community templates and reusable workspace systems,Template library and workspace portability,Retained,0
+S62.03,Planaday 62.txt,3. Community library,27,Community templates and reusable workspace systems,Template library and workspace portability,Retained,0
+S62.04,Planaday 62.txt,4. Template installation,27,Community templates and reusable workspace systems,Template library and workspace portability,Retained,0
+S62.05,Planaday 62.txt,5. Privacy,27,Community templates and reusable workspace systems,Template library and workspace portability,Retained,0
+S62.06,Planaday 62.txt,6. Template updates,27,Community templates and reusable workspace systems,Template library and workspace portability,Retained,0
+S62.07,Planaday 62.txt,7. Complete workspace templates,27,Community templates and reusable workspace systems,Template library and workspace portability,Retained,0
+S62.08,Planaday 62.txt,8. Import and export,27,Community templates and reusable workspace systems,Template library and workspace portability,Retained,0
+S62.09,Planaday 62.txt,9. Testing,27,Community templates and reusable workspace systems,Template library and workspace portability,Retained,0
+S62.INTRO,Planaday 62.txt,Original title and preamble,27,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S63.01,Planaday 63.txt,1. Universal activity timeline,28,"Universal life timeline, custom metrics and personal analytics",Life timeline and activity history,Retained,0
+S63.02,Planaday 63.txt,2. Event metadata,28,"Universal life timeline, custom metrics and personal analytics",Life timeline and activity history,Retained,0
+S63.03,Planaday 63.txt,3. Timeline views,28,"Universal life timeline, custom metrics and personal analytics",Life timeline and activity history,Retained,0
+S63.04,Planaday 63.txt,4. Search and filtering,28,"Universal life timeline, custom metrics and personal analytics",Life timeline and activity history,Retained,0
+S63.05,Planaday 63.txt,5. Daily reconstruction,28,"Universal life timeline, custom metrics and personal analytics",Life timeline and activity history,Retained,0
+S63.06,Planaday 63.txt,6. Privacy,28,"Universal life timeline, custom metrics and personal analytics",Life timeline and activity history,Retained,0
+S63.07,Planaday 63.txt,7. Data retention,28,"Universal life timeline, custom metrics and personal analytics",Life timeline and activity history,Retained,0
+S63.08,Planaday 63.txt,8. Performance,28,"Universal life timeline, custom metrics and personal analytics",Life timeline and activity history,Retained,0
+S63.09,Planaday 63.txt,9. Integration,28,"Universal life timeline, custom metrics and personal analytics",Life timeline and activity history,Retained,0
+S63.10,Planaday 63.txt,10. Testing,28,"Universal life timeline, custom metrics and personal analytics",Life timeline and activity history,Retained,0
+S63.INTRO,Planaday 63.txt,Original title and preamble,28,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S64.01,Planaday 64.txt,1. Universal analytics engine,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.02,Planaday 64.txt,2. Analytics categories,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.03,Planaday 64.txt,3. Time accounting,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.04,Planaday 64.txt,4. Custom metric builder,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.05,Planaday 64.txt,5. Dashboard builder,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.06,Planaday 64.txt,6. Comparisons,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.07,Planaday 64.txt,7. Insights,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.08,Planaday 64.txt,8. AI integration,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.09,Planaday 64.txt,9. Reports,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.10,Planaday 64.txt,10. Performance,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.11,Planaday 64.txt,11. Validation,28,"Universal life timeline, custom metrics and personal analytics","Analytics engine, custom metrics and dashboards",Retained,0
+S64.INTRO,Planaday 64.txt,Original title and preamble,28,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S65.01,Planaday 65.txt,1. Server dashboard,29,"Server owner control center, administration and diagnostics",Operational monitoring and diagnostics,Retained,0
+S65.02,Planaday 65.txt,2. Connection management,29,"Server owner control center, administration and diagnostics",Operational monitoring and diagnostics,Retained,0
+S65.03,Planaday 65.txt,3. Device dashboard,29,"Server owner control center, administration and diagnostics",Operational monitoring and diagnostics,Retained,0
+S65.04,Planaday 65.txt,4. Module health,29,"Server owner control center, administration and diagnostics",Operational monitoring and diagnostics,Retained,0
+S65.05,Planaday 65.txt,5. Background job management,29,"Server owner control center, administration and diagnostics",Operational monitoring and diagnostics,Retained,0
+S65.06,Planaday 65.txt,6. Backup management,29,"Server owner control center, administration and diagnostics",Operational monitoring and diagnostics,Retained,0
+S65.07,Planaday 65.txt,7. Diagnostics,29,"Server owner control center, administration and diagnostics",Operational monitoring and diagnostics,Retained,0
+S65.08,Planaday 65.txt,8. Performance profiling,29,"Server owner control center, administration and diagnostics",Operational monitoring and diagnostics,Retained,0
+S65.09,Planaday 65.txt,9. Privacy,29,"Server owner control center, administration and diagnostics",Operational monitoring and diagnostics,Retained,0
+S65.10,Planaday 65.txt,10. Testing,29,"Server owner control center, administration and diagnostics",Operational monitoring and diagnostics,Retained,0
+S65.INTRO,Planaday 65.txt,Original title and preamble,29,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0
+S66.01,Planaday 66.txt,1. Existing feature preservation,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.02,Planaday 66.txt,2. Platform testing,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.03,Planaday 66.txt,3. Authentication and authorization,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.04,Planaday 66.txt,4. Encryption,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.05,Planaday 66.txt,5. Collaboration and social features,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.06,Planaday 66.txt,6. Developer ecosystem,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.07,Planaday 66.txt,7. Analytics,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.08,Planaday 66.txt,8. Performance,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.09,Planaday 66.txt,9. Reliability,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.10,Planaday 66.txt,10. Data preservation,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.11,Planaday 66.txt,11. Security audit,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.12,Planaday 66.txt,12. Accessibility,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.13,Planaday 66.txt,13. Release preparation,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.14,Planaday 66.txt,14. Final report,30,"Integrated ecosystem audit, commercial release and safe deployment",Final ecosystem acceptance,Retained,0
+S66.INTRO,Planaday 66.txt,Original title and preamble,30,Shared contract and phase objective,Context and scheduling,Consolidated; old phase numbering superseded,0

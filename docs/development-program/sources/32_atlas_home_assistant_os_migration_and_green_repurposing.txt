@@ -1,0 +1,262 @@
+# PLANADAY — CONSOLIDATED PROMPT 32 OF 32
+## ATLAS Home Assistant OS migration and Green repurposing
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–31 before starting. Do not undo their work.
+
+Work on my existing ATLAS self-hosted infrastructure, not a replacement deployment. Inspect the actual topology, versions, services, credentials access and backups; do not assume IPs, VM IDs, disks, radio models or storage pools. Preserve all existing production services and data. Make safe read-only inspections first; require my explicit authorization before production cutover, destructive operations, or Home Assistant Green reset/repurposing. If access is unavailable, provide verified commands/configuration proposals and label them unexecuted. Report actual findings, changes, validation, blockers, rollback and documentation; coordinate Planaday integration with the preceding implementation records. Do not expose unrelated home-network services or infrastructure administration to ordinary users.
+
+PHASE OBJECTIVE
+Send this prompt to the ATLAS infrastructure AI after prompt 31. First compare options; only migrate after approval. Green reuse is conditional on fully verified migration, rollback and explicit approval.
+
+Deferred infrastructure stage: proceed only after prompt 31 is completed or its applicable blockers are resolved. Preserve the existing Green if migration is not justified or approved. After any authorized migration, rerun the affected prompt 20 and prompt 30 acceptance checks on the new environment: entity compatibility, dashboard preservation, automations, Zigbee/Thread/Matter as applicable, outage isolation, authorization, monitoring, recovery and rollback. Record actual evidence and update release readiness for the changed environment. Do not reset or repurpose Green without verified migration and explicit approval.
+
+Additional source context:
+- The existing Home Assistant Green uses USB adapters intended for Zigbee and Matter/Thread. Evaluate migration without losing devices, networks, automations, dashboards, integrations, settings or historical data.
+- Do not reset, erase or repurpose Green until migration and rollback procedures are verified and explicitly approved.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Home Assistant OS VM evaluation and migration
+
+### Infrastructure inspection
+
+**Requirement reference S22.01**
+
+Inspect or obtain my actual:
+
+- Proxmox version.
+- CPU configuration.
+- Available RAM.
+- Storage pools.
+- Network bridges.
+- Existing virtual machines.
+- Available USB ports.
+- Zigbee adapter model.
+- Thread adapter model.
+- Home Assistant installation version.
+- Existing integration configuration.
+- Zigbee integration type.
+- Matter and Thread configuration.
+- Backup configuration.
+- Planaday Home Assistant connections.
+
+Do not assume storage pool names, VM identifiers, IP addresses or radio models.
+
+### Evaluate deployment options
+
+**Requirement reference S22.02**
+
+Compare:
+
+- Retaining Home Assistant Green.
+- Home Assistant OS in a Proxmox VM.
+- Home Assistant Container managed through Dockge.
+
+Consider reliability, performance, Supervisor and application support, radio connectivity, network discovery, maintenance, backups and independence from ATLAS downtime.
+
+Recommend migration only if there is a meaningful benefit.
+
+### Virtual machine deployment
+
+**Requirement reference S22.03**
+
+If migration is approved, prepare a Home Assistant OS virtual machine using the official KVM/Proxmox image.
+
+Target configuration:
+
+- Four virtual CPU cores.
+- Eight GB RAM.
+- 128 GB virtual SSD.
+- Q35 machine type.
+- OVMF UEFI firmware.
+- VirtIO networking.
+- Appropriate LAN bridge.
+- Automatic startup.
+- No dedicated GPU requirement.
+
+Adjust these allocations based on actual infrastructure and workload requirements.
+
+Provide exact commands and GUI alternatives appropriate for my installed Proxmox version.
+
+### Migration safety
+
+**Requirement reference S22.04**
+
+Create and verify a full Home Assistant backup.
+
+Preserve the backup encryption key, Zigbee network configuration, Matter controller data, Thread credentials, relevant application data and history.
+
+Identify anything not included in the standard backup and establish a separate backup procedure where necessary.
+
+Prepare and document a rollback procedure before production changes.
+
+Require approval before shutting down Green, disconnecting adapters, modifying production networking or activating a restored production installation.
+
+Do not allow two copies of production Home Assistant to control the same devices simultaneously.
+
+### USB passthrough
+
+**Requirement reference S22.05**
+
+Configure reliable USB passthrough for existing Zigbee and Thread adapters if compatible.
+
+Use stable device or physical-port mappings where appropriate.
+
+Preserve existing firmware and network credentials.
+
+Evaluate USB interference and appropriate extension cables.
+
+Do not create new radio networks or factory-reset devices unnecessarily.
+
+### Restore and verification
+
+**Requirement reference S22.06**
+
+Restore the Home Assistant Green backup to the VM.
+
+Verify:
+
+- Existing user accounts.
+- Dashboards.
+- Automations.
+- Scenes.
+- Scripts.
+- Zigbee devices.
+- Thread connectivity.
+- Matter devices.
+- MQTT integrations.
+- Companion application connectivity.
+- Network discovery.
+- IPv6 and multicast networking.
+- Historical data.
+- Remote access.
+- Planaday connectivity.
+
+Avoid device resets unless necessary and specifically approved.
+
+### Planaday migration compatibility
+
+**Requirement reference S22.07**
+
+Preserve existing Planaday Home Assistant integration identifiers and authorized connections where possible.
+
+Allow users to update the connection endpoint without recreating every dashboard or workspace configuration.
+
+Preserve eligible smart-home settings and synchronized preferences.
+
+Verify family permissions, personal dashboards, device-specific layouts, workspace-specific connections and automation routing after migration.
+
+Do not expose previously restricted smart-home devices merely because the Home Assistant host changes.
+
+### Reliability
+
+**Requirement reference S22.08**
+
+Configure Home Assistant backups, Proxmox backups, automatic startup, appropriate network reservations and monitoring.
+
+Retain Home Assistant Green for recovery until the new system demonstrates stable operation.
+
+Document every change, verification result, remaining risk and rollback procedure.
+
+Do not perform destructive operations or delete the original installation without my explicit approval.
+
+## Workstream 2: Green reuse after verified migration
+
+### Evaluate available roles
+
+**Requirement reference S23.01**
+
+Compare:
+
+- Continuing as my primary Home Assistant hub.
+- Emergency Home Assistant recovery system.
+- Independent infrastructure monitoring.
+- Testing and development environment.
+- Secondary Thread border-router functionality where supported.
+- MQTT broker.
+- Dedicated network services.
+- ESPHome management.
+
+Prioritize supported, reliable functionality over unsupported operating-system modifications.
+
+### Independent infrastructure monitoring
+
+**Requirement reference S23.02**
+
+If appropriate, configure Home Assistant Green as an independently operating monitoring system.
+
+Monitor:
+
+- ATLAS availability.
+- Proxmox node availability.
+- Virtual machine availability.
+- Docker service health.
+- Planaday application health.
+- Planaday synchronization health.
+- Database availability.
+- NAS availability.
+- Backup status.
+- CPU and memory utilization.
+- Storage utilization.
+- Network availability.
+- UPS status.
+- Environmental conditions.
+
+Use read-only or appropriately restricted credentials.
+
+Do not expose unrestricted host administration, Docker sockets or credentials.
+
+Ensure monitoring continues functioning when ATLAS is offline.
+
+### Notification system
+
+**Requirement reference S23.03**
+
+Create appropriate alerts for server outages, failed backups, excessive temperatures, low storage, unavailable services and network interruptions.
+
+Use delivery methods that remain functional independently of ATLAS.
+
+Provide configurable thresholds, quiet hours, deduplication and escalation behavior.
+
+Allow critical infrastructure alerts to be delivered only to the authorized server owner or selected administrators.
+
+### Disaster recovery
+
+**Requirement reference S23.04**
+
+Maintain verified Home Assistant backups on independent storage.
+
+Develop an explicit recovery procedure using Home Assistant Green if the production Home Assistant VM becomes unavailable.
+
+Account for the location of the physical Zigbee and Thread adapters and the steps necessary to reconnect them.
+
+Prevent both systems from simultaneously controlling the same production devices.
+
+Do not claim automatic failover unless implemented and successfully tested.
+
+### Planaday integration
+
+**Requirement reference S23.05**
+
+Allow Planaday's authorized server owner dashboard to display approved monitoring information.
+
+Integrate monitoring dashboard preferences with the universal settings system.
+
+Allow infrastructure dashboards to use consistent layouts across devices or separate desktop, mobile and tablet configurations.
+
+Keep infrastructure access restricted to authorized administrators.
+
+Do not automatically share infrastructure monitoring credentials or sensitive operational details with family members or ordinary users.
+
+### Documentation
+
+**Requirement reference S23.06**
+
+Provide the final architecture, configuration procedures, monitoring design, security limitations and recovery instructions.
+
+Clearly distinguish operational functionality from proposed future enhancements.
+
+Keep Home Assistant Green independent of Planaday and ATLAS where possible.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

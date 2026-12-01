@@ -1,0 +1,573 @@
+# PLANADAY — CONSOLIDATED PROMPT 01 OF 32
+## Critical data preservation, Android signing, recovery and connection repairs
+
+Execution order: None; begin with the latest existing code and safe baseline.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Stop data loss before any schema or authentication expansion. Fix existing LAN/Tailscale persistence and restore the missing Smart Home entry; do not build the full multi-home system yet. Take baseline measurements and establish a safe upgrade path. Rerun APK and connection tests before proceeding.
+
+Additional source context:
+- The daily-use goal spans planning, productivity, music, household management, Smart Home, knowledge management, professional work, alarms and timers, time management, personal analytics, automation, and AI-assisted workflows.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Upgrade identity, persistence and rollback
+
+### Fix Android APK update data loss
+
+**Requirement reference S01.02**
+
+Every time I download and install a new Planaday APK, the application appears to lose settings and login information from the previous version.
+
+I have to reconnect and sign back into everything.
+
+This is a critical release-blocking problem.
+
+Investigate the entire Android update lifecycle:
+
+- Android application ID.
+- Package name.
+- APK signing certificates.
+- Debug and release signing.
+- GitHub Actions signing.
+- Version codes and version names.
+- Capacitor configuration.
+- WebView hostname and origin.
+- IndexedDB database identity.
+- Dexie databases.
+- Native SQLite databases.
+- Account-specific databases.
+- Account initialization.
+- Android Keystore aliases.
+- Encrypted credential storage.
+- Native preferences.
+- Application filesystem storage.
+- Database migrations.
+- Startup and onboarding logic.
+- Automatic database resets.
+- Service worker updates.
+- Entitlement persistence.
+- Android backup and restore behavior.
+- Native plugin initialization.
+- Differences between sideloaded APKs and Play Store builds.
+
+Determine the actual root cause rather than assuming it is related to signing.
+
+### Preserve every existing record
+
+Ensure routine in-place updates preserve:
+
+- Accounts and valid authentication sessions.
+- Profiles and workspaces.
+- Calendar events.
+- Notes and journals.
+- Tasks and chores.
+- Goals and habits.
+- Recipes and inventory.
+- Financial information.
+- Laboratory information.
+- Documents and attachments.
+- Revision history.
+- Undo and redo history.
+- Trash.
+- Pending offline changes.
+- Synchronization history.
+- Alarm schedules and exceptions.
+- Active timers and timer presets.
+- Stopwatch sessions.
+- Bedtime schedules.
+- Every other existing canonical record.
+
+### Preserve settings and integrations
+
+Ensure updates retain:
+
+- Local server addresses.
+- Tailscale addresses.
+- Remote server addresses.
+- Synchronization configuration.
+- Navidrome accounts and credentials.
+- Home Assistant connections and credentials.
+- Home Assistant dashboards and widget preferences.
+- AI providers and model configurations.
+- API keys.
+- Automation configuration.
+- Notification settings.
+- Alarm sounds and gradual-volume settings.
+- Music settings.
+- Audio quality settings.
+- Downloaded music.
+- Listening history.
+- Ten-star ratings and rating history.
+- Playlists and smart playlists.
+- Playback queues and positions.
+- Music metadata corrections.
+- Themes.
+- Navigation customization.
+- Simple and Advanced Mode preferences.
+- Founder and Pro entitlements.
+- Permission-related application preferences.
+- Every other existing preference.
+
+Use appropriate encrypted credential storage.
+
+Do not solve persistence problems by storing sensitive credentials insecurely.
+
+### Permanent Android signing and update infrastructure
+
+**Requirement reference S01.03**
+
+Implement or repair:
+
+- Stable application identity.
+- Permanent release signing configuration.
+- Secure GitHub Actions signing.
+- Compatible signing between successive builds of the same distribution.
+- Automatically increasing version codes.
+- Appropriate version names.
+- Unique build identifiers.
+- Versioned database migrations.
+- Migration verification.
+- Release checksums.
+- Signing certificate fingerprint verification.
+- Release integrity verification.
+- Automated checks preventing accidental application identity changes.
+- Safe backup and recovery procedures.
+
+Never regenerate signing keys during each build.
+
+Never commit private signing keys or signing passwords to the repository.
+
+Account for differences between self-hosted APK distribution and Google Play App Signing.
+
+Never require uninstalling Planaday before installing a routine update.
+
+If previous APKs have incompatible certificates:
+
+1. Identify the exact incompatibility.
+2. Determine whether an authorized compatible signing path exists.
+3. Document a safe one-time migration procedure.
+4. Preserve as much data as technically recoverable.
+5. Require explicit authorization before destructive operations.
+
+Do not silently uninstall the old application.
+
+Do not claim deleted Android application data can be recovered without an existing backup or another recoverable copy.
+
+### Upgrade migrations, backup and recovery
+
+**Requirement reference S01.04**
+
+Before significant migrations:
+
+- Detect the existing database version.
+- Verify compatibility.
+- Create a recoverable checkpoint.
+- Preserve existing records and account identities.
+- Preserve pending synchronization operations.
+- Apply migrations transactionally where possible.
+- Verify migrated records.
+- Verify settings.
+- Verify credential accessibility.
+- Restore valid native alarm and timer schedules.
+
+If migration fails, show a recovery interface rather than silently resetting databases or opening onboarding.
+
+Implement optional comprehensive migration backups for transferring information between installations and devices.
+
+Ordinary unencrypted backups must exclude sensitive credentials.
+
+If credential transfer is supported, require explicit authorization and an appropriately encrypted mechanism.
+
+Support restoring configuration without overwriting newer records unnecessarily.
+
+Provide diagnostics showing:
+
+- Current and previous application versions.
+- Application identity.
+- Signing certificate fingerprint.
+- Database schema version.
+- Migration status.
+- Account identity status.
+- Credential storage availability.
+- Last successful backup.
+- Last successful synchronization.
+- Current server connections.
+- Native alarm scheduling status.
+- Relevant permission status.
+
+Keep secrets out of diagnostics.
+
+### APK upgrade acceptance tests
+
+**Requirement reference S08.09**
+
+This is release-blocking.
+
+Install an actual previous Planaday APK in an isolated Android environment.
+
+Populate representative:
+
+- Logged-in account.
+- Profiles.
+- Workspaces.
+- LAN and Tailscale addresses.
+- Navidrome credentials.
+- Home Assistant credentials.
+- Home Assistant dashboard preferences.
+- AI configuration.
+- Music ratings.
+- Listening history.
+- Downloads.
+- Playback queue.
+- Metadata overrides.
+- Calendar events.
+- Notes.
+- Tasks.
+- Chores.
+- Financial records.
+- Laboratory records.
+- Attachments.
+- Themes.
+- Navigation.
+- Founder or test entitlements.
+- Pending synchronization operations.
+- Recurring alarms.
+- Skipped alarm occurrences.
+- Paused alarms.
+- Imported sounds.
+- Active timers.
+- Stopwatch sessions.
+- Bedtime schedules.
+- Granted permissions.
+
+Build using the intended application identity and compatible signing configuration.
+
+Install over the previous version without uninstalling.
+
+Verify:
+
+- Every applicable record remains intact.
+- Settings remain intact.
+- Valid sessions remain usable.
+- Credentials remain accessible.
+- LAN and Tailscale remain saved.
+- Integrations continue working.
+- Smart Home remains accessible.
+- Downloads remain accessible.
+- Playback state remains available.
+- No unnecessary onboarding appears.
+- Entitlements remain valid.
+- Pending operations remain intact.
+- Migrations complete.
+- Native alarms reschedule correctly.
+- Timer state recovers appropriately.
+- Imported sounds remain available.
+- Permissions persist where Android supports it.
+
+Test multiple successive upgrades.
+
+Test interrupted migrations, incompatible certificates and restoration.
+
+Fresh installation testing alone is insufficient.
+
+### Data preservation and application updates
+
+**Requirement reference S24.08**
+
+Test database migrations, Android APK upgrades, desktop upgrades, server upgrades, session persistence, backup restoration and rollback.
+
+Ensure Android updates preserve application identity and compatible signing configuration.
+
+Verify preservation of accounts, profiles, workspaces, settings, device associations, alarms, timers, credentials, server connections and module data.
+
+Do not silently reset preferences when new settings or synchronization features are introduced.
+
+### Data preservation and Android upgrade compatibility
+
+**Requirement reference S30.11**
+
+This is a critical release requirement.
+
+Preserve:
+
+- Android application ID.
+- Android signing configuration.
+- Existing user accounts.
+- Authentication sessions where supported.
+- User preferences.
+- Application settings.
+- Theme customization.
+- Chores.
+- Completion history.
+- Rooms and locations.
+- Tasks.
+- Calendar events.
+- Notes.
+- Documents.
+- Music library.
+- Music settings.
+- Playlists.
+- Favorites.
+- Listening history.
+- Music metadata.
+- Existing artwork.
+- Custom artwork.
+- Artwork associations.
+- Home Assistant connections.
+- Server connection settings.
+- Local network addresses.
+- Tailscale addresses.
+- Offline data.
+- Pending synchronization changes.
+- All other existing user-created content.
+
+Avoid destructive database migrations.
+
+If migrations are required:
+
+- Make them versioned.
+- Make them safe.
+- Test them against representative previous-version data.
+- Preserve existing records.
+- Provide appropriate backup and recovery procedures.
+- Verify migration failure handling.
+
+### Android APK upgrade test
+
+Where a compatible previously installed build and signing configuration are available:
+
+1. Install the previous APK.
+2. Configure representative settings.
+3. Create representative user data.
+4. Configure local and Tailscale connections.
+5. Create chores and locations.
+6. Configure music and artwork.
+7. Install the updated APK over the existing installation.
+8. Verify that existing data remains intact.
+9. Verify that settings remain intact.
+10. Verify that account and connection information remains intact.
+11. Verify that music artwork remains intact.
+12. Verify that pending offline data remains intact.
+
+Do not require uninstalling the previous application unless an unavoidable technical limitation is clearly explained.
+
+Do not change the signing key or application ID unnecessarily.
+
+If the original signing key is unavailable, document the upgrade blocker rather than claiming compatibility.
+
+## Workstream 2: Immediate connection repair and fallback
+
+### LAN and Tailscale persistence
+
+**Requirement reference S01.05**
+
+I suspect that saving a connection while connected through Tailscale does not reliably retain that address alongside my existing local server address.
+
+Investigate and fix this.
+
+Support multiple endpoints for the same logical server:
+
+- Local LAN IP.
+- Tailscale IP.
+- Tailscale MagicDNS hostname.
+- Remote HTTPS address.
+- Reverse-proxy address.
+- Additional manually configured fallback addresses.
+
+Apply this architecture to:
+
+- Planaday synchronization server.
+- Navidrome.
+- Home Assistant.
+- Ollama.
+- Other local AI endpoints.
+- GPU OCR and processing services.
+- Metadata and fingerprinting services.
+- Other applicable integrations.
+
+Saving one address must not erase another.
+
+Saving one integration must not overwrite another integration.
+
+All endpoints must survive restarts, account switching and APK updates.
+
+### Unified connection manager
+
+**Requirement reference S01.06**
+
+Create or improve a centralized connection manager.
+
+Each logical server must have a stable identity independent of its current address.
+
+Store:
+
+- Server name.
+- Stable server identity.
+- Available endpoints.
+- Endpoint types.
+- Endpoint priorities.
+- Last successful endpoint.
+- Last successful connection time.
+- Connection health.
+- Authentication configuration.
+- Network preferences.
+- Fallback behavior.
+- Timeout preferences.
+
+Allow users to add, edit, delete, reorder, enable, disable and individually test endpoints.
+
+Keep credentials associated with the authorized logical server identity.
+
+Verify endpoint identity before sending credentials to fallback addresses.
+
+Never automatically send credentials to an unverified server.
+
+### Automatic connection selection
+
+Default preference:
+
+1. Local LAN.
+2. Tailscale.
+3. Configured remote HTTPS.
+4. Offline operation.
+
+Allow users to customize the order.
+
+Use efficient health checks, cached connection results, network-change detection, reasonable timeouts and retry backoff.
+
+Do not repeatedly wait for long timeouts on unavailable LAN addresses before attempting available Tailscale addresses.
+
+Handle:
+
+- Leaving and returning home.
+- Mobile data.
+- Wi-Fi changes.
+- Tailscale connection and disconnection.
+- Airplane mode.
+- Server outages.
+- Server restarts.
+- IP changes.
+- MagicDNS failures.
+
+Do not create duplicate accounts, workspaces, libraries, histories or synchronization namespaces merely because an endpoint changes.
+
+### Connection indicators
+
+Provide:
+
+- Connected locally.
+- Connected through Tailscale.
+- Connected remotely.
+- Connecting.
+- Offline.
+- Authentication required.
+- Server unavailable.
+- Connection error.
+
+Display the active endpoint and saved fallback endpoints.
+
+Switching endpoints must not unnecessarily log users out, reset synchronization, lose unsaved edits, clear downloads, reset queues or interrupt playback.
+
+Where uninterrupted recovery is impossible, restore the last confirmed playback or synchronization position.
+
+Normal planner functionality must remain usable offline.
+
+## Workstream 3: Restore missing Smart Home access
+
+### Fix the missing Home Assistant module
+
+**Requirement reference S01.07**
+
+I currently do not see Home Assistant or Smart Home in my installed Planaday application.
+
+Previous inspections identified implementation code, but the module does not appear readily accessible.
+
+Investigate:
+
+- Route registration.
+- Module registration.
+- Desktop sidebar.
+- Android navigation.
+- More menu.
+- Module directory.
+- Global Search.
+- Command Palette.
+- Simple Mode.
+- Advanced Mode.
+- Founder and Pro entitlements.
+- Feature flags.
+- Hidden-module preferences.
+- Lazy-loaded components.
+- Build configuration.
+- Native Android compatibility.
+- Runtime errors.
+- Missing styles or dependencies.
+
+Determine whether the module is hidden, inaccessible, disabled, incomplete or failing.
+
+Reuse the existing integration.
+
+Make Smart Home discoverable through:
+
+- Complete module directory.
+- Android More menu.
+- Desktop sidebar.
+- Settings integrations.
+- Global Search.
+- Command Palette.
+- Customizable Android bottom navigation.
+- Custom Tabs.
+
+Allow pinning it alongside Calendar, Notes, Tasks, Chores and Music.
+
+Ensure my founder entitlement allows access without purchasing my own application.
+
+Simple Mode may hide it by default, but authorized users must be able to enable it.
+
+Verify accessibility in the actual packaged Android and Windows applications.
+
+The comprehensive Home Assistant expansion will occur in original requirements 3. Restore functional accessibility now.
+
+## Workstream 4: Essential permissions and upgrade persistence
+
+### Essential Android permissions
+
+**Requirement reference S01.12**
+
+Establish appropriate permission handling for:
+
+- Camera.
+- Approximate location.
+- Precise location where necessary.
+- Notifications.
+- Exact alarm scheduling.
+- Fullscreen intent capability.
+
+Provide a basic permissions and reliability diagnostics screen.
+
+Explain denied permissions and offer appropriate Android settings shortcuts.
+
+Request permissions only when relevant features are enabled.
+
+Do not claim Planaday can grant itself protected permissions.
+
+Do not request background location or unrestricted file access without a justified use case.
+
+The comprehensive camera, scanning, location and permission expansion will occur in original requirements 6.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

@@ -1,0 +1,497 @@
+# PLANADAY — CONSOLIDATED PROMPT 07 OF 32
+## Master identity, database migration and extensible platform foundations
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–06 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Define stable internal identity, ownership, authorization boundaries, schema migrations, module/capability registry and event contracts. Establish master account structure before login UI; preserve legacy sessions and data during transition. Do not enforce a new mandatory login until verified migration and recovery are ready.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Multi-user identity and data architecture
+
+### Identity and ownership hierarchy
+
+**Requirement reference S09.01**
+
+Establish a scalable architecture supporting:
+
+- Independent user accounts.
+- Permanent, globally unique user identifiers.
+- Individual user profiles.
+- Managed family profiles.
+- Family groups.
+- Organization and collaborative groups.
+- Personal workspaces.
+- Shared family workspaces.
+- Professional workspaces.
+- Collaborative workspaces.
+- Multiple server instances.
+- Multiple devices per user.
+- Device categories.
+- Independent content ownership and permissions.
+
+Clearly distinguish authentication accounts, individual identities, families, workspaces, server instances, physical devices, device categories and authentication credentials.
+
+Every family member must have an individual identity, even when using a shared household account experience.
+
+Use globally unique identifiers to prevent collisions between independent Planaday servers.
+
+### Universal settings foundations
+
+**Requirement reference S09.02**
+
+Prepare the database and application architecture to support independently scoped settings.
+
+Settings must be capable of belonging to:
+
+- Application defaults.
+- Server owner policies.
+- Family defaults and authorized family policies.
+- Organization defaults.
+- Individual users.
+- Individual profiles.
+- Workspaces.
+- Individual profile preferences within workspaces.
+- Device categories.
+- Individual devices.
+- Individual modules.
+- Combinations of these scopes where appropriate.
+
+Support explicit inheritance, overrides, synchronization groups, setting locks, policy enforcement, versioning and settings history.
+
+Do not implement a system where every setting is automatically global or where every workspace necessarily requires separate configuration.
+
+Allow users to select which settings should remain consistent across different contexts and which should remain independent.
+
+Distinguish synchronization of preferences from synchronization of actual module data.
+
+### Data ownership and isolation
+
+**Requirement reference S09.03**
+
+Audit every existing module, database table, API and local storage system.
+
+Ensure records have appropriate ownership, workspace associations, server associations and access permissions.
+
+Implement centralized server-side authorization rather than relying on frontend filtering.
+
+Ensure isolation extends to:
+
+- Database queries.
+- Search results.
+- Local caches.
+- Attachments.
+- Analytics.
+- Notifications.
+- Background jobs.
+- API endpoints.
+- Synchronization queues.
+- External integrations.
+- AI context and recommendations.
+- Settings and configuration records.
+
+Synchronizing preferences must never automatically grant access to private content or another user's data.
+
+### Existing data migration
+
+**Requirement reference S09.04**
+
+Preserve all existing accounts, preferences, settings, files, records, schedules, alarms, timers, integrations, server configurations and module functionality.
+
+Automatically migrate existing users into a default personal profile and workspace.
+
+Preserve existing behavior unless the user explicitly changes their synchronization preferences.
+
+Create safe, repeatable database migrations, pre-migration backups, integrity checks and rollback procedures.
+
+Do not silently delete, duplicate or reassign information.
+
+### Reusable platform services
+
+**Requirement reference S09.05**
+
+Create or improve centralized services for:
+
+- Identity management.
+- Profile management.
+- Workspace management.
+- Device registration.
+- Settings resolution.
+- Settings synchronization.
+- Permission enforcement.
+- Sharing.
+- Server connections.
+- Audit logging.
+
+Avoid implementing incompatible versions of these services in individual modules.
+
+New modules must be able to use the same architecture without requiring another platform rewrite.
+
+### Compatibility and performance
+
+**Requirement reference S09.06**
+
+Maintain compatibility with existing Android and desktop installations during staged upgrades.
+
+Use efficient database indexing, scoped queries, local caching and incremental updates.
+
+Do not make ordinary navigation or settings changes depend on unnecessary server requests.
+
+### Completion requirements
+
+**Requirement reference S09.07**
+
+Implement and test the architecture rather than merely proposing it.
+
+Provide a report containing:
+
+- Previous architecture and limitations.
+- New architecture and database relationships.
+- Settings scope architecture.
+- Modified files.
+- Database migrations.
+- Data preservation results.
+- Automated and security tests.
+- Remaining limitations.
+- Commit identifier.
+- Requirements for the next development phase.
+
+Do not fabricate test results or claim completion unless implemented functionality has been verified.
+
+## Workstream 2: Master account architecture
+
+### Objective
+
+**Requirement reference S31.objective**
+
+Implement a centralized authentication and identity architecture that becomes the foundation for the entire Planaday ecosystem.
+
+### Master user accounts
+
+**Requirement reference S31.01**
+
+Every Planaday user must have a master account that can contain:
+
+- Multiple workspaces.
+- Personal profiles.
+- Family profiles.
+- Professional profiles.
+- Shared workspaces.
+- Multiple registered devices.
+- Multiple server connections.
+- Friends and social connections.
+- Shared and collaborative content.
+- Account-wide settings.
+- Workspace-specific settings.
+- Profile-specific settings.
+- Device-specific settings.
+
+Users must not need to create separate master accounts for every workspace or server.
+
+### Supported authentication methods
+
+**Requirement reference S31.02**
+
+Design the authentication architecture to support:
+
+- Username and password.
+- Email and password.
+- Google Sign-In.
+- Passkeys using WebAuthn or supported native credential APIs.
+- Biometric authentication through supported device credentials.
+- Multi-factor authentication.
+- Secure account recovery.
+- Additional authentication providers in the future.
+
+Allow multiple authentication methods to be securely associated with the same account.
+
+### Immutable user identity
+
+**Requirement reference S31.03**
+
+Every user must receive an immutable, globally unique internal user ID.
+
+This ID must remain unchanged when a user changes their username, email address, phone number, password, authentication provider, workspace or server.
+
+Use this permanent ID for ownership, friendships, collaboration, permissions and synchronization.
+
+Never use a mutable username or email address as the primary database identity.
+
+### Authentication lifecycle
+
+**Requirement reference S31.04**
+
+Create centralized authentication states for:
+
+- Application initialization.
+- Checking existing sessions.
+- Authenticated.
+- Unauthenticated.
+- Offline authenticated.
+- Session expired.
+- Account locked.
+- Account recovery.
+- Account verification.
+- Account migration.
+- Server unavailable.
+
+Prevent authentication screens from flashing unnecessarily during application startup.
+
+### Architecture requirements
+
+**Requirement reference S31.05**
+
+Separate authentication, authorization, user identity, workspace membership, server connectivity and device management into clearly defined services.
+
+Support local-first operation while preserving secure authorization boundaries.
+
+Ensure every protected backend operation independently validates identity and permissions.
+
+Design the system so a future centralized Planaday identity service can coexist with privately hosted Planaday data servers.
+
+Document which functionality requires centralized infrastructure and which can operate independently on self-hosted servers.
+
+### Completion requirements
+
+**Requirement reference S31.06**
+
+Implement the necessary database migrations, services, APIs, security controls, frontend integrations and automated tests.
+
+Do not leave placeholder authentication functions or simulated login behavior.
+
+Provide a summary of architectural decisions, changed files, database migrations, security considerations and any infrastructure requirements before completing this phase.
+
+## Workstream 3: Legacy account migration and ownership
+
+### Existing data inventory
+
+**Requirement reference S36.01**
+
+Inspect every existing storage system, database, configuration file and server-side data model.
+
+Identify all existing:
+
+- User accounts.
+- Local profiles.
+- Family profiles.
+- Workspaces.
+- Notes.
+- Calendar events.
+- Tasks.
+- Chores.
+- Alarms.
+- Timers.
+- Music libraries and playlists.
+- Documents.
+- Analytics.
+- Module settings.
+- Server connections.
+- Device settings.
+- Home Assistant integrations.
+- Other existing module data.
+
+### Legacy account migration
+
+**Requirement reference S36.02**
+
+Provide a secure process for existing users to create or associate a master Planaday account with their existing data.
+
+Do not silently assign existing data to a newly created account without verifying ownership.
+
+Allow existing users to:
+
+- Create a new master account.
+- Connect an existing account.
+- Connect Google.
+- Preserve their existing local data.
+- Preserve their existing server data.
+- Review migration results.
+
+### Data ownership
+
+**Requirement reference S36.03**
+
+Associate existing records with permanent account IDs, workspace IDs and profile IDs as appropriate.
+
+Preserve all relationships, timestamps, historical records, identifiers and synchronization metadata.
+
+Do not generate duplicate records during repeated migration attempts.
+
+### Migration safety
+
+**Requirement reference S36.04**
+
+Implement:
+
+- Versioned database migrations.
+- Pre-migration backups.
+- Transactional operations.
+- Migration checkpoints.
+- Recovery procedures.
+- Integrity verification.
+- Idempotent migration behavior.
+- Conflict resolution.
+
+Prevent destructive resets when an unexpected schema or application version is encountered.
+
+### Upgrade compatibility
+
+**Requirement reference S36.05**
+
+Test upgrading from previous Planaday releases using realistic populated databases.
+
+Verify that existing user settings and data remain accessible after updating Android, desktop and server components.
+
+### Completion criteria
+
+**Requirement reference S36.06**
+
+Provide a migration report identifying record counts before and after migration, ownership changes, unresolved conflicts and any manual actions required.
+
+Do not delete legacy data until the migration has been verified and an appropriate recovery mechanism exists.
+
+### Data preservation testing
+
+**Requirement reference S46.02**
+
+Test upgrading existing Planaday installations containing realistic populated data.
+
+Verify preservation of:
+
+- Accounts.
+- Authentication sessions.
+- Workspaces.
+- Profiles.
+- Server addresses.
+- Settings.
+- Module data.
+- Pending synchronization operations.
+- Widget configurations.
+- Historical records.
+
+Test migration interruption, recovery and rollback.
+
+## Workstream 4: Module registry, capabilities and event architecture
+
+### Ecosystem architecture
+
+**Requirement reference S47.01**
+
+Prepare Planaday to support an interconnected ecosystem consisting of:
+
+- Android application.
+- Desktop application.
+- Web application.
+- Wear OS companion application.
+- Native Android widgets.
+- Watch complications and tiles.
+- Self-hosted servers.
+- Official hosted services if introduced later.
+- External integrations.
+- Third-party applications.
+- Developer-created modules.
+- Community templates.
+- Automation systems.
+
+All platforms must use consistent account identities, workspace permissions and synchronization rules.
+
+### Modular architecture
+
+**Requirement reference S47.02**
+
+Create or improve a centralized module registry.
+
+Each module should define its:
+
+- Unique identifier.
+- Version.
+- Dependencies.
+- Required permissions.
+- Supported platforms.
+- Available actions.
+- Available widgets.
+- Available watch complications.
+- Available automation triggers.
+- Available automation actions.
+- Sharing capabilities.
+- Offline capabilities.
+- Data schema.
+- Settings schema.
+- Supported analytics.
+
+Allow modules to be enabled or disabled without deleting their data.
+
+### Universal capability registry
+
+**Requirement reference S47.03**
+
+Create a centralized registry that allows modules to expose functionality to other parts of Planaday.
+
+For example, the Tasks module should be able to expose task creation, completion, assignment, search, analytics, widget display, watch actions and automation capabilities through consistent interfaces.
+
+Avoid independently implementing the same business logic for Android widgets, Wear OS, APIs and the main application.
+
+### Settings inheritance
+
+**Requirement reference S47.04**
+
+All new functionality must integrate with existing settings scopes, including:
+
+- Account.
+- Organization.
+- Workspace.
+- Family.
+- Profile.
+- Device.
+- Server.
+- Module.
+- Individual component.
+
+Support inherited settings, authorized overrides and synchronization preferences.
+
+### Event architecture
+
+**Requirement reference S47.05**
+
+Establish a versioned internal event system for important application changes.
+
+Events should support future notifications, analytics, webhooks, automations, collaboration and synchronization.
+
+Prevent duplicate event processing and circular automation loops.
+
+### Performance
+
+**Requirement reference S47.06**
+
+Use lazy loading, modular initialization, efficient local caching and background processing.
+
+Disabled modules must not consume unnecessary memory, network bandwidth or processing resources.
+
+Adding new ecosystem functionality must not significantly degrade existing application startup or responsiveness.
+
+### Completion
+
+**Requirement reference S47.07**
+
+Implement the necessary foundational services, interfaces, migrations and tests.
+
+Document the architecture and provide a clear integration guide for future Planaday modules.
+
+Do not replace working systems unnecessarily. Identify existing implementations that can be reused.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

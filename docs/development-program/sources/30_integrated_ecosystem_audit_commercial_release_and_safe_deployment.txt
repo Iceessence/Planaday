@@ -1,0 +1,1414 @@
+# PLANADAY — CONSOLIDATED PROMPT 30 OF 32
+## Integrated ecosystem audit, commercial release and safe deployment
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–29 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PHASE OBJECTIVE
+Reconcile all 66 original source prompts against the coverage manifest and durable implementation records, then independently rerun the complete regression suite. Resolve defects; do not produce only an audit. Keep earlier milestone evidence and perform end-to-end platform tests. No public release if a release blocker remains.
+
+Revised release scope: audit every original requirement, including those mapped to prompts 31 and 32, but record the ATLAS production hosting and Home Assistant migration work as deliberately deferred, not implemented. Complete and verify all application requirements on the existing authorized environment, including the existing Green integration. Optional infrastructure migration alone is not a reason to postpone otherwise independent app development or private-use acceptance. Genuine security, reliability, deployment or other release blockers for the intended release environment remain blockers. Re-run the affected acceptance checks after each deferred infrastructure change; do not treat this audit as evidence for an untested future configuration.
+
+Additional source context:
+- The daily-use goal spans planning, productivity, music, household management, Smart Home, knowledge management, professional work, alarms and timers, time management, personal analytics, automation, and AI-assisted workflows.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Coverage reconciliation and release blockers
+
+### Reconcile all previous requirements
+
+**Requirement reference S08.02**
+
+Inspect the complete durable implementation checklist from all preceding application phases (prompts 01–29); include the deliberately deferred infrastructure requirements in the coverage reconciliation.
+
+For every requirement, identify:
+
+- Not started.
+- In progress.
+- Implemented.
+- Unit tested.
+- Integration tested.
+- Browser verified.
+- Emulator verified.
+- Physical-device verified.
+- Blocked.
+- Unsupported by platform.
+- Deferred with explanation.
+
+Resolve unfinished release-blocking requirements first.
+
+Do not mark requirements complete merely because a component, route, database table or API client exists.
+
+Where hardware, credentials or infrastructure are unavailable, document exactly what could not be verified.
+
+Continue all other feasible implementation work.
+
+### Review all previous phases
+
+**Requirement reference S30.01**
+
+Verify completion of:
+
+### original requirements 25
+
+- Android keyboard activation.
+- Numeric input editing.
+- Searchable and creatable location selectors.
+- Shared input components.
+- Application-wide input audit.
+
+### original requirements 26
+
+- Chores interface redesign.
+- Persistent field labels.
+- Responsive layouts.
+- Android keyboard resizing.
+- Floating control overlap fixes.
+- Mobile accessibility.
+
+### original requirements 27
+
+- Broken album artwork repair.
+- Shared artwork retrieval.
+- Embedded artwork extraction.
+- Local folder artwork discovery.
+- Android media artwork.
+- Connection management compatibility.
+
+### original requirements 28
+
+- Manual artwork uploading.
+- Artwork replacement.
+- Artwork preview and cropping.
+- Online artwork search.
+- Metadata editing.
+- Bulk artwork management.
+- Artwork storage.
+- Artwork caching.
+- Offline artwork.
+- Cross-device synchronization.
+
+### original requirements 29
+
+- Complete module audit.
+- Shared component consistency.
+- Music player responsiveness.
+- Application-wide image reliability.
+- Accessibility.
+- Performance optimization.
+- Offline-first reliability.
+
+Identify incomplete requirements and implement necessary remaining fixes before releasing.
+
+## Workstream 2: Commercial compliance, release artifacts and rollback
+
+### Commercial release preparation
+
+**Requirement reference S08.17**
+
+Complete outstanding:
+
+- Free and Pro entitlement enforcement.
+- Purchase verification.
+- Purchase restoration.
+- Refund handling.
+- Entitlement expiration.
+- Secure founder access.
+- Signed Android releases.
+- Google Play release workflow.
+- Safe in-place upgrades.
+- Windows packaging.
+- Release version management.
+- Release integrity checks.
+
+Preserve my intended free founder entitlement.
+
+Ensure authorized access to Music, Smart Home, Clock and other advanced functionality.
+
+Do not disable already scheduled alarms merely because an entitlement expires.
+
+Maintain access to existing personal information and appropriate exports after entitlement changes.
+
+Implement secure entitlement validation rather than relying solely on client-side visibility flags.
+
+Do not finalize pricing without authorization.
+
+Do not publish to Google Play without authorization.
+
+Do not modify production systems without authorization.
+
+### Licensing and platform compliance
+
+**Requirement reference S08.18**
+
+Review:
+
+- Third-party libraries.
+- Metadata providers.
+- MusicBrainz.
+- AcoustID.
+- Chromaprint.
+- Discogs.
+- Artwork.
+- Lyrics.
+- Audio codecs.
+- Alarm sounds.
+- Sleep sounds.
+- Weather providers.
+- OCR providers.
+- AI providers.
+
+Review applicable current Android and Google Play requirements for:
+
+- Exact alarms.
+- Fullscreen intents.
+- Notifications.
+- Foreground services.
+- Background location.
+- Camera.
+- Microphone.
+- File access.
+- User-data privacy.
+- Billing.
+- Account management.
+- Relevant disclosure requirements.
+
+Do not assume privileged Google application behavior is available to ordinary third-party applications.
+
+Document unsupported functionality and compliant alternatives.
+
+Prepare required release disclosures and policy documentation without inventing compliance results.
+
+### Release artifacts and build verification
+
+**Requirement reference S08.19**
+
+Run all applicable:
+
+- Automated unit tests.
+- Integration tests.
+- End-to-end tests.
+- Browser tests.
+- Native Android tests.
+- Migration tests.
+- Security tests.
+- Performance benchmarks.
+- Client typechecks.
+- Server typechecks.
+- Production builds.
+- Windows packaging.
+- Android APK builds.
+- Android App Bundle builds.
+
+Use stable signing credentials and appropriate increasing version codes.
+
+Generate appropriate checksums and release identifiers.
+
+Verify actual packaged applications, not merely source code.
+
+Provide build artifacts where the development environment supports them.
+
+Clearly distinguish:
+
+- Source implementation.
+- Compilation.
+- Mocked testing.
+- Browser testing.
+- Emulator testing.
+- Physical-device testing.
+
+Do not claim a physical-device test passed if it was not performed.
+
+### Backup, migration, deployment and rollback
+
+**Requirement reference S08.20**
+
+Prepare safe instructions for:
+
+- Backing up existing Planaday data.
+- Exporting recoverable configuration.
+- Verifying backups.
+- Protecting credentials.
+- Updating server components.
+- Updating Android APKs in place.
+- Updating Windows applications.
+- Applying database migrations.
+- Verifying the new release.
+- Restoring failed migrations.
+- Recovering from signing incompatibility.
+- Restoring configuration.
+- Rolling back where technically supported.
+
+Account for Android downgrade restrictions and database compatibility.
+
+Do not recommend uninstalling the existing application as a routine upgrade procedure.
+
+Do not overwrite my live personal data or production configuration without authorization.
+
+Require recoverable checkpoints before destructive or difficult-to-reverse operations.
+
+### Build final application distributions
+
+**Requirement reference S30.17**
+
+After implementation and verification, build the updated application using the existing release architecture.
+
+Provide applicable:
+
+- Updated Android APK.
+- Android App Bundle if already supported by the release workflow.
+- Updated desktop application distributions.
+- Updated server deployment artifacts.
+- Updated Docker images or build configuration where applicable.
+- Updated installation instructions.
+- Updated deployment instructions.
+- Updated upgrade instructions.
+- Updated configuration documentation.
+
+Preserve the existing application identity and signing configuration.
+
+Do not invent build artifacts that were not successfully generated.
+
+Do not claim an APK is available unless it actually exists.
+
+### Versioning and changelog
+
+**Requirement reference S30.18**
+
+Inspect the current application version.
+
+Assign an appropriate new version according to the existing versioning strategy.
+
+Do not assume the version number from an older development conversation is still current.
+
+Update applicable:
+
+- Application version.
+- Android version name.
+- Android version code.
+- Desktop version.
+- Server version.
+- Release metadata.
+- Changelog.
+- Relevant documentation.
+
+Ensure version identifiers remain consistent where required.
+
+Create clear repository commits.
+
+Create a release tag if appropriate to the existing release workflow.
+
+Do not publish externally or deploy to production without authorization where that is a separate action.
+
+### Release preparation
+
+**Requirement reference S46.08**
+
+Update:
+
+- Application version.
+- Database migration versions.
+- API documentation.
+- Server configuration documentation.
+- Google authentication setup instructions.
+- Passkey configuration instructions.
+- Android permission declarations.
+- Build instructions.
+- Release notes.
+- Privacy documentation.
+- Troubleshooting documentation.
+
+Preserve existing Android package identifiers and compatible signing configurations.
+
+## Workstream 3: Baseline reliability acceptance and evidence
+
+### Mandatory testing
+
+**Requirement reference S01.13**
+
+### APK upgrade testing
+
+Install an actual previous Planaday APK in an isolated Android test environment.
+
+Populate it with representative accounts, credentials, LAN and Tailscale endpoints, integrations, music, downloads, ratings, planner records, alarms, timers, themes, navigation settings and pending offline operations.
+
+Build the new APK using compatible application identity and signing.
+
+Install over the previous version without uninstalling.
+
+Verify every applicable record, preference, credential and integration remains intact.
+
+Test multiple consecutive upgrades, interrupted migrations, incompatible certificates and backup restoration.
+
+Fresh installation testing alone is insufficient.
+
+### Connection testing
+
+Test:
+
+1. Save LAN address.
+2. Add Tailscale address.
+3. Restart.
+4. Verify both addresses.
+5. Connect locally.
+6. Leave local Wi-Fi.
+7. Connect through Tailscale.
+8. Verify automatic fallback.
+9. Return home.
+10. Verify preferred connection restoration.
+11. Update the APK.
+12. Verify addresses and credentials remain available.
+
+Repeat for relevant integrations.
+
+### Music testing
+
+Verify gestures do not unintentionally skip tracks.
+
+Verify stable audio gain, smooth FLAC playback, offline playback, screen-off playback, Bluetooth controls, notification controls, queue restoration and network recovery.
+
+Conduct sustained playback tests of 30 minutes, two hours and eight hours where practical.
+
+Measure interruptions, buffering, gain changes, track changes, CPU and memory.
+
+### Alarm testing
+
+Verify:
+
+- Screen wake.
+- Fullscreen presentation where permitted.
+- Lock-screen dismissal.
+- Snooze.
+- Background execution.
+- Offline execution.
+- Gradual volume.
+- Local sounds.
+- Skip occurrence.
+- Five-day pause.
+- Date-range pause.
+- Automatic resumption.
+- Timer completion.
+- Multiple simultaneous timers.
+- Music interaction.
+- Reboot recovery.
+- APK update recovery.
+- Permission-denial fallbacks.
+
+### General regression testing
+
+Run applicable automated tests, client and server typechecks, production builds, Android APK and AAB builds, and Windows packaging.
+
+### Required deliverables
+
+**Requirement reference S01.14**
+
+Provide:
+
+1. Updated repository.
+2. Comprehensive changelog.
+3. Actual root cause of APK settings loss.
+4. Permanent signing and update strategy.
+5. Migration and recovery instructions.
+6. Actual APK upgrade test results.
+7. Data and credential persistence results.
+8. Connection persistence and fallback results.
+9. Root cause of missing Home Assistant module.
+10. Home Assistant accessibility verification.
+11. Founder entitlement verification.
+12. Root cause of accidental music skipping.
+13. Root cause of stuttering and volume fluctuations.
+14. Implemented playback repairs.
+15. Audio pipeline documentation.
+16. Audio quality verification.
+17. Native alarm reliability results.
+18. Fullscreen alarm and timer results.
+19. Gradual alarm volume measurements.
+20. Alarm skipping and pausing verification.
+21. Permission handling results.
+22. Automated test and build results.
+23. Remaining blockers.
+24. Safe deployment and rollback instructions.
+25. Updated durable checklist for subsequent phases.
+
+Do not claim original requirements 1 is complete while critical reproducible data-loss, credential-loss, playback, alarm or security defects remain unresolved.
+
+Implement the repairs. Do not merely describe them.
+
+### delivery requirements
+
+**Requirement reference S29.16**
+
+Provide:
+
+- Complete module inventory.
+- Application-wide audit table.
+- Remaining problems discovered.
+- Fixes implemented.
+- Shared components improved.
+- Music player redesign summary.
+- Music library improvements.
+- Accessibility improvements.
+- Performance optimizations.
+- Before-and-after performance measurements where available.
+- List of files changed.
+- Automated test results.
+- Android test results.
+- Desktop test results.
+- Remaining limitations.
+- Updated development changelog.
+- Clear repository commits.
+
+For each module, record:
+
+- Module name.
+- Audit status.
+- Problems discovered.
+- Fixes implemented.
+- Verification status.
+- Remaining issues.
+
+Update the persistent implementation record.
+
+### acceptance criteria
+
+**Requirement reference S29.phase-5-acceptance-criteria**
+
+original requirements 29 is complete when:
+
+- Every existing module has been audited.
+- Remaining shared input problems have been repaired.
+- Remaining responsive layout problems have been repaired.
+- Remaining image reliability problems have been repaired.
+- The mini music player is readable and responsive.
+- Music artwork and metadata management remain functional.
+- Shared components are consistent.
+- Accessibility is improved.
+- Performance optimizations are supported by measurements where available.
+- Offline functionality remains reliable.
+- Existing data and functionality remain intact.
+- Previous phase tests continue passing.
+
+Complete original requirements 29 before beginning original requirements 30.
+
+Do not begin unrelated feature expansions until the final verification phase is complete.
+
+## Workstream 4: Distributed ecosystem acceptance and evidence
+
+### Required deliverables
+
+**Requirement reference S07.17**
+
+Provide:
+
+1. Updated repository.
+2. Comprehensive changelog.
+3. Unified synchronization architecture documentation.
+4. Conflict-resolution rules.
+5. Offline synchronization verification.
+6. Music synchronization documentation.
+7. Listening-event deduplication results.
+8. Metadata synchronization results.
+9. Recording identity reconciliation results.
+10. Native queue consistency results.
+11. Cross-device Clock synchronization documentation.
+12. Alarm and timer ownership verification.
+13. Distributed receipt reconciliation results.
+14. Automation claim recovery documentation.
+15. External-action retry safety verification.
+16. LAN and Tailscale failover results.
+17. Family permission verification.
+18. Account and workspace isolation verification.
+19. Attachment authorization results.
+20. Credential security audit.
+21. AI context and action security results.
+22. Sensitive Smart Home authorization results.
+23. Camera and location privacy verification.
+24. Distributed failure-recovery test results.
+25. Performance regression results.
+26. Automated test and build results.
+27. Remaining security and synchronization limitations.
+28. Updated durable implementation checklist.
+
+Run all applicable automated tests, client and server typechecks, production builds, Android APK and AAB builds, and Windows packaging.
+
+Do not declare distributed reliability complete while reproducible duplicate records, credential leaks, unauthorized access or data-loss defects remain unresolved.
+
+Implement dependable synchronization that preserves all valuable information and keeps Planaday usable offline.
+
+## Workstream 5: Every-module functional verification
+
+### Every-module functional verification
+
+**Requirement reference S08.08**
+
+Create a complete module inventory from actual registered modules and routes.
+
+Verify every applicable existing module, including:
+
+- Calendar.
+- Daily, Weekly, Monthly and Yearly Spreads.
+- Notes.
+- Tasks.
+- Chores.
+- Diary.
+- Goals and Habits.
+- Routines.
+- Digital Planner.
+- Dashboard.
+- Quick Glance.
+- Music.
+- Music Analytics.
+- Metadata Studio.
+- Smart Home.
+- Clock.
+- Alarms.
+- Timers.
+- Stopwatch.
+- World Clock.
+- Bedtime.
+- Focus.
+- Recipes.
+- Groceries.
+- Pantry.
+- Receipts.
+- Finance.
+- Laboratory.
+- Projects.
+- Kanban.
+- Book Studio.
+- Game Development Studio.
+- Spreadsheet Studio.
+- Presentation Studio.
+- Whiteboard.
+- PDF Studio.
+- Document Scanner.
+- Photo Studio.
+- File Manager.
+- Calculator.
+- Code Studio.
+- Household.
+- Travel.
+- Learning and Media.
+- AI Assistant.
+- Automation.
+- Shared records.
+- Custom Tabs.
+- All-in-One.
+- Settings.
+- Every other existing module.
+
+Test applicable controls, record operations, navigation, error handling, offline functionality and authorization.
+
+Produce a feature-retention matrix comparing the original baseline, pre-phase state and final implementation.
+
+Do not silently remove existing features.
+
+### Complete functionality audit
+
+**Requirement reference S24.01**
+
+Verify:
+
+- Multi-user accounts.
+- Permanent unique user identifiers.
+- Family groups.
+- Managed and independent profiles.
+- Protected profile switching.
+- Independent workspace settings.
+- Simple and Advanced modes.
+- Custom themes.
+- Module visibility.
+- Device registration.
+- Device-category preferences.
+- Individual device preferences.
+- Universal settings inheritance.
+- Settings synchronization groups.
+- Administrative policies.
+- Settings imports and exports.
+- Multiple server connections.
+- Offline operation.
+- Data synchronization.
+- Settings synchronization.
+- Alarms and timers.
+- Multi-device notification routing.
+- Friends and invitations.
+- Universal sharing.
+- Collaborative editing.
+- Cross-server communication.
+- Server owner administration.
+- Master analytics.
+- Home Assistant integration.
+- Android and desktop compatibility.
+
+Create a feature coverage matrix identifying complete, partially complete, broken and unverified functionality.
+
+### Regression testing
+
+**Requirement reference S29.14**
+
+Expand automated tests for all corrected shared components and affected modules.
+
+Include:
+
+- Numeric input editing.
+- Text input editing.
+- Keyboard activation.
+- Keyboard resizing.
+- Searchable selectors.
+- Location creation.
+- Responsive forms.
+- Field labels.
+- Floating control overlaps.
+- Image loading.
+- Artwork retrieval.
+- Artwork uploads.
+- Artwork persistence.
+- Artwork synchronization.
+- Music playback.
+- Offline editing.
+- Background synchronization.
+- Data persistence.
+- Accessibility.
+- Existing business logic.
+
+Test at representative mobile, tablet, and desktop viewport sizes.
+
+Ensure previous phase tests continue passing.
+
+**Requirement reference S46.07**
+
+Verify every existing Planaday module still functions.
+
+Ensure authentication changes have not broken alarms, timers, music playback, Home Assistant, notifications, offline functionality or existing productivity modules.
+
+### Application-wide functional regression testing
+
+**Requirement reference S30.10**
+
+Use the module inventory created in earlier phases.
+
+Verify every existing module remains functional.
+
+Include applicable:
+
+- Creation.
+- Editing.
+- Deletion.
+- Searching.
+- Filtering.
+- Sorting.
+- Settings.
+- Data persistence.
+- Offline functionality.
+- Synchronization.
+- Existing integrations.
+- Existing calculations.
+- Existing notifications.
+- Existing automation behavior.
+- Existing customization.
+
+Pay particular attention to:
+
+- Calendar events.
+- Tasks.
+- Notes.
+- Chores.
+- Habits.
+- Goals.
+- Alarms.
+- Timers.
+- Reminders.
+- Finance.
+- Inventory.
+- Shopping lists.
+- Receipts.
+- Documents.
+- Music.
+- Home Assistant.
+- Connection management.
+- Theme settings.
+- Account settings.
+
+Do not create unrelated modules during final verification.
+
+## Workstream 6: Final deliverables and release blockers
+
+### Complete final deliverables
+
+**Requirement reference S08.21**
+
+Provide a consolidated deliverable package covering the entire eight-phase effort:
+
+### Repository and release
+
+1. Complete updated repository.
+2. Comprehensive changelog.
+3. Release notes.
+4. Updated architecture documentation.
+5. Build and packaging instructions.
+6. Android APK and AAB results.
+7. Windows packaging results.
+8. Release integrity information.
+9. Safe deployment instructions.
+10. Backup, migration and rollback instructions.
+
+### Reliability and connection management
+
+11. Root cause of APK update settings loss.
+12. Permanent signing strategy.
+13. Actual previous-version-to-new-version upgrade results.
+14. Data and credential persistence verification.
+15. LAN and Tailscale persistence verification.
+16. Automatic connection fallback documentation.
+17. Recovery diagnostics documentation.
+
+### Smart Home
+
+18. Root cause of missing Home Assistant module.
+19. Home Assistant setup instructions.
+20. Existing dashboard access instructions.
+21. Native smart-home control documentation.
+22. Dashboard builder documentation.
+23. Automation documentation.
+24. AI integration documentation.
+25. Media-player integration documentation.
+26. Family smart-home permission verification.
+27. Connection and performance results.
+
+### Music
+
+28. Root cause of accidental music skipping.
+29. Root cause of audio stuttering.
+30. Root cause of unwanted volume fluctuations.
+31. Implemented playback repairs.
+32. Audio pipeline documentation.
+33. Audio-quality verification.
+34. Expanded statistics inventory.
+35. Statistical calculation definitions.
+36. Music Analytics Studio documentation.
+37. Metadata Studio documentation.
+38. Bulk editing instructions.
+39. Automatic identification instructions.
+40. Metadata provider setup instructions.
+41. Fingerprinting instructions where implemented.
+42. Read-only override and optional tag-writing instructions.
+43. Music synchronization documentation.
+44. Recording identity verification.
+
+### Clock
+
+45. Google Clock feature-parity matrix.
+46. Native alarm architecture documentation.
+47. Native timer and stopwatch documentation.
+48. Fullscreen alarm results.
+49. Fullscreen timer results.
+50. Lock-screen and screen-wake results.
+51. Gradual-volume root-cause analysis.
+52. Gradual-volume measurements.
+53. Alarm sound inventory and licensing.
+54. Alarm skipping and pause documentation.
+55. Vacation and holiday verification.
+56. Reboot and upgrade recovery results.
+57. Timer accuracy and scheduling latency.
+58. Stopwatch accuracy.
+59. Clock synchronization and device ownership.
+60. Bedtime and sunrise documentation.
+61. Clock analytics definitions.
+62. Widget and wearable implementation status.
+
+### Camera, location and permissions
+
+63. Camera integration documentation.
+64. Receipt scanning verification.
+65. Document scanning verification.
+66. Handwriting OCR results.
+67. GPU processing results.
+68. Location and weather documentation.
+69. Permission inventory.
+70. Permission persistence verification.
+71. Exact alarm and fullscreen permission documentation.
+72. Android policy compliance review.
+73. Clock and permissions setup guide.
+
+### Performance, security and verification
+
+74. Application-wide performance audit.
+75. Module-by-module performance results.
+76. Controlled before-and-after benchmarks.
+77. Large-data scalability results.
+78. CPU, memory and battery measurements where available.
+79. Before-and-after screenshots.
+80. Feature-retention matrix.
+81. Every-module verification matrix.
+82. Automated test results.
+83. Physical-device acceptance checklist.
+84. Security and privacy verification.
+85. Distributed synchronization verification.
+86. Receipt reconciliation results.
+87. Automation recovery results.
+88. Updated issue register.
+89. Remaining limitations.
+90. Final prioritized blocker list.
+91. Final release readiness assessment.
+92. Completed durable implementation checklist.
+
+Reuse documentation from earlier phases rather than unnecessarily recreating it.
+
+Ensure all results are consistent with actual evidence.
+
+### Release-blocking requirements
+
+**Requirement reference S08.22**
+
+Do not declare Planaday release-ready if any of the following remain unresolved:
+
+- Routine APK updates cause data loss.
+- Valid credentials are unnecessarily lost.
+- LAN and Tailscale settings overwrite each other.
+- Endpoint switching corrupts identities.
+- Founder access is incorrectly denied.
+- Authorized Home Assistant functionality remains inaccessible.
+- Music gestures unintentionally skip tracks.
+- Stable playback suffers reproducible unexplained interruptions.
+- Audio gain fluctuates unexpectedly.
+- Alarms interfere with media volume.
+- Native alarms fail under supported ordinary background conditions.
+- Alarm dismissal or snoozing is unreliable.
+- Gradual alarm volume is nonfunctional.
+- Alarm exceptions unintentionally disable recurring schedules.
+- Timer completion events are lost or duplicated.
+- Critical permission failures are hidden.
+- Canonical information is deleted or corrupted.
+- Account or family permissions can be bypassed.
+- Credentials are exposed.
+- Duplicate synchronization creates financial or inventory errors.
+- Core modules suffer major regressions.
+
+Platform restrictions must be documented accurately and handled with appropriate fallbacks.
+
+Do not conceal implementation defects by labeling them operating-system limitations.
+
+### FINAL OBJECTIVE
+
+**Requirement reference S08.final-objective**
+
+I want Planaday to be an exceptionally fast, beautiful, reliable and comprehensive personal operating system.
+
+I want to install APK updates without losing information, settings, accounts or credentials.
+
+I want local and Tailscale connections to work automatically.
+
+I want Home Assistant, Music, Calendar, Notes, Tasks, Chores, Goals, Routines, Clock, AI and Automation to communicate through dependable shared services.
+
+I want uninterrupted high-quality music, extensive listening analytics, intelligent metadata identification and advanced organization.
+
+I want native alarms that reliably wake my phone screen, display accessible fullscreen controls where permitted, gradually increase volume, support peaceful sounds and allow skipping or pausing individual schedules.
+
+I want comprehensive timers, stopwatches, world clocks, bedtime routines and Google Clock feature parity wherever technically feasible.
+
+I want secure camera and location functionality for receipts, documents, handwritten notes, weather and authorized automation.
+
+I want every existing module retained and verified.
+
+The fundamental requirements are:
+
+- Preserve every existing feature.
+- Preserve every existing user record.
+- Preserve settings during updates.
+- Protect credentials.
+- Maintain offline operation.
+- Maintain reliable native alarm and playback functionality.
+- Make server connections seamless.
+- Make interactions immediate.
+- Make performance measurable.
+- Protect privacy and security.
+- Prevent regressions.
+- Maintain extensible architecture.
+- Document actual limitations.
+- Verify functionality using appropriate real-world tests.
+
+Take initiative when discovering genuine defects.
+
+Do not introduce unnecessary unrelated modules while reliability problems remain.
+
+Do not merely provide a final audit or roadmap.
+
+Implement remaining repairs, verify them thoroughly, prepare the best working release possible and provide honest evidence of what is complete, what is blocked and what remains unverified.
+
+### Final release documentation
+
+**Requirement reference S24.11**
+
+Produce a complete release report containing:
+
+- Implemented features.
+- Fixed defects.
+- Full feature coverage matrix.
+- Complete settings coverage matrix.
+- Settings inheritance documentation.
+- Synchronization architecture.
+- Administrative permissions.
+- Security findings.
+- Performance measurements before and after optimization.
+- Automated test results.
+- Manual test results.
+- Unverified hardware behavior.
+- Database migration instructions.
+- Deployment instructions.
+- Updated Docker and Dockge configuration where applicable.
+- Android APK build and signing instructions.
+- Backup and rollback procedures.
+- Remaining limitations.
+- Commit identifier.
+- Recommended next improvements.
+
+Do not fabricate test results or mark unfinished features as complete.
+
+My goal is to make Planaday an exceptionally reliable, customizable, secure and scalable personal operating system that accommodates users who want a completely unified experience as well as users who want independent configurations for every device, workspace, profile and module.
+
+Preserve all existing capabilities and ensure that future Planaday features automatically integrate with the centralized settings, permissions and synchronization architecture.
+
+### Final implementation report
+
+**Requirement reference S30.19**
+
+Provide a comprehensive report containing:
+
+- Executive summary.
+- Completed work from each phase.
+- Confirmed root cause of the numeric input problem.
+- Confirmed root cause of the Android keyboard problem.
+- Confirmed root cause of the Chores layout problem.
+- Confirmed root cause of the broken album artwork.
+- Explanation of the implemented fixes.
+- Complete module audit table.
+- Music artwork management functionality.
+- Supported artwork sources.
+- Supported image formats.
+- Online metadata provider integrations.
+- Artwork storage architecture.
+- Artwork caching architecture.
+- Artwork synchronization behavior.
+- Offline functionality.
+- Performance improvements.
+- Data preservation verification.
+- Android upgrade verification.
+- Automated test results.
+- Responsive viewport test results.
+- Android keyboard test results.
+- Music playback test results.
+- Artwork test results.
+- Synchronization test results.
+- Local and Tailscale connection test results.
+- Before-and-after screenshots where available.
+- List of changed files.
+- Repository commit references.
+- Final version number.
+- Release artifact locations.
+- Installation and deployment instructions.
+- Remaining issues.
+- Known limitations.
+- Tests that could not be performed.
+- Required user-side verification, if any.
+
+For every major requirement, indicate whether it is:
+
+- Implemented and verified.
+- Implemented but not fully verified.
+- Partially implemented.
+- Blocked.
+- Not applicable.
+
+Do not mark blocked or unverified requirements as fully completed.
+
+Equivalent repeated requirements in this section are incorporated by reference from S29.16. Apply them in this section’s context as well.
+
+### FINAL ACCEPTANCE CRITERIA
+
+**Requirement reference S30.final-acceptance-criteria**
+
+The complete six-phase update is considered successful when:
+
+### Inputs and Chores
+
+- I can create and edit chores comfortably on my phone.
+- Chore names are readable while typing.
+- Location fields open the Android keyboard.
+- I can type, search, and create locations.
+- Editable fields retain focus.
+- Every important field has an understandable label.
+- I can completely clear numeric values.
+- Default values no longer reappear during active editing.
+- Numeric validation occurs at appropriate times.
+- Existing recurrence and room health functionality remains intact.
+
+### Responsive design
+
+- Mobile, tablet, and desktop layouts remain usable.
+- Android keyboard opening does not break layouts.
+- Floating controls do not obstruct important content.
+- Dropdowns remain usable.
+- The mini music player adapts appropriately.
+- Existing themes remain functional.
+
+### Music artwork
+
+- Existing album artwork displays correctly.
+- Broken image icons no longer appear.
+- I can manually upload album artwork.
+- I can replace incorrect artwork.
+- I can preview and crop artwork.
+- I can assign artwork to individual songs or albums.
+- I can search supported online artwork providers.
+- I can manage missing artwork across my library.
+- I can perform bulk artwork operations.
+- Manual artwork is protected.
+- Artwork persists after restarts and library rescans.
+- Artwork persists after compatible APK updates.
+- Artwork synchronizes between devices.
+- Cached artwork remains available offline.
+- Artwork works across supported connection methods.
+- Artwork processing does not interrupt playback.
+
+### Application-wide reliability
+
+- Shared components prevent recurring input and layout problems.
+- Existing features remain functional.
+- Existing user data remains intact.
+- Compatible APK upgrades preserve settings and data.
+- Synchronization remains reliable.
+- Application performance remains responsive.
+- Automated regression tests protect against recurring problems.
+- Remaining limitations are clearly documented.
+
+Deliver a stable, upgrade-compatible Planaday release.
+
+Do not simply produce a development plan or claim completion without evidence.
+
+Preserve everything that already works, repair remaining problems, and verify that all six phases integrate correctly into the existing application.
+
+Equivalent repeated requirements in this section are incorporated by reference from S29.phase-5-acceptance-criteria. Apply them in this section’s context as well.
+
+### Final development report
+
+**Requirement reference S46.09**
+
+Provide a detailed report identifying:
+
+- Completed features.
+- Changed files.
+- Database changes.
+- Automated tests.
+- Manual tests.
+- Actual test results.
+- Performance measurements.
+- Known limitations.
+- Remaining infrastructure requirements.
+- Security findings.
+- Unresolved issues.
+- Recommended future improvements.
+
+Do not mark features complete if they are only mocked, partially connected, untested or dependent on unavailable infrastructure.
+
+Produce updated application builds where the existing development environment supports them.
+
+## Workstream 7: Security and stress acceptance
+
+### Security audit
+
+**Requirement reference S24.06**
+
+Test for:
+
+- Broken access control.
+- Cross-account data leakage.
+- Cross-workspace data leakage.
+- Cross-profile data leakage.
+- Cross-device cache leakage.
+- Cross-server data leakage.
+- Profile authentication bypass.
+- Privilege escalation.
+- Administrative policy bypass.
+- Settings synchronization abuse.
+- Insecure direct object references.
+- Injection vulnerabilities.
+- Cross-site scripting.
+- Server-side request forgery.
+- Malicious attachments.
+- Credential exposure.
+- Federation abuse.
+- Brute-force attacks.
+- Unsafe administrative endpoints.
+- Home Assistant authorization bypass.
+
+Run dependency and secret scans.
+
+Verify that shared settings never grant access to private content, credentials or unrelated resources.
+
+**Requirement reference S46.05**
+
+Review authentication, authorization, credential storage, account linking, API access, session management, contact privacy, sharing permissions, deep links and widget security.
+
+Attempt to identify unauthorized access between accounts, workspaces, profiles and servers.
+
+Fix critical and high-severity issues before release.
+
+### Stress testing
+
+**Requirement reference S24.07**
+
+Use synthetic test accounts representing approximately 1, 5, 10, 25, 50, 100, 250 and 1,000 registered users.
+
+Define realistic concurrent workloads separately from total registered accounts.
+
+Test different quantities of devices, families, workspaces, records, attachments, settings overrides, synchronization groups, collaboration events and simultaneous updates.
+
+Test broad administrative configuration changes to ensure they do not create synchronization storms or database overload.
+
+Identify actual infrastructure bottlenecks and practical scaling limits.
+
+Do not run destructive load tests against production data.
+
+### Security and dependency review
+
+**Requirement reference S30.16**
+
+Review newly introduced or modified:
+
+- Image upload handling.
+- Remote artwork retrieval.
+- Metadata provider integrations.
+- File access.
+- Android permissions.
+- Authentication handling.
+- Server connection resolution.
+- Cache storage.
+- Database migrations.
+- Dependencies.
+
+Ensure:
+
+- Credentials are not exposed.
+- Tokens are not unnecessarily logged.
+- Uploaded images are validated.
+- Remote image requests are appropriately restricted.
+- File operations are authorized.
+- Original music files remain protected.
+- Dependencies are appropriate and maintained.
+- No unnecessary permissions were introduced.
+- No security protections were disabled as shortcuts.
+
+## Workstream 8: Infrastructure and integration acceptance
+
+### Infrastructure and integration audit
+
+**Requirement reference S24.10**
+
+Verify production hosting, backups, monitoring, database health, server connectivity and security.
+
+Verify Home Assistant integration against the existing Green or approved replacement VM.
+
+If infrastructure migration was not performed, preserve the current production system and document the optional migration path.
+
+## Workstream 9: Automated regression suite
+
+### Automated regression suite
+
+**Requirement reference S30.15**
+
+Ensure the existing automated testing framework includes coverage for the issues repaired throughout all six phases.
+
+Run all relevant:
+
+- Unit tests.
+- Component tests.
+- Integration tests.
+- End-to-end tests.
+- Responsive layout tests.
+- Android tests where available.
+- Database migration tests.
+- Synchronization tests.
+- Artwork tests.
+- Performance checks.
+- Existing linting and type checks.
+
+Fix newly introduced failures.
+
+Do not disable or delete valid tests simply to make the test suite pass.
+
+Clearly distinguish pre-existing unrelated failures from failures introduced by this update.
+
+## Workstream 10: Final ecosystem acceptance
+
+### Existing feature preservation
+
+**Requirement reference S66.01**
+
+Verify that all previously implemented Planaday modules and capabilities remain functional.
+
+Confirm that new ecosystem functionality has not introduced regressions or unnecessary performance degradation.
+
+### Platform testing
+
+**Requirement reference S66.02**
+
+Test supported functionality across:
+
+- Android.
+- Desktop.
+- Web.
+- Wear OS.
+- Android widgets.
+- Watch complications.
+- Wear OS tiles.
+- Self-hosted servers.
+- External integrations.
+
+Document features that are unavailable on particular platforms and explain why.
+
+### Authentication and authorization
+
+**Requirement reference S66.03**
+
+Test master accounts, Google authentication, passwords, passkeys, trusted devices, organization accounts, single sign-on, guests and emergency access.
+
+Verify account, workspace, profile, organization and server isolation.
+
+### Encryption
+
+**Requirement reference S66.04**
+
+Review encryption implementation, key management, device enrollment, recovery, encrypted messaging, encrypted collaboration and backup restoration.
+
+Identify functionality that exposes plaintext or requires client-side processing.
+
+Require appropriate independent security review before public production deployment.
+
+### Collaboration and social features
+
+**Requirement reference S66.05**
+
+Test friends, messaging, group conversations, content sharing, focus sessions, family location sharing, guest invitations and cross-server collaboration.
+
+Verify blocking, privacy settings and access revocation.
+
+### Developer ecosystem
+
+**Requirement reference S66.06**
+
+Test public APIs, webhooks, automations, SDKs, custom modules, extensions, marketplace functionality and community templates.
+
+Verify version compatibility, permission boundaries, package validation and failure isolation.
+
+### Analytics
+
+**Requirement reference S66.07**
+
+Verify activity tracking, historical records, custom metrics, dashboards, reports and calculations.
+
+Test large datasets, missing data, time zone changes and duplicate events.
+
+### Performance
+
+**Requirement reference S66.08**
+
+Measure:
+
+- Cold startup.
+- Warm startup.
+- Login restoration.
+- Workspace switching.
+- Module loading.
+- Search performance.
+- Database performance.
+- Synchronization latency.
+- Messaging latency.
+- Widget refresh.
+- Watch responsiveness.
+- Analytics calculation time.
+- CPU usage.
+- Memory usage.
+- Network usage.
+- Battery consumption.
+
+Compare measurements against previous application versions where available.
+
+Optimize demonstrated bottlenecks rather than making speculative changes.
+
+### Reliability
+
+**Requirement reference S66.09**
+
+Test interrupted updates, server outages, network changes, offline operation, expired credentials, failed migrations, storage limitations, corrupted records and unexpected application termination.
+
+Verify recovery without unnecessary data loss.
+
+### Data preservation
+
+**Requirement reference S66.10**
+
+Verify that upgrading from previous versions preserves accounts, settings, profiles, workspaces, server connections, authentication sessions, module data, widget configurations, watch configurations and historical records.
+
+Use non-destructive, versioned migrations.
+
+### Security audit
+
+**Requirement reference S66.11**
+
+Review broken access control, authentication bypass, privilege escalation, injection vulnerabilities, malicious extensions, insecure webhooks, account enumeration, contact discovery abuse, location privacy and credential leakage.
+
+Resolve critical and high-severity findings before public deployment.
+
+### Accessibility
+
+**Requirement reference S66.12**
+
+Review keyboard navigation, screen readers, contrast, text scaling, touch targets, mobile keyboards, circular watch layouts and reduced-motion settings.
+
+### Release preparation
+
+**Requirement reference S66.13**
+
+Update application versions, build configurations, migration documentation, API documentation, SDK documentation, installation instructions, privacy documentation, troubleshooting guides and release notes.
+
+Produce supported application builds without changing existing package identifiers or incompatible signing configurations.
+
+### Final report
+
+**Requirement reference S66.14**
+
+Provide a comprehensive report identifying:
+
+- Implemented features.
+- Partially implemented features.
+- Changed files.
+- Database migrations.
+- Automated tests.
+- Manual tests.
+- Actual test results.
+- Measured performance.
+- Security findings.
+- Remaining bugs.
+- External infrastructure requirements.
+- Platform limitations.
+- Release blockers.
+- Recommended future updates.
+
+Do not claim a feature is complete if it is mocked, disconnected, untested or dependent on missing infrastructure.
+
+Do not fabricate test results or performance measurements.
+
+Finish by identifying whether Planaday is ready for private use, limited beta testing or public production deployment.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

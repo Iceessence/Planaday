@@ -1,0 +1,325 @@
+# PLANADAY — CONSOLIDATED PROMPT 28 OF 32
+## Universal life timeline, custom metrics and personal analytics
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–27 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Use canonical activity events from all implemented modules and consent-scoped external data; preserve accurate analytics and explicit deletion/retention controls.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Life timeline and activity history
+
+### Universal activity timeline
+
+**Requirement reference S63.01**
+
+Allow users to review their historical activity through a single chronological timeline.
+
+Track supported events such as:
+
+- Tasks created and completed.
+- Notes created and edited.
+- Calendar events.
+- Chores.
+- Habit completions.
+- Goal progress.
+- Focus sessions.
+- Timers.
+- Alarms.
+- Reminders.
+- Music activity.
+- Project activity.
+- Document activity.
+- Shopping activity.
+- Financial records.
+- Home Assistant events.
+- Authorized health and fitness information.
+- Authorized location events.
+- Collaboration activity.
+- Device activity.
+- Custom module events.
+
+### Event metadata
+
+**Requirement reference S63.02**
+
+Where appropriate, associate activity records with:
+
+- Timestamp.
+- Duration.
+- Account.
+- Workspace.
+- Profile.
+- Organization.
+- Module.
+- Device.
+- Server.
+- Related item.
+- Project.
+- Category.
+- Tags.
+- Source.
+- Optional authorized location.
+- Data quality or completeness indicators.
+
+### Timeline views
+
+**Requirement reference S63.03**
+
+Provide:
+
+- Chronological timeline.
+- Daily view.
+- Weekly view.
+- Monthly view.
+- Annual view.
+- Calendar heatmap.
+- Workspace timeline.
+- Project timeline.
+- Device timeline.
+- Custom filtered views.
+
+### Search and filtering
+
+**Requirement reference S63.04**
+
+Allow users to search historical activity by date, module, workspace, device, category, project, tags and other supported attributes.
+
+Support saved filters and reusable timeline views.
+
+### Daily reconstruction
+
+**Requirement reference S63.05**
+
+Allow users to review how their day was spent.
+
+Distinguish measured durations from estimated or manually entered durations.
+
+Detect overlapping activities and avoid double-counting total time.
+
+Allow users to correct or categorize records.
+
+### Privacy
+
+**Requirement reference S63.06**
+
+Allow users to configure activity tracking independently for each module, workspace and device.
+
+Do not record passwords, private message contents, keystrokes or unnecessary sensitive information.
+
+Do not introduce hidden device surveillance.
+
+Keep personal activity private unless the user explicitly shares it.
+
+### Data retention
+
+**Requirement reference S63.07**
+
+Support configurable retention periods, archiving, deletion and export.
+
+Allow long-term aggregate statistics to be retained separately when authorized.
+
+### Performance
+
+**Requirement reference S63.08**
+
+Use efficient event storage, indexes, pagination and incremental aggregation.
+
+Do not load years of activity records into memory during startup.
+
+### Integration
+
+**Requirement reference S63.09**
+
+Allow existing and future modules to register activity event types through the centralized module and event systems.
+
+Provide activity data to authorized dashboards, widgets, analytics and AI features.
+
+### Testing
+
+**Requirement reference S63.10**
+
+Test duplicate events, overlapping sessions, time zone changes, offline synchronization, deleted records, privacy settings and large historical datasets.
+
+## Workstream 2: Analytics engine, custom metrics and dashboards
+
+### Universal analytics engine
+
+**Requirement reference S64.01**
+
+Create a centralized analytics engine capable of calculating statistics across supported modules.
+
+Avoid building separate incompatible analytics implementations for every module.
+
+### Analytics categories
+
+**Requirement reference S64.02**
+
+Support analytics for:
+
+- Productivity.
+- Time management.
+- Task completion.
+- Chores.
+- Habits.
+- Goals.
+- Focus sessions.
+- Work.
+- Projects.
+- Family time.
+- Personal time.
+- Finances.
+- Health and fitness.
+- Sleep.
+- Music.
+- Entertainment.
+- Learning.
+- Home automation.
+- Custom modules.
+
+### Time accounting
+
+**Requirement reference S64.03**
+
+Allow users to categorize their time and account for their entire day or week.
+
+Support comparisons between planned time and actual time.
+
+Identify unclassified time, overlapping activities and incomplete tracking.
+
+Never silently invent missing activity durations.
+
+### Custom metric builder
+
+**Requirement reference S64.04**
+
+Allow users to create their own metrics using supported data sources, calculations, filters and formulas.
+
+Support:
+
+- Counts.
+- Totals.
+- Averages.
+- Minimums and maximums.
+- Medians.
+- Percentages.
+- Rates.
+- Ratios.
+- Moving averages.
+- Streaks.
+- Trends.
+- Targets.
+- Weighted scores.
+- Custom formulas.
+
+Provide a safe formula execution environment.
+
+### Dashboard builder
+
+**Requirement reference S64.05**
+
+Allow users to create custom analytics dashboards using:
+
+- Line charts.
+- Bar charts.
+- Stacked charts.
+- Pie and donut charts.
+- Scatter plots.
+- Heatmaps.
+- Histograms.
+- Progress indicators.
+- Tables.
+- KPI cards.
+- Timelines.
+- Calendar views.
+- Comparison charts.
+
+Allow configurable filters, date ranges, colors, labels, grouping and information density.
+
+### Comparisons
+
+**Requirement reference S64.06**
+
+Support comparisons across:
+
+- Days.
+- Weeks.
+- Months.
+- Years.
+- Workspaces.
+- Projects.
+- Categories.
+- Devices.
+- Authorized profiles.
+- Custom time periods.
+
+Clearly indicate when datasets are incomplete or not directly comparable.
+
+### Insights
+
+**Requirement reference S64.07**
+
+Generate optional insights identifying patterns, changes, trends and possible relationships in the user's data.
+
+Examples include productive time periods, recurring overdue tasks, changes in focus time and differences between planned and actual schedules.
+
+Do not present correlations as proven causation.
+
+Allow users to disable unwanted insights.
+
+### AI integration
+
+**Requirement reference S64.08**
+
+Allow users to optionally connect authorized local or external AI services to analyze selected data.
+
+Support local AI processing through compatible self-hosted services such as Ollama where practical.
+
+Require explicit permission before sending sensitive data to external AI providers.
+
+Do not make ordinary analytics dependent on an AI subscription.
+
+### Reports
+
+**Requirement reference S64.09**
+
+Allow users to generate daily, weekly, monthly, quarterly and annual reports.
+
+Support configurable report templates and authorized export to PDF, CSV and other appropriate formats.
+
+Allow scheduled report generation through the automation system.
+
+### Performance
+
+**Requirement reference S64.10**
+
+Use incremental aggregation, background calculations, caching and efficient queries.
+
+Support large datasets spanning many years.
+
+Do not perform expensive analytics calculations on the primary UI thread.
+
+### Validation
+
+**Requirement reference S64.11**
+
+Test formulas, time zone handling, overlapping activities, missing data, duplicate events, historical changes and permissions.
+
+Verify calculations against known test datasets.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

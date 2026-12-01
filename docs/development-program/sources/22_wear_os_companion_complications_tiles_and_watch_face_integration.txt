@@ -1,0 +1,284 @@
+# PLANADAY — CONSOLIDATED PROMPT 22 OF 32
+## Wear OS companion, complications, tiles and watch face integration
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–21 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Build the native Wear OS companion and its surface integrations on the same identity, data and permissions. Prioritize Google Pixel Watch 5 45mm as requested; verify target support, do not claim physical testing without the device.
+
+Additional source context:
+- Prioritize compatibility with my Google Pixel Watch 5 45mm while maintaining compatibility with other supported Wear OS watches.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Native Wear OS companion
+
+### Native watch application
+
+**Requirement reference S49.01**
+
+Use appropriate native Wear OS technologies, including Kotlin, Compose for Wear OS and supported Android APIs.
+
+Do not simply embed the existing desktop or mobile web interface inside the watch application.
+
+Create an interface optimized for circular displays, touch input, rotating crowns, small screens and short interactions.
+
+### Authentication
+
+**Requirement reference S49.02**
+
+Allow users to securely associate their watch with their existing Planaday master account.
+
+Support phone-assisted authentication, secure device enrollment and supported standalone authentication methods.
+
+Allow users to select accounts, workspaces and profiles.
+
+### Watch modules
+
+**Requirement reference S49.03**
+
+Implement watch-optimized functionality for:
+
+- Daily planner.
+- Calendar.
+- Upcoming events.
+- Tasks.
+- Chores.
+- Shopping lists.
+- Habits.
+- Goals.
+- Notes.
+- Voice notes.
+- Reminders.
+- Alarms.
+- Timers.
+- Stopwatch.
+- Focus sessions.
+- Music controls.
+- Notifications.
+- Family information.
+- Messaging.
+- Home Assistant controls.
+- Personal statistics.
+
+Prioritize quick interactions instead of attempting to reproduce every desktop interface.
+
+### Quick capture
+
+**Requirement reference S49.04**
+
+Allow users to create notes, tasks, reminders, events and journal entries using supported voice input, keyboard input and predefined actions.
+
+Allow users to select the destination workspace and profile.
+
+Save captured information locally if connectivity is unavailable.
+
+### Alarms and timers
+
+**Requirement reference S49.05**
+
+Allow alarms and timers to synchronize between the watch, phone and other authorized devices.
+
+Support configurable behavior for:
+
+- Watch only.
+- Phone only.
+- All selected devices.
+- First available device.
+- Dismiss everywhere.
+- Dismiss independently.
+
+Prevent duplicate alerts and synchronization loops.
+
+Support vibration patterns, countdowns, snoozing and appropriate ongoing activity displays.
+
+### Standalone operation
+
+**Requirement reference S49.06**
+
+Allow the watch application to function without an active phone connection wherever technically supported.
+
+Use secure direct server connections or authorized synchronization services.
+
+Support offline data caching and queued changes.
+
+### Health and activity integration
+
+**Requirement reference S49.07**
+
+Where supported and authorized, integrate with Health Services and Health Connect through appropriate platform interfaces.
+
+Allow relevant health and activity information to be displayed in Planaday without requiring users to manually enter it.
+
+Support configurable goals and analytics while respecting sensitive health data permissions.
+
+Do not invent unsupported sensor capabilities.
+
+### Customization
+
+**Requirement reference S49.08**
+
+Allow users to configure:
+
+- Enabled modules.
+- Module order.
+- Favorite actions.
+- Dashboard layout.
+- Font sizes.
+- Colors.
+- Information density.
+- Workspace.
+- Profile.
+- Simple or Advanced mode.
+- Notification behavior.
+- Synchronization preferences.
+
+Allow configuration from both the phone and watch.
+
+### Battery optimization
+
+**Requirement reference S49.09**
+
+Minimize background polling, network activity and unnecessary sensor usage.
+
+Respect Wear OS background execution restrictions.
+
+Provide configurable synchronization behavior and battery-conscious modes.
+
+### Testing and builds
+
+**Requirement reference S49.10**
+
+Test circular layouts, different screen sizes, offline operation, phone disconnection, account switching, synchronization, battery consumption and application updates.
+
+Produce a functional Wear OS build and document installation and pairing instructions.
+
+Clearly identify functionality that requires physical watch testing.
+
+## Workstream 2: Wear OS complications, tiles and watch face integration
+
+### Complication data providers
+
+**Requirement reference S50.01**
+
+Implement native complication providers for supported information including:
+
+- Next calendar event.
+- Time until next event.
+- Remaining tasks.
+- Overdue tasks.
+- Remaining chores.
+- Habit progress.
+- Daily goal progress.
+- Active timer.
+- Next alarm.
+- Focus session duration.
+- Daily productivity.
+- Shopping list progress.
+- Unread messages.
+- Upcoming reminders.
+- Countdown events.
+- Workspace status.
+- Selected Home Assistant information.
+- Supported activity and health statistics.
+
+Support appropriate complication data types, including short text, long text, ranged values, icons and supported progress representations.
+
+### Complication configuration
+
+**Requirement reference S50.02**
+
+Allow each complication instance to have independent settings for:
+
+- Account.
+- Workspace.
+- Profile.
+- Module.
+- Data source.
+- Filters.
+- Date range.
+- Displayed value.
+- Units.
+- Label.
+- Tap action.
+- Privacy.
+
+Allow multiple complications to display different information from the same module.
+
+### Wear OS tiles
+
+**Requirement reference S50.03**
+
+Create customizable tiles for:
+
+- Daily agenda.
+- Upcoming tasks.
+- Habit tracking.
+- Quick capture.
+- Timers.
+- Focus sessions.
+- Shopping lists.
+- Family schedules.
+- Messages.
+- Home Assistant.
+- Daily statistics.
+
+Support appropriate interactive actions and deep links.
+
+### Custom tile builder
+
+**Requirement reference S50.04**
+
+Allow users to select supported components and create personalized tile layouts.
+
+Support saved presets, configurable information density and independent workspace selection.
+
+Respect native Wear OS tile limitations.
+
+### Watch face integration
+
+**Requirement reference S50.05**
+
+Make Planaday complications compatible with supported third-party watch faces.
+
+Prepare an integration interface for my separately developed customizable Pixel Watch face.
+
+Allow supported Planaday information to be selected as watch face data fields.
+
+Do not assume Planaday can change the layout or appearance of unrelated third-party watch faces.
+
+### Updates and privacy
+
+**Requirement reference S50.06**
+
+Update complications and tiles efficiently when relevant information changes.
+
+Respect platform update limits and battery restrictions.
+
+Clear protected information when an account is removed or access is revoked.
+
+Allow sensitive data to be hidden on watch faces.
+
+### Validation
+
+**Requirement reference S50.07**
+
+Test complication selection, configuration, refresh behavior, tap actions, multiple instances, account switching and offline operation.
+
+Provide a compatibility matrix identifying which complication types and tile interactions are supported.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

@@ -1,0 +1,28 @@
+# Future dependencies
+
+Phase dependencies guide incremental design. Use the applicable numbered source files from the [roadmap](DEVELOPMENT_ROADMAP.md) for the full requirements and gates.
+
+| Producer | Consumers and compatibility boundary |
+| --- | --- |
+| 01, durable upgrade and connection repairs | 07–11 and 20 rely on a proven upgrade path, preserved identity and credentials, dependable connection settings, and existing Smart Home access. |
+| 02, reusable form controls | 03 and later module UI should reuse tested text, number, and native keyboard behavior. |
+| 04, playback and artwork resolution | 13–15 extend the media session, artwork resolver, recording identity, and analytics. Retain read-only defaults for source music. |
+| 05, native time and audio behavior | 12 and 21–23 extend schedules, notification routing and native time controls. |
+| 06, baseline fixtures and budgets | Later phases and 30 rerun comparable scale and responsiveness tests. |
+| 07–09, canonical identity, access and settings | 10–12 and later account-scoped modules rely on stable IDs, migration, account/tenant boundaries, settings resolution, and module/event contracts. |
+| 10–12, sync, encryption and notification routing | Music replication, sharing, organizations, Smart Home, companion devices, messaging, and public integrations inherit those boundaries. Preserve consent, key lifecycle and offline behavior. |
+| 16–19, native permissions and sharing | Family location and emergency access depend on privacy-scoped permission and authorized sharing contracts. Organization roles carry their own boundaries. |
+| 25–27, public API and extensibility | SDK and marketplace reuse scoped APIs and extension lifecycle. Templates reuse the settings and module registry. |
+| 28–30, analytics, administration and integrated verification | Reconcile source coverage and run independent platform and release checks on the current authorized environment. |
+| 31–32, ATLAS and Home Assistant OS | Lower-priority infrastructure phases. Complete 01–30 using the current authorized hosting and Home Assistant Green. Work in 31–32 requires separate authorization, current backups, a verified rollback path, and targeted regression reruns. Green reuse follows verified migration and explicit approval. |
+
+## External verification dependencies
+
+| Dependency | Evidence needed when applicable |
+| --- | --- |
+| Installed Android package and signing lineage | Actual installed artifact provenance, compatible certificate lineage and higher version code, then an in-place upgrade on a suitable test device or safe copy. Keep signing material private. |
+| Live integrations | Authorized endpoints and suitable fixtures for LAN/Tailscale, Navidrome, Home Assistant, and AI providers. Test scoped alternatives locally where possible, and record live coverage separately. |
+| Physical and commercial environments | Representative OEM keyboards, media controls and alarms, Wear OS hardware, and signed Play test distribution or test accounts where relevant. |
+| Hosted storage operations | Verified volume/mount identity, matched data and blob backup, independent restore, and authorization for infrastructure changes. |
+
+When deferring an item, record its requirement ID and owning phase, the exact external or later-phase dependency, compatible work completed now, and the remaining acceptance check. Complete independently actionable work within the current prompt.

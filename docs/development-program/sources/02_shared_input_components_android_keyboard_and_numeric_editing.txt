@@ -1,0 +1,564 @@
+# PLANADAY — CONSOLIDATED PROMPT 02 OF 32
+## Shared input components, Android keyboard and numeric editing
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–01 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Reproduce the reported Android keyboard, location selector and numeric-field defects first; make the fixes in canonical reusable form controls. Verify all modules and input methods.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Input defects, keyboard, numeric controls and tests
+
+### Reproduce the reported problems
+
+**Requirement reference S25.01**
+
+I have identified the following issues while using Planaday on my Google Pixel 11 Pro XL:
+
+- Tapping the location field in the Chores module does not open the Android keyboard.
+- I cannot type a new location.
+- I cannot properly search for existing locations.
+- The location field appears extremely narrow and difficult to interact with.
+- Numeric fields throughout the application do not allow me to completely delete their existing values.
+- When a numeric field contains 1, deleting it immediately causes 1 to reappear.
+- To enter 25, I currently have to type 25 before the existing 1, producing 251, and then delete the final 1.
+- Other modules may contain the same problems.
+
+Reproduce these issues before implementing fixes where possible.
+
+Identify the actual root causes rather than assuming they are purely visual problems.
+
+### Fix Android keyboard activation
+
+**Requirement reference S25.02**
+
+Investigate why tapping editable fields, particularly the Chores location field, does not open the Android on-screen keyboard.
+
+Inspect potential causes including:
+
+- Non-editable dropdowns being used where editable inputs are required.
+- Incorrect read-only or disabled attributes.
+- Incorrect input types.
+- Inappropriate inputmode configuration.
+- Inputmode set to none.
+- Touch and pointer event interception.
+- Event handlers preventing normal focus behavior.
+- Parent elements intercepting taps.
+- Focus being assigned to wrappers instead of actual inputs.
+- Programmatic focus occurring outside the original user interaction.
+- Dropdown opening logic that immediately removes focus.
+- Hidden or replaced input elements.
+- Components remounting during interaction.
+- CSS pointer-event configuration.
+- Modal and overlay focus management.
+- Android WebView configuration.
+- Native Android input method configuration.
+- Existing keyboard management logic.
+- Synchronization and application state updates interfering with focus.
+
+These are potential causes, not confirmed diagnoses.
+
+### Required behavior
+
+Every editable input must:
+
+- Receive focus when tapped.
+- Open the appropriate Android keyboard.
+- Display a visible cursor.
+- Allow immediate typing.
+- Retain focus while typing.
+- Support normal text selection.
+- Support clipboard operations.
+- Support predictive text and autocorrect where appropriate.
+- Support input composition events.
+- Allow the keyboard to be dismissed normally.
+- Reopen the keyboard when tapped again.
+- Preserve unsaved text when the keyboard closes.
+
+Do not require multiple taps to activate an editable field.
+
+Do not use arbitrary timing delays as a substitute for proper focus management.
+
+Do not unnecessarily open the keyboard for intentionally non-editable selection controls.
+
+### Repair the Chores location selector
+
+**Requirement reference S25.03**
+
+Replace or repair the existing location selector so it behaves like a properly implemented searchable and creatable combobox.
+
+Users must be able to:
+
+- Tap the location text-entry area and immediately open the Android keyboard.
+- Type a location name.
+- Search existing locations.
+- Select an existing location.
+- Create a new location directly from the input.
+- Paste a location name.
+- Clear the current selection where permitted.
+- Edit existing locations through appropriate management controls.
+- View long location names.
+- Create and select locations while offline.
+
+Example locations:
+
+- Kitchen.
+- Living Room.
+- Garage.
+- Backyard.
+- Laundry Room.
+- Master Bathroom.
+- Office.
+- Front Yard.
+
+Do not restrict locations to predefined options.
+
+### Expected interaction
+
+1. Tap Location / Room.
+2. The Android keyboard opens.
+3. Begin typing.
+4. Matching locations appear.
+5. If no suitable location exists, display a Create Location option.
+6. Select an existing location or create a new one.
+7. Display the selected location clearly.
+8. Dismiss the keyboard appropriately after confirmation.
+
+Provide a separate dropdown arrow where appropriate so users can browse existing locations without necessarily opening the keyboard.
+
+Suggestions must not steal focus or cause the keyboard to close.
+
+Newly created locations must integrate correctly with:
+
+- Room health calculations.
+- Chore creation and editing.
+- Chore filters.
+- Completion history.
+- Historical records.
+- Offline storage.
+- Server synchronization.
+
+Avoid accidentally creating duplicate rooms because of capitalization or unnecessary whitespace.
+
+Preserve existing location identifiers and associations.
+
+### Fix numeric input editing throughout Planaday
+
+**Requirement reference S25.04**
+
+This is a critical application-wide bug.
+
+Every editable numeric field must allow the user to completely remove its current value before entering a replacement.
+
+### Required behavior
+
+Users must be able to:
+
+- Delete every digit.
+- Temporarily leave an input completely empty.
+- Enter a replacement number.
+- Select all and replace.
+- Paste numeric values.
+- Delete digits from any position.
+- Move the cursor normally.
+- Enter zero where valid.
+- Enter negative numbers where valid.
+- Enter decimal numbers where valid.
+- Use the appropriate numeric keyboard.
+- Edit numbers without premature minimum or maximum enforcement.
+- Edit numbers without unexpected formatting or cursor repositioning.
+
+### Investigate problematic implementation patterns
+
+Inspect the repository for patterns such as:
+
+- `Number(value) || 1`
+- `parseInt(value) || 1`
+- `value || defaultValue`
+- `Math.max(1, Number(value))`
+- Immediate parsing of empty strings.
+- Immediate minimum and maximum enforcement.
+- Continuous reapplication of default values.
+- Automatic resetting of empty inputs.
+- Effects that overwrite active input state.
+- Components that remount during typing.
+- Synchronization updates that replace active edits.
+- Automatic formatting that interferes with cursor position.
+
+### Required technical approach
+
+Where appropriate, separate temporary editing state from validated and committed application state.
+
+Maintain the raw input string while editing.
+
+Support temporary states such as:
+
+- An empty string.
+- A decimal point.
+- A negative sign.
+- A partially entered decimal number.
+
+Only permit intermediate states appropriate to the field's intended numeric type.
+
+Perform parsing, normalization, validation, and persistence at appropriate commit boundaries, such as:
+
+- Blur.
+- Explicit confirmation.
+- Form submission.
+- An intentional save action.
+
+Do not force default values to reappear during active editing.
+
+Do not silently save invalid values.
+
+If a required field is left empty, provide an understandable validation message or an explicitly defined fallback at the appropriate commit boundary.
+
+Preserve existing database constraints and business logic.
+
+### Required acceptance example
+
+A recurrence interval currently contains 1.
+
+The user must be able to:
+
+1. Tap the field.
+2. Delete the 1.
+3. See a completely empty field.
+4. Type 25.
+5. See 25.
+6. Confirm the value.
+7. Save 25 successfully.
+
+The original 1 must never automatically reappear while the user is editing.
+
+### Improve shared input components
+
+**Requirement reference S25.05**
+
+Inspect existing reusable components before introducing new ones.
+
+Repair or standardize shared components for:
+
+- Text inputs.
+- Numeric inputs.
+- Integer inputs.
+- Decimal inputs.
+- Currency inputs.
+- Percentage inputs.
+- Quantity inputs.
+- Duration inputs.
+- Multiline text inputs.
+- Searchable dropdowns.
+- Creatable dropdowns.
+- Searchable comboboxes.
+- Multi-select controls.
+
+Ensure components correctly distinguish between:
+
+- Editable inputs.
+- Read-only fields.
+- Disabled fields.
+- Selection-only dropdowns.
+- Searchable and creatable selectors.
+
+Migrate applicable existing fields to corrected shared components.
+
+Do not introduce unnecessary duplicate component systems.
+
+### Audit all existing editable fields
+
+**Requirement reference S25.06**
+
+Discover every existing module directly from the repository.
+
+Audit keyboard activation, numeric editing, text editing, and focus handling across modules including:
+
+- Today.
+- Calendar.
+- Tasks.
+- Chores.
+- Room Health.
+- Notes.
+- Projects.
+- Habits.
+- Goals.
+- Routines.
+- Alarms.
+- Timers.
+- Reminders.
+- Finance.
+- Expenses.
+- Receipts.
+- Shopping lists.
+- Inventory.
+- Supplies.
+- Meal planning.
+- Recipes.
+- Health and fitness.
+- Analytics.
+- Time tracking.
+- Music.
+- Music search.
+- Music metadata.
+- Home Assistant.
+- Automations.
+- Weather.
+- Documents.
+- Connection settings.
+- Account settings.
+- Application settings.
+- Theme customization.
+- Professional tools.
+- All additional existing modules.
+
+Do not create unrelated placeholder modules.
+
+Fix every discovered instance of the reported input problems.
+
+Maintain an audit checklist so modules are not accidentally skipped.
+
+### Input performance and state management
+
+**Requirement reference S25.07**
+
+Ensure typing does not unnecessarily trigger:
+
+- Application-wide rerenders.
+- Database writes on every keystroke.
+- Server requests on every keystroke.
+- Expensive calculations.
+- Component remounting.
+- Focus loss.
+- Cursor resets.
+- Keyboard dismissal.
+- Synchronization conflicts.
+
+Keep temporary form state local where appropriate.
+
+Visible typing must respond immediately.
+
+Debounce expensive operations when appropriate, but never debounce the visible response to typing.
+
+Ensure unrelated music playback, timer updates, notifications, and synchronization events do not interrupt active text editing.
+
+**Requirement reference S29.08**
+
+Investigate whether typing or editing causes:
+
+- Entire modules to rerender.
+- Unnecessary global state updates.
+- Expensive calculations.
+- Repeated component mounting.
+- Excessive validation.
+- Cursor position resets.
+- Unnecessary layout recalculations.
+- Input focus loss.
+- Keyboard dismissal.
+- Dropdown flickering.
+- Unnecessary loading indicators.
+- Unexpected replacement of entered values.
+
+Keep temporary editing state local where appropriate.
+
+Do not require a server round trip to display a typed character.
+
+Debounce expensive operations when appropriate, but never debounce visible typing.
+
+Ensure background synchronization does not overwrite active edits without appropriate conflict handling.
+
+Preserve unsaved drafts where appropriate.
+
+Equivalent repeated requirements in this section are incorporated by reference from S25.07. Apply them in this section’s context as well.
+
+### Automated testing
+
+**Requirement reference S25.08**
+
+Add regression tests using the existing testing architecture.
+
+Test:
+
+- Replacing 1 with 25.
+- Replacing 100 with 5.
+- Completely clearing numeric fields.
+- Leaving fields temporarily empty.
+- Entering valid zero values.
+- Entering valid negative values.
+- Entering decimals.
+- Selecting and replacing values.
+- Clipboard operations.
+- Cursor movement.
+- Appropriate validation.
+- Offline editing.
+- Input focus retention.
+- Location searching.
+- Location creation.
+- Existing location selection.
+- Location persistence.
+- Synchronization of new locations.
+- Keyboard activation in editable inputs.
+- Keyboard dismissal and reopening.
+
+Use actual Android emulator or physical-device testing where available.
+
+Desktop browser focus tests alone do not prove that the Android operating system displays its on-screen keyboard.
+
+Verify actual Android keyboard visibility.
+
+### Preserve existing data and functionality
+
+**Requirement reference S25.09**
+
+Preserve:
+
+- Android application ID.
+- Signing configuration.
+- User accounts.
+- Authentication sessions where supported.
+- Existing settings.
+- Local databases.
+- Chores and history.
+- Existing rooms.
+- All recurrence modes.
+- Existing integrations.
+- Offline data.
+- Synchronization state.
+- Local and Tailscale connection addresses.
+- All other existing user-created content.
+
+Avoid destructive migrations.
+
+Do not require uninstalling the existing APK.
+
+### delivery requirements
+
+**Requirement reference S25.10**
+
+Provide:
+
+- Confirmed root cause of the Android keyboard problem.
+- Confirmed root cause of the numeric input problem.
+- Explanation of the implemented fixes.
+- List of shared components improved.
+- List of modules audited.
+- List of modules modified.
+- List of files changed.
+- Automated test results.
+- Android testing results.
+- Before-and-after evidence where available.
+- Remaining issues or limitations.
+- Updated development changelog.
+- Clear repository commits.
+
+Maintain a persistent implementation record within the repository that subsequent phases can reference.
+
+Clearly distinguish completed work from unverified or blocked work.
+
+Do not claim Android compatibility unless actual Android testing supports that claim.
+
+### acceptance criteria
+
+**Requirement reference S25.phase-1-acceptance-criteria**
+
+original requirements 25 is complete when:
+
+- Tapping the Chores location field opens the Android keyboard.
+- I can type, search, and create locations.
+- Editable fields retain focus.
+- Numeric fields can be completely cleared.
+- Default values no longer reappear during active editing.
+- Numeric validation occurs at appropriate commit boundaries.
+- Shared input components are repaired.
+- All existing modules have been audited for similar input problems.
+- Existing functionality and data remain intact.
+- Automated regression tests are added.
+
+Complete original requirements 25 before beginning original requirements 26.
+
+Do not implement unrelated music artwork features during this phase.
+
+## Workstream 2: Input acceptance scenarios
+
+### Comprehensive numeric input regression testing
+
+**Requirement reference S30.02**
+
+Verify throughout every applicable module that users can:
+
+- Replace 1 with 25.
+- Replace 100 with 5.
+- Completely clear an input.
+- Temporarily leave a field empty.
+- Select all and replace.
+- Paste valid numeric values.
+- Enter zero where valid.
+- Enter negative values where valid.
+- Enter decimal values where valid.
+- Delete digits from the middle of a number.
+- Move the cursor normally.
+- Edit values without automatic default resets.
+- Edit values without premature minimum or maximum enforcement.
+- Receive understandable validation errors.
+- Save valid values correctly.
+- Edit values while offline.
+- Edit values during background synchronization.
+
+Verify that invalid values are not silently persisted.
+
+Confirm that database constraints and existing business logic remain intact.
+
+### Android keyboard verification
+
+**Requirement reference S30.03**
+
+Test the actual Android APK using a physical Android device or emulator where available.
+
+Verify:
+
+- Tapping Chores Location / Room opens the keyboard.
+- Tapping Chore Name opens the keyboard.
+- Tapping editable numeric fields opens the appropriate numeric keyboard.
+- Searchable dropdown text-entry areas open the keyboard.
+- Selection-only dropdowns do not unnecessarily open the keyboard.
+- Existing locations can be searched.
+- New locations can be created.
+- Suggestions do not steal focus.
+- Typing does not dismiss the keyboard.
+- Dismissing the keyboard preserves input.
+- Tapping the field again reopens the keyboard.
+- Switching fields works normally.
+- Keyboard activation works in dialogs.
+- Keyboard activation works in drawers.
+- Keyboard activation works while music plays.
+- Keyboard activation works during synchronization.
+- Keyboard activation works offline.
+- Portrait and landscape orientations work.
+- Predictive text and autocorrect work where appropriate.
+- Clipboard operations work.
+- Music metadata fields open appropriate keyboards.
+- Album artwork search fields open appropriate keyboards.
+
+Desktop browser focus tests alone are insufficient.
+
+Verify actual Android soft keyboard visibility.
+
+Where possible, use a Google Pixel 11 Pro XL or representative Android configuration.
+
+Document the actual device or emulator used.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

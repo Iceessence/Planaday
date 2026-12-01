@@ -1,0 +1,45 @@
+# Master requirements checklist
+
+The [source coverage CSV](sources/00_Source_Coverage.csv) is the preserved traceability index. The [roadmap](DEVELOPMENT_ROADMAP.md) links the authoritative text supplied with this program and the implementation record for each phase. The [deduplication log](sources/00_Deduplication_Log.txt) identifies where exact repeats were retained.
+
+## Source coverage reconciliation
+
+| Original material | Unique IDs | Tracking |
+| --- | ---: | --- |
+| Retained content | 674 | Phase records |
+| Retained content with exact repeats merged | 24 | Phase records and deduplication log |
+| Title and preamble context | 66 | Phase records marked Context |
+| Shared development contract | 8 | Checklist below and each phase's contract review |
+| **Total across 66 original files** | **772** | **0 numbered requirements verified during initialization** |
+
+Twelve preamble rows map to multiple phases and appear in each mapped record. The deduplication field sums to 66 removed exact blocks or bullets. The 698 retained content sections are source references and can contain multiple independent requirements or acceptance cases. Some tests and gates are written directly in the numbered prompts.
+
+## Tracking work against the prompt
+
+- Use the authorized numbered prompt as the implementation scope. Walk every workstream and its completion gate alongside the phase record's source IDs. Create subentries for independently verifiable requirements or acceptance cases under the same ID. Track prompt-only criteria by their exact heading or numbered item.
+- Begin actionable rows at **Pending**. Use **In progress**, **Implemented**, **Verified**, **Blocked**, or **Deferred** as evidence changes. Record an exact blocker, deferred phase, or approved scope decision with its evidence. **Context** rows remain traceable reference material.
+- Before marking a row verified, record the exact behavior completed, source files and commits, test method and outcome, and any unverified platform or edge case. A passing general suite provides baseline evidence. A verified row requires evidence for its applicable acceptance criteria.
+- Where requirements overlap, reuse the implementation and retain each applicable regression check. Apply the [GitHub release procedure](GITHUB_RELEASE_MANAGEMENT.md) before marking a phase complete.
+
+## Shared contract for every phase
+
+| Source ID | Original section |
+| --- | --- |
+| S01.01 | Development instructions |
+| S02.01 | Development continuity |
+| S03.01 | Development continuity |
+| S04.01 | Development continuity |
+| S05.01 | Development continuity |
+| S06.01 | Development continuity |
+| S07.01 | Development continuity |
+| S08.01 | Development continuity and final objective |
+
+Confirm these checks in the active phase record.
+
+- [ ] Start from the synchronized existing code and inspect the current product, tests, and phase records.
+- [ ] Preserve app and storage identities, data, accounts, sessions, settings, integrations, stored credentials, customizations, and earlier work.
+- [ ] Reuse common systems and implement functional behavior for applicable Android and desktop environments.
+- [ ] Verify migrations on safe copies with backups and a rollback procedure where applicable.
+- [ ] Record actual verification, measurements, remaining work and limitations. Keep private data and credentials out of commits and evidence.
+- [ ] Complete the applicable version, changelog, GitHub synchronization, build, release, and artifact checks.
+- [ ] Obtain explicit authorization before destructive or irreversible production changes and wait for the owner's next prompt.

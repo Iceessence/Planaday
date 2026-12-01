@@ -1,0 +1,136 @@
+# PLANADAY — CONSOLIDATED PROMPT 27 OF 32
+## Community templates and reusable workspace systems
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–26 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Build reusable templates through the same settings and module registry; require preview and explicit install, never embed secrets or private data.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Template library and workspace portability
+
+### Template types
+
+**Requirement reference S62.01**
+
+Support templates for:
+
+- Daily planners.
+- Weekly planners.
+- Monthly planners.
+- Notes.
+- Journals.
+- Projects.
+- Tasks.
+- Chores.
+- Habits.
+- Goals.
+- Shopping lists.
+- Meal plans.
+- Budgets.
+- Dashboards.
+- Analytics reports.
+- Automations.
+- Custom modules.
+- Workspace layouts.
+- Family management systems.
+- Organization workflows.
+- Android widget configurations.
+- Wear OS tile configurations.
+
+### Personal template library
+
+**Requirement reference S62.02**
+
+Allow users to save existing configurations as reusable templates.
+
+Allow templates to include configurable placeholders, default values, instructions and optional dependencies.
+
+Support duplicating, editing, organizing and versioning templates.
+
+### Community library
+
+**Requirement reference S62.03**
+
+Allow users to publish selected templates publicly or share them privately.
+
+Provide search, categories, tags, previews, ratings, reviews, favorites and creator profiles.
+
+### Template installation
+
+**Requirement reference S62.04**
+
+Allow users to preview a template before installing it.
+
+Show:
+
+- Included modules.
+- Required permissions.
+- Required integrations.
+- Data that will be created.
+- Settings that will change.
+- Dependencies.
+- Potential conflicts.
+
+Allow users to selectively install template components.
+
+### Privacy
+
+**Requirement reference S62.05**
+
+Remove personal information, credentials, private server addresses, authentication tokens and sensitive records from published templates.
+
+Provide a publication preview and require explicit confirmation.
+
+Never automatically publish a user's existing private content.
+
+### Template updates
+
+**Requirement reference S62.06**
+
+Support versioned templates and optional updates.
+
+Allow users to compare template changes against their customized installed version.
+
+Do not overwrite user modifications without authorization.
+
+### Complete workspace templates
+
+**Requirement reference S62.07**
+
+Allow users to create reusable workspace systems containing coordinated modules, dashboards, automations, settings and workflows.
+
+Support personal, family and professional workspace presets.
+
+### Import and export
+
+**Requirement reference S62.08**
+
+Provide portable, versioned template packages.
+
+Support importing templates from local files and authorized links.
+
+Validate imported content before installation.
+
+### Testing
+
+**Requirement reference S62.09**
+
+Test template sanitization, permissions, dependencies, installation conflicts, updates, rollback and compatibility across application versions.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

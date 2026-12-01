@@ -1,0 +1,401 @@
+# PLANADAY — CONSOLIDATED PROMPT 29 OF 32
+## Server owner control center, administration and diagnostics
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–28 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Separate server owner, organization and family roles. Use existing telemetry, backup, sync and diagnostics APIs; never expose E2EE plaintext to administrators.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Exclusive server-owner control center
+
+### Exclusive server owner role
+
+**Requirement reference S19.01**
+
+Establish the initial owner securely during server setup or an authenticated local administrative procedure.
+
+No ordinary user, family administrator or workspace administrator may grant themselves this role.
+
+Require strong authentication and additional verification for sensitive administrative actions.
+
+Support secure owner recovery and controlled ownership transfer.
+
+Enforce every permission on the backend.
+
+Allow the owner to delegate narrowly scoped administrative responsibilities without granting unrestricted ownership.
+
+### Master user statistics
+
+**Requirement reference S19.02**
+
+Provide server-wide statistics including:
+
+- Registered accounts.
+- Individual profiles.
+- Family groups.
+- Active and inactive users.
+- Daily, weekly and monthly active users.
+- New registrations.
+- User retention.
+- Connected and registered devices.
+- Device categories.
+- Operating systems.
+- Application versions.
+- Personal and shared workspaces.
+- Storage utilization by account.
+- Module adoption.
+- Aggregate module activity.
+- Shared object counts.
+- Collaboration activity.
+- Synchronization frequency.
+- Failed synchronization attempts.
+- Account growth over time.
+
+Clearly distinguish user accounts, profiles, devices and active sessions.
+
+### Universal settings administration
+
+**Requirement reference S19.03**
+
+Create a centralized server settings and policy manager.
+
+Allow the server owner to establish:
+
+- Default settings for new accounts.
+- Default workspace configurations.
+- Default enabled modules.
+- Available application features.
+- Recommended themes.
+- Default Simple or Advanced mode.
+- Recommended device synchronization presets.
+- Default synchronization intervals.
+- Default storage limits.
+- Default notification configurations.
+- Security requirements.
+- Federation restrictions.
+- Approved external connections.
+- Server-specific operational policies.
+
+Distinguish optional defaults from mandatory restrictions.
+
+Do not allow mandatory policies to bypass data ownership, impersonate users or expose their private content.
+
+### Administrative scope management
+
+**Requirement reference S19.04**
+
+Allow appropriately authorized administrators to manage settings within specific scopes:
+
+- Entire server.
+- Selected user groups.
+- Selected family groups.
+- Organizations.
+- Shared workspaces.
+- Managed profiles.
+- Authorized device groups.
+- Individual modules.
+
+Allow ordinary users to establish consistent personal preferences across their own workspaces, devices and authorized profiles.
+
+Provide separate family and workspace administration dashboards using the same underlying settings architecture.
+
+### Bulk configuration management
+
+**Requirement reference S19.05**
+
+Allow administrators to preview and apply approved configuration changes to authorized groups.
+
+Support:
+
+- Settings templates.
+- Configuration presets.
+- Policy assignments.
+- Scheduled configuration activation.
+- Version history.
+- Rollback.
+- Policy expiration.
+- Exceptions where permitted.
+- Effective-policy inspection.
+
+Allow existing user overrides to remain intact when applying ordinary defaults unless users explicitly choose to replace them.
+
+Require confirmation and audit logging for broad changes.
+
+### Synchronization administration
+
+**Requirement reference S19.06**
+
+Provide operational visibility into:
+
+- Registered devices.
+- Settings synchronization health.
+- Data synchronization health.
+- Active synchronization groups.
+- Offline devices.
+- Outdated clients.
+- Pending synchronization operations.
+- Failed updates.
+- Conflict rates.
+- Policy compliance status.
+
+Avoid exposing private setting values that are not required for operational administration.
+
+### Module analytics
+
+**Requirement reference S19.07**
+
+Generate aggregate operational statistics across supported modules.
+
+Track record counts, feature adoption, processing duration, errors and relevant performance metrics.
+
+Do not collect private financial amounts, document text, journal contents, private messages or music listening histories merely to produce server analytics.
+
+Provide privacy-preserving aggregation and configurable retention policies.
+
+### Infrastructure monitoring
+
+**Requirement reference S19.08**
+
+Display available metrics including:
+
+- CPU utilization.
+- RAM utilization.
+- Disk utilization.
+- Database size.
+- Attachment storage.
+- Network traffic.
+- API response times.
+- Request throughput.
+- Container health.
+- GPU utilization.
+- Background jobs.
+- Synchronization queues.
+- WebSocket connections.
+- Database performance.
+- Backup status.
+- Error rates.
+- Uptime.
+- Application version.
+
+Use restricted, read-only metrics collectors.
+
+Do not expose an unrestricted Docker socket or host administration interface.
+
+### User administration
+
+**Requirement reference S19.09**
+
+Allow the owner to:
+
+- Approve or disable registrations.
+- Invite users.
+- Suspend accounts.
+- Configure quotas.
+- Set attachment limits.
+- Manage server roles.
+- Revoke compromised sessions.
+- Review abuse reports.
+- Configure approved external servers.
+- Manage federation.
+- Review security events.
+- Configure retention policies.
+
+Require confirmation and auditing for destructive actions.
+
+Avoid unrestricted private-content browsing or administrative impersonation.
+
+Support consent-based diagnostics where necessary.
+
+### Security center
+
+**Requirement reference S19.10**
+
+Display failed login patterns, suspicious requests, expired certificates, invalid tokens, permission-denied events and relevant administrative changes.
+
+Redact credentials and unnecessary private information from logs.
+
+Provide configurable alerts for server failures and security issues.
+
+### Backup and maintenance
+
+**Requirement reference S19.11**
+
+Provide backup management, verification, maintenance information, storage monitoring, version information and diagnostics.
+
+Support scheduled encrypted backups and independent backup destinations.
+
+Keep dangerous infrastructure-level operations separate from ordinary administration.
+
+### Analytics interface
+
+**Requirement reference S19.12**
+
+Create responsive charts, tables, filters, historical trends and report exports.
+
+Use actual server metrics rather than hardcoded demonstration values.
+
+### Privacy and independent servers
+
+**Requirement reference S19.13**
+
+Server owners may administer their own server and its authorized resources.
+
+Statistics or settings from unrelated Planaday servers require explicitly authorized administrative connections.
+
+Clearly document that application-level access controls do not prevent a person with unrestricted host or database access from reading unencrypted data.
+
+Do not claim end-to-end encryption unless it is actually implemented and verified.
+
+### Validation
+
+**Requirement reference S19.14**
+
+Test unauthorized administration access, privilege escalation, role changes, policy conflicts, settings propagation, audit integrity, backup recovery and analytics accuracy.
+
+Verify that family and workspace administrators cannot exceed their authorized scopes.
+
+## Workstream 2: Operational monitoring and diagnostics
+
+### Server dashboard
+
+**Requirement reference S65.01**
+
+Display authorized server information including:
+
+- Connection status.
+- Server version.
+- Server identity.
+- Available connection addresses.
+- Uptime.
+- CPU usage.
+- Memory usage.
+- Storage usage.
+- Database size.
+- Active connections.
+- Synchronization queues.
+- Background jobs.
+- API activity.
+- Webhook activity.
+- Connected integrations.
+
+Use measured information rather than simulated values.
+
+### Connection management
+
+**Requirement reference S65.02**
+
+Preserve all authorized addresses associated with each server, including LAN, Tailscale and remote addresses.
+
+Allow intelligent connection selection and secure fallback.
+
+Show connection latency, recent failures and last successful synchronization.
+
+Do not overwrite previously configured addresses unnecessarily.
+
+### Device dashboard
+
+**Requirement reference S65.03**
+
+Display authorized Android, desktop, web and Wear OS devices.
+
+Show application versions, synchronization status, pending changes, last activity and relevant diagnostic information.
+
+### Module health
+
+**Requirement reference S65.04**
+
+Allow users to inspect the health of installed modules and extensions.
+
+Display errors, dependencies, resource consumption, background activity and compatibility issues.
+
+Allow problematic optional modules to be safely disabled without losing their data.
+
+### Background job management
+
+**Requirement reference S65.05**
+
+Provide visibility into:
+
+- Synchronization jobs.
+- Analytics calculations.
+- Webhook deliveries.
+- Automations.
+- Backups.
+- Imports.
+- Exports.
+- Attachment processing.
+- Notification delivery.
+- AI processing.
+
+Allow authorized users to retry, cancel or inspect supported jobs.
+
+### Backup management
+
+**Requirement reference S65.06**
+
+Implement configurable backups, integrity verification, retention policies and restoration workflows.
+
+Support local and authorized remote backup destinations.
+
+Protect encryption keys and sensitive backup contents.
+
+Test restoration rather than merely confirming backup files exist.
+
+### Diagnostics
+
+**Requirement reference S65.07**
+
+Create a troubleshooting interface that identifies common problems such as:
+
+- Server unreachable.
+- Authentication expired.
+- Synchronization conflict.
+- Missing permissions.
+- Invalid integration credentials.
+- Database migration failure.
+- Extension incompatibility.
+- Notification delivery failure.
+- Widget update failure.
+- Watch connection failure.
+
+Provide actionable troubleshooting guidance.
+
+### Performance profiling
+
+**Requirement reference S65.08**
+
+Provide optional diagnostic information for startup time, rendering performance, network requests, database queries, memory consumption and background resource usage.
+
+Allow diagnostic logging to be disabled.
+
+### Privacy
+
+**Requirement reference S65.09**
+
+Redact passwords, authentication tokens, encryption keys, private content and other sensitive information from logs.
+
+Allow users to review diagnostic exports before sharing them.
+
+### Testing
+
+**Requirement reference S65.10**
+
+Test server outages, address fallback, database restoration, failed integrations, incompatible extensions, synchronization recovery and unauthorized administrative access.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

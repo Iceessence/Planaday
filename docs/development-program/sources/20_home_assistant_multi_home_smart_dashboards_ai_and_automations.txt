@@ -1,0 +1,954 @@
+# PLANADAY — CONSOLIDATED PROMPT 20 OF 32
+## Home Assistant, multi-home smart dashboards, AI and automations
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–19 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PHASE OBJECTIVE
+Expand the repaired Smart Home entry using scoped connections, identity, sync, authorization and automation recovery. HA must remain operational independently; no destructive migration in this app prompt.
+
+Priority constraint: implement and test against the existing Home Assistant Green or another already available, authorized instance. Do not require or perform migration to ATLAS; that is deferred to prompt 32. Keep the migration-compatible interfaces and all Smart Home requirements.
+
+Additional source context:
+- The daily-use goal spans planning, productivity, music, household management, Smart Home, knowledge management, professional work, alarms and timers, time management, personal analytics, automation, and AI-assisted workflows.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Smart Home access, setup and dashboard compatibility
+
+### Smart Home module accessibility
+
+**Requirement reference S03.02**
+
+Verify that the Home Assistant or Smart Home module restored during original requirements 1 remains accessible.
+
+It must be discoverable through:
+
+- Complete module directory.
+- Android More menu.
+- Desktop sidebar.
+- Settings integrations.
+- Global Search.
+- Command Palette.
+- Customizable Android bottom navigation.
+- Custom Tabs.
+
+Allow pinning alongside Calendar, Notes, Tasks, Chores and Music.
+
+Ensure founder entitlement provides authorized access without requiring me to purchase my own application.
+
+Allow authorized Simple Mode users to enable Smart Home manually.
+
+Verify the module exists and works in actual packaged Android and Windows builds.
+
+Do not consider a route or component alone proof of functionality.
+
+### Home Assistant setup wizard
+
+**Requirement reference S03.03**
+
+Create a polished setup wizard supporting:
+
+- Server name.
+- Local URL.
+- Tailscale URL.
+- Tailscale MagicDNS address.
+- Remote HTTPS URL.
+- Additional fallback endpoints.
+- Authentication.
+- Preferred dashboard.
+- Preferred room or area.
+- Connection behavior.
+- Connection timeout.
+
+Integrate with the unified connection manager created or repaired in original requirements 1.
+
+Use official Home Assistant authentication and APIs.
+
+Support appropriate OAuth-based authentication and securely stored long-lived access tokens where necessary.
+
+Provide:
+
+- Test Connection.
+- Connect.
+- Disconnect.
+- Reconnect.
+- Refresh Entities.
+- Refresh Dashboards where supported.
+- Connection diagnostics.
+- Server availability indicators.
+
+Persist authentication and all configured endpoints through APK updates.
+
+Do not require public internet exposure.
+
+Never expose tokens in logs, URLs, screenshots, backups or ordinary synchronization records.
+
+Do not send credentials to unverified fallback servers.
+
+### Existing Home Assistant dashboards
+
+**Requirement reference S03.04**
+
+I want to access and interact with the dashboards I already created in Home Assistant.
+
+I do not want to manually recreate them inside Planaday.
+
+Support:
+
+- Existing default dashboard.
+- Selecting other dashboards.
+- Navigating dashboard views.
+- Favorite dashboards.
+- Pinned dashboard shortcuts.
+- Fullscreen dashboards.
+- Dashboard refresh.
+- Interaction with existing cards.
+- Supported custom cards.
+- Room-specific dashboards.
+- Energy dashboards.
+- Media dashboards.
+- Security dashboards.
+- Other permitted Home Assistant pages.
+
+Evaluate secure dashboard embedding, authenticated native WebView integration and supported browser-based fallbacks.
+
+Respect official authentication, origin policies and browser security restrictions.
+
+Do not weaken security headers to force embedding.
+
+If a dashboard cannot be embedded securely, explain why and provide the best supported alternative.
+
+Do not overwrite Home Assistant dashboard definitions, YAML configurations or existing settings without explicit authorization.
+
+## Workstream 2: Native controls, live state and dashboards
+
+### Comprehensive native Smart Home controls
+
+**Requirement reference S03.05**
+
+In addition to existing dashboards, provide native Planaday controls.
+
+### Lighting
+
+- On and off.
+- Brightness.
+- Color temperature.
+- Color.
+- Supported effects.
+- Lighting groups.
+- Room-based controls.
+- Lighting scenes.
+
+### Switches and plugs
+
+- On and off.
+- Confirmed current state.
+- Power consumption where available.
+- Related device groups.
+
+### Climate
+
+- Current temperature.
+- Target temperature.
+- HVAC modes.
+- Heating and cooling status.
+- Fan modes.
+- Humidity.
+- Supported presets.
+
+### Fans and covers
+
+- On and off.
+- Fan speed.
+- Oscillation.
+- Blind and curtain position.
+- Open, close and stop.
+
+### Sensors
+
+- Temperature.
+- Humidity.
+- Motion.
+- Occupancy.
+- Illuminance.
+- Air quality.
+- Battery levels.
+- Power consumption.
+- Energy usage.
+- Water usage.
+- Device availability.
+- Other supported sensor measurements.
+
+### Media players
+
+- Play and pause.
+- Previous and next.
+- Volume.
+- Mute.
+- Playback position.
+- Source selection.
+- Current media.
+- Supported speaker grouping.
+
+### Scenes, scripts and automations
+
+- Activate scenes.
+- Run scripts.
+- Enable and disable authorized automations.
+- View automation status.
+- View last execution where available.
+- Trigger explicitly permitted actions.
+
+### Security and access
+
+Where authorized and technically appropriate:
+
+- Camera viewing.
+- Door and window sensors.
+- Alarm status.
+- Lock status.
+- Garage door status.
+- Supported security controls.
+
+Respect entity capabilities and avoid displaying unsupported controls as functional.
+
+Require appropriate authorization and confirmation for sensitive security actions.
+
+Do not allow AI suggestions or automation definitions to bypass these protections.
+
+### Real-time device synchronization
+
+**Requirement reference S03.06**
+
+Use official Home Assistant WebSocket APIs and supported interfaces.
+
+Update device state when changes occur:
+
+- In Planaday.
+- In the Home Assistant application.
+- On another family member's device.
+- Through physical switches.
+- Through automations.
+- Through supported devices.
+
+Use selective subscriptions, batched updates and efficient state management.
+
+Avoid repeatedly polling the entire entity collection.
+
+Distinguish:
+
+- Confirmed current state.
+- Pending command.
+- Unavailable device.
+- Unknown state.
+- Stale cached state.
+- Failed command.
+
+Never report a successful state change merely because a request was sent.
+
+Where appropriate, verify resulting state.
+
+Slow devices must not freeze the application.
+
+Implement automatic WebSocket reconnection, endpoint fallback and state reconciliation.
+
+### Native Smart Home dashboard builder
+
+**Requirement reference S03.07**
+
+Create an optional native dashboard builder.
+
+Allow organizing devices by:
+
+- Room.
+- Area.
+- Floor.
+- Device type.
+- Category.
+- Favorites.
+- Custom groups.
+
+Provide widgets for:
+
+- Lights.
+- Switches.
+- Climate.
+- Sensors.
+- Energy.
+- Cameras.
+- Media players.
+- Scenes.
+- Scripts.
+- Automations.
+- Device availability.
+
+Allow customizing:
+
+- Widget size.
+- Position.
+- Ordering.
+- Labels.
+- Icons.
+- Visibility.
+- Layout.
+- Compact or detailed presentation.
+
+Provide presets:
+
+- Whole Home.
+- Room Controls.
+- Lighting.
+- Climate.
+- Energy Monitoring.
+- Security.
+- Media.
+- Sensor Overview.
+- Fully Custom.
+
+Support beautiful responsive Android and desktop layouts.
+
+Existing Home Assistant dashboards must remain usable without creating a native dashboard.
+
+### Smart Home integration across Planaday
+
+**Requirement reference S03.08**
+
+Allow selected smart-home widgets and controls to appear in:
+
+- Today Spread.
+- Home Dashboard.
+- Quick Glance.
+- Custom Tabs.
+- Calendar-related routines.
+- Chores.
+- Household.
+- Time Suite.
+- Clock.
+- Bedtime.
+- Music.
+- Automation.
+- Relevant professional workspaces.
+
+Support:
+
+- Favorite entities.
+- Favorite scenes.
+- Room summaries.
+- Sensor cards.
+- Energy summaries.
+- Media controls.
+- Quick actions.
+- Dashboard shortcuts.
+
+I should be able to place a light-control widget or favorite room dashboard on Today without opening the entire Smart Home module.
+
+Make integrations optional.
+
+Do not clutter Calendar, Notes or Tasks unless enabled.
+
+Smart Home updates must not rerender unrelated planner modules.
+
+## Workstream 3: History, automation, AI and media
+
+### Home Assistant history and analytics
+
+**Requirement reference S03.09**
+
+Where historical information is available, provide:
+
+- Temperature history.
+- Humidity history.
+- Energy consumption.
+- Power usage.
+- Device availability.
+- Lighting usage.
+- Sensor activity.
+- Automation execution history.
+- Other supported historical measurements.
+
+Support:
+
+- Date-range selection.
+- Line charts.
+- Comparison periods.
+- Configurable reports.
+- Summary cards.
+- Appropriate data exports.
+
+Integrate optional summaries into Daily, Weekly, Monthly and Yearly Spreads.
+
+Examples:
+
+- Daily energy usage.
+- Weekly temperature trends.
+- Monthly electricity consumption.
+- Yearly energy summaries.
+- Estimated device operating time where measurable.
+
+Clearly distinguish measured values from calculated estimates.
+
+Do not unnecessarily duplicate the entire Home Assistant history database.
+
+Query, aggregate and cache only the information required.
+
+### Local Automation Engine integration
+
+**Requirement reference S03.10**
+
+Integrate Home Assistant with the existing Planaday Local Automation Engine.
+
+### Home Assistant triggers
+
+- Entity state changes.
+- Device availability.
+- Sensor thresholds.
+- Motion.
+- Occupancy.
+- Media playback state.
+- Energy thresholds.
+- Relevant supported events.
+
+### Planaday triggers
+
+- Calendar events.
+- Task completion.
+- Chore completion.
+- Routine execution.
+- Alarm activation.
+- Alarm dismissal.
+- Alarm snoozing.
+- Timer start.
+- Timer completion.
+- Stopwatch events.
+- Focus sessions.
+- Bedtime schedules.
+- Scheduled times.
+- Playlist playback.
+- Other existing automation triggers.
+
+### Authorized Home Assistant actions
+
+- Turn lights on and off.
+- Adjust brightness.
+- Adjust color where supported.
+- Activate scenes.
+- Run scripts.
+- Adjust climate.
+- Control media playback.
+- Set other permitted device states.
+
+### Example automations
+
+- Gradually brighten bedroom lights before my morning alarm.
+- Turn on bedroom lights when my alarm is dismissed.
+- Activate office lighting when a focus timer starts.
+- Restore normal lighting after a work session.
+- Create a laundry task when the washing machine finishes.
+- Create a chore reminder when the dishwasher finishes.
+- Dim lights when an evening routine begins.
+- Activate a listening scene when a playlist starts.
+- Notify me when a room becomes too warm.
+- Create an actionable notification when an automation fails.
+
+Support:
+
+- Multiple conditions.
+- Multiple actions.
+- Schedules.
+- Delays.
+- Templates.
+- Dry runs.
+- Execution logs.
+- Failure recovery.
+- Duplicate-execution prevention.
+
+Prevent infinite loops and duplicate execution across devices.
+
+Distinguish automations requiring an open application from server-executed and supported native background automations.
+
+An unavailable Home Assistant server must never prevent a native alarm or timer from functioning.
+
+### AI Assistant integration
+
+**Requirement reference S03.11**
+
+Allow optional local or BYOK AI to interact with Smart Home through restricted structured actions.
+
+Example requests:
+
+- Show which lights are on.
+- Show temperatures in each room.
+- Turn off selected living room lights.
+- Activate my office scene.
+- Suggest an evening routine.
+- Create an automation based on my calendar.
+- Summarize selected energy statistics.
+
+Use:
+
+- Explicit entity authorization.
+- Structured action proposals.
+- Permission checks.
+- Input validation.
+- Sensitive-action confirmation.
+- Execution logging.
+- Account isolation.
+
+Treat external entity names, descriptions, dashboard content and integration responses as untrusted data.
+
+Never permit external content to override user authorization.
+
+Do not provide unrestricted Home Assistant credentials or administrative access to AI models.
+
+### Music and media-player integration
+
+**Requirement reference S03.12**
+
+Connect Planaday Music to supported Home Assistant media players.
+
+Allow:
+
+- Viewing available players.
+- Selecting compatible playback destinations.
+- Speaker volume adjustment.
+- Muting.
+- Playback controls.
+- Current media information.
+- Associating playlists with lighting scenes.
+- Combined lighting and music actions.
+- Supported speaker groups.
+
+Investigate optional Music Assistant integration for advanced multiroom playback.
+
+Distinguish local Planaday playback from delegated playback.
+
+Do not claim synchronized multiroom playback unless supported and verified by the actual backend and devices.
+
+Preserve:
+
+- Native Android playback.
+- Bluetooth.
+- Headphones.
+- Offline music.
+- Lock-screen controls.
+- Local listening statistics.
+- Existing playback queues.
+
+Avoid conflicts between local playback and remote Home Assistant media sessions.
+
+Clearly distinguish remote playback statistics that can be measured from unavailable information.
+
+## Workstream 4: Multiple homes, dashboards and scoped permissions
+
+### Multiple Home Assistant instances
+
+**Requirement reference S20.01**
+
+Allow users to configure multiple independent Home Assistant instances.
+
+Support:
+
+- Home Assistant Green.
+- Home Assistant OS in Proxmox.
+- Home Assistant Container.
+- Local network connections.
+- Tailscale connections.
+- Secure remote connections.
+- Multiple homes.
+- Workspace-specific connections.
+- Family-specific connections.
+- Individually authorized connections.
+
+Keep Home Assistant connections separate from Planaday data server connections.
+
+### Connection preferences
+
+**Requirement reference S20.02**
+
+Allow users to configure whether Home Assistant connection preferences are inherited across workspaces or independently selected.
+
+Support global defaults, family defaults, individual preferences and workspace-specific connections.
+
+Do not synchronize authentication tokens to unauthorized users or servers.
+
+Selecting a shared Home Assistant connection must not automatically grant access to its devices.
+
+### Authentication
+
+**Requirement reference S20.03**
+
+Use Home Assistant's supported authentication mechanisms, REST API and WebSocket API.
+
+Prefer appropriate authorization flows and support securely stored long-lived access tokens where necessary.
+
+Apply the least available privileges and supplement Home Assistant permissions with server-enforced Planaday authorization.
+
+Never expose tokens in ordinary responses, shared dashboards, exported settings or logs.
+
+### Device management
+
+**Requirement reference S20.04**
+
+Discover supported Home Assistant devices, entities, areas and floors.
+
+Provide controls for supported entities such as:
+
+- Lights.
+- Switches.
+- Smart plugs.
+- Thermostats.
+- Fans.
+- Sensors.
+- Cameras.
+- Media players.
+- Speakers.
+- Vacuums.
+- Blinds.
+- Scenes.
+- Scripts.
+- Automations.
+- Energy monitors.
+- Presence sensors.
+- Zigbee devices.
+- Thread and Matter devices.
+
+Expose only capabilities supported by the connected Home Assistant instance.
+
+### Custom smart-home dashboards
+
+**Requirement reference S20.05**
+
+Allow users and workspaces to create configurable dashboards containing room layouts, favorite devices, sensor graphs, quick actions and widgets.
+
+Allow dashboard appearance and preferences to be:
+
+- Consistent across all devices.
+- Consistent within a workspace.
+- Shared across authorized family members.
+- Customized by device category.
+- Customized by individual device.
+- Independently configured for each profile.
+
+Support dedicated tablet and household control-panel layouts.
+
+Synchronize entity states efficiently through WebSocket subscriptions.
+
+Display accurate online, offline and unavailable states.
+
+### Family-specific permissions
+
+**Requirement reference S20.06**
+
+Allow authorized family administrators to configure which devices and actions individual members may access.
+
+Permit independently customized views without weakening underlying authorization.
+
+Require additional authentication or confirmation for sensitive actions involving locks, garage doors, security systems and other safety-sensitive devices.
+
+Hiding controls in the interface must never be the only access restriction.
+
+### Planaday automations
+
+**Requirement reference S20.07**
+
+Integrate supported Planaday events with authorized Home Assistant actions.
+
+Examples include:
+
+- Gradually illuminate bedroom lights before an alarm.
+- Activate a morning scene when an alarm is dismissed.
+- Change lights when a focus session starts.
+- Trigger household chore notifications.
+- Adjust appropriate devices when a routine begins.
+- Trigger authorized routines from calendar events.
+- Display environmental and energy data in relevant dashboards.
+
+Support configurable automation ownership, profile associations, workspace associations and device routing.
+
+Prevent duplicate events, circular automation loops and unauthorized device actions.
+
+Critical smart-home automations must continue running directly in Home Assistant rather than depending on Planaday availability.
+
+### Smart-home settings synchronization
+
+**Requirement reference S20.08**
+
+Integrate all eligible smart-home preferences with the centralized settings engine.
+
+Allow synchronization of dashboard layouts, favorite devices, graph preferences, measurement units, notification preferences, room ordering and approved automation templates.
+
+Do not automatically synchronize credentials, device permissions or live automation activation across different homes.
+
+Provide confirmation and compatibility checks when applying configurations to different Home Assistant instances.
+
+### Smart-home analytics
+
+**Requirement reference S20.09**
+
+Add authorized analytics for electricity usage, temperature, humidity, air quality, battery levels, device availability, device activity and automation execution.
+
+Support historical data queries without continuously downloading all Home Assistant history.
+
+Allow analytics layouts to synchronize while retaining appropriate access restrictions.
+
+### Connection reliability
+
+**Requirement reference S20.10**
+
+Automatically reconnect after network interruptions and Home Assistant restarts.
+
+Preserve approved LAN and Tailscale endpoints.
+
+Provide useful diagnostics for authentication errors, unavailable entities, WebSocket failures and latency.
+
+Support migration from Home Assistant Green to a new VM without recreating Planaday dashboards when entity identifiers remain compatible.
+
+### Validation
+
+**Requirement reference S20.11**
+
+Maintain performance, workspace isolation, family permissions and offline-first behavior.
+
+Test against a real Home Assistant instance when available.
+
+Otherwise, implement automated integration tests and clearly identify unverified hardware behavior.
+
+Document connection setup for Home Assistant Green, Proxmox and container installations.
+
+## Workstream 5: Permissions, offline behavior and acceptance
+
+### Family sharing and permissions
+
+**Requirement reference S03.13**
+
+Integrate Smart Home with Planaday's existing family-account architecture.
+
+My wife should be able to access authorized shared home controls without accessing my private notes, diary, finances, laboratory information or unrelated credentials.
+
+Support separate Home Assistant accounts or properly delegated access.
+
+Allow sharing selected dashboard shortcuts and controls.
+
+Do not automatically share administrator credentials.
+
+Enforce authorization in:
+
+- Native controls.
+- Server APIs.
+- WebSocket access.
+- Automation execution.
+- AI actions.
+- Shared widgets.
+- Direct entity navigation.
+- Cached information.
+
+Revoked permissions must prevent future unauthorized access.
+
+Account switching must not expose private cached dashboards, entity information or credentials.
+
+### Performance and offline behavior
+
+**Requirement reference S03.14**
+
+Use:
+
+- Lazy initialization.
+- Selective WebSocket subscriptions.
+- Batched updates.
+- Selective rendering.
+- Cached dashboard information.
+- Request cancellation.
+- Timeouts.
+- Retry backoff.
+- Bounded image and camera caches.
+
+Do not initialize every camera feed or dashboard during startup.
+
+Pause hidden camera streams.
+
+When Home Assistant is unavailable:
+
+- Keep Planaday usable.
+- Display appropriate last-known states.
+- Mark cached states as stale.
+- Disable commands that cannot execute.
+- Explain the connection problem.
+- Reconnect automatically.
+
+Do not silently queue potentially dangerous commands for unpredictable later execution.
+
+Preserve original requirements 2 performance improvements.
+
+Test large entity collections and simultaneous music playback, planner editing and device updates.
+
+### Mandatory testing
+
+**Requirement reference S03.15**
+
+Verify:
+
+- Fresh installation.
+- Upgraded installation.
+- Founder entitlement.
+- Simple Mode with Smart Home enabled.
+- Advanced Mode.
+- Android More menu.
+- Customizable Android navigation.
+- Desktop sidebar.
+- Module directory.
+- Direct navigation.
+- LAN connection.
+- Tailscale connection.
+- Remote connection.
+- Authentication persistence.
+- APK upgrade persistence.
+- Existing dashboard access.
+- Dashboard switching.
+- Supported custom cards.
+- Real-time device updates.
+- Light controls.
+- Switch controls.
+- Climate controls.
+- Sensor information.
+- Fan and cover controls.
+- Media players.
+- Scenes.
+- Scripts.
+- Supported cameras.
+- Network disconnection.
+- Automatic reconnection.
+- Family permissions.
+- Permission revocation.
+- Automation integration.
+- AI permission enforcement.
+- Sensitive-action confirmation.
+- Alarm-triggered lighting routines.
+- Focus timer integration.
+- Large entity collections.
+- Ordinary planner operation during server outages.
+
+Use actual Home Assistant installations and physical devices where available.
+
+Use simulated environments for controlled regression tests, but clearly distinguish simulated results from real-device verification.
+
+Run applicable automated tests, typechecks, production builds, Android packaging and Windows packaging.
+
+### Required deliverables
+
+**Requirement reference S03.16**
+
+Provide:
+
+1. Updated repository.
+2. Comprehensive changelog.
+3. Smart Home accessibility verification.
+4. Home Assistant setup guide.
+5. LAN and Tailscale configuration guide.
+6. Authentication documentation.
+7. Existing dashboard access instructions.
+8. Native dashboard builder instructions.
+9. Supported entity and control inventory.
+10. Real-time synchronization documentation.
+11. Smart Home widget documentation.
+12. History and analytics documentation.
+13. Automation documentation.
+14. AI authorization documentation.
+15. Music and media-player integration documentation.
+16. Music Assistant feasibility results.
+17. Family permission verification.
+18. Connection and reconnection results.
+19. Large-entity performance results.
+20. Physical-device verification results where available.
+21. Unsupported device, dashboard and platform limitations.
+22. Automated test and build results.
+23. Updated issue register.
+24. Safe deployment instructions.
+25. Updated durable implementation checklist.
+
+Do not declare the integration complete simply because components, routes or API clients exist.
+
+Deliver actual usable Smart Home functionality.
+
+### Sensitive Home Assistant authorization
+
+**Requirement reference S07.10**
+
+Verify sensitive actions cannot bypass authorization through:
+
+- Native controls.
+- Shared widgets.
+- Direct navigation.
+- Server APIs.
+- WebSockets.
+- Automation.
+- AI-generated actions.
+- Scheduled actions.
+- Location-based triggers.
+- Synchronization.
+- Restored backups.
+
+Require appropriate authorization and confirmation for sensitive actions involving locks, alarms, garage doors and other security controls.
+
+Do not automatically execute sensitive actions merely because an AI suggestion contains them.
+
+Do not queue potentially dangerous device commands for unpredictable later execution.
+
+Treat integration descriptions and external content as untrusted information.
+
+Enforce permissions at the actual execution boundary, not only in the UI.
+
+### Final connection and Smart Home verification
+
+**Requirement reference S08.10**
+
+Verify LAN, Tailscale and remote endpoints through:
+
+- Initial setup.
+- Restart.
+- Local connection.
+- Leaving home.
+- Remote fallback.
+- Returning home.
+- Preferred endpoint restoration.
+- Server outages.
+- Authentication expiration.
+- APK upgrades.
+
+Verify:
+
+- Smart Home accessibility.
+- Founder access.
+- Simple Mode access.
+- Android navigation pinning.
+- Desktop sidebar.
+- Native controls.
+- Real-time state updates.
+- Accurate confirmed states.
+- Dashboard widgets.
+- Scenes.
+- Media controls.
+- Supported cameras.
+- Authorized automations.
+- Sensitive-action confirmation.
+- AI authorization.
+- Family permissions.
+- Outage isolation.
+
+Use actual Home Assistant hardware where available.
+
+Clearly distinguish simulated and physical-device results.
+
+Equivalent repeated requirements in this section are incorporated by reference from S03.15. Apply them in this section’s context as well.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

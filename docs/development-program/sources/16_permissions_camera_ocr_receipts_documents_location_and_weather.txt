@@ -1,0 +1,847 @@
+# PLANADAY — CONSOLIDATED PROMPT 16 OF 32
+## Permissions, camera, OCR, receipts, documents, location and weather
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–15 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Use one native permission/camera/scanner/location pipeline; retain authorized data locally when offline and respect profile isolation. Optional family tracking is a separate later prompt.
+
+Additional source context:
+- The daily-use goal spans planning, productivity, music, household management, Smart Home, knowledge management, professional work, alarms and timers, time management, personal analytics, automation, and AI-assisted workflows.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Permission manager, camera and scanning
+
+### Centralized permissions manager
+
+**Requirement reference S06.02**
+
+I want Planaday to request and manage appropriate Android permissions for current features and provide reusable infrastructure for future integrations.
+
+Create a permissions management section under:
+
+Settings → Privacy and Permissions → Device Permissions.
+
+Display applicable permissions and capabilities:
+
+- Camera.
+- Approximate location.
+- Precise location.
+- Background location where justified.
+- Notifications.
+- Exact alarm scheduling.
+- Fullscreen intent capability.
+- Microphone where applicable.
+- Selected photos and videos.
+- Document access.
+- File access.
+- Audio file access.
+- Bluetooth and nearby devices where applicable.
+- Vibration.
+- Calendar access where applicable.
+- Supported health-data access where applicable.
+- Foreground-service capabilities.
+- Relevant battery restrictions.
+
+Distinguish ordinary runtime permissions, special Android settings access, manifest capabilities and external service authorization.
+
+Do not represent every capability as a runtime permission.
+
+For each item, explain:
+
+- Why it is needed.
+- Features using it.
+- Whether it is optional.
+- Whether it is granted.
+- Whether it was denied.
+- Whether Android restricts it.
+- How to change it.
+- What happens if unavailable.
+
+Provide appropriate:
+
+- Grant Permission.
+- Open Android Settings.
+- Test Permission.
+- Learn More.
+- Disable Related Feature.
+
+Request permissions when relevant features are enabled or used.
+
+Do not request everything on first launch.
+
+Do not request sensitive permissions solely because they might be useful for unspecified future features.
+
+### Native camera integration
+
+**Requirement reference S06.03**
+
+I want to capture receipts, documents, handwritten notes and other useful information directly inside Planaday.
+
+Integrate camera functionality with:
+
+- Receipt Scanner.
+- Document Scanner.
+- PDF Studio.
+- Notes.
+- Diary.
+- Tasks.
+- Chores.
+- Pantry.
+- Inventory.
+- Groceries.
+- Laboratory.
+- Photo Studio.
+- File Manager.
+- Relevant AI features.
+
+Support:
+
+- Rear camera.
+- Front camera where appropriate.
+- Camera switching.
+- Flash.
+- Autofocus.
+- Tap-to-focus.
+- Exposure adjustment where supported.
+- Zoom.
+- Capture preview.
+- Retake.
+- Crop.
+- Rotate.
+- Multi-page capture.
+- Image-quality selection.
+- Gallery import.
+- Save as attachment.
+- Save as document.
+- Save as PDF.
+
+Use appropriate native Android APIs or maintained Capacitor integrations.
+
+Evaluate external system camera intents where they can satisfy the use case without broader camera access.
+
+Do not require unnecessary storage permissions.
+
+Handle permission denial, revocation and one-time grants.
+
+Stop camera access when capture closes.
+
+Do not capture images secretly or without legitimate authorization.
+
+### Advanced document scanning
+
+**Requirement reference S06.04**
+
+Improve document scanning with:
+
+- Automatic edge detection.
+- Perspective correction.
+- Rotation correction.
+- Shadow reduction.
+- Contrast enhancement.
+- Grayscale mode.
+- Black-and-white mode.
+- Color preservation.
+- Blur detection.
+- Capture-quality feedback.
+- Multi-page scanning.
+- Page reordering.
+- Page deletion.
+- PDF generation.
+- Searchable PDF generation where supported.
+- OCR.
+- Handwriting recognition where supported.
+
+Preserve original images where appropriate.
+
+Allow manual adjustments rather than silently applying irreversible changes.
+
+Integrate scanned documents with existing attachments, documents, PDF Studio and file-management systems.
+
+Ensure large scans do not freeze the interface.
+
+Provide progress, cancellation and background processing.
+
+## Workstream 2: Receipts, handwriting, OCR, GPU and barcodes
+
+### Receipt scanning and reconciliation
+
+**Requirement reference S06.05**
+
+Preserve the corrected Trader Joe's receipt parser and exact-layout regression fixture.
+
+Improve detection of:
+
+- Merchant.
+- Date.
+- Line items.
+- Quantities.
+- Prices.
+- Discounts.
+- Taxes.
+- Totals.
+
+Preserve original receipt images.
+
+Allow manual corrections and review uncertain fields.
+
+Integrate with:
+
+- Pantry.
+- Inventory.
+- Groceries.
+- Shopping sessions.
+- Expenses.
+- Purchase history.
+- Financial records.
+
+Maintain privacy protections.
+
+Use durable operation identities and duplicate detection.
+
+Prepare receipt imports for distributed idempotency so two offline devices importing the same receipt cannot create duplicate purchases or inventory.
+
+Complete full distributed reconciliation verification during original requirements 7.
+
+**Requirement reference S07.08**
+
+Preserve the corrected Trader Joe's receipt parser, exact-layout regression fixture and privacy protections.
+
+Fix the distributed duplicate-import risk.
+
+Two isolated offline devices importing the same receipt must not create duplicate:
+
+- Inventory additions.
+- Pantry lots.
+- Expenses.
+- Shopping sessions.
+- Grocery reconciliation records.
+- Purchase history.
+
+Use:
+
+- Stable receipt identities.
+- Transaction-level idempotency.
+- Durable operation identities.
+- Recoverable reconciliation.
+- Appropriate duplicate-detection evidence.
+- Transactional updates where possible.
+- Conflict review for uncertain matches.
+
+Distinguish identical receipts from separate legitimate purchases with similar items and prices.
+
+Do not automatically merge uncertain purchases.
+
+Test:
+
+1. Device A imports a receipt offline.
+2. Device B imports the same receipt offline.
+3. Device A synchronizes.
+4. Device B synchronizes.
+5. Verify canonical receipt and derived records are reconciled.
+6. Repeat in reverse synchronization order.
+7. Repeat with interrupted synchronization.
+8. Repeat with duplicate retries.
+9. Repeat with edited receipt fields.
+
+Verify actual synchronization between isolated clients.
+
+### Handwritten notes and OCR
+
+**Requirement reference S06.06**
+
+I want to photograph physical handwritten notes and convert them into editable text.
+
+Support:
+
+- Capturing a handwritten note.
+- OCR and handwriting recognition where available.
+- Preserving the original image.
+- Reviewing uncertain words.
+- Correcting recognized text.
+- Creating independent notes.
+- Associating notes with dates.
+- Associating notes with projects, tasks or workspaces.
+- Searchable scanned notes.
+- Optional searchable PDFs.
+
+Preserve the distinction between independent notes and daily journal entries.
+
+Do not force unrelated notes into a daily journal merely because they were captured on that date.
+
+Support local OCR where practical.
+
+Do not claim perfect handwriting recognition.
+
+Clearly identify uncertain extraction results.
+
+### Self-hosted OCR and GPU acceleration
+
+**Requirement reference S06.07**
+
+Evaluate my existing self-hosted Docker GPU infrastructure for:
+
+- OCR.
+- Handwriting recognition.
+- Document image processing.
+- Perspective correction.
+- Image enhancement.
+- Appropriate local AI workloads.
+
+Reuse existing services where possible.
+
+Provide configurable local LAN, Tailscale and remote endpoints through the unified connection manager.
+
+Support:
+
+- Secure authentication.
+- Local processing.
+- Optional server processing.
+- Job progress.
+- Cancellation.
+- Bounded concurrency.
+- Resource limits.
+- Timeouts.
+- Retry backoff.
+- Local fallback.
+
+Require authorization before uploading private images to external AI or OCR providers.
+
+Use GPU acceleration only where profiling demonstrates actual benefit.
+
+Compare equivalent CPU and GPU workloads where practical.
+
+Normal camera capture, manual receipt entry and basic offline functionality must not depend on the GPU server.
+
+Do not allow OCR workloads to interrupt music, native alarms or ordinary planner interactions.
+
+### Barcode and QR code scanning
+
+**Requirement reference S06.08**
+
+Create reusable scanning services for:
+
+- Pantry.
+- Groceries.
+- Inventory.
+- Recipes.
+- Receipts.
+- Laboratory sample identification.
+- File Manager.
+- Device setup.
+- Authorized integration configuration.
+
+Support appropriate common barcode formats.
+
+Provide:
+
+- Live scanning.
+- Manual code entry.
+- Scan history.
+- Batch scanning.
+- Duplicate detection.
+- Authorized product lookup.
+- Local product associations.
+- Offline scanning.
+
+Treat QR contents as untrusted information.
+
+Do not automatically open URLs, execute commands, connect to servers or import credentials without appropriate review and authorization.
+
+## Workstream 3: Location, weather, travel and reminders
+
+### Location services
+
+**Requirement reference S06.09**
+
+Ensure Planaday can appropriately request location access.
+
+Support:
+
+- Approximate location.
+- Precise location where necessary.
+- Current device location.
+- Manually configured locations.
+- Saved locations.
+- Home location.
+- Work location.
+- Travel destinations.
+
+Allow individual features to choose:
+
+- Current device location.
+- Manually selected city.
+- Saved location.
+- Default configured location.
+
+Use approximate location whenever sufficient.
+
+Do not require precise location merely for ordinary city-level weather.
+
+Handle:
+
+- Disabled location services.
+- Permission denial.
+- Approximate-only grants.
+- Temporary grants.
+- Permission revocation.
+- Stale information.
+- Acquisition timeout.
+- Offline operation.
+
+Show when location information was last updated.
+
+Avoid continuous GPS polling.
+
+Do not delay startup while waiting for location.
+
+### Comprehensive weather integration
+
+**Requirement reference S06.10**
+
+Improve existing weather functionality using authorized location information.
+
+Support appropriate:
+
+- Current temperature.
+- Feels-like temperature.
+- Weather conditions.
+- Hourly forecast.
+- Daily forecast.
+- Precipitation probability.
+- Wind.
+- Humidity.
+- UV index.
+- Sunrise.
+- Sunset.
+- Weather alerts.
+- Air quality where supported.
+
+Integrate optional weather information with:
+
+- Today Spread.
+- Calendar.
+- Dashboard.
+- Quick Glance.
+- Travel.
+- Household.
+- Gardening tasks.
+- Alarm dismissal screen.
+- Morning routines.
+- Home Assistant.
+- Automation.
+
+Support multiple saved weather locations.
+
+Provide manual refresh and configurable background refresh.
+
+Cache latest information and mark stale results clearly.
+
+Do not request device location every time another module opens.
+
+Respect weather-provider licensing, attribution and usage limits.
+
+Do not represent Planaday as an authoritative emergency alert system.
+
+### Location-aware Clock and travel
+
+**Requirement reference S06.11**
+
+Integrate authorized location with the Clock and Time Suite.
+
+Support:
+
+- Local sunrise calculations.
+- Local sunset calculations.
+- Sunrise-relative alarms.
+- Sunset reminders.
+- Travel timezone detection.
+- Optional timezone suggestions.
+- Home timezone display.
+- Destination timezone display.
+- Travel alarm profiles.
+
+Allow timezone policies:
+
+- Follow current device timezone.
+- Remain fixed to selected timezone.
+- Remain fixed to home timezone.
+- Use an absolute scheduled instant where appropriate.
+
+Preview changes when traveling.
+
+Do not silently change important alarm times based on uncertain location.
+
+Use operating-system timezone information instead of unnecessary GPS access for ordinary timezone detection.
+
+Native alarms must continue working when location services are unavailable.
+
+### Optional location-based reminders and automation
+
+**Requirement reference S06.12**
+
+Where technically appropriate, support optional geofencing.
+
+Examples:
+
+- Remind me to buy groceries when arriving at a store.
+- Display household tasks when arriving home.
+- Activate a configured work profile upon arriving at work.
+- Suggest a travel alarm profile.
+- Refresh local weather when entering another region.
+- Trigger an explicitly authorized Home Assistant routine upon arriving home.
+
+Support:
+
+- Configurable geofence radius.
+- Dwell time.
+- Cooldown.
+- Duplicate-event prevention.
+- Manual activation.
+- Enable and disable.
+- Relevant execution logs.
+
+Request background location only when a user enables a legitimate feature that requires it.
+
+Explain privacy and battery implications.
+
+Do not automatically execute sensitive security actions solely because a location event occurred.
+
+Do not collect or synchronize continuous precise location history by default.
+
+## Workstream 4: Files, optional capabilities, privacy and diagnostics
+
+### Media, file and document access
+
+**Requirement reference S06.13**
+
+Use modern Android storage mechanisms:
+
+- Android Photo Picker.
+- Storage Access Framework.
+- User-selected files.
+- User-selected directories where supported.
+- Scoped storage.
+- Application-specific storage.
+- Durable URI permissions where available.
+
+Support appropriate access for:
+
+- Receipt images.
+- Scanned documents.
+- PDF files.
+- Imported alarm sounds.
+- Local music.
+- Downloaded music.
+- Notes.
+- Attachments.
+- Backup files.
+- Exported reports.
+
+Do not request unrestricted access to all files without a genuinely necessary and compliant use case.
+
+Allow opening supported files directly in Planaday through Android Open With and Share interfaces.
+
+Integrate with PDF Studio and relevant document readers.
+
+Ensure imported documents remain accessible through ordinary APK updates where supported.
+
+If external access is revoked, provide recovery rather than silently losing associated records.
+
+### Other optional native capabilities
+
+**Requirement reference S06.14**
+
+Where supported existing features require them, handle authorization for:
+
+- Voice notes.
+- Audio recording.
+- Speech-to-text.
+- AI voice input.
+- Bluetooth device interaction.
+- Nearby device discovery.
+- External calendar access.
+- Supported health-data integrations.
+
+Use appropriate visible recording indicators.
+
+Do not record secretly.
+
+Do not collect microphone information for unrelated features.
+
+Do not request Bluetooth permissions merely to play audio through an already connected device.
+
+Do not request health-data permissions without a defined feature and explicit authorization.
+
+### Permission persistence and upgrade behavior
+
+**Requirement reference S06.15**
+
+Verify routine APK updates preserve permissions where Android supports persistence.
+
+Preserve application-level preferences associated with permissions.
+
+Handle:
+
+- Previously granted permissions.
+- Previously denied permissions.
+- One-time grants.
+- Automatically revoked permissions.
+- User-revoked permissions.
+- Newly introduced permissions.
+- Changed target SDK requirements.
+- Android OS updates.
+- Application updates.
+
+Do not assume permissions remain granted indefinitely.
+
+Do not repeatedly prompt after denial.
+
+Provide explanations and settings shortcuts when needed.
+
+Avoid unnecessary permission prompts after routine updates.
+
+Never claim Planaday can grant itself protected permissions.
+
+### Privacy and account isolation
+
+**Requirement reference S06.16**
+
+### Camera data
+
+- Preserve user control over captured images.
+- Prevent unauthorized uploads.
+- Prefer local processing where practical.
+- Require authorization before external processing.
+- Isolate accounts and workspaces.
+- Protect sensitive receipts and laboratory documents.
+
+### Location data
+
+- Collect only necessary information.
+- Avoid unnecessary precise-coordinate storage.
+- Do not continuously track by default.
+- Make location history optional.
+- Provide appropriate deletion and export controls.
+- Do not share precise location with family without authorization.
+- Exclude private coordinates from ordinary diagnostics.
+
+Clearly identify which configured providers receive information.
+
+Permissions do not authorize unrelated collection or sharing.
+
+### Device capability diagnostics
+
+**Requirement reference S06.17**
+
+Provide privacy-safe diagnostics showing:
+
+- Android version.
+- Application version.
+- Target SDK.
+- Camera availability.
+- Camera permission.
+- Location permission.
+- Location-service availability.
+- Notification permission.
+- Exact alarm capability.
+- Fullscreen intent capability.
+- Notification channels.
+- Audio output availability.
+- Native service availability.
+- Relevant battery restrictions.
+- Last successful camera operation.
+- Last successful location request.
+- Last successful alarm test.
+- Last successful timer test.
+
+Allow privacy-safe diagnostic exports.
+
+Exclude credentials, tokens, private coordinates, captured images, document contents and unnecessary personal identifiers.
+
+### Camera, location and attachment privacy
+
+**Requirement reference S07.14**
+
+Verify:
+
+- Account-specific receipt storage.
+- Account-specific scanned documents.
+- Private laboratory attachments.
+- Secure file access.
+- Attachment authorization.
+- Authorized OCR processing.
+- Location privacy.
+- Revocation behavior.
+- Backup exclusions.
+- Diagnostic redaction.
+
+Do not synchronize precise location history by default.
+
+Do not share private captured images with family accounts or external providers without authorization.
+
+Do not include private documents in AI contexts unless the account and workspace permissions allow it.
+
+## Workstream 5: Native capability acceptance
+
+### Mandatory testing
+
+**Requirement reference S06.18**
+
+### Camera and scanning
+
+Verify:
+
+- Camera permission requests.
+- Permission grants.
+- Permission denial.
+- Permission revocation.
+- Rear camera capture.
+- Front camera where supported.
+- Flash.
+- Autofocus.
+- Preview.
+- Retake.
+- Cropping.
+- Rotation.
+- Receipt scanning.
+- Document scanning.
+- Multi-page scanning.
+- Handwritten notes.
+- OCR.
+- Barcode scanning.
+- QR scanning.
+- Gallery import.
+- PDF generation.
+- Searchable PDFs.
+- Attachment creation.
+- Offline capture.
+- Optional GPU processing.
+- APK upgrade persistence.
+- Account isolation.
+
+### Location and permissions
+
+Verify:
+
+- Approximate location.
+- Precise location.
+- Denial.
+- Revocation.
+- One-time permissions.
+- Disabled location services.
+- Manual location selection.
+- Saved locations.
+- Weather retrieval.
+- Sunrise and sunset.
+- Caching.
+- Offline behavior.
+- Travel timezone behavior.
+- Optional geofencing.
+- Justified background location.
+- Notification permission.
+- Exact alarm capability.
+- Fullscreen capability.
+- APK upgrade persistence.
+- Permission recovery.
+
+Verify denial of optional permissions does not disable unrelated functionality.
+
+Use actual camera and Android hardware where available.
+
+Measure processing latency, memory and location-related battery impact.
+
+Run applicable automated tests, typechecks, builds and native packaging.
+
+### Required deliverables
+
+**Requirement reference S06.19**
+
+Provide:
+
+1. Updated repository.
+2. Comprehensive changelog.
+3. Centralized permission inventory.
+4. Permission manager documentation.
+5. Native camera documentation.
+6. Receipt scanner verification.
+7. Document scanner verification.
+8. PDF generation verification.
+9. Handwriting recognition results.
+10. Barcode and QR scanning documentation.
+11. OCR architecture documentation.
+12. CPU versus GPU processing results.
+13. Self-hosted GPU setup instructions.
+14. Location service documentation.
+15. Weather integration documentation.
+16. Location-aware Clock documentation.
+17. Geofencing documentation.
+18. File-access documentation.
+19. Permission persistence verification.
+20. Privacy and account-isolation verification.
+21. Android and applicable Google Play permission compliance review.
+22. Battery and performance results.
+23. Automated test and build results.
+24. Remaining limitations.
+25. Updated durable implementation checklist.
+
+Deliver secure, useful native device functionality without compromising offline operation, user privacy, alarm reliability or application performance.
+
+### Final camera, location and permissions verification
+
+**Requirement reference S08.14**
+
+Verify:
+
+- Centralized permissions manager.
+- Camera access.
+- Permission denial.
+- Permission revocation.
+- One-time permissions.
+- Receipt scanning.
+- Document scanning.
+- Multi-page capture.
+- PDF generation.
+- Searchable PDFs.
+- Handwritten note OCR.
+- Barcode scanning.
+- QR scanning.
+- Gallery import.
+- Attachments.
+- Offline capture.
+- Optional GPU processing.
+- Approximate location.
+- Precise location.
+- Disabled location services.
+- Manual location.
+- Weather.
+- Sunrise and sunset.
+- Location-aware Clock.
+- Optional geofencing.
+- Appropriate background location.
+- Notification permissions.
+- Exact alarm capability.
+- Fullscreen intent capability.
+- APK upgrade permission persistence.
+- Privacy protections.
+
+Verify denied optional permissions do not disable unrelated features.
+
+Document Android-version and device-specific restrictions.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

@@ -1,0 +1,852 @@
+# PLANADAY — CONSOLIDATED PROMPT 09 OF 32
+## Universal settings, workspaces, families, profiles and customization
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–08 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Use the universal settings resolver as the single source of truth for every module, including account, family, profile, workspace and device scopes. User-facing controls must not bypass authorization.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Family isolation and ownership
+
+### Family accounts and workspace isolation
+
+**Requirement reference S07.11**
+
+My wife should be able to use appropriate shared household functionality without accessing my private records.
+
+Verify separation of:
+
+- Accounts.
+- Profiles.
+- Workspaces.
+- Private notes.
+- Journals.
+- Financial records.
+- Laboratory records.
+- Documents.
+- Attachments.
+- Music histories where private.
+- Alarm schedules where private.
+- AI configurations.
+- Server credentials.
+- Home Assistant credentials.
+- Location information.
+- Scanned documents.
+
+Support authorized shared:
+
+- Calendars.
+- Tasks.
+- Chores.
+- Household records.
+- Selected dashboards.
+- Smart Home controls.
+- Other existing sharing features.
+
+Enforce authorization in:
+
+- Client queries.
+- Server APIs.
+- Database operations.
+- Attachment retrieval.
+- Search.
+- Synchronization.
+- Background services.
+- Automation execution.
+- AI context retrieval.
+- Export functionality.
+- Cached information.
+
+Account switching must not expose previously cached private records.
+
+Access revocation must prevent future unauthorized access.
+
+Document limitations affecting already downloaded data on offline devices.
+
+Do not automatically share administrator credentials.
+
+### Family groups
+
+**Requirement reference S12.01**
+
+Allow users to create family groups and invite existing Planaday users or create managed family profiles.
+
+Support:
+
+- Family owners.
+- Family administrators.
+- Independent adult members.
+- Managed child profiles.
+- Dependent profiles.
+- Custom restricted roles.
+- Shared household devices.
+
+Allow managed profiles to become independent accounts later without losing their information.
+
+Family membership must not automatically grant access to another person's private information.
+
+### Individual profiles
+
+**Requirement reference S12.02**
+
+Every family member must have a unique identity and independently configurable:
+
+- Name and avatar.
+- Personal workspaces.
+- Module visibility.
+- Themes and appearance.
+- Simple or Advanced mode.
+- Dashboard layouts.
+- Notification settings.
+- Server preferences.
+- Accessibility preferences.
+- Music preferences.
+- Personal analytics.
+- Privacy settings.
+- Integration permissions.
+
+Support the universal settings synchronization and inheritance system for all eligible preferences.
+
+### Family-wide settings
+
+**Requirement reference S12.03**
+
+Allow family owners and authorized administrators to establish shared defaults.
+
+Examples include:
+
+- Family theme.
+- Shared workspace appearance.
+- Default enabled modules.
+- Household notification preferences.
+- Family calendar settings.
+- Shared chore settings.
+- Smart-home dashboard configuration.
+- Default Simple or Advanced mode.
+- Default server associations.
+- Shared measurement units and regional settings.
+
+Allow independent adult members to accept, reject or override ordinary personal defaults.
+
+Enforce restrictions only where the administrator has legitimate authority, such as shared household resources or managed profiles.
+
+### Cross-profile consistency
+
+**Requirement reference S12.04**
+
+Allow authorized users to choose whether eligible preferences are:
+
+- Consistent across all their own profiles.
+- Independent for each profile.
+- Consistent across selected profiles.
+- Inherited from family defaults.
+- Independent for each family member.
+- Synchronized across selected family members with authorization.
+
+Provide bulk application tools and clearly display who will be affected by changes.
+
+Never synchronize private records, personal credentials or authentication methods as ordinary family settings.
+
+### Shared family functionality
+
+**Requirement reference S12.05**
+
+Support shared family calendars, chores, shopping lists, meal planning, budgets, projects, documents, goals and smart-home controls.
+
+Allow tasks and responsibilities to be assigned to individual family members.
+
+Clearly distinguish personal information from shared family information.
+
+Allow members to independently customize their view of shared content without altering another member's preferences.
+
+### Profile switching
+
+**Requirement reference S12.06**
+
+Create an attractive, accessible profile selection experience.
+
+Allow quick switching between authorized unlocked profiles without requiring a complete account logout.
+
+Provide optional PIN, password, biometric or passkey protection using the authentication system.
+
+Remember each profile's most recent workspace, module and settings according to selected synchronization preferences.
+
+Clear or isolate private views and caches when switching profiles.
+
+Prevent private information from briefly appearing during transitions.
+
+### Household devices
+
+**Requirement reference S12.07**
+
+Support shared tablets, desktops, phones and other authorized household devices.
+
+Allow administrators to configure a default profile, profile selection at startup, automatic locking and restricted shared-device interfaces.
+
+Allow a shared household device to have its own appearance and module configuration independently of personal devices.
+
+Do not automatically expose protected personal profiles through the household device.
+
+### Account separation and recovery
+
+**Requirement reference S12.08**
+
+Support independent login credentials, profile transfers, family invitations, membership removal and conversion of managed profiles into independent accounts.
+
+Removing someone from a family must not silently delete privately owned information.
+
+Define what happens to shared content, inherited preferences and synchronization groups after membership changes.
+
+Require confirmation before destructive actions.
+
+### Validation
+
+**Requirement reference S12.09**
+
+Test profile switching, shared devices, independent accounts, family-wide defaults, personal overrides, offline access, managed profiles, account separation and cross-device synchronization.
+
+Verify that synchronization never compromises profile isolation or private information.
+
+## Workstream 2: Universal settings registry, inheritance and policies
+
+### Universal settings registry
+
+**Requirement reference S10.01**
+
+Audit every existing application setting and create a centralized registry containing:
+
+- Unique setting identifier.
+- Display name.
+- Description.
+- Category and associated module.
+- Data type.
+- Default value.
+- Supported scopes.
+- Permitted administrators.
+- Synchronization eligibility.
+- Device compatibility.
+- Sensitivity classification.
+- Validation requirements.
+- Settings schema version.
+
+Ensure new modules automatically participate in this system when their settings are registered.
+
+Never allow an unsupported or unsafe setting to synchronize simply because a global synchronization preset is selected.
+
+### Settings scopes
+
+**Requirement reference S10.02**
+
+Support the following scopes where appropriate:
+
+- Application-wide defaults.
+- Server-wide defaults.
+- Mandatory server policies.
+- Organization defaults and authorized policies.
+- Family defaults and authorized policies.
+- Account-wide preferences.
+- Individual profile preferences.
+- Workspace-wide defaults.
+- Individual user preferences within a workspace.
+- Device-category preferences.
+- Individual device preferences.
+- Module-specific preferences.
+- Combined workspace and device preferences.
+- Combined profile, workspace and device preferences.
+
+Allow users to choose the appropriate scope for individual settings, groups of settings, entire modules or all eligible settings.
+
+### Synchronization presets
+
+**Requirement reference S10.03**
+
+Provide configurable presets including:
+
+- Keep everything consistent across my devices and workspaces.
+- Keep settings consistent within each workspace.
+- Keep settings consistent across each device category.
+- Keep settings consistent across selected devices.
+- Keep settings consistent across selected workspaces.
+- Inherit family defaults.
+- Inherit organization defaults.
+- Inherit server defaults.
+- Keep every workspace independent.
+- Keep every device independent.
+- Keep every profile independent.
+- Fully custom synchronization.
+
+Allow users to create, name, save, duplicate and export custom presets.
+
+Presets must not change data ownership, grant permissions or override mandatory security policies.
+
+### Fine-grained settings synchronization
+
+**Requirement reference S10.04**
+
+Allow synchronization to be configured at multiple levels:
+
+- Entire application.
+- Settings category.
+- Individual module.
+- Individual setting.
+- Custom group of settings.
+
+For example, a user may synchronize all appearance settings except dashboard layout, or synchronize calendar settings across selected workspaces while keeping notification settings independent.
+
+Provide synchronization groups that can contain selected authorized devices, workspaces or profiles.
+
+Avoid recursive synchronization loops and conflicting group memberships.
+
+Clearly indicate which group controls each setting.
+
+### Settings inheritance and precedence
+
+**Requirement reference S10.05**
+
+Implement a deterministic settings resolution system.
+
+Distinguish:
+
+- Mandatory security and administrative policies.
+- Authorized locked settings.
+- Shared defaults.
+- User preferences.
+- Local overrides.
+- Device-specific capability requirements.
+
+Mandatory policies must constrain the available settings. Ordinary defaults must remain overridable unless a legitimate authorized policy explicitly restricts them.
+
+Define consistent precedence for account, profile, workspace, device-category, device and module overrides.
+
+Provide an effective-settings inspector that shows:
+
+- Current effective value.
+- Original default value.
+- Source of the current value.
+- Applicable synchronization group.
+- Whether the setting is inherited.
+- Whether the setting is overridden.
+- Whether the setting is locked.
+- Who established an applicable policy.
+- Which contexts will be affected by a change.
+
+Never silently ignore a setting because of an inheritance conflict.
+
+### Administrative settings management
+
+**Requirement reference S10.06**
+
+Allow appropriate administrators to manage settings within their authorized scopes.
+
+Server owners may establish server-wide defaults and mandatory operational or security policies.
+
+Family owners and administrators may establish shared family defaults, household settings and appropriate managed-profile restrictions.
+
+Workspace administrators may establish defaults and policies for the shared workspace.
+
+Individual users may manage their personal preferences and authorized overrides.
+
+Do not allow family administrators or workspace administrators to modify unrelated personal settings belonging to another independent adult account without authorization.
+
+Distinguish between applying a recommended default and enforcing a mandatory policy.
+
+### Bulk settings propagation
+
+**Requirement reference S10.07**
+
+Provide actions such as:
+
+- Apply to this device.
+- Apply to all my devices.
+- Apply to this workspace.
+- Apply to all my workspaces.
+- Apply to selected workspaces.
+- Apply to all my profiles where authorized.
+- Apply to selected family profiles where authorized.
+- Apply to an entire authorized family.
+- Apply to an entire authorized organization.
+- Apply to all users as a server default.
+
+Show a preview of affected settings and contexts before broad changes.
+
+Require confirmation for destructive or wide-reaching changes.
+
+Provide undo, version history and rollback where practical.
+
+### Linking and unlinking settings
+
+**Requirement reference S10.08**
+
+Allow users to connect previously independent settings or disconnect previously synchronized settings.
+
+When linking settings with different existing values, offer a choice of source or a conflict-resolution interface.
+
+When unlinking settings, allow users to retain the current effective value or restore a previous independent value.
+
+Do not destroy existing customization without explicit confirmation.
+
+### Device-specific exceptions
+
+**Requirement reference S10.09**
+
+Keep inherently device-dependent settings local unless a compatible synchronization method exists.
+
+Examples include:
+
+- Operating-system permissions.
+- Camera access.
+- Microphone access.
+- Location permissions.
+- Notification permissions.
+- Biometric registrations.
+- Authentication secrets.
+- Local filesystem paths.
+- Window size and position.
+- Hardware-specific configuration.
+- Device-specific integrations.
+- Bluetooth and audio output devices.
+
+Allow portable preferences concerning these features to synchronize where appropriate, but require each device to obtain its own operating-system permissions.
+
+### Offline synchronization and conflict resolution
+
+**Requirement reference S10.10**
+
+Apply local settings changes immediately.
+
+Persist changes offline and synchronize them through the existing durable synchronization system.
+
+Use versioned updates and field-level conflict resolution where appropriate.
+
+Never allow an outdated device to overwrite an entire newer settings configuration.
+
+Handle policy changes, disconnected devices, simultaneous edits, removed profiles and server migrations safely.
+
+### Settings dashboard
+
+**Requirement reference S10.11**
+
+Create a comprehensive Settings Management and Synchronization dashboard.
+
+Include:
+
+- Global settings.
+- Account settings.
+- Family settings.
+- Workspace settings.
+- Device settings.
+- Module settings.
+- Synchronization presets.
+- Custom synchronization groups.
+- Administrative policies.
+- Effective-settings inspector.
+- Settings history.
+- Import and export.
+- Reset to inherited defaults.
+
+Provide clear indicators showing whether each setting is synchronized, inherited, overridden, local-only, unsupported or administratively locked.
+
+### Privacy and multi-server behavior
+
+**Requirement reference S10.12**
+
+Do not synchronize authentication secrets, private integration tokens or sensitive settings to unrelated users or servers.
+
+Allow eligible preferences to synchronize across independent servers only through explicitly authorized and secure mechanisms.
+
+Provide local-only preference synchronization on the same device where appropriate without transferring information to an external server.
+
+### Validation
+
+**Requirement reference S10.13**
+
+Test every settings scope and synchronization preset.
+
+Test combinations involving multiple users, families, workspaces, devices, servers and modules.
+
+Verify that global synchronization never bypasses privacy, permissions, platform restrictions or data ownership.
+
+Create a settings coverage matrix identifying every existing setting and its supported scopes.
+
+Do not claim universal settings support until existing modules have been integrated with the centralized settings architecture.
+
+### Universal settings coverage audit
+
+**Requirement reference S24.02**
+
+Inspect every settings page, module, preference and configurable feature.
+
+Verify that every eligible setting participates in the centralized settings registry.
+
+Identify settings that are:
+
+- Globally synchronized.
+- User-specific.
+- Profile-specific.
+- Family-specific.
+- Workspace-specific.
+- Device-category-specific.
+- Device-specific.
+- Module-specific.
+- Local-only.
+- Administratively restricted.
+- Unsupported for synchronization.
+
+Provide a justification for settings that cannot safely synchronize.
+
+Verify effective-settings resolution, inheritance, policy precedence, overrides, synchronization groups, version history and rollback.
+
+### Settings synchronization
+
+**Requirement reference S42.04**
+
+Integrate authentication settings with Planaday's existing settings inheritance architecture.
+
+Support configurable settings scopes:
+
+- Master account.
+- Workspace.
+- Family.
+- Individual profile.
+- Device.
+- Server where appropriate.
+
+Allow users to choose whether appearance, enabled modules, Simple or Advanced mode, dashboards and other supported settings remain consistent across devices or are independently configured.
+
+Clearly distinguish inherited settings from local overrides.
+
+## Workstream 3: Workspaces, appearance, devices and modes
+
+### Workspace management
+
+**Requirement reference S11.01**
+
+Allow users to create, rename, duplicate, reorder, archive and safely delete workspaces.
+
+Support configurable workspace icons, colors, descriptions, wallpapers and templates.
+
+Provide templates for personal, professional, family, school, fitness, gaming, software development, finances, home management and fully custom workspaces.
+
+Support unlimited workspaces subject to configurable server resource limits.
+
+### Independent module visibility
+
+**Requirement reference S11.02**
+
+Allow users to configure:
+
+- Enabled and visible modules.
+- Module ordering.
+- Module categories.
+- Favorite modules.
+- Sidebar appearance.
+- Navigation layouts.
+- Dashboard widgets.
+- Default landing pages.
+- Quick actions.
+- Module-specific behavior.
+
+Hiding a module must not delete its data.
+
+Distinguish user-selected visibility from actual administrative access restrictions.
+
+Allow these preferences to synchronize globally, within selected workspaces, across device categories or remain independent.
+
+### Appearance customization
+
+**Requirement reference S11.03**
+
+Support:
+
+- Light, dark and automatic themes.
+- Accent colors.
+- Custom backgrounds.
+- Wallpapers.
+- Fonts and text sizes.
+- Interface density.
+- Dashboard layouts.
+- Navigation styles.
+- Icon styles.
+- Animations.
+- Transparency.
+- Visual effects.
+- Accessibility preferences.
+
+Allow every eligible appearance setting to participate in the centralized settings synchronization system.
+
+### Simple and Advanced modes
+
+**Requirement reference S11.04**
+
+Persist Simple and Advanced mode according to user-selected synchronization scopes.
+
+Allow a user to choose:
+
+- The same mode across every workspace and device.
+- Independent modes per workspace.
+- Independent modes per device category.
+- Independent modes per device.
+- Independent modes for different profiles.
+- Custom synchronization groups.
+
+Switching modes must not delete information or unexpectedly change unrelated workspaces.
+
+### Multi-device experience
+
+**Requirement reference S11.05**
+
+Register each physical device with a stable device identifier, user-friendly name, platform and capability information.
+
+Support appropriate device categories including desktop, laptop, Android phone, tablet and future supported platforms.
+
+Allow users to configure whether devices share an identical visual experience or use independent layouts.
+
+Provide:
+
+- Same theme across devices.
+- Same module selection across devices.
+- Same dashboard content across devices.
+- Responsive versions of synchronized layouts.
+- Independent mobile and desktop layouts.
+- Independent device-specific navigation.
+- Independent accessibility preferences.
+- Device-specific widgets and shortcuts.
+
+Preserve the same logical layout when requested, while adapting to screen size, orientation and operating-system requirements.
+
+Do not force identical pixel dimensions between desktop and mobile.
+
+### Layout profiles and presets
+
+**Requirement reference S11.06**
+
+Allow users to create reusable appearance and layout presets.
+
+Support applying presets to selected devices, workspaces, profiles or authorized family members.
+
+Include a preview before applying a preset.
+
+Allow individual settings to override a preset without requiring duplication of the entire layout.
+
+### Workspace and device switching
+
+**Requirement reference S11.07**
+
+Provide a fast workspace switcher on Android and desktop.
+
+Support search, favorites, recent workspaces and keyboard shortcuts.
+
+Remember the most recently selected workspace and module according to configurable device-specific or synchronized preferences.
+
+Provide optional synchronization of navigation state and last-opened content.
+
+Do not unexpectedly change another actively used device's current screen unless the user explicitly enables live navigation synchronization.
+
+Preserve unsaved drafts, active timers and pending synchronization.
+
+### Workspace server associations
+
+**Requirement reference S11.08**
+
+Allow every workspace to independently select its Planaday server or inherit a default server preference.
+
+Use the secure connection-management architecture.
+
+Changing a server association must not silently transfer existing workspace data.
+
+### Persistence and performance
+
+**Requirement reference S11.09**
+
+Ensure settings survive application restarts, device restarts, APK updates, desktop updates, profile switching, server disconnections and offline usage.
+
+Use cached effective settings and efficient reactive updates rather than requiring full application reloads.
+
+Provide settings export, import and workspace templates without exposing credentials.
+
+Test every workspace, device and synchronization combination.
+
+## Workstream 4: Account control center and user privacy settings
+
+### Account settings categories
+
+**Requirement reference S45.01**
+
+Organize settings into clear categories:
+
+- Personal information.
+- Username and profile.
+- Authentication methods.
+- Password and passkeys.
+- Multi-factor authentication.
+- Recovery methods.
+- Trusted devices.
+- Active sessions.
+- Connected accounts.
+- Server connections.
+- Workspaces.
+- Family profiles.
+- Friends and connections.
+- Sharing and collaboration.
+- Privacy.
+- Notifications.
+- Widgets.
+- Data synchronization.
+- Data management.
+
+### Settings inheritance
+
+**Requirement reference S45.02**
+
+Integrate the settings center with the existing Planaday settings inheritance system.
+
+Allow users to understand whether a setting applies to:
+
+- All devices.
+- Current device.
+- All workspaces.
+- Current workspace.
+- Family.
+- Individual profile.
+- Individual widget.
+- Master account.
+
+Show inherited values, local overrides and the source of each effective setting.
+
+Allow authorized users to reset overrides without deleting unrelated preferences.
+
+### Privacy controls
+
+**Requirement reference S45.03**
+
+Allow users to independently configure:
+
+- Username discoverability.
+- Email discoverability.
+- Phone number discoverability.
+- Contact matching.
+- Profile visibility.
+- Online presence.
+- Activity visibility.
+- Friend requests.
+- Shared workspace visibility.
+- Notification previews.
+- Widget privacy.
+- Collaboration permissions.
+
+Use privacy-conscious defaults.
+
+### Permission management
+
+**Requirement reference S45.04**
+
+Create a centralized permission dashboard showing the status of relevant permissions, including:
+
+- Contacts.
+- Camera.
+- Microphone.
+- Location.
+- Notifications.
+- Files and media.
+- Exact alarms where applicable.
+- Other supported operating system permissions.
+
+Explain why each permission is used.
+
+Allow users to manage permissions through appropriate operating system interfaces.
+
+### Data portability
+
+**Requirement reference S45.05**
+
+Allow users to export supported account data in documented formats.
+
+Support workspace-level exports and full account exports where authorized.
+
+Provide account deletion and data deletion workflows with clear consequences, ownership transfer options and appropriate verification.
+
+Explain which shared records may remain accessible to other authorized users.
+
+### Interface requirements
+
+**Requirement reference S45.06**
+
+Provide both Simple and Advanced settings views.
+
+Include settings search, understandable descriptions, confirmation dialogs for destructive actions and accessible navigation.
+
+Do not duplicate existing settings unnecessarily.
+
+### Completion
+
+**Requirement reference S45.07**
+
+Connect every settings control to real application behavior.
+
+Test settings persistence, synchronization, inheritance, account switching and privacy enforcement.
+
+## Workstream 5: Settings verification scenarios
+
+### Settings synchronization test scenarios
+
+**Requirement reference S24.03**
+
+Test realistic scenarios including:
+
+Scenario A: A user synchronizes all eligible settings across every device and workspace.
+
+Scenario B: A user maintains independent settings for every workspace.
+
+Scenario C: A user maintains identical themes across devices but different mobile and desktop dashboard layouts.
+
+Scenario D: A user synchronizes module visibility across selected workspaces only.
+
+Scenario E: Family members inherit common family defaults but independently customize their appearance.
+
+Scenario F: A protected family profile uses different authentication requirements on shared and personal devices.
+
+Scenario G: A server owner changes mandatory security policies without overwriting unrelated personal settings.
+
+Scenario H: Two disconnected devices modify different settings and later synchronize successfully.
+
+Scenario I: Two devices modify the same setting and receive appropriate conflict resolution.
+
+Scenario J: A user links previously independent settings and explicitly selects the preferred source.
+
+Scenario K: A user unlinks synchronized settings and retains the intended effective values.
+
+Scenario L: A user uses multiple workspaces connected to independent servers.
+
+Scenario M: A user synchronizes an alarm definition across devices while only allowing one device to sound.
+
+Scenario N: Two collaborators use the same shared workspace content with independent dashboard layouts.
+
+Scenario O: A device is revoked while offline and cannot regain access after reconnecting.
+
+Scenario P: An Android application update preserves every eligible preference, account, profile and server configuration.
+
+Scenario Q: A family member leaves a group without losing independently owned information or unrelated settings.
+
+Scenario R: An imported workspace template does not expose credentials or grant unauthorized resource access.
+
+Scenario S: A user restores a previous settings version without accidentally restoring revoked permissions or outdated security policies.
+
+Scenario T: Home Assistant changes its network address without requiring users to recreate all dashboard configurations.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

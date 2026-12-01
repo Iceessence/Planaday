@@ -1,0 +1,521 @@
+# PLANADAY — CONSOLIDATED PROMPT 14 OF 32
+## Music Metadata Studio, fingerprinting, identity and TrueNAS safety
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–13 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Use the same resolver and recording identity as prompts 04/13. Preserve history and read-only TrueNAS defaults. Do not run scans on the audio thread.
+
+Additional source context:
+- Make artwork and metadata manageable in Planaday without requiring external music management software.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Metadata editing and bulk management
+
+### Dedicated Metadata Studio
+
+**Requirement reference S04.12**
+
+Create or improve a comprehensive Metadata Studio inspired by MusicBrainz Picard, MusicBee, Mp3tag and beets.
+
+Support editing:
+
+- Individual tracks.
+- Multiple tracks.
+- Entire albums.
+- Entire artists.
+- Entire album artists.
+- Entire genres.
+- Filtered results.
+- Large portions of the library.
+
+Provide efficient spreadsheet-style desktop editing and accessible Android bulk editing.
+
+Do not require editing every song individually.
+
+### Comprehensive metadata fields
+
+**Requirement reference S04.13**
+
+Support applicable fields:
+
+- Track title.
+- Artist.
+- Featured artists.
+- Album artist.
+- Album title.
+- Album edition.
+- Remix or version name.
+- Track number.
+- Total tracks.
+- Disc number.
+- Total discs.
+- Release date.
+- Original release date.
+- Release year.
+- Genre.
+- Subgenre.
+- Composer.
+- Lyricist.
+- Producer.
+- Conductor.
+- Performer.
+- Record label.
+- Catalog number.
+- Copyright.
+- Language.
+- Compilation status.
+- Explicit-content status.
+- Comments.
+- Lyrics where legally available.
+- Album artwork.
+- Artist artwork.
+- MusicBrainz recording ID.
+- MusicBrainz release ID.
+- MusicBrainz release-group ID.
+- MusicBrainz artist ID.
+- AcoustID.
+- ISRC.
+- Barcode.
+- Discogs identifiers.
+- Custom tags.
+
+Display technical metadata:
+
+- Codec.
+- Format.
+- Duration.
+- Bitrate.
+- Sample rate.
+- Bit depth.
+- Channels.
+- File size.
+- ReplayGain.
+- Peak measurements.
+
+Technical information must reflect actual audio properties rather than editable display metadata.
+
+### Bulk metadata editing
+
+**Requirement reference S04.14**
+
+Provide:
+
+- Multi-select.
+- Select all matching results.
+- Spreadsheet-style editing.
+- Copy and paste.
+- Fill down.
+- Find and replace.
+- Regular-expression transformations.
+- Case conversion.
+- Whitespace cleanup.
+- Field copying.
+- Field swapping.
+- Automatic track numbering.
+- Metadata templates.
+- Change previews.
+- Undo.
+- Redo.
+- Batch-edit history.
+
+Examples:
+
+- Set the genre for 500 songs.
+- Correct an artist name across every album.
+- Standardize featured-artist formatting.
+- Set an album artist for a compilation.
+- Correct an entire album's release year.
+- Replace artwork across multiple tracks.
+- Remove unwanted text from titles.
+- Add custom tags to selected music.
+
+Display mixed values clearly.
+
+Editing one field must not erase unrelated fields.
+
+Use efficient atomic or recoverable batch operations.
+
+### Metadata editing
+
+**Requirement reference S28.11**
+
+Improve the existing metadata editor or integrate one into the existing music architecture.
+
+Support relevant fields including:
+
+- Track title.
+- Artist.
+- Album.
+- Album artist.
+- Release year.
+- Genre.
+- Track number.
+- Total tracks.
+- Disc number.
+- Total discs.
+- Composer.
+- Record label.
+- Artwork.
+- Other existing supported metadata fields.
+
+Support individual track editing and bulk editing where appropriate.
+
+All metadata fields must inherit the shared input, numeric editing, keyboard activation, field labeling, accessibility, and responsive layout improvements from original requirements 25 and 2.
+
+## Workstream 2: Identification, providers, fingerprinting and cleanup
+
+### Automatic song identification
+
+**Requirement reference S04.15**
+
+Implement Auto Identify for missing or incorrect metadata.
+
+Use evidence from:
+
+- Titles.
+- Artists.
+- Album names.
+- Existing tags.
+- Filenames.
+- Folder names.
+- Duration.
+- Track numbers.
+- Release years.
+- External identifiers.
+- Acoustic fingerprints.
+
+For example:
+
+`Taylor Swift - cardigan.flac`
+
+This filename should provide enough information to begin a reliable metadata search.
+
+For filenames containing only track numbers and titles, use folder context, neighboring tracks and duration information.
+
+Handle:
+
+- Inconsistent separators.
+- Track-number prefixes.
+- Featured artists.
+- Live recordings.
+- Remasters.
+- Acoustic versions.
+- Soundtracks.
+- Alternate editions.
+
+Never automatically assume the first online result is correct.
+
+### Online metadata providers
+
+**Requirement reference S04.16**
+
+Evaluate and integrate appropriate official APIs:
+
+- MusicBrainz.
+- Cover Art Archive.
+- AcoustID.
+- Chromaprint.
+- Discogs.
+- Other appropriately licensed metadata services.
+- Optional local or BYOK AI for parsing filenames and suggesting searches.
+
+Use reusable provider interfaces.
+
+Respect:
+
+- Authentication requirements.
+- Licensing.
+- Commercial-use restrictions.
+- Attribution.
+- Rate limits.
+- Caching requirements.
+- Provider terms.
+
+Do not use unauthorized scraping.
+
+Manual editing must work offline.
+
+AI suggestions must not be represented as verified metadata without reliable evidence.
+
+### Acoustic fingerprinting
+
+**Requirement reference S04.17**
+
+Investigate and implement appropriate Chromaprint and AcoustID functionality.
+
+Where authorized, provide an optional self-hosted fingerprinting worker.
+
+Support:
+
+- Read-only source access.
+- Background execution.
+- Bounded CPU and memory usage.
+- Configurable concurrency.
+- Fingerprint caching.
+- Job progress.
+- Pause.
+- Resume.
+- Cancellation.
+- Priority for normal playback.
+
+Require authorization before sending fingerprints to external services.
+
+Do not upload complete music files merely to identify recordings.
+
+Distinguish identifying a recording from identifying its exact album release.
+
+Evaluate GPU acceleration only where it actually improves relevant workloads.
+
+### Intelligent matching and confidence
+
+**Requirement reference S04.18**
+
+Evaluate candidates using:
+
+- Title similarity.
+- Artist similarity.
+- Duration.
+- Album context.
+- Track number.
+- Release year.
+- Existing identifiers.
+- Acoustic fingerprints.
+- Agreement between providers.
+
+Display:
+
+- Existing metadata.
+- Suggested metadata.
+- Alternative candidates.
+- Match confidence.
+- Metadata source.
+- Supporting evidence.
+- Conflicting evidence.
+
+Distinguish:
+
+- High-confidence matches.
+- Uncertain matches.
+- Unidentified recordings.
+
+Require review for uncertain matches by default.
+
+Allow alternate selections, manual searches and rejection.
+
+Do not overwrite accurate metadata simply because another provider uses different wording.
+
+### Automatic album identification
+
+**Requirement reference S04.19**
+
+Identify albums using collective evidence:
+
+- Track lists.
+- Durations.
+- Disc numbers.
+- Release identifiers.
+- Folder context.
+- Artwork.
+
+Distinguish:
+
+- Original releases.
+- Deluxe editions.
+- Anniversary editions.
+- Remasters.
+- Regional releases.
+- Live albums.
+- Compilations.
+- Soundtracks.
+- Singles.
+- EPs.
+- Multi-disc releases.
+
+Detect missing tracks, incorrect ordering, conflicting album artists and potential duplicates.
+
+Preview proposed album structures.
+
+Do not automatically merge distinct releases.
+
+### Library cleanup and review
+
+**Requirement reference S04.20**
+
+Create a cleanup wizard identifying:
+
+- Missing titles.
+- Missing artists.
+- Missing album artists.
+- Missing album titles.
+- Missing genres.
+- Missing years.
+- Missing artwork.
+- Incorrect track numbering.
+- Inconsistent capitalization.
+- Inconsistent artist and album names.
+- Unwanted filename text.
+- Incorrect album assignments.
+- Incomplete albums.
+- Conflicting identifiers.
+- Potential duplicates.
+- Alternate recordings.
+- Invalid durations.
+- Unavailable files.
+- Unsupported formats.
+- Failed downloads.
+
+Provide review queues for:
+
+- High-confidence matches.
+- Multiple matches.
+- Missing metadata.
+- Conflicting metadata.
+- Unidentified recordings.
+- Potential duplicates.
+- Failed lookups.
+- Recently corrected tracks.
+
+Allow accepting or rejecting individual fields, filling missing fields only, preserving custom genres, preserving titles, updating artwork only and skipping uncertain tracks.
+
+Allow scanning selected library portions.
+
+Never automatically delete original music files.
+
+## Workstream 3: TrueNAS read-only protection and recording identity
+
+### TrueNAS safety and authorized tag writing
+
+**Requirement reference S04.22**
+
+My music collection is stored on TrueNAS at:
+
+`/mnt/Home_Storage/Platz_Home/Server_Files/Plex/Music`
+
+Plex and Navidrome currently access this directory through read-only mounts.
+
+Preserve this configuration by default.
+
+### Mode A: Planaday metadata overrides
+
+Store approved corrections in Planaday without modifying original files.
+
+Apply corrections throughout:
+
+- Library browsing.
+- Search.
+- Sorting.
+- Filtering.
+- Now Playing.
+- Playlists.
+- Smart playlists.
+- Ratings.
+- Analytics.
+- Music discovery.
+
+Ensure Navidrome rescans do not overwrite approved corrections.
+
+Prepare overrides for reliable cross-device synchronization.
+
+### Mode B: Optional authorized source-file tag writing
+
+Implement an optional, separately configured server-side service for authorized administrators.
+
+Never automatically make Plex or Navidrome mounts writable.
+
+Require:
+
+- Explicit opt-in.
+- Restricted filesystem access.
+- Authorization.
+- Verified backups or TrueNAS snapshots.
+- Complete change previews.
+- User confirmation.
+- Format-aware editing.
+- Post-write verification.
+- Recoverable operation journaling.
+- Rollback where technically possible.
+
+Support ID3, Vorbis comments, MP4 tags and appropriate additional formats.
+
+Never re-encode audio merely to edit metadata.
+
+Preserve unrelated tags and artwork unless explicitly changed.
+
+Verify audio content remains unchanged.
+
+Provide exports compatible with external tools such as Picard or beets.
+
+Document how to refresh Plex and Navidrome after authorized edits.
+
+Do not modify my live source music files without explicit authorization.
+
+**Requirement reference S28.12**
+
+If supported by the existing architecture, provide an explicit option to write updated metadata and artwork into original music files.
+
+This must be optional.
+
+Default to storing changes in Planaday's existing metadata or library storage system.
+
+Before modifying source files:
+
+- Verify write permissions.
+- Verify format compatibility.
+- Preserve audio quality.
+- Preserve unrelated metadata.
+- Avoid unnecessary audio re-encoding.
+- Use safe atomic writing procedures where possible.
+- Preserve or back up original metadata.
+- Report failures without corrupting files.
+
+Do not modify streaming-service media or external files that Planaday does not have permission to edit.
+
+### Durable recording identity
+
+**Requirement reference S04.23**
+
+Metadata corrections must never cause loss of:
+
+- Ten-star ratings.
+- Rating history.
+- Listening history.
+- Song statistics.
+- Favorites.
+- Playlist memberships.
+- Downloads.
+- Personal notes.
+- Playback positions.
+- Bookmarks.
+- Favorite sections.
+
+Use stable recording identities and conservative mappings between Planaday, Navidrome, source files and external identifiers.
+
+Handle:
+
+- Retagging.
+- Renamed files.
+- Relocated files.
+- Library rescans.
+- Changed server track IDs.
+
+Do not use mutable titles, artist names, paths or server URLs as sole recording identities.
+
+Never automatically merge histories of distinct recordings.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

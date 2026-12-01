@@ -1,0 +1,254 @@
+# PLANADAY — CONSOLIDATED PROMPT 26 OF 32
+## Developer SDK, extensions and plugin marketplace
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–25 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Use the public API and module registry. Require sandbox, permission review and lifecycle controls before enabling third-party extensions or marketplace distribution.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: SDK, custom modules and extension sandbox
+
+### Extension capabilities
+
+**Requirement reference S60.01**
+
+Allow supported extensions to provide:
+
+- New modules.
+- Dashboard components.
+- Custom widgets.
+- Data visualizations.
+- Automation triggers.
+- Automation actions.
+- External integrations.
+- Custom data types.
+- Importers.
+- Exporters.
+- Reports.
+- Themes.
+- Templates.
+- Quick actions.
+- Supported watch integration capabilities.
+
+### SDK architecture
+
+**Requirement reference S60.02**
+
+Provide documented, versioned interfaces for accessing authorized Planaday functionality.
+
+Reuse the module registry, public API, settings system and event infrastructure.
+
+Do not expose unrestricted internal database access.
+
+### Developer tooling
+
+**Requirement reference S60.03**
+
+Provide:
+
+- SDK documentation.
+- Starter projects.
+- Example extensions.
+- Local development tools.
+- Testing utilities.
+- Extension validation.
+- Packaging tools.
+- Version compatibility checks.
+- Debugging tools.
+
+Prioritize TypeScript and JavaScript where compatible with the existing application architecture.
+
+Provide Python integration tooling where appropriate.
+
+### Extension manifests
+
+**Requirement reference S60.04**
+
+Require extensions to declare:
+
+- Unique identifier.
+- Version.
+- Developer.
+- Required permissions.
+- Dependencies.
+- Supported platforms.
+- Data access requirements.
+- Network requirements.
+- Settings.
+- Compatibility requirements.
+
+### Security and sandboxing
+
+**Requirement reference S60.05**
+
+Run third-party extensions in appropriately isolated environments.
+
+Require explicit authorization for sensitive capabilities.
+
+Restrict access to filesystem resources, credentials, other modules and network destinations.
+
+Do not execute arbitrary untrusted code with full application or server privileges.
+
+### Platform limitations
+
+**Requirement reference S60.06**
+
+Distinguish extensions that can run on desktop, web, Android, Wear OS and self-hosted servers.
+
+Respect app store restrictions concerning downloaded executable code.
+
+Use safe declarative extensions or supported native integration mechanisms where required.
+
+### Custom module builder
+
+**Requirement reference S60.07**
+
+Provide an optional low-code interface for users to create simple custom modules with:
+
+- Custom fields.
+- Tables.
+- Forms.
+- Relationships.
+- Filters.
+- Views.
+- Dashboards.
+- Automations.
+- Permissions.
+- Analytics.
+
+Allow users to build useful modules without programming.
+
+### Lifecycle management
+
+**Requirement reference S60.08**
+
+Support installation, updates, disabling, uninstalling, dependency resolution, data preservation and rollback.
+
+Prevent extension failures from crashing the entire application.
+
+### Testing
+
+**Requirement reference S60.09**
+
+Create example extensions demonstrating custom modules, widgets, automation actions and external integrations.
+
+Test permission isolation, incompatible versions, failed updates and malicious extension behavior.
+
+## Workstream 2: Marketplace and extension lifecycle
+
+### Marketplace categories
+
+**Requirement reference S61.01**
+
+Support categories including:
+
+- Productivity.
+- Personal organization.
+- Professional management.
+- Home automation.
+- Finance.
+- Health and fitness.
+- Education.
+- Entertainment.
+- Developer tools.
+- Analytics.
+- Themes.
+- Widgets.
+- Integrations.
+- Custom modules.
+
+### Discovery
+
+**Requirement reference S61.02**
+
+Provide search, categories, filters, featured extensions, recently updated extensions and compatibility information.
+
+Allow users to view descriptions, screenshots, documentation, developer information, requested permissions and supported platforms.
+
+### Installation
+
+**Requirement reference S61.03**
+
+Allow users to install authorized extensions at supported account, organization, workspace or device scopes.
+
+Show required permissions before installation.
+
+Allow administrators to approve or restrict extension installation.
+
+### Extension management
+
+**Requirement reference S61.04**
+
+Allow users to:
+
+- Enable extensions.
+- Disable extensions.
+- Configure extensions.
+- Update extensions.
+- Roll back compatible updates.
+- Remove extensions.
+- Review permissions.
+- Inspect resource usage.
+- View extension errors.
+
+Preserve extension data when disabling an extension unless the user explicitly requests deletion.
+
+### Developer publishing
+
+**Requirement reference S61.05**
+
+Allow approved developers to submit extensions with versioned releases, documentation, screenshots, change logs and compatibility declarations.
+
+Implement package integrity verification, signing and review workflows.
+
+### Security
+
+**Requirement reference S61.06**
+
+Provide malware scanning where appropriate, permission review, dependency validation, reporting and extension revocation.
+
+Allow compromised extensions to be disabled through a documented security mechanism.
+
+Do not assume marketplace review alone guarantees safety.
+
+### Private marketplaces
+
+**Requirement reference S61.07**
+
+Allow organizations and self-hosted server administrators to maintain approved private extension catalogs.
+
+Support organization-specific extensions without requiring public publication.
+
+### Future commercial support
+
+**Requirement reference S61.08**
+
+Prepare the architecture for optional paid extensions, licensing and developer subscriptions.
+
+Do not introduce payment collection or mandatory subscriptions unless explicitly authorized.
+
+### Testing
+
+**Requirement reference S61.09**
+
+Test installation, updates, incompatible versions, dependency failures, permission changes, compromised packages and organization restrictions.
+
+Document infrastructure and moderation requirements for operating a public marketplace.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

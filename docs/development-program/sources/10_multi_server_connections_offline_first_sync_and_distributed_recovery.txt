@@ -1,0 +1,517 @@
+# PLANADAY — CONSOLIDATED PROMPT 10 OF 32
+## Multi-server connections, offline-first sync and distributed recovery
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–09 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Extend prompt 01’s repaired connection manager. Reuse canonical event/sync services from prompt 07 and account/setting scopes. Support independent servers without implicit data transfer. Keep local writes durable and recovery idempotent.
+
+Additional source context:
+- The daily-use goal spans planning, productivity, music, household management, Smart Home, knowledge management, professional work, alarms and timers, time management, personal analytics, automation, and AI-assisted workflows.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Distributed synchronization and timing
+
+### Unified synchronization architecture
+
+**Requirement reference S07.02**
+
+Audit the complete synchronization pipeline.
+
+Inspect:
+
+- Canonical record identities.
+- Account identities.
+- Workspace identities.
+- Logical server identities.
+- Device identities.
+- Revision identities.
+- Local outbox.
+- Remote inbox.
+- Synchronization cursors.
+- Transactions.
+- Conflict resolution.
+- Retry behavior.
+- Deletion and restoration.
+- Attachment synchronization.
+- Credential isolation.
+- Migration compatibility.
+- Synchronization diagnostics.
+
+Support:
+
+- Offline record creation.
+- Offline editing.
+- Offline deletion.
+- Offline restoration.
+- Durable pending operations.
+- Eventual synchronization.
+- Reliable conflict resolution.
+- Interrupted synchronization recovery.
+- Idempotent retries.
+- Account isolation.
+- Workspace isolation.
+
+Do not reset synchronization merely because the server endpoint changes.
+
+Do not allow stale operations to overwrite newer information silently.
+
+Use appropriate conflict-resolution policies for different record types rather than forcing every data type into one simplistic strategy.
+
+Preserve revisions and recovery information.
+
+### Smart synchronization timing
+
+**Requirement reference S07.03**
+
+Preserve immediate durable local writes.
+
+Preserve smart synchronization after approximately ten seconds of inactivity.
+
+Provide configurable maximum postponement.
+
+Support urgent or explicitly requested synchronization where appropriate.
+
+Use:
+
+- Bounded operation batches.
+- Backpressure.
+- Retry backoff.
+- Request cancellation.
+- Connection caching.
+- Transactional application of changes where possible.
+- Durable acknowledgment tracking.
+
+Do not synchronize on every keystroke.
+
+Do not delay alarms, timers or other time-critical local operations because synchronization is postponed.
+
+Keep normal planning functionality fully usable when the optional server is unavailable.
+
+### Offline-first reliability
+
+**Requirement reference S29.10**
+
+Preserve and improve the existing offline-first architecture.
+
+Ensure:
+
+- Normal text entry does not depend on server availability.
+- Local editing remains responsive.
+- Supported offline operations remain available.
+- Pending changes synchronize correctly.
+- Background synchronization does not interrupt active interactions.
+- Temporary connection failures do not freeze the interface.
+- Offline and pending synchronization states are understandable.
+- Existing conflict-resolution behavior remains intact.
+- Local and Tailscale connection settings remain preserved.
+
+Do not silently discard offline changes.
+
+Do not introduce duplicate records during synchronization.
+
+## Workstream 2: Automation execution recovery
+
+### Automation execution recovery
+
+**Requirement reference S07.09**
+
+Complete recovery from failed automation execution claims.
+
+Inspect:
+
+- Execution identity.
+- Trigger identity.
+- Execution ownership.
+- Claim acquisition.
+- Claim expiration.
+- Heartbeats.
+- Completion acknowledgment.
+- Retry behavior.
+- Failure recovery.
+- External action status.
+- Cross-device duplicate prevention.
+
+Support appropriate:
+
+- Durable execution journals.
+- Idempotency keys.
+- Recoverable claims.
+- Retry backoff.
+- Timeouts.
+- Execution logs.
+- User-visible failure information.
+- Manual recovery.
+
+Prevent duplicate external actions during retries.
+
+For consequential actions with uncertain outcomes, inspect actual external state or require confirmation rather than blindly repeating them.
+
+Do not claim exactly-once external execution where an external API cannot provide the necessary guarantees.
+
+Prevent automation loops.
+
+Ensure application crashes or server restarts do not permanently strand execution claims.
+
+Clearly distinguish local, server-executed and supported native background automations.
+
+## Workstream 3: Server associations and offline-first operation
+
+### Multiple server configurations
+
+**Requirement reference S14.01**
+
+Allow users to save and manage multiple named Planaday servers simultaneously.
+
+Each server configuration should support:
+
+- Permanent server instance identifier.
+- Local network address.
+- Tailscale IP address.
+- Tailscale MagicDNS hostname.
+- External hostname.
+- HTTPS endpoint.
+- Custom port.
+- Multiple fallback addresses.
+- Independent authentication credentials.
+- Connection priority.
+- Connection health.
+- Last successful synchronization.
+- Server version compatibility.
+
+Saving one address must never overwrite another valid address.
+
+Verify that alternative endpoints identify the same trusted server before sending credentials or data.
+
+### Configurable server associations
+
+**Requirement reference S14.02**
+
+Allow users to configure server preferences at account, profile, workspace, device and authorized group scopes.
+
+Support:
+
+- A consistent default server across all devices.
+- A different server for each workspace.
+- A shared family server.
+- Independent personal servers.
+- Local-only workspaces.
+- Offline-first workspaces with synchronization.
+- Explicitly authorized backup or replication destinations.
+
+Distinguish a device-specific connection endpoint from the actual server that owns and stores a workspace.
+
+Different devices may use different network routes to the same server without creating duplicate workspaces.
+
+Changing an endpoint must not accidentally migrate data.
+
+### Connection intelligence
+
+**Requirement reference S14.03**
+
+Automatically select between approved LAN, Tailscale and external endpoints for the intended server.
+
+Implement intelligent retries, exponential backoff, cached connection health and clear connection indicators.
+
+Avoid repeatedly attempting unavailable connections.
+
+Allow connection preferences to synchronize while keeping local network conditions and credentials appropriately isolated.
+
+### Offline-first operation
+
+**Requirement reference S14.04**
+
+Make ordinary interactions immediately responsive through local storage.
+
+Maintain durable synchronization queues that survive restarts, connectivity losses, profile switching and updates.
+
+Use the previously requested synchronization behavior targeting approximately 10 seconds of inactivity for ordinary nonurgent changes.
+
+Provide configurable synchronization timing.
+
+Allow exceptions for alarms, urgent security changes, collaboration and manually requested synchronization.
+
+Respect Android background execution restrictions.
+
+### Universal settings synchronization
+
+**Requirement reference S14.05**
+
+Integrate the centralized settings registry with the synchronization engine.
+
+Synchronize eligible settings according to their selected scopes and groups.
+
+Support independent settings across devices, workspaces, profiles and servers.
+
+Keep effective settings cached locally so the application remains usable while offline.
+
+Distinguish between synchronizing a settings preference and synchronizing actual module content.
+
+Never transfer private data to another server merely because its appearance or layout preferences are synchronized.
+
+### Cross-server preference portability
+
+**Requirement reference S14.06**
+
+Support explicitly authorized synchronization of eligible preferences across independent Planaday servers.
+
+Use authenticated account links, trusted-server relationships or another documented secure mechanism.
+
+Provide local-only preference sharing where remote synchronization is not necessary.
+
+Never assume that independently hosted servers share identities, trust relationships or access permissions.
+
+Define how settings policies interact when users connect to different servers.
+
+### Conflict resolution
+
+**Requirement reference S14.07**
+
+Implement versioned records, idempotent operations, deletion markers, field-level updates and retry-safe synchronization.
+
+Do not blindly use last-write-wins where it could discard important edits.
+
+Provide meaningful conflict resolution for simultaneous settings changes, collaborative data and offline edits.
+
+When settings become linked or unlinked, preserve previous values where practical.
+
+### Server migration
+
+**Requirement reference S14.08**
+
+Allow authorized workspace migration between servers through verified export and import.
+
+Preserve identifiers, settings, ownership, attachments, records, metadata and references where possible.
+
+Provide previews, backup verification and rollback procedures.
+
+Explain limitations involving sharing relationships, server policies and authentication credentials.
+
+### Validation
+
+**Requirement reference S14.09**
+
+Test simultaneous server connections, changing IP addresses, LAN-to-Tailscale transitions, offline settings changes, server downtime, interrupted transfers, conflicting edits and cross-profile isolation.
+
+Test identical and independent settings across multiple devices connected to multiple servers.
+
+Prioritize responsiveness, privacy and data integrity.
+
+## Workstream 4: Multiple accounts and server associations
+
+### Multiple servers
+
+**Requirement reference S42.02**
+
+Allow a master account to connect to multiple authorized Planaday servers.
+
+Support configurations such as:
+
+- Local server.
+- LAN server.
+- Tailscale server.
+- Remote server.
+- Personal server.
+- Family server.
+- Professional server.
+- Future official hosted Planaday service.
+
+Preserve multiple connection addresses for the same server rather than overwriting previous addresses.
+
+Support intelligent connection selection, health checks and secure fallback behavior.
+
+### Workspace-specific hosting
+
+**Requirement reference S42.03**
+
+Allow authorized users to choose which server hosts each workspace.
+
+Clearly identify where workspace data is stored.
+
+Allow supported workspace migrations between servers with verification, backups and permission preservation.
+
+Do not automatically move data between servers without authorization.
+
+### Offline behavior
+
+**Requirement reference S42.06**
+
+Allow users to access previously authorized local data when individual servers are unavailable.
+
+Preserve pending changes independently for each account and server.
+
+Prevent synchronization operations from sending data to the wrong server.
+
+## Workstream 5: Distributed failure and recovery testing
+
+### Connection persistence and failover testing
+
+**Requirement reference S07.15**
+
+Repeat complete connection workflows for:
+
+- Planaday server.
+- Navidrome.
+- Home Assistant.
+- Ollama.
+- OCR services.
+- Other applicable integrations.
+
+Test:
+
+- Saving LAN and Tailscale together.
+- Restart.
+- Local connection.
+- Leaving home Wi-Fi.
+- Tailscale fallback.
+- Returning home.
+- Preferred endpoint restoration.
+- Failed endpoints.
+- Wrong logical servers.
+- Expired credentials.
+- Server restarts.
+- Offline operation.
+- MagicDNS failure.
+- APK upgrade.
+
+Verify that switching endpoints does not duplicate:
+
+- Accounts.
+- Workspaces.
+- Music libraries.
+- Listening events.
+- Alarm schedules.
+- Synchronization namespaces.
+- Pending operations.
+
+### Distributed failure and recovery testing
+
+**Requirement reference S07.16**
+
+Use multiple isolated clients and representative datasets.
+
+Test:
+
+- Concurrent editing.
+- Offline edits.
+- Reconnection.
+- Duplicate retries.
+- Out-of-order operations.
+- Interrupted transactions.
+- Server crashes.
+- Client crashes.
+- Network switching.
+- Conflicting ratings.
+- Conflicting metadata.
+- Playlist conflicts.
+- Alarm exceptions.
+- Timer execution ownership.
+- Receipt duplicates.
+- Automation claim failures.
+- Access revocation.
+- Attachment authorization.
+- Account switching.
+- Backup restoration.
+- Database migrations.
+
+Verify final canonical data and derived records.
+
+Do not merely verify that requests returned successful HTTP responses.
+
+Test performance while synchronizing large datasets.
+
+Preserve native alarm and playback reliability during synchronization.
+
+### Final distributed synchronization and security verification
+
+**Requirement reference S08.16**
+
+Verify:
+
+- Account-specific storage.
+- Workspace isolation.
+- Profile isolation.
+- Family sharing.
+- Family calendar sharing.
+- Access revocation.
+- Credential isolation.
+- Android Keystore persistence.
+- Endpoint authentication.
+- Proxy security.
+- AI context authorization.
+- Automation authorization.
+- Home Assistant authorization.
+- Camera privacy.
+- Location privacy.
+- Clock account isolation.
+- Distributed receipt reconciliation.
+- Automation claim recovery.
+- Listening-event deduplication.
+- Metadata synchronization.
+- Alarm execution ownership.
+- Timer completion ownership.
+
+Test concurrent isolated clients, offline edits, network switching, retries, server failures and application crashes.
+
+Keep credentials out of logs, ordinary backups, diagnostics and synchronization payloads.
+
+Prevent duplicate external actions where technically possible.
+
+Handle uncertain external outcomes safely.
+
+Equivalent repeated requirements in this section are incorporated by reference from S07.16. Apply them in this section’s context as well.
+
+### Synchronization and connection verification
+
+**Requirement reference S30.12**
+
+Test existing supported environments including:
+
+- Local network.
+- Local server IP.
+- Local hostname.
+- Tailscale IP.
+- Tailscale hostname.
+- Remote server.
+- Offline mode.
+- Wi-Fi to cellular transitions.
+- Temporary server outages.
+- Application restart during pending synchronization.
+- Server restart during pending synchronization.
+
+Verify:
+
+- Existing connection settings persist.
+- Correct server addresses are selected.
+- Data is not duplicated.
+- Pending changes are not lost.
+- Active editing is not overwritten unexpectedly.
+- Artwork synchronization works.
+- Chore and location synchronization works.
+- Authentication remains secure.
+- Connection failures produce understandable errors.
+
+Do not weaken network security to pass connection tests.
+
+### Validation
+
+**Requirement reference S42.07**
+
+Test account switching, simultaneous accounts, multiple servers, device-specific settings, offline operation, server failover and workspace isolation.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

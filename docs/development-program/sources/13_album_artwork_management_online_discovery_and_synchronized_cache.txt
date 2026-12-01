@@ -1,0 +1,679 @@
+# PLANADAY — CONSOLIDATED PROMPT 13 OF 32
+## Album artwork management, online discovery and synchronized cache
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–12 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Build on the canonical artwork resolver from prompt 04. Keep manual user overrides and source-file safety; metadata studio is next. Use stable recording identity interfaces and never make source audio writable by default.
+
+Additional source context:
+- Make artwork and metadata manageable in Planaday without requiring external music management software.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Artwork management and discovery
+
+### Artwork sources and management
+
+**Requirement reference S04.21**
+
+Support:
+
+- Searching release artwork.
+- Selecting appropriate album covers.
+- Viewing alternative artwork.
+- Uploading personal artwork.
+- Replacing missing artwork.
+- Applying artwork to multiple tracks.
+- Cropping.
+- Resizing.
+- Removing incorrect artwork.
+- Managing artwork caches.
+
+Respect rights and source attribution.
+
+Do not represent generated artwork as official artwork.
+
+**Requirement reference S28.01**
+
+I want to manually add album covers when they are missing and replace existing artwork when it is incorrect.
+
+Implement an integrated artwork management interface accessible from appropriate locations, including:
+
+- Album detail pages.
+- Individual song menus.
+- Music library context menus.
+- Full-screen Now Playing.
+- Music metadata editing.
+- Missing artwork indicators.
+- Music library management settings.
+
+Provide understandable actions such as:
+
+- Add Album Cover.
+- Change Album Cover.
+- Edit Artwork.
+- Find Album Cover.
+- Upload Image.
+- Remove Custom Artwork.
+- Restore Original Artwork.
+- Refresh Artwork.
+
+Do not overcrowd the persistent mini player with unnecessary editing controls.
+
+### Supported artwork sources
+
+**Requirement reference S28.02**
+
+Allow users to add or replace artwork using:
+
+- Android Photos or the Android system photo picker.
+- Local Android device storage.
+- Desktop file selection.
+- Desktop drag-and-drop uploads.
+- Clipboard image pasting where supported.
+- Safely validated image URLs.
+- Online artwork search results.
+- Existing artwork from another track on the same album.
+- Embedded artwork within music files.
+- Existing images in the artwork library.
+- Camera capture where appropriate and supported.
+
+Use modern Android photo and document pickers where possible.
+
+Avoid unnecessary broad storage permissions.
+
+Request camera permission only when the user chooses camera capture.
+
+Handle denied permissions gracefully.
+
+### Image format support
+
+**Requirement reference S28.03**
+
+Support common artwork image formats including:
+
+- JPEG.
+- PNG.
+- WebP.
+- HEIC or HEIF where supported.
+- Other existing supported formats.
+
+Validate actual file contents rather than trusting file extensions.
+
+Enforce appropriate file size and image dimension limits.
+
+Handle unsupported or corrupted images gracefully.
+
+Normalize images into compatible formats when necessary.
+
+Preserve original image quality where practical.
+
+### Artwork preview and editing
+
+**Requirement reference S28.04**
+
+Before applying artwork, allow users to:
+
+- Preview the image.
+- Compare it with existing artwork.
+- Crop it to a square.
+- Reposition the crop.
+- Zoom in and out.
+- Rotate the image where appropriate.
+- Preserve the full image instead of cropping.
+- Review image dimensions.
+- Review file size.
+- Confirm or cancel changes.
+
+Preserve original images where practical.
+
+Generate optimized display derivatives.
+
+Do not overwrite existing artwork without intentional user confirmation.
+
+Ensure artwork editing works comfortably on Android and desktop.
+
+### Artwork assignment scope
+
+**Requirement reference S28.05**
+
+Allow users to choose whether artwork applies to:
+
+- The current track only.
+- The entire album.
+- All discs belonging to the same album release.
+- Selected tracks.
+- Selected albums during bulk operations.
+
+Default to the entire matching album when editing from an album page.
+
+Use stable album identifiers rather than relying exclusively on album titles.
+
+Distinguish between different editions, remasters, compilations, and releases.
+
+Do not accidentally apply artwork to unrelated albums.
+
+### Artwork persistence and provenance
+
+**Requirement reference S28.06**
+
+Manually assigned artwork must persist after:
+
+- Closing Planaday.
+- Restarting the phone.
+- Restarting the server.
+- Updating the Android APK.
+- Changing connection addresses.
+- Rescanning the music library.
+- Regenerating thumbnails.
+- Clearing disposable cache entries.
+
+Track artwork provenance, including:
+
+- Manual upload.
+- Embedded artwork.
+- Local folder artwork.
+- Automatically retrieved online artwork.
+- Manually selected online artwork.
+- Existing artwork reuse.
+- Fallback placeholder.
+
+Manual artwork must have priority over automatic discovery.
+
+Do not overwrite manually selected artwork without explicit permission.
+
+Provide a way to restore original artwork.
+
+Distinguish removing a custom override from intentionally disabling artwork.
+
+### Automatic online artwork discovery
+
+**Requirement reference S28.07**
+
+Add or improve artwork discovery using appropriate, permitted metadata providers.
+
+Potential integrations include:
+
+- MusicBrainz.
+- Cover Art Archive.
+- Discogs where properly configured and permitted.
+- Other existing supported metadata providers.
+
+Reuse existing integrations where possible.
+
+Respect:
+
+- Provider API terms.
+- Authentication requirements.
+- Rate limits.
+- Attribution requirements.
+- Artwork usage restrictions.
+
+Do not require paid metadata services for basic artwork management.
+
+Use metadata such as:
+
+- Album title.
+- Album artist.
+- Track artist.
+- Release year.
+- Release edition.
+- Record label.
+- Track count.
+- Disc count.
+- Existing release identifiers.
+- MusicBrainz identifiers.
+- Other available metadata.
+
+Distinguish original releases, remasters, deluxe editions, compilations, live albums, and singles.
+
+Automatically apply artwork only when matching confidence is sufficiently high and automatic retrieval is enabled.
+
+Present ambiguous matches for review.
+
+Do not assign incorrect artwork simply because album names are similar.
+
+### Online album cover search interface
+
+**Requirement reference S28.08**
+
+Implement a Find Album Cover interface.
+
+Automatically populate search fields from existing album metadata.
+
+Allow users to edit:
+
+- Album name.
+- Artist name.
+- Release year.
+- Release edition.
+- Search query.
+
+Display available results with relevant information, where provided:
+
+- Artwork preview.
+- Album title.
+- Artist.
+- Release year.
+- Release edition.
+- Image resolution.
+- Metadata provider.
+- Matching confidence or matching explanation.
+
+Allow users to:
+
+- Preview larger artwork.
+- Compare results with existing artwork.
+- Refine searches.
+- Search another supported provider.
+- Select the correct artwork.
+- Apply the selected image.
+- Cancel without modifying existing artwork.
+- Upload an image manually if no correct result exists.
+
+Do not present uncertain matches as verified.
+
+Preserve manual upload functionality if online providers are unavailable.
+
+### Music library artwork health dashboard
+
+**Requirement reference S28.09**
+
+Add or improve a music library management section that identifies artwork problems across large music collections.
+
+Provide useful statistics such as:
+
+- Total tracks.
+- Total albums.
+- Albums with valid artwork.
+- Albums missing artwork.
+- Albums with broken artwork references.
+- Albums with manually assigned artwork.
+- Albums with embedded artwork.
+- Albums with automatically retrieved artwork.
+- Albums with potentially incorrect artwork.
+- Albums with low-resolution artwork.
+- Artwork cache storage usage.
+- Artwork synchronization status.
+- Pending artwork retrieval jobs.
+- Failed artwork retrieval jobs.
+
+Do not present uncertain artwork matching or quality assessments as confirmed problems.
+
+### Artwork filters and bulk operations
+
+**Requirement reference S28.10**
+
+Allow albums to be filtered or sorted by:
+
+- Missing artwork.
+- Broken artwork.
+- Low-resolution artwork.
+- Custom artwork.
+- Embedded artwork.
+- Automatically retrieved artwork.
+- Recently updated artwork.
+- Artist.
+- Album name.
+- Release year.
+- Recently added albums.
+
+Support bulk operations including:
+
+- Scan the entire library for missing artwork.
+- Scan selected albums.
+- Extract embedded artwork.
+- Discover local folder artwork.
+- Find missing artwork online.
+- Refresh broken artwork references.
+- Retry failed retrieval jobs.
+- Review ambiguous matches.
+- Replace selected album covers.
+- Remove selected custom artwork.
+- Regenerate thumbnails.
+- Rebuild disposable artwork caches.
+
+Bulk operations must provide:
+
+- Progress indicators.
+- Successful operation counts.
+- Failed operation counts.
+- Cancellation.
+- Retry options.
+- Understandable errors.
+- Confirmation for destructive changes.
+
+Do not automatically overwrite manually assigned artwork.
+
+Avoid unnecessary network requests for albums with valid artwork.
+
+Equivalent repeated requirements in this section are incorporated by reference from S28.01. Apply them in this section’s context as well.
+
+### Artwork resolution priority
+
+**Requirement reference S28.13**
+
+Implement a consistent artwork resolution strategy.
+
+Recommended default priority:
+
+1. Manually assigned track-specific artwork.
+2. Manually assigned album artwork.
+3. Embedded front-cover artwork.
+4. Valid local folder artwork.
+5. Previously retrieved and validated online artwork.
+6. Newly retrieved online artwork when enabled.
+7. Theme-compatible placeholder.
+
+Respect intentional artwork removal or disabling.
+
+Ensure all music interfaces use the same resolution logic.
+
+### Artwork storage architecture
+
+**Requirement reference S28.14**
+
+Reuse existing media storage systems where appropriate.
+
+Requirements:
+
+- Stable artwork identifiers.
+- Stable album and track associations.
+- Avoid permanent references to temporary URLs.
+- Avoid storing large image data in frequently synchronized application state.
+- Deduplicate identical artwork where appropriate.
+- Preserve manually uploaded originals.
+- Generate optimized derivatives.
+- Maintain source and modification information.
+- Prevent broken references after library rescans.
+- Use safe storage cleanup.
+- Preserve artwork through application updates.
+
+Do not unnecessarily duplicate large image files.
+
+### Image optimization
+
+**Requirement reference S28.15**
+
+Generate appropriately sized artwork derivatives for different display contexts.
+
+Potential sizes include:
+
+- 64 × 64 for compact controls.
+- 128 × 128 for mini players.
+- 256 × 256 for library grids.
+- 512 × 512 for album views.
+- 1024 × 1024 for high-quality Now Playing views.
+- Original resolution for preservation and editing.
+
+Adjust sizes according to display density and actual performance requirements.
+
+Do not unnecessarily upscale low-resolution images.
+
+Use efficient compression without visibly degrading artwork.
+
+Avoid loading original-resolution images for small thumbnails.
+
+### Artwork caching
+
+**Requirement reference S28.16**
+
+Implement or improve:
+
+- Persistent disk caching.
+- Appropriate memory caching.
+- Thumbnail caching.
+- Cache expiration for externally sourced artwork where appropriate.
+- Cache invalidation when artwork changes.
+- Configurable or sensible cache size limits.
+- Least-recently-used cleanup where appropriate.
+- Duplicate request prevention.
+- Background thumbnail generation.
+- Intelligent upcoming-track prefetching.
+- Failed request backoff.
+
+Do not repeatedly download the same artwork when switching modules.
+
+Do not decode unnecessarily large images on the main UI thread.
+
+Cache cleanup must never delete manually uploaded original artwork.
+
+### Offline artwork functionality
+
+**Requirement reference S28.17**
+
+When offline:
+
+- Display previously cached artwork.
+- Preserve pending manual artwork uploads.
+- Allow local artwork editing where technically possible.
+- Queue changes for synchronization.
+- Avoid repeated failed network requests.
+- Display an appropriate fallback when artwork is unavailable.
+- Resume pending operations when connectivity returns.
+
+Allow users to manage artwork cache storage.
+
+Where appropriate, provide an option to retain artwork for selected offline albums.
+
+### Cross-device artwork synchronization
+
+**Requirement reference S28.18**
+
+When artwork is added or replaced on one device:
+
+- Synchronize the change to the server.
+- Make it available to other connected devices.
+- Invalidate outdated artwork caches.
+- Update the mini player.
+- Update the expanded player.
+- Update music library views.
+- Update album and track views.
+- Update Android media metadata where supported.
+- Preserve pending changes during connection failures.
+
+Use existing synchronization and conflict-resolution architecture.
+
+Handle simultaneous artwork edits predictably.
+
+Do not silently overwrite newer manual artwork with older synchronized metadata.
+
+Ensure artwork works across:
+
+- Local server IP addresses.
+- Local hostnames.
+- Tailscale IP addresses.
+- Tailscale hostnames.
+- Remote connections.
+- Other existing supported connection methods.
+
+### Security and validation
+
+**Requirement reference S28.19**
+
+Validate all uploaded images.
+
+Enforce sensible file size and dimension limits.
+
+Safely handle malformed files.
+
+If supporting remote image URLs, implement appropriate protections against:
+
+- Unsafe server-side requests.
+- Unauthorized access to internal resources.
+- Malicious redirects.
+- Oversized downloads.
+- Invalid content types.
+- Malicious image content.
+- Credential exposure.
+
+Do not weaken existing authentication or server security.
+
+### Performance requirements
+
+**Requirement reference S28.20**
+
+Artwork management must not introduce:
+
+- Music playback interruptions.
+- Increased audio buffering.
+- UI freezes.
+- Excessive memory consumption.
+- Unnecessary image downloads.
+- Excessive background network requests.
+- Excessive battery consumption.
+- Large startup delays.
+- Repeated image decoding.
+- Unnecessary database writes.
+- Excessive synchronization payloads.
+- Slow library scrolling.
+
+Use appropriate background workers or server-side processing for expensive operations.
+
+Prioritize playback and user interaction over background artwork scanning.
+
+Do not introduce a GPU requirement for basic artwork management.
+
+### Testing requirements
+
+**Requirement reference S28.21**
+
+Verify:
+
+- Manual artwork upload on Android.
+- Manual artwork upload on desktop.
+- Artwork preview and cropping.
+- Artwork replacement.
+- Track-level assignment.
+- Album-level assignment.
+- Multi-disc album assignment.
+- Bulk artwork operations.
+- Embedded artwork discovery.
+- Local folder artwork discovery.
+- Online artwork search.
+- Ambiguous match handling.
+- Unsupported image handling.
+- Corrupted image handling.
+- Manual artwork priority.
+- Artwork persistence after restart.
+- Artwork persistence after library rescan.
+- Artwork persistence after APK update.
+- Cross-device synchronization.
+- Offline artwork availability.
+- Pending offline changes.
+- Cache invalidation.
+- Cache cleanup safety.
+- Thumbnail generation.
+- Connection switching.
+- Local network access.
+- Tailscale access.
+- Rapid track switching.
+- Music playback during artwork processing.
+- Optional source-file editing safety.
+
+Test online providers only where network access and required credentials are available.
+
+Clearly document unavailable integrations or unverified behavior.
+
+### delivery requirements
+
+**Requirement reference S28.22**
+
+Provide:
+
+- Summary of implemented artwork management functionality.
+- Supported artwork sources.
+- Supported image formats.
+- Online provider integrations.
+- Provider configuration requirements.
+- Artwork storage architecture.
+- Artwork caching architecture.
+- Artwork synchronization behavior.
+- Offline artwork behavior.
+- Metadata editing functionality.
+- Optional source-file editing behavior.
+- Bulk artwork management functionality.
+- Screenshots where available.
+- List of files changed.
+- Automated test results.
+- Android testing results.
+- Cross-device synchronization test results.
+- Performance measurements where available.
+- Remaining issues and limitations.
+- Updated development changelog.
+- Clear repository commits.
+
+Update the persistent implementation record.
+
+### acceptance criteria
+
+**Requirement reference S28.phase-4-acceptance-criteria**
+
+original requirements 28 is complete when:
+
+- I can manually add album artwork from my phone.
+- I can manually add album artwork from my desktop.
+- I can replace incorrect artwork.
+- I can preview and crop artwork.
+- I can apply artwork to a song or album.
+- I can search supported online artwork providers.
+- I can manage missing artwork across my library.
+- I can perform bulk artwork operations.
+- Manual artwork is protected from automatic replacement.
+- Artwork persists after application restarts and library rescans.
+- Artwork synchronizes between devices.
+- Cached artwork remains available offline.
+- Artwork works across supported connection methods.
+- Artwork processing does not interrupt music playback.
+- Existing music files and user data remain protected.
+- All previous phase improvements remain functional.
+
+Complete original requirements 28 before beginning original requirements 29.
+
+## Workstream 2: Artwork management acceptance
+
+### Artwork management verification
+
+**Requirement reference S30.08**
+
+Verify users can:
+
+- Upload artwork from Android.
+- Upload artwork from desktop.
+- Select an image using supported device pickers.
+- Preview artwork.
+- Crop artwork.
+- Reposition artwork.
+- Replace existing artwork.
+- Assign artwork to individual tracks.
+- Assign artwork to entire albums.
+- Assign artwork across multi-disc releases.
+- Search supported online providers.
+- Filter missing artwork.
+- Perform bulk artwork discovery.
+- Perform bulk artwork repair.
+- Edit music metadata.
+- Cancel changes without modifying existing artwork.
+
+Verify manual artwork is protected against unintended automatic replacement.
+
+If optional source-file metadata writing was implemented, verify that it preserves audio quality and does not corrupt files or remove unrelated metadata.
+
+Equivalent repeated requirements in this section are incorporated by reference from S28.01, S28.10. Apply them in this section’s context as well.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

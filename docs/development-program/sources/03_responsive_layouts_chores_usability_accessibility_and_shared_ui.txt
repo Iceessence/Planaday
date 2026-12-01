@@ -1,0 +1,1041 @@
+# PLANADAY — CONSOLIDATED PROMPT 03 OF 32
+## Responsive layouts, Chores usability, accessibility and shared UI
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–02 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Build on prompt 02 controls; unify responsive layouts and labels, especially Chores. Reuse the existing design system and preserve accessibility.
+
+Additional source context:
+- The daily-use goal spans planning, productivity, music, household management, Smart Home, knowledge management, professional work, alarms and timers, time management, personal analytics, automation, and AI-assisted workflows.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Cross-module visual refinement and navigation
+
+### Beautiful Android and desktop interfaces
+
+**Requirement reference S08.03**
+
+Refine the entire application.
+
+Preserve:
+
+- Simple Mode.
+- Advanced Mode.
+- Custom themes.
+- User-defined layouts.
+- Custom Tabs.
+- Customizable Android navigation.
+- Independent desktop navigation preferences.
+- Every existing module.
+
+Ensure:
+
+- Responsive desktop layouts.
+- Intentional Android layouts.
+- Readable typography.
+- Consistent spacing.
+- Accessible touch targets.
+- Predictable navigation.
+- Responsive tables.
+- Efficient scrolling.
+- Accessible forms.
+- Predictable dialogs.
+- Correct keyboard handling.
+- Proper safe areas.
+- Consistent loading states.
+- Understandable error states.
+- Appropriate empty states.
+- Screen-reader support.
+- Font scaling.
+- Reduced-motion support.
+
+Make every authorized enabled module usable in Simple Mode without removing advanced capabilities.
+
+Do not introduce decorative complexity that harms performance.
+
+### Music interface refinement
+
+**Requirement reference S08.04**
+
+Ensure the expanded Music player remains completely opaque.
+
+Prevent overlap with:
+
+- Planner controls.
+- Floating Add buttons.
+- Android navigation.
+- Audio visualizations.
+- Dialogs.
+- Keyboard interactions.
+
+Provide powerful desktop music tables and analytics dashboards.
+
+Provide touch-friendly Android layouts.
+
+Allow customizing song-row metadata and statistics.
+
+Ensure gesture boundaries remain correct.
+
+Prevent accidental track skipping.
+
+Verify ratings, volume, seek controls, menus, queue editing, Metadata Studio and analytics are accessible and responsive.
+
+Preserve high-quality native audio.
+
+### Smart Home and Clock interface refinement
+
+**Requirement reference S08.05**
+
+Ensure Smart Home has the same visual quality as other major modules.
+
+Verify:
+
+- Existing dashboard access.
+- Native dashboard layouts.
+- Device widgets.
+- Connection status.
+- Pending-state feedback.
+- Confirmed device states.
+- Stale state indicators.
+- Appropriate sensitive-action confirmation.
+
+Refine Clock:
+
+- Large readable time displays.
+- Clear alarm cards.
+- Visible skip and pause indicators.
+- Easy timer creation.
+- Clear stopwatch controls.
+- World Clock.
+- Bedtime.
+- Focus sessions.
+- Fullscreen alarm dismissal.
+- Fullscreen timer completion.
+
+Alarm dismissal must be especially simple and reliable.
+
+Preserve actual native functionality rather than replacing it with visual mockups.
+
+### Navigation and module accessibility
+
+**Requirement reference S08.06**
+
+Preserve customizable Android one-row and two-row navigation.
+
+Allow choosing, ordering and labeling authorized modules.
+
+Support Music, Smart Home, Clock, Time Suite, Custom Tabs and all other appropriate modules.
+
+Maintain access to:
+
+- Complete module directory.
+- Android More menu.
+- Desktop sidebar.
+- Settings.
+- Global Search.
+- Command Palette.
+
+Do not permanently hide modules merely because they are absent from bottom navigation.
+
+Explain why any module is hidden or unavailable.
+
+Preserve navigation preferences during APK upgrades.
+
+Verify founder and Pro entitlement behavior.
+
+### UI consistency and usability
+
+**Requirement reference S24.09**
+
+Audit every module on Android and desktop.
+
+Correct:
+
+- Clipped text inputs.
+- Unreadable field labels.
+- Missing mobile keyboards.
+- Restrictive numeric input fields.
+- Poor responsive layouts.
+- Inaccessible controls.
+- Inconsistent design.
+- Broken album artwork.
+- Missing artwork customization.
+- Unclear settings scopes.
+- Incorrect synchronization indicators.
+- Confusing inheritance behavior.
+- Hidden or inaccessible modules.
+
+Verify that every visible control performs its advertised function.
+
+Make advanced settings powerful without overwhelming users who prefer Simple mode.
+
+### Visual consistency
+
+**Requirement reference S29.13**
+
+Make Planaday feel like a premium, professionally developed application across all modules.
+
+Prioritize:
+
+- Consistent spacing.
+- Consistent typography.
+- Clear visual hierarchy.
+- Logical organization.
+- Predictable interactions.
+- Efficient screen utilization.
+- Discoverable functionality.
+- Progressive disclosure of advanced options.
+- Native-quality Android behavior.
+- High-quality music artwork presentation.
+- Consistent loading and error states.
+
+Preserve existing personalization options.
+
+Do not remove advanced functionality to simplify the application.
+
+Equivalent repeated requirements in this section are incorporated by reference from S08.03. Apply them in this section’s context as well.
+
+## Workstream 2: Chores, responsive layout and accessibility
+
+### Redesign the Chores creation and editing interface
+
+**Requirement reference S26.01**
+
+The current Chores interface is extremely difficult to use on Android.
+
+Reported problems include:
+
+- The chore name input only displays approximately four letters while typing.
+- The location input is extremely narrow.
+- Several fields have no understandable labels.
+- Selected dropdown values are truncated.
+- The recurrence interval field occupies disproportionately large amounts of space.
+- The Add button consumes valuable horizontal space.
+- Advanced options are crowded together.
+- Desktop-style layouts are compressed into mobile screens.
+- Floating controls and the music player obstruct form content.
+
+Redesign both chore creation and chore editing.
+
+### Required mobile layout
+
+Prioritize a vertical, mobile-first form containing:
+
+- Chore Name — full-width text input.
+- Location / Room — full-width searchable and creatable input.
+- Recurrence Mode — clearly labeled selector.
+- Repeat Interval — appropriately sized numeric input.
+- Recurrence Time Unit.
+- Estimated Duration.
+- Difficulty.
+- Energy Required.
+- Linked Supplies.
+- Reminder Settings.
+- Notification Settings.
+- All other existing chore options.
+- A clearly visible Add Chore or Save Changes button.
+
+Preserve all seven existing recurrence modes.
+
+Preserve completion-based recurrence, fixed schedules, historical replay, room health, reminders, linked supplies, and all other existing capabilities.
+
+Use collapsible advanced sections where appropriate.
+
+Do not force users to navigate through advanced settings to create a basic chore.
+
+Ensure long chore names and locations can be comfortably entered, reviewed, and edited.
+
+### Desktop and tablet layouts
+
+Use additional columns when sufficient space exists.
+
+Group related controls logically.
+
+Do not force mobile layouts onto large desktop displays or desktop layouts onto narrow mobile screens.
+
+### Application-wide field labels
+
+**Requirement reference S26.02**
+
+Audit every existing form, input, dropdown, toggle, checkbox, slider, date picker, time picker, and selection control.
+
+Every field must have an understandable purpose.
+
+Requirements:
+
+- Persistent visible labels.
+- Labels remain visible after values are entered.
+- Required and optional indicators where appropriate.
+- Clear measurement units.
+- Clear duration units.
+- Clear currency and percentage units.
+- Concise explanations for complex settings.
+- Accessible validation messages.
+- Programmatically associated labels.
+- Consistent terminology.
+- Understandable selected dropdown values.
+- Clear distinction between editable and selection-only controls.
+- Clear indications when users can search or create new entries.
+
+Do not rely exclusively on placeholder text.
+
+Do not rely exclusively on hover tooltips.
+
+Do not assume users understand the application because they have used previous versions.
+
+A first-time user should never have to guess what an input box is for.
+
+### Application-wide responsive layout audit
+
+**Requirement reference S26.03**
+
+Inspect all existing:
+
+- Modules.
+- Dashboards.
+- Creation forms.
+- Editing forms.
+- Settings pages.
+- Dialogs.
+- Popups.
+- Drawers.
+- Sidebars.
+- Dropdowns.
+- Search interfaces.
+- Navigation elements.
+
+Identify and fix:
+
+- Narrow inputs.
+- Unnecessary text truncation.
+- Missing labels.
+- Overlapping buttons.
+- Overflowing cards.
+- Forms extending beyond the viewport.
+- Unnecessary horizontal scrolling.
+- Excessively large or small controls.
+- Incorrect fixed widths.
+- Unusable multi-column layouts.
+- Dialogs extending outside the screen.
+- Inconsistent spacing.
+- Incorrect alignment.
+- Content hidden behind navigation.
+- Content hidden behind floating controls.
+- Dropdown menus clipped by parent containers.
+- Inputs that waste most of their width on icons or padding.
+- Excessive decorative elements that reduce usable screen space.
+
+Inspect existing CSS and layout architecture for:
+
+- Fixed-width constraints.
+- Inappropriate flex shrinking.
+- Incorrect grid sizing.
+- Incorrect minimum widths.
+- Overflow rules.
+- Incorrect viewport calculations.
+- Inappropriate breakpoints.
+- Incorrect absolute or fixed positioning.
+
+Use responsive layouts, sensible minimum widths, flexible sizing, and appropriate breakpoints.
+
+Do not solve layout problems by shrinking all text and controls.
+
+### Required viewport support
+
+**Requirement reference S26.04**
+
+Test at minimum the following logical viewport widths:
+
+- 320px.
+- 360px.
+- 390px.
+- 412px.
+- 430px.
+- 480px.
+- 768px.
+- 1024px.
+- 1440px.
+- 1920px.
+- 2560px.
+- 3840px.
+
+Support:
+
+- Android phones.
+- Tablets.
+- Desktop computers.
+- Portrait orientation.
+- Landscape orientation.
+- Increased Android display scaling.
+- Increased system font sizes.
+- Desktop browser zoom.
+- High-resolution displays.
+
+Specifically verify the Android APK on a Google Pixel 11 Pro XL or a representative Android emulator where available.
+
+These widths refer to logical viewport dimensions, not physical display resolutions.
+
+### Android keyboard resizing and viewport handling
+
+**Requirement reference S26.05**
+
+Preserve the keyboard activation fixes implemented in original requirements 25.
+
+When the Android keyboard opens:
+
+- Keep the active input visible.
+- Scroll the page appropriately.
+- Keep important actions accessible.
+- Prevent content from scrolling behind the status bar.
+- Avoid unexpected layout jumps.
+- Prevent the keyboard from covering the active input.
+- Adapt fixed navigation appropriately.
+- Adapt floating controls appropriately.
+- Adapt the persistent music player.
+- Preserve cursor position.
+- Preserve input focus.
+- Keep dropdown suggestions accessible.
+- Keep relevant validation messages visible.
+- Account for the reduced viewport height.
+
+When the keyboard closes:
+
+- Restore the appropriate layout.
+- Preserve entered values.
+- Preserve unsaved form state.
+- Restore floating controls.
+- Avoid unexpected scrolling.
+- Avoid excessive empty space.
+- Allow immediate keyboard reopening.
+
+Inspect Android WebView or native container behavior according to the existing architecture.
+
+Investigate:
+
+- Keyboard resizing.
+- Visual viewport handling.
+- Safe-area insets.
+- Edge-to-edge display behavior.
+- Android status bar handling.
+- Android navigation bar handling.
+- Soft input mode.
+- Native window insets.
+- Scroll container behavior.
+
+Do not introduce conflicting keyboard resize mechanisms.
+
+### Fix floating controls and persistent interface overlaps
+
+**Requirement reference S26.06**
+
+Audit interactions between:
+
+- Top application header.
+- Alarm indicators.
+- Timer indicators.
+- Bottom navigation.
+- Persistent music player.
+- Floating action buttons.
+- Notifications.
+- Dialogs.
+- Dropdown menus.
+- Android keyboard.
+- Android system bars.
+
+Ensure these elements do not obstruct editable fields or essential actions.
+
+Implement appropriate behavior such as:
+
+- Temporarily collapsing floating controls during editing.
+- Repositioning floating buttons.
+- Reserving appropriate layout space.
+- Allowing content to scroll above persistent controls.
+- Adapting the mini player when the keyboard opens.
+- Restoring previous interface states when editing ends.
+- Preventing overlays from intercepting intended input taps.
+- Maintaining consistent stacking order.
+- Preventing dropdown clipping.
+
+Do not stop music playback simply because the music player needs to collapse or reposition.
+
+Do not remove existing music controls.
+
+### Improve shared responsive components
+
+**Requirement reference S26.07**
+
+Reuse and improve existing shared UI components for:
+
+- Form layouts.
+- Field labels.
+- Input wrappers.
+- Validation messages.
+- Responsive grids.
+- Dialogs.
+- Drawers.
+- Floating buttons.
+- Dropdown containers.
+- Tooltips.
+- Loading states.
+- Empty states.
+- Error states.
+
+Ensure these components inherit the corrected input behavior from original requirements 25.
+
+Use consistent spacing, typography, sizing, and responsive behavior.
+
+Maintain Planaday's existing visual identity and theme customization.
+
+Avoid introducing a heavy new UI framework unless technically justified.
+
+### Accessibility improvements
+
+**Requirement reference S26.08**
+
+Aim for minimum 48 × 48 dp touch targets on Android.
+
+Ensure:
+
+- Readable typography.
+- Adequate spacing.
+- Sufficient contrast.
+- Visible focus indicators.
+- Logical keyboard navigation.
+- Screen reader compatibility.
+- Accessible field labels.
+- Accessible comboboxes.
+- Understandable validation messages.
+- Support for increased font sizes.
+- Support for display scaling.
+- Controls are distinguishable from surrounding content.
+- Users do not need to tap tiny portions of fields.
+- Status information is not communicated exclusively through color.
+
+Maintain compatibility with existing themes.
+
+### Audit every existing module
+
+**Requirement reference S26.09**
+
+Discover the complete module inventory from the repository.
+
+Inspect responsive layouts, labels, touch targets, dialogs, and keyboard behavior across:
+
+- Today.
+- Calendar.
+- Tasks.
+- Chores.
+- Room Health.
+- Notes.
+- Projects.
+- Habits.
+- Goals.
+- Routines.
+- Alarms.
+- Timers.
+- Reminders.
+- Finance.
+- Expenses.
+- Receipts.
+- Shopping.
+- Inventory.
+- Supplies.
+- Meal planning.
+- Recipes.
+- Health and fitness.
+- Analytics.
+- Time tracking.
+- Music.
+- Home Assistant.
+- Automations.
+- Weather.
+- Documents.
+- Connection management.
+- Account settings.
+- Application settings.
+- Appearance settings.
+- Professional tools.
+- All additional existing modules.
+
+Fix discovered problems rather than merely documenting them.
+
+Do not create unrelated modules that do not already exist.
+
+### Visual quality
+
+**Requirement reference S26.10**
+
+Make Planaday feel like a professionally developed application rather than a desktop website compressed onto a phone.
+
+Prioritize:
+
+- Clear visual hierarchy.
+- Logical form organization.
+- Consistent spacing.
+- Readable typography.
+- Native-quality mobile behavior.
+- Progressive disclosure of advanced features.
+- Minimal unnecessary visual clutter.
+
+Do not remove advanced functionality simply to simplify the interface.
+
+Equivalent repeated requirements in this section are incorporated by reference from S29.13. Apply them in this section’s context as well.
+
+### Testing requirements
+
+**Requirement reference S26.11**
+
+Add or expand responsive and interaction regression tests.
+
+Verify:
+
+- Chore names remain readable while typing.
+- Locations remain readable and editable.
+- Field labels remain visible.
+- Dropdown values remain understandable.
+- Forms do not overflow.
+- Buttons do not overlap fields.
+- Dialogs remain within usable screen boundaries.
+- Keyboard opening does not obscure the active input.
+- Keyboard closing restores the layout.
+- Music and floating controls do not obstruct forms.
+- Increased font sizes remain usable.
+- Portrait and landscape layouts work.
+- Desktop layouts remain functional.
+- Existing numeric input fixes remain functional.
+- Existing keyboard activation fixes remain functional.
+- All recurrence modes continue working.
+- Room health and completion history remain intact.
+- Offline editing and synchronization continue working.
+
+Use actual Android testing where available.
+
+Do not claim Android keyboard compatibility based solely on desktop browser testing.
+
+### Preserve existing data
+
+**Requirement reference S26.12**
+
+Preserve all existing accounts, settings, databases, chores, locations, completion history, integrations, themes, server addresses, offline data, and synchronization state.
+
+Preserve the Android application ID and signing configuration.
+
+Avoid destructive migrations.
+
+Do not require uninstalling the existing APK.
+
+### delivery requirements
+
+**Requirement reference S26.13**
+
+Provide:
+
+- Confirmed root causes of the responsive layout problems.
+- Summary of the Chores interface redesign.
+- Before-and-after screenshots where available.
+- List of modules audited.
+- List of modules modified.
+- List of shared components improved.
+- List of files changed.
+- Responsive viewport test results.
+- Android keyboard resizing test results.
+- Accessibility improvements.
+- Automated regression test results.
+- Remaining issues and limitations.
+- Updated development changelog.
+- Clear repository commits.
+
+Update the persistent implementation record created during original requirements 25.
+
+### acceptance criteria
+
+**Requirement reference S26.phase-2-acceptance-criteria**
+
+original requirements 26 is complete when:
+
+- Chore names are comfortably readable.
+- Location fields are full-width and usable.
+- Every important input has a visible label.
+- Mobile forms no longer compress unrelated controls into narrow rows.
+- Advanced settings remain accessible.
+- Android keyboard opening does not break layouts.
+- Floating controls do not obstruct important content.
+- All existing modules have undergone a responsive layout audit.
+- Mobile, tablet, and desktop layouts remain usable.
+- original requirements 25 improvements remain functional.
+- Existing functionality and user data are preserved.
+
+Complete original requirements 26 before beginning original requirements 27.
+
+Do not begin the major music artwork management implementation during this phase.
+
+### Accessibility and touch interaction
+
+**Requirement reference S29.12**
+
+Perform a final application-wide accessibility audit.
+
+Aim for minimum 48 × 48 dp Android touch targets.
+
+Ensure:
+
+- Sufficient spacing.
+- Readable typography.
+- Appropriate contrast.
+- Accessible comboboxes.
+- Accessible music controls.
+- Accessible artwork management.
+- Appropriate artwork descriptions.
+- Support for increased system font sizes.
+- Support for Android display scaling.
+- Support for desktop keyboard and mouse navigation.
+- No reliance exclusively on color for status.
+- No unnecessary visual clutter.
+
+Test existing themes and customization options.
+
+Ensure themes do not produce unreadable text or controls.
+
+Equivalent repeated requirements in this section are incorporated by reference from S26.02, S26.08. Apply them in this section’s context as well.
+
+## Workstream 3: Module inventory and shared UI
+
+### Complete application-wide module inventory
+
+**Requirement reference S29.01**
+
+Discover every existing module and submodule directly from the repository.
+
+Create or update a comprehensive audit checklist.
+
+Include existing modules such as:
+
+- Today.
+- Calendar.
+- Tasks.
+- Chores.
+- Room Health.
+- Notes.
+- Projects.
+- Habits.
+- Goals.
+- Routines.
+- Alarms.
+- Timers.
+- Reminders.
+- Finance.
+- Budgeting.
+- Expenses.
+- Receipts.
+- Shopping lists.
+- Inventory.
+- Supplies.
+- Meal planning.
+- Recipes.
+- Health and fitness.
+- Personal analytics.
+- Time tracking.
+- Music.
+- Music library.
+- Music metadata management.
+- Album artwork management.
+- Home Assistant.
+- Automations.
+- Weather.
+- PDF and document management.
+- Account management.
+- Connection management.
+- Server settings.
+- Synchronization settings.
+- Application settings.
+- Theme customization.
+- Professional and productivity tools.
+- All additional existing modules.
+
+Do not create placeholder modules simply because they appear in this list.
+
+### Audit every module
+
+**Requirement reference S29.02**
+
+For each existing module, inspect applicable:
+
+1. Creation forms.
+2. Editing forms.
+3. Settings forms.
+4. Search controls.
+5. Filtering controls.
+6. Numeric inputs.
+7. Text inputs.
+8. Dropdowns.
+9. Dialogs.
+10. Popups.
+11. Mobile layouts.
+12. Desktop layouts.
+13. Android keyboard activation.
+14. Keyboard resizing.
+15. Input focus retention.
+16. Searchable selectors.
+17. Creatable selectors.
+18. Offline behavior.
+19. Validation.
+20. Data persistence.
+21. Synchronization.
+22. Field labels.
+23. Accessibility.
+24. Image rendering.
+25. Image uploads.
+26. Loading states.
+27. Error states.
+28. Connection-dependent functionality.
+29. Performance.
+30. Shared component usage.
+
+Fix remaining problems rather than merely documenting them.
+
+Ensure no module still uses the broken numeric input patterns or keyboard behavior corrected in original requirements 25.
+
+Ensure no module retains the unusable mobile layouts corrected in original requirements 26.
+
+Ensure image-handling problems corrected in original requirements 27 and 4 do not remain elsewhere.
+
+### Standardize shared UI architecture
+
+**Requirement reference S29.03**
+
+Inspect existing reusable components and eliminate unnecessary duplication where practical.
+
+Improve shared implementations for:
+
+- Text inputs.
+- Numeric inputs.
+- Currency inputs.
+- Percentage inputs.
+- Duration inputs.
+- Quantity inputs.
+- Multiline inputs.
+- Searchable dropdowns.
+- Creatable dropdowns.
+- Comboboxes.
+- Multi-select controls.
+- Date pickers.
+- Time pickers.
+- Checkboxes.
+- Radio buttons.
+- Toggles.
+- Sliders.
+- Field labels.
+- Validation messages.
+- Responsive forms.
+- Dialogs.
+- Drawers.
+- Floating action buttons.
+- Tooltips.
+- Loading states.
+- Empty states.
+- Error states.
+- Image display components.
+- Image upload components.
+- Image selection components.
+- Image previews.
+- Album artwork components.
+- Media fallback states.
+
+Each component should support appropriate:
+
+- Responsive sizing.
+- Accessibility.
+- Keyboard interaction.
+- Focus handling.
+- Validation.
+- Disabled states.
+- Read-only states.
+- Existing theme customization.
+- Offline behavior where applicable.
+
+Reuse existing implementations rather than introducing duplicate component systems.
+
+Avoid large unnecessary dependencies.
+
+## Workstream 4: Planner and Chores acceptance
+
+### Complete verification of Calendar, Notes, Tasks and Chores
+
+**Requirement reference S08.07**
+
+Give these core modules comparable attention to Music, Smart Home and Clock.
+
+Preserve and verify:
+
+- Date-aware Daily Spread.
+- Weekly Spread.
+- Monthly Spread.
+- Yearly Spread.
+- Shared canonical records.
+- Accurate period statistics.
+- Unlimited independent notes.
+- Daily journal options.
+- Task scheduling.
+- Task completion history.
+- Chore recurrence.
+- Chore freshness.
+- Historical information.
+- Calendar navigation state.
+- Cross-module relationships.
+
+Verify repaired recurrence, overnight duration, task completion and multi-currency calculations.
+
+Test:
+
+- Creating records.
+- Editing records.
+- Deleting records.
+- Undo.
+- Redo.
+- Trash.
+- Restoration.
+- Search.
+- Filtering.
+- Offline operation.
+- Synchronization.
+- Shared permissions.
+- Attachments.
+- Large datasets.
+
+Do not allow advanced modules to degrade these core planning tools.
+
+### Android keyboard layout verification
+
+**Requirement reference S30.04**
+
+Verify:
+
+- Active inputs remain visible.
+- Forms scroll appropriately.
+- Content does not scroll behind the status bar.
+- Important actions remain accessible.
+- Keyboard opening does not cause excessive layout jumps.
+- Floating controls do not obstruct editing.
+- The mini music player adapts appropriately.
+- Dropdown suggestions remain accessible.
+- Unsaved form values remain intact.
+- Android back gestures work correctly.
+- Safe-area and system bar handling remain correct.
+
+Test with Gboard and other available Android input methods.
+
+Equivalent repeated requirements in this section are incorporated by reference from S26.11. Apply them in this section’s context as well.
+
+### Responsive layout verification
+
+**Requirement reference S30.05**
+
+Test the following logical viewport widths:
+
+- 320px.
+- 360px.
+- 390px.
+- 412px.
+- 430px.
+- 480px.
+- 768px.
+- 1024px.
+- 1440px.
+- 1920px.
+- 2560px.
+- 3840px.
+
+Verify:
+
+- Chore names remain readable.
+- Persistent labels remain visible.
+- Dropdown selections remain understandable.
+- Forms do not overflow.
+- Buttons do not overlap.
+- Floating controls do not obscure content.
+- Long names do not break layouts.
+- Increased system font sizes remain usable.
+- Portrait and landscape orientations work.
+- Music player controls adapt appropriately.
+- Album artwork management remains usable.
+- Existing themes remain compatible.
+
+Use automated responsive screenshots where practical.
+
+Perform visual inspection rather than relying exclusively on test assertions.
+
+Equivalent repeated requirements in this section are incorporated by reference from S26.11. Apply them in this section’s context as well.
+
+### Chores and room health regression testing
+
+**Requirement reference S30.06**
+
+Verify:
+
+- Chore creation.
+- Chore editing.
+- Chore completion.
+- Chore deletion.
+- All seven recurrence modes.
+- Completion-based recurrence.
+- Late completion recalculation.
+- Fixed schedules.
+- Existing room associations.
+- New room creation.
+- Room editing.
+- Room health calculations.
+- Historical replay.
+- Completion history.
+- Reminder settings.
+- Notification settings.
+- Linked supplies.
+- CSV export.
+- Existing filters.
+- Offline creation.
+- Offline editing.
+- Synchronization.
+
+Preserve existing chore data and historical records.
+
+Ensure responsive layout changes have not altered business logic.
+
+### Accessibility verification
+
+**Requirement reference S30.14**
+
+Verify:
+
+- Appropriate Android touch target sizes.
+- Readable text.
+- Sufficient contrast.
+- Keyboard navigation.
+- Screen reader labels.
+- Accessible form validation.
+- Accessible searchable selectors.
+- Increased system font sizes.
+- Android display scaling.
+- Existing theme compatibility.
+- Clear status indicators.
+- No reliance exclusively on color.
+
+Fix remaining significant accessibility problems.
+
+Equivalent repeated requirements in this section are incorporated by reference from S26.08, S29.12. Apply them in this section’s context as well.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

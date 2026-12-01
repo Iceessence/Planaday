@@ -1,0 +1,785 @@
+# PLANADAY — CONSOLIDATED PROMPT 15 OF 32
+## Music analytics, playlists, listening history and cross-device playback
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–14 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Complete listening-event and analytics architecture; use prompt 14 recording identity and prompt 10 sync. Verify all three music phases end-to-end.
+
+Additional source context:
+- The daily-use goal spans planning, productivity, music, household management, Smart Home, knowledge management, professional work, alarms and timers, time management, personal analytics, automation, and AI-assisted workflows.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Canonical listening events and statistics
+
+### Canonical listening-event architecture
+
+**Requirement reference S04.02**
+
+Use one canonical listening-event architecture across Android, Windows, browser and offline playback.
+
+Preserve accurate playback intervals and durable native SQLite playback journaling.
+
+Track actual listening duration separately from unique audio coverage.
+
+Account for:
+
+- Playback speed.
+- Pauses.
+- Seeks.
+- Buffering.
+- Repeats.
+- Track transitions.
+- Automatic advancement.
+- Manual track selection.
+- Playback failures.
+- Device changes.
+- Offline playback.
+
+Do not count paused or buffering time as listening.
+
+Do not classify automatic advancement, errors or unintended interruptions as deliberate skips.
+
+Prevent duplicate native and JavaScript events.
+
+Do not invent unavailable historical information.
+
+Maintain stable identities scoped to the appropriate account, logical music server and recording.
+
+Document all statistical definitions, formulas, denominators and threshold rules.
+
+Keep unknown values distinct from genuine zero values.
+
+### Extensive individual song statistics
+
+**Requirement reference S04.03**
+
+Track all meaningful available information.
+
+### Playback
+
+- Total playback starts.
+- Qualified plays.
+- Completed plays.
+- Partial plays.
+- Full-song completion count.
+- Total listening seconds, minutes and hours.
+- Average listening duration.
+- Median listening duration.
+- Longest continuous listen.
+- Shortest intentional listen.
+- Average song coverage.
+- Median song coverage.
+- Average completion percentage.
+- Consecutive completed plays.
+- Unique listening sessions.
+- Active listening days, weeks and months.
+
+### Skipping and interaction
+
+- Total intentional skips.
+- Early skips.
+- Middle-of-song skips.
+- Late skips.
+- Skip percentage.
+- Average skip position.
+- Median skip position.
+- Most common skip position.
+- Previous-track requests.
+- Next-track requests.
+- Manual selections.
+- Shuffle selections.
+- Radio selections.
+- Automatic queue selections.
+- Pause count.
+- Resume count.
+- Seek count.
+- Forward seeks.
+- Backward seeks.
+
+### Repetition
+
+- Repeat count.
+- Repeat-one plays.
+- Consecutive replays.
+- Maximum consecutive plays.
+- Repeated listening sections.
+- Most replayed section.
+- Time spent replaying sections.
+- Average interval between plays.
+
+### Historical information
+
+- First played date.
+- Last played date.
+- First completed date.
+- Last completed date.
+- Days since last played.
+- Days since last completed.
+- Most active listening day.
+- Most active listening month.
+- Listening frequency.
+- Recent listening trends.
+- Lifetime listening trends.
+
+### Preferences
+
+- Current ten-star rating.
+- Original rating.
+- Highest historical rating.
+- Lowest historical rating.
+- Average historical rating.
+- Rating change count.
+- Rating history.
+- Favorite history where recorded.
+- Playlist memberships.
+- Smart playlist memberships.
+- Custom tags.
+- Personal notes.
+- Favorite song sections.
+
+### Playback environment
+
+- Offline plays.
+- Streamed plays.
+- Direct-stream plays.
+- Transcoded plays.
+- Listening by device.
+- Listening by server.
+- Listening by playback source.
+- Playback errors.
+- Buffering frequency.
+- Total buffering duration.
+
+Allow configurable qualified-play, completion and early-skip thresholds.
+
+Preserve sufficient source information to recompute derived statistics where appropriate.
+
+### Song-level listening heatmaps
+
+**Requirement reference S04.04**
+
+Create interactive visualizations showing which portions of songs I listen to most frequently.
+
+Display:
+
+- Listening coverage across the track.
+- Most replayed sections.
+- Frequently skipped sections.
+- Common stopping points.
+- Common seek destinations.
+- Average listening coverage by song percentage.
+- Listening-duration distributions.
+
+Allow:
+
+- Selecting a section to seek directly to it.
+- Creating favorite sections.
+- Adding bookmarks.
+- Viewing different date ranges.
+- Comparing historical listening patterns.
+
+Generate statistics from actual playback intervals.
+
+Do not fabricate historical section coverage from ordinary play counts.
+
+### Artist, album and genre analytics
+
+**Requirement reference S04.05**
+
+Provide detailed aggregate statistics for:
+
+- Artists.
+- Album artists.
+- Albums.
+- Genres.
+- Subgenres.
+- Decades.
+- Other supported groupings.
+
+Include:
+
+- Total listening time.
+- Qualified plays.
+- Completed plays.
+- Unique tracks heard.
+- Available tracks.
+- Never-played tracks.
+- Never-completed tracks.
+- Rated and unrated tracks.
+- Average rating.
+- Rating distribution.
+- Most played track.
+- Most skipped track.
+- Highest-rated track.
+- Lowest-rated track.
+- Average completion.
+- Skip rate.
+- Repeat frequency.
+- First and last listened dates.
+- Listening trends.
+- Albums explored.
+- Albums completed.
+- Discography exploration percentage.
+- Listening share relative to the library.
+- Preference changes over time.
+
+Allow comparing artists, albums and genres.
+
+Distinguish exploration of my available library from an artist's complete real-world discography.
+
+Do not imply access to complete discography information unless an appropriate source provides it.
+
+## Workstream 2: Discovery, playlists, analytics studio and organization
+
+### Library-wide and listening behavior analytics
+
+**Requirement reference S04.06**
+
+Support grouping by:
+
+- Artist.
+- Album artist.
+- Album.
+- Genre.
+- Subgenre.
+- Release year.
+- Decade.
+- Record label.
+- Country.
+- Language.
+- Composer.
+- Rating.
+- Audio format.
+- Bitrate.
+- Sample rate.
+- Bit depth.
+- File size.
+- Download status.
+- Listening device.
+- Server.
+- Playlist.
+- Personal tags.
+
+Provide behavioral statistics:
+
+- Listening by hour.
+- Listening by weekday.
+- Daily, weekly, monthly, quarterly and yearly activity.
+- Average listening time per active day.
+- Average listening time per calendar day.
+- Average and longest listening sessions.
+- Listening streaks.
+- Most active periods.
+- Preferred devices.
+- Shuffle versus manual playback.
+- Album versus playlist listening.
+- Radio discovery.
+- Offline versus streamed listening.
+- Artist diversity.
+- Genre diversity.
+- Repetition versus discovery.
+- Listening concentration among favorites.
+- Changes in preferences.
+
+Handle sessions crossing midnight, timezone changes and daylight saving time correctly.
+
+Support arbitrary date ranges, cross-filtering and period comparisons.
+
+### Rankings and personalized discovery
+
+**Requirement reference S04.07**
+
+Provide customizable rankings for:
+
+- Most played songs.
+- Most listened-to songs.
+- Most completed songs.
+- Most skipped songs.
+- Most replayed songs.
+- Highest-rated songs.
+- Lowest-rated songs.
+- Most improved ratings.
+- Declining ratings.
+- Highest completion.
+- Lowest skip percentage.
+- Forgotten favorites.
+- Recently discovered favorites.
+- Never-played music.
+- Never-completed music.
+- Unrated music.
+- Newly discovered artists.
+- Unexplored albums.
+- Highest-rated artists.
+- Highest-rated albums.
+- Fastest-growing preferences.
+
+Support minimum sample-size filters.
+
+Every appropriate ranking should allow:
+
+- Opening the relevant music.
+- Playing results.
+- Creating a playlist.
+- Shuffling results.
+- Filtering results.
+- Saving the report.
+
+Preserve existing duplicate detection, weighted recommendations, daily mixes, weekly mixes and discovery features.
+
+### Comprehensive playlist statistics
+
+**Requirement reference S04.08**
+
+Support both manual and smart playlists.
+
+Provide:
+
+- Song count.
+- Total duration.
+- Average duration.
+- Average rating.
+- Rating distribution.
+- Unique artists.
+- Unique albums.
+- Genre distribution.
+- Release-year distribution.
+- Listening time through the playlist.
+- Qualified plays.
+- Completed plays.
+- Skip rate.
+- Average completion.
+- Unplayed tracks.
+- Unrated tracks.
+- Downloaded tracks.
+- Download storage requirements.
+- Audio quality distribution.
+- Creation date.
+- Modification date.
+- Last played date.
+- Playlist growth history.
+- Overlap with other playlists.
+
+Distinguish actual playback through a playlist from general playback of its member tracks.
+
+### Custom Music Analytics Studio
+
+**Requirement reference S04.09**
+
+Create a configurable analytics workspace supporting:
+
+- Line charts.
+- Bar charts.
+- Pie and donut charts.
+- Histograms.
+- Scatter plots.
+- Stacked charts.
+- Calendar heatmaps.
+- Hour-of-day heatmaps.
+- Song-coverage heatmaps.
+- Distribution charts.
+- Ranking tables.
+- Trend indicators.
+- Statistic cards.
+
+Allow selecting:
+
+- Metric.
+- Grouping.
+- Date range.
+- Filters.
+- Sorting.
+- Chart type.
+- Comparison period.
+- Result count.
+
+Support saved reports and reusable dashboards.
+
+Examples:
+
+- Rating versus skip percentage.
+- Song duration versus completion percentage.
+- Genre trends across years.
+- Ratings by decade.
+- Listening time by artist.
+- Most replayed song sections.
+- Artists increasing in popularity.
+
+Allow clicking chart elements to inspect records or create playlists.
+
+Support CSV, JSON, PDF and Spreadsheet Studio exports where appropriate.
+
+### Personal Music Wrapped and achievements
+
+**Requirement reference S04.10**
+
+Preserve and expand:
+
+- Daily reviews.
+- Weekly reviews.
+- Monthly Music Wrapped.
+- Quarterly Music Wrapped.
+- Annual Music Wrapped.
+- Lifetime reviews.
+- Custom date-range reviews.
+- Listening history calendars.
+- Historical session playback.
+- Rating queues.
+- Forgotten favorites.
+- Never-played libraries.
+- Album completion tracking.
+- Artist exploration.
+- Discovery goals.
+- Listening milestones.
+
+Integrate optional summaries with Calendar and all four planning spreads.
+
+Allow replaying historical sessions and creating playlists from selected periods.
+
+Support goals for:
+
+- Listening hours.
+- Songs discovered.
+- Artists explored.
+- Albums completed.
+- Songs rated.
+- Genres explored.
+- Playlist completion.
+
+Integrate with Goals and Habits.
+
+Do not invent historical milestones from missing data.
+
+### Preserve advanced music organization
+
+**Requirement reference S04.11**
+
+Preserve all existing:
+
+- Ten-star half-step ratings.
+- Rating history.
+- Automatic rating-based playlists.
+- Smart playlists.
+- Twelve shuffle strategies.
+- Artist, album and track radio.
+- Saved filters.
+- Bulk playlist creation.
+- Custom tags.
+- Music notes.
+- Library diagnostics.
+- Duplicate exclusions.
+- Discovery goals.
+- Rating queues.
+- Milestones.
+- Album completion.
+- Music Wrapped.
+
+Maintain automatic playlists for every rating variation and range.
+
+Expand smart playlist rules using new statistics and metadata.
+
+Examples:
+
+- FLAC songs rated at least nine stars with 95% completion.
+- Frequently replayed unrated songs.
+- Songs with missing metadata.
+- Songs skipped before halfway.
+- Songs from unfinished albums.
+- Highly rated songs not heard in six months.
+- Songs with low skip rates and high listening coverage.
+
+Update membership automatically when ratings, statistics or metadata change.
+
+Filtering, sorting, bulk operations and shuffle must operate across the entire matching library, not merely the currently loaded page.
+
+Preserve full-artist, full-album, full-library and filtered-result shuffle.
+
+## Workstream 3: Cross-device music synchronization and queue consistency
+
+### Complete cross-device music synchronization
+
+**Requirement reference S07.04**
+
+My Android and Windows devices should contribute to one accurate shared listening history.
+
+Support optional synchronization of:
+
+- Ten-star ratings.
+- Rating history.
+- Listening events.
+- Statistics derived from listening events.
+- Smart playlist definitions.
+- Manual playlists where applicable.
+- Saved filters.
+- Saved reports.
+- Metadata overrides.
+- Metadata change history.
+- Duplicate exclusions.
+- Music annotations.
+- Personal notes.
+- Custom tags.
+- Favorite sections.
+- Bookmarks.
+- Saved playback queues.
+- Discovery goals.
+- Listening milestones.
+- Appropriate music preferences.
+
+Use stable identities scoped to:
+
+- Planaday account.
+- Navidrome account.
+- Logical music server.
+- Recording.
+- Device.
+- Listening event.
+- Queue entry.
+
+LAN and Tailscale addresses must not create separate identities for the same logical music server.
+
+Deduplicate native and JavaScript listening events.
+
+Do not double-count events after reconnection, application restart or synchronization retries.
+
+Preserve accurate playback intervals.
+
+Resolve rating, metadata and playlist conflicts without silently losing history.
+
+Keep downloaded audio files out of ordinary planner synchronization.
+
+Support optional queue and playback-position synchronization without automatically starting music on multiple devices.
+
+### Recording identity reconciliation
+
+**Requirement reference S07.05**
+
+Preserve music identities when:
+
+- Metadata changes.
+- Filenames change.
+- Files move.
+- Navidrome rescans.
+- Server track IDs change.
+- Server endpoints change.
+- Approved source-file tags are updated.
+
+Preserve:
+
+- Ratings.
+- Rating history.
+- Listening history.
+- Statistics.
+- Favorites.
+- Playlist memberships.
+- Downloads.
+- Notes.
+- Bookmarks.
+- Favorite sections.
+- Playback positions.
+
+Use durable internal identities and conservative mappings.
+
+Do not use mutable titles, artist names, paths or endpoint URLs as sole identities.
+
+Do not automatically merge distinct recordings.
+
+Provide a review and recovery interface for uncertain mappings.
+
+### Native music queue consistency and background reliability
+
+**Requirement reference S07.06**
+
+Verify and complete scalable native queue storage.
+
+Preserve removal of the previous 500-track queue limit.
+
+Use stable queue-entry identities.
+
+Do not assume JavaScript and native queue indexes always match.
+
+Handle:
+
+- Progressive Media3 hydration.
+- Queue additions.
+- Queue removals.
+- Queue reordering.
+- Duplicate tracks.
+- Track selection.
+- Shuffle.
+- Radio.
+- Full-library queues.
+- Queue editing during hydration.
+- Application restart.
+- Cross-device queue restoration.
+
+Prevent stale asynchronous operations from overwriting newer queue changes.
+
+Queue changes must not interrupt the current song unless explicitly requested.
+
+Persist:
+
+- Current track.
+- Playback position.
+- Complete queue.
+- Shuffle order.
+- Repeat mode.
+- Essential playback state.
+
+Verify:
+
+- Background playback.
+- Screen-off playback.
+- Lock-screen controls.
+- Native media notifications.
+- Previous and next.
+- Seeking.
+- Rating notification commands.
+- Bluetooth controls.
+- Headphone controls.
+- Offline playback.
+- Interrupted downloads.
+- Large FLAC streams.
+- Media-ticket renewal.
+- Network switching.
+- Server outage recovery.
+- Gapless playback.
+- Continuous shuffle.
+
+Persist essential commands independently of the WebView.
+
+Prevent delayed commands from affecting the wrong track.
+
+Report actual playback state rather than merely reporting accepted commands.
+
+Preserve native listening journals and downloaded music through upgrades.
+
+## Workstream 4: Music ecosystem performance and acceptance
+
+### Performance and mandatory testing
+
+**Requirement reference S04.24**
+
+Test against 100,000 or more tracks and 1,000,000 or more listening events.
+
+Preserve original requirements 2 performance targets.
+
+Use incremental indexes, aggregation and bounded background processing.
+
+Verify:
+
+- Bulk editing preserves unrelated fields.
+- Identification handles messy filenames.
+- Album matching distinguishes editions.
+- Uncertain matches receive review.
+- Metadata changes preserve ratings and history.
+- Corrections survive catalog refreshes.
+- Read-only mode never modifies source files.
+- Authorized tag writing preserves audio content.
+- Undo and recovery work.
+- Smart playlists update correctly.
+- Statistical reports agree with underlying events.
+- Heatmaps reflect actual playback intervals.
+- Unknown values remain distinct from zeros.
+- Account and server isolation works.
+- Large-library operations remain responsive.
+- Metadata jobs do not interrupt playback.
+- Offline editing works.
+- Provider failures are handled appropriately.
+
+Run applicable automated tests, typechecks, builds and native packaging.
+
+### Required deliverables
+
+**Requirement reference S04.25**
+
+Provide:
+
+1. Updated repository.
+2. Comprehensive changelog.
+3. Listening-event architecture documentation.
+4. Expanded statistics inventory.
+5. Statistical formulas and definitions.
+6. Song heatmap documentation.
+7. Music Analytics Studio instructions.
+8. Music Wrapped and discovery documentation.
+9. Smart playlist rule inventory.
+10. Metadata Studio documentation.
+11. Bulk editing instructions.
+12. Automatic identification instructions.
+13. Metadata provider setup instructions.
+14. Provider licensing and rate-limit review.
+15. Fingerprinting setup instructions.
+16. Matching and confidence documentation.
+17. Album identification documentation.
+18. Library cleanup instructions.
+19. Artwork management instructions.
+20. Read-only metadata override documentation.
+21. Optional authorized tag-writing documentation.
+22. Recording identity preservation verification.
+23. Large-library performance results.
+24. Audio playback regression results.
+25. Automated test and build results.
+26. Remaining limitations.
+27. Updated durable implementation checklist.
+
+Implement comprehensive, reliable music functionality while preserving original music files, audio quality and every existing listening record.
+
+### Final music analytics and metadata verification
+
+**Requirement reference S08.12**
+
+Verify:
+
+- Song statistics.
+- Artist statistics.
+- Album statistics.
+- Genre statistics.
+- Playlist statistics.
+- Library-wide reports.
+- Listening heatmaps.
+- Historical reviews.
+- Music Wrapped.
+- Ratings.
+- Rating history.
+- Smart playlists.
+- Twelve shuffle strategies.
+- Radio.
+- Saved filters.
+- Bulk editing.
+- Automatic identification.
+- Album matching.
+- Confidence review.
+- Acoustic fingerprinting where implemented.
+- Artwork.
+- Metadata overrides.
+- Optional authorized tag writing.
+- Undo and redo.
+- Stable recording identities.
+- Synchronization.
+
+Verify reports against underlying playback events.
+
+Verify metadata changes never erase ratings, history or playlist membership.
+
+Read-only mode must never modify source music files.
+
+Authorized tag editing must preserve audio content.
+
+Do not modify my live TrueNAS music files without explicit authorization.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

@@ -1,0 +1,774 @@
+# PLANADAY — CONSOLIDATED PROMPT 06 OF 32
+## Application performance, offline responsiveness and scalability
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–05 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Profile before optimizing; avoid changing behavior or reducing features. Save benchmark fixtures for all later prompts.
+
+Additional source context:
+- The daily-use goal spans planning, productivity, music, household management, Smart Home, knowledge management, professional work, alarms and timers, time management, personal analytics, automation, and AI-assisted workflows.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Performance goals and module profiling
+
+### Performance objectives
+
+**Requirement reference S02.02**
+
+I want the entire Planaday application to feel exceptionally fast on Android and desktop, even after decades of accumulated information.
+
+Optimize without:
+
+- Removing functionality.
+- Losing user data.
+- Reducing statistical accuracy.
+- Silently truncating results.
+- Introducing arbitrary storage limits.
+- Disabling synchronization.
+- Lowering audio quality.
+- Removing attachments.
+- Deleting historical information.
+- Weakening security.
+- Rebuilding the entire architecture unnecessarily.
+
+Previous controlled benchmarks reported approximately 42 times faster yearly aggregation and 11 times faster monthly aggregation.
+
+Reproduce equivalent workloads, verify these improvements and prevent regressions.
+
+Treat reported previous benchmarks as results to verify, not guaranteed current performance.
+
+### Profile every existing module
+
+**Requirement reference S02.03**
+
+Establish actual performance baselines for:
+
+- Calendar.
+- Daily Spread.
+- Weekly Spread.
+- Monthly Spread.
+- Yearly Spread.
+- Notes.
+- Tasks.
+- Chores.
+- Diary.
+- Goals and Habits.
+- Routines.
+- Digital Planner.
+- Dashboard.
+- Quick Glance.
+- Music.
+- Music Analytics.
+- Metadata Studio.
+- Smart Home.
+- Time Suite.
+- Clock.
+- Alarms and Notifications.
+- Bedtime and Sleep.
+- Recipes.
+- Groceries.
+- Pantry.
+- Receipts.
+- Finance.
+- Laboratory.
+- Projects.
+- Kanban.
+- Book Studio.
+- Game Development Studio.
+- Spreadsheet Studio.
+- Presentation Studio.
+- Whiteboard.
+- PDF Studio.
+- Document Scanner.
+- Photo Studio.
+- File Manager.
+- Calculator.
+- Code Studio.
+- Household.
+- Travel.
+- Learning and Media.
+- AI Assistant.
+- Automation.
+- Shared records.
+- Custom Tabs.
+- All-in-One.
+- Settings.
+- Every other existing module.
+
+Inventory all registered modules and routes so overlooked modules are included.
+
+Give Calendar, Notes, Tasks and Chores comparable attention.
+
+For every applicable module, measure:
+
+- Cold initialization.
+- Warm navigation.
+- Rendering.
+- Interaction latency.
+- Database reads.
+- Database writes.
+- Search.
+- Expensive calculations.
+- Memory.
+- CPU.
+- Network dependency.
+- Background processing.
+- Startup impact.
+
+Record actual bottlenecks and fix them based on profiling evidence.
+
+## Workstream 2: State, database, planner and navigation optimization
+
+### Application state architecture
+
+**Requirement reference S02.04**
+
+Investigate global application context, broad database subscriptions and unnecessary rendering.
+
+Implement appropriate:
+
+- Selective subscriptions.
+- Record-specific subscriptions.
+- Date-range subscriptions.
+- Record-type subscriptions.
+- Workspace-scoped queries.
+- Stable selectors.
+- Memoized derived information.
+- Incremental indexes.
+- Incremental aggregation.
+- Component memoization.
+- Lazy-loaded components.
+- Virtualized lists.
+- Windowed tables.
+- Progressive rendering.
+- Background workers.
+- Local interaction state.
+
+Avoid unnecessary global state changes.
+
+Prevent unrelated modules from rerendering when:
+
+- Music playback progresses.
+- Music volume changes.
+- A rating changes.
+- A stopwatch updates.
+- A timer counts down.
+- A Home Assistant sensor updates.
+- A note is edited.
+- A financial record changes.
+- A laboratory record changes.
+- Location information refreshes.
+- Synchronization completes.
+
+Changing one rating must not rebuild the entire music catalog.
+
+Changing volume must not reinitialize playback.
+
+Editing one note must not refresh unrelated records.
+
+An active timer must not rerender the entire application every second.
+
+Do not mount expensive hidden components.
+
+### Database and storage optimization
+
+**Requirement reference S02.05**
+
+Audit:
+
+- IndexedDB.
+- Dexie.
+- Server SQLite.
+- Native Android SQLite.
+- Music metadata databases.
+- Native playback journals.
+- Alarm and timer persistence.
+- Attachment storage.
+- Synchronization outboxes.
+
+Improve:
+
+- Indexes.
+- Query selectivity.
+- Date-range queries.
+- Stable identity lookups.
+- Relationship queries.
+- Search indexes.
+- Transaction efficiency.
+- Bulk operations.
+- Revision storage.
+- Attachment management.
+- Outbox processing.
+- Listening-event aggregation.
+- Metadata retrieval.
+- Queue storage.
+- Cache invalidation.
+
+Use atomic transactions for important operations.
+
+Avoid writing unchanged records.
+
+Batch high-frequency updates while preserving durable recovery.
+
+Separate canonical information from derived caches.
+
+Derived caches may be rebuilt or evicted. Canonical records, listening history, ratings, notes, revisions and other valuable information must remain protected.
+
+Test migrations and restoration using copies of existing databases.
+
+Do not test destructive migration behavior against my live personal records.
+
+### Calendar, Notes, Tasks and Chores optimization
+
+**Requirement reference S02.06**
+
+Preserve Calendar as the central planning hub.
+
+Preserve:
+
+- Date-aware Daily Spread.
+- Weekly Spread.
+- Monthly Spread.
+- Yearly Spread.
+- Shared canonical records.
+- Accurate period statistics.
+- Unlimited independent notes.
+- Daily journal options.
+- Task scheduling.
+- Task completion history.
+- Chore recurrence.
+- Chore freshness.
+- Historical information.
+- Calendar navigation state.
+- Cross-module relationships.
+
+Optimize daily, weekly, monthly and yearly queries using appropriate range indexes and incremental aggregations.
+
+Avoid recalculating entire years of information for a single task or note update.
+
+Ensure 1,000 independent notes on one date remain individually accessible and editable.
+
+Preserve previously repaired recurrence, overnight duration, task completion and multi-currency calculations.
+
+Verify statistical accuracy before and after optimization.
+
+### Startup and navigation
+
+**Requirement reference S02.07**
+
+Display the selected startup page before initializing unrelated advanced services.
+
+Lazy-initialize:
+
+- Music catalog scanning.
+- Metadata identification.
+- Music analytics.
+- AI connections.
+- Home Assistant.
+- Camera services.
+- OCR.
+- Laboratory calculations.
+- Spreadsheet engines.
+- PDF workers.
+- Automation dashboards.
+- Large reports.
+- Location-dependent services.
+
+Do not delay access to local information while testing server connections.
+
+Display cached information immediately where appropriate and refresh asynchronously.
+
+Preserve offline-first operation.
+
+Simple Mode should be especially lightweight.
+
+Advanced Mode must retain every capability without loading everything at startup.
+
+Native alarms, timers and music playback must remain functional independently of planner UI initialization.
+
+Investigate bundle sizes, dependency duplication, code splitting, expensive imports and WebView initialization.
+
+Do not treat a small application file size as proof of good runtime performance.
+
+### Application-wide performance optimization
+
+**Requirement reference S29.09**
+
+Measure current performance before implementing major optimizations where practical.
+
+Inspect:
+
+- Application startup.
+- Module navigation.
+- Component rendering.
+- State subscriptions.
+- Database queries.
+- Network requests.
+- Synchronization payloads.
+- Background tasks.
+- Image decoding.
+- Large lists.
+- Music library browsing.
+- Calendar rendering.
+- Analytics calculations.
+- Search performance.
+- Filtering performance.
+- Memory usage.
+- CPU usage.
+- Android responsiveness.
+- Server resource consumption.
+
+Implement appropriate optimizations such as:
+
+- Targeted state subscriptions.
+- Reduced unnecessary rerenders.
+- Lazy loading.
+- Appropriate code splitting.
+- Virtualized large lists where beneficial.
+- Efficient database queries.
+- Appropriate database indexes.
+- Request deduplication.
+- Background processing.
+- Intelligent caching.
+- Efficient synchronization.
+- Incremental calculations.
+- Memoization where justified.
+- Reduced unnecessary dependencies.
+
+Do not apply optimization techniques indiscriminately.
+
+Measure whether changes actually improve performance.
+
+Do not increase complexity without a meaningful benefit.
+
+## Workstream 3: Background scheduling, sync and measurable performance
+
+### Background processing and GPU usage
+
+**Requirement reference S02.08**
+
+Maintain responsiveness while performing:
+
+- Synchronization.
+- Metadata identification.
+- Fingerprinting.
+- Library indexing.
+- OCR.
+- Image processing.
+- PDF rendering.
+- Spreadsheet calculations.
+- Statistics aggregation.
+- Backups.
+- Attachment downloads.
+- Automation execution.
+- Home Assistant updates.
+- Music downloads.
+- AI requests.
+- Alarm scheduling.
+- Timer management.
+- Weather refreshes.
+
+Use appropriate native services, workers, task scheduling, cancellation, resource limits and bounded concurrency.
+
+Provide pause, resume, progress and cancellation for expensive operations.
+
+Prioritize:
+
+1. Native time-critical alarms and timers.
+2. Uninterrupted audio playback.
+3. User-visible interactions.
+4. Durable local saves.
+5. Background processing and synchronization.
+
+Evaluate optional acceleration through my existing self-hosted Docker GPU infrastructure.
+
+Use GPU processing only where workloads benefit measurably, such as certain OCR, image-processing or local AI operations.
+
+Do not assume GPU acceleration will improve ordinary React rendering, database queries or networking.
+
+Keep normal planner functionality independent of GPU and server availability.
+
+### Synchronization responsiveness
+
+**Requirement reference S02.09**
+
+Preserve offline-first local writes.
+
+Save changes locally and durably immediately.
+
+Preserve smart synchronization after approximately 10 seconds of user inactivity.
+
+Provide configurable maximum postponement so continuous activity does not indefinitely prevent synchronization.
+
+Allow urgent and explicitly requested synchronization when appropriate.
+
+Avoid expensive remote requests on every keystroke.
+
+Use bounded batches, retries, backoff and request cancellation.
+
+Do not reset local information because a server is unavailable.
+
+Do not postpone native alarms, timer completion or other time-critical local events while waiting for synchronization.
+
+### Performance engineering targets
+
+**Requirement reference S02.10**
+
+Use these as practical targets on representative hardware, not unconditional guarantees:
+
+| Operation | Target |
+|---|---|
+| Visible interaction feedback | Under 100 ms |
+| Cached navigation | 100–200 ms or better |
+| Typing | Within one display frame where practical |
+| Common local queries | Under 50 ms |
+| Ordinary search | Under 100–200 ms |
+| Warm startup | Under 1 second |
+| Cold startup | Under 3 seconds |
+| Scrolling | Smooth 60 FPS or higher where supported |
+| Music playback | Zero unintended interruptions under stable conditions |
+| Smart Home controls | Immediate pending-state feedback |
+| Alarm dismissal | Immediate local feedback |
+| Timer controls | Immediate local feedback |
+| Synchronization | Minimal noticeable UI impact |
+| Long-duration use | Stable memory consumption |
+
+Measure:
+
+- Median latency.
+- p95 latency.
+- Relevant worst-case latency.
+- Frame times.
+- Long main-thread tasks.
+- CPU usage.
+- Memory consumption.
+- Database query counts.
+- Network requests.
+- Battery impact where measurable.
+
+Clearly identify test hardware, dataset, build configuration and operating conditions.
+
+### Large-data scalability benchmarks
+
+**Requirement reference S02.11**
+
+Use isolated synthetic datasets containing:
+
+- 100,000–500,000 planner records.
+- 50,000 tasks.
+- 50,000 notes.
+- 1,000 independent notes on one date.
+- 25,000 calendar events.
+- 50,000 chore definitions and completion records.
+- 20 years of planner history.
+- 100,000 or more music tracks.
+- 1,000,000 or more listening events.
+- Large playback queues.
+- 10,000 or more attachments.
+- Thousands of Home Assistant entities.
+- Large receipt histories.
+- Large laboratory datasets.
+- Large spreadsheets.
+- Large PDFs.
+- Extensive alarm and timer histories.
+
+These are benchmark workloads, not application limits.
+
+Verify full-result search, sorting, filtering, bulk editing and reporting.
+
+Do not silently limit operations to the currently rendered page.
+
+Use pagination, virtualization and streaming where appropriate while preserving complete access to data.
+
+For advanced modules not yet implemented, establish available baselines and reusable benchmark fixtures. Extend the benchmarks as later phases introduce functionality.
+
+### Memory and battery efficiency
+
+**Requirement reference S02.12**
+
+Investigate:
+
+- Memory leaks.
+- Unreleased event listeners.
+- Unreleased WebSockets.
+- Unreleased audio resources.
+- Hidden component rendering.
+- Excessive intervals.
+- Redundant network polling.
+- Repeated connection retries.
+- Unnecessary wake locks.
+- Unbounded caches.
+- Large object duplication.
+- Retained images and camera streams.
+- Excessive background database writes.
+
+Use bounded caches for derived information.
+
+Never remove canonical user information to reduce memory consumption.
+
+Pause unnecessary services when hidden or inactive.
+
+Keep native alarm scheduling and media playback reliable.
+
+Test prolonged Android use with the screen on and off.
+
+### Performance targets
+
+**Requirement reference S24.05**
+
+Establish documented benchmark conditions and pursue:
+
+- Immediate visual feedback for user input.
+- Approximately 60 FPS during ordinary scrolling where hardware permits.
+- Sub-200 ms cached workspace switching where feasible.
+- Sub-200 ms cached module navigation where feasible.
+- Fast profile switching without private-data leakage.
+- Immediate local settings updates.
+- Minimal unnecessary network requests.
+- No unnecessary full application reloads.
+- No loss of unsynchronized changes.
+- Efficient synchronization of changed settings rather than entire configurations.
+
+Measure actual results rather than claiming targets were achieved without evidence.
+
+## Workstream 4: Benchmark and regression evidence
+
+### Performance regression infrastructure
+
+**Requirement reference S02.14**
+
+Create reusable benchmark scripts and regression fixtures.
+
+Integrate appropriate performance checks into development and CI workflows.
+
+Use repeatable synthetic data generation.
+
+Record machine specifications, operating system, browser, Android version, build type and benchmark configuration.
+
+Compare equivalent before-and-after workloads.
+
+Do not claim improvements without actual measurements.
+
+Test normal interaction while simultaneously running music playback, planner editing, synchronization, Home Assistant updates, analytics, OCR and native timers.
+
+Where physical Android battery or device metrics are unavailable, explicitly mark them unverified.
+
+Run relevant automated tests, client and server typechecks, production builds and native packaging.
+
+### Required deliverables
+
+**Requirement reference S02.15**
+
+Provide:
+
+1. Updated repository.
+2. Performance changelog.
+3. Complete module inventory.
+4. Module-by-module performance audit.
+5. Identified bottlenecks.
+6. Implemented optimizations.
+7. Before-and-after benchmark results.
+8. Verification of monthly and yearly aggregation improvements.
+9. Startup and navigation measurements.
+10. Database query measurements.
+11. Rendering and frame-time measurements.
+12. Large-data scalability results.
+13. Memory and CPU measurements.
+14. Battery measurements where available.
+15. Background processing results.
+16. GPU acceleration evaluation.
+17. Music queue scalability results.
+18. Regression benchmark scripts.
+19. Statistical accuracy verification.
+20. Feature-retention verification.
+21. Build and automated test results.
+22. Remaining performance bottlenecks.
+23. Updated durable implementation checklist.
+
+Do not declare success merely because the application compiles.
+
+Implement measurable improvements while preserving all information and functionality.
+
+### Final application-wide performance verification
+
+**Requirement reference S08.15**
+
+Reproduce original requirements 2 benchmarks.
+
+Verify the reported previous monthly and yearly aggregation improvements against equivalent workloads.
+
+Use representative Android devices, Windows and supported browsers.
+
+Test synthetic workloads containing:
+
+- 50,000 tasks.
+- 50,000 notes.
+- 25,000 calendar events.
+- Twenty years of planner history.
+- Large playback queues.
+- Large spreadsheets.
+- Large PDFs.
+- Extensive Clock histories.
+
+These are benchmark workloads, not application limits.
+
+Measure against practical targets:
+
+- Interaction feedback under 100 ms.
+- Cached navigation around 100–200 ms or better.
+- Typing within one display frame where practical.
+- Common local queries under 50 ms.
+- Search under 100–200 ms.
+- Warm startup under one second.
+- Cold startup under three seconds.
+- Smooth 60 FPS or higher where supported.
+- Stable long-duration memory usage.
+- Minimal noticeable synchronization impact.
+
+Report median, p95 and relevant worst-case measurements.
+
+Do not claim targets were achieved unless measured.
+
+Run simultaneous:
+
+- Music playback.
+- Planner editing.
+- Synchronization.
+- Metadata indexing.
+- Home Assistant updates.
+- Analytics.
+- Active timers.
+- Stopwatch sessions.
+- Scheduled alarms.
+- OCR.
+- Weather refreshes.
+
+Verify sustained usability and reliability.
+
+Equivalent repeated requirements in this section are incorporated by reference from S02.11. Apply them in this section’s context as well.
+
+### Application performance
+
+**Requirement reference S24.04**
+
+Measure real application behavior before optimizing.
+
+Benchmark:
+
+- Cold startup.
+- Warm startup.
+- Workspace switching.
+- Profile switching.
+- Module loading.
+- Settings resolution.
+- Settings changes.
+- Input latency.
+- Scrolling.
+- Database access.
+- Synchronization.
+- Memory consumption.
+- CPU utilization.
+- Network traffic.
+- Background battery usage.
+
+Use appropriate optimization techniques including lazy loading, code splitting, virtualized lists, incremental rendering, indexed database queries, batched operations, efficient caching, debounced writes, background processing and scoped subscriptions.
+
+Cache effective settings rather than repeatedly resolving the complete inheritance hierarchy during rendering.
+
+Avoid storing complete duplicate settings objects for every possible context.
+
+Avoid using a GPU for ordinary interface or database operations when CPU-based processing is more appropriate.
+
+### Performance reporting
+
+**Requirement reference S29.15**
+
+Where practical, provide before-and-after measurements for:
+
+- Application startup time.
+- Module navigation latency.
+- Input response latency.
+- UI rendering performance.
+- Music library loading.
+- Music library scrolling.
+- Artwork loading time.
+- Artwork cache efficiency.
+- Memory consumption.
+- Network request volume.
+- Synchronization payload sizes.
+- Server resource usage.
+
+Document test conditions and measurement methods.
+
+Do not invent performance improvements.
+
+If a metric cannot be measured, explicitly state that limitation.
+
+### Performance verification
+
+**Requirement reference S30.13**
+
+Review the measurements and optimizations completed during original requirements 29.
+
+Where practical, measure:
+
+- Input response latency.
+- Rendering performance.
+- Music library loading.
+- Artwork loading.
+- Memory usage.
+- CPU usage.
+- Network request volume.
+- Server resource consumption.
+- Android responsiveness.
+
+Compare against the available baseline.
+
+Investigate meaningful performance regressions.
+
+Document measurement methods and test environments.
+
+Do not invent results or claim improvements that were not measured.
+
+Equivalent repeated requirements in this section are incorporated by reference from S29.15. Apply them in this section’s context as well.
+
+### Performance audit
+
+**Requirement reference S46.06**
+
+Measure:
+
+- Cold application startup.
+- Warm application startup.
+- Automatic session restoration.
+- Login interface responsiveness.
+- Account switching.
+- Workspace switching.
+- Widget rendering.
+- Quick capture latency.
+- Synchronization performance.
+- Memory consumption.
+- Background battery usage.
+- Database query performance.
+
+Record measured results rather than inventing benchmarks.
+
+Optimize unnecessary initialization, network requests, database queries and interface rerenders.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

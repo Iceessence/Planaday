@@ -1,0 +1,255 @@
+# PLANADAY — CONSOLIDATED PROMPT 25 OF 32
+## Public API, webhooks and event-driven integration platform
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–24 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Use the existing event registry and automation recovery rather than building a parallel event system. Expose only authorized resources with explicit scopes and documented contracts.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Public API and developer access
+
+### API architecture
+
+**Requirement reference S58.01**
+
+Implement a versioned API using appropriate existing backend technologies.
+
+Reuse existing business logic and authorization services.
+
+Do not create a second independent data access system.
+
+Provide machine-readable OpenAPI documentation where applicable.
+
+### Supported resources
+
+**Requirement reference S58.02**
+
+Expose authorized operations for supported resources including:
+
+- Accounts and profiles.
+- Workspaces.
+- Calendar events.
+- Tasks.
+- Notes.
+- Chores.
+- Habits.
+- Goals.
+- Projects.
+- Shopping lists.
+- Documents.
+- Timers.
+- Alarms.
+- Reminders.
+- Analytics.
+- Organization resources.
+- Other supported modules.
+
+### Authentication
+
+**Requirement reference S58.03**
+
+Support scoped API tokens, OAuth authorization for third-party applications and appropriate service accounts.
+
+Allow users to create, name, rotate and revoke credentials.
+
+Never expose unrestricted account credentials to external applications.
+
+### Granular scopes
+
+**Requirement reference S58.04**
+
+Allow users to grant permissions such as:
+
+- Read calendar.
+- Create tasks.
+- Update tasks.
+- Read selected notes.
+- Access selected workspaces.
+- Read analytics.
+- Trigger supported actions.
+
+Allow credentials to be restricted to specific workspaces, organizations, modules and expiration periods.
+
+### Developer portal
+
+**Requirement reference S58.05**
+
+Create an API management interface displaying:
+
+- Registered applications.
+- API credentials.
+- Granted scopes.
+- Usage statistics.
+- Request history.
+- Rate limits.
+- Error logs.
+- Credential expiration.
+- Documentation.
+- Example requests.
+
+### Integration compatibility
+
+**Requirement reference S58.06**
+
+Provide documented integration examples for:
+
+- Home Assistant.
+- n8n.
+- Python.
+- JavaScript and TypeScript.
+- PowerShell.
+- Node-RED.
+- External AI assistants.
+- Other automation platforms.
+
+Ensure integrations work with authorized self-hosted deployments.
+
+### API reliability
+
+**Requirement reference S58.07**
+
+Implement pagination, filtering, sorting, idempotency, structured errors, rate limiting, request validation and version compatibility.
+
+Provide bulk operations where appropriate.
+
+### Privacy and encryption
+
+**Requirement reference S58.08**
+
+Prevent APIs from bypassing workspace permissions or end-to-end encryption.
+
+Clearly document operations that require client-side decryption or cannot be performed by a server-side integration.
+
+### Testing
+
+**Requirement reference S58.09**
+
+Create automated API tests, authorization tests, integration examples and a compatibility policy.
+
+Do not expose unfinished or insecure endpoints as production APIs.
+
+## Workstream 2: Webhook delivery and automation
+
+### Event catalog
+
+**Requirement reference S59.01**
+
+Expose configurable events such as:
+
+- Task created.
+- Task completed.
+- Task overdue.
+- Note created.
+- Note updated.
+- Calendar event approaching.
+- Calendar event completed.
+- Habit logged.
+- Goal reached.
+- Timer started.
+- Timer completed.
+- Alarm triggered.
+- Chore completed.
+- Shopping item added.
+- Document uploaded.
+- Message received where permitted.
+- Workspace changed.
+- Server disconnected.
+- Device connected.
+- Authorized location event.
+- Home Assistant state changed.
+
+Allow future modules to register additional events.
+
+### Outgoing webhooks
+
+**Requirement reference S59.02**
+
+Allow users to configure authorized webhook destinations.
+
+Support event selection, workspace filters, payload configuration, signing secrets and delivery preferences.
+
+### Incoming webhooks
+
+**Requirement reference S59.03**
+
+Allow external systems to trigger supported Planaday actions through securely authenticated incoming webhooks.
+
+Examples include creating tasks, logging habits, adding notes, updating records and triggering authorized automations.
+
+### Automation builder
+
+**Requirement reference S59.04**
+
+Create or expand a visual automation builder using:
+
+- Triggers.
+- Conditions.
+- Actions.
+- Delays.
+- Branches.
+- Variables.
+- Schedules.
+- Approval steps.
+- Error handling.
+
+Support multi-step workflows and reusable automation templates.
+
+### Reliability
+
+**Requirement reference S59.05**
+
+Implement durable event queues, retry policies, exponential backoff, delivery history, duplicate prevention and dead-letter handling.
+
+Use event identifiers and idempotency keys.
+
+Prevent circular automation loops and uncontrolled recursive triggers.
+
+### Security
+
+**Requirement reference S59.06**
+
+Sign outgoing webhook payloads and validate incoming requests.
+
+Protect against replay attacks, unauthorized network requests, SSRF and secret leakage.
+
+Restrict access to private network destinations unless explicitly and safely configured by an authorized administrator.
+
+### Monitoring
+
+**Requirement reference S59.07**
+
+Provide automation execution history showing successful runs, failed runs, retries, execution duration and relevant error information.
+
+Allow users to test workflows and inspect results.
+
+### External integrations
+
+**Requirement reference S59.08**
+
+Provide functional examples for n8n, Home Assistant, Node-RED and custom applications.
+
+Allow automations to run on the appropriate authorized server.
+
+### Testing
+
+**Requirement reference S59.09**
+
+Test delivery failures, duplicate events, offline servers, invalid signatures, recursive workflows, rate limits and permission revocation.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.

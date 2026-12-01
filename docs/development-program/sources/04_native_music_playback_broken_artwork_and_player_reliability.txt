@@ -1,0 +1,981 @@
+# PLANADAY — CONSOLIDATED PROMPT 04 OF 32
+## Native music playback, broken artwork and player reliability
+
+Execution order: Complete or explicitly record blockers from preceding consolidated prompts 01–03 before starting. Do not undo their work.
+
+Continue improving my existing Planaday project. This is an implementation prompt, not a request for a proposal, roadmap, or superficial audit. Work on the latest repository and preserve newer commits; the historical independently inspected baseline was version 5.0.0, commit 0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2, not a version to revert to.
+
+MANDATORY DEVELOPMENT CONTRACT
+- Read the current code, schema, architecture, tests, outstanding defects and prior consolidated phase records. Use incremental reviewable commits. Reuse or improve existing services/components and avoid duplicate systems; do not rebuild from scratch or delete working functionality, user records, settings, integrations, credentials, entitlements, metadata or history. Preserve measured performance, native audio and alarm behavior, offline operation and compatibility.
+- Before changing persistent data, document schema/version compatibility, backup and rollback; test non-destructive migrations on safe copies. Never reset, erase, rotate signing keys, expose unrelated services or perform destructive production changes without explicit authorization. Never commit credentials, tokens or private user data. Keep account, profile, workspace, organization, device and server access properly scoped.
+- Create or update a durable master implementation checklist in the repository, with source requirement references, current consolidated prompt, architecture decisions, root causes, completed and outstanding requirements, issue register, actual tests and measurements, hardware-dependent blockers and release readiness. Do not declare a requirement complete just because a route/table/UI exists or a build succeeds. Distinguish unit, integration, browser, emulator and physical-device verification; record unverified requirements and continue safe independent work. Do not invent results or claim hardware access you lack. Do not introduce unrelated modules during repair phases.
+- Implement and test the requirements below using the same canonical architecture across existing and future modules. Treat repeated verification scenarios as required regression checks, not separate implementations. If requirements overlap, implement once and test each applicable context. Later feature prompts extend the same services rather than create replacements. If a capability depends on a later prompt, establish compatible interfaces now and record the exact deferred integration; do not fake a finished feature.
+- Return changed files/commits, root causes, implemented requirement IDs, actual test/build/benchmark evidence, regression and migration status, blockers, deployment/rollback notes and the updated durable checklist. Resolve release-blocking issues before marking the prompt complete. Preserve implementation evidence for the final integrated audit.
+
+
+PRIORITY CONSTRAINT
+Use the existing authorized hosting and Home Assistant environment. ATLAS production hosting changes and Home Assistant Green migration are deliberately deferred to prompts 31–32; do not make them prerequisites for this phase. Record genuinely infrastructure-dependent tests for later revalidation without fabricating results.
+
+PHASE OBJECTIVE
+Repair current playback and artwork display before metadata expansion. Establish one canonical resolver and media-session path; new artwork management and analytics come later.
+
+Additional source context:
+- The daily-use goal spans planning, productivity, music, household management, Smart Home, knowledge management, professional work, alarms and timers, time management, personal analytics, automation, and AI-assisted workflows.
+
+Source references below identify original archive requirements (S01 = Planaday 1.txt, etc.). They are not separate prompts. Implement the combined workstreams once. Legacy source references such as “original requirements 5” refer to the original file numbers, not the new schedule. Use the coverage manifest to locate their consolidated prompt. For tests or features dependent on a later phase, record the dependency and rerun at final acceptance.
+
+## Workstream 1: Playback continuity and audio quality
+
+### Fix accidental music skipping
+
+**Requirement reference S01.08**
+
+When I drag or swipe inside the Android music player, it frequently changes to the previous or next song.
+
+Correct gesture conflicts involving:
+
+- Volume adjustment.
+- Seeking.
+- Vertical scrolling.
+- Horizontal menu scrolling.
+- Rating changes.
+- Equalizer adjustment.
+- Switching tabs.
+- Queue reordering.
+- Dialog interactions.
+- Minimizing or expanding the player.
+- Android navigation gestures.
+
+Restrict swipe-to-skip to explicitly designated areas such as album artwork.
+
+Implement direction detection, thresholds, pointer capture, cancellation and interaction boundaries.
+
+Provide configurable sensitivity and complete gesture disablement.
+
+Disable global swipe-to-skip by default.
+
+Test actual touchscreen interactions.
+
+Target zero unintended track changes.
+
+### Fix music stuttering and volume fluctuations
+
+**Requirement reference S01.09**
+
+Music occasionally skips or stutters, sometimes approximately every second. Volume also fluctuates unpleasantly.
+
+Investigate the complete audio pipeline:
+
+Navidrome → Streaming connection → Planaday proxy → Media3/ExoPlayer → Audio processing → Android audio mixer → Audio output.
+
+Investigate:
+
+- Buffer underruns.
+- Network interruptions.
+- Repeated playback commands.
+- Media-source reinitialization.
+- Queue hydration.
+- Media-ticket renewal.
+- HTTP Range requests.
+- Native-to-JavaScript communication.
+- Progress updates.
+- Listening-statistics checkpoints.
+- ReplayGain.
+- Normalization.
+- Automatic gain control.
+- Dynamic compression.
+- Equalizer clipping.
+- Crossfade.
+- Audio focus.
+- Notification ducking.
+- Bluetooth routing.
+- Decoder errors.
+- Sample-rate conversion.
+- Garbage collection.
+- Memory pressure.
+- Background database operations.
+- Excessive CPU usage.
+
+Pay particular attention to operations occurring approximately once per second.
+
+Playback progress, statistics and UI updates must never unnecessarily recreate players, reset volume or reinitialize audio processors.
+
+Reproduce the problem and isolate the actual root cause.
+
+Do not conceal the problem by reducing audio quality or excessively increasing buffering.
+
+### High-fidelity audio and stable gain
+
+**Requirement reference S01.10**
+
+Implement or improve a Pure Audio / High Fidelity preset.
+
+Support:
+
+- Original-source streaming.
+- Native FLAC playback.
+- Lossless playback where supported.
+- Original bitrate preservation.
+- Appropriate sample-rate and bit-depth handling.
+- Gapless playback.
+- Stable audio output.
+- Minimal unnecessary processing.
+
+Provide streaming profiles:
+
+- Original.
+- Maximum Quality.
+- Balanced.
+- Bandwidth Saver.
+- Custom.
+
+Pure Audio must bypass optional ReplayGain, normalization, equalization, compression, crossfade and automatic gain adjustments.
+
+Never silently transcode original-quality playback without communicating the actual format.
+
+Do not claim bit-perfect playback unless verified across the complete audio pipeline.
+
+Provide independently configurable:
+
+- ReplayGain track and album modes.
+- Volume normalization.
+- Target loudness.
+- Equalizer bands and custom presets.
+- Preamp gain.
+- Peak protection.
+- Limiter.
+- Dynamic compression.
+- Crossfade.
+- Gapless playback.
+- Fade-in and fade-out.
+- Audio ducking.
+- Playback speed.
+- Channel balance where supported.
+- Buffering preferences.
+- Download quality.
+- Preferred output.
+
+Prevent repeated gain application.
+
+Changing volume must never restart streaming.
+
+Provide Reset Audio Settings and Bypass All Optional Processing.
+
+Only expose settings that affect the actual playback engine.
+
+Preserve independent Android alarm, notification and media audio categories.
+
+### Audio diagnostics
+
+Display available:
+
+- Source and streamed codecs.
+- Bitrate.
+- Sample rate.
+- Bit depth.
+- Channels.
+- File size.
+- Direct streaming or transcoding.
+- Active decoder.
+- Buffer health.
+- Buffering frequency.
+- Playback interruptions.
+- Network throughput.
+- Active audio effects.
+- Applied ReplayGain.
+- Effective gain.
+- Audio focus.
+- Output device.
+- Bluetooth codec where reliably available.
+
+Support privacy-safe diagnostic exports.
+
+Compare Planaday with Plexamp, Navidrome's web player and a standard Media3 fixture where available.
+
+Use identical files, equivalent equipment and comparable settings.
+
+Test FLAC, high-resolution audio, classical music, quiet recordings, loud recordings, bass-heavy recordings and gapless albums.
+
+### Native music queue reliability
+
+**Requirement reference S02.13**
+
+Preserve removal of the previous 500-track queue limit.
+
+Implement scalable, durable queue storage.
+
+Use stable queue-entry identifiers instead of assuming JavaScript and native indexes match.
+
+Verify:
+
+- Adding tracks.
+- Removing tracks.
+- Moving tracks.
+- Duplicate queue entries.
+- Selecting tracks.
+- Shuffle.
+- Radio.
+- Full-library queues.
+- Editing during progressive Media3 hydration.
+- Application restart.
+- Network switching.
+
+Prevent stale asynchronous operations from overriding newer queue changes.
+
+Queue modifications must not interrupt the current track unless explicitly requested.
+
+Improve:
+
+- Adaptive buffering.
+- HTTP Range handling.
+- Backpressure.
+- Connection reuse.
+- Request cancellation.
+- Media-ticket renewal.
+- Network recovery.
+- Next-track preloading.
+- Appropriate audio caching.
+
+Preserve chunked streaming and selected audio quality.
+
+Do not buffer entire large audio files before playback.
+
+### Music performance
+
+**Requirement reference S29.11**
+
+Verify artwork and metadata improvements do not cause:
+
+- Playback interruptions.
+- Increased buffering.
+- UI freezes.
+- Excessive memory usage.
+- Excessive background requests.
+- Excessive battery usage.
+- Repeated image decoding.
+- Slow library scrolling.
+- Large synchronization payloads.
+- Unnecessary database writes.
+- Application-wide rerenders when changing tracks.
+
+Ensure music playback remains independent of unrelated module rendering.
+
+Prioritize audio playback and active interactions over background artwork scanning.
+
+Use appropriate background workers or server processing for expensive tasks.
+
+Do not introduce a GPU requirement for basic functionality.
+
+## Workstream 2: Artwork retrieval, extraction and rendering repair
+
+### Reproduce the broken album artwork problem
+
+**Requirement reference S27.01**
+
+The persistent mini music player on Android currently displays a broken image icon instead of the correct album cover.
+
+Investigate the actual root cause.
+
+Do not simply replace the broken image icon with a generic music placeholder and consider the issue resolved.
+
+Determine whether artwork is:
+
+- Missing.
+- Stored incorrectly.
+- Retrieved incorrectly.
+- Inaccessible from Android.
+- Associated with incorrect metadata.
+- Incorrectly cached.
+- Rendered incorrectly.
+
+Compare artwork behavior across Android, desktop, and the server.
+
+### Investigate artwork retrieval and rendering
+
+**Requirement reference S27.02**
+
+Inspect potential problems involving:
+
+- Incorrect artwork URLs.
+- Missing metadata.
+- Incorrect relative and absolute paths.
+- Server URLs inaccessible from Android.
+- Incorrect use of localhost.
+- Incorrect server connection addresses.
+- Local network connectivity.
+- Tailscale connectivity.
+- Remote server connectivity.
+- Authentication failures.
+- Expired tokens.
+- Temporary artwork URLs.
+- HTTP and HTTPS compatibility.
+- Android network security configuration.
+- Cross-origin restrictions.
+- Incorrect content types.
+- Unsupported image formats.
+- Incorrect URL encoding.
+- File names containing spaces or special characters.
+- Corrupted images.
+- Missing embedded artwork extraction.
+- Stale cache entries.
+- Incorrect cache invalidation.
+- Database references to missing files.
+- Connection switching.
+- Artwork disappearing after application restarts.
+- Artwork disappearing after APK updates.
+- Artwork displaying in the full player but not the mini player.
+- Race conditions during track changes.
+- Artwork from a previous track appearing on the current track.
+
+These are potential causes, not confirmed diagnoses.
+
+Use repository inspection, runtime diagnostics, and request testing to identify the actual causes.
+
+Do not weaken authentication or network security simply to make images load.
+
+### Establish a shared artwork resolution system
+
+**Requirement reference S27.03**
+
+Inspect and improve the existing artwork architecture.
+
+Ensure all music interfaces resolve artwork consistently.
+
+Use stable track, album, and artwork identifiers where appropriate.
+
+Avoid having separate interfaces independently interpret artwork paths or server addresses.
+
+Ensure artwork resolution works with:
+
+- Existing embedded artwork.
+- Existing local artwork.
+- Existing server-stored artwork.
+- Existing manually assigned artwork, if supported.
+- Previously retrieved online artwork, if supported.
+- Existing fallback artwork.
+
+Preserve user-selected artwork and metadata.
+
+original requirements 28 will expand artwork management functionality.
+
+### Fix artwork across every music interface
+
+**Requirement reference S27.04**
+
+Verify and repair artwork display in:
+
+- Persistent mini player.
+- Full-screen Now Playing.
+- Music library.
+- Album library.
+- Artist pages.
+- Track lists.
+- Playlists.
+- Recently played music.
+- Favorite songs.
+- Favorite albums.
+- Search results.
+- Playback queue.
+- Listening history.
+- Music analytics.
+- Music recommendations, if implemented.
+- Music widgets, if implemented.
+- Android media notifications.
+- Android lock-screen media controls.
+- Android Quick Settings media player.
+- Desktop media controls where supported.
+- All other existing artwork display locations.
+
+Use a consistent shared artwork rendering component where appropriate.
+
+### Artwork rendering requirements
+
+**Requirement reference S27.05**
+
+Artwork must:
+
+- Maintain the correct aspect ratio.
+- Avoid stretching and distortion.
+- Use appropriate thumbnail sizes.
+- Use higher-resolution images in expanded views.
+- Avoid visible flickering.
+- Update correctly when changing tracks.
+- Avoid showing artwork from previous tracks.
+- Avoid unnecessary layout shifts.
+- Display appropriate loading states.
+- Display a theme-compatible fallback when artwork genuinely does not exist.
+- Never display a broken browser image icon.
+- Avoid repeated failed requests.
+- Support appropriate retry behavior.
+
+Artwork failures must not interrupt audio playback.
+
+Fallback artwork must not conceal unresolved retrieval failures from diagnostic systems.
+
+### Improve embedded artwork extraction
+
+**Requirement reference S27.06**
+
+Inspect existing metadata extraction tools and library scanning systems.
+
+Reuse existing implementations where possible.
+
+Support embedded artwork extraction from existing supported music formats, including where technically applicable:
+
+- MP3.
+- FLAC.
+- M4A.
+- AAC.
+- OGG.
+- OPUS.
+- WAV.
+- AIFF.
+- ALAC.
+- Other supported formats.
+
+Inspect relevant metadata structures such as:
+
+- ID3 attached pictures.
+- FLAC picture blocks.
+- MP4 and M4A cover artwork.
+- Vorbis and Opus picture metadata.
+- Other supported artwork metadata structures.
+
+Prefer front-cover artwork when multiple embedded images exist.
+
+Handle malformed, missing, corrupted, or unsupported metadata gracefully.
+
+Do not re-encode or modify audio files simply to extract artwork.
+
+Use format-appropriate extraction libraries.
+
+### Discover local folder artwork
+
+**Requirement reference S27.07**
+
+Improve library scanning so Planaday can discover artwork stored alongside music files where the existing architecture permits it.
+
+Recognize common filenames such as:
+
+- cover.jpg
+- cover.png
+- folder.jpg
+- folder.png
+- front.jpg
+- front.png
+- album.jpg
+- album.png
+- artwork.jpg
+- artwork.png
+
+Support case-insensitive matching where appropriate.
+
+Ensure artwork is associated with the correct album.
+
+Do not apply a single folder image to unrelated albums simply because they share a directory.
+
+Handle:
+
+- Multi-disc albums.
+- Compilation albums.
+- Different album editions.
+- Remasters.
+- Deluxe releases.
+- Singles.
+- Live albums.
+- Mixed music directories.
+
+Preserve existing manual artwork overrides.
+
+### Fix artwork connection management
+
+**Requirement reference S27.08**
+
+Artwork retrieval must use the currently valid server connection configuration.
+
+Support existing connection methods including:
+
+- Local server IP addresses.
+- Local hostnames.
+- Tailscale IP addresses.
+- Tailscale hostnames.
+- Remote server addresses.
+- Other existing connection methods.
+
+Do not hardcode a single server address into persistent artwork references.
+
+Do not use localhost on Android when the artwork is hosted on another machine.
+
+Ensure artwork requests use appropriate authentication.
+
+Avoid exposing credentials or tokens in logs.
+
+Switching between Wi-Fi, cellular, local network, and Tailscale must not permanently break artwork.
+
+Do not disable certificate validation or broadly permit insecure network traffic as a shortcut.
+
+### Basic caching and performance repairs
+
+**Requirement reference S27.09**
+
+Inspect the existing artwork cache.
+
+Fix:
+
+- Broken cache references.
+- Stale artwork.
+- Incorrect cache invalidation.
+- Repeated downloads.
+- Duplicate requests.
+- Repeated image decoding.
+- Excessively large images in small thumbnails.
+- Unnecessary main-thread image processing.
+- Excessive memory consumption.
+- UI freezes during artwork retrieval.
+
+Use appropriate thumbnail sizes and background processing.
+
+Prioritize music playback and active user interactions over artwork processing.
+
+Do not introduce a GPU dependency for basic image handling.
+
+More comprehensive artwork storage, offline access, and synchronization improvements will occur in original requirements 28.
+
+### Android media session artwork
+
+**Requirement reference S27.10**
+
+Where supported by the existing architecture, ensure correct artwork is supplied to Android media session metadata.
+
+Verify:
+
+- Android media notifications.
+- Lock-screen controls.
+- Quick Settings media player.
+- Bluetooth devices supporting artwork.
+- Existing Android Auto integration, if implemented.
+
+Update media metadata when playback changes tracks.
+
+Do not claim unsupported external devices can display artwork.
+
+Ensure artwork processing does not interrupt playback.
+
+### Application-wide image reliability audit
+
+**Requirement reference S27.11**
+
+Investigate whether the broken album artwork indicates broader image-handling problems.
+
+Inspect existing image functionality involving:
+
+- Profile pictures.
+- Note attachments.
+- Receipt images.
+- Document thumbnails.
+- PDF previews.
+- Recipe images.
+- Inventory images.
+- Shopping item images.
+- Home Assistant images.
+- Calendar attachments.
+- Custom icons.
+- Theme backgrounds.
+- Other existing image features.
+
+Audit:
+
+- Image uploading.
+- Image retrieval.
+- Image rendering.
+- Authentication.
+- Server connection resolution.
+- File paths.
+- File format compatibility.
+- Android permissions.
+- Broken references.
+- Loading states.
+- Error states.
+- Caching.
+
+Repair shared image-handling problems where appropriate.
+
+Do not create unrelated new media features.
+
+### Testing requirements
+
+**Requirement reference S27.12**
+
+Verify:
+
+- Existing embedded artwork displays correctly.
+- Local folder artwork is discovered correctly.
+- Existing valid artwork displays in the mini player.
+- Artwork displays in the expanded player.
+- Artwork displays in library views.
+- Artwork displays in Android media controls where supported.
+- Missing artwork displays an appropriate fallback.
+- Broken image icons never appear.
+- Corrupted images are handled gracefully.
+- Unsupported formats produce understandable errors.
+- Artwork is associated with the correct album.
+- Different album editions retain correct artwork.
+- Rapid track switching does not display stale artwork.
+- Artwork persists after restarting the application.
+- Artwork persists after restarting the server.
+- Artwork works over local network connections.
+- Artwork works over Tailscale connections.
+- Artwork works through other supported connection methods.
+- Switching connection methods does not permanently break artwork.
+- Music playback continues during artwork processing.
+- Existing playlists, favorites, and listening history remain intact.
+
+Test the Android APK itself where possible.
+
+Desktop browser artwork display does not prove Android compatibility.
+
+### Data preservation
+
+**Requirement reference S27.13**
+
+Preserve:
+
+- Existing music library.
+- Original music files.
+- Existing metadata.
+- Existing artwork.
+- Existing manual artwork overrides.
+- Playlists.
+- Favorites.
+- Listening history.
+- Playback settings.
+- User accounts.
+- Server addresses.
+- Local and Tailscale configuration.
+- Offline data.
+- Synchronization state.
+- All previous application improvements.
+
+Avoid destructive migrations.
+
+Preserve Android application ID and signing configuration.
+
+### delivery requirements
+
+**Requirement reference S27.14**
+
+Provide:
+
+- Confirmed root cause of the broken album artwork.
+- Explanation of the artwork retrieval repair.
+- Explanation of artwork rendering improvements.
+- Supported embedded artwork extraction formats.
+- Local artwork discovery behavior.
+- Connection management improvements.
+- Shared image components improved.
+- List of affected modules.
+- List of files changed.
+- Before-and-after screenshots where available.
+- Artwork test results.
+- Android media integration test results.
+- Local network and Tailscale test results.
+- Music playback regression results.
+- Remaining limitations.
+- Updated development changelog.
+- Clear repository commits.
+
+Update the persistent implementation record.
+
+### acceptance criteria
+
+**Requirement reference S27.phase-3-acceptance-criteria**
+
+original requirements 27 is complete when:
+
+- Existing valid album covers display correctly.
+- The mini player displays correct artwork.
+- The full player displays correct artwork.
+- Library artwork displays correctly.
+- Broken image icons no longer appear.
+- Embedded artwork is extracted correctly.
+- Artwork updates correctly when changing songs.
+- Supported connection methods retrieve artwork correctly.
+- Artwork failures do not interrupt music playback.
+- Shared image reliability issues have been investigated and repaired.
+- Previous phase improvements remain intact.
+
+Complete original requirements 27 before beginning original requirements 28.
+
+Do not substitute placeholder artwork for fixing actual retrieval problems.
+
+Equivalent repeated requirements in this section are incorporated by reference from S27.12. Apply them in this section’s context as well.
+
+## Workstream 3: Music player UX
+
+### Improve persistent mini music player
+
+**Requirement reference S29.04**
+
+The current mini player dedicates substantial horizontal space to playback controls, leaving limited room for album artwork, song titles, and artist names.
+
+Redesign the mini player responsively without removing functionality.
+
+Requirements:
+
+- Display correct album artwork.
+- Display readable song titles.
+- Display readable artist names.
+- Maintain playback progress.
+- Maintain accessible play and pause controls.
+- Maintain previous and next track controls.
+- Maintain favorite functionality.
+- Maintain queue functionality.
+- Maintain access to the expanded player.
+- Adapt visible controls to available screen width.
+- Move secondary controls into an accessible overflow menu when appropriate.
+- Maintain appropriate touch target sizes.
+- Avoid unnecessary text truncation.
+- Provide access to full titles through an expanded view.
+- Avoid obstructing underlying application content.
+- Adapt when the Android keyboard opens.
+- Preserve playback when the mini player collapses.
+
+Do not shrink artwork to an unusably small size simply to fit every control on one row.
+
+Do not remove music features.
+
+### Improve expanded music player
+
+**Requirement reference S29.05**
+
+Ensure the full music player provides:
+
+- Prominent high-quality album artwork.
+- Song title.
+- Artist.
+- Album name.
+- Playback progress.
+- Existing playback controls.
+- Existing queue controls.
+- Existing favorite controls.
+- Existing shuffle and repeat controls.
+- Access to music metadata.
+- Access to artwork management.
+- All other existing music functionality.
+
+Improve responsive layouts, visual hierarchy, typography, spacing, and touch interaction.
+
+Preserve Planaday's visual identity.
+
+Do not simply copy another application's interface.
+
+### Music library visual quality
+
+**Requirement reference S29.06**
+
+Improve existing music library interfaces where necessary.
+
+Prioritize:
+
+- Consistent album grid layouts.
+- Correct artwork sizing.
+- Readable artist names.
+- Readable album names.
+- Readable track titles.
+- Smooth scrolling.
+- Efficient thumbnail loading.
+- Predictable artwork management.
+- Accessible context menus.
+- Clear missing artwork indicators.
+- Consistent fallback artwork.
+- Efficient use of screen space.
+- Smooth transitions without excessive animation.
+
+Ensure large music libraries remain responsive.
+
+## Workstream 4: Shared media and image reliability
+
+### Application-wide image and media reliability
+
+**Requirement reference S29.07**
+
+Complete any remaining image reliability audit work from original requirements 27.
+
+Inspect existing:
+
+- Profile images.
+- Note attachments.
+- Receipt images.
+- Document thumbnails.
+- PDF previews.
+- Recipe images.
+- Inventory images.
+- Shopping images.
+- Home Assistant images.
+- Calendar attachments.
+- Custom icons.
+- Theme backgrounds.
+- Music artwork.
+- Other existing media.
+
+Ensure consistent:
+
+- Image uploading.
+- Retrieval.
+- Rendering.
+- Resizing.
+- Compression.
+- Authentication.
+- Connection resolution.
+- Offline access.
+- Synchronization.
+- File validation.
+- Android permissions.
+- Loading states.
+- Error states.
+- Fallback behavior.
+
+Never display broken image icons when graceful fallback behavior is available.
+
+Do not use fallback images to hide unresolved retrieval or storage failures.
+
+## Workstream 5: Sustained playback acceptance
+
+### Final sustained music testing
+
+**Requirement reference S08.11**
+
+Verify:
+
+- Volume dragging never unintentionally skips songs.
+- Seeking never unintentionally skips songs.
+- Menu scrolling does not skip songs.
+- Rating changes do not skip songs.
+- Equalizer changes do not skip songs.
+- Artwork gestures only skip when enabled.
+- Ordinary UI updates do not cause stuttering.
+- Gain remains stable.
+- Analytics checkpoints do not interrupt playback.
+- Direct FLAC playback remains smooth.
+- Offline playback works in airplane mode.
+- Screen-off playback works.
+- Locked-device playback works.
+- Bluetooth controls work.
+- Headphone controls work.
+- Native notification controls work.
+- Playback resumes correctly.
+- Large queues remain consistent.
+- Network switching recovers.
+- Alarms and timers interact correctly.
+- Listening statistics remain accurate.
+- Synchronization does not duplicate events.
+- Metadata jobs do not interrupt playback.
+
+Conduct sustained playback tests of:
+
+- Thirty minutes.
+- Two hours.
+- Eight hours where practical.
+
+Measure:
+
+- Interruptions.
+- Buffering.
+- Playback errors.
+- Unintended track changes.
+- Unintended gain changes.
+- CPU.
+- Memory.
+- Battery consumption.
+- Track transition latency.
+
+Target zero unintended track changes and gain adjustments under stable conditions.
+
+Do not lower audio quality to conceal defects.
+
+### Music playback regression testing
+
+**Requirement reference S30.09**
+
+Verify existing:
+
+- Play and pause.
+- Previous track.
+- Next track.
+- Playback progress.
+- Seeking.
+- Queue management.
+- Shuffle.
+- Repeat.
+- Playlists.
+- Favorites.
+- Recently played music.
+- Listening history.
+- Music search.
+- Library browsing.
+- Background playback.
+- Android media notifications.
+- Lock-screen controls.
+- Existing supported external media integrations.
+
+Ensure music continues playing while:
+
+- Editing chores.
+- Typing into inputs.
+- Opening the Android keyboard.
+- Switching modules.
+- Uploading artwork.
+- Searching for artwork.
+- Scanning the music library.
+- Generating thumbnails.
+- Synchronizing data.
+
+Ensure collapsing the mini player does not stop playback.
+
+## Workstream 6: Artwork acceptance
+
+### Music artwork verification
+
+**Requirement reference S30.07**
+
+Verify:
+
+- Manually uploaded artwork displays correctly.
+- Supported online artwork retrieval works.
+- Missing artwork displays an appropriate placeholder.
+- Different editions retain correct artwork.
+- Multi-disc albums are handled correctly.
+- Compilation albums are handled correctly.
+- Artwork updates correctly when changing tracks.
+- Artwork updates in the mini player.
+- Artwork updates in the expanded player.
+- Artwork updates in library views.
+- Artwork updates in Android media controls where supported.
+- Manual artwork overrides automatic discovery.
+- Manual artwork survives library rescans.
+- Artwork survives application restarts.
+- Artwork survives server restarts.
+- Artwork survives Android APK updates.
+- Artwork synchronizes between desktop and Android.
+- Cached artwork remains available offline.
+- Pending offline artwork changes synchronize.
+- Local network artwork retrieval works.
+- Tailscale artwork retrieval works.
+- Other supported connection methods work.
+- Connection switching does not permanently break artwork.
+- Cache invalidation works.
+- Thumbnail generation works.
+- Cache cleanup does not delete original artwork.
+- Bulk artwork operations can be canceled.
+- Failed retrieval operations can be retried.
+- Image upload validation works.
+- Artwork processing does not interrupt music playback.
+
+Test actual online providers only when required network access and credentials are available.
+
+Do not claim successful integration testing if those prerequisites were unavailable.
+
+Equivalent repeated requirements in this section are incorporated by reference from S27.12. Apply them in this section’s context as well.
+
+## Completion gate
+Implement all currently actionable workstreams above, execute available tests, update the durable checklist against every requirement reference, and list any unresolved or externally blocked item with exact next action. Preserve the previous baseline and do not falsely certify untested behavior.
