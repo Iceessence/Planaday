@@ -67,7 +67,9 @@ December 1, 2026 (Pacific time), 5.0.4, Windows, Node `24.17.0`, JDK 21.0.9.
 | Local Android debug build | Passed with the installed SDK and build-tools 36.0.0 selected by an init script, in a temporary copy |
 | Emulator, API 36 AOSP x86_64, headless, disposable profile | Unfixed build: trashed alarm rang, control rang. Final build: **30/30** checks. Screen lock, process death, reboot, airplane mode, time zone, in-place update. Clock moved with root. |
 | Browser | Built web app started, created and trashed an alarm, and showed diagnostics |
-| Not run | Physical phone, permanent-signer update, packaged Windows alarm run, live server with two clients, restricted permission states, overnight idle |
+| Permanent signer, emulator | Hosted 5031 updated in place over published 5030 and started. No alarms in that run. |
+| Physical phone | Owner reported all cases passed on signed 5031. Not observed by the developer. [Result](phases/01.md#owner-acceptance-result) |
+| Not run | Packaged Windows alarm run, live server with two clients, restricted permission states, overnight idle |
 
 The emulator system image and tools were left by earlier work in the owner's temporary folder. Nothing was installed. The emulator script is not part of the repository.
 

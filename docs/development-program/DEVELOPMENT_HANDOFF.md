@@ -2,11 +2,11 @@
 
 ## Active handoff
 
-Updated December 1, 2026 (Pacific time) after Prompt 1.1.
+Updated December 1, 2026 (Pacific time) after Prompt 1.1 and its owner phone test.
 
 | Field | Value |
 | --- | --- |
-| Active prompt | None. Prompt 1.1 is implemented and awaits owner physical-phone acceptance. |
+| Active prompt | None. Prompt 1.1 is implemented, and the owner reported that its physical-phone test passed. |
 | Next prompt | **1.2, Exact alarm timing, full-screen delivery and Android permissions.** The owner authorizes it separately. |
 | Source prompt path | `docs/development-program/private/phase-01/Prompt_1.02_*.md` (local only). Prompt 1.1 used `Prompt_1.01_*.md`. |
 | Requirement IDs | Done here: ALARM-CANCEL-001. Next: ALARM-TIMING-001, S01.12 |
@@ -17,14 +17,14 @@ Updated December 1, 2026 (Pacific time) after Prompt 1.1.
 | Modified files | See the [Prompt 1.1 record](phases/01.md#prompt-11-record) |
 | Completed | Cancellation authority, durable native list, receiver checks, boot and update recovery, trash, restore, snooze, ringing, backup, sync and server guards, diagnostics, Enable switch repair |
 | Partial | Cross-device cancellation is automated only. Restricted permission states belong to 1.2. |
-| Outstanding | Test 16 on the owner's phone. Live two-client run of tests 9 and 10. |
+| Outstanding | Live two-client run of tests 9 and 10. Phone model, Android version and starting build for test 16 were not supplied. |
 | Tests | 358 tests in 47 files. Emulator 30/30. [Details](TESTING_AND_VERIFICATION.md#prompt-11-verification) |
 | Builds | TypeScript, web and server passed. Debug Android built locally. |
 | GitHub Actions | Passed at `5896a33c65c4905bcd97a1975cfbf2b88d3ee114`: [native packaging](https://github.com/Iceessence/Planaday/actions/runs/46766360861) (signed Android 5031, Windows portable) and [Docker build only](https://github.com/Iceessence/Planaday/actions/runs/46766365074) (nothing published). Artifacts expire March 1, 2027. |
 | Release | Not published. Optional for a sub-prompt and awaiting the owner's decision. |
 | Data preservation | No schema version change. In-place emulator update kept the fixture alarms. |
 | Blockers | None for 1.2 |
-| Owner actions | Authorize 1.2. Run test 16 with the signed artifact. Decide whether to publish a 5.0.4 prerelease. |
+| Owner actions | Authorize 1.2. Optionally supply the phone details for test 16. Decide whether to publish a 5.0.4 prerelease. |
 
 Update this table after every task with the same fields, and record the exact next step. Keep security detail in the private folder.
 

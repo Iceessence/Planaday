@@ -20,7 +20,7 @@ Files are in `docs/development-program/private/phase-01/`, selected by the liste
 
 | Batch | Title | Source file | Scope and references | Depends on | Implementation | Verification | Outstanding blockers |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1.1 | Baseline and deleted-alarm cancellation | `Prompt_1.01_*.md` | ALARM-CANCEL-001; baseline for all 54 entries | — | Implemented in 5.0.4. [Record](phases/01.md#prompt-11-record) | 358 automated tests. Emulator 30/30. Physical phone outstanding | Physical-device acceptance needs the owner’s phone |
+| 1.1 | Baseline and deleted-alarm cancellation | `Prompt_1.01_*.md` | ALARM-CANCEL-001; baseline for all 54 entries | — | Implemented in 5.0.4. [Record](phases/01.md#prompt-11-record) | 358 automated tests. Emulator 30/30. Physical phone passed, owner-reported | Live two-client run |
 | 1.2 | Exact alarm timing, full-screen delivery and Android permissions | `Prompt_1.02_*.md` | ALARM-TIMING-001; S01.12 | 1.1 | Partial. Permission diagnostics and grant persistence exist | Emulator only | Physical-device acceptance |
 | 1.3 | Windows storage identity and Android upgrade reliability | `Prompt_1.03_*.md` | AUDIT-018; S01.02; S01.03; S30.11; S24.08 | 1.2 | Partial. Android signing and upgrade path exist. Windows identity work not started | Emulator and isolated Windows upgrades | Legacy build 5021 uses a different signer. Owner-dependent |
 | 1.4 | Server reliability hardening and version reporting | `Prompt_1.04_*.md` | AUDIT-001, 002, 006, 032 | 1.3 | Partial. AUDIT-006 already resolved | Automated tests for AUDIT-006 | — |
