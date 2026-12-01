@@ -10,3 +10,9 @@ dayplana-data/
 .env
 *.log
 .DS_Store
+
+# Local-only development material. Keep readable on disk. Never force-add.
+/prompt-import/
+/docs/development-program/private/
+/CLAUDE.local.md
+/.claude/settings.local.json

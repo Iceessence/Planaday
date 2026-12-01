@@ -15,6 +15,7 @@ Phase dependencies guide incremental design. Use the applicable numbered source 
 | 25–27, public API and extensibility | SDK and marketplace reuse scoped APIs and extension lifecycle. Templates reuse the settings and module registry. |
 | 28–30, analytics, administration and integrated verification | Reconcile source coverage and run independent platform and release checks on the current authorized environment. |
 | 31–32, ATLAS and Home Assistant OS | Lower-priority infrastructure phases. Complete 01–30 using the current authorized hosting and Home Assistant Green. Work in 31–32 requires separate authorization, current backups, a verified rollback path, and targeted regression reruns. Green reuse follows verified migration and explicit approval. |
+| 1.1–1.14, Phase 01 foundations | 04–05, 10, 12–15 and 24 extend the alarm authority, logical library identity, artwork, music sync, attribution and recovery work and must not replace it. Deferred review entries name their phase in the [register](phases/01.md#phase-01-tracking-register). |
 
 ## External verification dependencies
 

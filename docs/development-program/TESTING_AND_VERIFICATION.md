@@ -24,6 +24,37 @@ The scale test writes its result into a tracked historical audit file. The initi
 - The existing baseline commit has successful GitHub Actions runs for [Android and Windows packaging](https://github.com/Iceessence/Planaday/actions/runs/46355183959) and [Docker image build and publishing](https://github.com/Iceessence/Planaday/actions/runs/46355183869). Their reported head SHA matches the application baseline. Initialization did not trigger a new run or download/validate their artifacts.
 - Initialization included no local native packaging, browser/emulator, physical-device, live-integration, or Docker runtime rerun. It did not exercise production data or installed signing lineage. See [known gaps](KNOWN_ISSUES.md) and [release procedure](GITHUB_RELEASE_MANAGEMENT.md).
 
+## Standard commands and environment
+
+Inspect [package.json](../../package.json) first. Applicable commands are `npm run typecheck`, `npm test`, `npm run build`, `npm run build:client` and `npm run build:server`. Add targeted regression tests for new work. Label unit, integration, browser, emulator, isolated server, packaged Windows, physical Android and live integration evidence separately. A successful build does not prove a requirement works.
+
+Reuse the installed tools on the owner's computer. No installation or permanent environment change is needed. Set these for one command or shell only.
+
+| Tool | Location or value |
+| --- | --- |
+| Node 24 and npm 11 | Visual Studio bundle, `C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Microsoft\VisualStudio\NodeJs`. Prepend to `PATH`. Use `npm.cmd` in PowerShell, or call the installed scripts through `node` in Git Bash. CI uses Node 24. |
+| Java | JDK 21 on `PATH`. CI uses Java 21. |
+| Android SDK | `C:\Program Files (x86)\Android\android-sdk`, platforms 35 and 36, build-tools 36.0.0, platform-tools. Set `ANDROID_HOME` for the command. No emulator package is in this SDK folder. |
+| Git and GitHub CLI | Installed and authenticated through the system credential store |
+| Docker | CLI installed. Start Docker Desktop only for an authorized local container test. |
+| Electron and Capacitor | Installed by the workflows |
+
+**Benchmark side effect.** `tests/scaleBenchmarks.test.ts` rewrites `docs/audits/planaday-master-repair/evidence/scale-benchmarks.json`. Confirm that file is unmodified before the suite. Afterwards, record useful measurements in the [performance baseline](PERFORMANCE_BASELINE.md), then run `git restore -- docs/audits/planaday-master-repair/evidence/scale-benchmarks.json`. Never commit the rewritten file by accident.
+
+## Universal initialization rerun
+
+December 1, 2026 (Pacific time), Planaday 5.0.3 at `34613412dd91b39c6f6a36f2d22964e8da838fff`, Windows, Node `24.17.0`, Vitest `3.2.7`, existing `node_modules`.
+
+| Check | Result |
+| --- | --- |
+| Client and server TypeScript | Passed |
+| Complete automated suite | Passed. **319 tests in 44 files**, 9.72 s |
+| Web and server production build | Passed with the existing circular-chunk, mixed-import and chunk-size notices |
+| Prompt archives | Both passed CRC. 35 of 35 consolidated members match the tracked sources. 65 of 65 sub-prompt blocks match their hashes, with every master line covered once. |
+| Not run | Emulator, physical device, packaged Windows, container, hosted workflow and live integration checks |
+
+The benchmark evidence file was restored after the run.
+
 ## Record future evidence
 
 For every applicable verification, record date, commit, command, fixture size and origin, platform/runtime, result, and the artifact or sanitized evidence link. Label unit, integration, browser, emulator, physical-device, hosted build, and live-host checks individually. Record exit codes, exclusions, warnings, failures, recovery and remaining verification. Use fixtures and disposable profiles for destructive cases.

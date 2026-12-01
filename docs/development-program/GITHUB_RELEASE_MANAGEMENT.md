@@ -28,6 +28,49 @@ An OAuth credential that can push source may still require the `workflow` scope 
 6. Publish an updated GitHub Release for each successfully verified development phase, with release notes and applicable installation files. Use prerelease status when appropriate. Verify the release tag targets the verified source commit and that the linked assets are accessible and match the artifacts built from that commit.
 7. Update permanent development records with the release, checks and asset URLs. Record any remaining authentication, permission, signing, or external dependency blocker. A required failed workflow, broken build, or unverified applicable release gate keeps the phase incomplete. Publishing a GitHub Release does not grant production deployment or migration authorization.
 
+## Phase 01 sub-prompt publishing
+
+Commit and push verified checkpoints to `codex/planaday-prompt-01` and keep [PR #2](https://github.com/Iceessence/Planaday/pull/2) in draft. Do not open a second pull request for the same integration. Publish a prerelease only when required and authorized, with a new version and Android version code. Prompt 1.14 is the integrated acceptance and release gate. Use a neutral description for unreleased hardening work.
+
+## Publishing safeguards
+
+Reviewed December 1, 2026. No workflow was changed.
+
+| Topic | Finding |
+| --- | --- |
+| Branch pushes | Neither workflow runs on `codex/planaday-prompt-01`. Both run on pushes to `main` and on manual dispatch. |
+| Docker on `main` | A push builds and publishes `latest`, the package version tag and `sha-<commit>`. A documentation-only push does the same. |
+| Docker on dispatch | The phase branch publishes only with `publish=true`. The current `main` copy publishes on every dispatch until Phase 01 is integrated. |
+| Version tag reuse | Integrating with the version still at 5.0.3 would move the existing `5.0.3` tag to a different image. Advance the version first. `sha-<commit>` tags and digests identify exact content. |
+| Android | Signing secrets, certificate and minimum version checks gate the signed build. |
+| Desktop | Windows packaging has no signing step. |
+| Hosting | The documented Dockge stack pins `PLANADAY_IMAGE` and sets `pull_policy: never`, so it does not consume `latest` as documented. The live stack and any image updater on the host were not inspected. Automatic consumption of `latest` is **unknown**. |
+| Branch protection | None configured on `main`. |
+
+Recommended separation, pending owner approval. No publishing or deployment policy has changed.
+
+1. **Source synchronization.** Pushes to `main` publish nothing.
+2. **Automated verification.** Pushes and pull requests run typecheck, tests and builds only.
+3. **Candidate artifacts.** Manual dispatch publishes `sha-<commit>` and `-rc` tags.
+4. **Stable promotion.** A separate, manually approved job retags a verified digest as the version and `latest`, and refuses an existing version tag.
+5. **Production deployment.** Owner only, pinned by digest, after a verified backup.
+
+## Main branch transition
+
+Integrate Phase 01 only when all of these hold. Record evidence for each.
+
+- [ ] Prompts 1.1–1.14 satisfied, with remaining manual acceptance accepted or listed by the owner.
+- [ ] `origin/codex/planaday-prompt-01` contains every commit from local `main`, including `1ade095`, and from `origin/main`.
+- [ ] Tests and builds pass on the exact integration commit.
+- [ ] The version is advanced and no published tag or release would be overwritten.
+- [ ] The owner confirms whether the live host consumes `latest` and approves the publishing behavior.
+- [ ] The owner approves integration. Use a history-preserving merge. Never force-push, squash or delete the phase branch.
+- [ ] Local `main` is synchronized, the remote commit and Actions runs are verified, and all instructions name `main` as the permanent branch.
+
+## Disclosure review
+
+Before each push or publication, check the staged file list and diff, commit messages, pull request text, release notes and workflow output for unresolved review detail, credentials, private addresses, paths and personal data. Confirm `git ls-files docs/development-program/private prompt-import` prints nothing.
+
 ## Completion report
 
 Fill in every applicable field in the phase record, progress ledger, and owner-facing report.

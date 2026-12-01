@@ -6,6 +6,8 @@ The source bundle is preserved as individual files under [sources](sources). The
 
 Prompts 01–30 use existing authorized hosting and Home Assistant Green. ATLAS and any migration off Green are deferred to 31–32. See [future dependencies](FUTURE_DEPENDENCIES.md) for shared foundations and affected regression checks.
 
+Phase 01 is executed as prompts 1.1–1.14, followed by 02–32. The [prompt index](PROMPT_INDEX.md) lists all 45 batches.
+
 ## 01–06 Critical reliability and performance
 
 Establish evidence for safe upgrades, shared inputs, responsive layouts, playback, timekeeping, and performance.

@@ -14,6 +14,10 @@ The [source coverage CSV](sources/00_Source_Coverage.csv) is the preserved trace
 
 Twelve preamble rows map to multiple phases and appear in each mapped record. The deduplication field sums to 66 removed exact blocks or bullets. The 698 retained content sections are source references and can contain multiple independent requirements or acceptance cases. Some tests and gates are written directly in the numbered prompts.
 
+## Phase 01 additions
+
+The expanded Phase 01 adds 5 owner-reported issues and 39 independent review entries to its 10 formal requirements, 54 entries in total. These are separate from the 772 archived source IDs. Status lives in the [Phase 01 tracking register](phases/01.md#phase-01-tracking-register), and deferred review entries name their later phase there. Batches are listed in the [prompt index](PROMPT_INDEX.md).
+
 ## Tracking work against the prompt
 
 - Use the authorized numbered prompt as the implementation scope. Walk every workstream and its completion gate alongside the phase record's source IDs. Create subentries for independently verifiable requirements or acceptance cases under the same ID. Track prompt-only criteria by their exact heading or numbered item.

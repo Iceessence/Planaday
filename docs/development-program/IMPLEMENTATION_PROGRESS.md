@@ -4,6 +4,8 @@
 | --- | --- | --- |
 | Master Development Program Initialization | Complete, November 30, 2026 | Planaday `5.0.0` at `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2` |
 | Consolidated Prompt 01 | Windows, signed Android and Docker 5.0.3 prerelease published. Server backup repair and device renaming passed browser and server upgrade/rollback checks. The owner's deployed 5.0.2 endpoints and manual TrueNAS snapshot were verified. Live 5.0.3 acceptance, full phase acceptance, and merge remain open. | [v5.0.3-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.3-rc.1) at `878ece2167d88e44023d098658664b77d60e1d9a`. [Phase record](phases/01.md) |
+| Universal development initialization (Step 00B) | Complete, December 1, 2026. Documentation only. | 5.0.3 at `34613412dd91b39c6f6a36f2d22964e8da838fff` |
+| Phase 01 sub-prompts 1.1–1.14 | None complete. They replace executing Consolidated Prompt 01 as one task. [Index](PROMPT_INDEX.md) | [Reconciliation](phases/01.md#expanded-phase-01-reconciliation). Next: 1.1 |
 | Consolidated Prompts 02–30 | Not started | Execute in the [prescribed sequence](DEVELOPMENT_ROADMAP.md). |
 | Consolidated Prompts 31–32 | Deferred infrastructure phases. Not started. | Separate owner authorization and verified readiness are required. |
 
@@ -17,6 +19,14 @@
 - **Version and release.** Initialization added documentation before Prompt 01. Application version remains `5.0.0`. The initialization commit is local on `main`. The baseline commit already has [native packaging](https://github.com/Iceessence/Planaday/actions/runs/46355183959) and [Docker publishing](https://github.com/Iceessence/Planaday/actions/runs/46355183869) workflow runs recorded as successful on GitHub. Those runs belong to the application baseline. No initialization PR, Actions run, artifacts, or GitHub Release were created.
 - **Remaining issues and limitations.** See the [issue register](KNOWN_ISSUES.md) for upgrade reports, qualification gaps, and warnings observed during the rerun. See the [dependency register](FUTURE_DEPENDENCIES.md) for deferred work.
 - **Data and migrations.** The commit alters documentation only. Persistent identities, code, schemas, build settings, user data, and hosting state were untouched. Local fixture tests provide backup and restore coverage. Android upgrade compatibility with the owner's installed signing lineage remains for Prompt 01.
+
+## Universal initialization record
+
+- **Completed.** Verified no active developer and a clean worktree, switched to `codex/planaday-prompt-01`, verified both supplied archives, stored the 14 Phase 01 sub-prompts locally, indexed all 45 batches, reconciled Phase 01, aligned shared instructions for Codex, Claude Code and Antigravity, and reviewed publishing safeguards.
+- **Decisions.** The owner chose on December 1, 2026 to keep detailed review findings and security-sensitive prompts local while unresolved. Public records carry IDs, neutral titles and status. The original archives stay with the owner.
+- **Disclosure review.** PR #1 and PR #2, the branch commits, four release notes and the available workflow logs contained none of the new review material, credentials or private addresses.
+- **Verification.** See [the rerun](TESTING_AND_VERIFICATION.md#universal-initialization-rerun).
+- **Data and migrations.** None.
 
 ## Update after every phase
 
