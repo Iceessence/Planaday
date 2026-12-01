@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The Master Development Program Initialization is complete as of November 30, 2026 (Pacific time). The 32-phase program is awaiting the owner's separate submission of **Consolidated Prompt 01 of 32**. All numbered phases are unstarted. The archived prompts preserve the scope and acceptance criteria for planning and traceability. A numbered prompt becomes actionable when the owner provides it in the agreed sequence.
+The owner supplied **Consolidated Prompt 01 of 32** following initialization on November 30, 2026 (Pacific time). Prompt 01 has a tested local candidate on `codex/planaday-prompt-01` and remains incomplete. GitHub rejected the workflow-changing push because the credential lacks the `workflow` scope. The installed APK's signing lineage and the remaining acceptance items must be resolved before release. See the [active phase record](phases/01.md) and [Android update recovery runbook](ANDROID_UPDATE_RECOVERY.md).
 
 The verified application baseline is Planaday **5.0.0** at commit `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2`. At initialization, a fresh fetch and direct GitHub ref lookup confirmed that local `main`, `origin/main`, and GitHub `main` matched before the documentation commit. Repo and default branch were verified with GitHub CLI. See the [initialization record](IMPLEMENTATION_PROGRESS.md) for the documentation checkpoint and [verification evidence](TESTING_AND_VERIFICATION.md) for the rerun.
 

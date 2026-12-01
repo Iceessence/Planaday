@@ -3,7 +3,7 @@
 | Checkpoint | Status | Application source |
 | --- | --- | --- |
 | Master Development Program Initialization | Complete, November 30, 2026 | Planaday `5.0.0` at `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2` |
-| Consolidated Prompt 01 | Not started. Awaiting separate owner submission. | Recheck after fetching at phase start. |
+| Consolidated Prompt 01 | In progress. Local candidate tested. Installed-signing acceptance and GitHub push blocked. | `979432b1f7ed3bb12f3f5549e9b6a23dcee9bea5` on `codex/planaday-prompt-01`. [Phase record](phases/01.md) |
 | Consolidated Prompts 02–30 | Not started | Execute in the [prescribed sequence](DEVELOPMENT_ROADMAP.md). |
 | Consolidated Prompts 31–32 | Deferred infrastructure phases. Not started. | Separate owner authorization and verified readiness are required. |
 

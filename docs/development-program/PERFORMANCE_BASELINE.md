@@ -20,4 +20,8 @@ node node_modules/vitest/vitest.mjs run tests/performance-benchmarks.test.ts tes
 
 These measurements cover synthetic operations and static build output. Browser startup and navigation latency, device memory, scroll frame pacing, live synchronization, and battery impact still need matched runtime measurements. The build preloads PDF/scanner-related assets and reports circular and oversized chunks. Prompt 06 owns performance profiling and regression budgets.
 
+## Prompt 01 candidate rerun
+
+On November 30, 2026 (Pacific time), the application candidate at `979432b1f7ed3bb12f3f5549e9b6a23dcee9bea5` passed the same one-worker suite with **24 tests in 5 files**. Search over 100,000 records measured 16.19 ms p95 and local CRUD measured 1.33 ms p95. The 10,000-record planning fixture ran year aggregation in 12.38 ms and month aggregation in 4.74 ms. The covered 100,000-track filter/sort and shuffle took 3.7 ms and 126.3 ms respectively. These are single local runs with the existing fixtures. The preferred endpoint probe yields to a verified alternate after 250 ms when the preferred address stalls, as exercised in the fixture test.
+
 Keep historical metrics and their methodology available for comparison. The [prior performance audit](../../PLANADAY_PERFORMANCE_AUDIT.md) and [paired planning timings](../audits/planaday-final-music-reliability/evidence/planning-benchmark-paired.json) describe earlier revisions and fixtures.

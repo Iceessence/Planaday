@@ -16,6 +16,7 @@
 | Checkpoint | Change | Verification and remaining work |
 | --- | --- | --- |
 | Initialization | Storage inventory only. No migration introduced. | The baseline suite passed fixture cases for SQLite snapshots, ZIP v3 and replacement-server restoration, with account/sharing coverage. See [backup/restore tests](../../tests/repair-verification-v41.test.ts) and [SQLite backup tests](../../tests/phase1-reliability.test.ts). The actual installed APK in-place upgrade and production backup/restore remain to be qualified in their authorized phases. |
+| Prompt 01 local candidate | Optional alternate addresses in the existing settings row. Dexie schema v3, SQLite schema, Android WebView origin, and native vault alias remain compatible. Preferences-only import uses a settings transaction. Legacy account recovery retains the cache and session when verification is unavailable. | The API 36 emulator preserved fixtures through successive APK version codes 5020, 5021, 6501 and 6502 under one disposable signer. The existing SQLite/ZIP suite and new preference/credential tests passed. Comprehensive migration transfer and actual installed signing qualification remain open. [Phase evidence](phases/01.md) |
 
 ## Verification and rollback procedure
 

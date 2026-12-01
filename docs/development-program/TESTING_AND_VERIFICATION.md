@@ -27,3 +27,9 @@ The scale test writes its result into a tracked historical audit file. The initi
 ## Record future evidence
 
 For every applicable verification, record date, commit, command, fixture size and origin, platform/runtime, result, and the artifact or sanitized evidence link. Label unit, integration, browser, emulator, physical-device, hosted build, and live-host checks individually. Record exit codes, exclusions, warnings, failures, recovery and remaining verification. Use fixtures and disposable profiles for destructive cases.
+
+## Prompt 01 local candidate verification
+
+On November 30, 2026 (Pacific time), candidate `979432b1f7ed3bb12f3f5549e9b6a23dcee9bea5` passed both TypeScript projects, the production Vite and server build, and the complete suite with **312 tests in 42 files**. The suite used Node `24.22.3`, Vitest `3.2.7`, and Windows. It included seven [connection and recovery regressions](../../tests/upgradeAndConnectionRecovery.test.ts).
+
+The isolated Android API 36 emulator checks used the actual prior GitHub APKs and separately verified an in-place chain with a disposable signer. Local Gradle debug APK builds, Windows portable packaging, a previous-artifact-to-candidate Windows profile upgrade, and packaged Smart Home navigation were checked. The verified behavior, limits, and artifact checksums are recorded in the [phase evidence](phases/01.md#android-artifact-and-upgrade-evidence). The repository credential lacked the `workflow` scope. The candidate was blocked from hosted workflow verification and release.
