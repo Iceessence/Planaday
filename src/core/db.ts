@@ -870,13 +870,27 @@ export function mergeSettingsObject(base: AppSettings, patch: Partial<AppSetting
 }
 
 export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+  let verifiedPrimaryId: string | undefined;
+  if (patch.syncServerUrl !== undefined) {
+    const before = await getOrInitSettings();
+    if (before.signedInServerId && patch.syncServerUrl !== before.syncServerUrl) {
+      const { validateSyncAddress, testServerConnection } = await import('./sync');
+      const address = validateSyncAddress(patch.syncServerUrl);
+      const health = await testServerConnection(address);
+      if (!health.ok || health.serverId !== before.signedInServerId)
+        throw new Error('The new primary address must verify as your signed-in Planaday server.');
+      verifiedPrimaryId = health.serverId;
+      patch = { ...patch, syncServerUrl: address };
+    }
+  }
   return db.transaction('rw', db.settings, async () => {
     const current = await getOrInitSettings();
     if (patch.workspaces?.some(workspace => !current.workspaces.some(existing => existing.id === workspace.id))) {
       requireCommercialFeature(current, 'multiple_workspaces');
     }
-    if (current.signedInServerId && patch.syncServerUrl !== undefined && patch.syncServerUrl !== current.syncServerUrl) {
-      throw new Error('Sign out before connecting this device to another server.');
+    if (current.signedInServerId && patch.syncServerUrl !== undefined && patch.syncServerUrl !== current.syncServerUrl &&
+        current.signedInServerId !== verifiedPrimaryId) {
+      throw new Error('The signed-in server changed during verification. Try saving the address again.');
     }
     const merged = mergeSettingsObject(current, patch);
     await db.settings.put(merged);

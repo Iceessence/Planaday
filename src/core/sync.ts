@@ -331,6 +331,18 @@ export function normalizeServerUrl(raw: string): string {
   return url;
 }
 
+export function validateSyncAddress(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed))
+    throw new Error('Use an HTTP or HTTPS server address.');
+  const url = normalizeServerUrl(trimmed);
+  const parsed = new URL(url);
+  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash)
+    throw new Error('Use an HTTP(S) server address without credentials, query parameters, or fragments.');
+  return url;
+}
+
 export function describeSyncAddress(address: string): string {
   if (!address || address === 'Same-Origin Docker') return 'Same origin';
   try {
@@ -461,24 +473,11 @@ export async function prepareSyncAddressChange(
   fallbackInput: string,
   options: { extra?: SyncFallbackEndpoint[]; fetchImpl?: typeof fetch } = {},
 ): Promise<{ patch: Partial<AppSettings>; checks: ServerTestResult[] }> {
-  const validate = (input: string) => {
-    const trimmed = input.trim();
-    if (!trimmed) return '';
-    if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed))
-      throw new Error('Use an HTTP or HTTPS server address.');
-    const url = normalizeServerUrl(trimmed);
-    const parsed = new URL(url);
-    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash)
-      throw new Error('Use an HTTP(S) server address without credentials, query parameters, or fragments.');
-    return url;
-  };
-  const primary = validate(primaryInput);
-  const fallback = validate(fallbackInput);
-  const extra = options.extra?.map(endpoint => ({ ...endpoint, url: validate(endpoint.url) })).filter(endpoint => endpoint.url);
+  const primary = validateSyncAddress(primaryInput);
+  let fallback = validateSyncAddress(fallbackInput);
+  let extra = options.extra?.map(endpoint => ({ ...endpoint, url: validateSyncAddress(endpoint.url) })).filter(endpoint => endpoint.url);
   const previous = normalizeServerUrl(settings.syncServerUrl);
   const primaryChanged = primary !== previous;
-  if (settings.signedInServerId && primaryChanged)
-    throw new Error('Keep the signed-in primary address and add another address in the fallback field.');
   const enabledTargets = getCandidateServerBases({ ...settings, syncServerUrl: primary, syncFallbackUrl: fallback,
     syncFallbackEndpoints: extra ?? settings.syncFallbackEndpoints });
   const targets = [...new Set([
@@ -489,19 +488,29 @@ export async function prepareSyncAddressChange(
   const primaryId = checks.find(check => check.normalizedUrl === primary && check.ok)?.serverId;
   const expected = settings.signedInServerId ?? (!primaryChanged ? settings.lastSyncServerId : undefined) ??
     primaryId ?? checks.find(check => check.ok && check.serverId)?.serverId;
-  if (settings.signedInServerId && primaryId && primaryId !== settings.signedInServerId)
-    throw new Error('The primary address is reporting a different Planaday server. Existing settings were kept.');
+  if (settings.signedInServerId && primaryChanged && primaryId !== settings.signedInServerId)
+    throw new Error('The new primary address must verify as your signed-in Planaday server. Existing settings were kept.');
   if (expected && checks.some(check => check.normalizedUrl !== primary && enabledTargets.includes(check.normalizedUrl) &&
     check.ok && check.serverId && check.serverId !== expected))
     throw new Error('The fallback belongs to a different Planaday server. Existing addresses and sign-in were kept.');
-  const preservesAuth = !primaryChanged || Boolean(primaryId && primaryId === settings.lastSyncServerId);
+  const boundId = settings.signedInServerId ?? settings.lastSyncServerId;
+  const sameServer = Boolean(primaryId && primaryId === boundId);
+  if (primaryChanged && sameServer && previous) {
+    if (!fallback || fallback === primary) fallback = previous;
+    else if (fallback !== previous) {
+      const alternates = extra ?? settings.syncFallbackEndpoints ?? [];
+      if (!alternates.some(endpoint => normalizeServerUrl(endpoint.url) === previous)) {
+        extra = [...alternates, { url: previous, enabled: true }];
+      }
+    }
+  }
   return {
     patch: {
       operatingMode: 'docker-sync',
       syncServerUrl: primaryChanged ? primary : settings.syncServerUrl,
       syncFallbackUrl: fallback,
       ...(extra === undefined ? {} : { syncFallbackEndpoints: extra }),
-      ...(preservesAuth ? {} : { syncAuthToken: '' }),
+      ...(!primaryChanged || sameServer ? {} : { syncAuthToken: '' }),
     },
     checks,
   };
@@ -592,6 +601,14 @@ export async function selectStoredSyncEndpoint(settings: SyncConnectionSettings,
   const candidates = getCandidateServerBases(settings);
   for await (const base of authorizedSyncBases(settings, candidates, fetchImpl)) return base;
   return null;
+}
+
+export async function resolveSyncAuthenticationBase(settings: SyncConnectionSettings, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const expected = settings.signedInServerId ?? settings.lastSyncServerId;
+  if (!expected) return normalizeServerUrl(settings.syncServerUrl);
+  const base = await selectStoredSyncEndpoint({ ...settings, signedInServerId: expected }, fetchImpl);
+  if (base === null) throw new Error('No saved address could be verified for this Planaday server.');
+  return base;
 }
 
 export async function resolvePlanadayProxyConnection(settings: SyncConnectionSettings | null | undefined, fetchImpl: typeof fetch) {

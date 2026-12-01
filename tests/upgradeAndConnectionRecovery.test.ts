@@ -1,12 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateAccount, checkAccountAtStartup } from '../src/core/accountSession';
 import { exportFullJsonBackup, exportFullZipBackup, importZipBackup } from '../src/core/backup';
 import { createDefaultSettings, db, getOrInitSettings, updateSettings } from '../src/core/db';
 import { enableSmartHomeNavigation, isViewVisibleInInterfaceMode } from '../src/core/interfaceMode';
 import { createRecord, updateRecord } from '../src/core/repository';
-import { fetchServerStorageInfo, prepareSyncAddressChange, selectStoredSyncEndpoint } from '../src/core/sync';
+import { fetchServerStorageInfo, prepareSyncAddressChange, resolveSyncAuthenticationBase, selectStoredSyncEndpoint } from '../src/core/sync';
 
-const primary = 'http://planner.local:3000';
+const primary = 'http://planner.local:3005';
 const fallback = 'https://planner.test.ts.net';
 const remote = 'https://planner.example.test';
 const server = 'srv_fixture';
@@ -24,6 +24,7 @@ describe('Upgrade and connection recovery', () => {
   beforeEach(async () => {
     await Promise.all([db.settings.clear(), db.records.clear(), db.outbox.clear(), db.revisions.clear(), db.blobs.clear()]);
   });
+  afterEach(() => vi.unstubAllGlobals());
 
   it('saves a verified alternate while LAN is unavailable without resetting a session or sync state', async () => {
     await db.settings.put({ ...signedIn(), syncFallbackUrl: '', lastSyncSeq: 42 });
@@ -45,6 +46,33 @@ describe('Upgrade and connection recovery', () => {
       syncAuthToken: saved.syncAuthToken,
       lastSyncSeq: 42,
     });
+  });
+
+  it('promotes a verified alternate while retaining the original port, session and cursor', async () => {
+    await db.settings.put({ ...signedIn(), lastSyncSeq: 42 });
+    const request = vi.fn<typeof fetch>(async (input, options) => {
+      expect(new Headers(options?.headers).has('Authorization')).toBe(false);
+      expect(String(input)).toMatch(/\/api\/health$/);
+      return health();
+    });
+    vi.stubGlobal('fetch', request);
+    const saved = await getOrInitSettings();
+    const { patch } = await prepareSyncAddressChange(saved, fallback, fallback);
+    expect(await updateSettings(patch)).toMatchObject({
+      syncServerUrl: fallback,
+      syncFallbackUrl: 'http://planner.local:3005',
+      syncAuthToken: saved.syncAuthToken,
+      lastSyncSeq: 42,
+    });
+  });
+
+  it('rejects a different primary server before writing the new address in a bound account', async () => {
+    await db.settings.put(signedIn());
+    const request = vi.fn<typeof fetch>(async () => health('srv_other'));
+    vi.stubGlobal('fetch', request);
+    await expect(updateSettings({ syncServerUrl: remote })).rejects.toThrow(/must verify as your signed-in Planaday server/);
+    expect(await getOrInitSettings()).toMatchObject({ syncServerUrl: primary, syncAuthToken: signedIn().syncAuthToken });
+    expect(request).toHaveBeenCalledWith(`${remote}/api/health`, expect.objectContaining({ credentials: 'omit', redirect: 'error' }));
   });
 
   it('uses the responsive verified endpoint while an earlier probe hangs, excluding disabled endpoints', async () => {
@@ -78,6 +106,17 @@ describe('Upgrade and connection recovery', () => {
       expect(String(url)).toMatch(/\/api\/health$/);
       expect(new Headers(opts?.headers).has('Authorization')).toBe(false);
     }
+  });
+
+  it('uses a verified alternate for reauthentication when the signed-out device remembers the server', async () => {
+    const request = vi.fn<typeof fetch>(async (input, options) => {
+      expect(new Headers(options?.headers).has('Authorization')).toBe(false);
+      if (String(input).startsWith(primary)) throw new TypeError('LAN unavailable');
+      return health();
+    });
+    const guest = { ...createDefaultSettings(), syncServerUrl: primary, syncFallbackUrl: fallback, lastSyncServerId: server };
+    expect(await resolveSyncAuthenticationBase(guest, request)).toBe(fallback);
+    expect(request.mock.calls.map(([input]) => String(input))).toEqual([`${primary}/api/health`, `${fallback}/api/health`]);
   });
 
   it('keeps settings on the bound account when signing in through a second address', async () => {

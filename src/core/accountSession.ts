@@ -1,5 +1,5 @@
 import { ACCOUNT_DATABASE_KEY, DayplanaDB, LOCAL_DATABASE_NAME, createDefaultSettings, db, getOrInitSettings, mergeSettingsObject } from './db';
-import { selectStoredSyncEndpoint } from './sync';
+import { resolveSyncAuthenticationBase, selectStoredSyncEndpoint } from './sync';
 import type { AppSettings } from './types';
 
 interface ServerSession {
@@ -98,16 +98,22 @@ export async function activateAccount(base: string, token: string, expectedUserI
 
 export async function signOutAccount(): Promise<void> {
   const current = await getOrInitSettings();
-  const base = current.syncServerUrl;
   const guest = `${LOCAL_DATABASE_NAME}.guest`;
   if (db.name !== guest) {
-    await saveAccountSettings(guest, () => ({ operatingMode: 'docker-sync', syncServerUrl: base, onboardingCompleted: true }));
+    await saveAccountSettings(guest, () => ({
+      operatingMode: 'offline-phone',
+      syncServerUrl: current.syncServerUrl,
+      syncFallbackUrl: current.syncFallbackUrl,
+      syncFallbackEndpoints: current.syncFallbackEndpoints,
+      lastSyncServerId: current.signedInServerId ?? current.lastSyncServerId,
+      onboardingCompleted: true,
+    }));
   }
-  if (current.syncAuthToken && base) {
-    await fetch(`${base}/api/auth/signout`, {
-      method: 'POST', headers: { Authorization: `Bearer ${current.syncAuthToken}` }, signal: AbortSignal.timeout(2500),
-      redirect: 'error',
-    }).catch(() => undefined);
+  if (current.syncAuthToken) {
+    await resolveSyncAuthenticationBase(current).then(base => fetch(`${base}/api/auth/signout`, {
+      method: 'POST', headers: { Authorization: `Bearer ${current.syncAuthToken}` },
+      signal: AbortSignal.timeout(2500), redirect: 'error',
+    })).catch(() => undefined);
   }
   await saveAccountSettings(db.name, () => ({ syncAuthToken: '' }));
   if (db.name !== guest) await reloadForAccount(guest);
@@ -127,6 +133,7 @@ export async function openLegacyRecoverySignIn(): Promise<void> {
     syncServerUrl: saved.syncServerUrl,
     syncFallbackUrl: saved.syncFallbackUrl,
     syncFallbackEndpoints: saved.syncFallbackEndpoints,
+    lastSyncServerId: saved.signedInServerId ?? saved.lastSyncServerId,
     syncAuthToken: undefined,
   }));
   await reloadForAccount(guest);

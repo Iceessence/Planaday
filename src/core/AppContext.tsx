@@ -890,7 +890,10 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     // Apply synchronously so controlled checkboxes & selects (e.g. Calendar Adaptive Text) respond immediately
     // without reverting while IndexedDB commits asynchronously (R-0005 / CAL-002).
     const opId = ++settingsPatchSeqRef.current;
-    setInFlightSettingsPatches((prev) => [...prev, { id: opId, patch }]);
+    // A new address must be saved and verified before authenticated integrations can see it.
+    if (patch.syncServerUrl === undefined && patch.syncFallbackUrl === undefined && patch.syncFallbackEndpoints === undefined) {
+      setInFlightSettingsPatches((prev) => [...prev, { id: opId, patch }]);
+    }
     try {
       await updateSettings(patch);
       setCompletedSettingsSeq(prev => Math.max(prev, opId));

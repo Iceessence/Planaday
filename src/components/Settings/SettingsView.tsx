@@ -26,6 +26,7 @@ import {
   normalizeServerUrl,
   resolveConflict,
   prepareSyncAddressChange,
+  resolveSyncAuthenticationBase,
   testServerConnection,
   triggerServerSqliteBackup,
   type ServerStorageInfo,
@@ -218,27 +219,30 @@ export const SettingsView: React.FC = () => {
 
   // Auth requests must use the saved server, never an untested address draft.
   const savedBase = normalizeServerUrl(settings.syncServerUrl || '');
-  const activeSyncBase = () => savedBase;
+  const activeSyncBase = () => resolveSyncAuthenticationBase(settings);
   const authRequest = useRef<AbortController | null>(null);
-  const authScope = useRef({ base: savedBase, token: settings.syncAuthToken });
-  authScope.current = { base: savedBase, token: settings.syncAuthToken };
+  const authScope = useRef({ base: savedBase, settings });
+  authScope.current = { base: savedBase, settings };
   const refreshAuthStatus = useCallback(async (tokenOverride?: string) => {
     authRequest.current?.abort();
     const controller = new AbortController(); authRequest.current = controller;
-    const { base, token: savedToken } = authScope.current;
-    const token = tokenOverride ?? savedToken;
+    const scope = authScope.current;
+    const token = tokenOverride ?? scope.settings.syncAuthToken;
     const headers: Record<string, string> = {};
     if (token) headers.Authorization = `Bearer ${token}`;
     const timeout = window.setTimeout(() => controller.abort(), 8000);
-    const current = () => authRequest.current === controller && authScope.current.base === base;
+    const current = () => authRequest.current === controller && authScope.current.base === scope.base &&
+      authScope.current.settings.signedInServerId === scope.settings.signedInServerId;
     try {
-      const res = await fetch(`${base}/api/auth/status`, { headers, signal: controller.signal });
+      const base = await resolveSyncAuthenticationBase(scope.settings);
+      if (!current()) return;
+      const res = await fetch(`${base}/api/auth/status`, { headers, signal: controller.signal, redirect: 'error' });
       if (!res.ok) throw new Error('Auth status unavailable');
       const data = await res.json();
       if (!current()) return;
       setAuthStatus(data); setPairedDevices([]);
       if (data.authenticated && data.principal?.role === 'owner') {
-        const dRes = await fetch(`${base}/api/auth/devices`, { headers, signal: controller.signal });
+        const dRes = await fetch(`${base}/api/auth/devices`, { headers, signal: controller.signal, redirect: 'error' });
         if (dRes.ok) {
           const dJson = await dRes.json();
           if (current() && Array.isArray(dJson.devices)) setPairedDevices(dJson.devices);
@@ -253,7 +257,8 @@ export const SettingsView: React.FC = () => {
     setAuthStatus(null); setPairedDevices([]); setGeneratedPairCode(null);
     void refreshAuthStatus();
     return () => { authRequest.current?.abort(); authRequest.current = null; };
-  }, [tab, savedBase, settings.syncAuthToken, refreshAuthStatus]);
+  }, [tab, savedBase, settings.syncFallbackUrl, settings.syncFallbackEndpoints, settings.syncAuthToken,
+    settings.signedInServerId, settings.lastSyncServerId, refreshAuthStatus]);
   useEffect(() => {
     if (tab !== 'sync') return;
     let cancelled = false, pending = false;
@@ -2637,10 +2642,10 @@ export const SettingsView: React.FC = () => {
             const updateGpu = (patch: Partial<typeof gpu>) =>
               void patchSettings({ gpuConfig: { ...gpu, ...patch } });
             const fetchGpu = async (path: string, method: 'GET' | 'POST' = 'GET') => {
-              const base = activeSyncBase();
+              const base = await activeSyncBase();
               const headers: Record<string, string> = {};
               if (settings.syncAuthToken) headers.Authorization = `Bearer ${settings.syncAuthToken}`;
-              const res = await fetch(`${base}${path}`, { method, headers });
+              const res = await fetch(`${base}${path}`, { method, headers, redirect: 'error' });
               return (await res.json()) as Record<string, unknown>;
             };
             return (
@@ -2814,8 +2819,10 @@ export const SettingsView: React.FC = () => {
                       authLock.current = true; setAuthBusy(true);
                       try {
                         const endpoint = authStatus?.ownerInitialized ? '/api/auth/signin' : '/api/auth/setup';
-                        const res = await fetch(`${activeSyncBase()}${endpoint}`, {
+                        const base = await activeSyncBase();
+                        const res = await fetch(`${base}${endpoint}`, {
                           method: 'POST',
+                          redirect: 'error',
                           signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined,
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
@@ -2829,7 +2836,7 @@ export const SettingsView: React.FC = () => {
                           pushToast(data.error || 'Authentication failed', { tone: 'danger' });
                         } else {
                           if (authScope.current.base !== savedBase) throw new Error('Server changed during authentication.');
-                          if ((await activateAccount(savedBase, data.token)).reloading) return;
+                          if ((await activateAccount(base, data.token)).reloading) return;
                           setAuthPassphrase('');
                           pushToast(authStatus?.ownerInitialized ? 'Signed in and saved device token!' : 'Server protection enabled & device paired!', { tone: 'ok' });
                           await refreshAuthStatus(data.token);
@@ -2881,8 +2888,10 @@ export const SettingsView: React.FC = () => {
                       if (authLock.current || syncLock.current) return;
                       authLock.current = true; setAuthBusy(true);
                       try {
-                        const res = await fetch(`${activeSyncBase()}/api/auth/pair`, {
+                        const base = await activeSyncBase();
+                        const res = await fetch(`${base}/api/auth/pair`, {
                           method: 'POST',
+                          redirect: 'error',
                           signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined,
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
@@ -2896,7 +2905,7 @@ export const SettingsView: React.FC = () => {
                           pushToast(data.error || 'Invalid or expired pairing code', { tone: 'danger' });
                         } else {
                           if (authScope.current.base !== savedBase) throw new Error('Server changed during authentication.');
-                          if ((await activateAccount(savedBase, data.token)).reloading) return;
+                          if ((await activateAccount(base, data.token)).reloading) return;
                           setPairCodeInput('');
                           pushToast('Device paired successfully!', { tone: 'ok' });
                           await refreshAuthStatus(data.token);
@@ -2921,8 +2930,9 @@ export const SettingsView: React.FC = () => {
                         if (authLock.current || syncLock.current) return;
                         authLock.current = true; setAuthBusy(true);
                         try {
-                        const res = await fetch(`${activeSyncBase()}/api/auth/pair-code`, {
+                        const res = await fetch(`${await activeSyncBase()}/api/auth/pair-code`, {
                           method: 'POST',
+                          redirect: 'error',
                           signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined,
                           headers: {
                             'Content-Type': 'application/json',
@@ -2970,8 +2980,9 @@ export const SettingsView: React.FC = () => {
                           if (authLock.current || syncLock.current) return;
                           authLock.current = true; setAuthBusy(true);
                           try {
-                          const res = await fetch(`${activeSyncBase()}/api/auth/revoke`, {
+                          const res = await fetch(`${await activeSyncBase()}/api/auth/revoke`, {
                             method: 'POST',
+                            redirect: 'error',
                           signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined,
                             headers: {
                               'Content-Type': 'application/json',
