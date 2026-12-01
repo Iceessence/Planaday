@@ -39,10 +39,11 @@ export const TrashView: React.FC = () => {
           {filtered.length > 0 && (
             <button type="button" className="dp-btn dp-btn-sm" disabled={busy} onClick={() => void run(async () => {
               let restoredCount = 0;
+              let alarms = 0;
               for (const rec of filtered) {
-                if (await restoreFromTrash(rec.id)) restoredCount++;
+                if (await restoreFromTrash(rec.id)) { restoredCount++; if (rec.type === 'alarm') alarms++; }
               }
-              pushToast(restoredCount ? `Restored ${restoredCount} item(s) from Trash.` : 'No items restored.');
+              pushToast(restoredCount ? `Restored ${restoredCount} item(s) from Trash.${alarms ? ' Restored alarms are off until you turn them on.' : ''}` : 'No items restored.');
             })}>Restore Visible ({filtered.length})</button>
           )}
           <button type="button" className="dp-btn dp-btn-sm" disabled={busy} onClick={() => setConfirm('expired')}>Purge Expired (&gt;30d)</button>
@@ -63,7 +64,7 @@ export const TrashView: React.FC = () => {
             const daysLeft = Number.isFinite(age) ? Math.min(30, Math.max(0, Math.ceil((30 * DAY_MS - age) / DAY_MS))) : null;
             return <div key={rec.id} className="dp-card dp-between" style={{ padding: 12, gap: 8, flexWrap: 'wrap' }}>
               <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}><strong>{rec.title}</strong><div className="dp-row" style={{ marginTop: 4, flexWrap: 'wrap' }}><span className="dp-pill">{rec.type}</span><span className="dp-muted" style={{ fontSize: '0.8rem' }}>{daysLeft === null ? 'Deletion date unavailable' : daysLeft === 0 ? 'Eligible for permanent purge' : `Auto-purges in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}</span></div></div>
-              <div className="dp-row"><button type="button" className="dp-btn dp-btn-primary dp-btn-sm" disabled={busy} onClick={() => void run(async () => { const restored = await restoreFromTrash(rec.id); pushToast(restored ? `Restored "${rec.title}"` : 'Item is no longer in Trash.', restored ? { canUndo: true } : undefined); })}>Restore</button><button type="button" className="dp-btn dp-btn-danger dp-btn-sm" disabled={busy} onClick={() => setConfirm({ id: rec.id, title: rec.title })}>Delete Forever</button></div>
+              <div className="dp-row"><button type="button" className="dp-btn dp-btn-primary dp-btn-sm" disabled={busy} onClick={() => void run(async () => { const restored = await restoreFromTrash(rec.id); pushToast(restored ? `Restored "${rec.title}"${rec.type === 'alarm' ? '. It is off until you turn it on.' : ''}` : 'Item is no longer in Trash.', restored ? { canUndo: true } : undefined); })}>Restore</button><button type="button" className="dp-btn dp-btn-danger dp-btn-sm" disabled={busy} onClick={() => setConfirm({ id: rec.id, title: rec.title })}>Delete Forever</button></div>
             </div>;
           })}
           {pages > 1 && <div className="dp-between"><button type="button" className="dp-btn dp-btn-sm" disabled={currentPage <= 1 || busy} onClick={() => setPage(currentPage - 1)}>Previous</button><span className="dp-muted">Page {currentPage} of {pages}</span><button type="button" className="dp-btn dp-btn-sm" disabled={currentPage >= pages || busy} onClick={() => setPage(currentPage + 1)}>Next</button></div>}

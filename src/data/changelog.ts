@@ -14,6 +14,23 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.4',
+    date: '2026-12-01',
+    title: 'Deleted alarms stay silent',
+    highlights: ['A deleted or switched-off alarm no longer rings, including from Trash, while snoozed, after a restart, or with the app closed.',
+      'Settings → Notifications shows which alarms may ring on this device, with a check that repairs the schedule.'],
+    bugFixes: ['The Enable switch in the alarm list now saves. Before, it returned to on and the alarm kept ringing.',
+      'Deleting an alarm while it rings stops its sound. Dismissing one alarm leaves another ringing alarm alone.',
+      'Snooze from the Android notification works while the app is closed.',
+      'Recurring alarms register their next day on Android without opening the app, and alarms return after a phone restart.',
+      'Two alarms can no longer replace each other in the Android schedule.'],
+    performanceAndSync: ['A cancelled alarm is sent to your other devices promptly. A late or older edit cannot turn it back on.'],
+    mobileAndUx: ['Each alarm occurrence has one Android scheduler, so it alerts once.'],
+    storageAndData: ['Alarms restored from Trash or a backup stay off until you turn them on.'],
+    knownLimitations: ['After updating on Android, open Planaday once so it can confirm alarms set by an earlier version.',
+      'A device that is offline can still ring until it reconnects and receives the cancellation.'],
+  },
+  {
     version: '5.0.3',
     date: '2026-11-30',
     title: 'Server backups and device names',

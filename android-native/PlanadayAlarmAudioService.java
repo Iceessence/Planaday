@@ -54,6 +54,11 @@ public class PlanadayAlarmAudioService extends Service {
     public static final String EXTRA_MUSIC_POLICY = "music_policy"; // pause | duck | continue | fade_out
     public static final String EXTRA_DUCK_LEVEL = "duck_level";
     public static final String EXTRA_AUTO_RESUME = "auto_resume";
+    /** Present only for alarms managed by the ledger. */
+    public static final String EXTRA_REVISION = "revision";
+    public static final String EXTRA_KIND = "kind";
+    public static final String EXTRA_OCCURRENCE = "occurrence";
+    public static final String EXTRA_SNOOZE_MIN = "snooze_min";
 
     private static volatile String activeAlertId = null;
 
@@ -66,6 +71,7 @@ public class PlanadayAlarmAudioService extends Service {
     private boolean coordinatedWithMusic = false;
     private boolean autoResumeMusic = true;
     private File tempCustomFile = null;
+    private Notification activeNotification = null;
 
     public static String getActiveAlertId() {
         return activeAlertId;
@@ -113,7 +119,9 @@ public class PlanadayAlarmAudioService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || ACTION_STOP.equals(intent.getAction())) {
-            stopPlaybackAndSelf();
+            // A stop for one alarm leaves a different ringing alarm alone.
+            String stopId = intent == null ? null : intent.getStringExtra(EXTRA_ALERT_ID);
+            if (stopId == null || stopId.isEmpty() || activeAlertId == null || activeAlertId.equals(stopId)) stopPlaybackAndSelf();
             return START_NOT_STICKY;
         }
 
@@ -137,13 +145,25 @@ public class PlanadayAlarmAudioService extends Service {
         if (musicPolicy == null || musicPolicy.isEmpty()) musicPolicy = "duck";
         float duckLevel = Math.max(0.05f, Math.min(0.8f, intent.getFloatExtra(EXTRA_DUCK_LEVEL, 0.25f)));
         boolean autoResume = intent.getBooleanExtra(EXTRA_AUTO_RESUME, true);
+        String snoozeMin = intent.getStringExtra(EXTRA_SNOOZE_MIN);
+
+        // The alarm can be deleted between Android's callback and this start. Check again before any sound.
+        String revision = intent.getStringExtra(EXTRA_REVISION);
+        if (revision != null && !PlanadayAlarmScheduler.mayRing(this, alertId, revision)) {
+            // Android requires a foreground notification for every foreground start, including this refused one.
+            startForeground(FOREGROUND_NOTIF_ID, activeNotification != null ? activeNotification
+                    : buildForegroundNotification(alertId, "Planaday", "Alarm cancelled", false, snoozeMin));
+            if (activeAlertId == null) stopPlaybackAndSelf();
+            return START_NOT_STICKY;
+        }
 
         // Prevent overlapping duplicate alarm streams
         stopCurrentMediaOnly();
         activeAlertId = alertId;
         autoResumeMusic = autoResume;
 
-        Notification notif = buildForegroundNotification(alertId, title, body, loop);
+        Notification notif = buildForegroundNotification(alertId, title, body, loop, snoozeMin);
+        activeNotification = notif;
         startForeground(FOREGROUND_NOTIF_ID, notif);
 
         // Coordinate with PlanadayMediaService BEFORE starting alert playback
@@ -159,7 +179,7 @@ public class PlanadayAlarmAudioService extends Service {
         return START_NOT_STICKY;
     }
 
-    private Notification buildForegroundNotification(String alertId, String title, String body, boolean showSnooze) {
+    private Notification buildForegroundNotification(String alertId, String title, String body, boolean showSnooze, @Nullable String snoozeMin) {
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
 
         Intent openIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
@@ -193,7 +213,7 @@ public class PlanadayAlarmAudioService extends Service {
             snoozeIntent.setAction(PlanadayAlarmReceiver.ACTION_SNOOZE);
             snoozeIntent.putExtra(EXTRA_ALERT_ID, alertId);
             PendingIntent snoozePi = PendingIntent.getBroadcast(this, FOREGROUND_NOTIF_ID + 2, snoozeIntent, piFlags);
-            b.addAction(0, "Snooze 9m", snoozePi);
+            b.addAction(0, "Snooze " + (snoozeMin == null ? "9" : snoozeMin) + "m", snoozePi);
         }
 
         return b.build();
@@ -363,6 +383,7 @@ public class PlanadayAlarmAudioService extends Service {
             PlanadayMediaService.onAlertStop(autoResumeMusic);
         }
         activeAlertId = null;
+        activeNotification = null;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE);

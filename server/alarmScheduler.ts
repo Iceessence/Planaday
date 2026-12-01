@@ -165,7 +165,7 @@ export class ServerAlarmScheduler {
           scheduleDate?: string | null;
           repeatDays?: number[];
         };
-        if (!p.enabled || p.skipNext || !p.time) continue;
+        if (a.status !== 'active' || !p.enabled || p.skipNext || !p.time) continue;
         if (p.time !== currentHHMM) continue;
         if (p.scheduleType === 'once' && p.scheduleDate && p.scheduleDate !== currentDate) continue;
         if (p.scheduleType !== 'once' && Array.isArray(p.repeatDays) && p.repeatDays.length > 0 && !p.repeatDays.includes(currentWeekday)) {
@@ -174,6 +174,10 @@ export class ServerAlarmScheduler {
         const key = `alarm:${a.id}:${currentDate}:${currentHHMM}`;
         if (!this.firedKeys.has(key)) {
           this.firedKeys.add(key);
+          // Earlier pushes in this pass take time. The alarm may have been deleted or switched off meanwhile.
+          const current = this.syncDb.getRecordById(a.id);
+          if (!current || current.deletedAt || current.status !== 'active' ||
+            !(current.payload as { enabled?: boolean } | undefined)?.enabled) continue;
           await this.sendPush(
             `Planaday Alarm: ${a.title}`,
             `${p.time} (${p.profile || 'Alarm'}) — Open Planaday to start your day.`,

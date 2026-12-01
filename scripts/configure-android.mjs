@@ -121,6 +121,20 @@ if (!manifest.includes('PlanadayAlarmReceiver')) {
             </intent-filter>
         </receiver>`);
 }
+if (!manifest.includes('PlanadayAlarmBootReceiver')) {
+  serviceAndReceiverBlocks.push(`
+        <receiver
+            android:name=".PlanadayAlarmBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>`);
+}
 if (!manifest.includes('PlanadayChronometerReceiver')) {
   serviceAndReceiverBlocks.push(`
         <receiver
@@ -168,6 +182,9 @@ const nativeFiles = [
   'PlanadayBillingPlugin.java',
   'PlanadayAlarmAudioService.java',
   'PlanadayAlarmReceiver.java',
+  'PlanadayAlarmLedger.java',
+  'PlanadayAlarmScheduler.java',
+  'PlanadayAlarmBootReceiver.java',
   'PlanadayAlarmAudioPlugin.java',
   'PlanadayMediaService.java',
   'PlanadayPlaybackJournal.java',

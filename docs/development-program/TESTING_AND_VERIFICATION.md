@@ -55,6 +55,22 @@ December 1, 2026 (Pacific time), Planaday 5.0.3 at `34613412dd91b39c6f6a36f2d229
 
 The benchmark evidence file was restored after the run.
 
+## Prompt 1.1 verification
+
+December 1, 2026 (Pacific time), 5.0.4, Windows, Node `24.17.0`, JDK 21.0.9.
+
+| Check | Result |
+| --- | --- |
+| Client and server TypeScript, web build | Passed |
+| Complete automated suite | Passed. **358 tests in 47 files**, 10.36 s |
+| Native alarm rules on the JVM | Passed. 45 checks. Skipped automatically where no JDK exists. |
+| Local Android debug build | Passed with the installed SDK and build-tools 36.0.0 selected by an init script, in a temporary copy |
+| Emulator, API 36 AOSP x86_64, headless, disposable profile | Unfixed build: trashed alarm rang, control rang. Final build: **30/30** checks. Screen lock, process death, reboot, airplane mode, time zone, in-place update. Clock moved with root. |
+| Browser | Built web app started, created and trashed an alarm, and showed diagnostics |
+| Not run | Physical phone, permanent-signer update, packaged Windows alarm run, live server with two clients, restricted permission states, overnight idle |
+
+The emulator system image and tools were left by earlier work in the owner's temporary folder. Nothing was installed. The emulator script is not part of the repository.
+
 ## Record future evidence
 
 For every applicable verification, record date, commit, command, fixture size and origin, platform/runtime, result, and the artifact or sanitized evidence link. Label unit, integration, browser, emulator, physical-device, hosted build, and live-host checks individually. Record exit codes, exclusions, warnings, failures, recovery and remaining verification. Use fixtures and disposable profiles for destructive cases.

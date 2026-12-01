@@ -57,7 +57,7 @@ interface PlanadayAlarmAudioNativePlugin {
     duckLevel: number;
     autoResume: boolean;
   }): Promise<{ ok: boolean }>;
-  stopAlarm(): Promise<{ ok: boolean }>;
+  stopAlarm(opts?: { alertId?: string }): Promise<{ ok: boolean }>;
   playOnce(opts: {
     usage: AndroidAudioStreamCategory;
     soundId: string;
@@ -65,27 +65,11 @@ interface PlanadayAlarmAudioNativePlugin {
     customExt?: string;
     volume: number;
   }): Promise<{ ok: boolean; usage?: string }>;
-  scheduleNativeAlarm(opts: {
-    alertId: string;
-    fireAtMs: number;
-    title: string;
-    body: string;
-    usage: AndroidAudioStreamCategory;
-    soundId: string;
-    volume: number;
-    rampSec: number;
-    loop: boolean;
-    vibrate: boolean;
-    musicPolicy: AlarmMusicInteractionPolicy;
-    duckLevel: number;
-    autoResume: boolean;
-  }): Promise<{ ok: boolean; exact?: boolean }>;
-  cancelNativeAlarm(opts: { alertId: string }): Promise<{ ok: boolean }>;
   getAudioDiagnostics(): Promise<NativeAudioDiagnostics>;
-  drainPendingEvents?(): Promise<{ events?: Array<{ alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number }> }>;
+  drainPendingEvents?(): Promise<{ events?: Array<{ alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number; handled?: boolean }> }>;
   addListener?(
     eventName: 'alarmAudioEvent',
-    listener: (ev: { alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number }) => void
+    listener: (ev: { alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number; handled?: boolean }) => void
   ): Promise<{ remove: () => Promise<void> }> | { remove: () => void };
 }
 
@@ -277,7 +261,7 @@ class CoordinatedAudioManager {
     audioEngine.stopAlarmLoop();
     const native = getNativeAlarmAudioPlugin();
     if (native) {
-      await native.stopAlarm().catch(() => undefined);
+      await native.stopAlarm(alertId ? { alertId } : undefined).catch(() => undefined);
     }
     this.finishMusicCoordination(alertId);
   }
@@ -355,53 +339,6 @@ class CoordinatedAudioManager {
     }
   }
 
-  public async scheduleNativeStreamAlarm(opts: {
-    alertId: string;
-    fireAtMs: number;
-    category: 'alarm' | 'timer_completion' | 'pomodoro_completion' | 'reminder';
-    title: string;
-    body: string;
-    soundId?: string;
-    volume01?: number;
-    rampSec?: number;
-    loop?: boolean;
-    vibrate?: boolean;
-    prefs?: Partial<NotificationPreferences>;
-  }): Promise<{ scheduled: boolean; exact?: boolean }> {
-    const native = getNativeAlarmAudioPlugin();
-    if (!native || !Number.isFinite(opts.fireAtMs) || opts.fireAtMs <= Date.now()) {
-      return { scheduled: false };
-    }
-    const routing = { ...DEFAULT_AUDIO_ROUTING_PREFS, ...(opts.prefs?.audioRouting ?? {}) };
-    const usage = resolveAudioStreamForCategory(opts.category, routing);
-    try {
-      const res = await native.scheduleNativeAlarm({
-        alertId: opts.alertId,
-        fireAtMs: opts.fireAtMs,
-        title: opts.title,
-        body: opts.body,
-        usage,
-        soundId: opts.soundId && opts.soundId !== 'default' ? opts.soundId : 'sunrise_harp',
-        volume: Math.max(0.05, Math.min(1, opts.volume01 ?? 0.9)),
-        rampSec: opts.rampSec ?? 15,
-        loop: opts.loop ?? opts.category === 'alarm',
-        vibrate: opts.vibrate !== false,
-        musicPolicy: routing.alarmMusicPolicy,
-        duckLevel: Math.max(0.05, Math.min(0.8, routing.duckLevelPct / 100)),
-        autoResume: routing.autoResumeMusicAfterAlert,
-      });
-      return { scheduled: Boolean(res?.ok), exact: res?.exact };
-    } catch {
-      return { scheduled: false };
-    }
-  }
-
-  public async cancelNativeStreamAlarm(alertId: string): Promise<void> {
-    const native = getNativeAlarmAudioPlugin();
-    if (!native) return;
-    await native.cancelNativeAlarm({ alertId }).catch(() => undefined);
-  }
-
   public async getNativeAudioDiagnostics(): Promise<NativeAudioDiagnostics> {
     const native = getNativeAlarmAudioPlugin();
     if (!native) return { nativeAvailable: false };
@@ -414,7 +351,7 @@ class CoordinatedAudioManager {
   }
 
   public subscribeNativeAlarmEvents(
-    handler: (ev: { alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number }) => void
+    handler: (ev: { alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number; handled?: boolean }) => void
   ): () => void {
     const native = getNativeAlarmAudioPlugin();
     if (!native) return () => undefined;

@@ -2,26 +2,29 @@
 
 ## Active handoff
 
-Updated December 1, 2026 (Pacific time) by universal development initialization (Step 00B). No product code changed.
+Updated December 1, 2026 (Pacific time) after Prompt 1.1.
 
 | Field | Value |
 | --- | --- |
-| Active prompt | None. Initialization is complete. The owner authorizes each batch separately. |
-| Next prompt | **1.1, Baseline and deleted-alarm cancellation** |
-| Source prompt path | `docs/development-program/private/phase-01/Prompt_1.01_*.md` (local only). Read the private README first. |
-| Requirement IDs | ALARM-CANCEL-001, plus the baseline for all 54 Phase 01 entries |
-| Branch | `codex/planaday-prompt-01`, upstream `origin/codex/planaday-prompt-01`. `main` stays untouched at local `1ade095`, GitHub `0345fd2`. |
-| Starting commit | `34613412dd91b39c6f6a36f2d22964e8da838fff` |
-| Implementation commit | None. Documentation only. Resolve the latest with `git log -1 -- docs/development-program/PROMPT_INDEX.md`. |
-| Version | 5.0.3, Android version code 5030, prerelease [v5.0.3-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.3-rc.1) from `878ece2167d88e44023d098658664b77d60e1d9a` |
-| Modified files | Shared instructions, `.gitignore`, and program records in this directory |
-| Completed | Branch reconciliation, prompt import and verification, 45-batch [prompt index](PROMPT_INDEX.md), Phase 01 [reconciliation summary](phases/01.md#expanded-phase-01-reconciliation), shared workflow, disclosure review, publishing review |
-| Outstanding | All 14 Phase 01 sub-prompts. None is complete. |
-| Tests and builds | Both TypeScript projects, 319 tests in 44 files, and the web and server build passed at `3461341`. [Details](TESTING_AND_VERIFICATION.md#universal-initialization-rerun) |
-| GitHub | Draft [PR #2](https://github.com/Iceessence/Planaday/pull/2) remains open. Branch pushes do not start workflows. Verify the remote branch against the local commit. |
-| Data preservation | No application, schema, native or hosting change. Earlier evidence is retained unchanged. |
-| Blockers | None for Prompt 1.1. Phase acceptance still needs the owner's phone, off-LAN network, live Home Assistant and Navidrome, and TrueNAS consent. |
-| Owner actions | Authorize Prompt 1.1. Confirm Antigravity and Codex can open the local prompt by path. Antigravity can block ignored files in some settings. Back up the local folder with the original archives. Keep the original ZIP archives. Decide the [publishing policy](GITHUB_RELEASE_MANAGEMENT.md#publishing-safeguards) before the main transition. |
+| Active prompt | None. Prompt 1.1 is implemented and awaits owner physical-phone acceptance. |
+| Next prompt | **1.2, Exact alarm timing, full-screen delivery and Android permissions.** The owner authorizes it separately. |
+| Source prompt path | `docs/development-program/private/phase-01/Prompt_1.02_*.md` (local only). Prompt 1.1 used `Prompt_1.01_*.md`. |
+| Requirement IDs | Done here: ALARM-CANCEL-001. Next: ALARM-TIMING-001, S01.12 |
+| Branch | `codex/planaday-prompt-01`, upstream `origin/codex/planaday-prompt-01`. `main` untouched. |
+| Starting commit | `f92af4c4f2bb11c0b009212ca50c5079edb71524` |
+| Implementation commit | Resolve with `git log -1 --format=%H -- android-native/PlanadayAlarmLedger.java` |
+| Version | 5.0.4 in source. Latest published prerelease remains [v5.0.3-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.3-rc.1), Android 5030. |
+| Modified files | See the [Prompt 1.1 record](phases/01.md#prompt-11-record) |
+| Completed | Cancellation authority, durable native list, receiver checks, boot and update recovery, trash, restore, snooze, ringing, backup, sync and server guards, diagnostics, Enable switch repair |
+| Partial | Cross-device cancellation is automated only. Restricted permission states belong to 1.2. |
+| Outstanding | Test 16 on the owner's phone. Live two-client run of tests 9 and 10. |
+| Tests | 358 tests in 47 files. Emulator 30/30. [Details](TESTING_AND_VERIFICATION.md#prompt-11-verification) |
+| Builds | TypeScript, web and server passed. Debug Android built locally. |
+| GitHub Actions | HOSTED_RUNS |
+| Release | Not published. Optional for a sub-prompt and awaiting the owner's decision. |
+| Data preservation | No schema version change. In-place emulator update kept the fixture alarms. |
+| Blockers | None for 1.2 |
+| Owner actions | Authorize 1.2. Run test 16 with the signed artifact. Decide whether to publish a 5.0.4 prerelease. |
 
 Update this table after every task with the same fields, and record the exact next step. Keep security detail in the private folder.
 

@@ -1,5 +1,6 @@
 import { createId, db, getOrInitSettings } from './db';
 import { blobUrlCache } from './blobCache';
+import { stampAlarmSwitch } from './alarmSchedule';
 import { canAccessRecord, isRecordReadOnly } from './recordVisibility';
 import { requireCommercialRecordWrite } from './entitlements';
 import type {
@@ -48,6 +49,21 @@ function notify() {
   for (const fn of listeners) {
     try { fn(); } catch (error) { console.error("Repository listener failed", error); }
   }
+}
+
+export interface AlarmChange { before: LifeRecord | null; after: LifeRecord | null }
+type AlarmChangeHook = (changes: AlarmChange[], stored: boolean) => Promise<void>;
+let alarmChangeHook: AlarmChangeHook | null = null;
+
+/** The alarm scheduler listens here, so every stored change reaches it before the action is acknowledged. */
+export function registerAlarmChangeHook(hook: AlarmChangeHook): void {
+  alarmChangeHook = hook;
+}
+
+async function applyAlarmChanges(changes: AlarmChange[], stored = true): Promise<void> {
+  const alarms = changes.filter(change => (change.before ?? change.after)?.type === 'alarm');
+  if (!alarms.length || !alarmChangeHook) return;
+  try { await alarmChangeHook(alarms, stored); } catch (error) { console.error('Alarm scheduling follow-up failed', error); }
 }
 
 export interface SaveOptions {
@@ -200,6 +216,7 @@ export async function createRecord<P = Record<string, unknown>>(
   );
 
   notify();
+  await applyAlarmChanges([{ before: null, after: record as LifeRecord }]);
   return record;
 }
 
@@ -212,6 +229,7 @@ export async function updateRecord<P = Record<string, unknown>>(
     const settings = await getOrInitSettings();
     let updatedResult: LifeRecord<P> | null = null;
     let didWrite = false;
+    let previous: LifeRecord | null = null;
 
     await db.transaction(
       'rw',
@@ -224,7 +242,11 @@ export async function updateRecord<P = Record<string, unknown>>(
         }
 
         const now = new Date().toISOString();
-        const nextRaw = typeof patch === 'function' ? patch(structuredClone(existing)) : { ...existing, ...patch };
+        let nextRaw = typeof patch === 'function' ? patch(structuredClone(existing)) : { ...existing, ...patch };
+        if (existing.type === 'alarm') {
+          nextRaw = { ...nextRaw, payload: stampAlarmSwitch(existing.payload as Record<string, unknown>,
+            nextRaw.payload as Record<string, unknown>) as P };
+        }
         if (!nextRaw.deletedAt) requireCommercialRecordWrite(settings, existing.type);
 
         const fieldUpdatedAt = { ...(existing.fieldUpdatedAt ?? {}) };
@@ -269,11 +291,15 @@ export async function updateRecord<P = Record<string, unknown>>(
         }
 
         updatedResult = updated;
+        previous = existing as LifeRecord;
         didWrite = true;
       }
     );
 
-    if (didWrite) notify();
+    if (didWrite) {
+      notify();
+      await applyAlarmChanges([{ before: previous, after: updatedResult as LifeRecord | null }]);
+    }
     return updatedResult;
   });
 }
@@ -283,10 +309,12 @@ export async function batchApplyChanges(
   mutator: () => Promise<Array<{ recordId: string; before: LifeRecord | null; after: LifeRecord | null }>>,
   options: { skipUndo?: boolean; skipOutbox?: boolean; undoEntryId?: string } = {}
 ): Promise<void> {
+  let applied: UndoEntry['changes'] = [];
   const wrote = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.revisions, db.settings, db.timeLedger], async () => {
     const settings = await getOrInitSettings();
     const changes = await mutator();
     if (!changes.length) return false;
+    applied = changes;
     // Reject stale snapshots rather than silently overwriting edits from another tab or operation.
     const checked = new Set<string>();
     for (const ch of changes) {
@@ -317,7 +345,10 @@ export async function batchApplyChanges(
     if (!options.skipUndo) await pushUndoEntry({ id: options.undoEntryId ?? createId('undo'), label, timestamp: now, changes });
     return true;
   });
-  if (wrote) notify();
+  if (wrote) {
+    notify();
+    await applyAlarmChanges(applied);
+  }
 }
 
 async function saveNoteRevision(note: LifeRecord<NotePayload>, label?: string): Promise<void> {
@@ -453,26 +484,39 @@ export async function softDeleteRecord(
     }
   }
 
-  await batchApplyChanges(`Moved "${target.title}" to Trash`, async () => changes);
+  // Silence the alarm before the record moves, so an interruption here can never leave a trashed alarm audible.
+  await applyAlarmChanges([{ before: target, after: trashed }], false);
+  try {
+    await batchApplyChanges(`Moved "${target.title}" to Trash`, async () => changes);
+  } catch (error) {
+    await applyAlarmChanges([{ before: null, after: target }]);
+    throw error;
+  }
   return { trashed, affectedCount: changes.length };
 }
 
 export async function restoreFromTrash(id: string): Promise<LifeRecord | null> {
   const existing = await db.records.get(id);
   if (!existing || !existing.deletedAt) return null;
-  return updateRecord(id, { deletedAt: null }, { undoLabel: `Restored "${existing.title}"` });
+  if (existing.type !== 'alarm') return updateRecord(id, { deletedAt: null }, { undoLabel: `Restored "${existing.title}"` });
+  // A restored alarm keeps its settings and waits for the user to turn it on.
+  return updateRecord(id, current => ({ ...current, deletedAt: null,
+    payload: { ...current.payload, enabled: false, restoredAtMs: Date.now() } }), { undoLabel: `Restored "${existing.title}"` });
 }
 
 export async function permanentlyDeleteRecord(id: string): Promise<void> {
+  let removed: LifeRecord | null = null;
   await db.transaction('rw', [db.records, db.revisions, db.settings], async () => {
     const current = await db.records.get(id);
     const settings = await getOrInitSettings();
     if (!current?.deletedAt || !canAccessRecord(current, settings) || isRecordReadOnly(current)) {
       throw new Error('Only editable records in this workspace’s Trash can be permanently removed.');
     }
+    removed = current;
     await db.records.delete(id);
     await db.revisions.where('recordId').equals(id).delete();
   });
+  if (removed) await applyAlarmChanges([{ before: { ...(removed as LifeRecord), deletedAt: null }, after: null }]);
   await runOrphanBlobGC().catch(error => console.warn('Deferred orphan cleanup', error));
   notify();
 }
@@ -535,6 +579,7 @@ export async function runOrphanBlobGC(): Promise<number> {
 // --- 20-Step Global Undo & Redo ---
 
 export async function performUndo(expectedEntryId?: string): Promise<{ ok: boolean; label?: string }> {
+  const touched: AlarmChange[] = [];
   const result = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.settings], async () => {
   const latest = await db.undoStack.orderBy('timestamp').last();
   if (!latest) return { ok: false };
@@ -560,6 +605,7 @@ export async function performUndo(expectedEntryId?: string): Promise<{ ok: boole
         deviceId: settings.deviceId,
       };
       await db.records.put(restored);
+      touched.push({ before: current ?? null, after: restored });
       await enqueueOutbox(restored, current?.rev ?? ch.after?.rev ?? ch.before.rev);
     } else if (ch.after) {
       // Undo creation by soft-deleting cleanly
@@ -571,6 +617,7 @@ export async function performUndo(expectedEntryId?: string): Promise<{ ok: boole
         deviceId: settings.deviceId,
       };
       await db.records.put(softRemoved);
+      touched.push({ before: current ?? null, after: softRemoved });
       await enqueueOutbox(softRemoved, current?.rev ?? ch.after.rev);
     }
   }
@@ -580,11 +627,15 @@ export async function performUndo(expectedEntryId?: string): Promise<{ ok: boole
   await db.redoStack.put({ ...latest, timestamp: top && top.timestamp >= now ? new Date(Date.parse(top.timestamp) + 1).toISOString() : now });
   return { ok: true, label: latest.label };
   });
-  if (result.ok) notify();
+  if (result.ok) {
+    notify();
+    await applyAlarmChanges(touched);
+  }
   return result;
 }
 
 export async function performRedo(): Promise<{ ok: boolean; label?: string }> {
+  const touched: AlarmChange[] = [];
   const result = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.settings], async () => {
   const latest = await db.redoStack.orderBy('timestamp').last();
   if (!latest) return { ok: false };
@@ -603,6 +654,7 @@ export async function performRedo(): Promise<{ ok: boolean; label?: string }> {
         deviceId: settings.deviceId,
       };
       await db.records.put(reapplied);
+      touched.push({ before: current ?? null, after: reapplied });
       await enqueueOutbox(reapplied, current?.rev ?? ch.after.rev);
     }
   }
@@ -612,7 +664,10 @@ export async function performRedo(): Promise<{ ok: boolean; label?: string }> {
   await db.undoStack.put({ ...latest, timestamp: top && top.timestamp >= now ? new Date(Date.parse(top.timestamp) + 1).toISOString() : now });
   return { ok: true, label: latest.label };
   });
-  if (result.ok) notify();
+  if (result.ok) {
+    notify();
+    await applyAlarmChanges(touched);
+  }
   return result;
 }
 

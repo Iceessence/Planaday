@@ -223,6 +223,19 @@ export class SyncDatabase {
           continue;
         }
 
+        // A delayed request from the same device can arrive after a newer one. An older active copy of an alarm must not
+        // bring back one that was deleted or switched off. The device receives the stored copy and decides.
+        if (existing && existing.rev > op.baseRev && op.record.type === 'alarm' && !op.record.deletedAt) {
+          const stored = JSON.parse(existing.json_data) as ServerLifeRecord;
+          const on = (record: ServerLifeRecord) => !record.deletedAt && (record.payload as { enabled?: boolean } | undefined)?.enabled !== false;
+          if (!on(stored) && on(op.record as ServerLifeRecord) && String(op.record.updatedAt ?? '') < String(stored.updatedAt ?? '')) {
+            conflicts.push({ recordId: op.record.id, serverRecord: stored });
+            for (const oid of allOpIds) markOp.run(oid, now);
+            acceptedOpIds.push(...allOpIds);
+            continue;
+          }
+        }
+
         const wsId = op.record.workspaceId || 'ws_personal';
         const dedupeKey = computeServerDedupeKey(op.record);
         if (!existing && dedupeKey) {

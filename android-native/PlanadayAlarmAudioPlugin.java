@@ -3,7 +3,6 @@ package com.dayplana.planner;
 import android.Manifest;
 import android.app.AlarmManager;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -26,19 +25,28 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Capacitor plugin exposing genuine Android AudioAttributes audio routing (USAGE_ALARM, USAGE_NOTIFICATION,
- * USAGE_MEDIA), exact AlarmManager scheduling, independent category test tones, and read-only audio diagnostics.
+ * USAGE_MEDIA), ledger-backed alarm scheduling, independent category test tones, and read-only audio diagnostics.
  */
 @CapacitorPlugin(name = "PlanadayAlarmAudio")
 public class PlanadayAlarmAudioPlugin extends Plugin {
     private static volatile PlanadayAlarmAudioPlugin activeInstance = null;
     private static final ConcurrentLinkedQueue<JSObject> pendingEvents = new ConcurrentLinkedQueue<>();
+    private static final String[] ALARM_PARAMS = {"title", "body", "usage", "soundId", "volume", "rampSec", "loop",
+            "vibrate", "musicPolicy", "duckLevel", "autoResume", "snoozeMin"};
     private MediaPlayer previewPlayer = null;
 
     @PluginMethod
@@ -111,7 +119,12 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     }
 
     public static void dispatchAlarmEvent(String alertId, String action) {
+        dispatchAlarmEvent(alertId, action, false);
+    }
+
+    public static void dispatchAlarmEvent(String alertId, String action, boolean handled) {
         JSObject ev = new JSObject();
+        ev.put("handled", handled);
         ev.put("alertId", alertId);
         ev.put("action", action);
         ev.put("timestampMs", System.currentTimeMillis());
@@ -156,6 +169,8 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         Context ctx = getContext();
         Intent svc = new Intent(ctx, PlanadayAlarmAudioService.class);
         svc.setAction(PlanadayAlarmAudioService.ACTION_STOP);
+        String alertId = call.getString("alertId");
+        if (alertId != null && !alertId.isEmpty()) svc.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alertId);
         try {
             ctx.startService(svc);
         } catch (Exception ignored) {}
@@ -202,94 +217,129 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         }
     }
 
+    /** Replace the complete set of alarms that may ring on this device. */
     @PluginMethod
-    public void scheduleNativeAlarm(PluginCall call) {
-        String id = call.getString("alertId", "");
-        Long fireAtMs = call.getLong("fireAtMs");
-        if (id == null || id.isEmpty() || fireAtMs == null || fireAtMs <= System.currentTimeMillis()) {
-            call.resolve(new JSObject().put("ok", false));
-            return;
-        }
-        Context ctx = getContext();
-        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) {
-            call.resolve(new JSObject().put("ok", false));
-            return;
-        }
-
-        Intent intent = new Intent(ctx, PlanadayAlarmReceiver.class);
-        intent.setAction(PlanadayAlarmReceiver.ACTION_FIRE);
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, id);
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_TITLE, call.getString("title", "Planaday Alarm"));
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_BODY, call.getString("body", "Scheduled alarm"));
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_USAGE, call.getString("usage", "alarm"));
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_SOUND_ID, call.getString("soundId", "sunrise_harp"));
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_VOLUME, call.getFloat("volume", 0.9f));
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_RAMP_SEC, call.getInt("rampSec", 15));
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_LOOP, Boolean.TRUE.equals(call.getBoolean("loop", true)));
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_VIBRATE, Boolean.TRUE.equals(call.getBoolean("vibrate", true)));
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_MUSIC_POLICY, call.getString("musicPolicy", "duck"));
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_DUCK_LEVEL, call.getFloat("duckLevel", 0.25f));
-        intent.putExtra(PlanadayAlarmAudioService.EXTRA_AUTO_RESUME, Boolean.TRUE.equals(call.getBoolean("autoResume", true)));
-
-        int reqCode = requestCodeForId(id);
-        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
-        PendingIntent pi = PendingIntent.getBroadcast(ctx, reqCode, intent, piFlags);
-
-        boolean exact = false;
+    public void reconcileAlarms(PluginCall call) {
         try {
-            boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms();
-            if (canExact && "alarm".equals(call.getString("usage", "alarm"))) {
-                Intent showIntent = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
-                if (showIntent == null) showIntent = new Intent(ctx, MainActivity.class);
-                PendingIntent showPi = PendingIntent.getActivity(ctx, reqCode + 1, showIntent, piFlags);
-                am.setAlarmClock(new AlarmManager.AlarmClockInfo(fireAtMs, showPi), pi);
-                exact = true;
-            } else if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fireAtMs, pi);
-                exact = true;
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fireAtMs, pi);
-            } else {
-                am.set(AlarmManager.RTC_WAKEUP, fireAtMs, pi);
+            List<PlanadayAlarmLedger.Request> requests = new ArrayList<>();
+            JSONArray alarms = call.getArray("alarms", new JSArray());
+            for (int i = 0; i < alarms.length(); i++) {
+                JSONObject item = alarms.getJSONObject(i);
+                String alarmId = item.getString("alarmId");
+                if (alarmId.isEmpty()) continue;
+                List<PlanadayAlarmLedger.Occurrence> occurrences = new ArrayList<>();
+                JSONArray times = item.getJSONArray("occurrences");
+                for (int j = 0; j < times.length(); j++) {
+                    JSONObject time = times.getJSONObject(j);
+                    occurrences.add(new PlanadayAlarmLedger.Occurrence(time.getLong("atMs"), time.optString("local")));
+                }
+                Map<String, String> params = new LinkedHashMap<>();
+                for (String key : ALARM_PARAMS) if (item.has(key)) params.put(key, item.getString(key));
+                requests.add(new PlanadayAlarmLedger.Request(alarmId, item.getString("revision"),
+                        item.optBoolean("retainOnly"), occurrences, params));
             }
-            JSObject out = new JSObject();
-            out.put("ok", true);
-            out.put("exact", exact);
-            call.resolve(out);
-        } catch (SecurityException se) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fireAtMs, pi);
-            } else {
-                am.set(AlarmManager.RTC_WAKEUP, fireAtMs, pi);
+            List<String> known = new ArrayList<>();
+            JSONArray knownIds = call.getArray("knownIds", new JSArray());
+            for (int i = 0; i < knownIds.length(); i++) known.add(knownIds.getString(i));
+
+            PlanadayAlarmLedger.Plan plan = PlanadayAlarmScheduler.apply(getContext(), call.getString("scope", ""),
+                    sequence(call), requests, known);
+            long now = System.currentTimeMillis();
+            JSArray results = new JSArray();
+            JSArray fired = new JSArray();
+            JSArray cancelled = new JSArray();
+            for (String alarmId : plan.stop) cancelled.put(alarmId);
+            synchronized (PlanadayAlarmScheduler.class) {
+            PlanadayAlarmLedger ledger = PlanadayAlarmScheduler.ledger(getContext());
+            for (PlanadayAlarmLedger.Request request : requests) {
+                PlanadayAlarmLedger.Entry entry = ledger.entry(request.alarmId);
+                JSObject result = new JSObject().put("alarmId", request.alarmId);
+                if (plan.stale.contains(request.alarmId)) result.put("armed", false).put("error", "stale");
+                else if (entry == null || !entry.active) result.put("armed", false);
+                else result.put("armed", ledger.nextAtMs(entry, now) > 0 && entry.lastError.isEmpty())
+                        .put("atMs", ledger.nextAtMs(entry, now)).put("exact", entry.exact).put("error", entry.lastError);
+                results.put(result);
             }
-            JSObject out = new JSObject();
-            out.put("ok", true);
-            out.put("exact", false);
-            call.resolve(out);
+            for (PlanadayAlarmLedger.Entry entry : ledger.entries()) {
+                if (!entry.active) continue;
+                for (Long atMs : entry.fired) fired.put(new JSObject().put("alarmId", entry.alarmId)
+                        .put("revision", entry.revision).put("atMs", atMs.longValue()));
+            }
+            }
+            call.resolve(new JSObject().put("ok", true).put("results", results)
+                    .put("cancelled", cancelled).put("fired", fired));
+        } catch (Exception error) {
+            call.reject("Alarm schedule could not be saved: " + error.getClass().getSimpleName());
+        }
+    }
+
+    /** Stop one alarm now, including its snooze and any sound in progress. */
+    @PluginMethod
+    public void invalidateAlarm(PluginCall call) {
+        String alarmId = call.getString("alarmId", "");
+        if (alarmId == null || alarmId.isEmpty()) {
+            call.reject("Missing alarm.");
+            return;
+        }
+        try {
+            PlanadayAlarmScheduler.invalidate(getContext(), alarmId, sequence(call), call.getString("reason", "cancelled"));
+            call.resolve(new JSObject().put("ok", true));
+        } catch (Exception error) {
+            call.reject("Alarm cancellation could not be saved: " + error.getClass().getSimpleName());
         }
     }
 
     @PluginMethod
-    public void cancelNativeAlarm(PluginCall call) {
-        String id = call.getString("alertId", "");
-        if (id == null || id.isEmpty()) {
-            call.resolve(new JSObject().put("ok", false));
-            return;
+    public void snoozeAlarm(PluginCall call) {
+        try {
+            Long atMs = call.getLong("atMs");
+            boolean ok = atMs != null && PlanadayAlarmScheduler.snooze(getContext(), call.getString("alarmId", ""), atMs);
+            call.resolve(new JSObject().put("ok", ok));
+        } catch (Exception error) {
+            call.reject("Snooze could not be saved: " + error.getClass().getSimpleName());
         }
-        Context ctx = getContext();
-        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-        if (am != null) {
-            Intent intent = new Intent(ctx, PlanadayAlarmReceiver.class);
-            intent.setAction(PlanadayAlarmReceiver.ACTION_FIRE);
-            int piFlags = PendingIntent.FLAG_NO_CREATE | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
-            PendingIntent pi = PendingIntent.getBroadcast(ctx, requestCodeForId(id), intent, piFlags);
-            if (pi != null) {
-                am.cancel(pi);
-                pi.cancel();
-            }
+    }
+
+    @PluginMethod
+    public void claimOccurrence(PluginCall call) {
+        try {
+            Long atMs = call.getLong("atMs");
+            call.resolve(new JSObject().put("claimed", atMs == null
+                    || PlanadayAlarmScheduler.claim(getContext(), call.getString("alarmId", ""), atMs)));
+        } catch (Exception error) {
+            call.reject("Alarm delivery could not be recorded: " + error.getClass().getSimpleName());
         }
-        call.resolve(new JSObject().put("ok", true));
+    }
+
+    /** Read-only. Titles are left out so the result can be shared for support. */
+    @PluginMethod
+    public void getAlarmRegistry(PluginCall call) {
+        long now = System.currentTimeMillis();
+        JSArray entries = new JSArray();
+        JSArray events = new JSArray();
+        JSObject out = new JSObject();
+        synchronized (PlanadayAlarmScheduler.class) {
+        PlanadayAlarmLedger ledger = PlanadayAlarmScheduler.ledger(getContext());
+        for (PlanadayAlarmLedger.Entry entry : ledger.entries()) {
+            entries.put(new JSObject().put("alarmId", entry.alarmId).put("revision", entry.revision)
+                    .put("active", entry.active).put("reason", entry.reason).put("changedAtMs", entry.changedAtMs)
+                    .put("nextAtMs", entry.active ? ledger.nextAtMs(entry, now) : 0).put("snoozeAtMs", entry.snoozeAtMs)
+                    .put("exact", entry.exact).put("error", entry.lastError));
+        }
+        for (PlanadayAlarmLedger.Event event : ledger.events()) {
+            events.put(new JSObject().put("atMs", event.atMs).put("alarmId", event.alarmId)
+                    .put("kind", event.kind).put("detail", event.detail));
+        }
+        out.put("initialized", ledger.initialized).put("corrupt", ledger.corrupt);
+        }
+        String ringing = PlanadayAlarmAudioService.getActiveAlertId();
+        if (ringing != null) out.put("activeAlertId", ringing);
+        call.resolve(out.put("entries", entries).put("events", events));
+    }
+
+    private static long sequence(PluginCall call) {
+        Long seq = call.getLong("seq");
+        return seq == null ? System.currentTimeMillis() : seq;
     }
 
     @PluginMethod
@@ -336,11 +386,5 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
             } catch (Exception ignored) {}
             previewPlayer = null;
         }
-    }
-
-    private static int requestCodeForId(String id) {
-        int h = id.hashCode();
-        int pos = (h == Integer.MIN_VALUE) ? 0 : Math.abs(h);
-        return 940000 + (pos % 50000);
     }
 }

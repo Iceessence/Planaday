@@ -694,6 +694,7 @@ export function mergeRecordsSafely(
       }
     }
   }
+  if (local.type === 'alarm') keepAlarmCancellation(local, remote, merged, mergedPayload);
   merged.payload = mergedPayload;
   merged.fieldUpdatedAt = { ...localFields };
   for (const [key, stamp] of Object.entries(remoteFields)) {
@@ -890,6 +891,25 @@ async function downloadMissingReferencedBlobs(
   }
 
   return { verified, failed, yielded };
+}
+
+/** Concurrent edits converge on the cancellation. Only an explicit restore or a later use of the switch brings it back. */
+function keepAlarmCancellation(local: LifeRecord, remote: LifeRecord, merged: LifeRecord, payload: Record<string, unknown>): void {
+  const left = local.payload as Record<string, unknown>;
+  const right = remote.payload as Record<string, unknown>;
+  if (Boolean(local.deletedAt) !== Boolean(remote.deletedAt)) {
+    const removed = (local.deletedAt ?? remote.deletedAt)!;
+    const live = local.deletedAt ? right : left;
+    const restoredAt = typeof live.restoredAtMs === 'number' ? live.restoredAtMs : 0;
+    merged.deletedAt = restoredAt > Date.parse(removed) ? null : removed;
+  }
+  if ((left.enabled !== false) !== (right.enabled !== false)) {
+    const stamp = (value: Record<string, unknown>) => typeof value.enabledChangedAtMs === 'number' ? value.enabledChangedAtMs : 0;
+    const winner = stamp(left) === stamp(right) ? (left.enabled === false ? left : right) : stamp(left) > stamp(right) ? left : right;
+    payload.enabled = winner.enabled !== false;
+    payload.enabledChangedAtMs = winner.enabledChangedAtMs;
+    payload.completedAtMs = winner.completedAtMs;
+  }
 }
 
 async function applyRemoteConflict(local: LifeRecord, remote: LifeRecord, deviceId: string): Promise<void> {
@@ -1595,6 +1615,7 @@ export async function resolveConflict(
       ...conflict.localRecord,
       id: createId('copy'),
       title: `${conflict.localRecord.title} (Conflict Copy)`,
+      ...(conflict.localRecord.type === 'alarm' ? { payload: { ...conflict.localRecord.payload, enabled: false } } : {}),
       createdAt: now,
       updatedAt: now,
       rev: 1,

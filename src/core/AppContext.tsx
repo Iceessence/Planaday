@@ -60,6 +60,16 @@ import {
   upsertNativeChronometerNotification,
   upsertPersistentStatusNotification,
 } from './nativeAlarms';
+import {
+  alarmIneligibility,
+  canAlarmRingNow,
+  claimAlarmOccurrence,
+  completeOnceAlarm,
+  readNativeAlarmRegistry,
+  reconcileAlarms,
+  snoozeManagedAlarm,
+  startAlarmAuthority,
+} from './alarmAuthority';
 import { audioCoordinator, type PlanadayAudioCategory } from './audioCoordinator';
 import {
   computeNextAlarmTrigger,
@@ -657,6 +667,14 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   );
   const activeAlarms = useStableRecordSlice(rawActiveAlarms);
 
+  // Every stored alarm of this account. The visible workspace, profile or view scope does not decide what may ring.
+  const storedAlarms = useStableRecordSlice(useLiveQuery(() => db.records.where('type').equals('alarm').toArray(), []) ?? EMPTY_RECORDS);
+  const rawRunnableAlarms = useMemo(
+    () => storedAlarms.filter((r) => isRecordVisibleForProfile(r, settings.activeProfileId) && !alarmIneligibility(r, settings)),
+    [storedAlarms, settings]
+  );
+  const runnableAlarms = useStableRecordSlice(rawRunnableAlarms);
+
   const rawActiveEvents = useMemo(
     () => records.filter((r) => r.type === 'event' && r.status === 'active') as Array<LifeRecord<CalendarEventPayload>>,
     [records]
@@ -711,23 +729,13 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     });
   }, [stableActiveTimerRecords]);
 
-  const triggerAlarmRing = useCallback(
-    (alarm: LifeRecord) => {
+  const previewRingRef = React.useRef(false);
+  const ringAlarm = useCallback(
+    async (alarm: LifeRecord, preview: boolean) => {
       const p = normalizeAlarmPayload(alarm.payload as Record<string, unknown>);
       const vol01 = Math.max(0.05, Math.min(1, ((p.volume ?? settings.notificationPrefs.volume ?? 85) / 100)));
-      if (settings.notificationPrefs.soundEnabled !== false) {
-        void audioCoordinator.startAlertLoop({
-          alertId: alarm.id,
-          category: 'alarm',
-          title: `⏰ ${alarm.title}`,
-          body: `Scheduled alarm at ${p.time} (${p.profile})`,
-          soundId: p.ringtone || 'sunrise_harp',
-          volume01: vol01,
-          rampSec: p.volumeRampSec ?? 20,
-          vibrate: settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false,
-          prefs: settings.notificationPrefs,
-        });
-      }
+      previewRingRef.current = preview;
+      setRingingAlarm(alarm);
       if (settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
           navigator.vibrate?.([400, 200, 400, 200, 400]);
@@ -735,7 +743,6 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           // optional
         }
       }
-      setRingingAlarm(alarm);
       if (
         settings.notificationPrefs.osPushEnabled !== false &&
         typeof Notification !== 'undefined' &&
@@ -747,9 +754,43 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           // fallback handled by modal + audio loop
         }
       }
+      if (settings.notificationPrefs.soundEnabled === false) return;
+      await audioCoordinator.startAlertLoop({
+        alertId: alarm.id,
+        category: 'alarm',
+        title: `⏰ ${alarm.title}`,
+        body: `Scheduled alarm at ${p.time} (${p.profile})`,
+        soundId: p.ringtone || 'sunrise_harp',
+        volume01: vol01,
+        rampSec: p.volumeRampSec ?? 20,
+        vibrate: settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false,
+        prefs: settings.notificationPrefs,
+      });
+      // Starting the sound takes time. The alarm may have been deleted or switched off while it did.
+      if (!preview && !(await canAlarmRingNow(alarm.id))) {
+        await audioCoordinator.stopAlertLoop(alarm.id);
+        setRingingAlarm((current) => (current?.id === alarm.id ? null : current));
+      }
     },
     [settings.notificationPrefs]
   );
+
+  // The Ring buttons in the planner are tests of the sound. They work for alarms that are off.
+  const triggerAlarmRing = useCallback((alarm: LifeRecord) => { void ringAlarm(alarm, true); }, [ringAlarm]);
+
+  // Stop an alarm that is deleted or switched off while it rings, here or on another device.
+  useEffect(() => {
+    if (!ringingAlarm || previewRingRef.current) return;
+    const id = ringingAlarm.id;
+    let current = true;
+    void canAlarmRingNow(id).then((live) => {
+      if (!current || live) return;
+      void audioCoordinator.stopAlertLoop(id);
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(0);
+      setRingingAlarm((shown) => (shown?.id === id ? null : shown));
+    });
+    return () => { current = false; };
+  }, [ringingAlarm, storedAlarms, openConflicts, settings.notificationsEnabled, settings.notificationPrefs]);
 
   const dismissRingingAlarm = useCallback(
     (openToday = false) => {
@@ -780,45 +821,53 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const snoozeRingingAlarm = useCallback(
     (minutes?: number) => {
       const current = ringingAlarm;
+      const preview = previewRingRef.current;
       void audioCoordinator.stopAlertLoop(current?.id);
       setRingingAlarm(null);
       if (!current) return;
       const p = normalizeAlarmPayload(current.payload as Record<string, unknown>);
       const snoozeM = Math.max(1, minutes ?? p.snoozeMin ?? 9);
       const fireAt = Date.now() + snoozeM * 60 * 1000;
-      void scheduleNativeNotification(`snooze-${current.id}`, `Snoozed Alarm: ${current.title}`, `Waking you up again (${snoozeM}m snooze)`, fireAt);
-      void audioCoordinator.scheduleNativeStreamAlarm({
-        alertId: `snooze-${current.id}`,
-        fireAtMs: fireAt,
-        category: 'alarm',
-        title: `Snoozed Alarm: ${current.title}`,
-        body: `Waking you up again (${snoozeM}m snooze)`,
-        soundId: p.ringtone || 'sunrise_harp',
-        volume01: Math.max(0.05, Math.min(1, ((p.volume ?? settings.notificationPrefs.volume ?? 85) / 100))),
-        rampSec: p.volumeRampSec ?? 15,
-        loop: true,
-        vibrate: p.vibrate !== false,
-        prefs: settings.notificationPrefs,
-      });
-      window.setTimeout(() => {
-        triggerAlarmRing(current);
-      }, snoozeM * 60 * 1000);
+      void (async () => {
+        if (!preview && await snoozeManagedAlarm(current.id, fireAt)) return;
+        window.setTimeout(() => {
+          void (async () => {
+            const stored = preview ? await db.records.get(current.id) : await canAlarmRingNow(current.id);
+            if (stored && !stored.deletedAt) await ringAlarm(stored, preview);
+          })();
+        }, snoozeM * 60 * 1000);
+      })();
       pushToast(`Snoozed "${current.title}" for ${snoozeM} min`);
     },
-    [ringingAlarm, triggerAlarmRing, pushToast, settings.notificationPrefs]
+    [ringingAlarm, ringAlarm, pushToast]
   );
 
-  // Sync native Android lock-screen Dismiss / Snooze button presses back into Planaday UI
+  // Follow the Android alarm: its lock-screen buttons, and deliveries that happen while the planner is open.
   useEffect(() => {
     return audioCoordinator.subscribeNativeAlarmEvents((ev) => {
-      if (ev.action === 'dismiss') {
-        setRingingAlarm(null);
+      const clear = () => {
+        setRingingAlarm((shown) => (shown?.id === ev.alertId ? null : shown));
         void audioCoordinator.stopAlertLoop(ev.alertId);
+      };
+      if (ev.action === 'dismiss') {
+        clear();
       } else if (ev.action === 'snooze') {
-        snoozeRingingAlarm();
+        if (ev.handled) clear();
+        else if (ringingAlarm?.id === ev.alertId) snoozeRingingAlarm();
+      } else if (ev.action === 'fired') {
+        void (async () => {
+          const live = await canAlarmRingNow(ev.alertId);
+          if (!live) return;
+          const registry = await readNativeAlarmRegistry().catch(() => null);
+          if (registry?.activeAlertId === ev.alertId) {
+            previewRingRef.current = false;
+            setRingingAlarm(live);
+          }
+          void reconcileAlarms();
+        })();
       }
     });
-  }, [snoozeRingingAlarm]);
+  }, [snoozeRingingAlarm, ringingAlarm]);
 
   const notifyUser = useCallback(
     (
@@ -1187,9 +1236,10 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       lastMinuteCheckedRef.current = minuteKey;
 
       // 2. Smart Alarms (respects scheduled one-time dates, repeat days of week, & chosen ringtone!)
-      if (prefs.notifyAlarms && activeAlarms.length > 0) {
+      if (prefs.notifyAlarms && runnableAlarms.length > 0) {
         const weekday = d.getDay();
-        for (const a of activeAlarms) {
+        const occurrenceMs = new Date(d).setSeconds(0, 0);
+        for (const a of runnableAlarms) {
           const rawP = a.payload as Record<string, unknown>;
           const p = normalizeAlarmPayload(rawP);
           if (p.skipNext && doesAlarmMatchMoment({ ...rawP, skipNext: false }, calDateIso, weekday, hhmm)) {
@@ -1204,11 +1254,14 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             const key = `alm:${a.id}:${calDateIso}:${hhmm}`;
             if (!firedAlertsRef.current.has(key)) {
               firedAlertsRef.current.add(key);
-              triggerAlarmRing(a);
-              // Automatically turn off one-time alarms after they fire
-              if (p.scheduleType === 'once') {
-                void updateRecord(a.id, current => ({ ...current, payload: { ...current.payload, enabled: false } }), { skipUndo: true }).catch(console.error);
-              }
+              void (async () => {
+                const live = await canAlarmRingNow(a.id);
+                if (!live || !doesAlarmMatchMoment(live.payload as Record<string, unknown>, calDateIso, weekday, hhmm)) return;
+                // Android may already be ringing this occurrence. It then reports it through its own event.
+                if (await claimAlarmOccurrence(a.id, occurrenceMs)) await ringAlarm(live, false);
+                // Automatically turn off one-time alarms after they fire
+                if (p.scheduleType === 'once') await completeOnceAlarm(a.id, occurrenceMs);
+              })().catch(console.error);
             }
           }
         }
@@ -1341,42 +1394,19 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     const id = window.setInterval(tick, intervalMs);
     document.addEventListener('visibilitychange', tick);
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', tick); };
-  }, [runningTimers, activeAlarms, activeEvents, activeChores, activeMeds, logicalToday, settings.notificationsEnabled, settings.notificationPrefs, settings.modulePrefs?.defaultTimerAutoRepeat, notifyUser, triggerAlarmRing]);
+  }, [runningTimers, runnableAlarms, activeEvents, activeChores, activeMeds, logicalToday, settings.notificationsEnabled, settings.notificationPrefs, settings.modulePrefs?.defaultTimerAutoRepeat, notifyUser, ringAlarm]);
 
-  // Schedule native Capacitor alerts for ALL enabled Smart Alarms' next scheduled trigger (depends strictly on activeAlarms)
+  useEffect(() => { startAlarmAuthority(); }, []);
+
+  // Keep the Android schedule equal to the stored alarms: at start, after any change (including sync), and on return.
   useEffect(() => {
-    const prefs = settings.notificationPrefs;
-    if (!settings.notificationsEnabled || !prefs.enabled || !prefs.notifyAlarms) return;
-    const now = new Date();
-    for (const a of activeAlarms) {
-      const next = computeNextAlarmTrigger(a.payload as Record<string, unknown>, now);
-      if (next) {
-        const p = normalizeAlarmPayload(a.payload as Record<string, unknown>);
-        void scheduleNativeNotification(
-          a.id,
-          `Planaday Alarm: ${a.title}`,
-          `${p.time} (${p.profile})`,
-          next.nextFireMs
-        );
-        void audioCoordinator.scheduleNativeStreamAlarm({
-          alertId: a.id,
-          fireAtMs: next.nextFireMs,
-          category: 'alarm',
-          title: `⏰ ${a.title}`,
-          body: `${p.time} (${p.profile})`,
-          soundId: p.ringtone || 'sunrise_harp',
-          volume01: Math.max(0.05, Math.min(1, ((p.volume ?? prefs.volume ?? 85) / 100))),
-          rampSec: p.volumeRampSec ?? 15,
-          loop: true,
-          vibrate: p.vibrate !== false,
-          prefs,
-        });
-      } else {
-        void cancelNativeNotification(a.id);
-        void audioCoordinator.cancelNativeStreamAlarm(a.id);
-      }
-    }
-  }, [activeAlarms, settings.notificationsEnabled, settings.notificationPrefs]);
+    void reconcileAlarms();
+  }, [storedAlarms, openConflicts, settings.notificationsEnabled, settings.notificationPrefs, settings.activeProfileId, settings.signedInUserId]);
+  useEffect(() => {
+    const onReturn = () => { if (!document.hidden) void reconcileAlarms(); };
+    document.addEventListener('visibilitychange', onReturn);
+    return () => document.removeEventListener('visibilitychange', onReturn);
+  }, []);
 
   // Schedule native Capacitor alerts for today's upcoming events (depends strictly on activeEvents)
   useEffect(() => {

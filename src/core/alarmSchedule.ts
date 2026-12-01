@@ -176,3 +176,56 @@ export function computeNextAlarmTrigger(
 
   return null;
 }
+
+/** The next planned times, with their wall-clock form so Android can follow a time zone change. */
+export function computeUpcomingAlarmOccurrences(
+  raw: Record<string, unknown>,
+  now: Date = new Date(),
+  limit = 64
+): Array<{ atMs: number; local: string }> {
+  const occurrences: Array<{ atMs: number; local: string }> = [];
+  let payload = raw;
+  let from = now;
+  while (occurrences.length < limit) {
+    const next = computeNextAlarmTrigger(payload, from);
+    if (!next) break;
+    occurrences.push({ atMs: next.nextFireMs, local: `${next.dateIso}T${normalizeAlarmPayload(raw).time}` });
+    if (normalizeAlarmPayload(raw).scheduleType === 'once') break;
+    payload = { ...raw, skipNext: false };
+    from = new Date(next.nextFireMs);
+  }
+  return occurrences;
+}
+
+/** Changes only when the planned times change. Sound, title and the enabled switch do not affect it. */
+export function alarmScheduleRevision(payload: Record<string, unknown>): string {
+  const p = normalizeAlarmPayload(payload);
+  return [p.scheduleType, p.time, p.scheduleType === 'once' ? p.scheduleDate ?? 'next' : (p.repeatDays ?? []).join(''),
+    p.skipNext ? 'skip' : ''].join('|');
+}
+
+/** A one-time alarm turns itself off after it rings. That does not cancel its own ring or snooze. */
+export function isCompletedOnce(payload: Record<string, unknown>, nowMs = Date.now()): boolean {
+  const completedAt = typeof payload.completedAtMs === 'number' ? payload.completedAtMs : 0;
+  return payload.enabled === false && payload.scheduleType === 'once' && completedAt > 0 && nowMs - completedAt < 24 * 3600_000;
+}
+
+/** Record when the switch itself changed, so a later edit elsewhere cannot turn a disabled alarm back on. */
+export function stampAlarmSwitch(before: Record<string, unknown> | undefined, after: Record<string, unknown>, nowMs = Date.now()): Record<string, unknown> {
+  if (!before || (before.enabled !== false) === (after.enabled !== false)) return after;
+  const { completedAtMs, ...rest } = after;
+  return { ...rest, enabledChangedAtMs: nowMs, ...(after.enabled === false && completedAtMs !== undefined ? { completedAtMs } : {}) };
+}
+
+/**
+ * A backup describes the past. It may keep an alarm on only when the same schedule is on right now. Everything else
+ * comes back turned off, so the user decides.
+ */
+export function quietRestoredAlarm<T extends { type: string; deletedAt?: string | null; status: string; payload: unknown }>(restored: T, current: T | undefined): T {
+  if (restored.type !== 'alarm' || restored.deletedAt) return restored;
+  const payload = restored.payload as Record<string, unknown>;
+  if (payload.enabled === false) return restored;
+  const live = current && !current.deletedAt && current.status === 'active' ? current.payload as Record<string, unknown> : null;
+  if (live && live.enabled !== false && alarmScheduleRevision(live) === alarmScheduleRevision(payload)) return restored;
+  return { ...restored, payload: { ...payload, enabled: false, enabledChangedAtMs: Date.now() } };
+}

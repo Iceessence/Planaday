@@ -37,7 +37,6 @@ import {
 import {
   detectRuntimePlatform,
   requestAlarmNotificationPermission,
-  scheduleNativeNotification,
   setLiveExtraStopwatches,
   setLiveStopwatchSnapshot,
   syncPushConfigToServer,
@@ -1062,7 +1061,6 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 notes: alarmNotes.trim() || undefined,
               };
 
-              let targetId = editingAlarmId;
               if (editingAlarmId) {
                 await updateRecord(editingAlarmId, (c) => ({
                   ...c,
@@ -1072,18 +1070,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 pushToast(`Updated alarm "${alarmTitle.trim() || 'Alarm'}" (${alarmTime})`);
               } else {
                 const created = await createRecord('alarm', alarmTitle.trim() || 'Alarm', payload);
-                targetId = created.id;
                 pushToast(`Scheduled alarm "${created.title}" for ${alarmTime}`);
-              }
-
-              const nextTrig = computeNextAlarmTrigger(payload as Record<string, unknown>, new Date());
-              if (nextTrig && targetId) {
-                await scheduleNativeNotification(
-                  targetId,
-                  `Planaday Alarm: ${alarmTitle.trim() || 'Alarm'}`,
-                  `${alarmTime} (${payload.profile})`,
-                  nextTrig.nextFireMs
-                );
               }
               resetAlarmForm();
             })}
@@ -1467,7 +1454,11 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                         type="checkbox"
                         aria-label={`Enable ${a.title}`}
                         checked={p.enabled}
-                        onChange={(e) => void updateRecord(a.id, (c) => ({ ...c, payload: { ...c.payload, enabled: e.target.checked } }))}
+                        onChange={(e) => {
+                          // Read it now. The box is reset to its stored state before the update runs.
+                          const enabled = e.target.checked;
+                          void updateRecord(a.id, (c) => ({ ...c, payload: { ...c.payload, enabled } }));
+                        }}
                       />
                       <button type="button" className="dp-btn dp-btn-danger dp-btn-sm" onClick={() => void softDeleteRecord(a.id)}>
                         Trash

@@ -4,6 +4,17 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.4] — December 1, 2026 — Phase 01 candidate, deleted alarms
+
+- Deleted, switched-off and archived alarms no longer ring, including from Trash, while snoozed, after a restart or update, or with the app closed. Android checks a durable list before any sound.
+- The Enable switch in the alarm list now saves. Before, it returned to on and the alarm kept ringing.
+- Deleting an alarm while it rings stops its sound. Dismissing one alarm leaves another ringing alarm alone.
+- Android registers the next day of a recurring alarm without opening the app, restores alarms after a phone restart, and follows time zone changes. Snooze works from the notification while the app is closed.
+- Each occurrence has one Android scheduler. Registrations left by earlier versions are cleared when the app opens.
+- Alarms restored from Trash or a backup stay off until turned on. A late or older edit cannot turn a cancelled alarm back on.
+- Settings → Notifications lists which alarms may ring on this device, recent activity, and a check that repairs the schedule.
+- After updating on Android, open Planaday once to confirm alarms set by an earlier version. A device that is offline can still ring until it receives the cancellation.
+
 ## [5.0.3] — November 30, 2026 — Server backup repair and device names
 
 - Stage manual and scheduled SQLite backups locally before copying them to TrueNAS. Verify the SQLite snapshot and the copied checksum before reporting success.

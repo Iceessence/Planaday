@@ -66,6 +66,7 @@ import {
 import type { AdvancedFeatureKey, AppSettings, DailyNotesMode, InterfaceMode, ItemTitleClickAction, MobileNavLayoutConfig, ModuleCustomizationPrefs, SyncFallbackEndpoint } from '../../core/types';
 import { DEFAULT_GPU_CONFIG, DEFAULT_MOBILE_NAV_CONFIG, DEFAULT_MODULE_PREFS, DEFAULT_SYNC_POLICY } from '../../core/db';
 import { DEFAULT_MOBILE_PRIMARY_TABS, MOBILE_NAV_LABEL_MAP } from '../Shell/MobileNav';
+import { AlarmReliabilityPanel } from './AlarmReliabilityPanel';
 import { AndroidReliabilityPanel } from './AndroidReliabilityPanel';
 import { AuthorizedDevices, type DeviceAction, type DeviceSignIn } from './AuthorizedDevices';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
@@ -460,6 +461,7 @@ export const SettingsView: React.FC = () => {
       {tab === 'notifications' && (
         <div className="dp-stack">
           <AndroidReliabilityPanel />
+          <AlarmReliabilityPanel />
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
             <div className="dp-between">
               <h4><Bell size={16} /> Master Notification &amp; Sound Controls</h4>

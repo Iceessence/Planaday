@@ -1,3 +1,4 @@
+import { quietRestoredAlarm } from './alarmSchedule';
 import { strFromU8, strToU8, unzipSync, zip, zipSync } from 'fflate';
 import { PLANADAY_RELEASE } from './releaseInfo';
 import { blobToArrayBuffer, createId, db, getOrInitSettings, legacyBlobHash, mergeSettingsObject, sha256Hex } from './db';
@@ -148,7 +149,9 @@ export async function importJsonBackup(
       (current.signedInServerId !== parsed.settings.signedInServerId || current.signedInUserId !== parsed.settings.signedInUserId)) {
       throw new Error('Sign in to the account that created this backup before restoring it.');
     }
-    if (parsed.records.length) await db.records.bulkPut(parsed.records);
+    const existing = await db.records.bulkGet(parsed.records.map(record => record.id));
+    const records = parsed.records.map((record, index) => quietRestoredAlarm(record, existing[index]));
+    if (records.length) await db.records.bulkPut(records);
     if (parsed.revisions?.length) await db.revisions.bulkPut(parsed.revisions);
     if (parsed.timeLedger?.length) await db.timeLedger.bulkPut(parsed.timeLedger);
     if (parsed.settings) {
@@ -175,7 +178,7 @@ export async function importJsonBackup(
       });
     }
     if (options.queueForSyncReconcile) {
-      for (const rec of parsed.records) {
+      for (const rec of records) {
         await db.outbox.put({
           opId: createId('op'),
           recordId: rec.id,
