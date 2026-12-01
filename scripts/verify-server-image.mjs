@@ -1,0 +1,198 @@
+// Isolated acceptance test for a Planaday server image. Runs on a disposable Docker host (the Docker workflow).
+// It starts the checked-in Dockge Compose file on fixture storage, upgrades from each previous image, rolls back, and
+// restores backups. Usage: node scripts/verify-server-image.mjs <candidate> <expected-version> <previous-image...>
+import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const [candidate, expectedVersion, ...previous] = process.argv.slice(2);
+if (!candidate || !expectedVersion) throw new Error('Pass the candidate image and expected version.');
+if (!process.env.CI && process.env.PLANADAY_DISPOSABLE_DOCKER !== 'yes') {
+  throw new Error('This test uses the container name and port of a real stack. Run it on a disposable Docker host only.');
+}
+
+const root = path.resolve(import.meta.dirname, '..');
+const compose = path.join(root, 'docs/deployment/dockge.compose.yml');
+const base = 'http://127.0.0.1:3000';
+const results = [];
+const run = (cmd, args, options = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...options });
+const docker = (...args) => run('docker', args);
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function check(name, ok, detail = '') {
+  results.push([name, Boolean(ok)]);
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
+  if (!ok) process.exitCode = 1;
+}
+
+function createStorage(label) {
+  const volume = `planaday-verify-${label}-${crypto.randomBytes(4).toString('hex')}`;
+  const blobs = fs.mkdtempSync(path.join(os.tmpdir(), `planaday-verify-${label}-`));
+  docker('volume', 'create', volume);
+  // Same ownership the deployment guide asks for.
+  docker('run', '--rm', '--user', '0:0', '--entrypoint', 'sh', '-v', `${volume}:/data`, '-v', `${blobs}:/blobs`, candidate,
+    '-c', 'chown -R 3000:3000 /data /blobs');
+  return { volume, blobs };
+}
+
+function up(image, storage) {
+  run('docker', ['compose', '-p', 'planaday-verify', '-f', compose, 'up', '-d', '--force-recreate'], {
+    env: { ...process.env, PLANADAY_IMAGE: image, PLANADAY_DB_VOLUME: storage.volume, PLANADAY_BLOBS_DIR: storage.blobs },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+}
+
+function down() {
+  try { run('docker', ['rm', '-f', 'dayplana'], { stdio: 'ignore' }); } catch { /* nothing running */ }
+}
+
+async function health() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const response = await fetch(`${base}/api/health`);
+      if (response.ok) return await response.json();
+    } catch { /* starting */ }
+    await sleep(1000);
+  }
+  console.log(docker('logs', '--tail', '60', 'dayplana'));
+  throw new Error('The server did not become healthy.');
+}
+
+async function containerHealthy() {
+  for (let i = 0; i < 60; i++) {
+    const state = docker('inspect', 'dayplana', '--format', '{{.State.Health.Status}}').trim();
+    if (state === 'healthy') return true;
+    if (state === 'unhealthy') return false;
+    await sleep(1500);
+  }
+  return false;
+}
+
+async function api(method, url, { token, body, headers = {}, raw } = {}) {
+  const response = await fetch(base + url, {
+    method,
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(raw ? {} : body ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    body: raw ?? (body ? JSON.stringify(body) : undefined),
+  });
+  const type = response.headers.get('content-type') ?? '';
+  return { status: response.status, data: type.includes('json') ? await response.json() : Buffer.from(await response.arrayBuffer()) };
+}
+
+const deviceId = 'verify-device';
+const record = (id, title, extra = {}) => {
+  const now = new Date().toISOString();
+  return { id, workspaceId: 'ws_personal', type: 'note', title, status: 'active', createdAt: now, updatedAt: now, deletedAt: null,
+    tags: [], links: [], priority: 'none', rev: 1, deviceId, payload: { content: `${title} body 🌿` }, ...extra };
+};
+const push = (token, ...records) => api('POST', '/api/sync/push', { token, body: { deviceId, operations: records.map(item => ({
+  opId: crypto.randomUUID(), recordId: item.id, operation: 'upsert', record: item, baseRev: item.rev - 1, createdAt: item.updatedAt, attempts: 0 })) } });
+const pull = async token => {
+  const { data } = await api('GET', '/api/sync/pull?since=0', { token });
+  return new Map((data.records ?? []).map(item => [item.id, item]));
+};
+
+const blob = Buffer.from(Array.from({ length: 40_000 }, (_, i) => (i * 31) % 256));
+const blobHash = crypto.createHash('sha256').update(blob).digest('hex');
+
+async function seed(image, storage) {
+  up(image, storage);
+  const state = await health();
+  const setup = await api('POST', '/api/auth/setup', { body: { ownerName: 'Fixture', passphrase: 'fixture-passphrase-1', deviceId, deviceLabel: 'Fixture' } });
+  if (!setup.data.token) throw new Error(`Owner setup failed: ${JSON.stringify(setup.data)}`);
+  const token = setup.data.token;
+  await push(token, record('verify_note', 'Seed note'), record('verify_attachment', 'Seed attachment', { payload: { content: 'x', blobHash, attachments: [{ hash: blobHash }] } }),
+    record('verify_alarm', 'Seed alarm', { type: 'alarm', payload: { time: '07:00', enabled: true, scheduleType: 'recurring', repeatDays: [1] } }));
+  await api('PUT', `/api/blobs/${blobHash}`, { token, raw: blob, headers: { 'Content-Type': 'image/png', 'x-blob-name': 'fixture.png' } });
+  return { token, state };
+}
+
+async function verifyData(label, token, identity) {
+  const state = await health();
+  check(`${label}: server identity and sync epoch`, state.serverId === identity.serverId && state.syncEpoch === identity.syncEpoch);
+  check(`${label}: sync protocol`, state.syncProtocolVersion === identity.syncProtocolVersion, String(state.syncProtocolVersion));
+  check(`${label}: authentication stays on`, state.authEnabled === true && state.setupRequired === false);
+  check(`${label}: anonymous sync is refused`, (await api('GET', '/api/sync/pull?since=0')).status === 401);
+  check(`${label}: existing session still works`, (await api('GET', '/api/auth/status', { token })).data.authenticated === true);
+  const records = await pull(token);
+  check(`${label}: records kept`, records.get('verify_note')?.payload?.content === 'Seed note body 🌿' && records.has('verify_alarm'), `${records.size} records`);
+  const stored = await api('GET', `/api/blobs/${blobHash}`, { token });
+  check(`${label}: attachment bytes match`, Buffer.isBuffer(stored.data) && crypto.createHash('sha256').update(stored.data).digest('hex') === blobHash);
+  return state;
+}
+
+down();
+const labels = JSON.parse(docker('image', 'inspect', candidate, '--format', '{{json .Config.Labels}}'));
+const platform = docker('image', 'inspect', candidate, '--format', '{{.Os}}/{{.Architecture}}').trim();
+check('image platform', platform === 'linux/amd64', platform);
+check('image version label', labels['org.opencontainers.image.version'] === expectedVersion, labels['org.opencontainers.image.version']);
+check('image revision label', !process.env.EXPECTED_REVISION || labels['org.opencontainers.image.revision'] === process.env.EXPECTED_REVISION, labels['org.opencontainers.image.revision']);
+
+// A new installation.
+const fresh = createStorage('fresh');
+const freshSeed = await seed(candidate, fresh);
+check('new install: reported version', freshSeed.state.version === expectedVersion, freshSeed.state.version);
+check('new install: container health check', await containerHealthy());
+check('new install: runs as the documented user', docker('exec', 'dayplana', 'id', '-u').trim() === '3000');
+await verifyData('new install', freshSeed.token, freshSeed.state);
+down();
+
+for (const image of previous) {
+  const storage = createStorage('upgrade');
+  const { token, state } = await seed(image, storage);
+  const from = state.version;
+  console.log(`--- ${from} to ${expectedVersion}`);
+  await verifyData(`${from} before`, token, state);
+
+  up(candidate, storage);
+  const upgraded = await verifyData(`${from} upgraded`, token, state);
+  check(`${from} upgraded: version`, upgraded.version === expectedVersion, upgraded.version);
+  check(`${from} upgraded: container health check`, await containerHealthy());
+  const devices = await api('GET', '/api/auth/devices', { token });
+  check(`${from} upgraded: authorized devices kept`, Array.isArray(devices.data.devices) && devices.data.devices.length === 1);
+  check(`${from} upgraded: passphrase sign-in`, Boolean((await api('POST', '/api/auth/signin', { body: { passphrase: 'fixture-passphrase-1', deviceId: 'second', deviceLabel: 'Second' } })).data.token));
+  await push(token, record('verify_after', 'Written after upgrade'));
+  check(`${from} upgraded: new write`, (await pull(token)).has('verify_after'));
+  const made = await api('POST', '/api/storage/backup', { token });
+  check(`${from} upgraded: built-in backup`, made.status === 200 && made.data.ok === true);
+  const snapshot = docker('exec', 'dayplana', 'sh', '-c', 'ls -1t /data/blobs/db-backups/*.sqlite | head -1').trim();
+  const manifest = JSON.parse(docker('exec', 'dayplana', 'cat', `${snapshot}.manifest.json`));
+  const digest = docker('exec', 'dayplana', 'sha256sum', snapshot).split(' ')[0];
+  check(`${from} upgraded: backup matches its manifest`, JSON.stringify(manifest).includes(digest));
+
+  up(image, storage);
+  const rolled = await verifyData(`rollback to ${from}`, token, state);
+  check(`rollback to ${from}: version`, rolled.version === from, rolled.version);
+  check(`rollback to ${from}: later write kept`, (await pull(token)).has('verify_after'));
+  up(candidate, storage);
+  await verifyData(`${from} upgraded again`, token, state);
+
+  // Cold backup and restore from the deployment guide, into separate storage.
+  docker('stop', 'dayplana');
+  const archive = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-verify-archive-'));
+  for (const [name, mount] of [['database', `type=volume,source=${storage.volume},target=/source,readonly`], ['blobs', `type=bind,source=${storage.blobs},target=/source,readonly`]]) {
+    run('sh', ['-c', `docker run --rm --user 0:0 --entrypoint sh --mount '${mount}' '${candidate}' -c 'tar -C /source -czf - .' > '${archive}/${name}.tgz'`]);
+  }
+  down();
+  const restored = createStorage('restore');
+  for (const [name, mount] of [['database', `type=volume,source=${restored.volume},target=/restore`], ['blobs', `type=bind,source=${restored.blobs},target=/restore`]]) {
+    run('sh', ['-c', `docker run --rm -i --user 0:0 --entrypoint sh --mount '${mount}' '${candidate}' -c 'tar -xzpf - -C /restore' < '${archive}/${name}.tgz'`]);
+  }
+  up(candidate, restored);
+  await verifyData(`${from} cold restore`, token, state);
+  check(`${from} cold restore: later write kept`, (await pull(token)).has('verify_after'));
+  down();
+
+  // The built-in snapshot alone, with the attachments, also opens as a server database.
+  const fromSnapshot = createStorage('snapshot');
+  run('sh', ['-c', `docker run --rm --user 0:0 --entrypoint sh -v '${storage.blobs}:/from:ro' -v '${fromSnapshot.volume}:/data' -v '${fromSnapshot.blobs}:/blobs' '${candidate}' -c 'cp "/from/db-backups/${path.posix.basename(snapshot)}" /data/dayplana.sqlite && cp -a /from/. /blobs/ && chown -R 3000:3000 /data /blobs'`]);
+  up(candidate, fromSnapshot);
+  await verifyData(`${from} snapshot restore`, token, state);
+  down();
+}
+
+const failed = results.filter(item => !item[1]);
+console.log(`RESULT ${results.length - failed.length}/${results.length}`);
+if (process.env.GITHUB_STEP_SUMMARY) {
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Isolated image test\n\n${results.length - failed.length} of ${results.length} checks passed. Upgraded from ${previous.length} previous image(s), rolled back and restored.\n${failed.map(item => `\n- FAILED ${item[0]}`).join('')}\n`);
+}
