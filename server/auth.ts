@@ -146,6 +146,12 @@ export class ServerAuthStore {
         revoked_at TEXT,
         removed_at TEXT
       );
+      CREATE TABLE IF NOT EXISTS auth_device_names (
+        user_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        label TEXT NOT NULL,
+        PRIMARY KEY (user_id, device_id)
+      );
       CREATE TABLE IF NOT EXISTS auth_pairing_codes (
         code_hash TEXT PRIMARY KEY,
         user_id TEXT,
@@ -540,9 +546,13 @@ export class ServerAuthStore {
     const th = hashToken(rawToken.trim());
     const row = this.db
       .prepare(
-        'SELECT token_id, user_id, device_id, label, role, allowed_workspaces, revoked_at FROM auth_device_tokens WHERE token_hash = ?'
+        `SELECT t.token_id, t.user_id, t.device_id, COALESCE(n.label, t.label) AS label,
+                t.role, t.allowed_workspaces, t.revoked_at
+         FROM auth_device_tokens t LEFT JOIN auth_device_names n
+           ON n.user_id = COALESCE(NULLIF(t.user_id, ''), ?) AND n.device_id = t.device_id
+         WHERE t.token_hash = ?`
       )
-      .get(th) as
+      .get(OWNER_USER_ID, th) as
       | {
           token_id: string;
           user_id: string | null;
@@ -615,10 +625,13 @@ export class ServerAuthStore {
   public listDevices(): DeviceTokenSummary[] {
     const rows = this.db
       .prepare(
-        `SELECT token_id, user_id, device_id, label, role, allowed_workspaces, created_at, last_used_at, revoked_at
-         FROM auth_device_tokens WHERE removed_at IS NULL ORDER BY created_at DESC`
+        `SELECT t.token_id, t.user_id, t.device_id, COALESCE(n.label, t.label) AS label,
+                t.role, t.allowed_workspaces, t.created_at, t.last_used_at, t.revoked_at
+         FROM auth_device_tokens t LEFT JOIN auth_device_names n
+           ON n.user_id = COALESCE(NULLIF(t.user_id, ''), ?) AND n.device_id = t.device_id
+         WHERE t.removed_at IS NULL ORDER BY t.created_at DESC`
       )
-      .all() as Array<{
+      .all(OWNER_USER_ID) as Array<{
       token_id: string;
       user_id: string | null;
       device_id: string;
@@ -640,6 +653,24 @@ export class ServerAuthStore {
       lastUsedAt: r.last_used_at,
       revokedAt: r.revoked_at,
     }));
+  }
+
+  public renameDevice(tokenId: string, actorTokenId: string, label: string): boolean {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = this.db.prepare(`
+        INSERT INTO auth_device_names (user_id, device_id, label)
+        SELECT COALESCE(NULLIF(user_id, ''), ?), device_id, ? FROM auth_device_tokens
+        WHERE token_id = ? AND removed_at IS NULL
+        ON CONFLICT (user_id, device_id) DO UPDATE SET label = excluded.label
+      `).run(OWNER_USER_ID, label, tokenId);
+      if (result.changes > 0) this.logAudit('device_renamed', actorTokenId, tokenId);
+      this.db.exec('COMMIT');
+      return result.changes > 0;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   // --- Family Invitations & Selective Resource Sharing ---

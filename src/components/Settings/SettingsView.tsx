@@ -67,7 +67,7 @@ import type { AdvancedFeatureKey, AppSettings, DailyNotesMode, InterfaceMode, It
 import { DEFAULT_GPU_CONFIG, DEFAULT_MOBILE_NAV_CONFIG, DEFAULT_MODULE_PREFS, DEFAULT_SYNC_POLICY } from '../../core/db';
 import { DEFAULT_MOBILE_PRIMARY_TABS, MOBILE_NAV_LABEL_MAP } from '../Shell/MobileNav';
 import { AndroidReliabilityPanel } from './AndroidReliabilityPanel';
-import { AuthorizedDevices, type DeviceSignIn } from './AuthorizedDevices';
+import { AuthorizedDevices, type DeviceAction, type DeviceSignIn } from './AuthorizedDevices';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
 
 const PAPER_OPTIONS: Array<{ id: PaperMaterial; label: string }> = [
@@ -214,7 +214,7 @@ export const SettingsView: React.FC = () => {
   const [pairCodeInput, setPairCodeInput] = useState('');
   const [generatedPairCode, setGeneratedPairCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [deviceList, setDeviceList] = useState<{
-    devices: DeviceSignIn[]; canRemove: boolean; serverId?: string; savedBase: string; ownerTokenId: string;
+    devices: DeviceSignIn[]; canRemove: boolean; canRename: boolean; serverId?: string; savedBase: string; ownerTokenId: string;
     authToken: AppSettings['syncAuthToken'];
   } | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -249,7 +249,7 @@ export const SettingsView: React.FC = () => {
           const dJson = await dRes.json();
           if (!current()) return;
           if (Array.isArray(dJson.devices)) {
-            setDeviceList({ devices: dJson.devices, canRemove: dJson.canRemoveDevices === true,
+            setDeviceList({ devices: dJson.devices, canRemove: dJson.canRemoveDevices === true, canRename: dJson.canRenameDevices === true,
               serverId: typeof data.serverId === 'string' ? data.serverId : undefined,
               savedBase: scope.base, ownerTokenId: data.principal.tokenId, authToken: token });
             return;
@@ -268,10 +268,10 @@ export const SettingsView: React.FC = () => {
     return () => { authRequest.current?.abort(); authRequest.current = null; };
   }, [tab, savedBase, settings.syncFallbackUrl, settings.syncFallbackEndpoints, settings.syncAuthToken,
     settings.signedInServerId, settings.lastSyncServerId, refreshAuthStatus]);
-  const changeDeviceAccess = async (action: 'revoke' | 'remove', device: DeviceSignIn): Promise<boolean> => {
+  const changeDevice = async (action: DeviceAction, device: DeviceSignIn, label?: string): Promise<boolean> => {
     if (authLock.current || syncLock.current || !deviceList || deviceList.savedBase !== savedBase ||
         deviceList.authToken !== settings.syncAuthToken || deviceList.ownerTokenId !== authStatus?.principal?.tokenId ||
-        (action === 'remove' && !deviceList.canRemove)) return false;
+        (action === 'remove' && !deviceList.canRemove) || (action === 'rename' && !deviceList.canRename)) return false;
     authLock.current = true; setAuthBusy(true);
     try {
       const scope = authScope.current;
@@ -283,7 +283,9 @@ export const SettingsView: React.FC = () => {
       if (latest.base !== scope.base || latest.settings.syncAuthToken !== deviceList.authToken ||
           latest.settings.signedInServerId !== scope.settings.signedInServerId ||
           latest.settings.lastSyncServerId !== scope.settings.lastSyncServerId) return false;
-      const path = action === 'remove' ? '/api/auth/devices/remove' : '/api/auth/revoke';
+      const path = {
+        revoke: '/api/auth/revoke', remove: '/api/auth/devices/remove', rename: '/api/auth/devices/rename',
+      }[action];
       const res = await fetch(`${base}${path}`, {
         method: 'POST',
         redirect: 'error',
@@ -292,14 +294,14 @@ export const SettingsView: React.FC = () => {
           'Content-Type': 'application/json',
           ...(settings.syncAuthToken ? { Authorization: `Bearer ${settings.syncAuthToken}` } : {}),
         },
-        body: JSON.stringify({ tokenId: device.tokenId }),
+        body: JSON.stringify({ tokenId: device.tokenId, label }),
       });
       const result = await res.json();
       if (!res.ok || !result.ok) {
         pushToast(result.error || 'Could not update this device sign-in.', { tone: 'warn' });
         return false;
       }
-      pushToast(action === 'remove' ? 'Device sign-in removed.' : 'Device access revoked.');
+      pushToast({ revoke: 'Device access revoked.', remove: 'Device sign-in removed.', rename: 'Device renamed.' }[action]);
       await refreshAuthStatus();
       return true;
     } catch {
@@ -3015,8 +3017,8 @@ export const SettingsView: React.FC = () => {
             {deviceList && deviceList.savedBase === savedBase && deviceList.authToken === settings.syncAuthToken &&
               deviceList.ownerTokenId === authStatus?.principal?.tokenId && deviceList.devices.length > 0 && (
               <AuthorizedDevices key={deviceList.ownerTokenId} devices={deviceList.devices}
-                currentTokenId={deviceList.ownerTokenId} canRemove={deviceList.canRemove} busy={authBusy || syncTesting}
-                onAction={changeDeviceAccess} />
+                currentTokenId={deviceList.ownerTokenId} canRemove={deviceList.canRemove} canRename={deviceList.canRename}
+                busy={authBusy || syncTesting} onAction={changeDevice} />
             )}
           </div>
 

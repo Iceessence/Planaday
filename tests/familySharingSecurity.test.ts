@@ -38,11 +38,14 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
       const initial = new ServerAuthStore(db);
       const owner = initial.setupOwner('Owner', 'test owner passphrase', 'old-install');
       const session = initial.signInOwner('test owner passphrase', 'current-install');
-      db.exec('ALTER TABLE auth_device_tokens DROP COLUMN removed_at');
+      db.exec('ALTER TABLE auth_device_tokens DROP COLUMN removed_at; DROP TABLE auth_device_names');
 
       const migrated = new ServerAuthStore(db);
       expect(migrated.verifyBearerToken(owner.token)?.deviceId).toBe('old-install');
       expect(new ServerAuthStore(db).listDevices()).toHaveLength(2);
+      expect(migrated.renameDevice(session.tokenId, session.tokenId, 'Main desktop')).toBe(true);
+      expect(new ServerAuthStore(db).verifyBearerToken(session.token)?.label).toBe('Main desktop');
+      expect(db.prepare('SELECT label FROM auth_device_tokens WHERE token_id = ?').get(session.tokenId)?.label).toBe('Paired Owner Device');
       expect(migrated.removeDeviceToken(owner.tokenId, session.tokenId)).toBe(true);
       expect(migrated.verifyBearerToken(owner.token)).toBeNull();
       expect(migrated.verifyBearerToken(session.token)?.deviceId).toBe('current-install');
@@ -55,7 +58,7 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
     } finally { db.close(); }
   });
 
-  it('only lets owners remove other sign-ins, including revoked ones, without changing planner data', async () => {
+  it('lets owners rename and remove device entries without changing credentials or planner data', async () => {
     const { srv } = await startServer();
     const request = (url: string, token?: string, payload?: Record<string, unknown>) => srv.app.inject({
       method: payload ? 'POST' : 'GET', url, payload,
@@ -69,10 +72,13 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
       username: 'member', displayName: 'Member', passphrase: 'test member passphrase',
     });
     expect(registration.statusCode).toBe(200);
-    const member = (await request('/api/users/signin', undefined, { username: 'member', passphrase: 'test member passphrase' })).json();
+    const member = (await request('/api/users/signin', undefined, {
+      username: 'member', passphrase: 'test member passphrase', deviceId: fields.deviceId, deviceLabel: 'Member device',
+    })).json();
     expect(member.token).toBeTruthy();
     const list = async () => (await request('/api/auth/devices', owner.token)).json();
     const remove = (tokenId: string, token = owner.token) => request('/api/auth/devices/remove', token, { tokenId });
+    const rename = (tokenId: string, label: string, token = owner.token) => request('/api/auth/devices/rename', token, { tokenId, label });
     const now = new Date().toISOString();
     expect((await request('/api/health')).json().version).toBe(PLANADAY_RELEASE.version);
     const saved = await request('/api/sync/push', owner.token, { deviceId: fields.deviceId, operations: [{
@@ -86,16 +92,28 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
     await request('/api/auth/revoke', owner.token, { tokenId: revoked.tokenId });
 
     expect((await list()).canRemoveDevices).toBe(true);
+    expect((await list()).canRenameDevices).toBe(true);
+    expect((await rename(owner.tokenId, 'Wrong name', member.token)).statusCode).toBe(403);
+    expect((await rename(owner.tokenId, ' ')).statusCode).toBe(400);
+    expect((await rename(owner.tokenId, 'a'.repeat(81))).statusCode).toBe(400);
+    expect((await rename(owner.tokenId, ' Office desktop ')).json()).toEqual({ ok: true });
+    const future = (await request('/api/auth/signin', undefined, { ...fields, deviceLabel: 'Desktop from fresh sign-in' })).json();
+    const named = (await list()).devices as Array<{ tokenId: string; label: string }>;
+    for (const tokenId of [owner.tokenId, old.tokenId, revoked.tokenId, future.tokenId]) {
+      expect(named.find((device) => device.tokenId === tokenId)?.label).toBe('Office desktop');
+    }
+    expect(named.find((device) => device.tokenId === member.tokenId)?.label).toBe('Member device');
     expect((await request('/api/auth/devices/remove', undefined, { tokenId: old.tokenId })).statusCode).toBe(401);
     expect((await remove(old.tokenId, member.token)).statusCode).toBe(403);
     expect((await remove(owner.tokenId)).statusCode).toBe(409);
     expect((await request('/api/auth/devices/remove', owner.token, {})).statusCode).toBe(400);
     expect((await remove(old.tokenId)).json()).toEqual({ ok: true });
+    expect((await rename(old.tokenId, 'Wrong name')).statusCode).toBe(404);
     expect((await remove(old.tokenId)).statusCode).toBe(404);
     expect((await remove(revoked.tokenId)).json()).toEqual({ ok: true });
 
     const { devices } = await list();
-    expect(devices.map(({ tokenId }: { tokenId: string }) => tokenId).sort()).toEqual([owner.tokenId, member.tokenId].sort());
+    expect(devices.map(({ tokenId }: { tokenId: string }) => tokenId).sort()).toEqual([owner.tokenId, member.tokenId, future.tokenId].sort());
     expect((await request('/api/auth/status', old.token)).json().authenticated).toBe(false);
     expect((await request('/api/auth/status', owner.token)).json().principal.tokenId).toBe(owner.tokenId);
     expect(srv.syncDb.getRecordById('device-cleanup-note')).toEqual(originalRecord);

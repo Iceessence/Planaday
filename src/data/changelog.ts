@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.3',
+    date: '2026-11-30',
+    title: 'Server backups and device names',
+    highlights: ['The server backs up SQLite locally before copying it to network storage.', 'Rename an installation from Authorized Devices.'],
+    bugFixes: ['Ignore zero-byte backup attempts in the saved backup count.'],
+    performanceAndSync: [],
+    mobileAndUx: [],
+    storageAndData: ['Verify the SQLite snapshot and the copied checksum for both manual and scheduled backups.'],
+    knownLimitations: ['The backup repair and device renaming require a Planaday 5.0.3 server.'],
+  },
+  {
     version: '5.0.2',
     date: '2026-11-30',
     title: 'Authorized device list cleanup',

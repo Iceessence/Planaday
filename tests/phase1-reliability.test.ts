@@ -143,7 +143,7 @@ describe('Phase 1 & Phase 2 — Sync Stress Coalescing, SQLite Backups, Mobile I
       expect(state.pendingCount).toBe(0);
       expect(await db.outbox.count()).toBe(0);
 
-      // Verify server SQLite storage info & live VACUUM INTO backup!
+      // Verify server SQLite storage info and the live backup.
       const infoRes = await fetch(`${address}/api/storage/info`);
       expect(infoRes.ok).toBe(true);
       const infoJson = (await infoRes.json()) as {
@@ -170,7 +170,7 @@ describe('Phase 1 & Phase 2 — Sync Stress Coalescing, SQLite Backups, Mobile I
       expect(fs.existsSync(backupJson.filePath)).toBe(true);
       expect(backupJson.sizeBytes).toBeGreaterThan(0);
 
-      // Open the VACUUM INTO snapshot with SQLite to prove the backup is valid and holds the synced note!
+      // Open the snapshot with SQLite to verify the synced note.
       const snapDb = new DatabaseSync(backupJson.filePath);
       const snapRow = snapDb.prepare('SELECT json_data FROM records WHERE id = ?').get(note.id) as
         | { json_data: string }

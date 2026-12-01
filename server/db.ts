@@ -349,36 +349,6 @@ export class SyncDatabase {
     }
   }
 
-  /**
-   * Creates a consistent point-in-time SQLite snapshot using VACUUM INTO
-   * (safe while WAL mode is active; ideal for backing up Docker volume SQLite to TrueNAS /data/blobs/db-backups).
-   */
-  public createSqliteBackup(backupsDir: string, maxKeep = 10): { filePath: string; sizeBytes: number; name: string } {
-    fs.mkdirSync(backupsDir, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const name = `planaday-sqlite-${stamp}.sqlite`;
-    const filePath = path.join(backupsDir, name);
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-    const escaped = filePath.replace(/'/g, "''");
-    this.db.exec(`VACUUM INTO '${escaped}'`);
-    const sizeBytes = fs.statSync(filePath).size;
-
-    // Prune older snapshots beyond maxKeep
-    const files = fs
-      .readdirSync(backupsDir)
-      .filter((f) => f.endsWith('.sqlite'))
-      .map((f) => ({ name: f, full: path.join(backupsDir, f), mtime: fs.statSync(path.join(backupsDir, f)).mtimeMs }))
-      .sort((a, b) => b.mtime - a.mtime);
-    for (const old of files.slice(maxKeep)) {
-      try {
-        fs.unlinkSync(old.full);
-      } catch {
-        // non-fatal
-      }
-    }
-    return { filePath, sizeBytes, name };
-  }
-
   public close(): void {
     this.db.close();
   }

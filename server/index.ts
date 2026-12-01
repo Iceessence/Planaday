@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -8,6 +7,7 @@ import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { SyncDatabase, type IncomingOp } from './db.js';
 import { ServerBlobStore } from './blobs.js';
+import { createSqliteBackup, listSqliteBackups } from './sqliteBackup.js';
 import { fetchAndParseRecipeUrl } from './recipeProxy.js';
 import { fetchRemoteIcs, lookupBarcodeOpenFoodFacts } from './icsProxy.js';
 import { ServerAlarmScheduler } from './alarmScheduler.js';
@@ -205,13 +205,16 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
   const startedAtMs = Date.now();
   const backupsDir = path.join(dataDir, 'blobs', 'db-backups');
 
-  // Automated daily SQLite backup into /data/blobs/db-backups (lands directly on TrueNAS mount!)
+  let activeBackup: ReturnType<typeof createSqliteBackup> | undefined;
+  function runSqliteBackup() {
+    activeBackup ??= createSqliteBackup({
+      databasePath: syncDb.dbPath, directory: backupsDir, version: PLANADAY_SERVER_VERSION, blobStore,
+    }).finally(() => { activeBackup = undefined; });
+    return activeBackup;
+  }
+
   const dailyBackupTimer = setInterval(() => {
-    try {
-      syncDb.createSqliteBackup(backupsDir, 10);
-    } catch {
-      // Non-fatal if backupsDir is read-only
-    }
+    void runSqliteBackup().catch((error) => app.log.warn({ err: error }, 'Scheduled SQLite backup failed'));
   }, 24 * 60 * 60 * 1000);
 
   // Public non-sensitive health endpoint (exposes release & server identity, never secrets or records)
@@ -333,7 +336,8 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
 
   app.get('/api/auth/devices', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;
-    return reply.send({ ok: true, devices: authStore.listDevices(), canRemoveDevices: req.principal?.role === 'owner' });
+    const isOwner = req.principal?.role === 'owner';
+    return reply.send({ ok: true, devices: authStore.listDevices(), canRemoveDevices: isOwner, canRenameDevices: isOwner });
   });
 
   app.post('/api/auth/signout', async (req, reply) => {
@@ -367,6 +371,20 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
       return reply.code(404).send({ ok: false, error: 'This sign-in is no longer in the list.' });
     }
     disconnectSseForToken(tokenId);
+    return reply.send({ ok: true });
+  });
+
+  app.post<{ Body: { tokenId?: string; label?: string } }>('/api/auth/devices/rename', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, true))) return;
+    if (!req.principal) return reply.code(401).send({ ok: false, error: 'Owner sign-in is required.' });
+    const tokenId = req.body?.tokenId;
+    const label = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
+    if (typeof tokenId !== 'string' || !tokenId.trim() || !label || label.length > 80 || /[\u0000-\u001f\u007f]/.test(label)) {
+      return reply.code(400).send({ ok: false, error: 'Select a device and enter a name of 1 to 80 characters.' });
+    }
+    if (!authStore.renameDevice(tokenId, req.principal.tokenId, label)) {
+      return reply.code(404).send({ ok: false, error: 'This sign-in is no longer in the list.' });
+    }
     return reply.send({ ok: true });
   });
 
@@ -554,18 +572,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     const blobCount = blobs.length;
     const blobTotalBytes = blobs.reduce((acc, b) => acc + b.size, 0);
 
-    const backups: Array<{ name: string; sizeBytes: number; modifiedAt: string }> = [];
-    try {
-      if (fs.existsSync(backupsDir)) {
-        for (const f of fs.readdirSync(backupsDir).filter((x) => x.endsWith('.sqlite'))) {
-          const st = fs.statSync(path.join(backupsDir, f));
-          backups.push({ name: f, sizeBytes: st.size, modifiedAt: st.mtime.toISOString() });
-        }
-        backups.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
-      }
-    } catch {
-      // ignore
-    }
+    const backups = await listSqliteBackups(backupsDir).catch(() => []);
     return reply.send({
       ok: true,
       app: 'planaday',
@@ -590,27 +597,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
   app.post('/api/storage/backup', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;
     try {
-      const res = syncDb.createSqliteBackup(backupsDir, 10);
-      const sqliteBytes = fs.readFileSync(res.filePath);
-      const sqliteSha256 = crypto.createHash('sha256').update(sqliteBytes).digest('hex');
-      const blobManifest = blobStore.listBlobChecksums();
-      const identity = syncDb.getServerIdentity();
-      const manifest = {
-        formatVersion: 2,
-        appVersion: PLANADAY_SERVER_VERSION,
-        serverId: identity.serverId,
-        syncEpoch: identity.syncEpoch,
-        createdAt: new Date().toISOString(),
-        sqliteFile: res.name,
-        sqliteSizeBytes: res.sizeBytes,
-        sqliteSha256,
-        stats: syncDb.getStats(),
-        blobCount: blobManifest.length,
-        blobs: blobManifest,
-      };
-      const manifestPath = `${res.filePath}.manifest.json`;
-      fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
-      return reply.send({ ok: true, ...res, sqliteSha256, manifestPath, blobCount: blobManifest.length });
+      return reply.send({ ok: true, ...await runSqliteBackup() });
     } catch (err) {
       return reply.code(500).send({ ok: false, error: err instanceof Error ? err.message : 'Backup failed' });
     }
@@ -1179,6 +1166,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
       client.close();
     }
     alarmScheduler.stop();
+    await activeBackup?.catch(() => undefined);
     syncDb.close();
   });
 

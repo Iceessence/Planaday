@@ -4,6 +4,12 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.3] — November 30, 2026 — Server backup repair and device names
+
+- Stage manual and scheduled SQLite backups locally before copying them to TrueNAS. Verify the SQLite snapshot and the copied checksum before reporting success.
+- Exclude zero-byte backup attempts from the saved backup count. App-managed retention preserves recovery files created outside the app.
+- Rename an installation from Authorized Devices. Existing and future sign-ins for the same account and installation share the saved name.
+
 ## [5.0.2] — November 30, 2026 — Phase 01 candidate
 
 - Group repeated sign-ins for the same account and installation. Show the current sign-in, creation time, and last activity. Hide revoked sign-ins by default.

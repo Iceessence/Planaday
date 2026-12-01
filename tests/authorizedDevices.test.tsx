@@ -16,8 +16,8 @@ it('groups only matching installations, hides revoked entries, and confirms remo
   const devices = [current, duplicate, revoked, { ...current, tokenId: 'other', deviceId: 'desktop-b' },
     { ...current, tokenId: 'member', userId: 'member', role: 'member' }];
   const onAction = vi.fn(async () => true);
-  const render = (canRemove: boolean) => act(async () => {
-    root.render(<AuthorizedDevices devices={devices} currentTokenId="current" canRemove={canRemove} busy={false} onAction={onAction} />);
+  const render = (canRemove: boolean, canRename = false) => act(async () => {
+    root.render(<AuthorizedDevices devices={devices} currentTokenId="current" canRemove={canRemove} canRename={canRename} busy={false} onAction={onAction} />);
   });
   const buttons = (label: string, within: ParentNode = container) => [...within.querySelectorAll('button')]
     .filter((button) => button.textContent === label);
@@ -44,6 +44,19 @@ it('groups only matching installations, hides revoked entries, and confirms remo
     await act(async () => { buttons('Show revoked (1)')[0].click(); });
     expect(container.querySelector('summary')?.textContent).toContain('3 sign-ins');
     expect(buttons('Remove from list', group)).toHaveLength(2);
+
+    expect(buttons('Rename')).toHaveLength(0);
+    await render(true, true);
+    expect(buttons('Rename')).toHaveLength(3);
+    await act(async () => { buttons('Rename')[0].click(); });
+    const input = container.querySelector<HTMLInputElement>('dialog[open] input')!;
+    expect(input.value).toBe('Desktop');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Office desktop');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { buttons('Save name')[0].click(); });
+    expect(onAction).toHaveBeenLastCalledWith('rename', current, 'Office desktop');
   } finally {
     await act(async () => root.unmount());
     container.remove();
