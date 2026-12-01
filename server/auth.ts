@@ -143,7 +143,8 @@ export class ServerAuthStore {
         allowed_workspaces TEXT,
         created_at TEXT NOT NULL,
         last_used_at TEXT,
-        revoked_at TEXT
+        revoked_at TEXT,
+        removed_at TEXT
       );
       CREATE TABLE IF NOT EXISTS auth_pairing_codes (
         code_hash TEXT PRIMARY KEY,
@@ -218,6 +219,9 @@ export class ServerAuthStore {
     const tokCols = new Set((this.db.prepare('PRAGMA table_info(auth_device_tokens)').all() as Array<{ name: string }>).map((c) => c.name));
     if (!tokCols.has('user_id')) {
       this.db.exec('ALTER TABLE auth_device_tokens ADD COLUMN user_id TEXT');
+    }
+    if (!tokCols.has('removed_at')) {
+      this.db.exec('ALTER TABLE auth_device_tokens ADD COLUMN removed_at TEXT');
     }
     const pairCols = new Set((this.db.prepare('PRAGMA table_info(auth_pairing_codes)').all() as Array<{ name: string }>).map((c) => c.name));
     if (!pairCols.has('user_id')) {
@@ -590,10 +594,29 @@ export class ServerAuthStore {
     return Boolean(active) && !this.getUserById(userId)?.disabledAt;
   }
 
+  public removeDeviceToken(tokenId: string, actorTokenId: string): boolean {
+    const now = new Date().toISOString();
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = this.db.prepare(`
+        UPDATE auth_device_tokens
+        SET revoked_at = COALESCE(revoked_at, ?), removed_at = ?
+        WHERE token_id = ? AND token_id <> ? AND removed_at IS NULL
+      `).run(now, now, tokenId, actorTokenId);
+      if (result.changes > 0) this.logAudit('device_removed', actorTokenId, tokenId);
+      this.db.exec('COMMIT');
+      return result.changes > 0;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   public listDevices(): DeviceTokenSummary[] {
     const rows = this.db
       .prepare(
-        'SELECT token_id, user_id, device_id, label, role, allowed_workspaces, created_at, last_used_at, revoked_at FROM auth_device_tokens ORDER BY created_at DESC'
+        `SELECT token_id, user_id, device_id, label, role, allowed_workspaces, created_at, last_used_at, revoked_at
+         FROM auth_device_tokens WHERE removed_at IS NULL ORDER BY created_at DESC`
       )
       .all() as Array<{
       token_id: string;

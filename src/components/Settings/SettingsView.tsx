@@ -67,6 +67,7 @@ import type { AdvancedFeatureKey, AppSettings, DailyNotesMode, InterfaceMode, It
 import { DEFAULT_GPU_CONFIG, DEFAULT_MOBILE_NAV_CONFIG, DEFAULT_MODULE_PREFS, DEFAULT_SYNC_POLICY } from '../../core/db';
 import { DEFAULT_MOBILE_PRIMARY_TABS, MOBILE_NAV_LABEL_MAP } from '../Shell/MobileNav';
 import { AndroidReliabilityPanel } from './AndroidReliabilityPanel';
+import { AuthorizedDevices, type DeviceSignIn } from './AuthorizedDevices';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
 
 const PAPER_OPTIONS: Array<{ id: PaperMaterial; label: string }> = [
@@ -212,9 +213,10 @@ export const SettingsView: React.FC = () => {
   const [authDeviceLabel, setAuthDeviceLabel] = useState('My Device');
   const [pairCodeInput, setPairCodeInput] = useState('');
   const [generatedPairCode, setGeneratedPairCode] = useState<{ code: string; expiresAt: string } | null>(null);
-  const [pairedDevices, setPairedDevices] = useState<
-    Array<{ tokenId: string; deviceId: string; label: string; role: string; createdAt: string; lastUsedAt?: string | null; revokedAt?: string | null }>
-  >([]);
+  const [deviceList, setDeviceList] = useState<{
+    devices: DeviceSignIn[]; canRemove: boolean; base: string; savedBase: string; ownerTokenId: string;
+    authToken: AppSettings['syncAuthToken'];
+  } | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
   // Auth requests must use the saved server, never an untested address draft.
@@ -240,25 +242,63 @@ export const SettingsView: React.FC = () => {
       if (!res.ok) throw new Error('Auth status unavailable');
       const data = await res.json();
       if (!current()) return;
-      setAuthStatus(data); setPairedDevices([]);
+      setAuthStatus(data);
       if (data.authenticated && data.principal?.role === 'owner') {
         const dRes = await fetch(`${base}/api/auth/devices`, { headers, signal: controller.signal, redirect: 'error' });
         if (dRes.ok) {
           const dJson = await dRes.json();
-          if (current() && Array.isArray(dJson.devices)) setPairedDevices(dJson.devices);
+          if (!current()) return;
+          if (Array.isArray(dJson.devices)) {
+            setDeviceList({ devices: dJson.devices, canRemove: dJson.canRemoveDevices === true,
+              base, savedBase: scope.base, ownerTokenId: data.principal.tokenId, authToken: token });
+            return;
+          }
         }
       }
+      if (current()) setDeviceList(null);
     } catch {
-      if (current()) { setAuthStatus(null); setPairedDevices([]); }
+      if (current()) { setAuthStatus(null); setDeviceList(null); }
     } finally { window.clearTimeout(timeout); }
   }, []);
   useEffect(() => {
     if (tab !== 'sync') return;
-    setAuthStatus(null); setPairedDevices([]); setGeneratedPairCode(null);
+    setAuthStatus(null); setDeviceList(null); setGeneratedPairCode(null);
     void refreshAuthStatus();
     return () => { authRequest.current?.abort(); authRequest.current = null; };
   }, [tab, savedBase, settings.syncFallbackUrl, settings.syncFallbackEndpoints, settings.syncAuthToken,
     settings.signedInServerId, settings.lastSyncServerId, refreshAuthStatus]);
+  const changeDeviceAccess = async (action: 'revoke' | 'remove', device: DeviceSignIn): Promise<boolean> => {
+    if (authLock.current || syncLock.current || !deviceList || deviceList.savedBase !== savedBase ||
+        deviceList.authToken !== settings.syncAuthToken || deviceList.ownerTokenId !== authStatus?.principal?.tokenId ||
+        (action === 'remove' && !deviceList.canRemove)) return false;
+    authLock.current = true; setAuthBusy(true);
+    try {
+      const path = action === 'remove' ? '/api/auth/devices/remove' : '/api/auth/revoke';
+      const res = await fetch(`${deviceList.base}${path}`, {
+        method: 'POST',
+        redirect: 'error',
+        signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(settings.syncAuthToken ? { Authorization: `Bearer ${settings.syncAuthToken}` } : {}),
+        },
+        body: JSON.stringify({ tokenId: device.tokenId }),
+      });
+      const result = await res.json();
+      if (!res.ok || !result.ok) {
+        pushToast(result.error || 'Could not update this device sign-in.', { tone: 'warn' });
+        return false;
+      }
+      pushToast(action === 'remove' ? 'Device sign-in removed.' : 'Device access revoked.');
+      await refreshAuthStatus();
+      return true;
+    } catch {
+      pushToast('Could not reach the server. Refresh Auth to verify the device list.', { tone: 'warn' });
+      return false;
+    } finally {
+      authLock.current = false; setAuthBusy(false);
+    }
+  };
   useEffect(() => {
     if (tab !== 'sync') return;
     let cancelled = false, pending = false;
@@ -2962,47 +3002,11 @@ export const SettingsView: React.FC = () => {
               </div>
             </div>
 
-            {pairedDevices.length > 0 && (
-              <div className="dp-stack" style={{ gap: 4, fontSize: '0.8rem' }}>
-                <strong>Authorized Devices ({pairedDevices.filter((d) => !d.revokedAt).length} active)</strong>
-                {pairedDevices.map((dev) => (
-                  <div key={dev.tokenId} className="dp-between" style={{ padding: '6px 8px', border: '1px solid var(--dp-border)', borderRadius: 6 }}>
-                    <div>
-                      <strong>{dev.label}</strong> <span className="dp-pill">{dev.role}</span>{' '}
-                      <span className="dp-muted">({dev.deviceId.slice(0, 12)})</span>
-                      {dev.revokedAt && <span className="dp-muted"> · Revoked</span>}
-                    </div>
-                    {!dev.revokedAt && (
-                      <button
-                        type="button"
-                        className="dp-btn dp-btn-danger dp-btn-sm" disabled={authBusy || syncTesting}
-                        onClick={async () => {
-                          if (authLock.current || syncLock.current) return;
-                          authLock.current = true; setAuthBusy(true);
-                          try {
-                          const res = await fetch(`${await activeSyncBase()}/api/auth/revoke`, {
-                            method: 'POST',
-                            redirect: 'error',
-                          signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined,
-                            headers: {
-                              'Content-Type': 'application/json',
-                              ...(settings.syncAuthToken ? { Authorization: `Bearer ${settings.syncAuthToken}` } : {}),
-                            },
-                            body: JSON.stringify({ tokenId: dev.tokenId }),
-                          });
-                          if (res.ok) {
-                            pushToast(`Revoked access for "${dev.label}"`);
-                            await refreshAuthStatus();
-                          } else pushToast('Could not revoke device access.', { tone: 'warn' });
-                          } catch { pushToast('Server authorization action failed.', { tone: 'warn' }); } finally { authLock.current = false; setAuthBusy(false); }
-                        }}
-                      >
-                        Revoke
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
+            {deviceList && deviceList.savedBase === savedBase && deviceList.authToken === settings.syncAuthToken &&
+              deviceList.ownerTokenId === authStatus?.principal?.tokenId && deviceList.devices.length > 0 && (
+              <AuthorizedDevices key={deviceList.ownerTokenId} devices={deviceList.devices}
+                currentTokenId={deviceList.ownerTokenId} canRemove={deviceList.canRemove} busy={authBusy || syncTesting}
+                onAction={changeDeviceAccess} />
             )}
           </div>
 

@@ -331,7 +331,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
 
   app.get('/api/auth/devices', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;
-    return reply.send({ ok: true, devices: authStore.listDevices() });
+    return reply.send({ ok: true, devices: authStore.listDevices(), canRemoveDevices: req.principal?.role === 'owner' });
   });
 
   app.post('/api/auth/signout', async (req, reply) => {
@@ -349,6 +349,23 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     const res = authStore.revokeToken(tokenId);
     if (res.ok) disconnectSseForToken(tokenId);
     return reply.send({ ok: res.ok });
+  });
+
+  app.post<{ Body: { tokenId?: string } }>('/api/auth/devices/remove', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, true))) return;
+    if (!req.principal) return reply.code(401).send({ ok: false, error: 'Owner sign-in is required.' });
+    const tokenId = req.body?.tokenId;
+    if (typeof tokenId !== 'string' || !tokenId.trim()) {
+      return reply.code(400).send({ ok: false, error: 'Select a device sign-in to remove.' });
+    }
+    if (tokenId === req.principal.tokenId) {
+      return reply.code(409).send({ ok: false, error: 'You are using this sign-in.' });
+    }
+    if (!authStore.removeDeviceToken(tokenId, req.principal.tokenId)) {
+      return reply.code(404).send({ ok: false, error: 'This sign-in is no longer in the list.' });
+    }
+    disconnectSseForToken(tokenId);
+    return reply.send({ ok: true });
   });
 
   // --- Multi-User Family Accounts, Invitations & Server-Enforced Sharing ---

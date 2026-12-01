@@ -2,8 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildDayplanaServer } from '../server/index';
+import { ServerAuthStore } from '../server/auth';
 
 describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
   const cleanups: Array<() => Promise<void>> = [];
@@ -28,6 +30,74 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
     });
     return { base, srv };
   }
+
+  it('migrates existing device credentials and keeps removal effective after server rollback', () => {
+    const db = new DatabaseSync(':memory:');
+    try {
+      const initial = new ServerAuthStore(db);
+      const owner = initial.setupOwner('Owner', 'test owner passphrase', 'old-install');
+      const session = initial.signInOwner('test owner passphrase', 'current-install');
+      db.exec('ALTER TABLE auth_device_tokens DROP COLUMN removed_at');
+
+      const migrated = new ServerAuthStore(db);
+      expect(migrated.verifyBearerToken(owner.token)?.deviceId).toBe('old-install');
+      expect(new ServerAuthStore(db).listDevices()).toHaveLength(2);
+      expect(migrated.removeDeviceToken(owner.tokenId, session.tokenId)).toBe(true);
+      expect(migrated.verifyBearerToken(owner.token)).toBeNull();
+      expect(migrated.verifyBearerToken(session.token)?.deviceId).toBe('current-install');
+
+      // The 5.0.0 server checks this original field and ignores the additive column.
+      const oldSchemaRow = db.prepare('SELECT revoked_at FROM auth_device_tokens WHERE token_id = ?').get(owner.tokenId);
+      expect(oldSchemaRow?.revoked_at).toBeTruthy();
+      expect(db.prepare("SELECT detail FROM auth_audit_log WHERE event = 'device_removed'").get()?.detail).toBe(owner.tokenId);
+      expect(new ServerAuthStore(db).listDevices().map(({ tokenId }) => tokenId)).toEqual([session.tokenId]);
+    } finally { db.close(); }
+  });
+
+  it('only lets owners remove other sign-ins, including revoked ones, without changing planner data', async () => {
+    const { srv } = await startServer();
+    const request = (url: string, token?: string, payload?: Record<string, unknown>) => srv.app.inject({
+      method: payload ? 'POST' : 'GET', url, payload,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const fields = { passphrase: 'test owner passphrase', deviceId: 'same-install', deviceLabel: 'Desktop' };
+    const old = (await request('/api/auth/setup', undefined, fields)).json();
+    const revoked = (await request('/api/auth/signin', undefined, fields)).json();
+    const owner = (await request('/api/auth/signin', undefined, fields)).json();
+    const registration = await request('/api/users/register', owner.token, {
+      username: 'member', displayName: 'Member', passphrase: 'test member passphrase',
+    });
+    expect(registration.statusCode).toBe(200);
+    const member = (await request('/api/users/signin', undefined, { username: 'member', passphrase: 'test member passphrase' })).json();
+    expect(member.token).toBeTruthy();
+    const list = async () => (await request('/api/auth/devices', owner.token)).json();
+    const remove = (tokenId: string, token = owner.token) => request('/api/auth/devices/remove', token, { tokenId });
+    const now = new Date().toISOString();
+    const saved = await request('/api/sync/push', owner.token, { deviceId: fields.deviceId, operations: [{
+      opId: 'create-note', recordId: 'device-cleanup-note', operation: 'upsert', baseRev: 0,
+      record: { id: 'device-cleanup-note', type: 'note', workspaceId: 'ws_personal', title: 'Keep this note',
+        status: 'active', createdAt: now, updatedAt: now, payload: {}, rev: 1, deviceId: fields.deviceId },
+    }] });
+    expect(saved.statusCode).toBe(200);
+    const originalRecord = srv.syncDb.getRecordById('device-cleanup-note');
+    expect(originalRecord?.title).toBe('Keep this note');
+    await request('/api/auth/revoke', owner.token, { tokenId: revoked.tokenId });
+
+    expect((await list()).canRemoveDevices).toBe(true);
+    expect((await request('/api/auth/devices/remove', undefined, { tokenId: old.tokenId })).statusCode).toBe(401);
+    expect((await remove(old.tokenId, member.token)).statusCode).toBe(403);
+    expect((await remove(owner.tokenId)).statusCode).toBe(409);
+    expect((await request('/api/auth/devices/remove', owner.token, {})).statusCode).toBe(400);
+    expect((await remove(old.tokenId)).json()).toEqual({ ok: true });
+    expect((await remove(old.tokenId)).statusCode).toBe(404);
+    expect((await remove(revoked.tokenId)).json()).toEqual({ ok: true });
+
+    const { devices } = await list();
+    expect(devices.map(({ tokenId }: { tokenId: string }) => tokenId).sort()).toEqual([owner.tokenId, member.tokenId].sort());
+    expect((await request('/api/auth/status', old.token)).json().authenticated).toBe(false);
+    expect((await request('/api/auth/status', owner.token)).json().principal.tokenId).toBe(owner.tokenId);
+    expect(srv.syncDb.getRecordById('device-cleanup-note')).toEqual(originalRecord);
+  });
 
   it('allows only one device to claim an automation occurrence and keeps the claim account-scoped', async () => {
     const { srv } = await startServer();

@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.2',
+    date: '2026-11-30',
+    title: 'Authorized device list cleanup',
+    highlights: ['Repeated sign-ins for the same installation are grouped. Revoked entries are hidden unless requested.'],
+    bugFixes: ['Device actions check the server response before reporting success.'],
+    performanceAndSync: [],
+    mobileAndUx: ['See which sign-in you are using and when the other sign-ins were last used.'],
+    storageAndData: ['Server owners can remove old sign-ins. A removed sign-in loses access and stays in the server audit history.'],
+    knownLimitations: ['Removing an entry requires a 5.0.2 Planaday server. Grouping and hiding revoked entries also work with 5.0.0.'],
+  },
+  {
     version: '5.0.1',
     date: '2026-11-30',
     title: 'Saved connections and Android update recovery',
