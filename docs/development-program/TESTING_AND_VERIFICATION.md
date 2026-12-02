@@ -7,7 +7,8 @@
 | Automated suite | 379 tests in 49 files passed, including Prompt 1.1 and 1.2 regressions and the timer tests. The tracked benchmark evidence is kept at its baseline. |
 | Native ledger | 73 standalone JVM checks passed, including clock-change deduplication, valid late occurrences and ledger compatibility. |
 | Builds | Client and server TypeScript checks and production builds passed. Gradle assembled a debug APK with the minified web bundle for API 36 fixture testing. |
-| Android acceptance | See the [audit checkpoint](phases/01.md#prompt-12-corrective-audit) for emulator and owner physical-device status. |
+| Android acceptance | Targeted API 36 regressions and direct signed upgrades passed. Owner physical-phone acceptance is pending. [Audit and release record](phases/01.md#prompt-12-corrective-audit) |
+| Unified artifacts | [Native build](https://github.com/Iceessence/Planaday/actions/runs/46820304381) and [Docker build](https://github.com/Iceessence/Planaday/actions/runs/46820307872) passed from `3c28dabbea6458c2c45fdc753bdba26cd1edb12d`. Windows isolated runtime passed. Docker passed 221/221 checks on fixture storage. All six [release downloads](https://github.com/Iceessence/Planaday/releases/tag/v5.0.6-rc.1) verified anonymously. |
 
 ## Initialization rerun
 

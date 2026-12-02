@@ -18,7 +18,7 @@ Twelve preamble rows map to multiple phases and appear in each mapped record. Th
 
 The expanded Phase 01 adds 5 owner-reported issues and 39 independent review entries to its 10 formal requirements, 54 entries in total. These are separate from the 772 archived source IDs. Status lives in the [Phase 01 tracking register](phases/01.md#phase-01-tracking-register), and deferred review entries name their later phase there. Batches are listed in the [prompt index](PROMPT_INDEX.md).
 
-The [Prompt 1.2 corrective audit](phases/01.md#prompt-12-corrective-audit) tracks 5.0.6 verification for `ALARM-TIMING-001` and `S01.12`. The `ALARM-CANCEL-001` regression suite remains part of the release gate. Physical-device acceptance stays open until the owner verifies the signed APK.
+The [Prompt 1.2 corrective audit](phases/01.md#prompt-12-corrective-audit) records automated and emulator verification for `ALARM-TIMING-001` and `S01.12`, including the `ALARM-CANCEL-001` regression gate. The unified [5.0.6 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.6-rc.1) is published. Physical-device acceptance stays open until the owner checks the signed APK.
 
 ## Tracking work against the prompt
 
