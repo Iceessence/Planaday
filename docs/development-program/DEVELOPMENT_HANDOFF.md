@@ -2,17 +2,17 @@
 
 ## Active handoff
 
-Updated December 2, 2026 (Pacific time). Prompt 1.3 was independently verified (four corrections) and corrective batch **Prompt 1.3A — Chores functionality repair** is implemented and verified automatically for **5.0.9**. The unified 5.0.9 prerelease follows the signed build, emulator upgrade and Windows checks. Do not begin Prompt 1.4 until the owner authorizes it.
+Updated December 2, 2026 (Pacific time). Prompt 1.3 was independently verified (four corrections) and corrective batch **Prompt 1.3A — Chores functionality repair** is implemented, verified and published as the unified prerelease [v5.0.9-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.9-rc.1). Do not begin Prompt 1.4 until the owner authorizes it.
 
 | Field | Value |
 | --- | --- |
-| Active prompt | Prompt 1.3 independent verification and Prompt 1.3A (Chores). [1.3A record](phases/01.md#prompt-13a-record) · [1.3 verification](phases/01.md#prompt-13-independent-verification) |
-| Branch and baseline | `main` tracks `origin/main`. Starting point `24ac6b2` (5.0.8 records). |
-| Versions | 5.0.9 candidate (Android version code assigned by the signed CI build). Previous release [5.0.8 (Android 5044)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.8-rc.1). |
-| Verification | 486 automated tests in 58 files, client/server type checks, web and server builds passed. [Prompt 1.3A verification](TESTING_AND_VERIFICATION.md#prompt-13a-verification). Signed upgrade with chore fixtures, Windows portable checks and Docker checks are recorded there when complete. |
+| Active prompt | Prompt 1.3 independent verification and Prompt 1.3A (Chores), complete pending owner physical acceptance. [1.3A record](phases/01.md#prompt-13a-record) · [1.3 verification](phases/01.md#prompt-13-independent-verification) |
+| Branch and baseline | `main` tracks `origin/main`. Release commit `decc65cce6e431b27f7e1b15e5b9039261bcb8b0`; records follow it. |
+| Versions | 5.0.9, Android version code 5048. Previous release [5.0.8 (Android 5044)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.8-rc.1). |
+| Verification | 486 automated tests in 58 files, client/server type checks, web and server builds; signed API 36 emulator upgrade 5044 → 5048 with chore fixtures (20 of 20); isolated Windows 5.0.8 → 5.0.9 portable checks; 377/377 Docker checks; anonymous downloads of all six assets. [Prompt 1.3A verification](TESTING_AND_VERIFICATION.md#prompt-13a-verification) · [Release 5.0.9](TESTING_AND_VERIFICATION.md#release-509-verification) |
 | Compatibility | No Dexie, SQLite or sync protocol change; new chore fields are optional. Package `com.dayplana.planner`, permanent signer, WebView origin `http://localhost` and Windows origin `http://127.0.0.1:41932` preserved. |
-| Release | Unified 5.0.9 prerelease (`v5.0.9-rc.1`) pending verification. No Docker `latest`, no deployment. |
-| Owner actions | After release: install 5.0.9 in place on the phone, check Chores (Done on another date, Change due date, History, forms and keyboard), Windows portable update, and the open alarm listening / overnight checks. Authorize Prompt 1.4 separately. |
+| Release | [v5.0.9-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.9-rc.1): APK 5048, Windows portable, Docker `ghcr.io/iceessence/planaday@sha256:91a332f68bf3b3546551378c94722dd2344a052e62ebed90643f58a89fc8523e` (`:5.0.9`, `:sha-decc65c`). No Docker `latest`, no deployment. Digest added to `PREVIOUS_IMAGES`. |
+| Owner actions | Update the Dockge stack from the release notes, then Windows, then install APK 5048 in place on the phone. Check Chores (Done on another date, Change due date, History, forms and keyboard), Storage Diagnostics on Windows, and the open alarm listening / overnight checks. Storage Diagnostics may list an older desktop profile; it is reported only and never moved. Authorize Prompt 1.4 separately. |
 
 Update this table after every task. Keep detailed audit evidence and security findings in the ignored local directory.
 
