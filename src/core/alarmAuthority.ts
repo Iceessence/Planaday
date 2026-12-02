@@ -6,10 +6,11 @@
 
 import {
   alarmScheduleRevision, computeNextAlarmTrigger, computeUpcomingAlarmOccurrences, isCompletedOnce, normalizeAlarmPayload,
+  type AlarmTimingSample,
 } from './alarmSchedule';
 import { resolveAudioStreamForCategory } from './audioCoordinator';
-import { db, DEFAULT_AUDIO_ROUTING_PREFS, getOrInitSettings } from './db';
-import { scheduleNativeNotification } from './nativeAlarms';
+import { blobToArrayBuffer, db, DEFAULT_AUDIO_ROUTING_PREFS, getOrInitSettings } from './db';
+import { cancelNativeNotification, scheduleNativeNotification } from './nativeAlarms';
 import { isRecordVisibleForProfile } from './recordVisibility';
 import { registerAlarmChangeHook, type AlarmChange } from './repository';
 import type { AppSettings, LifeRecord } from './types';
@@ -27,6 +28,7 @@ export interface AlarmDiagnosticsState {
   lastError: string | null;
   pendingRetry: boolean;
   degraded: string[];
+  inexactAlarms: string[];
 }
 
 interface NativeAlarmRequest {
@@ -37,21 +39,65 @@ interface NativeAlarmRequest {
   [param: string]: unknown;
 }
 
+export interface NativeAlarmRegistryEntry {
+  alarmId: string;
+  entryType?: 'alarm' | 'timer' | string;
+  revision: string;
+  active: boolean;
+  reason?: string;
+  changedAtMs?: number;
+  nextAtMs?: number;
+  snoozeAtMs?: number;
+  exact?: boolean;
+  scheduleApi?: string;
+  scheduledAtWallMs?: number;
+  timeZoneId?: string;
+  error?: string;
+}
+
 export interface NativeAlarmRegistry {
   initialized: boolean;
   corrupt?: boolean;
   activeAlertId?: string | null;
-  entries: Array<{ alarmId: string; revision: string; active: boolean; reason?: string; changedAtMs?: number;
-    nextAtMs?: number; snoozeAtMs?: number; exact?: boolean; error?: string }>;
+  canScheduleExactAlarms?: boolean;
+  canUseFullScreenIntent?: boolean;
+  notificationsEnabled?: boolean;
+  powerSaveMode?: boolean;
+  deviceIdleMode?: boolean;
+  ignoringBatteryOptimizations?: boolean;
+  osNextAlarmClockMs?: number;
+  osNextAlarmIsPlanaday?: boolean;
+  timeZoneId?: string;
+  entries: NativeAlarmRegistryEntry[];
   events: Array<{ atMs: number; alarmId: string; kind: string; detail: string }>;
+  timingSamples?: AlarmTimingSample[];
 }
 
 interface NativeAlarmScheduler {
   reconcileAlarms?: (opts: { scope: string; seq: number; alarms: NativeAlarmRequest[]; knownIds: string[] }) => Promise<{
     ok: boolean;
-    results?: Array<{ alarmId: string; armed: boolean; exact?: boolean; atMs?: number; error?: string }>;
+    results?: Array<{ alarmId: string; armed: boolean; exact?: boolean; scheduleApi?: string; atMs?: number; error?: string }>;
     fired?: Array<{ alarmId: string; revision: string; atMs: number }>;
   }>;
+  scheduleNativeTimer?: (opts: {
+    timerId: string;
+    seq: number;
+    remainingMs: number;
+    targetWallMs: number;
+    title: string;
+    body: string;
+    usage: string;
+    soundId: string;
+    volume: string;
+    rampSec: string;
+    loop: string;
+    vibrate: string;
+    musicPolicy: string;
+    duckLevel: string;
+    autoResume: string;
+  }) => Promise<{ ok: boolean; exact?: boolean; scheduleApi?: string; error?: string }>;
+  cancelNativeTimer?: (opts: { timerId: string; seq: number; reason?: string }) => Promise<{ ok: boolean }>;
+  cacheCustomAlarmSound?: (opts: { soundId: string; base64: string; ext: string }) => Promise<{ ok: boolean; bytes?: number }>;
   invalidateAlarm?: (opts: { alarmId: string; seq: number; reason: string }) => Promise<{ ok: boolean }>;
   snoozeAlarm?: (opts: { alarmId: string; atMs: number }) => Promise<{ ok: boolean }>;
   claimOccurrence?: (opts: { alarmId: string; atMs: number }) => Promise<{ claimed: boolean }>;
@@ -130,7 +176,39 @@ export async function canAlarmRingNow(alarmId: string): Promise<LifeRecord | nul
 }
 
 const listeners = new Set<() => void>();
-let diagnostics: AlarmDiagnosticsState = { lastAttemptAt: null, lastSuccessAt: null, lastError: null, pendingRetry: false, degraded: [] };
+let diagnostics: AlarmDiagnosticsState = { lastAttemptAt: null, lastSuccessAt: null, lastError: null, pendingRetry: false, degraded: [], inexactAlarms: [] };
+const cachedNativeSounds = new Set<string>();
+
+async function ensureCustomSoundCachedNatively(soundId: string): Promise<void> {
+  if (!soundId.startsWith('blob:') || cachedNativeSounds.has(soundId)) return;
+  const plugin = nativePlugins()?.PlanadayAlarmAudio;
+  if (!plugin?.cacheCustomAlarmSound) return;
+  const hash = soundId.slice(5);
+  try {
+    const rec = await db.blobs.get(hash);
+    const raw = rec?.data || rec?.blob;
+    if (!raw) return;
+    const ab = await blobToArrayBuffer(raw);
+    const bytes = new Uint8Array(ab);
+    if (bytes.byteLength === 0 || bytes.byteLength > 8 * 1024 * 1024) return;
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+      bin += String.fromCharCode(...bytes.subarray(i, Math.min(bytes.length, i + 8192)));
+    }
+    const extFromName = rec?.name?.split('.').pop()?.toLowerCase() || '';
+    const ext = /^[a-z0-9]{2,5}$/.test(extFromName)
+      ? extFromName
+      : rec?.mimeType?.includes('wav')
+        ? 'wav'
+        : rec?.mimeType?.includes('ogg')
+          ? 'ogg'
+          : 'mp3';
+    const res = await withTimeout(plugin.cacheCustomAlarmSound({ soundId, base64: btoa(bin), ext }));
+    if (res?.ok) cachedNativeSounds.add(soundId);
+  } catch {
+    // Non-fatal: Android falls back cleanly to built-in alarm tone if custom cache fails.
+  }
+}
 
 export function getAlarmDiagnostics(): AlarmDiagnosticsState {
   return diagnostics;
@@ -210,18 +288,27 @@ async function runReconcile(): Promise<void> {
     const plugin = nativePlugins()?.PlanadayAlarmAudio;
     if (!plugin?.reconcileAlarms) {
       await reconcileNotifications(records.filter(record => !alarmIneligibility(record, settings, conflicts, now.getTime())), now);
-      publish({ lastSuccessAt: new Date().toISOString(), lastError: null, pendingRetry: false });
+      publish({ lastSuccessAt: new Date().toISOString(), lastError: null, pendingRetry: false, inexactAlarms: [] });
       return;
+    }
+    for (const item of alarms) {
+      if (typeof item.soundId === 'string' && item.soundId.startsWith('blob:')) {
+        await ensureCustomSoundCachedNatively(item.soundId);
+      }
     }
     const result = await withTimeout(plugin.reconcileAlarms({ scope: db.name, seq, alarms, knownIds: records.map(record => record.id) }));
     await reconcileNotifications([], now);
     await recordCompletedOnce(result.fired ?? [], records);
     retryIndex = 0;
+    const resultItems = result.results ?? [];
     publish({
-      lastSuccessAt: new Date().toISOString(), lastError: null, pendingRetry: false,
-      degraded: (result.results ?? []).filter(item => item.error && item.error !== 'stale').map(item => item.alarmId),
+      lastSuccessAt: new Date().toISOString(),
+      lastError: null,
+      pendingRetry: false,
+      degraded: resultItems.filter(item => item.error && item.error !== 'stale').map(item => item.alarmId),
+      inexactAlarms: resultItems.filter(item => item.armed && item.exact === false).map(item => item.alarmId),
     });
-    if ((result.results ?? []).some(item => item.error === 'stale')) again = true;
+    if (resultItems.some(item => item.error === 'stale')) again = true;
   } catch (error) {
     scheduleRetry(error);
   }
@@ -347,10 +434,79 @@ async function followAlarmChanges(changes: AlarmChange[], stored: boolean): Prom
   if (changes.some(change => (change.before ?? change.after)?.type === 'alarm')) void reconcileAlarms();
 }
 
+/** Schedule a countdown timer on Android via ELAPSED_REALTIME_WAKEUP (or LocalNotifications fallback). */
+export async function scheduleManagedTimer(opts: {
+  timerId: string;
+  label: string;
+  remainingMs: number;
+  targetWallMs: number;
+  category?: 'timer_completion' | 'pomodoro_completion';
+  customSound?: string;
+  customVolume?: number | null;
+}): Promise<{ ok: boolean; exact?: boolean; scheduleApi?: string }> {
+  if (!Number.isFinite(opts.remainingMs) || opts.remainingMs <= 0) return { ok: false };
+  const plugin = nativePlugins()?.PlanadayAlarmAudio;
+  if (plugin?.scheduleNativeTimer) {
+    try {
+      const settings = await getOrInitSettings();
+      const routing = { ...DEFAULT_AUDIO_ROUTING_PREFS, ...(settings.notificationPrefs.audioRouting ?? {}) };
+      const soundId = opts.customSound && opts.customSound !== 'default'
+        ? opts.customSound
+        : (settings.notificationPrefs.chimeStyle || 'sunrise_harp');
+      if (soundId.startsWith('blob:')) await ensureCustomSoundCachedNatively(soundId);
+      const effVol = typeof opts.customVolume === 'number' && Number.isFinite(opts.customVolume)
+        ? opts.customVolume
+        : (settings.notificationPrefs.volume ?? 85);
+      // Cancel any legacy LocalNotifications timer notification so only the ledger fires it.
+      await cancelNativeNotification(opts.timerId);
+      const res = await withTimeout(plugin.scheduleNativeTimer({
+        timerId: opts.timerId,
+        seq: nextSeq(),
+        remainingMs: Math.max(500, Math.round(opts.remainingMs)),
+        targetWallMs: Math.round(opts.targetWallMs),
+        title: `⏱️ ${opts.label}`.slice(0, 200),
+        body: 'Countdown finished — tap Dismiss to stop.',
+        usage: resolveAudioStreamForCategory(opts.category ?? 'timer_completion', routing),
+        soundId,
+        volume: String(Math.max(0.05, Math.min(1, effVol / 100))),
+        rampSec: '0',
+        loop: 'true',
+        vibrate: String(settings.notificationPrefs.vibrateEnabled !== false),
+        musicPolicy: routing.alarmMusicPolicy,
+        duckLevel: String(Math.max(0.05, Math.min(0.8, routing.duckLevelPct / 100))),
+        autoResume: String(routing.autoResumeMusicAfterAlert),
+      }));
+      return { ok: Boolean(res?.ok), exact: res?.exact, scheduleApi: res?.scheduleApi };
+    } catch {
+      // Fall back to LocalNotifications if native timer method fails.
+    }
+  }
+  const ok = await scheduleNativeNotification(
+    opts.timerId,
+    `Timer Done: ${opts.label}`,
+    `Your Planaday timer "${opts.label}" finished!`,
+    opts.targetWallMs
+  );
+  return { ok, scheduleApi: ok ? 'localNotifications' : 'failed' };
+}
+
+export async function cancelManagedTimer(timerId: string, reason = 'cancelled'): Promise<void> {
+  const plugin = nativePlugins()?.PlanadayAlarmAudio;
+  if (plugin?.cancelNativeTimer) {
+    try {
+      await withTimeout(plugin.cancelNativeTimer({ timerId, seq: nextSeq(), reason }));
+    } catch {
+      // non-fatal
+    }
+  }
+  await cancelNativeNotification(timerId);
+}
+
 export function __resetAlarmAuthorityForTests(): void {
   if (retry) clearTimeout(retry);
   retry = null;
   retryIndex = 0;
   again = false;
-  diagnostics = { lastAttemptAt: null, lastSuccessAt: null, lastError: null, pendingRetry: false, degraded: [] };
+  cachedNativeSounds.clear();
+  diagnostics = { lastAttemptAt: null, lastSuccessAt: null, lastError: null, pendingRetry: false, degraded: [], inexactAlarms: [] };
 }

@@ -89,6 +89,14 @@ interface CapacitorGlobal {
       schedule: (opts: { notifications: CapacitorLocalNotificationItem[] }) => Promise<void>;
       cancel: (opts: { notifications: Array<{ id: number }> }) => Promise<void>;
     };
+    PlanadayAlarmAudio?: {
+      getDeviceDiagnostics?: () => Promise<{ exactAlarms?: boolean; fullScreenAlarms?: boolean; notifications?: boolean }>;
+      openExactAlarmSettings?: () => Promise<{ ok?: boolean }>;
+      openFullScreenIntentSettings?: () => Promise<{ ok?: boolean }>;
+      openNotificationSettings?: () => Promise<{ ok?: boolean }>;
+      openBatteryOptimizationSettings?: () => Promise<{ ok?: boolean }>;
+      requestRuntimePermission?: (opts: { permission: 'camera' | 'location_coarse' | 'location_fine' | 'notifications' }) => Promise<{ status: string }>;
+    };
     PlanadayChronometer?: {
       upsertChronometer: (opts: NativeChronometerPayload) => Promise<{ ok: boolean; notificationId?: number }>;
       cancelChronometer: (opts: { id: string }) => Promise<{ ok: boolean }>;
@@ -232,7 +240,17 @@ export async function clearPersistentStatusNotification(slot: PersistentStatusSl
 
 export async function checkNativeExactAlarmStatus(): Promise<'granted' | 'denied' | 'unsupported'> {
   const cap = getCapacitor();
-  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!cap?.isNativePlatform?.()) return 'unsupported';
+  const alarmAudio = cap.Plugins?.PlanadayAlarmAudio;
+  if (alarmAudio?.getDeviceDiagnostics) {
+    try {
+      const diag = await alarmAudio.getDeviceDiagnostics();
+      if (typeof diag?.exactAlarms === 'boolean') return diag.exactAlarms ? 'granted' : 'denied';
+    } catch {
+      // fall through to LocalNotifications check
+    }
+  }
+  const plugin = cap.Plugins?.LocalNotifications;
   if (!plugin?.checkExactNotificationSetting) return 'unsupported';
   try {
     const res = await plugin.checkExactNotificationSetting();
@@ -244,11 +262,74 @@ export async function checkNativeExactAlarmStatus(): Promise<'granted' | 'denied
 
 export async function openNativeExactAlarmSettings(): Promise<'granted' | 'denied' | 'unsupported'> {
   const cap = getCapacitor();
-  const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
+  if (!cap?.isNativePlatform?.()) return 'unsupported';
+  const alarmAudio = cap.Plugins?.PlanadayAlarmAudio;
+  if (alarmAudio?.openExactAlarmSettings) {
+    try {
+      await alarmAudio.openExactAlarmSettings();
+      return await checkNativeExactAlarmStatus();
+    } catch {
+      // fall through
+    }
+  }
+  const plugin = cap.Plugins?.LocalNotifications;
   if (!plugin?.changeExactNotificationSetting) return 'unsupported';
   try {
     const res = await plugin.changeExactNotificationSetting();
     return res.exact_alarm === 'granted' ? 'granted' : 'denied';
+  } catch {
+    return 'unsupported';
+  }
+}
+
+export async function openNativeFullScreenIntentSettings(): Promise<boolean> {
+  const cap = getCapacitor();
+  const alarmAudio = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayAlarmAudio : null;
+  if (!alarmAudio?.openFullScreenIntentSettings) return false;
+  try {
+    await alarmAudio.openFullScreenIntentSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function openNativeNotificationSettings(): Promise<boolean> {
+  const cap = getCapacitor();
+  const alarmAudio = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayAlarmAudio : null;
+  if (!alarmAudio?.openNotificationSettings) return false;
+  try {
+    await alarmAudio.openNotificationSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function openNativeBatteryOptimizationSettings(): Promise<boolean> {
+  const cap = getCapacitor();
+  const alarmAudio = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayAlarmAudio : null;
+  if (!alarmAudio?.openBatteryOptimizationSettings) return false;
+  try {
+    await alarmAudio.openBatteryOptimizationSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function requestNativeRuntimePermission(
+  permission: 'camera' | 'location_coarse' | 'location_fine' | 'notifications'
+): Promise<'granted' | 'denied' | 'permanently_denied' | 'not_applicable' | 'unsupported'> {
+  const cap = getCapacitor();
+  const alarmAudio = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayAlarmAudio : null;
+  if (!alarmAudio?.requestRuntimePermission) return 'unsupported';
+  try {
+    const res = await alarmAudio.requestRuntimePermission({ permission });
+    if (res?.status === 'granted' || res?.status === 'denied' || res?.status === 'permanently_denied' || res?.status === 'not_applicable') {
+      return res.status;
+    }
+    return 'denied';
   } catch {
     return 'unsupported';
   }

@@ -1,10 +1,14 @@
 package com.dayplana.planner;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.AlarmManager;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
@@ -12,18 +16,23 @@ import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
 
+import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -35,19 +44,51 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Capacitor plugin exposing genuine Android AudioAttributes audio routing (USAGE_ALARM, USAGE_NOTIFICATION,
- * USAGE_MEDIA), ledger-backed alarm scheduling, independent category test tones, and read-only audio diagnostics.
+ * USAGE_MEDIA), ledger-backed alarm and timer scheduling, full-screen and exact-alarm settings shortcuts,
+ * runtime permission management, custom sound caching, and read-only timing/permission diagnostics.
  */
-@CapacitorPlugin(name = "PlanadayAlarmAudio")
+@CapacitorPlugin(
+        name = "PlanadayAlarmAudio",
+        permissions = {
+                @Permission(alias = "camera", strings = {Manifest.permission.CAMERA}),
+                @Permission(alias = "location_coarse", strings = {Manifest.permission.ACCESS_COARSE_LOCATION}),
+                @Permission(alias = "location_fine", strings = {Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION}),
+                @Permission(alias = "notifications", strings = {"android.permission.POST_NOTIFICATIONS"})
+        }
+)
 public class PlanadayAlarmAudioPlugin extends Plugin {
+    private static final String PREFS_PERM_ASKED = "planaday_perm_asked";
     private static volatile PlanadayAlarmAudioPlugin activeInstance = null;
     private static final ConcurrentLinkedQueue<JSObject> pendingEvents = new ConcurrentLinkedQueue<>();
     private static final String[] ALARM_PARAMS = {"title", "body", "usage", "soundId", "volume", "rampSec", "loop",
             "vibrate", "musicPolicy", "duckLevel", "autoResume", "snoozeMin"};
     private MediaPlayer previewPlayer = null;
+
+    public static boolean isBridgeAttached() {
+        PlanadayAlarmAudioPlugin inst = activeInstance;
+        return inst != null && inst.getBridge() != null;
+    }
+
+    private String runtimePermissionState(String manifestPerm, boolean notApplicable) {
+        if (notApplicable) return "not_applicable";
+        Context context = getContext();
+        if (ContextCompat.checkSelfPermission(context, manifestPerm) == PackageManager.PERMISSION_GRANTED) {
+            return "granted";
+        }
+        SharedPreferences askedPrefs = context.getSharedPreferences(PREFS_PERM_ASKED, Context.MODE_PRIVATE);
+        boolean askedBefore = askedPrefs.getBoolean(manifestPerm, false);
+        Activity activity = getActivity();
+        boolean canAskAgain = activity == null || ActivityCompat.shouldShowRequestPermissionRationale(activity, manifestPerm);
+        if (askedBefore && !canAskAgain) {
+            return "permanently_denied";
+        }
+        return askedBefore ? "denied" : "prompt";
+    }
 
     @PluginMethod
     public void getDeviceDiagnostics(PluginCall call) {
@@ -56,19 +97,84 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         String packageName = context.getPackageName();
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+
         boolean hasFullScreenPermission = packages.checkPermission(Manifest.permission.USE_FULL_SCREEN_INTENT, packageName)
                 == PackageManager.PERMISSION_GRANTED;
         boolean canUseFullScreen = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                 ? hasFullScreenPermission : notifications != null && notifications.canUseFullScreenIntent();
+        boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || (alarms != null && alarms.canScheduleExactAlarms());
+        boolean notifEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled();
+
+        boolean cameraGranted = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        boolean coarseGranted = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean fineGranted = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+
+        JSObject permissionStates = new JSObject()
+                .put("camera", runtimePermissionState(Manifest.permission.CAMERA, false))
+                .put("approximateLocation", runtimePermissionState(Manifest.permission.ACCESS_COARSE_LOCATION, false))
+                .put("preciseLocation", runtimePermissionState(Manifest.permission.ACCESS_FINE_LOCATION, false))
+                .put("notifications", Build.VERSION.SDK_INT >= 33
+                        ? (notifEnabled ? "granted" : runtimePermissionState("android.permission.POST_NOTIFICATIONS", false))
+                        : (notifEnabled ? "granted" : "denied"))
+                .put("exactAlarms", Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                        ? "not_applicable"
+                        : (canExact ? "granted" : "denied"))
+                .put("fullScreenAlarms", Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                        ? (hasFullScreenPermission ? "granted" : "restricted")
+                        : (canUseFullScreen ? "granted" : "denied"));
+
+        boolean alarmChannelBlocked = false;
+        int alarmChannelImportance = -1;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notifications != null) {
+            PlanadayAlarmAudioService.ensureChannels(context);
+            NotificationChannel ch = notifications.getNotificationChannel(PlanadayAlarmAudioService.ALARM_CHANNEL_ID);
+            if (ch != null) {
+                alarmChannelImportance = ch.getImportance();
+                alarmChannelBlocked = alarmChannelImportance == NotificationManager.IMPORTANCE_NONE;
+            }
+        }
+
+        long osNextAlarmClockMs = 0L;
+        boolean osNextAlarmIsPlanaday = false;
+        if (alarms != null) {
+            AlarmManager.AlarmClockInfo nextClock = alarms.getNextAlarmClock();
+            if (nextClock != null) {
+                osNextAlarmClockMs = nextClock.getTriggerTime();
+                PendingIntent showIntent = nextClock.getShowIntent();
+                osNextAlarmIsPlanaday = showIntent != null && packageName.equals(showIntent.getCreatorPackage());
+            }
+        }
+
         JSObject out = new JSObject()
                 .put("packageName", packageName)
                 .put("androidApi", Build.VERSION.SDK_INT)
-                .put("camera", context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-                .put("approximateLocation", context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
-                .put("preciseLocation", context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
-                .put("notifications", NotificationManagerCompat.from(context).areNotificationsEnabled())
-                .put("exactAlarms", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms != null && alarms.canScheduleExactAlarms())
-                .put("fullScreenAlarms", canUseFullScreen);
+                .put("camera", cameraGranted)
+                .put("approximateLocation", coarseGranted)
+                .put("preciseLocation", fineGranted)
+                .put("notifications", notifEnabled)
+                .put("exactAlarms", canExact)
+                .put("fullScreenAlarms", canUseFullScreen)
+                .put("permissionStates", permissionStates)
+                .put("alarmChannelBlocked", alarmChannelBlocked)
+                .put("alarmChannelImportance", alarmChannelImportance)
+                .put("powerSaveMode", power != null && power.isPowerSaveMode())
+                .put("deviceIdleMode", Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && power != null && power.isDeviceIdleMode())
+                .put("ignoringBatteryOptimizations", Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && power != null && power.isIgnoringBatteryOptimizations(packageName))
+                .put("osNextAlarmClockMs", osNextAlarmClockMs)
+                .put("osNextAlarmIsPlanaday", osNextAlarmIsPlanaday)
+                .put("timeZoneId", TimeZone.getDefault().getID());
+
+        if (audio != null) {
+            out.put("alarmVolume", audio.getStreamVolume(AudioManager.STREAM_ALARM))
+                    .put("alarmMaxVolume", audio.getStreamMaxVolume(AudioManager.STREAM_ALARM))
+                    .put("ringerMode", audio.getRingerMode());
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && notifications != null) {
+            out.put("dndFilter", notifications.getCurrentInterruptionFilter());
+        }
+
         try {
             PackageInfo info = packages.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES);
             out.put("versionName", info.versionName).put("versionCode", info.getLongVersionCode());
@@ -92,15 +198,207 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void requestRuntimePermission(PluginCall call) {
+        String which = call.getString("permission", "");
+        if (which == null || which.isEmpty()) {
+            call.reject("Missing permission key.");
+            return;
+        }
+        String alias;
+        String manifestPerm;
+        switch (which) {
+            case "camera":
+                alias = "camera";
+                manifestPerm = Manifest.permission.CAMERA;
+                break;
+            case "location_coarse":
+                alias = "location_coarse";
+                manifestPerm = Manifest.permission.ACCESS_COARSE_LOCATION;
+                break;
+            case "location_fine":
+                alias = "location_fine";
+                manifestPerm = Manifest.permission.ACCESS_FINE_LOCATION;
+                break;
+            case "notifications":
+                if (Build.VERSION.SDK_INT < 33) {
+                    boolean enabled = NotificationManagerCompat.from(getContext()).areNotificationsEnabled();
+                    call.resolve(new JSObject().put("status", enabled ? "granted" : "denied"));
+                    return;
+                }
+                alias = "notifications";
+                manifestPerm = "android.permission.POST_NOTIFICATIONS";
+                break;
+            default:
+                call.reject("Unsupported runtime permission: " + which);
+                return;
+        }
+        if (ContextCompat.checkSelfPermission(getContext(), manifestPerm) == PackageManager.PERMISSION_GRANTED) {
+            call.resolve(new JSObject().put("status", "granted"));
+            return;
+        }
+        getContext().getSharedPreferences(PREFS_PERM_ASKED, Context.MODE_PRIVATE)
+                .edit().putBoolean(manifestPerm, true).apply();
+        requestPermissionForAlias(alias, call, "handleRuntimePermissionResult");
+    }
+
+    @PermissionCallback
+    private void handleRuntimePermissionResult(PluginCall call) {
+        String which = call.getString("permission", "");
+        String manifestPerm;
+        switch (which == null ? "" : which) {
+            case "camera":
+                manifestPerm = Manifest.permission.CAMERA;
+                break;
+            case "location_coarse":
+                manifestPerm = Manifest.permission.ACCESS_COARSE_LOCATION;
+                break;
+            case "location_fine":
+                manifestPerm = Manifest.permission.ACCESS_FINE_LOCATION;
+                break;
+            case "notifications":
+                manifestPerm = "android.permission.POST_NOTIFICATIONS";
+                break;
+            default:
+                call.resolve(new JSObject().put("status", "denied"));
+                return;
+        }
+        boolean granted = ContextCompat.checkSelfPermission(getContext(), manifestPerm) == PackageManager.PERMISSION_GRANTED;
+        if (granted) {
+            call.resolve(new JSObject().put("status", "granted"));
+            return;
+        }
+        String state = runtimePermissionState(manifestPerm, false);
+        call.resolve(new JSObject().put("status", state));
+    }
+
+    @PluginMethod
     public void openAppPermissionSettings(PluginCall call) {
-        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package", getContext().getPackageName(), null));
+        openSettingsIntent(call, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", getContext().getPackageName(), null)),
+                "Android application settings are unavailable.");
+    }
+
+    @PluginMethod
+    public void openExactAlarmSettings(PluginCall call) {
+        Context context = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.fromParts("package", context.getPackageName(), null));
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+                call.resolve(new JSObject().put("ok", true));
+                return;
+            } catch (RuntimeException ignored) {
+                // Fall back to app details if OEM omits the special-access screen.
+            }
+        }
+        openAppPermissionSettings(call);
+    }
+
+    @PluginMethod
+    public void openFullScreenIntentSettings(PluginCall call) {
+        Context context = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                    Uri.fromParts("package", context.getPackageName(), null));
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+                call.resolve(new JSObject().put("ok", true));
+                return;
+            } catch (RuntimeException ignored) {
+                // Fall back to notification settings below.
+            }
+        }
+        openNotificationSettings(call);
+    }
+
+    @PluginMethod
+    public void openNotificationSettings(PluginCall call) {
+        Context context = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+                call.resolve(new JSObject().put("ok", true));
+                return;
+            } catch (RuntimeException ignored) {
+                // Fall back to app details below.
+            }
+        }
+        openAppPermissionSettings(call);
+    }
+
+    @PluginMethod
+    public void openBatteryOptimizationSettings(PluginCall call) {
+        Context context = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+                call.resolve(new JSObject().put("ok", true));
+                return;
+            } catch (RuntimeException ignored) {
+                // Fall back to app details below.
+            }
+        }
+        openAppPermissionSettings(call);
+    }
+
+    private void openSettingsIntent(PluginCall call, Intent intent, String errMsg) {
         try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(intent);
-            call.resolve();
+            call.resolve(new JSObject().put("ok", true));
         } catch (RuntimeException error) {
-            call.reject("Android application settings are unavailable.");
+            call.reject(errMsg);
+        }
+    }
+
+    @PluginMethod
+    public void cacheCustomAlarmSound(PluginCall call) {
+        String soundId = call.getString("soundId", "");
+        String base64 = call.getString("base64", "");
+        String ext = call.getString("ext", "mp3");
+        if (soundId == null || !soundId.startsWith("blob:") || base64 == null || base64.isEmpty()) {
+            call.resolve(new JSObject().put("ok", false));
+            return;
+        }
+        String safeHash = soundId.substring(5).replaceAll("[^a-zA-Z0-9_-]", "");
+        String safeExt = (ext != null && ext.matches("[a-zA-Z0-9]{1,5}")) ? ext.toLowerCase() : "mp3";
+        if (safeHash.isEmpty()) {
+            call.resolve(new JSObject().put("ok", false));
+            return;
+        }
+        try {
+            File dir = new File(getContext().getNoBackupFilesDir(), "alarm_sounds");
+            if (!dir.exists() && !dir.mkdirs()) {
+                call.reject("Could not create alarm sound directory.");
+                return;
+            }
+            byte[] decoded = Base64.decode(base64, Base64.DEFAULT);
+            if (decoded.length == 0 || decoded.length > 8 * 1024 * 1024) {
+                call.resolve(new JSObject().put("ok", false));
+                return;
+            }
+            File out = new File(dir, safeHash + "." + safeExt);
+            File tmp = new File(dir, safeHash + "." + safeExt + ".tmp");
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                fos.write(decoded);
+                fos.flush();
+                fos.getFD().sync();
+            }
+            if (!tmp.renameTo(out) && (!out.delete() || !tmp.renameTo(out))) {
+                call.reject("Could not save custom alarm sound.");
+                return;
+            }
+            call.resolve(new JSObject().put("ok", true).put("bytes", decoded.length));
+        } catch (Exception error) {
+            call.reject("Custom sound cache failed: " + error.getClass().getSimpleName());
         }
     }
 
@@ -250,26 +548,82 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
             JSArray cancelled = new JSArray();
             for (String alarmId : plan.stop) cancelled.put(alarmId);
             synchronized (PlanadayAlarmScheduler.class) {
-            PlanadayAlarmLedger ledger = PlanadayAlarmScheduler.ledger(getContext());
-            for (PlanadayAlarmLedger.Request request : requests) {
-                PlanadayAlarmLedger.Entry entry = ledger.entry(request.alarmId);
-                JSObject result = new JSObject().put("alarmId", request.alarmId);
-                if (plan.stale.contains(request.alarmId)) result.put("armed", false).put("error", "stale");
-                else if (entry == null || !entry.active) result.put("armed", false);
-                else result.put("armed", ledger.nextAtMs(entry, now) > 0 && entry.lastError.isEmpty())
-                        .put("atMs", ledger.nextAtMs(entry, now)).put("exact", entry.exact).put("error", entry.lastError);
-                results.put(result);
-            }
-            for (PlanadayAlarmLedger.Entry entry : ledger.entries()) {
-                if (!entry.active) continue;
-                for (Long atMs : entry.fired) fired.put(new JSObject().put("alarmId", entry.alarmId)
-                        .put("revision", entry.revision).put("atMs", atMs.longValue()));
-            }
+                PlanadayAlarmLedger ledger = PlanadayAlarmScheduler.ledger(getContext());
+                for (PlanadayAlarmLedger.Request request : requests) {
+                    PlanadayAlarmLedger.Entry entry = ledger.entry(request.alarmId);
+                    JSObject result = new JSObject().put("alarmId", request.alarmId);
+                    if (plan.stale.contains(request.alarmId)) result.put("armed", false).put("error", "stale");
+                    else if (entry == null || !entry.active) result.put("armed", false);
+                    else result.put("armed", ledger.nextAtMs(entry, now) > 0 && entry.lastError.isEmpty())
+                            .put("atMs", ledger.nextAtMs(entry, now))
+                            .put("exact", entry.exact)
+                            .put("scheduleApi", entry.scheduleApi)
+                            .put("error", entry.lastError);
+                    results.put(result);
+                }
+                for (PlanadayAlarmLedger.Entry entry : ledger.entries()) {
+                    if (!entry.active || PlanadayAlarmLedger.TYPE_TIMER.equals(entry.entryType)) continue;
+                    for (Long atMs : entry.fired) fired.put(new JSObject().put("alarmId", entry.alarmId)
+                            .put("revision", entry.revision).put("atMs", atMs.longValue()));
+                }
             }
             call.resolve(new JSObject().put("ok", true).put("results", results)
                     .put("cancelled", cancelled).put("fired", fired));
         } catch (Exception error) {
             call.reject("Alarm schedule could not be saved: " + error.getClass().getSimpleName());
+        }
+    }
+
+    private static Long longArg(PluginCall call, String key) {
+        Object val = call.getData().opt(key);
+        if (val instanceof Number) return ((Number) val).longValue();
+        return null;
+    }
+
+    /** Schedule a countdown timer using ELAPSED_REALTIME_WAKEUP through the same durable ledger. */
+    @PluginMethod
+    public void scheduleNativeTimer(PluginCall call) {
+        String timerId = call.getString("timerId", "");
+        Long remainingMs = longArg(call, "remainingMs");
+        Long targetWallMs = longArg(call, "targetWallMs");
+        if (timerId == null || timerId.isEmpty() || remainingMs == null || remainingMs <= 0L) {
+            call.reject("Invalid timer schedule.");
+            return;
+        }
+        long target = targetWallMs != null ? targetWallMs : (System.currentTimeMillis() + remainingMs);
+        Map<String, String> params = new LinkedHashMap<>();
+        for (String key : ALARM_PARAMS) {
+            String value = call.getString(key);
+            if (value != null) params.put(key, value);
+        }
+        if (!params.containsKey("usage")) params.put("usage", "alarm");
+        if (!params.containsKey("loop")) params.put("loop", "true");
+        if (!params.containsKey("rampSec")) params.put("rampSec", "0");
+        try {
+            PlanadayAlarmLedger.Entry entry = PlanadayAlarmScheduler.scheduleTimer(
+                    getContext(), timerId, sequence(call), remainingMs, target, params);
+            call.resolve(new JSObject()
+                    .put("ok", entry != null && entry.lastError.isEmpty())
+                    .put("exact", entry != null && entry.exact)
+                    .put("scheduleApi", entry != null ? entry.scheduleApi : "failed")
+                    .put("error", entry != null ? entry.lastError : "unknown"));
+        } catch (Exception error) {
+            call.reject("Timer schedule could not be saved: " + error.getClass().getSimpleName());
+        }
+    }
+
+    @PluginMethod
+    public void cancelNativeTimer(PluginCall call) {
+        String timerId = call.getString("timerId", "");
+        if (timerId == null || timerId.isEmpty()) {
+            call.resolve(new JSObject().put("ok", true));
+            return;
+        }
+        try {
+            PlanadayAlarmScheduler.cancelTimer(getContext(), timerId, sequence(call), call.getString("reason", "cancelled"));
+            call.resolve(new JSObject().put("ok", true));
+        } catch (Exception error) {
+            call.reject("Timer cancellation could not be saved: " + error.getClass().getSimpleName());
         }
     }
 
@@ -292,7 +646,7 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     @PluginMethod
     public void snoozeAlarm(PluginCall call) {
         try {
-            Long atMs = call.getLong("atMs");
+            Long atMs = longArg(call, "atMs");
             boolean ok = atMs != null && PlanadayAlarmScheduler.snooze(getContext(), call.getString("alarmId", ""), atMs);
             call.resolve(new JSObject().put("ok", ok));
         } catch (Exception error) {
@@ -303,7 +657,7 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     @PluginMethod
     public void claimOccurrence(PluginCall call) {
         try {
-            Long atMs = call.getLong("atMs");
+            Long atMs = longArg(call, "atMs");
             call.resolve(new JSObject().put("claimed", atMs == null
                     || PlanadayAlarmScheduler.claim(getContext(), call.getString("alarmId", ""), atMs)));
         } catch (Exception error) {
@@ -314,31 +668,99 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     /** Read-only. Titles are left out so the result can be shared for support. */
     @PluginMethod
     public void getAlarmRegistry(PluginCall call) {
+        Context context = getContext();
         long now = System.currentTimeMillis();
         JSArray entries = new JSArray();
         JSArray events = new JSArray();
+        JSArray timingSamples = new JSArray();
         JSObject out = new JSObject();
         synchronized (PlanadayAlarmScheduler.class) {
-        PlanadayAlarmLedger ledger = PlanadayAlarmScheduler.ledger(getContext());
-        for (PlanadayAlarmLedger.Entry entry : ledger.entries()) {
-            entries.put(new JSObject().put("alarmId", entry.alarmId).put("revision", entry.revision)
-                    .put("active", entry.active).put("reason", entry.reason).put("changedAtMs", entry.changedAtMs)
-                    .put("nextAtMs", entry.active ? ledger.nextAtMs(entry, now) : 0).put("snoozeAtMs", entry.snoozeAtMs)
-                    .put("exact", entry.exact).put("error", entry.lastError));
+            PlanadayAlarmLedger ledger = PlanadayAlarmScheduler.ledger(context);
+            for (PlanadayAlarmLedger.Entry entry : ledger.entries()) {
+                entries.put(new JSObject()
+                        .put("alarmId", entry.alarmId)
+                        .put("entryType", entry.entryType)
+                        .put("revision", entry.revision)
+                        .put("active", entry.active)
+                        .put("reason", entry.reason)
+                        .put("changedAtMs", entry.changedAtMs)
+                        .put("nextAtMs", entry.active ? ledger.nextAtMs(entry, now) : 0)
+                        .put("snoozeAtMs", entry.snoozeAtMs)
+                        .put("exact", entry.exact)
+                        .put("scheduleApi", entry.scheduleApi)
+                        .put("scheduledAtWallMs", entry.scheduledAtWallMs)
+                        .put("timeZoneId", entry.timeZoneId)
+                        .put("error", entry.lastError));
+            }
+            for (PlanadayAlarmLedger.Event event : ledger.events()) {
+                events.put(new JSObject().put("atMs", event.atMs).put("alarmId", event.alarmId)
+                        .put("kind", event.kind).put("detail", event.detail));
+            }
+            for (PlanadayAlarmLedger.TimingSample sample : ledger.timingSamples()) {
+                JSObject item = new JSObject()
+                        .put("alarmId", sample.alarmId)
+                        .put("kind", sample.kind)
+                        .put("scheduleApi", sample.scheduleApi)
+                        .put("scheduledWallMs", sample.scheduledWallMs)
+                        .put("receiverWallMs", sample.receiverWallMs)
+                        .put("receiverLatencyMs", sample.receiverLatencyMs)
+                        .put("notifDelayMs", sample.notifDelayMs)
+                        .put("fullScreenDelayMs", sample.fullScreenDelayMs)
+                        .put("audioDelayMs", sample.audioDelayMs)
+                        .put("totalOnsetLatencyMs", sample.totalOnsetLatencyMs == Long.MIN_VALUE ? JSONObject.NULL : sample.totalOnsetLatencyMs)
+                        .put("exactPermitted", sample.exactPermitted)
+                        .put("fullScreenAllowed", sample.fullScreenAllowed)
+                        .put("fullScreenAttached", sample.fullScreenAttached)
+                        .put("dozeMode", sample.dozeMode)
+                        .put("batterySaver", sample.batterySaver)
+                        .put("screenInteractive", sample.screenInteractive)
+                        .put("keyguardLocked", sample.keyguardLocked)
+                        .put("ignoringBatteryOpt", sample.ignoringBatteryOpt)
+                        .put("appAttached", sample.appAttached)
+                        .put("soundSource", sample.soundSource)
+                        .put("rampSec", sample.rampSec)
+                        .put("timeZoneId", sample.timeZoneId);
+                timingSamples.put(item);
+            }
+            out.put("initialized", ledger.initialized).put("corrupt", ledger.corrupt);
         }
-        for (PlanadayAlarmLedger.Event event : ledger.events()) {
-            events.put(new JSObject().put("atMs", event.atMs).put("alarmId", event.alarmId)
-                    .put("kind", event.kind).put("detail", event.detail));
+
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || (alarms != null && alarms.canScheduleExactAlarms());
+        boolean hasFullScreenPerm = context.getPackageManager().checkPermission(
+                Manifest.permission.USE_FULL_SCREEN_INTENT, context.getPackageName()) == PackageManager.PERMISSION_GRANTED;
+        boolean canFullScreen = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                ? hasFullScreenPerm : (notifications != null && notifications.canUseFullScreenIntent());
+        long osNextAlarmClockMs = 0L;
+        boolean osNextAlarmIsPlanaday = false;
+        if (alarms != null) {
+            AlarmManager.AlarmClockInfo nextClock = alarms.getNextAlarmClock();
+            if (nextClock != null) {
+                osNextAlarmClockMs = nextClock.getTriggerTime();
+                PendingIntent show = nextClock.getShowIntent();
+                osNextAlarmIsPlanaday = show != null && context.getPackageName().equals(show.getCreatorPackage());
+            }
         }
-        out.put("initialized", ledger.initialized).put("corrupt", ledger.corrupt);
-        }
+
+        out.put("canScheduleExactAlarms", canExact)
+                .put("canUseFullScreenIntent", canFullScreen)
+                .put("notificationsEnabled", NotificationManagerCompat.from(context).areNotificationsEnabled())
+                .put("powerSaveMode", power != null && power.isPowerSaveMode())
+                .put("deviceIdleMode", Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && power != null && power.isDeviceIdleMode())
+                .put("ignoringBatteryOptimizations", Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && power != null && power.isIgnoringBatteryOptimizations(context.getPackageName()))
+                .put("osNextAlarmClockMs", osNextAlarmClockMs)
+                .put("osNextAlarmIsPlanaday", osNextAlarmIsPlanaday)
+                .put("timeZoneId", TimeZone.getDefault().getID());
+
         String ringing = PlanadayAlarmAudioService.getActiveAlertId();
         if (ringing != null) out.put("activeAlertId", ringing);
-        call.resolve(out.put("entries", entries).put("events", events));
+        call.resolve(out.put("entries", entries).put("events", events).put("timingSamples", timingSamples));
     }
 
     private static long sequence(PluginCall call) {
-        Long seq = call.getLong("seq");
+        Long seq = longArg(call, "seq");
         return seq == null ? System.currentTimeMillis() : seq;
     }
 
@@ -362,6 +784,10 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         out.put("notificationsEnabled", NotificationManagerCompat.from(ctx).areNotificationsEnabled());
         boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || (alarmMgr != null && alarmMgr.canScheduleExactAlarms());
         out.put("canScheduleExactAlarms", canExact);
+        boolean canFullScreen = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                ? ctx.getPackageManager().checkPermission(Manifest.permission.USE_FULL_SCREEN_INTENT, ctx.getPackageName()) == PackageManager.PERMISSION_GRANTED
+                : nm != null && nm.canUseFullScreenIntent();
+        out.put("canUseFullScreenIntent", canFullScreen);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && nm != null) {
             out.put("dndFilter", nm.getCurrentInterruptionFilter());
         }

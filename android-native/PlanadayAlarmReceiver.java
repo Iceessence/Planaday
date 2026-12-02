@@ -1,31 +1,67 @@
 package com.dayplana.planner;
 
+import android.app.AlarmManager;
+import android.app.KeyguardManager;
+import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
+import android.os.PowerManager;
+import android.os.SystemClock;
 
 import androidx.core.content.ContextCompat;
 
 import java.io.IOException;
+import java.util.TimeZone;
 
 /**
  * Receives scheduled native AlarmManager triggers and lock-screen Dismiss / Snooze actions.
- * Starts PlanadayAlarmAudioService directly using USAGE_ALARM even when the screen is locked.
- * A callback rings only after the durable ledger confirms that its alarm, revision and occurrence are still valid.
+ * Captures exact wall-clock and monotonic receipt timestamps immediately, acquires a brief handoff WakeLock so Doze
+ * cannot suspend before foreground audio starts, and starts PlanadayAlarmAudioService directly using USAGE_ALARM even
+ * when the screen is locked or the WebView is not running.
  */
 public class PlanadayAlarmReceiver extends BroadcastReceiver {
     public static final String ACTION_FIRE = "com.dayplana.planner.NATIVE_ALARM_FIRE";
     public static final String ACTION_DISMISS = "com.dayplana.planner.NATIVE_ALARM_DISMISS";
     public static final String ACTION_SNOOZE = "com.dayplana.planner.NATIVE_ALARM_SNOOZE";
 
+    private static volatile PowerManager.WakeLock handoffWakeLock = null;
+
+    static void releaseHandoffWakeLock() {
+        PowerManager.WakeLock wl = handoffWakeLock;
+        handoffWakeLock = null;
+        if (wl != null) {
+            try {
+                if (wl.isHeld()) wl.release();
+            } catch (RuntimeException ignored) {}
+        }
+    }
+
+    private static void acquireHandoffWakeLock(Context context) {
+        try {
+            PowerManager pm = (PowerManager) context.getApplicationContext().getSystemService(Context.POWER_SERVICE);
+            if (pm == null) return;
+            releaseHandoffWakeLock();
+            PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Planaday:AlarmHandoff");
+            wl.setReferenceCounted(false);
+            wl.acquire(15_000L);
+            handoffWakeLock = wl;
+        } catch (RuntimeException ignored) {}
+    }
+
     @Override
     public void onReceive(Context context, Intent intent) {
+        final long receiverWallMs = System.currentTimeMillis();
+        final long receiverElapsedMs = SystemClock.elapsedRealtime();
+
         if (intent == null || intent.getAction() == null) return;
         String action = intent.getAction();
         String alertId = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID);
         if (alertId == null) alertId = "";
 
         if (ACTION_DISMISS.equals(action)) {
+            PlanadayAlarmActivity.finishIfMatching(alertId);
             Intent stopIntent = new Intent(context, PlanadayAlarmAudioService.class);
             stopIntent.setAction(PlanadayAlarmAudioService.ACTION_STOP);
             stopIntent.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alertId);
@@ -35,6 +71,7 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
         }
 
         if (ACTION_SNOOZE.equals(action)) {
+            PlanadayAlarmActivity.finishIfMatching(alertId);
             Intent stopIntent = new Intent(context, PlanadayAlarmAudioService.class);
             stopIntent.setAction(PlanadayAlarmAudioService.ACTION_STOP);
             stopIntent.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alertId);
@@ -59,28 +96,78 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
                 return;
             }
             String kind = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_KIND);
+            if (kind == null) kind = "";
             long occurrence = intent.getLongExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, 0L);
-            if (!PlanadayAlarmScheduler.deliver(context, alertId, revision, kind == null ? "" : kind, occurrence)) return;
+
+            // Capture scheduling provenance before deliver() mutates active/snooze state.
+            PlanadayAlarmLedger.Entry preEntry = PlanadayAlarmScheduler.ledger(context).entry(alertId);
+            String scheduleApi = preEntry != null ? preEntry.scheduleApi : "";
+
+            if (!PlanadayAlarmScheduler.deliver(context, alertId, revision, kind, occurrence, receiverWallMs)) return;
             PlanadayAlarmLedger.Entry entry = PlanadayAlarmScheduler.ledger(context).entry(alertId);
             if (entry == null) return;
+
             boolean snoozed = PlanadayAlarmLedger.KIND_SNOOZE.equals(kind);
+            boolean isTimer = PlanadayAlarmLedger.KIND_TIMER.equals(kind);
+
+            if (isTimer) {
+                // Clear the ticking countdown notification now that the timer has expired.
+                PlanadayChronometerPlugin.cancelByKey(context, alertId);
+            }
+
+            // Capture observable power, lock and permission state at the moment Android delivered the callback.
+            PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            KeyguardManager km = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
+            AlarmManager am = context.getSystemService(AlarmManager.class);
+            NotificationManager nm = context.getSystemService(NotificationManager.class);
+            boolean dozeMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && pm != null && pm.isDeviceIdleMode();
+            boolean batterySaver = pm != null && pm.isPowerSaveMode();
+            boolean screenInteractive = pm != null && pm.isInteractive();
+            boolean ignoringBatteryOpt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && pm != null
+                    && pm.isIgnoringBatteryOptimizations(context.getPackageName());
+            boolean keyguardLocked = km != null && km.isKeyguardLocked();
+            boolean exactPermitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || (am != null && am.canScheduleExactAlarms());
+            boolean fullScreenAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                    ? context.getPackageManager().checkPermission(android.Manifest.permission.USE_FULL_SCREEN_INTENT,
+                            context.getPackageName()) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    : nm != null && nm.canUseFullScreenIntent();
+            boolean appAttached = PlanadayAlarmAudioPlugin.isBridgeAttached();
+
+            acquireHandoffWakeLock(context);
 
             Intent svc = new Intent(context, PlanadayAlarmAudioService.class);
             svc.setAction(PlanadayAlarmAudioService.ACTION_START);
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alertId);
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_REVISION, revision);
-            svc.putExtra(PlanadayAlarmAudioService.EXTRA_TITLE, (snoozed ? "Snoozed: " : "") + entry.param("title", "Planaday Alarm"));
-            svc.putExtra(PlanadayAlarmAudioService.EXTRA_BODY, entry.param("body", "Scheduled alarm"));
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_KIND, kind);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, occurrence);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_TITLE, (snoozed ? "Snoozed: " : "") + entry.param("title", isTimer ? "Timer Finished" : "Planaday Alarm"));
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_BODY, entry.param("body", isTimer ? "Countdown complete" : "Scheduled alarm"));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_USAGE, entry.param("usage", "alarm"));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_SOUND_ID, entry.param("soundId", "sunrise_harp"));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_VOLUME, number(entry.param("volume", "0.9"), 0.9f));
-            svc.putExtra(PlanadayAlarmAudioService.EXTRA_RAMP_SEC, (int) number(entry.param("rampSec", "15"), 15f));
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_RAMP_SEC, (int) number(entry.param("rampSec", isTimer ? "0" : "15"), isTimer ? 0f : 15f));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_LOOP, !"false".equals(entry.param("loop", "true")));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_VIBRATE, !"false".equals(entry.param("vibrate", "true")));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_MUSIC_POLICY, entry.param("musicPolicy", "duck"));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_DUCK_LEVEL, number(entry.param("duckLevel", "0.25"), 0.25f));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_AUTO_RESUME, !"false".equals(entry.param("autoResume", "true")));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_SNOOZE_MIN, entry.param("snoozeMin", "9"));
+
+            // Timing telemetry extras (no titles or sensitive content)
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_SCHEDULE_API, scheduleApi);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_RECEIVER_WALL_MS, receiverWallMs);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_RECEIVER_ELAPSED_MS, receiverElapsedMs);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_EXACT_PERMITTED, exactPermitted);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_FULLSCREEN_ALLOWED, fullScreenAllowed);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_DOZE_MODE, dozeMode);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_BATTERY_SAVER, batterySaver);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_SCREEN_INTERACTIVE, screenInteractive);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_KEYGUARD_LOCKED, keyguardLocked);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_IGNORING_BATTERY_OPT, ignoringBatteryOpt);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_APP_ATTACHED, appAttached);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_TIMEZONE_ID, TimeZone.getDefault().getID());
+
             ContextCompat.startForegroundService(context, svc);
             PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alertId, "fired");
         }

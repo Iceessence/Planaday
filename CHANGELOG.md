@@ -4,6 +4,17 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.5] — December 1, 2026 — Phase 01 candidate, exact alarm timing, full-screen delivery and Android permissions
+
+- Added `USE_FULL_SCREEN_INTENT` and a dedicated native `PlanadayAlarmActivity` so authorized Android wake-up alarms wake the screen and display full-screen lock-screen Dismiss and Snooze controls directly without waiting for the WebView.
+- Added bounded WakeLock handoff protection between `PlanadayAlarmReceiver` and `PlanadayAlarmAudioService` so Doze cannot stall audio startup, and switched gradual volume ramp to monotonic elapsed time.
+- Added native timing instrumentation recording scheduled epoch, scheduling API (`setAlarmClock`, `setExactAndAllowWhileIdle`, `setAndAllowWhileIdle`), signed receiver latency, notification delay, full-screen delay, audio startup delay, power/Doze/Battery Saver/lock state, and sound source—surfaced in Settings → Notifications & Sound → Alarm reliability with sanitized diagnostics copy and OS `AlarmManager.getNextAlarmClock()` evidence.
+- Surfaced degraded inexact scheduling warnings in Time Suite and Settings when exact-alarm access is unavailable; granting exact-alarm access automatically re-arms schedules via `setAlarmClock`.
+- Cached imported custom alarm sounds locally on Android so scheduled background alarms play custom audio offline (with automatic synthesized fallback if unavailable).
+- Routed Android countdown timers through `ELAPSED_REALTIME_WAKEUP` in the same durable ledger with monotonic in-session tracking and reboot reconstruction, preventing wall-clock shifts from altering countdown duration.
+- Upgraded Android permission diagnostics (`S01.12`) with per-permission OS states (notifications, exact alarms, full-screen alarms, camera, approximate and precise foreground location), channel/volume/Battery Saver indicators, and direct Android Settings shortcuts without requesting background location or broad storage permissions.
+- Fixed recurring alarm DST fall-back overlap deduplication and reduced foreground polling interval to 1 second when alarms are active; clarified Windows desktop and browser alarm limitations.
+
 ## [5.0.4] — December 1, 2026 — Phase 01 candidate, deleted alarms
 
 - Deleted, switched-off and archived alarms no longer ring, including from Trash, while snoozed, after a restart or update, or with the app closed. Android checks a durable list before any sound.

@@ -14,6 +14,37 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.5',
+    date: '2026-12-01',
+    title: 'Exact alarm timing, full-screen lock-screen alarms and Android permissions',
+    highlights: [
+      'Android wake-up alarms now declare USE_FULL_SCREEN_INTENT and launch a lightweight native full-screen alarm screen over the lock screen (with large Dismiss and Snooze controls) without waiting for the WebView.',
+      'Settings → Notifications & Sound → Alarm reliability now measures and displays receiver latency, notification delay, full-screen display delay, and audio onset delay separately from gradual volume ramp, alongside OS-confirmed AlarmManager next-alarm evidence.',
+      'Settings → Notifications & Sound → Android permissions now reports detailed OS states for notifications, exact alarms, full-screen alarms, camera, and foreground location, with direct Android Settings shortcuts.',
+    ],
+    bugFixes: [
+      'Hold a bounded partial WakeLock across the Android BroadcastReceiver-to-ForegroundService handoff so Doze cannot stall audio startup.',
+      'Degraded inexact fallback (when Alarms & reminders access is denied) is now clearly reported in Time Suite and Settings instead of appearing as exact scheduling; granting access automatically upgrades pending alarms to AlarmManager.setAlarmClock.',
+      'Imported custom alarm sounds now cache locally so scheduled Android alarms play them offline in the background instead of falling back to the built-in tone.',
+      'Countdown timers now track monotonic elapsed time (ELAPSED_REALTIME_WAKEUP on Android and performance.now() in session) so wall-clock jumps do not shift remaining duration, while still reconstructing across reboots.',
+      'Prevent duplicate recurring occurrences on DST fall-back overlap days and reduce foreground alarm polling jitter from 5 seconds to 1 second.',
+    ],
+    performanceAndSync: [
+      'Native alarm audio and full-screen lock-screen controls start offline without requiring WebView, LAN, Tailscale, or Docker sync.',
+    ],
+    mobileAndUx: [
+      'When full-screen alarm display is restricted on Android 14+, alarms still ring on time with a supported high-priority lock-screen notification fallback and a direct shortcut to Full-screen notifications settings.',
+      'Windows desktop and browser views state local alarm limitations accurately (sleep, quit, and background tab throttling).',
+    ],
+    storageAndData: [
+      'Android alarm ledger format v2 adds per-entry scheduling API provenance, monotonic timer anchors, and sanitized timing samples while reading 5.0.4 format v1 ledgers seamlessly.',
+    ],
+    knownLimitations: [
+      'Alarms cannot ring while the phone is powered off, force-stopped by the user, or before first unlock after a reboot.',
+      'Physical-device overnight Doze and lock-screen acceptance remains for the owner’s phone.',
+    ],
+  },
+  {
     version: '5.0.4',
     date: '2026-12-01',
     title: 'Deleted alarms stay silent',

@@ -35,12 +35,15 @@ import {
   normalizeAlarmPayload,
 } from '../../core/alarmSchedule';
 import {
+  checkNativeExactAlarmStatus,
   detectRuntimePlatform,
+  openNativeExactAlarmSettings,
   requestAlarmNotificationPermission,
   setLiveExtraStopwatches,
   setLiveStopwatchSnapshot,
   syncPushConfigToServer,
 } from '../../core/nativeAlarms';
+import { getAlarmDiagnostics, reconcileAlarms, subscribeAlarmDiagnostics } from '../../core/alarmAuthority';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
@@ -128,6 +131,22 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
   const runtimeInfo = useMemo(() => detectRuntimePlatform(), []);
+  const [nativeExactStatus, setNativeExactStatus] = useState<'granted' | 'denied' | 'unsupported'>('unsupported');
+  const [inexactCount, setInexactCount] = useState(() => getAlarmDiagnostics().inexactAlarms.length);
+  useEffect(() => {
+    const unsub = subscribeAlarmDiagnostics(() => {
+      setInexactCount(getAlarmDiagnostics().inexactAlarms.length);
+    });
+    if (runtimeInfo.platform !== 'capacitor-native') return unsub;
+    const refreshExact = () => { void checkNativeExactAlarmStatus().then(setNativeExactStatus); };
+    refreshExact();
+    const onVis = () => { if (!document.hidden) refreshExact(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      unsub();
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [runtimeInfo.platform]);
   const mp = useMemo<ModuleCustomizationPrefs>(
     () => ({ ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) }),
     [settings.modulePrefs]
@@ -972,25 +991,57 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
             </div>
           )}
           <div className="dp-card dp-stack" style={{ padding: 14, background: 'var(--dp-surface-2)' }}>
-            <div className="dp-between">
+            <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
               <strong>
-                Background Alarm Delivery ({runtimeInfo.platform === 'capacitor-native' ? 'Native Mobile OS Alarms Active ✓' : runtimeInfo.platform === 'electron-desktop' ? 'Native Desktop App Active ✓' : 'Browser + Docker Push Relay'})
+                Background Alarm Delivery (
+                {runtimeInfo.platform === 'capacitor-native'
+                  ? (nativeExactStatus === 'denied' || inexactCount > 0
+                    ? 'Degraded — Inexact Android Fallback'
+                    : 'Native Android Exact Alarms Active ✓')
+                  : runtimeInfo.platform === 'electron-desktop'
+                    ? 'Desktop Tray App (while running & PC awake)'
+                    : 'Browser Tab + Optional Server Push'}
+                )
               </strong>
-              <button
-                type="button"
-                className="dp-btn dp-btn-sm"
-                onClick={async () => {
-                  const ok = await requestAlarmNotificationPermission();
-                  pushToast(ok ? 'Notification permission granted!' : 'Permission denied in browser settings.');
-                }}
-              >
-                Enable OS Notifications
-              </button>
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                {runtimeInfo.platform === 'capacitor-native' && (nativeExactStatus === 'denied' || inexactCount > 0) && (
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-primary dp-btn-sm"
+                    onClick={async () => {
+                      const next = await openNativeExactAlarmSettings();
+                      setNativeExactStatus(next);
+                      void reconcileAlarms();
+                      pushToast(
+                        next === 'granted'
+                          ? 'Exact alarms allowed — schedules updated.'
+                          : 'Opened Alarms & reminders settings — allow Planaday for on-time alarms.'
+                      );
+                    }}
+                  >
+                    Allow Exact Alarms
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={async () => {
+                    const ok = await requestAlarmNotificationPermission();
+                    pushToast(ok ? 'Notification permission granted!' : 'Permission denied — check app notification settings.');
+                  }}
+                >
+                  Enable OS Notifications
+                </button>
+              </div>
             </div>
             <p className="dp-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
-              {runtimeInfo.canWakeWhenBrowserClosed
-                ? 'Running as a native app — alarms schedule directly on your OS and fire even when closed or locked.'
-                : 'To make alarms wake your phone even when Chrome is completely closed: install the native Planaday Android APK / Desktop app, OR enter a free ntfy.sh topic below so your Docker server pushes alarms directly to your phone!'}
+              {runtimeInfo.platform === 'capacitor-native'
+                ? (nativeExactStatus === 'denied' || inexactCount > 0
+                  ? 'Exact alarm permission is off. Android falls back to inexact delivery and may delay alarms by several minutes during idle or Doze. Allow Alarms & reminders above or inspect Settings → Notifications → Alarm reliability.'
+                  : 'Android schedules wake-up alarms directly via AlarmManager.setAlarmClock so they ring offline even when closed or locked. See Settings → Notifications → Alarm reliability for measured timing and full-screen settings.')
+                : runtimeInfo.platform === 'electron-desktop'
+                  ? 'Windows desktop rings alarms while Planaday stays open in the system tray and the PC is awake. Sleep, hibernation, shutdown, or quitting Planaday stops local desktop delivery.'
+                  : 'Web browsers ring alarms only while an active Planaday tab stays open (background tab throttling and closed browsers delay or skip alerts). Install the Android or Windows app, or configure an optional server push relay below.'}
             </p>
             <div className="dp-row">
               <input

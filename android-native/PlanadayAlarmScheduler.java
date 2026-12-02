@@ -8,17 +8,20 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.SystemClock;
 
 import androidx.core.app.NotificationCompat;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 
 /**
- * Applies the alarm ledger to AlarmManager. The ledger is saved before any system call, so an interruption leaves an
- * alarm ineligible instead of audible. The file lives in no-backup storage because registrations belong to one device.
+ * Applies the alarm and countdown-timer ledger to AlarmManager. The ledger is saved before any system call, so an
+ * interruption leaves an alarm ineligible instead of audible. The file lives in no-backup storage because
+ * registrations belong to one device.
  */
 final class PlanadayAlarmScheduler {
     private static final String FILE_NAME = "planaday_alarm_ledger.bin";
@@ -44,6 +47,21 @@ final class PlanadayAlarmScheduler {
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications != null) notifications.cancel(REVIEW_NOTIFICATION_ID);
         return plan;
+    }
+
+    static synchronized PlanadayAlarmLedger.Entry scheduleTimer(Context context, String timerId, long seq,
+            long remainingMs, long targetWallMs, Map<String, String> params) throws IOException {
+        PlanadayAlarmLedger ledger = ledger(context);
+        long nowWall = System.currentTimeMillis();
+        long nowElapsed = SystemClock.elapsedRealtime();
+        PlanadayAlarmLedger.Plan plan = ledger.scheduleTimer(timerId, seq, remainingMs, targetWallMs, nowWall, nowElapsed, params);
+        save(context, ledger);
+        execute(context, ledger, plan);
+        return ledger.entry(timerId);
+    }
+
+    static synchronized void cancelTimer(Context context, String timerId, long seq, String reason) throws IOException {
+        invalidate(context, timerId, seq, reason);
     }
 
     static synchronized void invalidate(Context context, String alarmId, long seq, String reason) throws IOException {
@@ -77,14 +95,25 @@ final class PlanadayAlarmScheduler {
     }
 
     /** Decide on a callback, record it, and register the alarm's following occurrence. */
-    static synchronized boolean deliver(Context context, String alarmId, String revision, String kind, long atMs) {
+    static synchronized boolean deliver(Context context, String alarmId, String revision, String kind, long atMs, long receiverWallMs) {
         PlanadayAlarmLedger ledger = ledger(context);
-        long now = System.currentTimeMillis();
-        PlanadayAlarmLedger.Decision decision = ledger.decide(alarmId, revision, kind, atMs, now);
+        PlanadayAlarmLedger.Decision decision = ledger.decide(alarmId, revision, kind, atMs, receiverWallMs);
         saveQuietly(context, ledger);
         if (!decision.fire) return false;
-        execute(context, ledger, ledger.armFollowing(alarmId, now));
+        execute(context, ledger, ledger.armFollowing(alarmId, receiverWallMs));
         return true;
+    }
+
+    static synchronized void recordDeliveryTiming(Context context, PlanadayAlarmLedger.TimingSample sample) {
+        PlanadayAlarmLedger ledger = ledger(context);
+        ledger.recordTiming(sample);
+        saveQuietly(context, ledger);
+    }
+
+    static synchronized void recordFullScreenShown(Context context, String alarmId, long fullScreenDelayMs) {
+        PlanadayAlarmLedger ledger = ledger(context);
+        ledger.attachFullScreenDelay(alarmId, fullScreenDelayMs);
+        saveQuietly(context, ledger);
     }
 
     /** An alarm registered by a version before the ledger. Its current state is unknown here, so it stays silent. */
@@ -99,8 +128,12 @@ final class PlanadayAlarmScheduler {
         return ledger(context).mayRing(alarmId, revision);
     }
 
-    static synchronized void rearm(Context context, boolean zoneChanged, boolean registrationsLost) {
+    static synchronized void rearm(Context context, boolean zoneChanged, boolean registrationsLost, String triggerReason) {
         PlanadayAlarmLedger ledger = ledger(context);
+        long nowWall = System.currentTimeMillis();
+        if (triggerReason != null && !triggerReason.isEmpty()) {
+            ledger.log(nowWall, "", "rearm", triggerReason);
+        }
         if (!ledger.initialized) {
             AlarmManager alarms = context.getSystemService(AlarmManager.class);
             AlarmManager.AlarmClockInfo next = alarms == null ? null : alarms.getNextAlarmClock();
@@ -108,7 +141,8 @@ final class PlanadayAlarmScheduler {
             if (ledger.corrupt || show != null && context.getPackageName().equals(show.getCreatorPackage())) showReviewNotice(context);
             return;
         }
-        PlanadayAlarmLedger.Plan plan = ledger.rearm(zoneChanged, registrationsLost, TimeZone.getDefault(), System.currentTimeMillis());
+        PlanadayAlarmLedger.Plan plan = ledger.rearm(
+                zoneChanged, registrationsLost, TimeZone.getDefault(), nowWall, SystemClock.elapsedRealtime());
         saveQuietly(context, ledger);
         execute(context, ledger, plan);
     }
@@ -120,9 +154,15 @@ final class PlanadayAlarmScheduler {
             PlanadayAlarmLedger.Entry entry = ledger.entry(handle.alarmId);
             if (entry == null || !entry.active) continue;
             try {
-                entry.exact = arm(context, alarms, entry, handle);
+                String api = arm(context, alarms, entry, handle);
+                entry.scheduleApi = api;
+                entry.exact = "setAlarmClock".equals(api) || "setExactAndAllowWhileIdle".equals(api);
+                entry.scheduledAtWallMs = System.currentTimeMillis();
+                entry.scheduledAtElapsedMs = SystemClock.elapsedRealtime();
+                entry.timeZoneId = TimeZone.getDefault().getID();
                 entry.lastError = "";
             } catch (RuntimeException error) {
+                entry.scheduleApi = "failed";
                 entry.exact = false;
                 entry.lastError = error.getClass().getSimpleName();
             }
@@ -131,7 +171,7 @@ final class PlanadayAlarmScheduler {
         saveQuietly(context, ledger);
     }
 
-    private static boolean arm(Context context, AlarmManager alarms, PlanadayAlarmLedger.Entry entry, PlanadayAlarmLedger.Handle handle) {
+    private static String arm(Context context, AlarmManager alarms, PlanadayAlarmLedger.Entry entry, PlanadayAlarmLedger.Handle handle) {
         if (alarms == null) throw new IllegalStateException("AlarmManager unavailable");
         Intent intent = fireIntent(context, handle)
                 .putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, entry.alarmId)
@@ -140,6 +180,20 @@ final class PlanadayAlarmScheduler {
                 .putExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, handle.atMs);
         PendingIntent operation = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms();
+
+        if (PlanadayAlarmLedger.KIND_TIMER.equals(handle.kind) && handle.triggerElapsedMs > 0L) {
+            if (canExact) {
+                try {
+                    alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, handle.triggerElapsedMs, operation);
+                    return "setExactAndAllowWhileIdle";
+                } catch (SecurityException denied) {
+                    // Permission changed between the check and the call.
+                }
+            }
+            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, handle.triggerElapsedMs, operation);
+            return "setAndAllowWhileIdle";
+        }
+
         if (canExact) {
             try {
                 if ("alarm".equals(entry.param("usage", "alarm"))) {
@@ -148,16 +202,17 @@ final class PlanadayAlarmScheduler {
                     PendingIntent showOperation = PendingIntent.getActivity(context, LEGACY_CODE_BASE - 1, show,
                             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                     alarms.setAlarmClock(new AlarmManager.AlarmClockInfo(handle.atMs, showOperation), operation);
+                    return "setAlarmClock";
                 } else {
                     alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, handle.atMs, operation);
+                    return "setExactAndAllowWhileIdle";
                 }
-                return true;
             } catch (SecurityException denied) {
                 // Permission changed between the check and the call.
             }
         }
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, handle.atMs, operation);
-        return false;
+        return "setAndAllowWhileIdle";
     }
 
     private static void cancel(Context context, AlarmManager alarms, PlanadayAlarmLedger.Handle handle) {

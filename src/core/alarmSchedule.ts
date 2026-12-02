@@ -184,17 +184,113 @@ export function computeUpcomingAlarmOccurrences(
   limit = 64
 ): Array<{ atMs: number; local: string }> {
   const occurrences: Array<{ atMs: number; local: string }> = [];
+  const normalized = normalizeAlarmPayload(raw);
   let payload = raw;
   let from = now;
-  while (occurrences.length < limit) {
+  let lastDateIso: string | null = null;
+  let guard = 0;
+  while (occurrences.length < limit && guard++ < limit * 3) {
     const next = computeNextAlarmTrigger(payload, from);
     if (!next) break;
-    occurrences.push({ atMs: next.nextFireMs, local: `${next.dateIso}T${normalizeAlarmPayload(raw).time}` });
-    if (normalizeAlarmPayload(raw).scheduleType === 'once') break;
+    // On DST fall-back overlap (e.g. 01:30 occurring twice on the same local date), never schedule two occurrences
+    // on the same calendar date for a recurring daily alarm; advance past the ambiguous hour to the next day.
+    if (normalized.scheduleType === 'recurring' && lastDateIso === next.dateIso) {
+      from = new Date(next.nextFireMs + 60_000);
+      payload = { ...raw, skipNext: false };
+      continue;
+    }
+    lastDateIso = next.dateIso;
+    occurrences.push({ atMs: next.nextFireMs, local: `${next.dateIso}T${normalized.time}` });
+    if (normalized.scheduleType === 'once') break;
     payload = { ...raw, skipNext: false };
     from = new Date(next.nextFireMs);
   }
   return occurrences;
+}
+
+export interface AlarmTimingSample {
+  alarmId: string;
+  kind: string;
+  scheduleApi: string;
+  scheduledWallMs: number;
+  receiverWallMs: number;
+  receiverLatencyMs: number; // Signed: negative = early, positive = late
+  notifDelayMs: number;
+  fullScreenDelayMs: number;
+  audioDelayMs: number;
+  totalOnsetLatencyMs: number | null; // Signed: audioStartWallMs - scheduledWallMs
+  exactPermitted: boolean;
+  fullScreenAllowed: boolean;
+  fullScreenAttached: boolean;
+  dozeMode: boolean;
+  batterySaver: boolean;
+  screenInteractive: boolean;
+  keyguardLocked: boolean;
+  ignoringBatteryOpt: boolean;
+  appAttached: boolean;
+  soundSource: string;
+  rampSec: number;
+  timeZoneId: string;
+}
+
+export interface AlarmTimingSummary {
+  count: number;
+  earlyCount: number;
+  over2sCount: number;
+  over5sCount: number;
+  medianReceiverLatencyMs: number | null;
+  p95ReceiverLatencyMs: number | null;
+  worstReceiverLatencyMs: number | null;
+  earliestReceiverLatencyMs: number | null;
+  medianAudioDelayMs: number | null;
+  worstAudioDelayMs: number | null;
+  worstTotalOnsetLatencyMs: number | null;
+}
+
+function percentile(sorted: number[], p: number): number | null {
+  if (!sorted.length) return null;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[idx];
+}
+
+/** Summarizes measured alarm delivery latency samples, reporting negative/early deliveries separately. */
+export function summarizeTimingSamples(samples: readonly AlarmTimingSample[]): AlarmTimingSummary {
+  if (!samples.length) {
+    return {
+      count: 0, earlyCount: 0, over2sCount: 0, over5sCount: 0,
+      medianReceiverLatencyMs: null, p95ReceiverLatencyMs: null, worstReceiverLatencyMs: null,
+      earliestReceiverLatencyMs: null, medianAudioDelayMs: null, worstAudioDelayMs: null, worstTotalOnsetLatencyMs: null,
+    };
+  }
+  const rx = samples.map(s => s.receiverLatencyMs).sort((a, b) => a - b);
+  const audio = samples.filter(s => s.audioDelayMs >= 0).map(s => s.audioDelayMs).sort((a, b) => a - b);
+  const total = samples.filter(s => typeof s.totalOnsetLatencyMs === 'number').map(s => s.totalOnsetLatencyMs as number).sort((a, b) => a - b);
+  const earlyCount = samples.filter(s => s.receiverLatencyMs < 0).length;
+  const over2sCount = samples.filter(s => (s.totalOnsetLatencyMs ?? s.receiverLatencyMs) > 2000).length;
+  const over5sCount = samples.filter(s => (s.totalOnsetLatencyMs ?? s.receiverLatencyMs) > 5000).length;
+  return {
+    count: samples.length,
+    earlyCount,
+    over2sCount,
+    over5sCount,
+    medianReceiverLatencyMs: percentile(rx, 50),
+    p95ReceiverLatencyMs: rx.length >= 5 ? percentile(rx, 95) : null,
+    worstReceiverLatencyMs: rx[rx.length - 1],
+    earliestReceiverLatencyMs: rx[0] < 0 ? rx[0] : null,
+    medianAudioDelayMs: percentile(audio, 50),
+    worstAudioDelayMs: audio.length ? audio[audio.length - 1] : null,
+    worstTotalOnsetLatencyMs: total.length ? total[total.length - 1] : null,
+  };
+}
+
+/** Computes remaining duration for a running countdown using monotonic elapsed time, immune to wall-clock jumps. */
+export function computeMonotonicCountdownRemainingMs(
+  remainingAtAnchorMs: number,
+  anchorPerfMs: number,
+  nowPerfMs: number
+): number {
+  const elapsed = Math.max(0, nowPerfMs - anchorPerfMs);
+  return Math.max(0, remainingAtAnchorMs - elapsed);
 }
 
 /** Changes only when the planned times change. Sound, title and the enabled switch do not affect it. */

@@ -130,18 +130,120 @@ public final class AlarmLedgerTest {
         check("time zone change keeps the wall-clock time", has(plan.arm, "z", "main", utc + 8 * HOUR) && has(plan.cancel, "z", "main", utc));
         check("invalid local time is rejected", PlanadayAlarmLedger.wallClockToEpoch("tomorrow", TimeZone.getDefault()) == -1);
 
+        // Prompt 1.2: DST spring-forward gap (never early) and fall-back overlap (deterministic first occurrence)
+        TimeZone la = TimeZone.getTimeZone("America/Los_Angeles");
+        long springGap = PlanadayAlarmLedger.wallClockToEpoch("2026-03-08T02:30", la);
+        long springAfter = PlanadayAlarmLedger.wallClockToEpoch("2026-03-08T03:30", la);
+        check("DST spring-forward gap shifts forward, never early", springGap == springAfter);
+        long fallOverlap = PlanadayAlarmLedger.wallClockToEpoch("2026-11-01T01:30", la);
+        long fallBefore = PlanadayAlarmLedger.wallClockToEpoch("2026-11-01T00:30", la);
+        check("DST fall-back overlap selects first occurrence (1h after 00:30 PDT)", fallOverlap - fallBefore == HOUR);
+
+        // Prompt 1.2: Signed latency (early vs late) and TimingSample persistence
+        ledger = started();
+        PlanadayAlarmLedger.Decision earlyDec = ledger.decide("a", "r1", PlanadayAlarmLedger.KIND_MAIN, NOW + HOUR, NOW + HOUR - 150);
+        check("early callback records negative signed latency", earlyDec.fire && earlyDec.latencyMs == -150);
+        check("early event is logged as early", ledger.events().get(ledger.events().size() - 1).detail.contains("early 150 ms"));
+        PlanadayAlarmLedger.Decision lateDec = ledger.decide("b", "r1", PlanadayAlarmLedger.KIND_MAIN, NOW + HOUR, NOW + HOUR + 420);
+        check("late callback records positive signed latency", lateDec.fire && lateDec.latencyMs == 420);
+
+        PlanadayAlarmLedger.TimingSample sample = new PlanadayAlarmLedger.TimingSample();
+        sample.alarmId = "b";
+        sample.kind = PlanadayAlarmLedger.KIND_MAIN;
+        sample.scheduleApi = "setAlarmClock";
+        sample.scheduledWallMs = NOW + HOUR;
+        sample.receiverWallMs = NOW + HOUR + 420;
+        sample.receiverLatencyMs = 420;
+        sample.notifDelayMs = 18;
+        sample.audioDelayMs = 64;
+        sample.totalOnsetLatencyMs = 484;
+        sample.exactPermitted = true;
+        sample.fullScreenAllowed = true;
+        sample.fullScreenAttached = true;
+        sample.soundSource = "custom";
+        sample.rampSec = 15;
+        sample.timeZoneId = "America/Los_Angeles";
+        ledger.recordTiming(sample);
+        ledger.attachFullScreenDelay("b", 95);
+        check("full-screen delay attaches to timing sample", ledger.timingSamples().get(0).fullScreenDelayMs == 95);
+
+        // Prompt 1.2: Monotonic countdown timers + wall-clock immunity + reboot reconstruction
+        long bootElapsed = 500_000L;
+        PlanadayAlarmLedger.Plan timerPlan = ledger.scheduleTimer("tmr_1", 50, 90_000L, NOW + 90_000L, NOW, bootElapsed,
+                Collections.singletonMap("title", "Tea"));
+        check("timer schedules monotonic ELAPSED_REALTIME_WAKEUP handle",
+                timerPlan.arm.size() == 1 && PlanadayAlarmLedger.KIND_TIMER.equals(timerPlan.arm.get(0).kind)
+                        && timerPlan.arm.get(0).triggerElapsedMs == bootElapsed + 90_000L);
+        // Wall-clock change (not reboot) keeps remaining monotonic duration intact
+        PlanadayAlarmLedger.Plan wallShift = ledger.rearm(false, false, la, NOW + 3_600_000L, bootElapsed + 30_000L);
+        check("wall-clock jump does not corrupt monotonic timer remaining duration",
+                wallShift.arm.stream().anyMatch(h -> "tmr_1".equals(h.alarmId) && h.triggerElapsedMs == bootElapsed + 90_000L));
+        // Reboot resets monotonic clock; reconstructs remaining duration from persisted targetWallMs
+        PlanadayAlarmLedger.Plan afterReboot = ledger.rearm(false, true, la, NOW + 40_000L, 12_000L);
+        check("reboot reconstructs remaining timer duration from wall target",
+                afterReboot.arm.stream().anyMatch(h -> "tmr_1".equals(h.alarmId) && h.triggerElapsedMs == 12_000L + 50_000L));
+        check("timer fires once and deactivates",
+                ledger.decide("tmr_1", ledger.entry("tmr_1").revision, PlanadayAlarmLedger.KIND_TIMER, NOW + 90_000L, NOW + 90_050L).fire
+                        && !ledger.entry("tmr_1").active);
+        check("timer duplicate callback is suppressed",
+                !ledger.decide("tmr_1", ledger.entry("tmr_1").revision, PlanadayAlarmLedger.KIND_TIMER, NOW + 90_000L, NOW + 90_100L).fire);
+
         File dir = Files.createTempDirectory("planaday-ledger").toFile();
         File file = new File(dir, "ledger.bin");
         check("missing file is not initialized", !PlanadayAlarmLedger.read(file).initialized);
         ledger = started();
         ledger.snooze("b", NOW + 5000, NOW);
         ledger.invalidate("a", 20, "deleted", NOW);
+        ledger.recordTiming(sample);
         ledger.write(file);
         ledger.write(file);
         PlanadayAlarmLedger loaded = PlanadayAlarmLedger.read(file);
         check("state survives a restart", loaded.initialized && !loaded.entry("a").active && loaded.entry("b").snoozeAtMs == NOW + 5000);
+        check("timing samples survive a restart", loaded.timingSamples().size() == 1 && "setAlarmClock".equals(loaded.timingSamples().get(0).scheduleApi) && loaded.timingSamples().get(0).fullScreenDelayMs == 95);
         check("deleted stays silent after a restart", !fires(loaded, "a", "r1", NOW + HOUR, NOW + HOUR));
         check("valid still rings after a restart", fires(loaded, "b", "r1", NOW + HOUR, NOW + HOUR));
+
+        // Prompt 1.2: Backward compatibility with Format 1 ledger written by Planaday 5.0.4
+        File v1File = new File(dir, "ledger-v1.bin");
+        java.io.ByteArrayOutputStream v1Body = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream v1Out = new java.io.DataOutputStream(v1Body);
+        v1Out.writeBoolean(true); // initialized
+        v1Out.writeInt(1); // 1 entry
+        v1Out.writeUTF("legacy_v1_alarm");
+        v1Out.writeUTF("account");
+        v1Out.writeUTF("r1");
+        v1Out.writeLong(10L);
+        v1Out.writeBoolean(true);
+        v1Out.writeUTF("");
+        v1Out.writeLong(NOW);
+        v1Out.writeLong(0L);
+        v1Out.writeBoolean(true);
+        v1Out.writeUTF("");
+        v1Out.writeInt(1);
+        v1Out.writeLong(NOW + HOUR);
+        v1Out.writeUTF("2027-01-15T07:00");
+        v1Out.writeInt(0); // due
+        v1Out.writeInt(0); // fired
+        v1Out.writeInt(1); // armedMain
+        v1Out.writeLong(NOW + HOUR);
+        v1Out.writeLong(0L); // armedSnooze
+        v1Out.writeInt(0); // params
+        v1Out.writeInt(0); // events
+        v1Out.flush();
+        byte[] v1Bytes = v1Body.toByteArray();
+        java.util.zip.CRC32 v1Crc = new java.util.zip.CRC32();
+        v1Crc.update(v1Bytes);
+        try (FileOutputStream fos = new FileOutputStream(v1File)) {
+            java.io.DataOutputStream hdr = new java.io.DataOutputStream(fos);
+            hdr.writeInt(0x504C4131); // PLA1
+            hdr.writeInt(1); // FORMAT_V1
+            hdr.writeLong(v1Crc.getValue());
+            hdr.writeInt(v1Bytes.length);
+            hdr.write(v1Bytes);
+        }
+        PlanadayAlarmLedger upgraded = PlanadayAlarmLedger.read(v1File);
+        check("5.0.4 Format 1 ledger upgrades cleanly without corruption",
+                upgraded.initialized && !upgraded.corrupt && upgraded.entry("legacy_v1_alarm") != null && upgraded.entry("legacy_v1_alarm").active);
         byte[] bytes = Files.readAllBytes(file.toPath());
         bytes[bytes.length - 3] ^= 0x55;
         try (FileOutputStream out = new FileOutputStream(file)) { out.write(bytes); }

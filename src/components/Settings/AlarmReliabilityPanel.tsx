@@ -5,9 +5,13 @@ import {
   alarmIneligibility, conflictedAlarmIds, getAlarmDiagnostics, hasNativeAlarmLedger, readNativeAlarmRegistry, reconcileAlarms,
   subscribeAlarmDiagnostics, type AlarmIneligibleReason, type NativeAlarmRegistry,
 } from '../../core/alarmAuthority';
-import { alarmScheduleRevision, computeNextAlarmTrigger } from '../../core/alarmSchedule';
+import { alarmScheduleRevision, computeNextAlarmTrigger, summarizeTimingSamples } from '../../core/alarmSchedule';
 import { db } from '../../core/db';
-import { detectRuntimePlatform } from '../../core/nativeAlarms';
+import {
+  detectRuntimePlatform,
+  openNativeExactAlarmSettings,
+  openNativeFullScreenIntentSettings,
+} from '../../core/nativeAlarms';
 
 const REASONS: Record<AlarmIneligibleReason, string> = {
   missing: 'Not found', trashed: 'In Trash. Will not ring.', disabled: 'Off. Will not ring.', archived: 'Archived. Will not ring.',
@@ -17,7 +21,22 @@ const REASONS: Record<AlarmIneligibleReason, string> = {
 
 const time = (ms?: number | null) => (ms ? new Date(ms).toLocaleString() : 'None');
 
-/** Read-only view of which alarms may ring here, with a repair that never clears data or cancels valid alarms. */
+function formatSignedLatency(ms?: number | null): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return 'n/a';
+  if (ms < 0) return `${ms} ms (early)`;
+  if (ms >= 1000) return `+${(ms / 1000).toFixed(2)}s (${ms} ms)`;
+  return `+${ms} ms`;
+}
+
+function formatApiMode(api?: string, exact?: boolean): string {
+  if (api === 'setAlarmClock') return 'Exact (AlarmManager.setAlarmClock)';
+  if (api === 'setExactAndAllowWhileIdle') return 'Exact (setExactAndAllowWhileIdle)';
+  if (api === 'setAndAllowWhileIdle') return 'Inexact fallback (setAndAllowWhileIdle — may be delayed minutes)';
+  if (api === 'failed') return 'Failed to register with Android';
+  return exact ? 'Exact' : 'Inexact (may be late)';
+}
+
+/** Read-only view of which alarms may ring here, OS scheduling evidence, measured timing, and safe repair. */
 export function AlarmReliabilityPanel() {
   const { settings, pushToast } = useApp();
   const status = useSyncExternalStore(subscribeAlarmDiagnostics, getAlarmDiagnostics);
@@ -28,6 +47,7 @@ export function AlarmReliabilityPanel() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const android = hasNativeAlarmLedger();
+  const platform = detectRuntimePlatform().platform;
 
   const refresh = useCallback(async () => {
     try {
@@ -41,10 +61,10 @@ export function AlarmReliabilityPanel() {
 
   const repair = async () => {
     setBusy(true);
-    const before = new Set((registry?.entries ?? []).filter(item => item.active).map(item => item.alarmId));
+    const before = new Set((registry?.entries ?? []).filter(item => item.active && item.entryType !== 'timer').map(item => item.alarmId));
     await reconcileAlarms();
     const next = await readNativeAlarmRegistry().catch(() => null);
-    const after = new Set((next?.entries ?? []).filter(item => item.active).map(item => item.alarmId));
+    const after = new Set((next?.entries ?? []).filter(item => item.active && item.entryType !== 'timer').map(item => item.alarmId));
     const removed = [...before].filter(id => !after.has(id)).length;
     const added = [...after].filter(id => !before.has(id)).length;
     setRegistry(next);
@@ -53,13 +73,36 @@ export function AlarmReliabilityPanel() {
       : `Alarm check finished. ${after.size} ready, ${added} added, ${removed} cancelled.`);
   };
 
+  const timingSamples = registry?.timingSamples ?? [];
+  const timingSummary = summarizeTimingSamples(timingSamples);
+
   const copy = async () => {
-    // IDs and times only. Titles and notes stay on the device.
+    // IDs, timestamps, API modes and latencies only. Titles and notes stay on the device.
     const report = {
-      platform: detectRuntimePlatform().platform, status, initialized: registry?.initialized ?? null, corrupt: registry?.corrupt ?? null,
-      alarms: alarms.map(item => ({ id: item.id, state: alarmIneligibility(item, settings, conflicts) ?? 'ready',
-        pendingSync: pendingIds.has(item.id), revision: alarmScheduleRevision(item.payload as Record<string, unknown>),
-        native: registry?.entries.find(entry => entry.alarmId === item.id) ?? null })),
+      platform,
+      status,
+      initialized: registry?.initialized ?? null,
+      corrupt: registry?.corrupt ?? null,
+      androidState: android ? {
+        canScheduleExactAlarms: registry?.canScheduleExactAlarms ?? null,
+        canUseFullScreenIntent: registry?.canUseFullScreenIntent ?? null,
+        notificationsEnabled: registry?.notificationsEnabled ?? null,
+        powerSaveMode: registry?.powerSaveMode ?? null,
+        deviceIdleMode: registry?.deviceIdleMode ?? null,
+        ignoringBatteryOptimizations: registry?.ignoringBatteryOptimizations ?? null,
+        osNextAlarmClockMs: registry?.osNextAlarmClockMs ?? 0,
+        osNextAlarmIsPlanaday: registry?.osNextAlarmIsPlanaday ?? false,
+        timeZoneId: registry?.timeZoneId ?? null,
+      } : null,
+      alarms: alarms.map(item => ({
+        id: item.id,
+        state: alarmIneligibility(item, settings, conflicts) ?? 'ready',
+        pendingSync: pendingIds.has(item.id),
+        revision: alarmScheduleRevision(item.payload as Record<string, unknown>),
+        native: registry?.entries.find(entry => entry.alarmId === item.id) ?? null,
+      })),
+      timingSummary,
+      timingSamples,
       events: registry?.events ?? [],
     };
     try {
@@ -70,24 +113,86 @@ export function AlarmReliabilityPanel() {
     }
   };
 
-  if (!alarms.length && !registry?.events.length) return null;
+  if (!alarms.length && !registry?.events.length && !timingSamples.length) return null;
+
+  const hasInexactEntries = android && (
+    registry?.canScheduleExactAlarms === false ||
+    status.inexactAlarms.length > 0 ||
+    (registry?.entries ?? []).some(entry => entry.active && entry.entryType !== 'timer' && entry.nextAtMs && entry.exact === false)
+  );
+
   return (
     <section className="dp-card dp-stack" aria-label="Alarm reliability">
-      <h3>Alarm reliability</h3>
+      <h3>Alarm reliability &amp; timing diagnostics</h3>
       <p className="dp-muted" style={{ margin: 0 }}>
-        {android ? 'Android keeps its own checked list, so a deleted alarm stays silent while Planaday is closed.'
-          : 'Alarms ring here while Planaday is open. This platform does not register alarms with the system.'}
+        {android
+          ? 'Android keeps its own checked schedule list locally so wake-up alarms ring offline without a running WebView or server. Limits: alarms cannot ring while the phone is powered off, force-stopped by the user, or before first unlock after a reboot.'
+          : platform === 'electron-desktop'
+            ? 'Windows desktop runs alarms while Planaday stays open in the system tray and the PC is awake. Alarms cannot wake a sleeping, hibernating, or shut-down PC, or ring after you quit Planaday.'
+            : 'Web browsers ring alarms only while Planaday stays open in an active tab. Background tab throttling, closed browsers, or device sleep will delay or prevent delivery.'}
       </p>
-      {status.lastError && <p role="alert">Last alarm update failed: {status.lastError} {status.pendingRetry ? 'Planaday will try again.' : ''} A cancellation may not be confirmed yet.</p>}
-      {registry?.corrupt && <p role="alert">The saved alarm list was damaged. Run the check to rebuild it. Until then alarms stay silent.</p>}
-      {android && <p style={{ margin: 0 }}>Last confirmed {status.lastSuccessAt ? new Date(status.lastSuccessAt).toLocaleString() : 'not yet'}.</p>}
+
+      {status.lastError && (
+        <p role="alert">
+          Last alarm update failed: {status.lastError} {status.pendingRetry ? 'Planaday will try again.' : ''} A cancellation may not be confirmed yet.
+        </p>
+      )}
+      {registry?.corrupt && (
+        <p role="alert">
+          The saved alarm list was damaged. Run the check to rebuild it. Until then alarms stay silent.
+        </p>
+      )}
+      {hasInexactEntries && (
+        <div role="alert" className="dp-card" style={{ padding: 10, background: 'var(--dp-surface-2)' }}>
+          <strong>Degraded reliability (inexact scheduling):</strong> Android exact-alarm access is unavailable, so scheduled alarms use <code>setAndAllowWhileIdle</code> and may be delayed by several minutes during Doze or idle.
+          <div style={{ marginTop: 6 }}>
+            <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={() => {
+              void openNativeExactAlarmSettings().then(() => {
+                void reconcileAlarms();
+                return refresh();
+              });
+            }}>Allow Exact Alarms in Android Settings</button>
+          </div>
+        </div>
+      )}
+      {android && registry?.canUseFullScreenIntent === false && (
+        <div role="status" className="dp-card" style={{ padding: 10, background: 'var(--dp-surface-2)' }}>
+          <strong>Full-screen alarm display restricted:</strong> Alarms still ring on time with Dismiss and Snooze notification controls, but Android will not open the full-screen alarm screen over the lock screen until allowed.
+          <div style={{ marginTop: 6 }}>
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => void openNativeFullScreenIntentSettings()}>
+              Open Full-Screen Alarm Settings
+            </button>
+          </div>
+        </div>
+      )}
+
+      {android && (
+        <div className="dp-muted" style={{ fontSize: '0.84rem' }}>
+          <div>
+            <strong>App ledger last confirmed:</strong> {status.lastSuccessAt ? new Date(status.lastSuccessAt).toLocaleString() : 'not yet'}
+            {registry?.timeZoneId ? ` · Time zone: ${registry.timeZoneId}` : ''}
+          </div>
+          <div>
+            <strong>OS AlarmManager next alarm clock:</strong>{' '}
+            {registry?.osNextAlarmClockMs
+              ? `${time(registry.osNextAlarmClockMs)} (${registry.osNextAlarmIsPlanaday ? 'confirmed owned by Planaday' : 'owned by another app'})`
+              : 'None reported by Android AlarmManager'}
+          </div>
+          <div>
+            <strong>Exact alarm access:</strong> {registry?.canScheduleExactAlarms === true ? 'Granted' : registry?.canScheduleExactAlarms === false ? 'Denied (inexact fallback)' : 'Unknown'} ·{' '}
+            <strong>Full-screen intent:</strong> {registry?.canUseFullScreenIntent === true ? 'Allowed' : registry?.canUseFullScreenIntent === false ? 'Restricted (notification fallback)' : 'Unknown'} ·{' '}
+            <strong>Notifications:</strong> {registry?.notificationsEnabled === true ? 'On' : registry?.notificationsEnabled === false ? 'Off' : 'Unknown'}
+          </div>
+        </div>
+      )}
+
       <ul className="dp-stack" style={{ listStyle: 'none', padding: 0, margin: 0, gap: 8 }}>
         {alarms.map(item => {
           const payload = item.payload as Record<string, unknown>;
           const reason = alarmIneligibility(item, settings, conflicts);
           const native = registry?.entries.find(entry => entry.alarmId === item.id);
           const state = !android ? null : !native ? (reason ? 'Nothing registered' : 'Not registered yet')
-            : native.active ? (reason ? 'Cancellation pending' : native.error ? `Problem: ${native.error}` : native.nextAtMs ? `Registered${native.exact ? '' : ', may be late'}` : 'Nothing upcoming')
+            : native.active ? (reason ? 'Cancellation pending' : native.error ? `Problem: ${native.error}` : native.nextAtMs ? `Registered · ${formatApiMode(native.scheduleApi, native.exact)}` : 'Nothing upcoming')
               : reason ? 'Cancellation confirmed' : 'Not registered yet';
           return (
             <li key={item.id} style={{ overflowWrap: 'anywhere' }}>
@@ -102,6 +207,39 @@ export function AlarmReliabilityPanel() {
           );
         })}
       </ul>
+
+      {timingSamples.length > 0 && (
+        <details className="dp-details" open>
+          <summary>Measured delivery timing ({timingSummary.count} {timingSummary.count === 1 ? 'sample' : 'samples'})</summary>
+          <p className="dp-muted" style={{ fontSize: '0.82rem', margin: '6px 0' }}>
+            Target objective on permissioned Android: audible start within 2s typical (investigate unexplained &gt;5s).
+            Audio start is measured separately from gradual volume fade-in.
+          </p>
+          <div style={{ fontSize: '0.84rem', marginBottom: 6 }}>
+            Median receiver: <strong>{formatSignedLatency(timingSummary.medianReceiverLatencyMs)}</strong> ·{' '}
+            {timingSummary.p95ReceiverLatencyMs !== null ? <>p95: <strong>{formatSignedLatency(timingSummary.p95ReceiverLatencyMs)}</strong> · </> : null}
+            Worst receiver: <strong>{formatSignedLatency(timingSummary.worstReceiverLatencyMs)}</strong> ·{' '}
+            Worst audio startup: <strong>{timingSummary.worstAudioDelayMs !== null ? `+${timingSummary.worstAudioDelayMs} ms` : 'n/a'}</strong> ·{' '}
+            Early deliveries: <strong>{timingSummary.earlyCount}</strong> ·{' '}
+            &gt;5s total: <strong>{timingSummary.over5sCount}</strong>
+          </div>
+          <ul style={{ fontSize: '0.82rem' }}>
+            {[...timingSamples].reverse().slice(0, 15).map((sample, idx) => (
+              <li key={`${sample.receiverWallMs}-${idx}`}>
+                <strong>{sample.kind}</strong> ({sample.alarmId}) · intended {time(sample.scheduledWallMs)} ·{' '}
+                receiver {formatSignedLatency(sample.receiverLatencyMs)} · notif +{sample.notifDelayMs} ms ·{' '}
+                audio start +{sample.audioDelayMs} ms · total {formatSignedLatency(sample.totalOnsetLatencyMs)} ·{' '}
+                API: {sample.scheduleApi || 'unknown'} · exact:{sample.exactPermitted ? 'yes' : 'no'} ·{' '}
+                FS:{sample.fullScreenAllowed ? 'allowed' : 'restricted'} ·{' '}
+                Doze:{sample.dozeMode ? 'yes' : 'no'} · Saver:{sample.batterySaver ? 'yes' : 'no'} ·{' '}
+                locked:{sample.keyguardLocked ? 'yes' : 'no'} · app:{sample.appAttached ? 'open' : 'background/cold'} ·{' '}
+                sound:{sample.soundSource || 'synth'}{sample.rampSec > 0 ? ` (ramp ${sample.rampSec}s)` : ''}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {Boolean(registry?.events.length) && (
         <details className="dp-details">
           <summary>Recent alarm activity</summary>
@@ -110,8 +248,9 @@ export function AlarmReliabilityPanel() {
           ))}</ul>
         </details>
       )}
-      <div className="dp-row" style={{ flexWrap: 'wrap' }}>
+      <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
         {android && <button type="button" className="dp-btn" disabled={busy} onClick={() => void repair()}>{busy ? 'Checking…' : 'Check and repair alarms'}</button>}
+        {android && <button type="button" className="dp-btn" onClick={() => void refresh()}>Refresh status</button>}
         <button type="button" className="dp-btn" onClick={() => void copy()}>Copy diagnostics</button>
       </div>
       {message && <p role="status">{message}</p>}

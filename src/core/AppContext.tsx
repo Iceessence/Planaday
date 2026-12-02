@@ -63,15 +63,19 @@ import {
 import {
   alarmIneligibility,
   canAlarmRingNow,
+  cancelManagedTimer,
   claimAlarmOccurrence,
   completeOnceAlarm,
+  hasNativeAlarmLedger,
   readNativeAlarmRegistry,
   reconcileAlarms,
+  scheduleManagedTimer,
   snoozeManagedAlarm,
   startAlarmAuthority,
 } from './alarmAuthority';
 import { audioCoordinator, type PlanadayAudioCategory } from './audioCoordinator';
 import {
+  computeMonotonicCountdownRemainingMs,
   computeNextAlarmTrigger,
   doesAlarmMatchMoment,
   normalizeAlarmPayload,
@@ -1010,6 +1014,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     else pushToast('Nothing to redo');
   }, [pushToast]);
 
+  const timerAnchorsRef = React.useRef<Map<string, { targetEndMs: number; anchorPerfMs: number; remainingAtAnchorMs: number }>>(new Map());
+  const nowPerf = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+
   const startCountdownTimer = useCallback(
     async (
       label: string,
@@ -1050,8 +1057,19 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         deviceId: settings.deviceId,
       };
       await batchApplyChanges(isStopwatch ? 'Started live timer' : 'Started timer', async () => [{ recordId: id, before: null, after: rec }], { skipUndo: true });
-      if (!isStopwatch && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
-        await scheduleNativeNotification(id, `Timer Done: ${label}`, `Your Planaday timer "${label}" finished!`, targetEndMs);
+      if (!isStopwatch) {
+        timerAnchorsRef.current.set(id, { targetEndMs, anchorPerfMs: nowPerf(), remainingAtAnchorMs: safeSec * 1000 });
+      }
+      if (!isStopwatch && settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
+        await scheduleManagedTimer({
+          timerId: id,
+          label,
+          remainingMs: safeSec * 1000,
+          targetWallMs: targetEndMs,
+          category: kind === 'pomodoro' || kind === 'interval' ? 'pomodoro_completion' : 'timer_completion',
+          customSound: opts?.customSound,
+          customVolume: opts?.customVolume ?? null,
+        });
       }
       if (isStopwatch) {
         pushToast(`Started live timer: ${label}`);
@@ -1069,10 +1087,11 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       }).catch(() => undefined);
       return id;
     },
-    [settings.activeWorkspaceId, settings.deviceId, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers, pushToast, logicalToday]
+    [settings.activeWorkspaceId, settings.deviceId, settings.notificationsEnabled, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers, pushToast, logicalToday]
   );
 
   const toggleTimerPause = useCallback(async (timerId: string) => {
+    const existingAnchor = timerAnchorsRef.current.get(timerId);
     const updated = await updateRecord<RunningTimer>(timerId, rec => {
       if (rec.type !== 'timer' || rec.deletedAt || rec.status !== 'active') return rec;
       const p = rec.payload;
@@ -1085,35 +1104,71 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             : { ...p, targetEndMs: now - Math.max(0, p.remainingSecWhenPaused) * 1000 },
         };
       }
-      return {
-        ...rec, payload: p.targetEndMs !== null
-          ? { ...p, targetEndMs: null, remainingSecWhenPaused: Math.max(0, Math.ceil((p.targetEndMs - now) / 1000)) }
-          : { ...p, targetEndMs: now + Math.max(1, p.remainingSecWhenPaused) * 1000 }
-      };
+      if (p.targetEndMs !== null) {
+        const remMs = existingAnchor && existingAnchor.targetEndMs === p.targetEndMs
+          ? computeMonotonicCountdownRemainingMs(existingAnchor.remainingAtAnchorMs, existingAnchor.anchorPerfMs, nowPerf())
+          : Math.max(0, p.targetEndMs - now);
+        return { ...rec, payload: { ...p, targetEndMs: null, remainingSecWhenPaused: Math.max(0, Math.ceil(remMs / 1000)) } };
+      }
+      const nextRemSec = Math.max(1, p.remainingSecWhenPaused);
+      return { ...rec, payload: { ...p, targetEndMs: now + nextRemSec * 1000 } };
     }, { skipUndo: true });
     if (!updated || updated.type !== 'timer' || updated.status !== 'active' || updated.deletedAt) return;
     if (updated.payload.kind === 'stopwatch') return;
-    if (updated.payload.targetEndMs === null) await cancelNativeNotification(timerId);
-    else if (settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
-      await scheduleNativeNotification(timerId, `Timer Done: ${updated.title}`, `Your Planaday timer "${updated.title}" finished!`, updated.payload.targetEndMs);
+    if (updated.payload.targetEndMs === null) {
+      timerAnchorsRef.current.delete(timerId);
+      await cancelManagedTimer(timerId, 'paused');
+    } else {
+      const remMs = Math.max(1000, updated.payload.remainingSecWhenPaused * 1000);
+      timerAnchorsRef.current.set(timerId, { targetEndMs: updated.payload.targetEndMs, anchorPerfMs: nowPerf(), remainingAtAnchorMs: remMs });
+      if (settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
+        await scheduleManagedTimer({
+          timerId,
+          label: updated.title,
+          remainingMs: remMs,
+          targetWallMs: updated.payload.targetEndMs,
+          category: updated.payload.kind === 'pomodoro' || updated.payload.kind === 'interval' ? 'pomodoro_completion' : 'timer_completion',
+          customSound: updated.payload.customSound,
+          customVolume: updated.payload.customVolume ?? null,
+        });
+      }
     }
   }, [settings.notificationsEnabled, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers]);
 
   const extendTimer = useCallback(async (timerId: string, addSec: number) => {
     if (!Number.isFinite(addSec) || addSec <= 0) return;
+    const existingAnchor = timerAnchorsRef.current.get(timerId);
     const updated = await updateRecord<RunningTimer>(timerId, rec => {
       if (rec.type !== 'timer' || rec.deletedAt || rec.status !== 'active') return rec;
       const p = rec.payload;
+      const curRemMs = p.targetEndMs === null
+        ? p.remainingSecWhenPaused * 1000
+        : (existingAnchor && existingAnchor.targetEndMs === p.targetEndMs
+            ? computeMonotonicCountdownRemainingMs(existingAnchor.remainingAtAnchorMs, existingAnchor.anchorPerfMs, nowPerf())
+            : Math.max(0, p.targetEndMs - Date.now()));
+      const nextRemMs = curRemMs + addSec * 1000;
       return {
         ...rec, payload: {
           ...p, durationSec: p.durationSec + addSec,
-          targetEndMs: p.targetEndMs === null ? null : Math.max(Date.now(), p.targetEndMs) + addSec * 1000,
-          remainingSecWhenPaused: p.remainingSecWhenPaused + addSec
+          targetEndMs: p.targetEndMs === null ? null : Date.now() + nextRemMs,
+          remainingSecWhenPaused: Math.ceil(nextRemMs / 1000)
         }
       };
     }, { skipUndo: true });
-    if (updated?.type === 'timer' && updated.status === 'active' && !updated.deletedAt && updated.payload.targetEndMs !== null && settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
-      await scheduleNativeNotification(timerId, `Timer Done: ${updated.title}`, `Your Planaday timer "${updated.title}" finished!`, updated.payload.targetEndMs);
+    if (updated?.type === 'timer' && updated.status === 'active' && !updated.deletedAt && updated.payload.targetEndMs !== null) {
+      const remMs = Math.max(1000, updated.payload.targetEndMs - Date.now());
+      timerAnchorsRef.current.set(timerId, { targetEndMs: updated.payload.targetEndMs, anchorPerfMs: nowPerf(), remainingAtAnchorMs: remMs });
+      if (settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
+        await scheduleManagedTimer({
+          timerId,
+          label: updated.title,
+          remainingMs: remMs,
+          targetWallMs: updated.payload.targetEndMs,
+          category: updated.payload.kind === 'pomodoro' || updated.payload.kind === 'interval' ? 'pomodoro_completion' : 'timer_completion',
+          customSound: updated.payload.customSound,
+          customVolume: updated.payload.customVolume ?? null,
+        });
+      }
     }
   }, [settings.notificationsEnabled, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers]);
 
@@ -1123,17 +1178,36 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       await extendTimer(timerId, deltaSec);
       return;
     }
+    const existingAnchor = timerAnchorsRef.current.get(timerId);
     const now = Date.now();
     const updated = await updateRecord<RunningTimer>(timerId, rec => {
       if (rec.type !== 'timer' || rec.deletedAt || rec.status !== 'active' || rec.payload.kind === 'stopwatch') return rec;
       const p = rec.payload;
       const nextDuration = Math.max(5, p.durationSec + deltaSec);
-      const nextEnd = p.targetEndMs === null ? null : Math.max(now + 1000, p.targetEndMs + deltaSec * 1000);
-      const nextRem = Math.max(1, p.remainingSecWhenPaused + deltaSec);
+      const curRemMs = p.targetEndMs === null
+        ? p.remainingSecWhenPaused * 1000
+        : (existingAnchor && existingAnchor.targetEndMs === p.targetEndMs
+            ? computeMonotonicCountdownRemainingMs(existingAnchor.remainingAtAnchorMs, existingAnchor.anchorPerfMs, nowPerf())
+            : Math.max(0, p.targetEndMs - now));
+      const nextRemMs = Math.max(1000, curRemMs + deltaSec * 1000);
+      const nextEnd = p.targetEndMs === null ? null : now + nextRemMs;
+      const nextRem = Math.max(1, Math.ceil(nextRemMs / 1000));
       return { ...rec, payload: { ...p, durationSec: nextDuration, targetEndMs: nextEnd, remainingSecWhenPaused: nextRem } };
     }, { skipUndo: true });
-    if (updated?.type === 'timer' && updated.status === 'active' && !updated.deletedAt && updated.payload.targetEndMs !== null && settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
-      await scheduleNativeNotification(timerId, `Timer Done: ${updated.title}`, `Your Planaday timer "${updated.title}" finished!`, updated.payload.targetEndMs);
+    if (updated?.type === 'timer' && updated.status === 'active' && !updated.deletedAt && updated.payload.targetEndMs !== null) {
+      const remMs = Math.max(1000, updated.payload.targetEndMs - Date.now());
+      timerAnchorsRef.current.set(timerId, { targetEndMs: updated.payload.targetEndMs, anchorPerfMs: nowPerf(), remainingAtAnchorMs: remMs });
+      if (settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
+        await scheduleManagedTimer({
+          timerId,
+          label: updated.title,
+          remainingMs: remMs,
+          targetWallMs: updated.payload.targetEndMs,
+          category: updated.payload.kind === 'pomodoro' || updated.payload.kind === 'interval' ? 'pomodoro_completion' : 'timer_completion',
+          customSound: updated.payload.customSound,
+          customVolume: updated.payload.customVolume ?? null,
+        });
+      }
     }
   }, [extendTimer, settings.notificationsEnabled, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers]);
 
@@ -1150,13 +1224,27 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     }, { skipUndo: true });
     if (!updated || updated.type !== 'timer' || updated.payload.kind === 'stopwatch') return;
     if (updated.payload.targetEndMs === null) {
-      await cancelNativeNotification(timerId);
-    } else if (settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
-      await scheduleNativeNotification(timerId, `Timer Done: ${updated.title}`, `Your Planaday timer "${updated.title}" finished!`, updated.payload.targetEndMs);
+      timerAnchorsRef.current.delete(timerId);
+      await cancelManagedTimer(timerId, 'restarted_paused');
+    } else {
+      const remMs = Math.max(1000, (updated.payload.durationSec || 60) * 1000);
+      timerAnchorsRef.current.set(timerId, { targetEndMs: updated.payload.targetEndMs, anchorPerfMs: nowPerf(), remainingAtAnchorMs: remMs });
+      if (settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers) {
+        await scheduleManagedTimer({
+          timerId,
+          label: updated.title,
+          remainingMs: remMs,
+          targetWallMs: updated.payload.targetEndMs,
+          category: updated.payload.kind === 'pomodoro' || updated.payload.kind === 'interval' ? 'pomodoro_completion' : 'timer_completion',
+          customSound: updated.payload.customSound,
+          customVolume: updated.payload.customVolume ?? null,
+        });
+      }
     }
   }, [settings.notificationsEnabled, settings.notificationPrefs.enabled, settings.notificationPrefs.notifyTimers]);
 
   const dismissTimer = useCallback(async (timerId: string) => {
+    timerAnchorsRef.current.delete(timerId);
     await batchApplyChanges('Finished timer', async () => {
       const rec = await db.records.get(timerId);
       if (!rec || rec.deletedAt || rec.type !== 'timer' || rec.status !== 'active') return [];
@@ -1174,56 +1262,83 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       });
       return [{ recordId: rec.id, before: rec, after: { ...rec, status: 'done', updatedAt: timestamp, rev: rec.rev + 1, deviceId: settings.deviceId } }];
     }, { skipUndo: true });
-    await cancelNativeNotification(timerId);
+    await cancelManagedTimer(timerId, 'dismissed');
     await cancelNativeChronometerNotification(timerId);
   }, [logicalToday, settings.deviceId]);
 
-  // Timer deadlines tick every second; calendar and chore matching runs at most once per minute.
+  // Timer deadlines and alarms tick every second when active so foreground alerts never wait on a 5-second poll.
   useEffect(() => {
-    const intervalMs = runningTimers.some(t => t.targetEndMs !== null) ? 1000 : 5000;
+    const intervalMs = (runningTimers.some(t => t.targetEndMs !== null) || runnableAlarms.length > 0) ? 1000 : 5000;
     const tick = () => {
       const prefs = settings.notificationPrefs;
       if (!settings.notificationsEnabled || !prefs.enabled) return;
 
       const nowMs = Date.now();
+      const perfNow = nowPerf();
       const d = new Date(nowMs);
       const nowMin = d.getHours() * 60 + d.getMinutes();
       const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
-      // 1. Timers (honors per-timer customSound & customVolume overrides + optional auto-repeat!)
+      // 1. Timers (monotonic in-session countdown tracking, honors per-timer customSound & customVolume + optional auto-repeat!)
       if (prefs.notifyTimers && runningTimers.length > 0) {
         for (const t of runningTimers) {
           if (t.kind === 'stopwatch') continue;
-          if (t.targetEndMs !== null && t.targetEndMs <= nowMs && nowMs - t.targetEndMs < 15000) {
+          if (t.targetEndMs === null) {
+            timerAnchorsRef.current.delete(t.id);
+            continue;
+          }
+          let anchor = timerAnchorsRef.current.get(t.id);
+          if (!anchor || anchor.targetEndMs !== t.targetEndMs) {
+            const initialRem = Math.max(0, t.targetEndMs - nowMs);
+            // If timer was already past due on load within the 15s window, allow expiry; if older, skip stale fire.
+            if (t.targetEndMs <= nowMs && nowMs - t.targetEndMs >= 15000) continue;
+            anchor = { targetEndMs: t.targetEndMs, anchorPerfMs: perfNow, remainingAtAnchorMs: initialRem };
+            timerAnchorsRef.current.set(t.id, anchor);
+          }
+          const remainingMs = computeMonotonicCountdownRemainingMs(anchor.remainingAtAnchorMs, anchor.anchorPerfMs, perfNow);
+          if (remainingMs <= 0) {
             const key = `tmr:${t.id}:${t.targetEndMs}`;
             if (!firedAlertsRef.current.has(key)) {
               firedAlertsRef.current.add(key);
-              const autoRepeat = Boolean(settings.modulePrefs?.defaultTimerAutoRepeat && t.kind === 'countdown' && t.durationSec > 0);
-              notifyUser(
-                'timer',
-                `Timer Finished: ${t.label}`,
-                autoRepeat ? 'Auto-repeating countdown now. Tap Stop in Planaday anytime.' : 'Tap to stop or add time in Planaday.',
-                {
-                  customSound: t.customSound,
-                  customVolume: t.customVolume ?? null,
-                  audioCategory: t.kind === 'pomodoro' || t.kind === 'interval' ? 'pomodoro_completion' : 'timer_completion',
-                  dedupeKey: `tmr_done:${t.id}:${t.targetEndMs}`,
+              void (async () => {
+                // On Android with native timer scheduling, only one authority fires the completion sound.
+                if (hasNativeAlarmLedger() && !(await claimAlarmOccurrence(t.id, t.targetEndMs!))) return;
+                const autoRepeat = Boolean(settings.modulePrefs?.defaultTimerAutoRepeat && t.kind === 'countdown' && t.durationSec > 0);
+                notifyUser(
+                  'timer',
+                  `Timer Finished: ${t.label}`,
+                  autoRepeat ? 'Auto-repeating countdown now. Tap Stop in Planaday anytime.' : 'Tap to stop or add time in Planaday.',
+                  {
+                    customSound: t.customSound,
+                    customVolume: t.customVolume ?? null,
+                    audioCategory: t.kind === 'pomodoro' || t.kind === 'interval' ? 'pomodoro_completion' : 'timer_completion',
+                    dedupeKey: `tmr_done:${t.id}:${t.targetEndMs}`,
+                  }
+                );
+                void evaluateAutomations('focus_timer_ended', {
+                  subjectName: t.label,
+                  category: t.kind,
+                  todayIso: logicalToday,
+                  idempotencyKey: `tmr_auto:${t.id}:${t.targetEndMs}`,
+                }).catch(() => undefined);
+                if (autoRepeat) {
+                  const nextEndMs = Date.now() + t.durationSec * 1000;
+                  timerAnchorsRef.current.set(t.id, { targetEndMs: nextEndMs, anchorPerfMs: nowPerf(), remainingAtAnchorMs: t.durationSec * 1000 });
+                  void updateRecord<RunningTimer>(t.id, (cur) => ({
+                    ...cur,
+                    payload: { ...cur.payload, targetEndMs: nextEndMs, remainingSecWhenPaused: t.durationSec },
+                  }), { skipUndo: true }).catch(console.error);
+                  void scheduleManagedTimer({
+                    timerId: t.id,
+                    label: t.label,
+                    remainingMs: t.durationSec * 1000,
+                    targetWallMs: nextEndMs,
+                    category: 'timer_completion',
+                    customSound: t.customSound,
+                    customVolume: t.customVolume ?? null,
+                  });
                 }
-              );
-              void evaluateAutomations('focus_timer_ended', {
-                subjectName: t.label,
-                category: t.kind,
-                todayIso: logicalToday,
-                idempotencyKey: `tmr_auto:${t.id}:${t.targetEndMs}`,
-              }).catch(() => undefined);
-              if (autoRepeat) {
-                const nextEndMs = nowMs + t.durationSec * 1000;
-                void updateRecord<RunningTimer>(t.id, (cur) => ({
-                  ...cur,
-                  payload: { ...cur.payload, targetEndMs: nextEndMs, remainingSecWhenPaused: t.durationSec },
-                }), { skipUndo: true }).catch(console.error);
-                void scheduleNativeNotification(t.id, `Timer Done: ${t.label}`, `Your Planaday timer "${t.label}" finished!`, nextEndMs);
-              }
+              })().catch(console.error);
             }
           }
         }
@@ -1232,13 +1347,17 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       // Minute-boundary gate: skip alarm/event/chore/medication scans if we already checked this HH:MM
       const calDateIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const minuteKey = `${calDateIso}:${hhmm}`;
+      const occurrenceMs = new Date(d).setSeconds(0, 0);
+      // On Android with native exact scheduling, give AlarmManager a 2.5s lead window so native setAlarmClock
+      // remains the primary delivery path (with full native timing telemetry and full-screen lock-screen UI).
+      const nativeLeadActive = hasNativeAlarmLedger() && (nowMs - occurrenceMs < 2500);
       if (lastMinuteCheckedRef.current === minuteKey) return;
+      if (nativeLeadActive && prefs.notifyAlarms && runnableAlarms.length > 0) return;
       lastMinuteCheckedRef.current = minuteKey;
 
       // 2. Smart Alarms (respects scheduled one-time dates, repeat days of week, & chosen ringtone!)
       if (prefs.notifyAlarms && runnableAlarms.length > 0) {
         const weekday = d.getDay();
-        const occurrenceMs = new Date(d).setSeconds(0, 0);
         for (const a of runnableAlarms) {
           const rawP = a.payload as Record<string, unknown>;
           const p = normalizeAlarmPayload(rawP);

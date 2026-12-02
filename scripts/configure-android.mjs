@@ -51,6 +51,7 @@ const permissions = [
   'ACCESS_NETWORK_STATE',
   'POST_NOTIFICATIONS',
   'SCHEDULE_EXACT_ALARM',
+  'USE_FULL_SCREEN_INTENT',
   'RECEIVE_BOOT_COMPLETED',
   'VIBRATE',
   'WAKE_LOCK',
@@ -121,6 +122,18 @@ if (!manifest.includes('PlanadayAlarmReceiver')) {
             </intent-filter>
         </receiver>`);
 }
+if (!manifest.includes('PlanadayAlarmActivity')) {
+  serviceAndReceiverBlocks.push(`
+        <activity
+            android:name=".PlanadayAlarmActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />`);
+}
 if (!manifest.includes('PlanadayAlarmBootReceiver')) {
   serviceAndReceiverBlocks.push(`
         <receiver
@@ -128,6 +141,7 @@ if (!manifest.includes('PlanadayAlarmBootReceiver')) {
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
@@ -181,6 +195,7 @@ const nativeFiles = [
   'PlanadayChronometerReceiver.java',
   'PlanadayBillingPlugin.java',
   'PlanadayAlarmAudioService.java',
+  'PlanadayAlarmActivity.java',
   'PlanadayAlarmReceiver.java',
   'PlanadayAlarmLedger.java',
   'PlanadayAlarmScheduler.java',

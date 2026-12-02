@@ -22,23 +22,32 @@ import java.util.TimeZone;
 import java.util.zip.CRC32;
 
 /**
- * Durable record of which Planaday alarms may ring on this device. Plain Java with no Android types, so the rules run
- * in ordinary JVM tests. The receiver consults it even when the WebView is not running.
+ * Durable record of which Planaday alarms and countdown timers may ring on this device. Plain Java with no Android
+ * types, so the rules run in ordinary JVM tests. The receiver consults it even when the WebView is not running.
  *
  * Every entry carries the logical alarm ID, a schedule revision and a sequence number from the planner. Removing an
  * alarm leaves an inactive entry, so a late callback or an older request cannot bring it back.
+ *
+ * Format 2 adds per-entry scheduling API provenance, monotonic countdown timer anchors, and a bounded ring buffer of
+ * sanitized delivery timing samples (no alarm titles or personal notes). Format 1 files from 5.0.4 are read seamlessly.
  */
 final class PlanadayAlarmLedger {
     static final String KIND_MAIN = "main";
     static final String KIND_SNOOZE = "snooze";
+    static final String KIND_TIMER = "timer";
+    static final String TYPE_ALARM = "alarm";
+    static final String TYPE_TIMER = "timer";
+
     /** A due alarm can arrive late when Android uses inexact delivery. Keep it valid for this long. */
     static final long DUE_RETENTION_MS = 2L * 60 * 60 * 1000;
     static final long TOMBSTONE_RETENTION_MS = 120L * 24 * 60 * 60 * 1000;
 
     private static final int MAGIC = 0x504C4131; // PLA1
-    private static final int FORMAT = 1;
+    private static final int FORMAT_V1 = 1;
+    private static final int FORMAT = 2;
     private static final int MAX_EVENTS = 60;
     private static final int MAX_FIRED = 24;
+    private static final int MAX_TIMING_SAMPLES = 30;
 
     static final class Occurrence {
         final long atMs;
@@ -78,6 +87,14 @@ final class PlanadayAlarmLedger {
         long snoozeAtMs;
         boolean exact;
         String lastError = "";
+        String scheduleApi = ""; // setAlarmClock | setExactAndAllowWhileIdle | setAndAllowWhileIdle | failed
+        long scheduledAtWallMs;
+        long scheduledAtElapsedMs;
+        String timeZoneId = "";
+        String entryType = TYPE_ALARM; // alarm | timer
+        long timerRemainingMs;
+        long timerAnchoredElapsedMs;
+        long timerTargetWallMs;
         List<Occurrence> occurrences = new ArrayList<>();
         Set<Long> due = new HashSet<>();
         List<Long> fired = new ArrayList<>();
@@ -99,12 +116,18 @@ final class PlanadayAlarmLedger {
     static final class Handle {
         final String alarmId;
         final String kind;
-        final long atMs;
+        final long atMs; // Wall epoch for main/snooze, or target wall epoch for timer identity
+        final long triggerElapsedMs; // Non-zero for ELAPSED_REALTIME_WAKEUP timers
 
         Handle(String alarmId, String kind, long atMs) {
+            this(alarmId, kind, atMs, 0L);
+        }
+
+        Handle(String alarmId, String kind, long atMs, long triggerElapsedMs) {
             this.alarmId = alarmId;
             this.kind = kind;
             this.atMs = atMs;
+            this.triggerElapsedMs = triggerElapsedMs;
         }
     }
 
@@ -119,10 +142,12 @@ final class PlanadayAlarmLedger {
     static final class Decision {
         final boolean fire;
         final String reason;
+        final long latencyMs; // Signed: negative means early, positive means late
 
-        Decision(boolean fire, String reason) {
+        Decision(boolean fire, String reason, long latencyMs) {
             this.fire = fire;
             this.reason = reason;
+            this.latencyMs = latencyMs;
         }
     }
 
@@ -140,10 +165,37 @@ final class PlanadayAlarmLedger {
         }
     }
 
+    /** Sanitized timing record for one alarm or timer delivery (no titles or personal notes). */
+    static final class TimingSample {
+        String alarmId = "";
+        String kind = KIND_MAIN;
+        String scheduleApi = "";
+        long scheduledWallMs;
+        long receiverWallMs;
+        long receiverLatencyMs; // Signed: receiverWallMs - scheduledWallMs
+        long notifDelayMs = -1L; // notifElapsedMs - receiverElapsedMs
+        long fullScreenDelayMs = -1L; // fullScreenElapsedMs - receiverElapsedMs
+        long audioDelayMs = -1L; // audioStartElapsedMs - receiverElapsedMs
+        long totalOnsetLatencyMs = Long.MIN_VALUE; // audioStartWallMs - scheduledWallMs (signed)
+        boolean exactPermitted;
+        boolean fullScreenAllowed;
+        boolean fullScreenAttached;
+        boolean dozeMode;
+        boolean batterySaver;
+        boolean screenInteractive;
+        boolean keyguardLocked;
+        boolean ignoringBatteryOpt;
+        boolean appAttached;
+        String soundSource = ""; // synth | custom | synth_fallback
+        int rampSec;
+        String timeZoneId = "";
+    }
+
     boolean initialized;
     boolean corrupt;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final List<Event> events = new ArrayList<>();
+    private final List<TimingSample> timingSamples = new ArrayList<>();
 
     Collection<Entry> entries() {
         return entries.values();
@@ -157,17 +209,38 @@ final class PlanadayAlarmLedger {
         return events;
     }
 
+    List<TimingSample> timingSamples() {
+        return timingSamples;
+    }
+
     void log(long nowMs, String alarmId, String kind, String detail) {
         events.add(new Event(nowMs, alarmId, kind, detail));
         while (events.size() > MAX_EVENTS) events.remove(0);
     }
 
-    /** Replace the complete set of alarms that may ring. Anything left out stops being eligible. */
+    void recordTiming(TimingSample sample) {
+        if (sample == null) return;
+        timingSamples.add(sample);
+        while (timingSamples.size() > MAX_TIMING_SAMPLES) timingSamples.remove(0);
+    }
+
+    void attachFullScreenDelay(String alarmId, long delayMs) {
+        for (int i = timingSamples.size() - 1; i >= 0; i--) {
+            TimingSample sample = timingSamples.get(i);
+            if (sample.alarmId.equals(alarmId) && sample.fullScreenDelayMs < 0) {
+                sample.fullScreenDelayMs = Math.max(0L, delayMs);
+                return;
+            }
+        }
+    }
+
+    /** Replace the complete set of alarms that may ring. Anything left out stops being eligible. Timers are managed separately. */
     Plan apply(String scope, long seq, List<Request> requests, long nowMs) {
         Plan plan = new Plan();
         Set<String> wanted = new HashSet<>();
         for (Request request : requests) wanted.add(request.alarmId);
         for (Entry entry : entries.values()) {
+            if (TYPE_TIMER.equals(entry.entryType)) continue;
             if (!entry.active || wanted.contains(entry.alarmId) || entry.seq > seq) continue;
             deactivate(entry, seq, entry.scope.equals(scope) ? "not_eligible" : "other_account", nowMs, plan);
         }
@@ -198,6 +271,7 @@ final class PlanadayAlarmLedger {
                 entry.fired.clear();
                 entry.changedAtMs = nowMs;
             }
+            entry.entryType = TYPE_ALARM;
             entry.scope = scope;
             entry.revision = request.revision;
             entry.seq = seq;
@@ -214,7 +288,46 @@ final class PlanadayAlarmLedger {
         return plan;
     }
 
-    /** Make one alarm ineligible. Unknown IDs also get a marker, so late callbacks stay silent. */
+    /** Schedule a duration-based countdown timer anchored to monotonic elapsed time, with wall-clock persistence for reboot. */
+    Plan scheduleTimer(String timerId, long seq, long remainingMs, long targetWallMs, long nowWallMs, long nowElapsedMs,
+            Map<String, String> params) {
+        Plan plan = new Plan();
+        if (timerId == null || timerId.isEmpty() || remainingMs <= 0L) return plan;
+        Entry entry = entries.get(timerId);
+        if (entry == null) {
+            entry = new Entry(timerId);
+            entries.put(timerId, entry);
+        }
+        cancelHandles(entry, plan);
+        entry.entryType = TYPE_TIMER;
+        entry.scope = "timer";
+        entry.revision = "timer|" + targetWallMs + "|" + remainingMs;
+        entry.seq = Math.max(seq, entry.seq);
+        entry.active = true;
+        entry.reason = "";
+        entry.changedAtMs = nowWallMs;
+        entry.snoozeAtMs = 0;
+        entry.due.clear();
+        entry.fired.clear();
+        entry.timerRemainingMs = remainingMs;
+        entry.timerAnchoredElapsedMs = nowElapsedMs;
+        entry.timerTargetWallMs = targetWallMs;
+        entry.occurrences = new ArrayList<>();
+        entry.occurrences.add(new Occurrence(targetWallMs, ""));
+        entry.params = new LinkedHashMap<>(params);
+        entry.armedMain.add(targetWallMs);
+        plan.arm.add(new Handle(timerId, KIND_TIMER, targetWallMs, nowElapsedMs + remainingMs));
+        initialized = true;
+        corrupt = false;
+        return plan;
+    }
+
+    /** Cancel a countdown timer immediately and stop any ringing completion alert. */
+    Plan cancelTimer(String timerId, long seq, String reason, long nowWallMs) {
+        return invalidate(timerId, seq, reason, nowWallMs);
+    }
+
+    /** Make one alarm or timer ineligible. Unknown IDs also get a marker, so late callbacks stay silent. */
     Plan invalidate(String alarmId, long seq, String reason, long nowMs) {
         Plan plan = new Plan();
         Entry entry = entries.get(alarmId);
@@ -226,7 +339,7 @@ final class PlanadayAlarmLedger {
         return plan;
     }
 
-    /** Called when Android delivers a managed callback. A positive answer also records the delivery. */
+    /** Called when Android delivers a managed callback. A positive answer also records the delivery and signed latency. */
     Decision decide(String alarmId, String revision, String kind, long atMs, long nowMs) {
         Entry entry = entries.get(alarmId);
         String refusal = null;
@@ -235,21 +348,34 @@ final class PlanadayAlarmLedger {
         else if (!entry.revision.equals(revision)) refusal = "obsolete_revision";
         else if (KIND_SNOOZE.equals(kind)) {
             if (entry.snoozeAtMs != atMs || atMs == 0) refusal = "obsolete_snooze";
+        } else if (KIND_TIMER.equals(kind)) {
+            if (entry.fired.contains(atMs)) refusal = "duplicate";
+            else if (entry.timerTargetWallMs != atMs && !hasOccurrence(entry, atMs)) refusal = "obsolete_timer";
         } else if (entry.fired.contains(atMs)) refusal = "duplicate";
         else if (!entry.due.contains(atMs) && !hasOccurrence(entry, atMs)) refusal = "obsolete_occurrence";
+        long latencyMs = nowMs - atMs;
         if (refusal != null) {
             log(nowMs, alarmId, "suppressed", refusal);
-            return new Decision(false, refusal);
+            return new Decision(false, refusal, latencyMs);
         }
         if (KIND_SNOOZE.equals(kind)) {
             entry.snoozeAtMs = 0;
             entry.armedSnooze = 0;
+        } else if (KIND_TIMER.equals(kind)) {
+            markFired(entry, atMs);
+            entry.armedMain.remove(atMs);
+            entry.active = false;
+            entry.reason = "completed";
+            entry.changedAtMs = nowMs;
         } else {
             markFired(entry, atMs);
             entry.armedMain.remove(atMs);
         }
-        log(nowMs, alarmId, "delivered", kind + " late " + Math.max(0, nowMs - atMs) + " ms");
-        return new Decision(true, "");
+        String timingNote = latencyMs < 0
+                ? kind + " early " + (-latencyMs) + " ms"
+                : kind + " late " + latencyMs + " ms";
+        log(nowMs, alarmId, "delivered", timingNote);
+        return new Decision(true, "", latencyMs);
     }
 
     /** The open app wants to ring. Only the first of the app and the Android callback gets to. */
@@ -258,13 +384,18 @@ final class PlanadayAlarmLedger {
         if (entry == null || !entry.active) return true; // The planner has already checked its own record.
         if (entry.fired.contains(atMs)) return false;
         markFired(entry, atMs);
+        if (TYPE_TIMER.equals(entry.entryType)) {
+            entry.active = false;
+            entry.reason = "completed";
+            entry.changedAtMs = nowMs;
+        }
         log(nowMs, alarmId, "delivered", "app");
         return true;
     }
 
     Plan snooze(String alarmId, long atMs, long nowMs) {
         Entry entry = entries.get(alarmId);
-        if (entry == null || !entry.active || atMs <= nowMs) return null;
+        if (entry == null || !entry.active || TYPE_TIMER.equals(entry.entryType) || atMs <= nowMs) return null;
         Plan plan = new Plan();
         if (entry.armedSnooze != 0) plan.cancel.add(new Handle(alarmId, KIND_SNOOZE, entry.armedSnooze));
         entry.snoozeAtMs = atMs;
@@ -274,17 +405,49 @@ final class PlanadayAlarmLedger {
         return plan;
     }
 
-    /** True while an alarm that was allowed to fire may keep ringing. */
+    /** True while an alarm or timer that was allowed to fire may keep ringing. */
     boolean mayRing(String alarmId, String revision) {
         Entry entry = entries.get(alarmId);
-        return entry != null && entry.active && entry.revision.equals(revision);
+        if (entry == null || !entry.revision.equals(revision)) return false;
+        if (TYPE_TIMER.equals(entry.entryType)) return entry.active || "completed".equals(entry.reason);
+        return entry.active;
     }
 
-    /** Register what is still ahead after a boot, update, clock or time zone change. Missed alarms are not replayed. */
+    /** Register what is still ahead after a boot, update, clock, timezone or permission change. Missed alarms are not replayed. */
     Plan rearm(boolean zoneChanged, boolean registrationsLost, TimeZone zone, long nowMs) {
+        return rearm(zoneChanged, registrationsLost, zone, nowMs, 0L);
+    }
+
+    Plan rearm(boolean zoneChanged, boolean registrationsLost, TimeZone zone, long nowMs, long nowElapsedMs) {
         Plan plan = new Plan();
         for (Entry entry : entries.values()) {
             if (!entry.active) continue;
+            if (TYPE_TIMER.equals(entry.entryType)) {
+                if (registrationsLost) {
+                    // After reboot, monotonic elapsed time resets; reconstruct remaining duration from persisted target wall time.
+                    entry.armedMain.clear();
+                    long remaining = entry.timerTargetWallMs - nowMs;
+                    if (remaining > 500L) {
+                        entry.timerRemainingMs = remaining;
+                        entry.timerAnchoredElapsedMs = nowElapsedMs;
+                        entry.armedMain.add(entry.timerTargetWallMs);
+                        plan.arm.add(new Handle(entry.alarmId, KIND_TIMER, entry.timerTargetWallMs, nowElapsedMs + remaining));
+                    } else {
+                        entry.active = false;
+                        entry.reason = "missed_reboot";
+                        entry.changedAtMs = nowMs;
+                        log(nowMs, entry.alarmId, "missed", "timer device off");
+                    }
+                } else if (!zoneChanged && nowElapsedMs > 0L) {
+                    // Permission or package-replace refresh: re-arm with exact monotonic remaining duration, immune to wall-clock shifts!
+                    long elapsedSinceAnchor = Math.max(0L, nowElapsedMs - entry.timerAnchoredElapsedMs);
+                    long remaining = entry.timerRemainingMs - elapsedSinceAnchor;
+                    if (remaining > 500L) {
+                        plan.arm.add(new Handle(entry.alarmId, KIND_TIMER, entry.timerTargetWallMs, nowElapsedMs + remaining));
+                    }
+                }
+                continue;
+            }
             if (registrationsLost) {
                 for (Long atMs : entry.armedMain) {
                     if (atMs <= nowMs && !entry.fired.contains(atMs)) log(nowMs, entry.alarmId, "missed", "device off");
@@ -314,11 +477,14 @@ final class PlanadayAlarmLedger {
     Plan armFollowing(String alarmId, long nowMs) {
         Plan plan = new Plan();
         Entry entry = entries.get(alarmId);
-        if (entry != null && entry.active) armNext(entry, nowMs, plan);
+        if (entry != null && entry.active && !TYPE_TIMER.equals(entry.entryType)) armNext(entry, nowMs, plan);
         return plan;
     }
 
     long nextAtMs(Entry entry, long nowMs) {
+        if (TYPE_TIMER.equals(entry.entryType)) {
+            return entry.active && entry.timerTargetWallMs > nowMs ? entry.timerTargetWallMs : 0;
+        }
         long best = entry.snoozeAtMs > nowMs ? entry.snoozeAtMs : 0;
         for (Occurrence occurrence : entry.occurrences) {
             if (occurrence.atMs > nowMs && !entry.fired.contains(occurrence.atMs) && (best == 0 || occurrence.atMs < best)) best = occurrence.atMs;
@@ -335,6 +501,9 @@ final class PlanadayAlarmLedger {
         entry.due.clear();
         entry.occurrences = new ArrayList<>();
         entry.params = new LinkedHashMap<>();
+        entry.timerRemainingMs = 0;
+        entry.timerAnchoredElapsedMs = 0;
+        entry.timerTargetWallMs = 0;
         plan.stop.add(entry.alarmId);
         if (changed) {
             entry.reason = reason;
@@ -344,7 +513,8 @@ final class PlanadayAlarmLedger {
     }
 
     private void cancelHandles(Entry entry, Plan plan) {
-        for (Long atMs : entry.armedMain) plan.cancel.add(new Handle(entry.alarmId, KIND_MAIN, atMs));
+        String mainKind = TYPE_TIMER.equals(entry.entryType) ? KIND_TIMER : KIND_MAIN;
+        for (Long atMs : entry.armedMain) plan.cancel.add(new Handle(entry.alarmId, mainKind, atMs));
         if (entry.armedSnooze != 0) plan.cancel.add(new Handle(entry.alarmId, KIND_SNOOZE, entry.armedSnooze));
         entry.armedMain.clear();
         entry.armedSnooze = 0;
@@ -400,17 +570,42 @@ final class PlanadayAlarmLedger {
         for (String alarmId : old) entries.remove(alarmId);
     }
 
+    /**
+     * Converts a local wall-clock string ("yyyy-MM-ddTHH:mm") into an epoch millisecond in `zone`.
+     * Policy for DST transitions:
+     * - Spring-forward gap (non-existent local time): advances to the first valid instant after the gap (never early).
+     * - Fall-back overlap (ambiguous local time): deterministically selects the first (earlier DST) occurrence so a
+     *   daily alarm never fires twice on fall-back day.
+     */
     static long wallClockToEpoch(String local, TimeZone zone) {
         if (local == null || !local.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}")) return -1;
+        int year = Integer.parseInt(local.substring(0, 4));
+        int month = Integer.parseInt(local.substring(5, 7)) - 1;
+        int day = Integer.parseInt(local.substring(8, 10));
+        int hour = Integer.parseInt(local.substring(11, 13));
+        int minute = Integer.parseInt(local.substring(14, 16));
         Calendar calendar = new GregorianCalendar(zone);
         calendar.clear();
-        calendar.set(Integer.parseInt(local.substring(0, 4)), Integer.parseInt(local.substring(5, 7)) - 1,
-                Integer.parseInt(local.substring(8, 10)), Integer.parseInt(local.substring(11, 13)),
-                Integer.parseInt(local.substring(14, 16)), 0);
-        return calendar.getTimeInMillis();
+        calendar.set(year, month, day, hour, minute, 0);
+        long epoch = calendar.getTimeInMillis();
+        // On DST fall-back overlap, GregorianCalendar can pick standard time; check one DST savings earlier to pick
+        // the first valid occurrence with the exact same local wall-clock hour and minute.
+        int savings = zone.getDSTSavings();
+        if (savings > 0) {
+            Calendar earlier = new GregorianCalendar(zone);
+            earlier.setTimeInMillis(epoch - savings);
+            if (earlier.get(Calendar.YEAR) == year
+                    && earlier.get(Calendar.MONTH) == month
+                    && earlier.get(Calendar.DAY_OF_MONTH) == day
+                    && earlier.get(Calendar.HOUR_OF_DAY) == hour
+                    && earlier.get(Calendar.MINUTE) == minute) {
+                return earlier.getTimeInMillis();
+            }
+        }
+        return epoch;
     }
 
-    // Storage. One checksummed file written to a temporary name first.
+    // Storage. One checksummed file written to a temporary name first. Supports reading Format 1 and Format 2.
 
     static PlanadayAlarmLedger read(File file) {
         PlanadayAlarmLedger ledger = new PlanadayAlarmLedger();
@@ -419,7 +614,9 @@ final class PlanadayAlarmLedger {
         try {
             byte[] bytes = readAll(source);
             DataInputStream header = new DataInputStream(new ByteArrayInputStream(bytes));
-            if (header.readInt() != MAGIC || header.readInt() != FORMAT) throw new IOException("format");
+            if (header.readInt() != MAGIC) throw new IOException("magic");
+            int format = header.readInt();
+            if (format != FORMAT_V1 && format != FORMAT) throw new IOException("format");
             long checksum = header.readLong();
             int length = header.readInt();
             if (length < 0 || length != header.available()) throw new IOException("length");
@@ -428,7 +625,7 @@ final class PlanadayAlarmLedger {
             CRC32 crc = new CRC32();
             crc.update(body);
             if (crc.getValue() != checksum) throw new IOException("checksum");
-            ledger.readBody(new DataInputStream(new ByteArrayInputStream(body)));
+            ledger.readBody(new DataInputStream(new ByteArrayInputStream(body)), format);
             return ledger;
         } catch (IOException | RuntimeException error) {
             PlanadayAlarmLedger empty = new PlanadayAlarmLedger();
@@ -481,6 +678,14 @@ final class PlanadayAlarmLedger {
             out.writeLong(entry.snoozeAtMs);
             out.writeBoolean(entry.exact);
             out.writeUTF(entry.lastError);
+            out.writeUTF(entry.scheduleApi);
+            out.writeLong(entry.scheduledAtWallMs);
+            out.writeLong(entry.scheduledAtElapsedMs);
+            out.writeUTF(entry.timeZoneId);
+            out.writeUTF(entry.entryType);
+            out.writeLong(entry.timerRemainingMs);
+            out.writeLong(entry.timerAnchoredElapsedMs);
+            out.writeLong(entry.timerTargetWallMs);
             out.writeInt(entry.occurrences.size());
             for (Occurrence occurrence : entry.occurrences) {
                 out.writeLong(occurrence.atMs);
@@ -503,10 +708,35 @@ final class PlanadayAlarmLedger {
             out.writeUTF(event.kind);
             out.writeUTF(event.detail);
         }
+        out.writeInt(timingSamples.size());
+        for (TimingSample sample : timingSamples) {
+            out.writeUTF(sample.alarmId);
+            out.writeUTF(sample.kind);
+            out.writeUTF(sample.scheduleApi);
+            out.writeLong(sample.scheduledWallMs);
+            out.writeLong(sample.receiverWallMs);
+            out.writeLong(sample.receiverLatencyMs);
+            out.writeLong(sample.notifDelayMs);
+            out.writeLong(sample.fullScreenDelayMs);
+            out.writeLong(sample.audioDelayMs);
+            out.writeLong(sample.totalOnsetLatencyMs);
+            out.writeBoolean(sample.exactPermitted);
+            out.writeBoolean(sample.fullScreenAllowed);
+            out.writeBoolean(sample.fullScreenAttached);
+            out.writeBoolean(sample.dozeMode);
+            out.writeBoolean(sample.batterySaver);
+            out.writeBoolean(sample.screenInteractive);
+            out.writeBoolean(sample.keyguardLocked);
+            out.writeBoolean(sample.ignoringBatteryOpt);
+            out.writeBoolean(sample.appAttached);
+            out.writeUTF(sample.soundSource);
+            out.writeInt(sample.rampSec);
+            out.writeUTF(sample.timeZoneId);
+        }
         out.flush();
     }
 
-    private void readBody(DataInputStream in) throws IOException {
+    private void readBody(DataInputStream in, int format) throws IOException {
         initialized = in.readBoolean();
         int count = in.readInt();
         for (int i = 0; i < count; i++) {
@@ -520,6 +750,16 @@ final class PlanadayAlarmLedger {
             entry.snoozeAtMs = in.readLong();
             entry.exact = in.readBoolean();
             entry.lastError = in.readUTF();
+            if (format >= FORMAT) {
+                entry.scheduleApi = in.readUTF();
+                entry.scheduledAtWallMs = in.readLong();
+                entry.scheduledAtElapsedMs = in.readLong();
+                entry.timeZoneId = in.readUTF();
+                entry.entryType = in.readUTF();
+                entry.timerRemainingMs = in.readLong();
+                entry.timerAnchoredElapsedMs = in.readLong();
+                entry.timerTargetWallMs = in.readLong();
+            }
             int occurrences = in.readInt();
             for (int j = 0; j < occurrences; j++) entry.occurrences.add(new Occurrence(in.readLong(), in.readUTF()));
             readLongs(in, entry.due);
@@ -534,6 +774,35 @@ final class PlanadayAlarmLedger {
         }
         int eventCount = in.readInt();
         for (int i = 0; i < eventCount; i++) events.add(new Event(in.readLong(), in.readUTF(), in.readUTF(), in.readUTF()));
+        if (format >= FORMAT) {
+            int sampleCount = in.readInt();
+            for (int i = 0; i < sampleCount; i++) {
+                TimingSample sample = new TimingSample();
+                sample.alarmId = in.readUTF();
+                sample.kind = in.readUTF();
+                sample.scheduleApi = in.readUTF();
+                sample.scheduledWallMs = in.readLong();
+                sample.receiverWallMs = in.readLong();
+                sample.receiverLatencyMs = in.readLong();
+                sample.notifDelayMs = in.readLong();
+                sample.fullScreenDelayMs = in.readLong();
+                sample.audioDelayMs = in.readLong();
+                sample.totalOnsetLatencyMs = in.readLong();
+                sample.exactPermitted = in.readBoolean();
+                sample.fullScreenAllowed = in.readBoolean();
+                sample.fullScreenAttached = in.readBoolean();
+                sample.dozeMode = in.readBoolean();
+                sample.batterySaver = in.readBoolean();
+                sample.screenInteractive = in.readBoolean();
+                sample.keyguardLocked = in.readBoolean();
+                sample.ignoringBatteryOpt = in.readBoolean();
+                sample.appAttached = in.readBoolean();
+                sample.soundSource = in.readUTF();
+                sample.rampSec = in.readInt();
+                sample.timeZoneId = in.readUTF();
+                timingSamples.add(sample);
+            }
+        }
     }
 
     private static void writeLongs(DataOutputStream out, Collection<Long> values) throws IOException {
