@@ -17,10 +17,11 @@ Phase dependencies guide incremental design. Use the applicable numbered source 
 | 31–32, ATLAS and Home Assistant OS | Lower-priority infrastructure phases. Complete 01–30 using the current authorized hosting and Home Assistant Green. Work in 31–32 requires separate authorization, current backups, a verified rollback path, and targeted regression reruns. Green reuse follows verified migration and explicit approval. |
 | 1.1–1.14, Phase 01 foundations | 04–05, 10, 12–15 and 24 extend the alarm authority, logical library identity, artwork, music sync, attribution and recovery work and must not replace it. Deferred review entries name their phase in the [register](phases/01.md#phase-01-tracking-register). |
 | 1.1, alarm authority | 1.2 measures timing on it and adds permission states, boot before first unlock, custom sounds and full-screen delivery. 05 and 12 extend it for the Time Suite and notification routing. 10 adds cross-device acknowledgment and a live two-client test. 1.12 carries native state recovery. |
+| 1.5, server data integrity, workspace & blob access, chore sync | 1.6 coordinates backup/restore and formal migration checks with additive `workspaces` and `blob_access` tables. 1.7–1.9 rely on immutable SHA-256 blobs and principal-derived device identity. Phase 09 extends `workspaces` and `getRecordCapabilities` for full workspace membership and granular collaboration permissions. Phase 10 owns the full remaining scope of `AUDIT-014` and `AUDIT-035` plus operation-level distributed merge / CRDT inventory deltas for concurrent offline pantry stock adjustments. |
 
 ## External verification dependencies
 
-Prompt 1.4 uses disposable server, destination and client fixtures. Live ntfy delivery and production LAN/Tailscale access need owner verification after deploying the published image. Chores completion conflict design remains in the integrity and synchronization batches.
+Prompt 1.4 and Prompt 1.5 use disposable server, destination and client fixtures. Live ntfy delivery, production LAN/Tailscale access, live Dockge server rollout, and physical multi-device Chores/sync acceptance need owner verification after deploying the published image. Operation-level distributed merge semantics for concurrent offline pantry quantity edits remain in Consolidated Prompt 10.
 
 | Dependency | Evidence needed when applicable |
 | --- | --- |

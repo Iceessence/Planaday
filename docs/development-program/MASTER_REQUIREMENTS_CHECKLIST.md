@@ -24,6 +24,8 @@ The owner confirmed full-screen delivery and controls on 5.0.6 and reported exce
 
 [Prompt 1.4](phases/01.md#prompt-14-server-reliability) tracks first-owner authorization (`AUDIT-001`), browser origins (`AUDIT-002`), packaged version reporting (`AUDIT-006`), and background notifications (`AUDIT-032`). The 5.0.10 verification record separates fixture evidence from owner rollout and live relay checks.
 
+[Prompt 1.5](phases/01.md#prompt-15-server-data-integrity-and-access-hardening) verifies fixes for `AUDIT-004`, `AUDIT-009`, `AUDIT-010`, and `AUDIT-036`, completes the Prompt 1.5 prerequisites of `AUDIT-014` and `AUDIT-035` (preserving their full scope for Phase 10), hardens server transactions and canonical sync validation, and addresses offline Chores completion-delete resurrection and duplicate recurring-occurrence completion in 5.0.11. Live rollout and cross-device owner acceptance remain separate from fixture verification.
+
 ## Tracking work against the prompt
 
 - Use the authorized numbered prompt as the implementation scope. Walk every workstream and its completion gate alongside the phase record's source IDs. Create subentries for independently verifiable requirements or acceptance cases under the same ID. Track prompt-only criteria by their exact heading or numbered item.
