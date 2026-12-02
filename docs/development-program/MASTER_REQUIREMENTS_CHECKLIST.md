@@ -22,6 +22,8 @@ The [Prompt 1.2 corrective audit](phases/01.md#prompt-12-corrective-audit) recor
 
 The owner confirmed full-screen delivery and controls on 5.0.6 and reported excessive gain. The [5.0.7 audio correction](phases/01.md#prompt-12-alarm-audio-correction) records the resulting follow-up. Overall `ALARM-TIMING-001` physical acceptance remains open.
 
+[Prompt 1.4](phases/01.md#prompt-14-server-reliability) tracks first-owner authorization (`AUDIT-001`), browser origins (`AUDIT-002`), packaged version reporting (`AUDIT-006`), and background notifications (`AUDIT-032`). The 5.0.10 verification record separates fixture evidence from owner rollout and live relay checks.
+
 ## Tracking work against the prompt
 
 - Use the authorized numbered prompt as the implementation scope. Walk every workstream and its completion gate alongside the phase record's source IDs. Create subentries for independently verifiable requirements or acceptance cases under the same ID. Track prompt-only criteria by their exact heading or numbered item.

@@ -2,17 +2,17 @@
 
 ## Active handoff
 
-Updated December 2, 2026 (Pacific time). Prompt 1.3 was independently verified (four corrections) and corrective batch **Prompt 1.3A — Chores functionality repair** is implemented, verified and published as the unified prerelease [v5.0.9-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.9-rc.1). Do not begin Prompt 1.4 until the owner authorizes it.
+Updated December 2, 2026 (Pacific time). **Prompt 1.4 — Server reliability hardening and version reporting** is implemented, verified on disposable fixtures and published as the unified prerelease [v5.0.10-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.10-rc.1). Prompt 1.5 requires separate owner authorization.
 
 | Field | Value |
 | --- | --- |
-| Active prompt | Prompt 1.3 independent verification and Prompt 1.3A (Chores), complete pending owner physical acceptance. [1.3A record](phases/01.md#prompt-13a-record) · [1.3 verification](phases/01.md#prompt-13-independent-verification) |
-| Branch and baseline | `main` tracks `origin/main`. Release commit `decc65cce6e431b27f7e1b15e5b9039261bcb8b0`; records follow it. |
-| Versions | 5.0.9, Android version code 5048. Previous release [5.0.8 (Android 5044)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.8-rc.1). |
-| Verification | 486 automated tests in 58 files, client/server type checks, web and server builds; signed API 36 emulator upgrade 5044 → 5048 with chore fixtures (20 of 20); isolated Windows 5.0.8 → 5.0.9 portable checks; 377/377 Docker checks; anonymous downloads of all six assets. [Prompt 1.3A verification](TESTING_AND_VERIFICATION.md#prompt-13a-verification) · [Release 5.0.9](TESTING_AND_VERIFICATION.md#release-509-verification) |
-| Compatibility | No Dexie, SQLite or sync protocol change; new chore fields are optional. Package `com.dayplana.planner`, permanent signer, WebView origin `http://localhost` and Windows origin `http://127.0.0.1:41932` preserved. |
-| Release | [v5.0.9-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.9-rc.1): APK 5048, Windows portable, Docker `ghcr.io/iceessence/planaday@sha256:91a332f68bf3b3546551378c94722dd2344a052e62ebed90643f58a89fc8523e` (`:5.0.9`, `:sha-decc65c`). No Docker `latest`, no deployment. Digest added to `PREVIOUS_IMAGES`. |
-| Owner actions | Update the Dockge stack from the release notes, then Windows, then install APK 5048 in place on the phone. Check Chores (Done on another date, Change due date, History, forms and keyboard), Storage Diagnostics on Windows, and the open alarm listening / overnight checks. Storage Diagnostics may list an older desktop profile; it is reported only and never moved. Authorize Prompt 1.4 separately. |
+| Active prompt | Prompt 1.4 complete for implementation, fixture verification and publication. Production rollout and live acceptance are with the owner. [Phase record](phases/01.md#prompt-14-server-reliability) |
+| Branch and baseline | `main` tracks `origin/main`. Application release source `505ea06fae6c9cc4572087ceca273e71ae811e40`; records follow it. |
+| Versions | 5.0.10, Android version code 5051. Previous release [5.0.9 (Android 5048)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.9-rc.1). |
+| Verification | 498 automated tests in 59 files, 3,425 JVM gain and 73 JVM ledger checks, both typechecks and production builds, signed API 36 upgrade from code 5048 to 5051, isolated Windows portable upgrade, 449/449 Docker release checks, and six anonymous release downloads. [Verification](TESTING_AND_VERIFICATION.md#prompt-14-verification) |
+| Compatibility | Additive SQLite setup and notification metadata. Existing accounts, sessions, identities, epoch and mounts carry forward. Dexie 3, sync protocol 2, package `com.dayplana.planner`, permanent signer and both native storage origins carry forward. The 5.0.9 server rollback was verified on its upgraded fixture. |
+| Release | [v5.0.10-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.10-rc.1) includes signed Android, Windows portable and metadata. Docker `ghcr.io/iceessence/planaday@sha256:d87b76241d74b96ee5009e1504d6185e449148167bb93b5b669025c944afa483` (`:5.0.10`, `:sha-505ea06`). Both 5.0.9 and 5.0.10 are in `PREVIOUS_IMAGES`. The production stack and registry `latest` were untouched. |
+| Owner actions | Follow the Dockge update and rollback instructions in the release notes, then update Windows and install APK 5051 in place. Compare health identity and epoch for LAN and Tailscale and test the live notification relay. Earlier physical-phone alarm listening, overnight idle and Chores form checks remain open. Authorize 1.5 separately. |
 
 Update this table after every task. Keep detailed audit evidence and security findings in the ignored local directory.
 

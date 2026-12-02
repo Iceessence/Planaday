@@ -4,7 +4,7 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
-## [5.0.10] — December 2, 2026 — Phase 01 candidate, server reliability
+## [5.0.10] — December 2, 2026 — Phase 01 prerelease, server reliability
 
 - New servers require authentication by default. First-owner setup uses a one-time code from the authorized server console.
 - Android, Windows, same-origin web clients, and explicitly allowed websites have defined access to the Docker API. Settings identifies the local client separately from the connected server.

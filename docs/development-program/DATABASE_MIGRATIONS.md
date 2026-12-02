@@ -13,7 +13,7 @@
 
 ## Migration ledger
 
-Prompt 1.4 adds SQLite tables for the initial setup verifier and notification occurrence claims, plus a delivery diagnostics metadata entry. The setup verifier is consumed when the owner is created. Notification claims expire after two days. Earlier builds leave the added metadata in storage. Existing authentication, server identity, synchronization epoch, mounts, IndexedDB version and sync protocol carry forward.
+Prompt 1.4 adds SQLite tables for the initial setup verifier and notification occurrence claims, plus a delivery diagnostics metadata entry. The setup verifier is consumed when the owner is created. Notification claims expire after two days. Earlier builds leave the added metadata in storage. The 5.0.9 upgrade-and-rollback fixture kept its sign-in, server ID, epoch, existing records, new writes and attachment bytes. Mounts, IndexedDB version and sync protocol carry forward. [Verification](TESTING_AND_VERIFICATION.md#prompt-14-verification)
 
 | Checkpoint | Change | Verification and remaining work |
 | --- | --- | --- |

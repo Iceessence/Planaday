@@ -4,7 +4,19 @@
 
 The 5.0.10 candidate reproduced three baseline failures on disposable storage. The new regression suite checks initial ownership, origin policy, packaged version, storage readiness and recovery, live requests during shutdown, UTF-8 delivery, diagnostics and retry control.
 
-The full suite passed 498 tests in 59 files, with 12 new targeted tests. Client and server typechecks and the production web and server builds passed. The Docker workflows exercise upgrade, rollback, restart and restoration with disposable storage.
+Application source for the 5.0.10 checks is `505ea06fae6c9cc4572087ceca273e71ae811e40`. The development fixtures ran on Windows and the Docker workflows use an isolated GitHub Actions Linux host.
+
+| Gate | Result |
+| --- | --- |
+| Automated and JVM | 498 tests in 59 files, including 12 new regressions. All 3,425 JVM gain checks and 73 JVM alarm ledger checks passed. |
+| Build and configuration | Client and server typechecks, production web and server builds, and both Compose configurations passed. The built CLI served its minified bundle and published its packaged version and sync protocol. |
+| Server process and synchronization | An isolated built CLI rejected missing existing storage and an invalid port. After forced termination and restart it kept its identity, epoch, session and written record. Replaying the same sync operation kept its original sequence. The suite exercised offline storage, pending writes during shutdown, reconnecting clients and address verification. |
+| Signed Android upgrade | On a disposable API 36 emulator, the signed 5.0.9 APK (code 5048) updated in place to 5.0.10 (5051). The unchanged certificate, package and first-install time were verified. The original note, native alarm registration, ledger format and notification permission survived. [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/46961894366) |
+| Windows portable | CI-built 5.0.9 to 5.0.10 with a disposable profile on `http://127.0.0.1:41932`. The minified bundle started without uncaught runtime errors and read the existing IndexedDB fixture after reload. The packaged Morning Dew tone decoded. [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/46961894366) |
+| Docker push verification | 449 of 449 checks with eight earlier images. Fresh install, runtime version and OCI metadata, configured service UID, SIGTERM with live sync, restart after SIGKILL, prior-image upgrade and rollback, cold restore and SQLite snapshot restore passed. Fixture accounts, active sessions, IDs, epochs, records and attachment bytes survived. [Docker push workflow](https://github.com/Iceessence/Planaday/actions/runs/46961872245) |
+| Docker publication | 449 of 449 checks passed independently on the publishing run. An anonymous pull of the pin, `:5.0.10` and `:sha-505ea06` yielded the tested image and its original OCI revision. Local anonymous registry checks returned the same `linux/amd64` digest and confirmed the existing `latest` digest. [Docker publishing workflow](https://github.com/Iceessence/Planaday/actions/runs/46961893998) |
+| Unified release | Tag matches the application commit. All six assets were downloaded anonymously, checked against their staged hashes, and verified using the downloaded checksum manifest. [Release](https://github.com/Iceessence/Planaday/releases/tag/v5.0.10-rc.1) |
+| Owner acceptance | Live ntfy, LAN/Tailscale rollout and the earlier physical-device checks remain with the owner. The relay tests sent Unicode and emoji to a disposable local HTTP service. |
 
 ## Prompt 1.3A verification
 

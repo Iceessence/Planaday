@@ -17,11 +17,11 @@ These instructions cover the clients for the existing port 3000 deployment. Thei
 
 ## Routine update from a published release
 
-From 5.0.4 on, every release publishes a tested server image, and you no longer build from source. Each release's notes contain the exact commands, digest, checksums, Windows and Android steps, and rollback. Latest: [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1).
+Planaday releases from 5.0.4 onward provide a tested server image. Each release includes the commands, digest, checksums, Windows and Android steps, and rollback details. The current prerelease is [v5.0.10-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.10-rc.1).
 
 1. Find the stack, its storage and the current health. Note `serverId` and `syncEpoch`.
 2. `docker pull ghcr.io/iceessence/planaday@<digest from the release>`. The stack uses `pull_policy: never`, so pull first.
-3. Back up the database volume and blob folder while the container is stopped. The release notes include the script.
+3. Back up the database volume and blob folder with the app stopped. Verify the archive listings and hashes before deployment. [Cold backup procedure](#stop-the-app-briefly-and-back-up-the-live-data)
 4. Change only the image. Set `PLANADAY_IMAGE=ghcr.io/iceessence/planaday@<digest>` in the stack `.env`, or replace the literal `image:` line if your stack has one. Keep everything else. Deploy.
 5. Check that health reports the new version, the same `serverId` and `syncEpoch`, `authEnabled: true` and a healthy container. Sync one device.
 6. To roll back, put the previous image back and deploy. The release notes say whether the data changed and what was tested.
@@ -269,7 +269,7 @@ To build and sign from source, use the following steps. [Android apksigner](http
 - If Android reports a signature mismatch and you lack the original key, keep the original installation until you have verified the Full ZIP on a spare installation and confirmed any synced data on the server. Then uninstall the old app and install the APK signed with your new permanent key. Re-pair, sync, and recover missing local-only data from the verified ZIP. Test imports offline first.
 - Open a known note and attachment. If you want reminders, enable Android **Notifications** and **Alarms & reminders** when prompted for exact native alarms, then check a test reminder on the physical phone. For standalone use, choose **Mode 2 — Offline Phone PWA**.
 
-Once the 5.0.0 commit is published, the **Build Native Phone (Android APK) & Windows Desktop Apps** workflow assigns a monotonic `ANDROID_VERSION_CODE` (`5000 + github.run_number`) via `scripts/configure-android.mjs` and builds a permanently signed **`Planaday-Android-Signed-Release-APK`** (`app-release.apk`) automatically whenever all four `ANDROID_KEYSTORE_*` repository secrets are configured (falling back to **`Planaday-Android-Debug-APK`** with a warning when secrets are absent). For the optional Play bundle, select `build_release_aab`. Likewise, **Build and Publish Dayplana Docker Image** publishes semver (`5.0.0`), `sha-<short>`, and `latest` tags with OCI metadata and prints the immutable `ghcr.io/<repo>@sha256:...` digest directly in the workflow summary for Dockge `PLANADAY_IMAGE`. See [DEPLOYMENT_AND_OPS_GUIDE.md](../audits/planaday-master-repair/DEPLOYMENT_AND_OPS_GUIDE.md) for the complete Dockge compose template and signing secret checklist.
+See the [unified release procedure](../development-program/GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure) for publishing from a verified source commit. The native workflow builds the permanent-signer Android APK and Windows portable package. The Docker workflow publishes the version and commit tags on manual dispatch and verifies an anonymous pull. Its summary supplies the immutable digest for `PLANADAY_IMAGE`.
 
 ## 6. Pair Android, Windows and the browser with the same server
 
