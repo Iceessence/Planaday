@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildDayplanaServer } from '../server/index';
+import { buildFixtureServer as buildDayplanaServer } from './helpers/serverFixture';
 import { ServerAuthStore } from '../server/auth';
 import { PLANADAY_RELEASE } from '../src/core/releaseInfo';
 
@@ -29,14 +29,14 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
       await srv.app.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });
     });
-    return { base, srv };
+    return { base, srv, setupCode: srv.setupCode };
   }
 
   it('migrates existing device credentials and keeps removal effective after server rollback', () => {
     const db = new DatabaseSync(':memory:');
     try {
       const initial = new ServerAuthStore(db);
-      const owner = initial.setupOwner('Owner', 'test owner passphrase', 'old-install');
+      const owner = initial.setupOwner(initial.issueInitialSetupCode()!, 'Owner', 'test owner passphrase', 'old-install');
       const session = initial.signInOwner('test owner passphrase', 'current-install');
       db.exec('ALTER TABLE auth_device_tokens DROP COLUMN removed_at; DROP TABLE auth_device_names');
 
@@ -65,7 +65,7 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     const fields = { passphrase: 'test owner passphrase', deviceId: 'same-install', deviceLabel: 'Desktop' };
-    const old = (await request('/api/auth/setup', undefined, fields)).json();
+    const old = (await request('/api/auth/setup', undefined, { ...fields, setupCode: srv.setupCode })).json();
     const revoked = (await request('/api/auth/signin', undefined, fields)).json();
     const owner = (await request('/api/auth/signin', undefined, fields)).json();
     const registration = await request('/api/users/register', owner.token, {
@@ -125,7 +125,7 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
       method: 'POST', url, payload,
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-    const owner = (await post('/api/auth/setup', { passphrase: 'test owner passphrase', deviceId: 'owner-a' })).json();
+    const owner = (await post('/api/auth/setup', { setupCode: srv.setupCode, passphrase: 'test owner passphrase', deviceId: 'owner-a' })).json();
     const second = (await post('/api/auth/signin', { passphrase: 'test owner passphrase', deviceId: 'owner-b' })).json();
     await post('/api/users/register', {
       username: 'member', displayName: 'Member', passphrase: 'test member passphrase',
@@ -152,14 +152,14 @@ describe('Multi-User Family Accounts & Server-Enforced Privacy ACLs', () => {
   });
 
   it('strictly isolates private records between owner and spouse, enforces read vs edit shares, revokes with tombstones, and enforces blob ACLs', async () => {
-    const { base } = await startServer();
+    const { base, setupCode } = await startServer();
     const now = new Date().toISOString();
 
     // 1. Setup Owner account
     const setupRes = await fetch(`${base}/api/auth/setup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ownerName: 'Peter', passphrase: 'OwnerStrongPassword99!', deviceId: 'dev_owner', deviceLabel: 'Owner PC' }),
+      body: JSON.stringify({ setupCode, ownerName: 'Peter', passphrase: 'OwnerStrongPassword99!', deviceId: 'dev_owner', deviceLabel: 'Owner PC' }),
     });
     expect(setupRes.status).toBe(200);
     const ownerAuth = (await setupRes.json()) as { token: string; userId: string };

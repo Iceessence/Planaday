@@ -80,7 +80,7 @@ describe('Phase 1 & Phase 2 — Sync Stress Coalescing, SQLite Backups, Mobile I
 
   it('compacts a legacy 2,000-op backlog down to 1 op and syncs cleanly to live SQLite server', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-sync-stress-'));
-    const { app } = await buildDayplanaServer({ dataDir: tmpDir });
+    const { app } = await buildDayplanaServer({ dataDir: tmpDir, requireAuth: false });
     const address = await app.listen({ port: 0, host: '127.0.0.1' });
 
     try {
@@ -190,7 +190,7 @@ describe('Phase 1 & Phase 2 — Sync Stress Coalescing, SQLite Backups, Mobile I
 
   it('syncs 65 distinct records across chunked 50-op batches and deduplicates duplicate batches server-side', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-chunk-test-'));
-    const { app } = await buildDayplanaServer({ dataDir: tmpDir });
+    const { app } = await buildDayplanaServer({ dataDir: tmpDir, requireAuth: false });
     const address = await app.listen({ port: 0, host: '127.0.0.1' });
 
     try {

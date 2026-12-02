@@ -20,6 +20,8 @@ Phase dependencies guide incremental design. Use the applicable numbered source 
 
 ## External verification dependencies
 
+Prompt 1.4 uses disposable server, destination and client fixtures. Live ntfy delivery and production LAN/Tailscale access need owner verification after deploying the published image. Chores completion conflict design remains in the integrity and synchronization batches.
+
 | Dependency | Evidence needed when applicable |
 | --- | --- |
 | Installed Android package and signing lineage | Actual installed artifact provenance, compatible certificate lineage and higher version code, then an in-place upgrade on a suitable test device or safe copy. Keep signing material private. |

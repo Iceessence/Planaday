@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
-import { buildDayplanaServer } from '../server/index';
+import { buildFixtureServer as buildDayplanaServer } from './helpers/serverFixture';
 import { validateOutboundUrl } from '../server/outboundPolicy';
 import {
   blobToArrayBuffer,
@@ -38,7 +38,7 @@ function sha256(buf: Buffer | Uint8Array): string {
 
 async function bootTempServer(prefix: string) {
   const dir = mkdtempSync(path.join(os.tmpdir(), `planaday-v41-${prefix}-`));
-  const srv = await buildDayplanaServer({ dataDir: dir });
+  const srv = await buildDayplanaServer({ dataDir: dir, requireAuth: false });
   const base = await srv.app.listen({ host: '127.0.0.1', port: 0 });
   return {
     ...srv,
@@ -165,7 +165,7 @@ describe('Planaday v4.1.0 Repair Verification Suite (PD-001..PD-020, CONT-001..C
       const setupRes = await fetch(`${srv.base}/api/auth/setup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ownerName: 'Owner', passphrase: 'CorrectHorseBattery99!', deviceId: 'dev_owner', deviceLabel: 'Desktop' }),
+        body: JSON.stringify({ setupCode: srv.setupCode, ownerName: 'Owner', passphrase: 'CorrectHorseBattery99!', deviceId: 'dev_owner', deviceLabel: 'Desktop' }),
       });
       expect(setupRes.status).toBe(200);
       const setupJson = (await setupRes.json()) as { token: string; tokenId: string };

@@ -63,6 +63,15 @@ export class SyncDatabase {
     fs.mkdirSync(dataDir, { recursive: true });
     this.dbPath = path.join(dataDir, 'dayplana.sqlite');
     this.db = new DatabaseSync(this.dbPath);
+    try {
+      this.initialize();
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
+  }
+
+  private initialize(): void {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
@@ -95,6 +104,11 @@ export class SyncDatabase {
         claimed_at TEXT NOT NULL,
         PRIMARY KEY (owner_user_id, rule_id, event_key)
       );
+      CREATE TABLE IF NOT EXISTS sent_notification_occurrences (
+        event_key TEXT PRIMARY KEY,
+        expires_ms INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_sent_notification_expires ON sent_notification_occurrences(expires_ms);
       CREATE TABLE IF NOT EXISTS sync_meta (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
@@ -116,9 +130,16 @@ export class SyncDatabase {
     }
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_records_dedupe ON records(workspace_id, type, dedupe_key, deleted_at)');
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_records_owner_user ON records(owner_user_id, workspace_id)');
-    if (!this.getMeta('server_id')) {
-      this.setMeta('server_id', `srv_${crypto.randomUUID()}`);
-    }
+    this.db.prepare("INSERT OR IGNORE INTO sync_meta (key, value) VALUES ('server_id', ?)")
+      .run(`srv_${crypto.randomUUID()}`);
+  }
+
+  public claimNotificationOccurrence(key: string, expiresMs: number): boolean {
+    return this.db.prepare('INSERT OR IGNORE INTO sent_notification_occurrences VALUES (?, ?)').run(key, expiresMs).changes === 1;
+  }
+
+  public pruneNotificationOccurrences(nowMs: number): void {
+    this.db.prepare('DELETE FROM sent_notification_occurrences WHERE expires_ms <= ?').run(nowMs);
   }
 
   public getRawDb(): DatabaseSync {

@@ -209,10 +209,22 @@ export const SettingsView: React.FC = () => {
   const [authStatus, setAuthStatus] = useState<{
     authEnabled: boolean;
     ownerInitialized: boolean;
+    setupCodeRequired?: boolean;
+    version?: string;
+    revision?: string;
+    syncProtocolVersion?: number;
     authenticated: boolean;
     principal?: { tokenId: string; deviceId: string; label: string; role: string } | null;
   } | null>(null);
   const [authPassphrase, setAuthPassphrase] = useState('');
+  const [authSetupCode, setAuthSetupCode] = useState('');
+  const [setupOwnerName, setSetupOwnerName] = useState('');
+  const [pushCheck, setPushCheck] = useState<{
+    destination: string; lastAttempt: string | null; lastSuccess: string | null;
+    lastFailure: string | null; failureReason: string | null; retryStatus: string; attempts: number;
+  } | null>(null);
+  const [pushCheckMessage, setPushCheckMessage] = useState('');
+  const [pushCheckBusy, setPushCheckBusy] = useState(false);
   const [authDeviceLabel, setAuthDeviceLabel] = useState('My Device');
   const [pairCodeInput, setPairCodeInput] = useState('');
   const [generatedPairCode, setGeneratedPairCode] = useState<{ code: string; expiresAt: string } | null>(null);
@@ -228,6 +240,43 @@ export const SettingsView: React.FC = () => {
   const authRequest = useRef<AbortController | null>(null);
   const authScope = useRef({ base: savedBase, settings });
   authScope.current = { base: savedBase, settings };
+  useEffect(() => {
+    setPushCheck(null);
+    setPushCheckMessage('');
+    setAuthSetupCode('');
+    setSetupOwnerName('');
+  }, [savedBase, settings.syncAuthToken]);
+
+  async function checkPushDelivery(sendTest: boolean) {
+    if (pushCheckBusy) return;
+    setPushCheckBusy(true);
+    setPushCheckMessage('');
+    const scope = authScope.current;
+    const current = () => authScope.current.base === scope.base && authScope.current.settings.syncAuthToken === scope.settings.syncAuthToken;
+    try {
+      if (!scope.settings.syncAuthToken) throw new Error('Sign in as the server owner to see notification diagnostics.');
+      const base = await resolveSyncAuthenticationBase(scope.settings);
+      if (!current()) return;
+      const init: RequestInit = {
+        redirect: 'error', headers: { Authorization: `Bearer ${scope.settings.syncAuthToken}` },
+        signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(16000) : undefined,
+      };
+      if (sendTest) {
+        const response = await fetch(`${base}/api/push-config/test`, { ...init, method: 'POST' });
+        const result = await response.json() as { ok?: boolean; error?: string };
+        if (!current()) return;
+        setPushCheckMessage(response.ok && result.ok ? 'Notification service accepted the test.' : result.error || 'Test delivery failed.');
+      }
+      const res = await fetch(`${base}/api/push-config/diagnostics`, init);
+      if (!res.ok) throw new Error(res.status === 403 ? 'Sign in as the server owner to see notification diagnostics.' : 'Server notification diagnostics are unavailable.');
+      const result = await res.json();
+      if (current()) setPushCheck(result);
+    } catch (error) {
+      if (current()) setPushCheckMessage(error instanceof Error && error.name !== 'TypeError' ? error.message : 'Server notification diagnostics are unavailable.');
+    } finally {
+      setPushCheckBusy(false);
+    }
+  }
   const refreshAuthStatus = useCallback(async (tokenOverride?: string) => {
     authRequest.current?.abort();
     const controller = new AbortController(); authRequest.current = controller;
@@ -244,6 +293,14 @@ export const SettingsView: React.FC = () => {
       const res = await fetch(`${base}/api/auth/status`, { headers, signal: controller.signal, redirect: 'error' });
       if (!res.ok) throw new Error('Auth status unavailable');
       const data = await res.json();
+      if (typeof data.version !== 'string') {
+        const legacyHealth = await testServerConnection(base);
+        if (legacyHealth.ok && (!data.serverId || legacyHealth.serverId === data.serverId)) {
+          data.version = legacyHealth.version;
+          data.revision = legacyHealth.revision;
+          data.syncProtocolVersion = legacyHealth.syncProtocolVersion;
+        }
+      }
       if (!current()) return;
       setAuthStatus(data);
       if (data.authenticated && data.principal?.role === 'owner') {
@@ -270,7 +327,7 @@ export const SettingsView: React.FC = () => {
     void refreshAuthStatus();
     return () => { authRequest.current?.abort(); authRequest.current = null; };
   }, [tab, savedBase, settings.syncFallbackUrl, settings.syncFallbackEndpoints, settings.syncAuthToken,
-    settings.signedInServerId, settings.lastSyncServerId, refreshAuthStatus]);
+    settings.signedInServerId, settings.lastSyncServerId, syncState.activeServerUrl, refreshAuthStatus]);
   const changeDevice = async (action: DeviceAction, device: DeviceSignIn, label?: string): Promise<boolean> => {
     if (authLock.current || syncLock.current || !deviceList || deviceList.savedBase !== savedBase ||
         deviceList.authToken !== settings.syncAuthToken || deviceList.ownerTokenId !== authStatus?.principal?.tokenId ||
@@ -1098,6 +1155,20 @@ export const SettingsView: React.FC = () => {
                 Sync Rules to Docker Server
               </button>
             </div>
+            <div className="dp-row" style={{ flexWrap: 'wrap' }}>
+              <button type="button" className="dp-btn dp-btn-sm" disabled={pushCheckBusy} onClick={() => void checkPushDelivery(false)}>Delivery diagnostics</button>
+              <button type="button" className="dp-btn dp-btn-sm" disabled={pushCheckBusy} onClick={() => void checkPushDelivery(true)}>Send test notification</button>
+            </div>
+            {pushCheckMessage && <span role="status">{pushCheckMessage}</span>}
+            {pushCheck && (
+              <dl>
+                <dt>Destination</dt><dd>{pushCheck.destination}</dd>
+                <dt>Latest attempt</dt><dd>{pushCheck.lastAttempt ? new Date(pushCheck.lastAttempt).toLocaleString() : 'None'}</dd>
+                <dt>Latest success</dt><dd>{pushCheck.lastSuccess ? new Date(pushCheck.lastSuccess).toLocaleString() : 'None'}</dd>
+                <dt>Latest failure</dt><dd>{pushCheck.lastFailure ? new Date(pushCheck.lastFailure).toLocaleString() : 'None'} {pushCheck.failureReason}</dd>
+                <dt>Retry status</dt><dd>{pushCheck.retryStatus} ({pushCheck.attempts} attempts)</dd>
+              </dl>
+            )}
           </div>
         </div>
       )}
@@ -2505,7 +2576,14 @@ export const SettingsView: React.FC = () => {
               )}
             </div>
             <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap', fontSize: '0.78rem' }}>
-              <span className="dp-pill">Release: v{PLANADAY_RELEASE.version} (Sync Proto v{PLANADAY_RELEASE.syncProtocolVersion})</span>
+              <span className="dp-pill">
+                {runtimeInfo.platform === 'capacitor-native' ? 'Android' : runtimeInfo.platform === 'electron-desktop' ? 'Windows' : 'Browser'} v{PLANADAY_RELEASE.version}
+                {PLANADAY_RELEASE.revision ? ` · ${PLANADAY_RELEASE.revision.slice(0, 7)}` : ''} · Sync {PLANADAY_RELEASE.syncProtocolVersion} · Local schema {PLANADAY_RELEASE.indexedDbSchemaVersion}
+              </span>
+              {authStatus?.version && <span className="dp-pill">
+                Server v{authStatus.version}{authStatus.revision ? ` · ${authStatus.revision.slice(0, 7)}` : ''}
+                {authStatus.syncProtocolVersion === undefined ? '' : ` · Sync ${authStatus.syncProtocolVersion}`}
+              </span>}
               <span className="dp-pill">Queue Size: {syncState.pendingCount} ops ({((syncState.queueBytesEstimate ?? 0) / 1024).toFixed(1)} KB)</span>
               {syncState.serverId && (
                 <span className="dp-pill">Server ID: {syncState.serverId.slice(0, 12)} (Epoch {syncState.syncEpoch ?? 1})</span>
@@ -2836,7 +2914,7 @@ export const SettingsView: React.FC = () => {
                       ? authStatus.authenticated
                         ? `Authenticated (${authStatus.principal?.role ?? 'device'}) ✓`
                         : 'Auth Required — Sign In or Pair'
-                      : 'Setup Mode (Unprotected LAN)'
+                      : 'Authentication disabled by server configuration'
                     : 'Server Offline / Standalone'}
                 </span>
                 <button type="button" className="dp-btn dp-btn-sm" onClick={() => void refreshAuthStatus()}>
@@ -2847,7 +2925,20 @@ export const SettingsView: React.FC = () => {
 
             <div className="dp-grid-2" style={{ gap: 10, fontSize: '0.82rem' }}>
               <div className="dp-card dp-stack" style={{ padding: 10, gap: 6, background: 'var(--dp-surface-2)' }}>
-                <strong>{authStatus?.ownerInitialized ? 'Owner Sign-In' : 'Enable Owner Protection'}</strong>
+                <strong>{authStatus?.ownerInitialized ? 'Owner Sign-In' : 'Set up the server owner'}</strong>
+                {!authStatus?.ownerInitialized && authStatus?.setupCodeRequired && (
+                  <>
+                    <label className="dp-stack">
+                      Owner name
+                      <input className="dp-input" value={setupOwnerName} maxLength={180} onChange={event => setSetupOwnerName(event.target.value)} />
+                    </label>
+                    <label className="dp-stack">
+                      One-time setup code from the Docker container logs
+                      <input className="dp-input" type="password" autoComplete="off" aria-label="Server setup code"
+                        value={authSetupCode} onChange={event => setAuthSetupCode(event.target.value)} />
+                    </label>
+                  </>
+                )}
                 <input
                   className="dp-input"
                   placeholder="This device name (e.g., Pixel Phone, Home PC)"
@@ -2866,7 +2957,8 @@ export const SettingsView: React.FC = () => {
                   <button
                     type="button"
                     className="dp-btn dp-btn-primary dp-btn-sm"
-                    disabled={authBusy || syncTesting || !authStatus || authPassphrase.length < 8}
+                    disabled={authBusy || syncTesting || !authStatus || authPassphrase.length < 8 ||
+                      (!authStatus.ownerInitialized && authStatus.setupCodeRequired === true && !authSetupCode.trim())}
                     onClick={async () => {
                       if (authLock.current || syncLock.current) return;
                       authLock.current = true; setAuthBusy(true);
@@ -2880,6 +2972,8 @@ export const SettingsView: React.FC = () => {
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
                             passphrase: authPassphrase,
+                            setupCode: authStatus?.ownerInitialized ? undefined : authSetupCode.trim(),
+                            ownerName: authStatus?.ownerInitialized ? undefined : setupOwnerName.trim() || 'Owner',
                             deviceId: settings.deviceId,
                             deviceLabel: authDeviceLabel.trim() || 'Primary Device',
                           }),
@@ -2889,6 +2983,7 @@ export const SettingsView: React.FC = () => {
                           pushToast(data.error || 'Authentication failed', { tone: 'danger' });
                         } else {
                           if (authScope.current.base !== savedBase) throw new Error('Server changed during authentication.');
+                          setAuthSetupCode('');
                           if ((await activateAccount(base, data.token)).reloading) return;
                           setAuthPassphrase('');
                           pushToast(authStatus?.ownerInitialized ? 'Signed in and saved device token!' : 'Server protection enabled & device paired!', { tone: 'ok' });
@@ -3081,6 +3176,9 @@ export const SettingsView: React.FC = () => {
                 <strong>🗄️ Server (Docker Volume + TrueNAS Blobs)</strong>
                 {serverStorage ? (
                   <>
+                    {serverStorage.version && <span className="dp-muted">
+                      Server v{serverStorage.version}{serverStorage.revision ? ` · ${serverStorage.revision.slice(0, 7)}` : ''}
+                    </span>}
                     <span className="dp-muted">
                       SQLite: <code>{serverStorage.sqlitePath}</code> ({(serverStorage.sqliteSizeBytes / 1024).toFixed(1)} KB · {serverStorage.recordCount} records)
                     </span>

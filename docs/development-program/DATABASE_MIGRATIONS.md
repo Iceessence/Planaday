@@ -13,6 +13,8 @@
 
 ## Migration ledger
 
+Prompt 1.4 adds SQLite tables for the initial setup verifier and notification occurrence claims, plus a delivery diagnostics metadata entry. The setup verifier is consumed when the owner is created. Notification claims expire after two days. Earlier builds leave the added metadata in storage. Existing authentication, server identity, synchronization epoch, mounts, IndexedDB version and sync protocol carry forward.
+
 | Checkpoint | Change | Verification and remaining work |
 | --- | --- | --- |
 | Initialization | Storage inventory only. No migration introduced. | The baseline suite passed fixture cases for SQLite snapshots, ZIP v3 and replacement-server restoration, with account/sharing coverage. See [backup/restore tests](../../tests/repair-verification-v41.test.ts) and [SQLite backup tests](../../tests/phase1-reliability.test.ts). The actual installed APK in-place upgrade and production backup/restore remain to be qualified in their authorized phases. |

@@ -1,5 +1,11 @@
 # Testing and verification
 
+## Prompt 1.4 verification
+
+The 5.0.10 candidate reproduced three baseline failures on disposable storage. The new regression suite checks initial ownership, origin policy, packaged version, storage readiness and recovery, live requests during shutdown, UTF-8 delivery, diagnostics and retry control.
+
+The full suite passed 498 tests in 59 files, with 12 new targeted tests. Client and server typechecks and the production web and server builds passed. The Docker workflows exercise upgrade, rollback, restart and restoration with disposable storage.
+
 ## Prompt 1.3A verification
 
 December 2, 2026 (Pacific time), Planaday `5.0.9` candidate on `main`, Windows, Node `24.17.0`. Covers the Prompt 1.3 independent verification corrections and the Prompt 1.3A Chores repair.

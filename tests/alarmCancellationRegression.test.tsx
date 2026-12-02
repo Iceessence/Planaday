@@ -191,7 +191,7 @@ describe('ALARM-CANCEL-001 deleted and disabled alarms', { timeout: 20_000 }, ()
     it('does not push for an alarm that is deleted while an earlier push is in progress', async () => {
       const at = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
       for (const id of ['alar_first', 'alar_second']) store.applyOperations('phone', [{ ...(op(id, { ...base, id, payload: daily({ time: at }) }, 0) as object), recordId: id } as never]);
-      const scheduler = new ServerAlarmScheduler(store);
+      const scheduler = new ServerAlarmScheduler(store, vi.fn());
       scheduler.setConfig({ ntfyPushUrl: 'https://push.invalid/topic', timeZone: 'UTC', notifyEvents: false, notifyChores: false, notifyTimers: false });
       const sent: string[] = [];
       (scheduler as unknown as { sendPush: (title: string) => Promise<void> }).sendPush = async title => {

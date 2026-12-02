@@ -19,6 +19,9 @@ on:
         default: false
         type: boolean
 
+env:
+  VITE_PLANADAY_BUILD_REVISION: ${{ github.sha }}
+
 jobs:
   android-apk:
     runs-on: ubuntu-latest

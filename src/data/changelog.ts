@@ -14,6 +14,23 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.10',
+    date: '2026-12-02',
+    title: 'Server setup, readiness and notification reliability',
+    highlights: [
+      'First-owner setup uses a one-time code from the server console. Existing owners and paired devices continue using their credentials.',
+      'Background ntfy deliveries support emoji and multilingual text, with owner-only delivery diagnostics.',
+    ],
+    bugFixes: [
+      'Health reports unavailable database or attachment storage, and server shutdown drains live sync connections before closing SQLite.',
+      'Delivery retries are bounded and completed notification occurrences survive restarts without repeating.',
+    ],
+    performanceAndSync: ['Server readiness checks use storage and database identity probes.'],
+    mobileAndUx: ['Settings distinguishes the local application release and compatibility from the connected server version.'],
+    storageAndData: ['SQLite adds internal setup and notification tables. Existing app and synchronization identities carry forward.'],
+    knownLimitations: ['A notification with an uncertain delivery response is recorded for review. The destination may already have received it.'],
+  },
+  {
     version: '5.0.9',
     date: '2026-12-02',
     title: 'Chores: complete on another date, change due dates, history and reliable reminders',

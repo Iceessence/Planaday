@@ -179,7 +179,7 @@ describe('Phase 0 — Kernel & UX Shell Verification Gate', () => {
 
   it('syncs records & blobs against the self-hosted Docker SQLite server and preserves conflict copies', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dayplana-sync-test-'));
-    const { app } = await buildDayplanaServer({ dataDir: tmpDir });
+    const { app } = await buildDayplanaServer({ dataDir: tmpDir, requireAuth: false });
     const address = await app.listen({ port: 0, host: '127.0.0.1' });
 
     try {

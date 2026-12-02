@@ -1,5 +1,5 @@
 import type { SyncDatabase } from './db.js';
-import { safeOutboundFetch } from './outboundPolicy.js';
+import { PushDelivery, type PushPriority } from './pushDelivery.js';
 
 export interface PushConfig {
   ntfyPushUrl: string;
@@ -28,9 +28,14 @@ function hhmmToMinutes(hhmm: string): number {
  */
 export class ServerAlarmScheduler {
   private timer: NodeJS.Timeout | null = null;
-  private firedKeys = new Set<string>();
+  private activeTick: Promise<void> | undefined;
+  private readonly delivery: PushDelivery;
+  private invalidTimeZoneReported = false;
+  private stopping = false;
 
-  constructor(private readonly syncDb: SyncDatabase) {}
+  constructor(private readonly syncDb: SyncDatabase, private readonly log: (event: string, details?: Record<string, unknown>) => void) {
+    this.delivery = new PushDelivery(syncDb, log);
+  }
 
   public getConfig(): PushConfig {
     const boolMeta = (k: string, def: boolean) => {
@@ -38,7 +43,8 @@ export class ServerAlarmScheduler {
       if (v === null || v === undefined) return def;
       return v !== 'false';
     };
-    const leadRaw = Number(this.syncDb.getMeta('push_event_lead_min'));
+    const savedLead = this.syncDb.getMeta('push_event_lead_min');
+    const leadRaw = savedLead === null || savedLead === undefined ? 15 : Number(savedLead);
     return {
       ntfyPushUrl: this.syncDb.getMeta('ntfy_push_url') ?? process.env.NTFY_PUSH_URL ?? '',
       timeZone: this.syncDb.getMeta('push_tz') ?? process.env.TZ ?? 'America/Los_Angeles',
@@ -68,47 +74,48 @@ export class ServerAlarmScheduler {
   }
 
   public start(): void {
-    if (this.timer) return;
+    if (this.timer || this.stopping) return;
     this.timer = setInterval(() => {
-      void this.tick();
+      void this.tick().catch(() => this.log('notification_scheduler_failed'));
     }, 15000);
   }
 
-  public stop(): void {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
+  public async stop(): Promise<void> {
+    this.stopping = true;
+    clearInterval(this.timer ?? undefined);
+    this.timer = null;
+    await this.delivery.stop()?.catch(() => this.log('notification_scheduler_failed'));
+    await this.activeTick?.catch(() => this.log('notification_scheduler_failed'));
   }
 
-  private async sendPush(title: string, message: string, priority: 'default' | 'high' | 'urgent' = 'high'): Promise<void> {
+  public diagnostics() {
+    return this.delivery.diagnostics(this.getConfig().ntfyPushUrl);
+  }
+
+  public testDelivery() {
+    const url = this.getConfig().ntfyPushUrl;
+    if (!url) return { ok: false, error: 'Configure a notification destination first.' };
+    return this.delivery.send(url, 'Planaday Push Test', 'Background notifications from Planaday are connected.', 'high', ['white_check_mark']);
+  }
+
+  private async sendPush(title: string, message: string, priority: PushPriority): Promise<void> {
     const { ntfyPushUrl } = this.getConfig();
-    if (!ntfyPushUrl) return;
-    try {
-      await safeOutboundFetch(
-        ntfyPushUrl,
-        {
-          method: 'POST',
-          headers: {
-            Title: title,
-            Priority: priority,
-            Tags: 'alarm_clock,calendar',
-          },
-          body: message,
-        },
-        { purpose: 'ntfy-push', timeoutMs: 8000, maxResponseBytes: 64 * 1024 }
-      );
-    } catch {
-      // Non-fatal network or egress policy rejection
-    }
+    if (ntfyPushUrl) await this.delivery.send(ntfyPushUrl, title, message, priority, ['alarm_clock', 'calendar']);
   }
 
-  public async tick(): Promise<void> {
+  public tick(now = new Date()): Promise<void> {
+    if (this.stopping) return Promise.resolve();
+    this.activeTick ??= this.deliverDue(now).finally(() => { this.activeTick = undefined; });
+    return this.activeTick;
+  }
+
+  private async deliverDue(now: Date): Promise<void> {
     const cfg = this.getConfig();
     if (!cfg.ntfyPushUrl) return;
 
-    const now = new Date();
     const nowMs = now.getTime();
+    this.syncDb.pruneNotificationOccurrences(nowMs);
+    const claim = (key: string) => !this.stopping && this.syncDb.claimNotificationOccurrence(key, nowMs + 48 * 60 * 60 * 1000);
 
     // 1. Active synced countdown timers
     if (cfg.notifyTimers) {
@@ -118,8 +125,7 @@ export class ServerAlarmScheduler {
         const payload = (t.payload ?? {}) as { targetEndMs?: number | null };
         if (typeof payload.targetEndMs === 'number' && payload.targetEndMs <= nowMs && nowMs - payload.targetEndMs < 90_000) {
           const key = `timer:${t.id}:${payload.targetEndMs}`;
-          if (!this.firedKeys.has(key)) {
-            this.firedKeys.add(key);
+          if (claim(key)) {
             await this.sendPush(`Timer Finished: ${t.title}`, `Your Planaday timer "${t.title}" has completed!`, 'high');
           }
         }
@@ -147,7 +153,10 @@ export class ServerAlarmScheduler {
       currentHHMM = `${h}:${get('minute')}`;
       const wdMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
       currentWeekday = wdMap[get('weekday')] ?? now.getDay();
+      this.invalidTimeZoneReported = false;
     } catch {
+      if (!this.invalidTimeZoneReported) this.log('notification_schedule_configuration_invalid');
+      this.invalidTimeZoneReported = true;
       return;
     }
     const nowMin = hhmmToMinutes(currentHHMM);
@@ -172,12 +181,11 @@ export class ServerAlarmScheduler {
           continue;
         }
         const key = `alarm:${a.id}:${currentDate}:${currentHHMM}`;
-        if (!this.firedKeys.has(key)) {
-          this.firedKeys.add(key);
-          // Earlier pushes in this pass take time. The alarm may have been deleted or switched off meanwhile.
-          const current = this.syncDb.getRecordById(a.id);
-          if (!current || current.deletedAt || current.status !== 'active' ||
-            !(current.payload as { enabled?: boolean } | undefined)?.enabled) continue;
+        // Earlier pushes in this pass can give an alarm time to be deleted or switched off.
+        const current = this.syncDb.getRecordById(a.id);
+        if (!current || current.deletedAt || current.status !== 'active' ||
+          !(current.payload as { enabled?: boolean } | undefined)?.enabled) continue;
+        if (claim(key)) {
           await this.sendPush(
             `Planaday Alarm: ${a.title}`,
             `${p.time} (${p.profile || 'Alarm'}) — Open Planaday to start your day.`,
@@ -205,8 +213,7 @@ export class ServerAlarmScheduler {
         for (const lead of leads) {
           if (startMin - lead === nowMin) {
             const key = `event:${ev.id}:${currentDate}:${lead}`;
-            if (!this.firedKeys.has(key)) {
-              this.firedKeys.add(key);
+            if (claim(key)) {
               const when = lead === 0 ? 'starting now' : `in ${lead} min (${p.startTime})`;
               await this.sendPush(
                 `Upcoming Event: ${ev.title}`,
@@ -222,21 +229,18 @@ export class ServerAlarmScheduler {
     // 4. Daily Due / Overdue Chores Reminder
     if (cfg.notifyChores && currentHHMM === cfg.choreReminderTime) {
       const key = `chores:${currentDate}:${cfg.choreReminderTime}`;
-      if (!this.firedKeys.has(key)) {
-        const chores = this.syncDb.getActiveRecordsByType('chore');
-        const due = chores.filter((c) => {
-          const p = (c.payload ?? {}) as { nextDueDate?: string; paused?: boolean };
-          return c.status === 'active' && !p.paused && p.nextDueDate && p.nextDueDate <= currentDate;
-        });
-        if (due.length > 0) {
-          this.firedKeys.add(key);
-          const names = due.slice(0, 4).map((c) => c.title).join(', ');
-          await this.sendPush(
-            `Planaday Chores Due (${due.length})`,
-            `Due or overdue today: ${names}${due.length > 4 ? ` +${due.length - 4} more` : ''}`,
-            'default'
-          );
-        }
+      const chores = this.syncDb.getActiveRecordsByType('chore');
+      const due = chores.filter((c) => {
+        const p = (c.payload ?? {}) as { nextDueDate?: string; paused?: boolean };
+        return c.status === 'active' && !p.paused && p.nextDueDate && p.nextDueDate <= currentDate;
+      });
+      if (due.length > 0 && claim(key)) {
+        const names = due.slice(0, 4).map((c) => c.title).join(', ');
+        await this.sendPush(
+          `Planaday Chores Due (${due.length})`,
+          `Due or overdue today: ${names}${due.length > 4 ? ` +${due.length - 4} more` : ''}`,
+          'default'
+        );
       }
     }
 
@@ -258,8 +262,7 @@ export class ServerAlarmScheduler {
         for (const t of times) {
           if (t === currentHHMM) {
             const key = `med:${m.id}:${currentDate}:${t}`;
-            if (!this.firedKeys.has(key)) {
-              this.firedKeys.add(key);
+            if (claim(key)) {
               await this.sendPush(
                 `Medication Reminder: ${m.title}`,
                 `Time to take ${m.title} (${p.dose || 'scheduled dose'}) at ${t}`,
@@ -271,6 +274,5 @@ export class ServerAlarmScheduler {
       }
     }
 
-    if (this.firedKeys.size > 500) this.firedKeys.clear();
   }
 }

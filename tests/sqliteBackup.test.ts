@@ -4,14 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, vi } from 'vitest';
-import { buildDayplanaServer } from '../server/index';
+import { buildFixtureServer as buildDayplanaServer } from './helpers/serverFixture';
 
 it('publishes a verified live SQLite backup and preserves the previous copy when publication fails', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'planaday-backup-test-'));
-  const { app, syncDb } = await buildDayplanaServer({ dataDir: dir, requireAuth: true });
+  const { app, syncDb, setupCode } = await buildDayplanaServer({ dataDir: dir, requireAuth: true });
   try {
     const setup = await app.inject({ method: 'POST', url: '/api/auth/setup',
-      payload: { passphrase: 'fixture owner passphrase', deviceId: 'backup-fixture' } });
+      payload: { setupCode, passphrase: 'fixture owner passphrase', deviceId: 'backup-fixture' } });
     expect(setup.statusCode).toBe(200);
     const { token, tokenId } = setup.json();
     const headers = { Authorization: `Bearer ${token}` };

@@ -54,6 +54,8 @@ export interface ServerStorageInfo {
   ok: boolean;
   app: string;
   version?: string;
+  revision?: string;
+  syncProtocolVersion?: number;
   serverId?: string;
   syncEpoch?: number;
   authEnabled?: boolean;
@@ -363,6 +365,10 @@ export interface ServerTestResult {
   normalizedUrl: string;
   latencyMs: number;
   version?: string;
+  revision?: string;
+  syncProtocolVersion?: number;
+  syncEpoch?: number;
+  reachable?: boolean;
   serverId?: string;
   authEnabled?: boolean;
   setupRequired?: boolean;
@@ -408,6 +414,19 @@ export async function testServerConnection(rawUrl: string, fetchImpl: typeof fet
     });
     const res = await Promise.race([fetchWithSignalFallback(), timeout]);
     const contentType = res.headers?.get?.('content-type') ?? 'application/json';
+    if (res.status === 503 && contentType.includes('json')) {
+      const body = await Promise.race([res.json(), timeout]) as {
+        app?: string; ready?: boolean; databaseAvailable?: boolean; storageAvailable?: boolean;
+      };
+      if (body.app === 'planaday' && body.ready === false) {
+        return {
+          ok: false, reachable: true, normalizedUrl, latencyMs: Date.now() - started,
+          error: body.databaseAvailable === false ? 'Planaday is reachable. Its database is unavailable.'
+            : body.storageAvailable === false ? 'Planaday is reachable. Its attachment storage is unavailable.'
+            : 'Planaday is reachable and is still getting ready.',
+        };
+      }
+    }
     if (!res.ok) {
       return {
         ok: false,
@@ -429,6 +448,9 @@ export async function testServerConnection(rawUrl: string, fetchImpl: typeof fet
       app?: string;
       legacyApp?: string;
       version?: string;
+      revision?: string;
+      syncProtocolVersion?: number;
+      syncEpoch?: number;
       serverId?: string;
       authEnabled?: boolean;
       setupRequired?: boolean;
@@ -445,9 +467,13 @@ export async function testServerConnection(rawUrl: string, fetchImpl: typeof fet
     }
     return {
       ok: true,
+      reachable: true,
       normalizedUrl,
       latencyMs: Date.now() - started,
       version: json.version,
+      revision: json.revision,
+      syncProtocolVersion: json.syncProtocolVersion,
+      syncEpoch: json.syncEpoch,
       serverId: json.serverId,
       authEnabled: json.authEnabled,
       setupRequired: json.setupRequired,

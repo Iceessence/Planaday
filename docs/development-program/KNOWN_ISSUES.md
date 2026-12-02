@@ -1,5 +1,7 @@
 # Known issues and verification gaps
 
+Chores completion deletion across offline replicas requires synchronized deletion metadata. A recurring occurrence completed on different dates on two devices requires a shared occurrence identity and conflict policy. Prompt 1.5 owns the server integrity review and Prompt 10 owns broader merge semantics. Original intended due dates that cannot be inferred still require manual correction.
+
 These entries describe the state seen or carried forward at initialization on November 30, 2026. Source and test evidence can coexist with a pending owner-environment check. Reproduce reports before identifying a root cause or marking a fix.
 
 | Area | Evidence and present status | Phase or follow-up |

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { buildDayplanaServer } from '../server/index';
+import { buildFixtureServer as buildDayplanaServer } from './helpers/serverFixture';
 
 it('streams a large FLAC response immediately, preserves Range semantics and expires access on device revocation', async () => {
   let releaseTail!: () => void;
@@ -44,14 +44,14 @@ it('streams a large FLAC response immediately, preserves Range semantics and exp
   if (!addr || typeof addr === 'string') throw new Error('Missing upstream fixture port');
   const baseUrl = `http://127.0.0.1:${addr.port}`;
   const dir = await mkdtemp(join(tmpdir(), 'planaday-media-test-'));
-  const { app } = await buildDayplanaServer({ dataDir: dir, navidromeOrigins: baseUrl, requireAuth: true });
+  const { app, setupCode } = await buildDayplanaServer({ dataDir: dir, navidromeOrigins: baseUrl, requireAuth: true });
   const appUrl = await app.listen({ host: '127.0.0.1', port: 0 });
   const post = (path: string, body: unknown, token?: string) => fetch(appUrl + path, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
   });
   try {
-    const owner = await post('/api/auth/setup', { ownerName: 'Fixture', passphrase: 'fixture owner password' }).then(r => r.json());
+    const owner = await post('/api/auth/setup', { setupCode, ownerName: 'Fixture', passphrase: 'fixture owner password' }).then(r => r.json());
     const issue = (url: string) => post('/api/navidrome/ticket', {
       baseUrl: url, username: 'fixture', password: 'fixture', endpoint: 'stream', params: { id: 'sample' },
     }, owner.token);

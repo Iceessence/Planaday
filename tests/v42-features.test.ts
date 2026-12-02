@@ -41,7 +41,7 @@ import {
   splitPdfDocument,
 } from '../src/core/pdfEngine';
 import { InvertedSearchIndex } from '../src/core/searchIndex';
-import { buildDayplanaServer } from '../server/index';
+import { buildFixtureServer as buildDayplanaServer } from './helpers/serverFixture';
 import type { LifeRecord, NotePayload, PdfDocPayload, ScannedDocPayload } from '../src/core/types';
 
 async function resetLocalDb() {
@@ -505,7 +505,7 @@ describe('Planaday v4.2.0 Acceptance Suite (§3–§7)', () => {
       const setup = await s1.app.inject({
         method: 'POST',
         url: '/api/auth/setup',
-        payload: { passphrase: 'super-secret-passphrase', deviceId: 'dev_owner' },
+        payload: { setupCode: s1.setupCode, passphrase: 'super-secret-passphrase', deviceId: 'dev_owner' },
       });
       const token = (setup.json() as { token: string }).token;
 

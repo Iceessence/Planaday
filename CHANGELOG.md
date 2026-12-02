@@ -4,6 +4,13 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.10] — December 2, 2026 — Phase 01 candidate, server reliability
+
+- New servers require authentication by default. First-owner setup uses a one-time code from the authorized server console.
+- Android, Windows, same-origin web clients, and explicitly allowed websites have defined access to the Docker API. Settings identifies the local client separately from the connected server.
+- Health reports database and attachment readiness. The server drains sync connections and pending work during a bounded shutdown, and supports a strict existing-database check for established deployments.
+- Background notifications carry Unicode and emoji through the ntfy JSON API. Owner diagnostics show delivery outcomes and bounded retries with redacted destinations.
+
 ## [5.0.9] — December 2, 2026 — Phase 01 candidate, Chores repair and Prompt 1.3 verification
 
 - **Done on another date…** records a chore for today or any past day, before or after its due date, with an optional time, minutes, notes and linked supplies, and previews the resulting due date. Future dates and a second completion on the same date are refused with an explanation.

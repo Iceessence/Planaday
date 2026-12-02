@@ -997,7 +997,7 @@ describe('Planaday Intelligent Receipt Scanning, Reconciliation & Inventory Mana
 
   it('§18, §21: syncs offline-imported receipt, pantry lots, learned product alias, and SHA-256 original image blob across devices via live SQLite server', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-rcpt-sync-'));
-    const { app } = await buildDayplanaServer({ dataDir: tmpDir });
+    const { app } = await buildDayplanaServer({ dataDir: tmpDir, requireAuth: false });
     const baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
 
     try {

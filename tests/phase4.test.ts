@@ -132,7 +132,7 @@ describe('Phase 4 — Decor, Optional Life-OS, Automations & Final Verification 
 
   it('syncs offline two-device edits via Docker server without silently discarding either device edit', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dayplana-p4-sync-'));
-    const { app } = await buildDayplanaServer({ dataDir: tmpDir });
+    const { app } = await buildDayplanaServer({ dataDir: tmpDir, requireAuth: false });
     const address = await app.listen({ port: 0, host: '127.0.0.1' });
 
     try {

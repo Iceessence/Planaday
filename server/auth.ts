@@ -9,6 +9,12 @@ export type AuthRole = 'owner' | 'member';
 export type SharePermission = 'read' | 'edit';
 export type ShareResourceType = 'record' | 'calendar' | 'collection' | 'workspace';
 
+export class OwnerSetupError extends Error {
+  constructor(public readonly code: 'SETUP_COMPLETE' | 'SETUP_CODE_REQUIRED', message: string) {
+    super(message);
+  }
+}
+
 export interface AuthenticatedPrincipal {
   tokenId: string;
   userId: string;
@@ -112,7 +118,7 @@ function normalizeUsername(raw: string): string {
 export class ServerAuthStore {
   private readonly requireAuthByConfig: boolean;
 
-  constructor(private readonly db: DatabaseSync, requireAuth = false) {
+  constructor(private readonly db: DatabaseSync, requireAuth = true) {
     this.requireAuthByConfig = requireAuth || process.env.PLANADAY_AUTH_REQUIRED === 'true';
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS auth_owner (
@@ -277,6 +283,27 @@ export class ServerAuthStore {
     return Boolean(row);
   }
 
+  /** Rotate only while uninitialized. The plaintext is returned once to the process operator. */
+  public issueInitialSetupCode(): string | null {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.exec('CREATE TABLE IF NOT EXISTS auth_initial_setup (id INTEGER PRIMARY KEY CHECK (id = 1), code_hash TEXT NOT NULL)');
+      if (this.isOwnerInitialized()) {
+        this.db.prepare('DELETE FROM auth_initial_setup WHERE id = 1').run();
+        this.db.exec('COMMIT');
+        return null;
+      }
+      const code = crypto.randomBytes(24).toString('base64url');
+      this.db.prepare(`INSERT INTO auth_initial_setup (id, code_hash) VALUES (1, ?)
+        ON CONFLICT(id) DO UPDATE SET code_hash = excluded.code_hash`).run(hashToken(code));
+      this.db.exec('COMMIT');
+      return code;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   public isAuthEnforced(): boolean {
     return this.requireAuthByConfig || this.isOwnerInitialized();
   }
@@ -288,27 +315,37 @@ export class ServerAuthStore {
   }
 
   public setupOwner(
+    setupCode: string,
     ownerName: string,
     passphrase: string,
     deviceId: string,
     deviceLabel = 'Primary Owner Device'
   ): { token: string; tokenId: string; ownerName: string; userId: string } {
-    if (this.isOwnerInitialized()) {
-      throw new Error('Owner account is already initialized. Use sign-in or device pairing.');
-    }
     if (!passphrase || passphrase.length < 8) {
       throw new Error('Owner passphrase must be at least 8 characters.');
     }
-    const cleanName = ownerName.trim() || 'Owner';
-    const { hash, salt } = hashPassphrase(passphrase);
-    const now = new Date().toISOString();
-    this.db
-      .prepare('INSERT INTO auth_owner (id, owner_name, pass_salt, pass_hash, created_at) VALUES (1, ?, ?, ?, ?)')
-      .run(cleanName, salt, hash, now);
-    this.syncOwnerRowToUsers();
-    const issued = this.issueDeviceToken(deviceId || 'owner-primary', deviceLabel, 'owner', null, OWNER_USER_ID);
-    this.logAudit('owner_setup', issued.tokenId, `Initialized owner "${cleanName}"`);
-    return { token: issued.token, tokenId: issued.tokenId, ownerName: cleanName, userId: OWNER_USER_ID };
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      if (this.isOwnerInitialized()) throw new OwnerSetupError('SETUP_COMPLETE', 'Owner setup is complete. Sign in or pair this device.');
+      const row = this.db.prepare('SELECT code_hash FROM auth_initial_setup WHERE id = 1').get() as { code_hash: string } | undefined;
+      if (!row || !/^[a-f0-9]{64}$/.test(row.code_hash) ||
+          !crypto.timingSafeEqual(Buffer.from(row.code_hash, 'hex'), Buffer.from(hashToken(setupCode), 'hex'))) {
+        throw new OwnerSetupError('SETUP_CODE_REQUIRED', 'Enter the current setup code from the server console.');
+      }
+      const cleanName = ownerName.trim() || 'Owner';
+      const { hash, salt } = hashPassphrase(passphrase);
+      this.db.prepare('INSERT INTO auth_owner (id, owner_name, pass_salt, pass_hash, created_at) VALUES (1, ?, ?, ?, ?)')
+        .run(cleanName, salt, hash, new Date().toISOString());
+      this.syncOwnerRowToUsers();
+      const issued = this.issueDeviceToken(deviceId || 'owner-primary', deviceLabel, 'owner', null, OWNER_USER_ID);
+      this.logAudit('owner_setup', issued.tokenId, 'Initialized first owner');
+      this.db.prepare('DELETE FROM auth_initial_setup WHERE id = 1').run();
+      this.db.exec('COMMIT');
+      return { token: issued.token, tokenId: issued.tokenId, ownerName: cleanName, userId: OWNER_USER_ID };
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   public signInOwner(

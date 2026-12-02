@@ -122,7 +122,7 @@ jobs:
           REVISION: ${{ steps.pkg.outputs.revision }}
         run: |
           # The tests above write build output and evidence. Build from the committed files only.
-          git archive --format=tar "$REVISION" | docker build --platform linux/amd64 --tag planaday-candidate:verify \
+          git archive --format=tar "$REVISION" | docker build --platform linux/amd64 --tag planaday-candidate:verify --build-arg "PLANADAY_BUILD_REVISION=$REVISION" \
             --label "org.opencontainers.image.title=Planaday" \
             --label "org.opencontainers.image.version=$VERSION" \
             --label "org.opencontainers.image.revision=$REVISION" \

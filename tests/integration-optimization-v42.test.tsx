@@ -18,7 +18,7 @@ import {
 import { evaluateWorkbook, IncrementalWorkbookEvaluator, type WorksheetDef } from '../src/core/spreadsheetEngine';
 import { InvertedSearchIndex } from '../src/core/searchIndex';
 import { BoundedBlobUrlCache } from '../src/core/blobCache';
-import { buildDayplanaServer } from '../server/index';
+import { buildFixtureServer as buildDayplanaServer } from './helpers/serverFixture';
 import { isPrivateOrReservedIp } from '../server/outboundPolicy';
 import { GpuServiceBridge } from '../server/gpuBridge';
 import type { LifeRecord } from '../src/core/types';
@@ -266,12 +266,12 @@ describe('Planaday v4.2.0 Integrated Verification, Performance & Security Suite'
 
     // 3. Server workspace authorization + atomic pairing code + query-token restriction + malformed x-blob-name
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-sec-v42-'));
-    const { app, authStore } = await buildDayplanaServer({ dataDir: tmpDir, requireAuth: true });
+    const { app, authStore, setupCode } = await buildDayplanaServer({ dataDir: tmpDir, requireAuth: true });
     try {
       const setup = await app.inject({
         method: 'POST',
         url: '/api/auth/setup',
-        payload: { passphrase: 'owner-strong-passphrase', deviceId: 'dev_owner' },
+        payload: { setupCode, passphrase: 'owner-strong-passphrase', deviceId: 'dev_owner' },
       });
       const ownerToken = (setup.json() as { token: string }).token;
 

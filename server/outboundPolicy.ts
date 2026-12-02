@@ -138,7 +138,7 @@ export async function safeOutboundFetch(
     const res = await fetch(currentUrl, {
       ...init,
       redirect: 'manual',
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     });
 
     if ([301, 302, 303, 307, 308].includes(res.status)) {

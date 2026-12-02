@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { SyncDatabase, type IncomingOp } from './db.js';
@@ -13,14 +13,15 @@ import { fetchRemoteIcs, lookupBarcodeOpenFoodFacts } from './icsProxy.js';
 import { ServerAlarmScheduler } from './alarmScheduler.js';
 import {
   OWNER_USER_ID,
+  OwnerSetupError,
   ServerAuthStore,
   type AuthenticatedPrincipal,
   type InvitationGrantSpec,
   type SharePermission,
   type ShareResourceType,
 } from './auth.js';
-import { safeOutboundFetch } from './outboundPolicy.js';
 import { GpuServiceBridge } from './gpuBridge.js';
+import { prepareServerStorage, watchStoragePath } from './runtimeStorage.js';
 import { haProxyRequest } from './homeAssistantProxy.js';
 import { openIntegrationResponse, requireIntegrationOrigin } from './localIntegrationHttp.js';
 import {
@@ -36,6 +37,29 @@ const __dirname = path.dirname(__filename);
 const packageManifest = createRequire(import.meta.url)('../package.json') as { version: string };
 export const PLANADAY_SERVER_VERSION = packageManifest.version;
 export const PLANADAY_SYNC_PROTOCOL_VERSION = 2;
+const buildRevision = /^[0-9a-f]{7,64}$/.test(process.env.PLANADAY_BUILD_REVISION ?? '')
+  ? process.env.PLANADAY_BUILD_REVISION : undefined;
+const nativeOrigins = ['http://localhost', 'https://localhost', 'http://127.0.0.1:41932'];
+
+function configuredBoolean(name: string, fallback: boolean): boolean {
+  const value = process.env[name];
+  if (value === undefined) return fallback;
+  if (value !== 'true' && value !== 'false') throw new Error(`${name} must be true or false.`);
+  return value === 'true';
+}
+
+function parseOrigin(value: string): string | undefined {
+  if (!/^https?:\/\/[^/?#\\@\s]+\/?$/i.test(value)) return undefined;
+  try {
+    return new URL(value).origin;
+  } catch {
+    return undefined;
+  }
+}
+
+function logServerEvent(event: string, details: Record<string, unknown> = {}): void {
+  console.warn(JSON.stringify({ service: 'planaday', event, ...details }));
+}
 
 const ALLOWED_BLOB_MIME_RE =
   /^(application\/(octet-stream|pdf|json|zip)|image\/(png|jpeg|jpg|webp|gif|avif|svg\+xml)|audio\/(wav|x-wav|wave|webm|mpeg|mp3|ogg|mp4|aac|flac)|text\/(plain|csv|markdown))(\s*;.*)?$/i;
@@ -48,6 +72,9 @@ export interface BuildServerOptions {
   gpuInternalToken?: string;
   navidromeOrigins?: string;
   homeAssistantOrigins?: string;
+  allowedOrigins?: string;
+  requireExistingDatabase?: boolean;
+  onSetupCode?: (code: string) => void;
 }
 
 declare module 'fastify' {
@@ -57,34 +84,86 @@ declare module 'fastify' {
 }
 
 export async function buildDayplanaServer(options: BuildServerOptions = {}) {
+  const dataDir = options.dataDir ?? process.env.DATA_DIR ?? path.resolve(process.cwd(), 'dayplana-data');
+  const enforceAuth = options.requireAuth ?? configuredBoolean('PLANADAY_AUTH_REQUIRED', true);
+  const requireExisting = options.requireExistingDatabase ?? configuredBoolean('PLANADAY_REQUIRE_EXISTING_DB', false);
+  if (!dataDir.trim()) throw new Error('DATA_DIR must identify the server storage directory.');
+  const allowedOrigins = new Set(nativeOrigins);
+  for (const entry of (options.allowedOrigins ?? process.env.PLANADAY_ALLOWED_ORIGINS ?? '').split(',')) {
+    if (!entry.trim()) continue;
+    const origin = parseOrigin(entry.trim());
+    if (!origin) throw new Error('PLANADAY_ALLOWED_ORIGINS must contain exact HTTP or HTTPS origins.');
+    allowedOrigins.add(origin);
+  }
+
+  const storage = prepareServerStorage(dataDir, requireExisting);
+  const syncDb = new SyncDatabase(dataDir);
+  const app = Fastify({
+    logger: false,
+    forceCloseConnections: 'idle',
+    bodyLimit: 64 * 1024 * 1024,
+  });
+  try {
+    return await configureServer(app, syncDb, storage, allowedOrigins, enforceAuth, options);
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
+}
+
+async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, storage: ReturnType<typeof prepareServerStorage>,
+  allowedOrigins: Set<string>, enforceAuth: boolean, options: BuildServerOptions) {
+  const dataDir = syncDb.dataDir;
+  const staticDir = options.staticDir ?? path.resolve(__dirname, '../dist');
   const navidromeOrigins = options.navidromeOrigins ?? process.env.PLANADAY_NAVIDROME_ORIGINS ?? '';
   const homeAssistantOrigins = options.homeAssistantOrigins ?? process.env.PLANADAY_HOME_ASSISTANT_ORIGINS ?? '';
-  const dataDir = options.dataDir ?? process.env.DATA_DIR ?? path.resolve(process.cwd(), 'dayplana-data');
-  const staticDir = options.staticDir ?? path.resolve(__dirname, '../dist');
-
-  const syncDb = new SyncDatabase(dataDir);
+  let activeBackup: ReturnType<typeof createSqliteBackup> | undefined;
+  app.addHook('onClose', async () => {
+    await activeBackup?.catch(() => undefined);
+    syncDb.close();
+  });
+  const databasePresent = watchStoragePath(storage.databasePath);
+  const blobsPresent = watchStoragePath(storage.blobDir);
   const blobStore = new ServerBlobStore(dataDir);
-  const authStore = new ServerAuthStore(syncDb.getRawDb(), options.requireAuth ?? false);
+  const authStore = new ServerAuthStore(syncDb.getRawDb(), enforceAuth);
   const gpuBridge = new GpuServiceBridge({
     gpuUrl: options.gpuServiceUrl,
     internalToken: options.gpuInternalToken,
   });
-  const alarmScheduler = new ServerAlarmScheduler(syncDb);
-  alarmScheduler.start();
+  const alarmScheduler = new ServerAlarmScheduler(syncDb, logServerEvent);
+  const releaseIdentity = { version: PLANADAY_SERVER_VERSION, revision: buildRevision, syncProtocolVersion: PLANADAY_SYNC_PROTOCOL_VERSION };
+  let initialized = false;
+  let closing = false;
 
-  const app = Fastify({
-    logger: false,
-    bodyLimit: 64 * 1024 * 1024, // 64 MB for long notes / batch sync / binary blobs
+  app.addHook('onSend', async (_request, reply) => {
+    if (closing) reply.header('Connection', 'close');
   });
-
-  const configuredOrigins = (process.env.PLANADAY_ALLOWED_ORIGINS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-
+  app.addHook('onResponse', async request => {
+    // A connection that was busy at server.close() can become idle only after this response.
+    if (closing) request.raw.socket.end();
+  });
+  app.addHook('onRequest', async (_request, reply) => { reply.header('Vary', 'Origin'); });
   await app.register(cors, {
-    origin: configuredOrigins.length > 0 ? configuredOrigins : true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    delegator: (request, done) => {
+      const origin = request.headers.origin;
+      const sameOrigin = parseOrigin(`${request.protocol}://${request.headers.host ?? ''}`);
+      const approved = typeof origin === 'string' && (allowedOrigins.has(origin) || origin === sameOrigin);
+      done(null, { origin: approved ? origin : false, methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'] });
+    },
+  });
+  app.addHook('onRequest', async (request, reply) => {
+    const url = request.url.split('?', 1)[0];
+    if (url.startsWith('/api/') && url !== '/api/health' && (!databasePresent() || !blobsPresent())) {
+      return reply.code(503).send({ ok: false, code: 'STORAGE_UNAVAILABLE', error: 'Required server storage is unavailable. Try again after it is restored.' });
+    }
+  });
+  app.setErrorHandler((error, request, reply) => {
+    const { statusCode: status = 500, code = 'UNEXPECTED' } = (error ?? {}) as { statusCode?: number; code?: string };
+    if (status >= 500) {
+      logServerEvent('request_failed', { route: request.routeOptions.url, status, code });
+      return reply.code(status).send({ ok: false, error: 'Planaday could not complete this request.' });
+    }
+    return reply.send(error);
   });
 
   // CONT-003: Fastify v5 requires RegExp for wildcard MIME types (strings like 'image/*' do NOT match image/png!)
@@ -205,7 +284,6 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
   const startedAtMs = Date.now();
   const backupsDir = path.join(dataDir, 'blobs', 'db-backups');
 
-  let activeBackup: ReturnType<typeof createSqliteBackup> | undefined;
   function runSqliteBackup() {
     activeBackup ??= createSqliteBackup({
       databasePath: syncDb.dbPath, directory: backupsDir, version: PLANADAY_SERVER_VERSION, blobStore,
@@ -213,28 +291,55 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     return activeBackup;
   }
 
-  const dailyBackupTimer = setInterval(() => {
-    void runSqliteBackup().catch((error) => app.log.warn({ err: error }, 'Scheduled SQLite backup failed'));
-  }, 24 * 60 * 60 * 1000);
+  let dailyBackupTimer: NodeJS.Timeout | undefined;
+  app.addHook('onReady', async () => {
+    const code = authStore.issueInitialSetupCode();
+    if (code) options.onSetupCode?.(code);
+    initialized = true;
+  });
+  app.addHook('onListen', async () => {
+    alarmScheduler.start();
+    dailyBackupTimer = setInterval(() => {
+      void runSqliteBackup().catch(() => logServerEvent('scheduled_backup_failed'));
+    }, 24 * 60 * 60 * 1000);
+  });
 
   // Public non-sensitive health endpoint (exposes release & server identity, never secrets or records)
-  app.get('/api/health', async () => {
-    const stats = syncDb.getStats();
-    const identity = syncDb.getServerIdentity();
-    return {
-      ok: true,
+  app.get('/api/health', async (_req, reply) => {
+    let databaseAvailable = databasePresent();
+    const storageAvailable = blobsPresent();
+    let identity: ReturnType<typeof syncDb.getServerIdentity> | undefined;
+    let authEnabled: boolean | undefined;
+    let setupRequired: boolean | undefined;
+    let stats: ReturnType<typeof syncDb.getStats> | undefined;
+    if (databaseAvailable) {
+      try {
+        identity = syncDb.getServerIdentity();
+        authEnabled = authStore.isAuthEnforced();
+        setupRequired = !authStore.isOwnerInitialized();
+        if (!authEnabled) stats = syncDb.getStats(); // Compatibility for explicitly open servers.
+      } catch {
+        databaseAvailable = false;
+      }
+    }
+    const ready = initialized && !closing && databaseAvailable && storageAvailable;
+    reply.header('Cache-Control', 'no-store');
+    return reply.code(ready ? 200 : 503).send({
+      ok: ready,
+      ready,
+      initialized,
+      databaseAvailable,
+      storageAvailable,
       app: 'planaday',
       legacyApp: 'dayplana',
-      version: PLANADAY_SERVER_VERSION,
-      syncProtocolVersion: PLANADAY_SYNC_PROTOCOL_VERSION,
-      serverId: identity.serverId,
-      syncEpoch: identity.syncEpoch,
-      authEnabled: authStore.isAuthEnforced(),
-      setupRequired: !authStore.isOwnerInitialized(),
-      recordCount: authStore.isAuthEnforced() ? undefined : stats.recordCount,
-      seq: authStore.isAuthEnforced() ? undefined : stats.seq,
+      ...releaseIdentity,
+      ...identity,
+      authEnabled,
+      setupRequired,
+      recordCount: stats?.recordCount,
+      seq: stats?.seq,
       timestamp: new Date().toISOString(),
-    };
+    });
   });
 
   // --- Authentication & Device Pairing Routes (PD-004 / PF-04) ---
@@ -244,8 +349,10 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     const principal = authStore.verifyBearerToken(token);
     return {
       ok: true,
+      ...releaseIdentity,
       authEnabled: authStore.isAuthEnforced(),
       ownerInitialized: authStore.isOwnerInitialized(),
+      setupCodeRequired: !authStore.isOwnerInitialized(),
       serverId: identity.serverId,
       authenticated: Boolean(principal),
       ownerEntitlement: Boolean(principal && principal.role === 'owner'),
@@ -287,16 +394,24 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     },
   );
 
-  app.post<{ Body: { ownerName?: string; passphrase: string; deviceId?: string; deviceLabel?: string } }>(
+  app.post<{ Body: { setupCode?: string; ownerName?: string; passphrase: string; deviceId?: string; deviceLabel?: string } }>(
     '/api/auth/setup',
     async (req, reply) => {
       if (!checkAuthRateLimit(req, reply, 'setup', 15, 60_000)) return;
       try {
-        const { ownerName = 'Owner', passphrase, deviceId = 'owner-device', deviceLabel = 'Primary Device' } = req.body ?? {};
-        const result = authStore.setupOwner(ownerName, passphrase, deviceId, deviceLabel);
+        const { setupCode = '', ownerName = 'Owner', passphrase, deviceId = 'owner-device', deviceLabel = 'Primary Device' } = req.body ?? {};
+        if (typeof passphrase !== 'string' || passphrase.length < 8 || passphrase.length > 1024 ||
+            [ownerName, deviceId, deviceLabel].some(value => typeof value !== 'string' || value.length > 180)) {
+          return reply.code(400).send({ ok: false, error: 'Enter a valid owner name, device label and passphrase of at least 8 characters.' });
+        }
+        const code = typeof setupCode === 'string' && setupCode.length <= 64 ? setupCode.trim() : '';
+        const result = authStore.setupOwner(code, ownerName, passphrase, deviceId, deviceLabel);
         return reply.code(200).send({ ok: true, ...result });
       } catch (err) {
-        return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Setup failed' });
+        if (err instanceof OwnerSetupError) {
+          return reply.code(err.code === 'SETUP_COMPLETE' ? 409 : 403).send({ ok: false, code: err.code, error: err.message });
+        }
+        throw err;
       }
     }
   );
@@ -576,7 +691,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     return reply.send({
       ok: true,
       app: 'planaday',
-      version: PLANADAY_SERVER_VERSION,
+      ...releaseIdentity,
       serverId: identity.serverId,
       syncEpoch: identity.syncEpoch,
       authEnabled: authStore.isAuthEnforced(),
@@ -758,14 +873,19 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
   app.get<{ Querystring: { deviceId?: string; token?: string } }>('/api/sync/events', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false, true))) return;
     const deviceId = req.query?.deviceId ?? 'unknown';
+    const identity = syncDb.getServerIdentity();
+    const seq = syncDb.getCurrentSeq();
+    reply.hijack();
+    for (const [key, value] of Object.entries(reply.getHeaders())) {
+      if (value !== undefined) reply.raw.setHeader(key, value);
+    }
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
     });
-    const identity = syncDb.getServerIdentity();
     reply.raw.write(
-      `event: connected\ndata: ${JSON.stringify({ seq: syncDb.getCurrentSeq(), serverId: identity.serverId, syncEpoch: identity.syncEpoch })}\n\n`
+      `event: connected\ndata: ${JSON.stringify({ seq, serverId: identity.serverId, syncEpoch: identity.syncEpoch })}\n\n`
     );
 
     const ping = setInterval(() => {
@@ -790,7 +910,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     };
     sseClients.add(client);
 
-    req.raw.on('close', () => {
+    reply.raw.once('close', () => {
       clearInterval(ping);
       sseClients.delete(client);
     });
@@ -1055,6 +1175,12 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     if (!(await requireAuthGuard(req, reply, true))) return;
     return reply.send(alarmScheduler.getConfig());
   });
+  app.get('/api/push-config/diagnostics', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, true))) return;
+    if (!req.principal) return reply.code(401).send({ ok: false, error: 'Sign in as the server owner.' });
+    reply.header('Cache-Control', 'no-store');
+    return { ok: true, ...alarmScheduler.diagnostics() };
+  });
 
   app.post<{
     Body: {
@@ -1075,22 +1201,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
 
   app.post('/api/push-config/test', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;
-    const cfg = alarmScheduler.getConfig();
-    if (!cfg.ntfyPushUrl) return reply.send({ ok: false, error: 'Configure an ntfy push URL first.' });
-    try {
-      const res = await safeOutboundFetch(
-        cfg.ntfyPushUrl,
-        {
-          method: 'POST',
-          headers: { Title: 'Planaday Push Test', Priority: 'high', Tags: 'white_check_mark' },
-          body: 'Background alarms & timers from your Planaday Docker server are connected!',
-        },
-        { purpose: 'ntfy-test', timeoutMs: 8000, maxResponseBytes: 64 * 1024 }
-      );
-      return reply.send({ ok: res.ok, status: res.status });
-    } catch (err) {
-      return reply.code(403).send({ ok: false, error: err instanceof Error ? err.message : 'Push test blocked by policy' });
-    }
+    return reply.send(await alarmScheduler.testDelivery());
   });
 
   // --- Optional Self-Hosted NVIDIA GPU Acceleration Bridge Routes (v4.2.0 §6, Protected by Auth) ---
@@ -1160,14 +1271,13 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     });
   }
 
-  app.addHook('onClose', async () => {
+  app.addHook('preClose', async () => {
+    closing = true;
     clearInterval(dailyBackupTimer);
     for (const client of Array.from(sseClients)) {
       client.close();
     }
-    alarmScheduler.stop();
-    await activeBackup?.catch(() => undefined);
-    syncDb.close();
+    await alarmScheduler.stop();
   });
 
   return { app, syncDb, blobStore, authStore };
@@ -1176,15 +1286,44 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
 // Direct CLI boot
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
 if (isMain) {
-  const port = Number(process.env.PORT ?? 3000);
-  const host = process.env.HOST ?? '0.0.0.0';
-  buildDayplanaServer()
-    .then(({ app }) => app.listen({ port, host }))
-    .then((address) => {
-      console.log(`Planaday Sync Server v${PLANADAY_SERVER_VERSION} running at ${address}`);
-    })
-    .catch((err) => {
-      console.error('Failed to start Planaday server:', err);
-      process.exit(1);
-    });
+  async function run() {
+    const port = Number(process.env.PORT ?? 3000);
+    const host = process.env.HOST ?? '0.0.0.0';
+    if (!Number.isInteger(port) || port < 1 || port > 65535 || !host.trim()) throw new Error('Set a valid HOST and PORT.');
+    let setupCode: string | undefined;
+    const { app } = await buildDayplanaServer({ onSetupCode: code => { setupCode = code; } });
+    let shutdown: Promise<void> | undefined;
+    const stop = () => {
+      shutdown ??= (async () => {
+        const deadline = setTimeout(() => {
+          logServerEvent('shutdown_deadline');
+          process.exit(1);
+        }, 8000).unref();
+        try {
+          await app.close();
+        } catch {
+          logServerEvent('shutdown_failed');
+          process.exitCode = 1;
+        } finally {
+          clearTimeout(deadline);
+        }
+      })();
+    };
+    process.once('SIGTERM', stop);
+    process.once('SIGINT', stop);
+    try {
+      const address = await app.listen({ port, host });
+      if (!shutdown) {
+        console.log(`Planaday Sync Server v${PLANADAY_SERVER_VERSION} running at ${address}`);
+        if (setupCode) console.log(`Planaday first-owner setup code: ${setupCode}`);
+      }
+    } catch (error) {
+      await app.close();
+      throw error;
+    }
+  }
+  run().catch(error => {
+    console.error('Failed to start Planaday server:', error instanceof Error ? error.message : 'Unknown startup error');
+    process.exitCode = 1;
+  });
 }

@@ -55,8 +55,7 @@ async function health() {
     } catch { /* starting */ }
     await sleep(1000);
   }
-  console.log(docker('logs', '--tail', '60', 'dayplana'));
-  throw new Error('The server did not become healthy.');
+  throw new Error('The disposable server did not become healthy. Inspect its local container logs for startup details.');
 }
 
 async function containerHealthy() {
@@ -98,7 +97,17 @@ const blobHash = crypto.createHash('sha256').update(blob).digest('hex');
 async function seed(image, storage) {
   up(image, storage);
   const state = await health();
-  const setup = await api('POST', '/api/auth/setup', { body: { ownerName: 'Fixture', passphrase: 'fixture-passphrase-1', deviceId, deviceLabel: 'Fixture' } });
+  const auth = await api('GET', '/api/auth/status');
+  let setupCode;
+  if (auth.data.setupCodeRequired) {
+    const logs = docker('logs', 'dayplana');
+    setupCode = logs.match(/^Planaday first-owner setup code: ([A-Za-z0-9_-]+)$/m)?.[1];
+    if (!setupCode) throw new Error('The disposable server did not issue an owner setup code.');
+    check('new install: requires owner setup code', (await api('POST', '/api/auth/setup', {
+      body: { passphrase: 'fixture-passphrase-1', deviceId },
+    })).status === 403);
+  }
+  const setup = await api('POST', '/api/auth/setup', { body: { setupCode, ownerName: 'Fixture', passphrase: 'fixture-passphrase-1', deviceId, deviceLabel: 'Fixture' } });
   if (!setup.data.token) throw new Error(`Owner setup failed: ${JSON.stringify(setup.data)}`);
   const token = setup.data.token;
   await push(token, record('verify_note', 'Seed note'), record('verify_attachment', 'Seed attachment', { payload: { content: 'x', blobHash, attachments: [{ hash: blobHash }] } }),
@@ -132,9 +141,30 @@ check('image revision label', !process.env.EXPECTED_REVISION || labels['org.open
 const fresh = createStorage('fresh');
 const freshSeed = await seed(candidate, fresh);
 check('new install: reported version', freshSeed.state.version === expectedVersion, freshSeed.state.version);
+check('new install: running revision matches image label', freshSeed.state.revision === labels['org.opencontainers.image.revision']);
+check('new install: required storage ready', freshSeed.state.ready && freshSeed.state.databaseAvailable && freshSeed.state.storageAvailable);
 check('new install: container health check', await containerHealthy());
 check('new install: runs as the documented user', docker('exec', 'dayplana', 'id', '-u').trim() === '3000');
 await verifyData('new install', freshSeed.token, freshSeed.state);
+
+const stream = await fetch(`${base}/api/sync/events?deviceId=fixture-observer`, {
+  headers: { Authorization: `Bearer ${freshSeed.token}`, Origin: 'http://127.0.0.1:41932' },
+  signal: AbortSignal.timeout(15_000),
+});
+const reader = stream.body?.getReader();
+const firstChunk = await reader?.read();
+check('new install: authenticated SSE opens with Windows origin', stream.headers.get('access-control-allow-origin') === 'http://127.0.0.1:41932' &&
+  Buffer.from(firstChunk?.value ?? []).toString().includes('event: connected'));
+docker('stop', '--time', '10', 'dayplana');
+check('SIGTERM drains SSE and exits cleanly', (await reader?.read())?.done === true &&
+  docker('inspect', 'dayplana', '--format', '{{.State.ExitCode}}').trim() === '0');
+docker('start', 'dayplana');
+await verifyData('restart after graceful shutdown', freshSeed.token, freshSeed.state);
+docker('update', '--restart=no', 'dayplana');
+docker('kill', '--signal', 'KILL', 'dayplana');
+check('simulated process failure exits with SIGKILL', docker('inspect', 'dayplana', '--format', '{{.State.ExitCode}}').trim() === '137');
+docker('start', 'dayplana');
+await verifyData('restart after process failure', freshSeed.token, freshSeed.state);
 down();
 
 for (const image of previous) {
