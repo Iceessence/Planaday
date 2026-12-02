@@ -1,6 +1,6 @@
 # GitHub synchronization and release management
 
-Owner requirements added November 30, 2026. Apply them across the 32 phases, subsequent verification prompts, fixes, and future Planaday updates. The repository is [Iceessence/Planaday](https://github.com/Iceessence/Planaday) and the verified default branch is `main`. Confirm the appropriate development and designated release branches for the active phase.
+Owner requirements added November 30, 2026, and the [unified release procedure](#unified-release-procedure) added December 1, 2026. Apply them across the 32 phases, subsequent verification prompts, fixes, and future Planaday updates. The repository is [Iceessence/Planaday](https://github.com/Iceessence/Planaday) and the verified default branch is `main`. Confirm the appropriate development and designated release branches for the active phase.
 
 At initialization, GitHub `main` pointed to `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2`. The annotated `v5.0.0` tag resolved to earlier commit `d11d18be5231ff95e40d30110825bf8b6de4d9ff`. GitHub listed the historical [planner release](https://github.com/Iceessence/Planaday/releases/tag/planner), whose tag pointed to `ed15cadf89818fcde5d8d29dab30c7af531219e9`. For future release provenance, check both the tag and the artifact's workflow source commit.
 
@@ -28,44 +28,65 @@ An OAuth credential that can push source may still require the `workflow` scope 
 6. Publish an updated GitHub Release for each successfully verified development phase, with release notes and applicable installation files. Use prerelease status when appropriate. Verify the release tag targets the verified source commit and that the linked assets are accessible and match the artifacts built from that commit.
 7. Update permanent development records with the release, checks and asset URLs. Record any remaining authentication, permission, signing, or external dependency blocker. A required failed workflow, broken build, or unverified applicable release gate keeps the phase incomplete. Publishing a GitHub Release does not grant production deployment or migration authorization.
 
-## Phase 01 sub-prompt publishing
+## Unified release procedure
 
-Commit and push verified checkpoints to `codex/planaday-prompt-01` and keep [PR #2](https://github.com/Iceessence/Planaday/pull/2) in draft. Do not open a second pull request for the same integration. Publish a prerelease only when required and authorized, with a new version and Android version code. Prompt 1.14 is the integrated acceptance and release gate. Use a neutral description for unreleased hardening work.
+Owner policy from December 1, 2026. It applies to Codex, Claude Code and Antigravity, to the remaining Phase 01 sub-prompts, Prompts 02–32, bug fixes and later updates. The owner then updates the Android phone, the Windows computer and the Dockge server together.
+
+**When.** After every verified implementation batch or fix that changes the application, publish all three platforms, even when one platform changes most. Documentation-only commits are not released. If an artifact cannot be published safely, record the exact blocker in the phase record and the report. Never skip one silently.
+
+**Versions.** Each release gets the next unused version, normally the next patch version (5.0.4, then 5.0.5). Reconcile `package.json`, `package-lock.json`, `desktop/package.json`, [release identity](../../src/core/releaseInfo.ts), the [app changelog](../../src/data/changelog.ts) and the [repository changelog](../../CHANGELOG.md). The Android version code comes from the workflow run number, so it always increases. Use prerelease tags `vX.Y.Z-rc.N` while the current phase is incomplete.
+
+| Step | Action and check |
+| --- | --- |
+| 1. Verify | Run typecheck, the complete suite, the build and the batch's own platform checks. Restore the benchmark evidence file. |
+| 2. Commit | Commit the version change with the code. Push and confirm the remote commit. This commit is the release source for all three platforms. |
+| 3. Android and Windows | Run **Build Native Phone (Android APK) & Windows Desktop Apps** with `require_signed_apk=true` while the release commit is the branch head. Confirm the run's `headSha` is the release commit. |
+| 4. Server image | Run **Build and Publish Dayplana Docker Image** with `publish=true` and `source_ref` set to the full release commit. The workflow refuses a version or commit tag that already exists. It tests that exact image (new install, upgrade from each listed previous release, rollback, cold and snapshot restore), publishes `X.Y.Z` and `sha-<short>`, and pulls it back without signing in. It never publishes `latest`. |
+| 5. Check artifacts | Download the APK and Windows package. Check package, version, code, a single signer equal to `ANDROID_SIGNING_CERT_SHA256`, the build-info commit and the hashes. Start the Windows package in an isolated profile. |
+| 6. Release | Create `vX.Y.Z-rc.N` with `--target <release commit> --prerelease`. Attach `Planaday-X.Y.Z-Android-<code>.apk`, `Planaday-X.Y.Z-Windows-x64-Portable.exe`, `android-build-info.txt`, `docker-image.txt`, `provenance.json` and `SHA256SUMS.txt`. |
+| 7. Release notes | Changes, downloads, image digest, certificate, update order, Dockge steps with the digest, Windows steps, Android steps, compatibility and rollback, verification by level, known limits. Use [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1) as the template. Keep unresolved review detail out. |
+| 8. Verify publication | Download every asset without signing in and check `SHA256SUMS.txt`. Confirm the tag resolves to the release commit and the registry digest matches. |
+| 9. Records | Add the new digest to `PREVIOUS_IMAGES` in the Docker workflow for the next upgrade test. Update the phase record, progress ledger, handoff, prompt index and draft PR. |
+
+Never move a published tag, delete or replace release files, or publish Docker `latest`. A release never deploys anything. The owner updates the server.
+
+### Release separation
+
+| Stage | How |
+| --- | --- |
+| Source synchronization | Pushes to the active branch. No publishing. |
+| Automated verification | Pushes to `main` run tests, builds and the isolated image test. Documentation-only pushes skip the image job. Nothing is published. |
+| Verified prerelease | Manual workflow runs for one commit, then a GitHub prerelease. Authorized by the owner for every verified application change. |
+| Stable promotion | Not automatic. Marking a release stable or moving Docker `latest` needs the owner's explicit instruction. No promotion job exists yet. |
+| Production deployment | Owner only, from the release instructions. The documented stack pins an image digest and uses `pull_policy: never`. |
 
 ## Publishing safeguards
 
-Reviewed December 1, 2026. No workflow was changed.
+Updated December 1, 2026.
 
-| Topic | Finding |
+| Topic | State |
 | --- | --- |
-| Branch pushes | Neither workflow runs on `codex/planaday-prompt-01`. Both run on pushes to `main` and on manual dispatch. |
-| Docker on `main` | A push builds and publishes `latest`, the package version tag and `sha-<commit>`. A documentation-only push does the same. |
-| Docker on dispatch | The phase branch publishes only with `publish=true`. The current `main` copy publishes on every dispatch until Phase 01 is integrated. |
-| Version tag reuse | Integrating with the version still at 5.0.3 would move the existing `5.0.3` tag to a different image. Advance the version first. `sha-<commit>` tags and digests identify exact content. |
-| Android | Signing secrets, certificate and minimum version checks gate the signed build. |
-| Desktop | Windows packaging has no signing step. |
-| Hosting | The documented Dockge stack pins `PLANADAY_IMAGE` and sets `pull_policy: never`, so it does not consume `latest` as documented. The live stack and any image updater on the host were not inspected. Automatic consumption of `latest` is **unknown**. |
-| Branch protection | None configured on `main`. |
-
-Recommended separation, pending owner approval. No publishing or deployment policy has changed.
-
-1. **Source synchronization.** Pushes to `main` publish nothing.
-2. **Automated verification.** Pushes and pull requests run typecheck, tests and builds only.
-3. **Candidate artifacts.** Manual dispatch publishes `sha-<commit>` and `-rc` tags.
-4. **Stable promotion.** A separate, manually approved job retags a verified digest as the version and `latest`, and refuses an existing version tag.
-5. **Production deployment.** Owner only, pinned by digest, after a verified backup.
+| Version tag reuse | The Docker workflow checks the registry and refuses an existing `X.Y.Z` or `sha-<short>` tag. Verified: a second publish of 5.0.4 failed at that step ([run](https://github.com/Iceessence/Planaday/actions/runs/46775057651)). |
+| Tested equals published | The image is built once from `git archive` of the release commit, tested, then pushed. The anonymous pull is compared with the tested image ID. |
+| `latest` | Never published by the workflow on this branch. On `main` the old workflow still publishes `latest` on every push until this branch is integrated. |
+| Releases | GitHub refuses a second release for an existing tag. Agents never edit or delete published release assets. |
+| Android | Signing secrets, certificate, minimum version and debuggable checks gate the signed build. |
+| Desktop | Windows packaging has no code-signing step. |
+| Hosting | The documented Dockge stack pins the image and does not consume `latest`. The owner's live stack was not inspected. The 5.0.3 notes describe a literal `image:` line, so the release notes cover both forms. |
+| Branch protection | None on `main`. Proposed below. |
 
 ## Main branch transition
 
-Integrate Phase 01 only when all of these hold. Record evidence for each.
+**Status, December 1, 2026: technically ready, awaiting owner approval of the changed gate.** Local `main` (`1ade095`) and `origin/main` (`0345fd2`) are ancestors of the phase branch, so the integration is a fast-forward that keeps every commit. Nothing is uncommitted. Private material is untracked.
 
-- [ ] Prompts 1.1–1.14 satisfied, with remaining manual acceptance accepted or listed by the owner.
-- [ ] `origin/codex/planaday-prompt-01` contains every commit from local `main`, including `1ade095`, and from `origin/main`.
-- [ ] Tests and builds pass on the exact integration commit.
-- [ ] The version is advanced and no published tag or release would be overwritten.
-- [ ] The owner confirms whether the live host consumes `latest` and approves the publishing behavior.
-- [ ] The owner approves integration. Use a history-preserving merge. Never force-push, squash or delete the phase branch.
-- [ ] Local `main` is synchronized, the remote commit and Actions runs are verified, and all instructions name `main` as the permanent branch.
+The original gate required Prompts 1.1–1.14 first. An earlier transition needs these changes, which need the owner's approval:
+
+1. **Gate.** `main` may carry unfinished Phase 01 work. Each sub-prompt is published as a prerelease, so `main` is the working branch, not a stable release. Open requirements stay in the [phase record](phases/01.md) and the private register.
+2. **Pushes to `main` publish nothing.** The Docker workflow on this branch already does this. It takes effect on `main` with the fast-forward, because GitHub runs the workflow file from the pushed commit. The first push then runs tests and the isolated image test only. The native workflow builds artifacts but publishes nothing.
+3. **Protect `main`** against force-pushes and deletion. This is a repository setting for the owner to approve. It does not require pull requests.
+4. **After the transition** `codex/planaday-prompt-01` and PR #2 are kept, not deleted. PR #2 then shows as merged. All instructions name `main` as the permanent branch.
+
+Checks completed for the transition: commits preserved (ancestry verified); tests and builds passing at `5896a33`; private material excluded; version tags guarded; documentation-only pushes do not publish; publishing never deploys; prerelease and stable separated above. Remaining items are listed in the [phase record](phases/01.md#phase-01-tracking-register).
 
 ## Disclosure review
 

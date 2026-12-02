@@ -2,29 +2,29 @@
 
 ## Active handoff
 
-Updated December 1, 2026 (Pacific time) after Prompt 1.1 and its owner phone test.
+Updated December 1, 2026 (Pacific time) after Prompt 1.1 acceptance and the 5.0.4 release.
 
 | Field | Value |
 | --- | --- |
-| Active prompt | None. Prompt 1.1 is implemented, and the owner reported that its physical-phone test passed. |
+| Active prompt | None. Prompt 1.1 is complete and released. |
 | Next prompt | **1.2, Exact alarm timing, full-screen delivery and Android permissions.** The owner authorizes it separately. |
 | Source prompt path | `docs/development-program/private/phase-01/Prompt_1.02_*.md` (local only). Prompt 1.1 used `Prompt_1.01_*.md`. |
 | Requirement IDs | Done here: ALARM-CANCEL-001. Next: ALARM-TIMING-001, S01.12 |
 | Branch | `codex/planaday-prompt-01`, upstream `origin/codex/planaday-prompt-01`. `main` untouched. |
 | Starting commit | `f92af4c4f2bb11c0b009212ca50c5079edb71524` |
 | Implementation commit | `5896a33c65c4905bcd97a1975cfbf2b88d3ee114`. Later commits are documentation. |
-| Version | 5.0.4 in source. Latest published prerelease remains [v5.0.3-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.3-rc.1), Android 5030. |
+| Version | 5.0.4, published as [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1): Android 5031, Windows, Docker `sha256:fc101d4f45373b4130de8b6d2d5c507ead0637694b16023851d31f41ce7be0bb`. Next release 5.0.5. |
 | Modified files | See the [Prompt 1.1 record](phases/01.md#prompt-11-record) |
 | Completed | Cancellation authority, durable native list, receiver checks, boot and update recovery, trash, restore, snooze, ringing, backup, sync and server guards, diagnostics, Enable switch repair |
-| Partial | Cross-device cancellation is automated only. Restricted permission states belong to 1.2. |
-| Outstanding | Live two-client run of tests 9 and 10. Phone model, Android version and starting build for test 16 were not supplied. |
+| Partial | Cross-device cancellation with live clients is carried to 1.14. Restricted permission states belong to 1.2. |
+| Outstanding | Owner approval of the [main transition](GITHUB_RELEASE_MANAGEMENT.md#main-branch-transition). Live two-client run of tests 9 and 10 in 1.14. |
 | Tests | 358 tests in 47 files. Emulator 30/30. [Details](TESTING_AND_VERIFICATION.md#prompt-11-verification) |
 | Builds | TypeScript, web and server passed. Debug Android built locally. |
 | GitHub Actions | Passed at `5896a33c65c4905bcd97a1975cfbf2b88d3ee114`: [native packaging](https://github.com/Iceessence/Planaday/actions/runs/46766360861) (signed Android 5031, Windows portable) and [Docker build only](https://github.com/Iceessence/Planaday/actions/runs/46766365074) (nothing published). Artifacts expire March 1, 2027. |
-| Release | Not published. Optional for a sub-prompt and awaiting the owner's decision. |
+| Release | [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1). From now on every application change is released under the [unified procedure](GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure). |
 | Data preservation | No schema version change. In-place emulator update kept the fixture alarms. |
 | Blockers | None for 1.2 |
-| Owner actions | Authorize 1.2. Optionally supply the phone details for test 16. Decide whether to publish a 5.0.4 prerelease. |
+| Owner actions | Update the server, Windows and Android from the release notes when ready. Approve or decline the main transition proposal. Authorize 1.2. |
 
 Update this table after every task with the same fields, and record the exact next step. Keep security detail in the private folder.
 

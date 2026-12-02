@@ -73,6 +73,12 @@ December 1, 2026 (Pacific time), 5.0.4, Windows, Node `24.17.0`, JDK 21.0.9.
 
 The emulator system image and tools were left by earlier work in the owner's temporary folder. Nothing was installed. The emulator script is not part of the repository.
 
+## Release 5.0.4 verification
+
+Isolated server image test, [workflow](https://github.com/Iceessence/Planaday/actions/runs/46774212670), ubuntu-latest, Docker Engine on a disposable runner, using the checked-in [Dockge Compose file](../deployment/dockge.compose.yml) and [test script](../../scripts/verify-server-image.mjs). **117 of 117 checks** at `5896a33`: platform, version and revision labels, new install with owner setup, container health check and user 3000, then for 5.0.2 and 5.0.3 each: upgrade, server identity, sync epoch, protocol 2, authentication on, existing session, devices, passphrase sign-in, records, attachment bytes, new write, built-in backup with manifest, rollback, re-upgrade, cold restore and restore from the built-in snapshot. Fixture data only.
+
+Windows portable package from the release, isolated profile on the development PC: started twice, kept a fixture, reported 5.0.4 at the established origin. The owner's profile was untouched.
+
 ## Record future evidence
 
 For every applicable verification, record date, commit, command, fixture size and origin, platform/runtime, result, and the artifact or sanitized evidence link. Label unit, integration, browser, emulator, physical-device, hosted build, and live-host checks individually. Record exit codes, exclusions, warnings, failures, recovery and remaining verification. Use fixtures and disposable profiles for destructive cases.

@@ -5,7 +5,7 @@
 | Master Development Program Initialization | Complete, November 30, 2026 | Planaday `5.0.0` at `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2` |
 | Consolidated Prompt 01 | Windows, signed Android and Docker 5.0.3 prerelease published. Server backup repair and device renaming passed browser and server upgrade/rollback checks. The owner's deployed 5.0.2 endpoints and manual TrueNAS snapshot were verified. Live 5.0.3 acceptance, full phase acceptance, and merge remain open. | [v5.0.3-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.3-rc.1) at `878ece2167d88e44023d098658664b77d60e1d9a`. [Phase record](phases/01.md) |
 | Universal development initialization (Step 00B) | Complete, December 1, 2026. Documentation only. | 5.0.3 at `34613412dd91b39c6f6a36f2d22964e8da838fff` |
-| Phase 01 sub-prompt 1.1 | Implemented December 1, 2026. Owner reported the physical-phone test passed. Live two-client run outstanding. | 5.0.4. [Record](phases/01.md#prompt-11-record) |
+| Phase 01 sub-prompt 1.1 | Complete December 1, 2026. Owner accepted on a physical phone. Live two-client run carried to 1.14. | [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1). [Record](phases/01.md#prompt-11-record) |
 | Phase 01 sub-prompts 1.2–1.14 | None complete. They replace executing Consolidated Prompt 01 as one task. [Index](PROMPT_INDEX.md) | [Reconciliation](phases/01.md#expanded-phase-01-reconciliation). Next: 1.2 |
 | Consolidated Prompts 02–30 | Not started | Execute in the [prescribed sequence](DEVELOPMENT_ROADMAP.md). |
 | Consolidated Prompts 31–32 | Deferred infrastructure phases. Not started. | Separate owner authorization and verified readiness are required. |

@@ -32,6 +32,12 @@ The GitHub repository is public. Detailed review findings, unresolved vulnerabil
 - Review every staged diff, commit message, pull request, release note and workflow log for disclosure.
 - Never run `git clean -x` or `git clean -X`. Never delete the owner's archives in `prompt-import/`.
 
+## Publishing every application change
+
+After every verified implementation batch, bug fix or update that changes the application, publish Android, Windows and the Docker server together as a public GitHub prerelease, following [the release procedure](docs/development-program/GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure). Do this even when the change mainly affects one platform. Use a new version and a higher Android version code, keep the permanent signing certificate, and build all three from one commit. Documentation-only changes need no release. If an artifact cannot be published safely, report the exact blocker. Never skip one silently.
+
+Never move a published version tag, overwrite a release or its files, publish Docker `latest`, or deploy to the owner's server. The owner updates the server from the published instructions.
+
 ## After every task
 
 Run applicable [verification](docs/development-program/TESTING_AND_VERIFICATION.md). Review the full diff, stage only intended files, commit with the prompt number, push to the active branch, and verify the remote commit and its Actions results. Update the phase record, [progress ledger](docs/development-program/IMPLEMENTATION_PROGRESS.md), [handoff](docs/development-program/DEVELOPMENT_HANDOFF.md) and affected registers. Report tests, limits and unverified behavior truthfully. Repository records must let another developer continue without this conversation.

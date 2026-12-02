@@ -15,6 +15,19 @@ An earlier check reported version 4.1.0 and protocol 2 at the live address. Chec
 
 These instructions cover the clients for the existing port 3000 deployment. Their Android package is `com.dayplana.planner` and their Windows app is named **Planaday**. The separate **Planaday Native** Kotlin project has Android package `com.planaday.nativeapp`, its own backups, and its own PostgreSQL sync stack on port 8420. Use that project's [setup guide](https://github.com/Iceessence/Planaday-Native/blob/main/README.md) and [Compose file](https://github.com/Iceessence/Planaday-Native/blob/main/deployment/docker-compose.yml) if those are the apps you have installed.
 
+## Routine update from a published release
+
+From 5.0.4 on, every release publishes a tested server image, and you no longer build from source. Each release's notes contain the exact commands, digest, checksums, Windows and Android steps, and rollback. Latest: [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1).
+
+1. Find the stack, its storage and the current health. Note `serverId` and `syncEpoch`.
+2. `docker pull ghcr.io/iceessence/planaday@<digest from the release>`. The stack uses `pull_policy: never`, so pull first.
+3. Back up the database volume and blob folder while the container is stopped. The release notes include the script.
+4. Change only the image. Set `PLANADAY_IMAGE=ghcr.io/iceessence/planaday@<digest>` in the stack `.env`, or replace the literal `image:` line if your stack has one. Keep everything else. Deploy.
+5. Check that health reports the new version, the same `serverId` and `syncEpoch`, `authEnabled: true` and a healthy container. Sync one device.
+6. To roll back, put the previous image back and deploy. The release notes say whether the data changed and what was tested.
+
+Use digests, not `latest`. The sections below describe the earlier build-from-source procedure and remain for reference.
+
 ## 1. Back up each device first
 
 1. On each existing Android, Windows, or browser installation, go to **Settings & Themes → 3-Mode Sync → Sync Now** if the device already uses the server. Wait for the queue to drain where possible.
