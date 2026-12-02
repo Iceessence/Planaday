@@ -32,6 +32,8 @@ async function saveAccountSettings(name: string, makePatch: (previous: AppSettin
 }
 
 async function reloadForAccount(name: string) {
+  const { flushCredentialWrites } = await import('./credentialStore');
+  await flushCredentialWrites().catch(() => undefined);
   const { musicPlayer } = await import('./musicPlayer');
   await musicPlayer.stopForAccountChange().catch(() => undefined);
   localStorage.setItem(ACCOUNT_DATABASE_KEY, name);

@@ -26,6 +26,7 @@ import type {
 import { THEME_PRESETS } from '../data/themes';
 import { getSystemTimeZone } from './temporal';
 import { blobUrlCache, type BlobUrlLease } from './blobCache';
+import { createCredentialMiddleware } from './credentialStore';
 
 export interface SearchIndexEntry {
   recordId: string;
@@ -100,6 +101,8 @@ export class DayplanaDB extends Dexie {
       drafts: 'key, recordId, updatedAt',
       searchIndex: 'recordId, workspaceId, type, updatedAt, *tokens',
     });
+    // Prompt 1.6: credentials in the settings row are kept in the secure vault once initCredentialStore runs.
+    this.use(createCredentialMiddleware(name));
   }
 }
 

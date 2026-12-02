@@ -33,6 +33,24 @@ interface VaultStoreEntry {
 interface AndroidSecureVault {
   readSecret(input: { scope: string; name: string }): Promise<{ found: boolean; value: string }>;
   writeSecret(input: { scope: string; name: string; value: string; ifMissing?: boolean }): Promise<{ value: string }>;
+  deleteSecret?(input: { scope: string; name: string }): Promise<{ deleted: boolean }>;
+}
+
+interface DesktopSecureVault {
+  status(): Promise<{ available: boolean }>;
+  read(input: { scope: string; name: string }): Promise<{ found: boolean; value: string }>;
+  write(input: { scope: string; name: string; value: string; ifMissing?: boolean }): Promise<{ value: string }>;
+  remove(input: { scope: string; name: string }): Promise<{ deleted: boolean }>;
+}
+
+/** Where device secrets live. Android Keystore and Windows DPAPI are operating-system protected. */
+export type VaultBackend = 'android-keystore' | 'windows-dpapi' | 'webcrypto-indexeddb';
+
+interface NativeVault {
+  backend: Exclude<VaultBackend, 'webcrypto-indexeddb'>;
+  read(scope: string, name: string): Promise<{ found: boolean; value: string }>;
+  write(scope: string, name: string, value: string, ifMissing?: boolean): Promise<{ value: string }>;
+  remove(scope: string, name: string): Promise<void>;
 }
 
 function getAndroidVault(): AndroidSecureVault | undefined {
@@ -41,6 +59,45 @@ function getAndroidVault(): AndroidSecureVault | undefined {
     Capacitor?: { getPlatform?(): string; Plugins?: { PlanadaySecureVault?: AndroidSecureVault } };
   };
   if (Capacitor?.getPlatform?.() === 'android') return Capacitor.Plugins?.PlanadaySecureVault;
+}
+
+let desktopVaultProbe: Promise<DesktopSecureVault | undefined> | null = null;
+
+function getDesktopVault(): Promise<DesktopSecureVault | undefined> {
+  if (typeof window === 'undefined') return Promise.resolve(undefined);
+  const bridge = (window as unknown as { dayplanaDesktop?: { vault?: DesktopSecureVault } }).dayplanaDesktop?.vault;
+  if (!bridge) return Promise.resolve(undefined);
+  desktopVaultProbe ??= bridge.status().then(state => state.available ? bridge : undefined, () => undefined);
+  return desktopVaultProbe;
+}
+
+async function getNativeVault(): Promise<NativeVault | undefined> {
+  const android = getAndroidVault();
+  if (android) {
+    return {
+      backend: 'android-keystore',
+      read: (scope, name) => android.readSecret({ scope, name }),
+      write: (scope, name, value, ifMissing) => android.writeSecret({ scope, name, value, ifMissing }),
+      remove: async (scope, name) => {
+        if (android.deleteSecret) await android.deleteSecret({ scope, name });
+        else await android.writeSecret({ scope, name, value: '' });
+      },
+    };
+  }
+  const desktop = await getDesktopVault();
+  if (desktop) {
+    return {
+      backend: 'windows-dpapi',
+      read: (scope, name) => desktop.read({ scope, name }),
+      write: (scope, name, value, ifMissing) => desktop.write({ scope, name, value, ifMissing }),
+      remove: async (scope, name) => { await desktop.remove({ scope, name }); },
+    };
+  }
+  return undefined;
+}
+
+export async function getVaultBackend(): Promise<VaultBackend> {
+  return (await getNativeVault())?.backend ?? 'webcrypto-indexeddb';
 }
 
 async function removeLegacySecret(name: string): Promise<void> {
@@ -321,9 +378,10 @@ export async function saveVaultSecret(secretName: string, plaintext: string): Pr
   const cleanName = secretName.trim();
   if (!cleanName) return;
   const trimmed = plaintext.trim();
-  const native = getAndroidVault();
+  const native = await getNativeVault();
   if (native) {
-    await native.writeSecret({ scope: db.name, name: cleanName, value: trimmed });
+    if (trimmed) await native.write(db.name, cleanName, trimmed);
+    else await native.remove(db.name, cleanName);
     await removeLegacySecret(cleanName).catch(() => undefined);
     return;
   }
@@ -375,19 +433,22 @@ export async function saveVaultSecret(secretName: string, plaintext: string): Pr
 
 export async function loadVaultSecret(secretName: string): Promise<string> {
   const name = secretName.trim();
-  const native = getAndroidVault();
+  const native = await getNativeVault();
   if (!native) return loadLegacySecret(name);
   if (!name) return '';
   try {
-    const existing = await native.readSecret({ scope: db.name, name });
+    const existing = await native.read(db.name, name);
     if (existing.found) return existing.value;
     const legacy = await loadLegacySecret(name);
     if (!legacy) return '';
-    const installed = await native.writeSecret({ scope: db.name, name, value: legacy, ifMissing: true });
-    await removeLegacySecret(name).catch(() => undefined);
+    // Prompt 1.6: the legacy copy is removed only after the protected copy reads back identically.
+    const installed = await native.write(db.name, name, legacy, true);
+    const check = await native.read(db.name, name);
+    if (check.found && check.value === installed.value) await removeLegacySecret(name).catch(() => undefined);
     return installed.value;
   } catch {
-    return '';
+    // An unreadable protected entry falls back to a legacy copy if one still exists.
+    return loadLegacySecret(name).catch(() => '');
   }
 }
 
@@ -431,11 +492,58 @@ async function loadLegacySecret(name: string): Promise<string> {
 }
 
 export async function hasVaultSecret(secretName: string): Promise<boolean> {
-  if (getAndroidVault()) return Boolean(await loadVaultSecret(secretName));
+  if (await getNativeVault()) return Boolean(await loadVaultSecret(secretName));
   const store = (await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined;
   return Boolean(store?.secrets?.[secretName.trim()]);
 }
 
 export async function deleteVaultSecret(secretName: string): Promise<void> {
   await saveVaultSecret(secretName, '');
+}
+
+/** On Android and Windows, move every remaining browser-vault entry into the protected vault (verified). */
+export async function migrateLegacyVaultEntries(): Promise<{ migrated: number; remaining: number }> {
+  if (!(await getNativeVault())) return { migrated: 0, remaining: 0 };
+  const store = (await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined;
+  const names = Object.keys(store?.secrets ?? {});
+  for (const name of names) await loadVaultSecret(name).catch(() => '');
+  const after = (await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined;
+  const remaining = Object.keys(after?.secrets ?? {}).length;
+  return { migrated: names.length - remaining, remaining };
+}
+
+export type VaultEntryStatus = 'found' | 'missing' | 'unreadable';
+
+/**
+ * Prompt 1.6 credential store primitives. `scope` is the account database name; the browser vault can only
+ * serve the active database. Unlike loadVaultSecret, these report a damaged or undecryptable entry as
+ * "unreadable" instead of "missing", so callers never mistake a lost device key for "no credential".
+ */
+export async function readVaultEntry(scope: string, name: string): Promise<{ status: VaultEntryStatus; value: string }> {
+  const native = await getNativeVault();
+  if (native) {
+    try {
+      const entry = await native.read(scope, name);
+      return entry.found && entry.value ? { status: 'found', value: entry.value } : { status: 'missing', value: '' };
+    } catch {
+      return { status: 'unreadable', value: '' };
+    }
+  }
+  if (scope !== db.name) throw new Error('The browser vault can only read the active account database.');
+  const store = (await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined;
+  if (!store?.secrets?.[name]) return { status: 'missing', value: '' };
+  const value = await loadLegacySecret(name);
+  return value ? { status: 'found', value } : { status: 'unreadable', value: '' };
+}
+
+/** Writes (or, for an empty value, removes) a protected entry. Throws if the vault refuses. */
+export async function writeVaultEntry(scope: string, name: string, value: string): Promise<void> {
+  const native = await getNativeVault();
+  if (native) {
+    if (value) await native.write(scope, name, value);
+    else await native.remove(scope, name);
+    return;
+  }
+  if (scope !== db.name) throw new Error('The browser vault can only write the active account database.');
+  await saveVaultSecret(name, value);
 }

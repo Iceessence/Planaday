@@ -1,5 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { AppProvider, useApp } from './core/AppContext';
+import { needsReauthentication } from './core/credentialStore';
+import { db } from './core/db';
 import { Sidebar } from './components/Shell/Sidebar';
 import { TopBar } from './components/Shell/TopBar';
 import { MiniBar } from './components/Shell/MiniBar';
@@ -147,7 +149,7 @@ const ActiveWorkspaceStage: React.FC = () => {
 };
 
 const ShellFrame: React.FC = () => {
-  const { ready, storageHealth, openConflicts, setActiveView, activeView, activeCustomTabId, devicePrefs, patchDevicePrefs } = useApp();
+  const { ready, storageHealth, openConflicts, setActiveView, activeView, activeCustomTabId, devicePrefs, patchDevicePrefs, settings } = useApp();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(Boolean(devicePrefs.sidebarCollapsed));
   const sidebarWidthPx = Math.max(210, Math.min(340, devicePrefs.sidebarWidthPx ?? 248));
 
@@ -187,6 +189,17 @@ const ShellFrame: React.FC = () => {
             </span>
             <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('settings')}>
               Manage Storage
+            </button>
+          </div>
+        )}
+
+        {settings?.signedInUserId && needsReauthentication(db.name) && !settings.syncAuthToken && (
+          <div className="dp-banner" role="alert">
+            <span>
+              Sign in again to resume sync. This device could not read its saved sign-in (for example after moving to a new phone). Your planner data and settings are safe here.
+            </span>
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('settings')}>
+              Sign in
             </button>
           </div>
         )}

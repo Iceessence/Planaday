@@ -7,12 +7,20 @@ import './styles/print.css';
 import { ensureTemporal } from './core/temporal';
 import { checkAccountAtStartup, LegacyAccountRecoveryError, openLegacyRecoverySignIn } from './core/accountSession';
 import { ACCOUNT_DATABASE_KEY, db, getActiveDatabaseName } from './core/db';
+import { initCredentialStore } from './core/credentialStore';
+import { recordReleaseHistory } from './core/releaseHistory';
 import { loadStopwatches } from './core/stopwatchService';
 import { App } from './App';
 
 async function bootstrap() {
   // Feature-detect native Temporal; dynamically load offline bundled polyfill if needed
-  const [, accountReady] = await Promise.all([ensureTemporal(), checkAccountAtStartup()]);
+  recordReleaseHistory();
+  // Credentials must be joined back onto settings before anything reads them (Prompt 1.6). A vault problem
+  // never blocks startup: the store falls back or asks for sign-in again, and planner data is untouched.
+  const [, accountReady] = await Promise.all([
+    ensureTemporal(),
+    initCredentialStore(db).catch(error => console.warn('Credential storage unavailable', error)).then(() => checkAccountAtStartup()),
+  ]);
   if (!accountReady) return;
   await loadStopwatches();
   const root = document.getElementById('root');
