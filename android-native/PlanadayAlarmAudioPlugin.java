@@ -41,9 +41,11 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -90,6 +92,16 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         return askedBefore ? "denied" : "prompt";
     }
 
+    /**
+     * What Android will actually deliver. The runtime permission can be granted while the App info switch is off,
+     * so "granted" requires delivery to be on. "blocked" means off in Android settings, where asking again cannot help.
+     */
+    static String notificationState(boolean deliveryEnabled, String runtimeState) {
+        if (deliveryEnabled) return "granted";
+        if ("granted".equals(runtimeState) || "not_applicable".equals(runtimeState)) return "blocked";
+        return runtimeState;
+    }
+
     @PluginMethod
     public void getDeviceDiagnostics(PluginCall call) {
         Context context = getContext();
@@ -106,6 +118,10 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                 ? hasFullScreenPermission : notifications != null && notifications.canUseFullScreenIntent();
         boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || (alarms != null && alarms.canScheduleExactAlarms());
         boolean notifEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled();
+        String notificationRuntime = Build.VERSION.SDK_INT >= 33
+                ? runtimePermissionState("android.permission.POST_NOTIFICATIONS", false) : "not_applicable";
+        boolean notificationsPaused = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && notifications != null
+                && notifications.areNotificationsPaused();
 
         boolean cameraGranted = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
         boolean coarseGranted = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -115,9 +131,7 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                 .put("camera", runtimePermissionState(Manifest.permission.CAMERA, false))
                 .put("approximateLocation", runtimePermissionState(Manifest.permission.ACCESS_COARSE_LOCATION, false))
                 .put("preciseLocation", runtimePermissionState(Manifest.permission.ACCESS_FINE_LOCATION, false))
-                .put("notifications", Build.VERSION.SDK_INT >= 33
-                        ? (notifEnabled ? "granted" : runtimePermissionState("android.permission.POST_NOTIFICATIONS", false))
-                        : (notifEnabled ? "granted" : "denied"))
+                .put("notifications", notificationState(notifEnabled, notificationRuntime))
                 .put("exactAlarms", Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                         ? "not_applicable"
                         : (canExact ? "granted" : "denied"))
@@ -126,6 +140,7 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                         : (canUseFullScreen ? "granted" : "denied"));
 
         boolean alarmChannelBlocked = false;
+        boolean reminderChannelBlocked = false;
         int alarmChannelImportance = -1;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notifications != null) {
             PlanadayAlarmAudioService.ensureChannels(context);
@@ -134,6 +149,8 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                 alarmChannelImportance = ch.getImportance();
                 alarmChannelBlocked = alarmChannelImportance == NotificationManager.IMPORTANCE_NONE;
             }
+            NotificationChannel reminders = notifications.getNotificationChannel(PlanadayAlarmAudioService.REMINDER_CHANNEL_ID);
+            reminderChannelBlocked = reminders != null && reminders.getImportance() == NotificationManager.IMPORTANCE_NONE;
         }
 
         long osNextAlarmClockMs = 0L;
@@ -158,6 +175,9 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                 .put("fullScreenAlarms", canUseFullScreen)
                 .put("permissionStates", permissionStates)
                 .put("alarmChannelBlocked", alarmChannelBlocked)
+                .put("reminderChannelBlocked", reminderChannelBlocked)
+                .put("notificationRuntimePermission", notificationRuntime)
+                .put("notificationsPaused", notificationsPaused)
                 .put("alarmChannelImportance", alarmChannelImportance)
                 .put("powerSaveMode", power != null && power.isPowerSaveMode())
                 .put("deviceIdleMode", Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && power != null && power.isDeviceIdleMode())
@@ -539,9 +559,16 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
             List<String> known = new ArrayList<>();
             JSONArray knownIds = call.getArray("knownIds", new JSArray());
             for (int i = 0; i < knownIds.length(); i++) known.add(knownIds.getString(i));
+            // The countdown timers the planner is still running. An older planner sends none: timers are left alone.
+            Set<String> runningTimers = null;
+            JSONArray timerIds = call.getArray("timerIds", null);
+            if (timerIds != null) {
+                runningTimers = new HashSet<>();
+                for (int i = 0; i < timerIds.length(); i++) runningTimers.add(timerIds.getString(i));
+            }
 
             PlanadayAlarmLedger.Plan plan = PlanadayAlarmScheduler.apply(getContext(), call.getString("scope", ""),
-                    sequence(call), requests, known);
+                    sequence(call), requests, known, runningTimers);
             long now = System.currentTimeMillis();
             JSArray results = new JSArray();
             JSArray fired = new JSArray();

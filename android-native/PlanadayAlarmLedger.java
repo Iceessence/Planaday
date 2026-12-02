@@ -227,20 +227,32 @@ final class PlanadayAlarmLedger {
     void attachFullScreenDelay(String alarmId, long delayMs) {
         for (int i = timingSamples.size() - 1; i >= 0; i--) {
             TimingSample sample = timingSamples.get(i);
-            if (sample.alarmId.equals(alarmId) && sample.fullScreenDelayMs < 0) {
-                sample.fullScreenDelayMs = Math.max(0L, delayMs);
-                return;
-            }
+            if (!sample.alarmId.equals(alarmId)) continue;
+            // Only the newest delivery of this alarm. An older one never receives a later screen's delay.
+            if (sample.fullScreenDelayMs < 0) sample.fullScreenDelayMs = Math.max(0L, delayMs);
+            return;
         }
     }
 
-    /** Replace the complete set of alarms that may ring. Anything left out stops being eligible. Timers are managed separately. */
+    /** Replace the complete set of alarms that may ring. Anything left out stops being eligible. Timers are left alone. */
     Plan apply(String scope, long seq, List<Request> requests, long nowMs) {
+        return apply(scope, seq, requests, nowMs, null);
+    }
+
+    /**
+     * Replace the complete set of alarms that may ring. Timers are armed one by one, but a timer missing from
+     * {@code runningTimers} (deleted, finished or switched off in the planner) stops. Null leaves timers alone.
+     */
+    Plan apply(String scope, long seq, List<Request> requests, long nowMs, Set<String> runningTimers) {
         Plan plan = new Plan();
         Set<String> wanted = new HashSet<>();
         for (Request request : requests) wanted.add(request.alarmId);
         for (Entry entry : entries.values()) {
-            if (TYPE_TIMER.equals(entry.entryType)) continue;
+            if (TYPE_TIMER.equals(entry.entryType)) {
+                if (runningTimers == null || !entry.active || runningTimers.contains(entry.alarmId) || entry.seq > seq) continue;
+                deactivate(entry, seq, "timer_not_running", nowMs, plan);
+                continue;
+            }
             if (!entry.active || wanted.contains(entry.alarmId) || entry.seq > seq) continue;
             deactivate(entry, seq, entry.scope.equals(scope) ? "not_eligible" : "other_account", nowMs, plan);
         }
@@ -381,8 +393,9 @@ final class PlanadayAlarmLedger {
     /** The open app wants to ring. Only the first of the app and the Android callback gets to. */
     boolean claim(String alarmId, long atMs, long nowMs) {
         Entry entry = entries.get(alarmId);
+        // Check delivery first. A timer stops being active once Android rings it, and must not ring again here.
+        if (entry != null && entry.fired.contains(atMs)) return false;
         if (entry == null || !entry.active) return true; // The planner has already checked its own record.
-        if (entry.fired.contains(atMs)) return false;
         markFired(entry, atMs);
         if (TYPE_TIMER.equals(entry.entryType)) {
             entry.active = false;

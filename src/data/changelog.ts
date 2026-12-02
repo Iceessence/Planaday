@@ -14,6 +14,36 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.6',
+    date: '2026-12-01',
+    title: 'Timer cancellation, one completion sound and alarm screen corrections',
+    highlights: [
+      'Countdown timers that leave the planner (Trash, deleted on another device, finished, paused or timer notifications off) no longer ring from Android, and a running timer restored from Trash rings again.',
+      'A finished timer plays one completion sound whichever of Android and the open planner notices it first.',
+      'Auto-repeating timers keep their interval across completion processing delays and manual wall-clock changes while the planner is open.',
+    ],
+    bugFixes: [
+      'The full-screen alarm screen closes itself when its alarm has already stopped, and switches in place to a newer alarm that starts while it is open.',
+      'The full-screen alarm screen and screen wake no longer go missing when several other Planaday notifications are showing.',
+      'The full-screen alarm screen stops holding the display on after 10 minutes while the alarm keeps sounding.',
+      'Notification diagnostics no longer report Granted while Android has Planaday notifications off, and now report muted reminder channels and paused notifications.',
+      'Delivery timing no longer shows missing measurements as numbers, and now includes the full-screen display delay.',
+    ],
+    performanceAndSync: [
+      'Every alarm schedule check also sends the list of running timers, so a timer deleted on another device stops on this one at the next sync.',
+    ],
+    mobileAndUx: [
+      'Blocked notifications point to App info, where Android lets you turn them back on.',
+    ],
+    storageAndData: [
+      'No storage format change. The Android alarm ledger stays at format 2 and 5.0.5 data is used as is.',
+    ],
+    knownLimitations: [
+      'Timer alerts ring on the device that started, resumed or restored the timer. A timer started on another device does not ring here.',
+      'If Android cannot schedule a timer exactly, the open planner rings it 2.5 seconds after it ends.',
+    ],
+  },
+  {
     version: '5.0.5',
     date: '2026-12-01',
     title: 'Exact alarm timing, full-screen lock-screen alarms and Android permissions',

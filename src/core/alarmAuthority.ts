@@ -74,7 +74,11 @@ export interface NativeAlarmRegistry {
 }
 
 interface NativeAlarmScheduler {
-  reconcileAlarms?: (opts: { scope: string; seq: number; alarms: NativeAlarmRequest[]; knownIds: string[] }) => Promise<{
+  reconcileAlarms?: (opts: {
+    scope: string; seq: number; alarms: NativeAlarmRequest[]; knownIds: string[];
+    /** Countdown timers that may still ring. Android stops any other timer it holds. */
+    timerIds: string[];
+  }) => Promise<{
     ok: boolean;
     results?: Array<{ alarmId: string; armed: boolean; exact?: boolean; scheduleApi?: string; atMs?: number; error?: string }>;
     fired?: Array<{ alarmId: string; revision: string; atMs: number }>;
@@ -257,8 +261,8 @@ async function runReconcile(): Promise<void> {
   try {
     // Take the sequence first. A deletion that lands after this point gets a higher number and wins.
     const seq = nextSeq();
-    const [settings, records, conflicts] = await Promise.all([getOrInitSettings(),
-      db.records.where('type').equals('alarm').toArray(), conflictedAlarmIds()]);
+    const [settings, records, conflicts, timers] = await Promise.all([getOrInitSettings(),
+      db.records.where('type').equals('alarm').toArray(), conflictedAlarmIds(), db.records.where('type').equals('timer').toArray()]);
     const now = new Date();
     const routing = { ...DEFAULT_AUDIO_ROUTING_PREFS, ...(settings.notificationPrefs.audioRouting ?? {}) };
     const alarms: NativeAlarmRequest[] = [];
@@ -296,7 +300,10 @@ async function runReconcile(): Promise<void> {
         await ensureCustomSoundCachedNatively(item.soundId);
       }
     }
-    const result = await withTimeout(plugin.reconcileAlarms({ scope: db.name, seq, alarms, knownIds: records.map(record => record.id) }));
+    const timerIds = timerAlertsEnabled(settings) ? timers.filter(isRunningTimer).map(record => record.id) : [];
+    const result = await withTimeout(plugin.reconcileAlarms({
+      scope: db.name, seq, alarms, knownIds: records.map(record => record.id), timerIds,
+    }));
     await reconcileNotifications([], now);
     await recordCompletedOnce(result.fired ?? [], records);
     retryIndex = 0;
@@ -408,6 +415,17 @@ export async function claimAlarmOccurrence(alarmId: string, atMs: number): Promi
   }
 }
 
+/** A countdown that is counting down now. Paused, finished, dismissed, trashed and stopwatch timers never ring. */
+export function isRunningTimer(record: LifeRecord | null | undefined): record is LifeRecord {
+  if (!record || record.type !== 'timer' || record.deletedAt || record.status !== 'active') return false;
+  const payload = record.payload as Record<string, unknown>;
+  return payload.kind !== 'stopwatch' && typeof payload.targetEndMs === 'number';
+}
+
+function timerAlertsEnabled(settings: Pick<AppSettings, 'notificationsEnabled' | 'notificationPrefs'>): boolean {
+  return Boolean(settings.notificationsEnabled && settings.notificationPrefs.enabled && settings.notificationPrefs.notifyTimers);
+}
+
 function stillRunnable(record: LifeRecord | null): boolean {
   if (!record || record.deletedAt || record.status !== 'active') return false;
   const payload = record.payload as Record<string, unknown>;
@@ -424,14 +442,41 @@ export function startAlarmAuthority(): void {
 
 async function followAlarmChanges(changes: AlarmChange[], stored: boolean): Promise<void> {
   const stopped = changes.filter(change => change.before?.type === 'alarm' && stillRunnable(change.before) && !stillRunnable(change.after));
-  await Promise.all(stopped.map(change => invalidateAlarm(change.before!.id,
-    !change.after ? 'removed' : change.after.deletedAt ? 'trashed' : 'disabled')));
+  // A countdown that stops running (trashed, deleted, paused, finished) must not ring from Android's copy either.
+  const stoppedTimers = changes.filter(change => isRunningTimer(change.before) && !isRunningTimer(change.after));
+  await Promise.all([
+    ...stopped.map(change => invalidateAlarm(change.before!.id,
+      !change.after ? 'removed' : change.after.deletedAt ? 'trashed' : 'disabled')),
+    ...stoppedTimers.map(change => cancelManagedTimer(change.before!.id,
+      !change.after ? 'removed' : change.after.deletedAt ? 'trashed' : 'stopped')),
+  ]);
   if (!stored) return; // The record is about to change. Reading it now would register the alarm again.
+  // A running countdown back from Trash rings again. Starting, resuming and adding time arm it where they happen.
+  for (const change of changes) {
+    if (change.before?.deletedAt && isRunningTimer(change.after)) await rearmRestoredTimer(change.after);
+  }
   if (stopped.length) {
     const { scheduleDebouncedSync } = await import('./sync');
     scheduleDebouncedSync(250); // Other devices should learn about a cancellation quickly.
   }
   if (changes.some(change => (change.before ?? change.after)?.type === 'alarm')) void reconcileAlarms();
+}
+
+async function rearmRestoredTimer(record: LifeRecord): Promise<void> {
+  const payload = record.payload as Record<string, unknown>;
+  const targetEndMs = payload.targetEndMs as number;
+  const remainingMs = targetEndMs - Date.now();
+  if (remainingMs <= 0 || !timerAlertsEnabled(await getOrInitSettings())) return;
+  const kind = payload.kind;
+  await scheduleManagedTimer({
+    timerId: record.id,
+    label: record.title,
+    remainingMs,
+    targetWallMs: targetEndMs,
+    category: kind === 'pomodoro' || kind === 'interval' ? 'pomodoro_completion' : 'timer_completion',
+    customSound: typeof payload.customSound === 'string' ? payload.customSound : undefined,
+    customVolume: typeof payload.customVolume === 'number' ? payload.customVolume : null,
+  });
 }
 
 /** Schedule a countdown timer on Android via ELAPSED_REALTIME_WAKEUP (or LocalNotifications fallback). */

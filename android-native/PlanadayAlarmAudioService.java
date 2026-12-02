@@ -43,6 +43,8 @@ public class PlanadayAlarmAudioService extends Service {
     public static final String ALARM_CHANNEL_ID = "planaday_alarm_stream";
     public static final String REMINDER_CHANNEL_ID = "planaday_reminder_stream";
     public static final int FOREGROUND_NOTIF_ID = 930001;
+    /** Notification group used only by the sounding alert, so Android never auto-groups it with other notifications. */
+    static final String ACTIVE_ALERT_GROUP = "com.dayplana.planner.ACTIVE_ALERT";
 
     public static final String ACTION_START = "com.dayplana.planner.ALARM_SVC_START";
     public static final String ACTION_STOP = "com.dayplana.planner.ALARM_SVC_STOP";
@@ -209,10 +211,18 @@ public class PlanadayAlarmAudioService extends Service {
 
         // Prevent overlapping duplicate alarm streams
         stopCurrentMediaOnly();
+        String replacedAlertId = activeAlertId;
         activeAlertId = alertId;
         autoResumeMusic = autoResume;
 
         boolean attachFullScreen = "alarm".equals(usageKey) || PlanadayAlarmLedger.KIND_TIMER.equals(kind);
+        if (replacedAlertId != null && !replacedAlertId.equals(alertId)) {
+            // A different alert takes over. A screen still showing the replaced alert switches to this one in place;
+            // an alert without a full-screen screen (a reminder) closes it instead.
+            boolean switched = attachFullScreen && PlanadayAlarmActivity.takeOver(replacedAlertId,
+                    buildAlertScreenIntent(alertId, title, body, showSnooze, snoozeMin, kind, receiverElapsedMs));
+            if (!switched) PlanadayAlarmActivity.finishIfMatching(replacedAlertId);
+        }
         Notification notif = buildForegroundNotification(alertId, title, body, showSnooze, snoozeMin, kind, receiverElapsedMs, attachFullScreen);
         activeNotification = notif;
         startForeground(FOREGROUND_NOTIF_ID, notif);
@@ -325,6 +335,10 @@ public class PlanadayAlarmAudioService extends Service {
                 .setOngoing(true)
                 .setAutoCancel(false)
                 .setColor(0xFFA97434)
+                // Android folds an app's ungrouped notifications into one automatic group once several are
+                // showing, and then skips the full-screen launch. The sounding alert keeps a group of its own.
+                .setGroup(ACTIVE_ALERT_GROUP)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
                 .addAction(0, "Dismiss", dismissPi);
 
         if (showSnooze) {
@@ -336,15 +350,7 @@ public class PlanadayAlarmAudioService extends Service {
         }
 
         if (attachFullScreen) {
-            Intent fsIntent = new Intent(this, PlanadayAlarmActivity.class);
-            fsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            fsIntent.putExtra(EXTRA_ALERT_ID, alertId);
-            fsIntent.putExtra(EXTRA_TITLE, title);
-            fsIntent.putExtra(EXTRA_BODY, body);
-            fsIntent.putExtra(EXTRA_LOOP, showSnooze);
-            fsIntent.putExtra(EXTRA_SNOOZE_MIN, snoozeMin == null ? "9" : snoozeMin);
-            fsIntent.putExtra(EXTRA_KIND, kind);
-            fsIntent.putExtra(EXTRA_RECEIVER_ELAPSED_MS, receiverElapsedMs);
+            Intent fsIntent = buildAlertScreenIntent(alertId, title, body, showSnooze, snoozeMin, kind, receiverElapsedMs);
             PendingIntent fsPi = PendingIntent.getActivity(this, FOREGROUND_NOTIF_ID + 3, fsIntent, piFlags);
             // Android honors USE_FULL_SCREEN_INTENT permission and automatically falls back to a heads-up notification
             // if full-screen intents are restricted on API 34+ or the screen is already interactive.
@@ -352,6 +358,21 @@ public class PlanadayAlarmAudioService extends Service {
         }
 
         return b.build();
+    }
+
+    /** The full-screen alert screen for one alert, used by the notification and by an in-place takeover. */
+    private Intent buildAlertScreenIntent(String alertId, String title, String body, boolean showSnooze,
+                                          @Nullable String snoozeMin, String kind, long receiverElapsedMs) {
+        Intent fsIntent = new Intent(this, PlanadayAlarmActivity.class);
+        fsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        fsIntent.putExtra(EXTRA_ALERT_ID, alertId);
+        fsIntent.putExtra(EXTRA_TITLE, title);
+        fsIntent.putExtra(EXTRA_BODY, body);
+        fsIntent.putExtra(EXTRA_LOOP, showSnooze);
+        fsIntent.putExtra(EXTRA_SNOOZE_MIN, snoozeMin == null ? "9" : snoozeMin);
+        fsIntent.putExtra(EXTRA_KIND, kind);
+        fsIntent.putExtra(EXTRA_RECEIVER_ELAPSED_MS, receiverElapsedMs);
+        return fsIntent;
     }
 
     public static AudioAttributes buildAudioAttributes(String usageKey) {

@@ -78,6 +78,7 @@ import {
   computeMonotonicCountdownRemainingMs,
   computeNextAlarmTrigger,
   doesAlarmMatchMoment,
+  nextAutoRepeatEndMs,
   normalizeAlarmPayload,
 } from './alarmSchedule';
 import { timeToMinutes } from './planActions';
@@ -229,6 +230,9 @@ interface AppContextValue {
     override?: { customSound?: string; customVolume?: number | null }
   ) => void;
 }
+
+/** How long the open planner waits for Android's exact timer callback before ringing a finished timer itself. */
+const NATIVE_TIMER_LEAD_MS = 2500;
 
 const AppContext = createContext<AppContextValue | null>(null);
 const SyncStateContext = createContext<SyncStateSnapshot | null>(null);
@@ -1289,22 +1293,28 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           }
           let anchor = timerAnchorsRef.current.get(t.id);
           if (!anchor || anchor.targetEndMs !== t.targetEndMs) {
-            const initialRem = Math.max(0, t.targetEndMs - nowMs);
+            const initialRem = t.targetEndMs - nowMs;
             // If timer was already past due on load within the 15s window, allow expiry; if older, skip stale fire.
             if (t.targetEndMs <= nowMs && nowMs - t.targetEndMs >= 15000) continue;
             anchor = { targetEndMs: t.targetEndMs, anchorPerfMs: perfNow, remainingAtAnchorMs: initialRem };
             timerAnchorsRef.current.set(t.id, anchor);
           }
-          const remainingMs = computeMonotonicCountdownRemainingMs(anchor.remainingAtAnchorMs, anchor.anchorPerfMs, perfNow);
-          if (remainingMs <= 0) {
+          const remainingMs = anchor.remainingAtAnchorMs - Math.max(0, perfNow - anchor.anchorPerfMs);
+          // Android's exact callback rings the timer with its full-screen alert. Give it the first 2.5 s, as for alarms.
+          const nativeLead = hasNativeAlarmLedger() && remainingMs > -NATIVE_TIMER_LEAD_MS;
+          if (remainingMs <= 0 && !nativeLead) {
             const key = `tmr:${t.id}:${t.targetEndMs}`;
             if (!firedAlertsRef.current.has(key)) {
               firedAlertsRef.current.add(key);
               void (async () => {
-                // On Android with native timer scheduling, only one authority fires the completion sound.
-                if (hasNativeAlarmLedger() && !(await claimAlarmOccurrence(t.id, t.targetEndMs!))) return;
+                const isSameRound = (record: LifeRecord | undefined) => record?.type === 'timer'
+                  && record.status === 'active' && !record.deletedAt && record.payload.targetEndMs === t.targetEndMs;
+                if (!isSameRound(await db.records.get(t.id))) return;
+                // On Android only one of the planner and the native callback sounds the completion.
+                const plannerRings = !hasNativeAlarmLedger() || await claimAlarmOccurrence(t.id, t.targetEndMs!);
+                if (!isSameRound(await db.records.get(t.id))) return;
                 const autoRepeat = Boolean(settings.modulePrefs?.defaultTimerAutoRepeat && t.kind === 'countdown' && t.durationSec > 0);
-                notifyUser(
+                if (plannerRings) notifyUser(
                   'timer',
                   `Timer Finished: ${t.label}`,
                   autoRepeat ? 'Auto-repeating countdown now. Tap Stop in Planaday anytime.' : 'Tap to stop or add time in Planaday.',
@@ -1322,16 +1332,24 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   idempotencyKey: `tmr_auto:${t.id}:${t.targetEndMs}`,
                 }).catch(() => undefined);
                 if (autoRepeat) {
-                  const nextEndMs = Date.now() + t.durationSec * 1000;
-                  timerAnchorsRef.current.set(t.id, { targetEndMs: nextEndMs, anchorPerfMs: nowPerf(), remainingAtAnchorMs: t.durationSec * 1000 });
-                  void updateRecord<RunningTimer>(t.id, (cur) => ({
-                    ...cur,
-                    payload: { ...cur.payload, targetEndMs: nextEndMs, remainingSecWhenPaused: t.durationSec },
-                  }), { skipUndo: true }).catch(console.error);
-                  void scheduleManagedTimer({
+                  // The next round starts when the last one ended, not when the planner noticed, so the
+                  // native lead (and any tick delay) does not push every later round back.
+                  const nextAnchorPerfMs = nowPerf();
+                  const nextAnchorWallMs = Date.now();
+                  const elapsedSinceTick = Math.max(0, nextAnchorPerfMs - perfNow);
+                  const previousEndMs = Math.round(nextAnchorWallMs + remainingMs - elapsedSinceTick);
+                  const nextEndMs = nextAutoRepeatEndMs(previousEndMs, t.durationSec * 1000, nextAnchorWallMs);
+                  const updated = await updateRecord<RunningTimer>(t.id, (cur) =>
+                    cur.type === 'timer' && cur.status === 'active' && !cur.deletedAt && cur.payload.targetEndMs === t.targetEndMs
+                      ? { ...cur, payload: { ...cur.payload, targetEndMs: nextEndMs, remainingSecWhenPaused: t.durationSec } }
+                      : cur, { skipUndo: true });
+                  if (!updated || updated.status !== 'active' || updated.deletedAt || updated.payload.targetEndMs !== nextEndMs) return;
+                  const nextRemainingMs = nextEndMs - nextAnchorWallMs;
+                  timerAnchorsRef.current.set(t.id, { targetEndMs: nextEndMs, anchorPerfMs: nextAnchorPerfMs, remainingAtAnchorMs: nextRemainingMs });
+                  await scheduleManagedTimer({
                     timerId: t.id,
                     label: t.label,
-                    remainingMs: t.durationSec * 1000,
+                    remainingMs: nextRemainingMs - Math.max(0, nowPerf() - nextAnchorPerfMs),
                     targetWallMs: nextEndMs,
                     category: 'timer_completion',
                     customSound: t.customSound,
@@ -1517,10 +1535,13 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   useEffect(() => { startAlarmAuthority(); }, []);
 
-  // Keep the Android schedule equal to the stored alarms: at start, after any change (including sync), and on return.
+  // Keep the Android schedule equal to the stored alarms and running timers: at start, after any change (including
+  // sync, which stores records without the repository hook), and on return.
+  const runningTimerKey = useMemo(() => runningTimers.filter(t => t.kind !== 'stopwatch' && t.targetEndMs !== null)
+    .map(t => t.id).sort().join('|'), [runningTimers]);
   useEffect(() => {
     void reconcileAlarms();
-  }, [storedAlarms, openConflicts, settings.notificationsEnabled, settings.notificationPrefs, settings.activeProfileId, settings.signedInUserId]);
+  }, [storedAlarms, runningTimerKey, openConflicts, settings.notificationsEnabled, settings.notificationPrefs, settings.activeProfileId, settings.signedInUserId]);
   useEffect(() => {
     const onReturn = () => { if (!document.hidden) void reconcileAlarms(); };
     document.addEventListener('visibilitychange', onReturn);

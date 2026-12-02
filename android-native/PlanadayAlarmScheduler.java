@@ -16,6 +16,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 
 /**
@@ -38,9 +39,9 @@ final class PlanadayAlarmScheduler {
     }
 
     static synchronized PlanadayAlarmLedger.Plan apply(Context context, String scope, long seq,
-            List<PlanadayAlarmLedger.Request> requests, List<String> knownIds) throws IOException {
+            List<PlanadayAlarmLedger.Request> requests, List<String> knownIds, Set<String> runningTimers) throws IOException {
         PlanadayAlarmLedger ledger = ledger(context);
-        PlanadayAlarmLedger.Plan plan = ledger.apply(scope, seq, requests, System.currentTimeMillis());
+        PlanadayAlarmLedger.Plan plan = ledger.apply(scope, seq, requests, System.currentTimeMillis(), runningTimers);
         save(context, ledger);
         for (String id : knownIds) cancelLegacy(context, id);
         execute(context, ledger, plan);

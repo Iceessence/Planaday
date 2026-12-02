@@ -95,6 +95,20 @@ public final class AlarmLedgerTest {
         ledger = started();
         ledger.apply("account", 12, Arrays.asList(request("a", "r1", NOW + 25 * HOUR), request("b", "r1", NOW + HOUR)), NOW + HOUR + 60_000);
         check("a late callback survives a reschedule of the same alarm", fires(ledger, "a", "r1", NOW + HOUR, NOW + HOUR + 180_000));
+        check("the retained late occurrence delivers only once", !fires(ledger, "a", "r1", NOW + HOUR, NOW + HOUR + 180_001));
+        ledger = started();
+        ledger.apply("account", 12, Collections.singletonList(request("a", "r1", NOW + 25 * HOUR)),
+                NOW + HOUR + PlanadayAlarmLedger.DUE_RETENTION_MS + 1);
+        check("reconciliation drops elapsed handles outside the retention window", !fires(ledger, "a", "r1", NOW + HOUR, NOW + 4 * HOUR));
+
+        ledger = started();
+        check("clock-change fixture delivers its first occurrence", fires(ledger, "a", "r1", NOW + HOUR, NOW + HOUR + 25));
+        plan = ledger.rearm(false, false, TimeZone.getTimeZone("UTC"), NOW + HOUR - 8000);
+        check("setting the clock back does not rearm the delivered occurrence", !has(plan.arm, "a", "main", NOW + HOUR));
+        check("the recorded occurrence cannot ring or be claimed again",
+                !fires(ledger, "a", "r1", NOW + HOUR, NOW + HOUR + 5) && !ledger.claim("a", NOW + HOUR, NOW + HOUR + 10));
+        check("a distinct upcoming occurrence still fires", fires(ledger, "a", "r1", NOW + 25 * HOUR, NOW + 25 * HOUR + 25));
+
         ledger = started();
         ledger.apply("account", 12, Collections.singletonList(request("a", "r1")), NOW + HOUR + 1000);
         check("completed one-time alarm still delivers what is due", fires(ledger, "a", "r1", NOW + HOUR, NOW + HOUR + 2000));
@@ -166,6 +180,17 @@ public final class AlarmLedgerTest {
         ledger.recordTiming(sample);
         ledger.attachFullScreenDelay("b", 95);
         check("full-screen delay attaches to timing sample", ledger.timingSamples().get(0).fullScreenDelayMs == 95);
+        // An earlier delivery whose screen never showed, then a newer one that did.
+        PlanadayAlarmLedger.TimingSample unseen = new PlanadayAlarmLedger.TimingSample();
+        unseen.alarmId = "b";
+        ledger.recordTiming(unseen);
+        PlanadayAlarmLedger.TimingSample later = new PlanadayAlarmLedger.TimingSample();
+        later.alarmId = "b";
+        ledger.recordTiming(later);
+        ledger.attachFullScreenDelay("b", 40);
+        ledger.attachFullScreenDelay("b", 70); // A repeated launch of the same screen.
+        check("full-screen delay goes only to the newest delivery, once",
+                later.fullScreenDelayMs == 40 && unseen.fullScreenDelayMs == -1L);
 
         // Prompt 1.2: Monotonic countdown timers + wall-clock immunity + reboot reconstruction
         long bootElapsed = 500_000L;
@@ -187,6 +212,30 @@ public final class AlarmLedgerTest {
                         && !ledger.entry("tmr_1").active);
         check("timer duplicate callback is suppressed",
                 !ledger.decide("tmr_1", ledger.entry("tmr_1").revision, PlanadayAlarmLedger.KIND_TIMER, NOW + 90_000L, NOW + 90_100L).fire);
+        // Prompt 1.2 audit: the open planner must not ring a deadline Android already delivered.
+        check("planner claim after Android delivered a timer is refused",
+                !ledger.claim("tmr_1", NOW + 90_000L, NOW + 92_000L));
+        ledger.scheduleTimer("tmr_first", 51, 60_000L, NOW + 60_000L, NOW, bootElapsed, Collections.singletonMap("title", "Rice"));
+        check("planner claim before Android delivery wins once", ledger.claim("tmr_first", NOW + 60_000L, NOW + 60_100L)
+                && !ledger.claim("tmr_first", NOW + 60_000L, NOW + 60_200L));
+        check("Android callback after the planner rang is suppressed",
+                !ledger.decide("tmr_first", ledger.entry("tmr_first").revision, PlanadayAlarmLedger.KIND_TIMER, NOW + 60_000L, NOW + 60_300L).fire);
+        // Prompt 1.2 audit: reconciliation stops timers the planner no longer runs.
+        ledger.scheduleTimer("tmr_gone", 60, 600_000L, NOW + 600_000L, NOW, bootElapsed, Collections.singletonMap("title", "Tea"));
+        ledger.scheduleTimer("tmr_kept", 61, 600_000L, NOW + 600_000L, NOW, bootElapsed, Collections.singletonMap("title", "Pasta"));
+        ledger.scheduleTimer("tmr_newer", 90, 600_000L, NOW + 600_000L, NOW, bootElapsed, Collections.singletonMap("title", "Oven"));
+        ledger.apply("account", 70, Collections.emptyList(), NOW + 1000L, null);
+        check("reconcile without a timer list (older planner) keeps every timer armed",
+                ledger.entry("tmr_gone").active && ledger.entry("tmr_kept").active);
+        PlanadayAlarmLedger.Plan sweep = ledger.apply("account", 80, Collections.emptyList(), NOW + 1000L,
+                Collections.singleton("tmr_kept"));
+        check("reconcile stops a timer the planner no longer runs",
+                !ledger.entry("tmr_gone").active && sweep.stop.contains("tmr_gone")
+                        && sweep.cancel.stream().anyMatch(h -> "tmr_gone".equals(h.alarmId)));
+        check("stopped timer callback stays silent",
+                !ledger.decide("tmr_gone", ledger.entry("tmr_gone").revision, PlanadayAlarmLedger.KIND_TIMER, NOW + 600_000L, NOW + 600_000L).fire);
+        check("reconcile keeps a running timer", ledger.entry("tmr_kept").active && !sweep.stop.contains("tmr_kept"));
+        check("an older reconcile never stops a newer timer", ledger.entry("tmr_newer").active);
 
         File dir = Files.createTempDirectory("planaday-ledger").toFile();
         File file = new File(dir, "ledger.bin");

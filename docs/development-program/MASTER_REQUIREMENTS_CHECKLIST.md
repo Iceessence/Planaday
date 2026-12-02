@@ -18,6 +18,8 @@ Twelve preamble rows map to multiple phases and appear in each mapped record. Th
 
 The expanded Phase 01 adds 5 owner-reported issues and 39 independent review entries to its 10 formal requirements, 54 entries in total. These are separate from the 772 archived source IDs. Status lives in the [Phase 01 tracking register](phases/01.md#phase-01-tracking-register), and deferred review entries name their later phase there. Batches are listed in the [prompt index](PROMPT_INDEX.md).
 
+The [Prompt 1.2 corrective audit](phases/01.md#prompt-12-corrective-audit) tracks 5.0.6 verification for `ALARM-TIMING-001` and `S01.12`. The `ALARM-CANCEL-001` regression suite remains part of the release gate. Physical-device acceptance stays open until the owner verifies the signed APK.
+
 ## Tracking work against the prompt
 
 - Use the authorized numbered prompt as the implementation scope. Walk every workstream and its completion gate alongside the phase record's source IDs. Create subentries for independently verifiable requirements or acceptance cases under the same ID. Track prompt-only criteria by their exact heading or numbered item.

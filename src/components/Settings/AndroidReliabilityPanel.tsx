@@ -34,6 +34,11 @@ interface DeviceDiagnostics {
   permissionStates?: PermissionStates;
   alarmChannelBlocked?: boolean;
   alarmChannelImportance?: number;
+  /** Android 13+: the POST_NOTIFICATIONS runtime permission alone. The App info switch can still turn delivery off. */
+  notificationRuntimePermission?: string;
+  reminderChannelBlocked?: boolean;
+  /** Android has suspended or paused this app's notifications. */
+  notificationsPaused?: boolean;
   alarmVolume?: number;
   alarmMaxVolume?: number;
   ringerMode?: number;
@@ -57,12 +62,14 @@ function diagnosticsBridge() {
 
 function formatStateLabel(granted: boolean, state?: string): string {
   if (state === 'not_applicable') return 'Not required on this Android version';
-  if (granted || state === 'granted') return 'Granted';
+  // The delivery check wins. A granted permission with delivery switched off is not "Granted".
+  if (granted) return 'Granted';
+  if (state === 'blocked' || state === 'granted') return 'Off in Android settings';
   if (state === 'permanently_denied') return 'Blocked (permanently denied — open Android settings)';
   if (state === 'restricted') return 'Restricted by Android';
   if (state === 'prompt') return 'Not requested yet';
   if (state === 'denied') return 'Denied';
-  return 'Unavailable';
+  return 'Unknown (Android did not report it)';
 }
 
 export function AndroidReliabilityPanel() {
@@ -196,6 +203,16 @@ export function AndroidReliabilityPanel() {
               <strong>Full-screen alarm restricted:</strong> Android will show a notification with Dismiss and Snooze actions instead of opening the full-screen alarm over the lock screen.
             </p>
           )}
+          {data.reminderChannelBlocked && (
+            <p role="alert" style={{ margin: 0 }}>
+              <strong>Reminder channel muted:</strong> Reminder and event notifications will not appear. Enable &ldquo;Planaday Reminders&rdquo; in Android notification settings.
+            </p>
+          )}
+          {data.notificationsPaused && (
+            <p role="alert" style={{ margin: 0 }}>
+              <strong>Notifications paused by Android:</strong> Android has suspended Planaday&rsquo;s notifications, so alarms cannot show their controls. Check Digital Wellbeing or the app&rsquo;s App info.
+            </p>
+          )}
           {data.alarmChannelBlocked && (
             <p role="alert" style={{ margin: 0 }}>
               <strong>Alarm channel muted/blocked:</strong> Enable &ldquo;Planaday Alarms &amp; Timer Completions&rdquo; in Android notification settings.
@@ -210,7 +227,8 @@ export function AndroidReliabilityPanel() {
             {permissions.map(({ key, title, description, deniedGuidance, runtimeKey }) => {
               const granted = Boolean(data[key]);
               const state = data.permissionStates?.[key];
-              const permanentlyDenied = state === 'permanently_denied';
+              // Off in App info: asking for the runtime permission again cannot turn it back on.
+              const permanentlyDenied = state === 'permanently_denied' || state === 'blocked' || (state === 'granted' && !granted);
               return (
                 <React.Fragment key={key}>
                   <dt>
@@ -218,6 +236,11 @@ export function AndroidReliabilityPanel() {
                   </dt>
                   <dd>
                     <div>{description}</div>
+                    {key === 'notifications' && data.notificationRuntimePermission && data.notificationRuntimePermission !== 'not_applicable' && (
+                      <div className="dp-muted" style={{ fontSize: '0.84rem', marginTop: 2 }}>
+                        Runtime permission: {data.notificationRuntimePermission} · App notifications: {granted ? 'on' : 'off'}
+                      </div>
+                    )}
                     {!granted && state !== 'not_applicable' && (
                       <div className="dp-muted" style={{ fontSize: '0.84rem', marginTop: 2 }}>{deniedGuidance}</div>
                     )}

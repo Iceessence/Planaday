@@ -24,6 +24,8 @@
 | Prompt 1.1 alarms | Android adds `planaday_alarm_ledger.bin` format 1 in no-backup storage. It is rebuilt from planner records and starts empty. Alarm payloads gain optional `enabledChangedAtMs`, `completedAtMs` and `restoredAtMs`. No Dexie, SQLite or sync protocol version change. | In-place emulator update over the unfixed build kept a valid alarm and cleared an orphan. A damaged file fails closed and is rebuilt. 5.0.3 does not read the ledger, so turn alarms off before rolling Android back. Server rollback needs no data step. |
 | Prompt 1.2 alarms & timers | Android updates `planaday_alarm_ledger.bin` to format 2 (adding per-entry scheduling API provenance, monotonic countdown timer anchors, and a bounded ring buffer of 30 sanitized timing samples) while reading 5.0.4 format 1 files seamlessly. Imported custom alarm sounds cache locally in no-backup storage `alarm_sounds/`. No Dexie, SQLite, or sync protocol version change. | Verified format 1 → format 2 ledger upgrade in JVM tests (`AlarmLedgerTest.java`) and real API 36 emulator reboot/timing tests. Server 5.0.5 rollback to 5.0.4, 5.0.3, and 5.0.2 verified in Docker suite (169/169). |
 
+5.0.6 retains the 5.0.5 format 2 ledger and its format 1 reader. Dexie, SQLite and the sync protocol have no new migration. The existing backup and rollback procedure applies. [5.0.6 audit checkpoint](phases/01.md#prompt-12-corrective-audit)
+
 ## Verification and rollback procedure
 
 1. Record the affected stores, source and target versions, data classes, compatibility expectations, migration order, and any writes that are irreversible. Include account access, pending offline edits, attachments, settings and device-only state where affected.

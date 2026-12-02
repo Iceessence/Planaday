@@ -5,7 +5,9 @@ import {
   alarmIneligibility, conflictedAlarmIds, getAlarmDiagnostics, hasNativeAlarmLedger, readNativeAlarmRegistry, reconcileAlarms,
   subscribeAlarmDiagnostics, type AlarmIneligibleReason, type NativeAlarmRegistry,
 } from '../../core/alarmAuthority';
-import { alarmScheduleRevision, computeNextAlarmTrigger, summarizeTimingSamples } from '../../core/alarmSchedule';
+import {
+  alarmScheduleRevision, computeNextAlarmTrigger, formatFullScreenDelay, formatSignedLatency, formatStageDelay, summarizeTimingSamples,
+} from '../../core/alarmSchedule';
 import { db } from '../../core/db';
 import {
   detectRuntimePlatform,
@@ -20,13 +22,6 @@ const REASONS: Record<AlarmIneligibleReason, string> = {
 };
 
 const time = (ms?: number | null) => (ms ? new Date(ms).toLocaleString() : 'None');
-
-function formatSignedLatency(ms?: number | null): string {
-  if (typeof ms !== 'number' || !Number.isFinite(ms)) return 'n/a';
-  if (ms < 0) return `${ms} ms (early)`;
-  if (ms >= 1000) return `+${(ms / 1000).toFixed(2)}s (${ms} ms)`;
-  return `+${ms} ms`;
-}
 
 function formatApiMode(api?: string, exact?: boolean): string {
   if (api === 'setAlarmClock') return 'Exact (AlarmManager.setAlarmClock)';
@@ -208,6 +203,11 @@ export function AlarmReliabilityPanel() {
         })}
       </ul>
 
+      {registry && timingSamples.length === 0 && (
+        <p className="dp-muted" style={{ fontSize: '0.84rem', margin: 0 }}>
+          Delivery timing: no alarm or timer has rung on this device since this version was installed, so nothing is measured yet.
+        </p>
+      )}
       {timingSamples.length > 0 && (
         <details className="dp-details" open>
           <summary>Measured delivery timing ({timingSummary.count} {timingSummary.count === 1 ? 'sample' : 'samples'})</summary>
@@ -219,7 +219,8 @@ export function AlarmReliabilityPanel() {
             Median receiver: <strong>{formatSignedLatency(timingSummary.medianReceiverLatencyMs)}</strong> ·{' '}
             {timingSummary.p95ReceiverLatencyMs !== null ? <>p95: <strong>{formatSignedLatency(timingSummary.p95ReceiverLatencyMs)}</strong> · </> : null}
             Worst receiver: <strong>{formatSignedLatency(timingSummary.worstReceiverLatencyMs)}</strong> ·{' '}
-            Worst audio startup: <strong>{timingSummary.worstAudioDelayMs !== null ? `+${timingSummary.worstAudioDelayMs} ms` : 'n/a'}</strong> ·{' '}
+            Worst audio startup: <strong>{formatStageDelay(timingSummary.worstAudioDelayMs)}</strong> ·{' '}
+            Worst full screen: <strong>{timingSummary.fullScreenShownCount ? formatStageDelay(timingSummary.worstFullScreenDelayMs) : 'never shown'}</strong> ·{' '}
             Early deliveries: <strong>{timingSummary.earlyCount}</strong> ·{' '}
             &gt;5s total: <strong>{timingSummary.over5sCount}</strong>
           </div>
@@ -227,8 +228,9 @@ export function AlarmReliabilityPanel() {
             {[...timingSamples].reverse().slice(0, 15).map((sample, idx) => (
               <li key={`${sample.receiverWallMs}-${idx}`}>
                 <strong>{sample.kind}</strong> ({sample.alarmId}) · intended {time(sample.scheduledWallMs)} ·{' '}
-                receiver {formatSignedLatency(sample.receiverLatencyMs)} · notif +{sample.notifDelayMs} ms ·{' '}
-                audio start +{sample.audioDelayMs} ms · total {formatSignedLatency(sample.totalOnsetLatencyMs)} ·{' '}
+                receiver {formatSignedLatency(sample.receiverLatencyMs)} · notification {formatStageDelay(sample.notifDelayMs)} ·{' '}
+                full screen {formatFullScreenDelay(sample)} · audio start {formatStageDelay(sample.audioDelayMs)} ·{' '}
+                total {formatSignedLatency(sample.totalOnsetLatencyMs)} ·{' '}
                 API: {sample.scheduleApi || 'unknown'} · exact:{sample.exactPermitted ? 'yes' : 'no'} ·{' '}
                 FS:{sample.fullScreenAllowed ? 'allowed' : 'restricted'} ·{' '}
                 Doze:{sample.dozeMode ? 'yes' : 'no'} · Saver:{sample.batterySaver ? 'yes' : 'no'} ·{' '}

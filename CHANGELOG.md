@@ -4,6 +4,16 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.6] — December 1, 2026 — Phase 01 candidate, timer and alarm screen corrections
+
+- Countdown timers that are moved to Trash, deleted on another device, finished, paused or have timer notifications turned off no longer ring from Android's own schedule. A running timer restored from Trash is scheduled again.
+- A finished timer plays one completion sound. When Android rings it, the open planner no longer adds its own chime; auto-repeat and automations still run.
+- Auto-repeating timers keep their interval across completion processing delays and manual wall-clock changes while the planner is open.
+- The full-screen alarm screen closes itself when its alarm has already stopped, switches in place to a newer alarm that starts while it is open, and stops holding the screen on after 10 minutes. The alarm keeps sounding until dismissed.
+- The full-screen alarm screen and screen wake no longer go missing when several other Planaday notifications are showing. Android had been folding the sounding alert into the app's automatic notification group, which skips the full-screen launch.
+- Notification diagnostics never show Granted while Android delivers nothing. They report the runtime permission separately, a muted reminder channel and notifications paused by Android, and send blocked notifications to App info.
+- Delivery timing shows "not measured" instead of a number when a stage was not measured, adds the full-screen display delay, and says when nothing has rung yet. A full-screen delay is recorded only against the newest delivery.
+
 ## [5.0.5] — December 1, 2026 — Phase 01 candidate, exact alarm timing, full-screen delivery and Android permissions
 
 - Added `USE_FULL_SCREEN_INTENT` and a dedicated native `PlanadayAlarmActivity` so authorized Android wake-up alarms wake the screen and display full-screen lock-screen Dismiss and Snooze controls directly without waiting for the WebView.

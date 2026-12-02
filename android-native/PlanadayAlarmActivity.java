@@ -29,6 +29,9 @@ import java.util.Locale;
  * wakes the screen, and exposes large Dismiss and Snooze controls.
  */
 public class PlanadayAlarmActivity extends Activity {
+    /** Matches the audio service's CPU wake lock. After this the screen may turn off; the alert keeps sounding. */
+    static final long KEEP_SCREEN_ON_MS = 10L * 60_000L;
+
     private static volatile PlanadayAlarmActivity activeInstance = null;
     private static volatile String activeAlertId = null;
 
@@ -40,6 +43,9 @@ public class PlanadayAlarmActivity extends Activity {
     private TextView bodyView;
     private TextView badgeView;
     private Button snoozeBtn;
+
+    private final Runnable releaseScreen = () ->
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
     private final Runnable clockTicker = new Runnable() {
         @Override
@@ -54,33 +60,83 @@ public class PlanadayAlarmActivity extends Activity {
         if (inst == null) return;
         if (alertId == null || alertId.isEmpty() || alertId.equals(activeAlertId)) {
             inst.runOnUiThread(() -> {
-                if (!inst.isFinishing() && !inst.isDestroyed()) {
+                // Check again on the UI thread: the screen may have switched to another alert in between.
+                boolean matches = alertId == null || alertId.isEmpty() || alertId.equals(inst.alertId);
+                if (matches && !inst.isFinishing() && !inst.isDestroyed()) {
                     inst.finish();
                 }
             });
         }
     }
 
+    /**
+     * A new alert replaced the one this screen shows. Show the new alert on the same screen. While the display is on,
+     * Android turns the new alert's full-screen intent into a heads-up notification, so closing this screen would
+     * leave the new alert without one. Returns false when no screen shows {@code replacedAlertId}.
+     */
+    public static boolean takeOver(String replacedAlertId, Intent next) {
+        PlanadayAlarmActivity inst = activeInstance;
+        if (inst == null || next == null || replacedAlertId == null || !replacedAlertId.equals(activeAlertId)) return false;
+        inst.runOnUiThread(() -> {
+            if (inst.isFinishing() || inst.isDestroyed()) return;
+            inst.setIntent(next);
+            inst.applyIntent(next);
+            inst.holdScreen();
+        });
+        return true;
+    }
+
+    /** True while the audio service is sounding this alert. A late or repeated launch must not cover the screen. */
+    private static boolean stillRinging(String alertId) {
+        return alertId != null && !alertId.isEmpty() && alertId.equals(PlanadayAlarmAudioService.getActiveAlertId());
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!stillRinging(alertIdOf(getIntent()))) {
+            finish(); // Dismissed, snoozed or stopped before Android showed this screen.
+            return;
+        }
         applyLockScreenFlags();
         buildUi();
         applyIntent(getIntent());
         activeInstance = this;
         clockHandler.post(clockTicker);
+        clockHandler.postDelayed(releaseScreen, KEEP_SCREEN_ON_MS);
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (!stillRinging(alertIdOf(intent))) return; // Keep showing the alert that is still sounding.
         setIntent(intent);
         applyIntent(intent);
+        holdScreen();
+    }
+
+    /** Keep the display on for a fresh {@link #KEEP_SCREEN_ON_MS} for the alert now shown. */
+    private void holdScreen() {
+        clockHandler.removeCallbacks(releaseScreen);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        clockHandler.postDelayed(releaseScreen, KEEP_SCREEN_ON_MS);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!stillRinging(alertId)) finish(); // The alert stopped while this screen was in the background.
+    }
+
+    private static String alertIdOf(Intent intent) {
+        String id = intent == null ? null : intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID);
+        return id == null ? "" : id;
     }
 
     @Override
     protected void onDestroy() {
         clockHandler.removeCallbacks(clockTicker);
+        clockHandler.removeCallbacks(releaseScreen);
         if (activeInstance == this) {
             activeInstance = null;
             activeAlertId = null;

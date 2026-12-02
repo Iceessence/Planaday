@@ -4,6 +4,8 @@
 
 interface RegisteredAlarm {
   alarmId: string;
+  entryType?: 'alarm' | 'timer';
+  reason?: string;
   revision: string;
   scope: string;
   seq: number;
@@ -40,6 +42,7 @@ export class FakeAndroidAlarms {
   failInvalidate = 0;
   failReconcile = 0;
   fired: Array<{ alarmId: string; revision: string; atMs: number }> = [];
+  timerCalls: string[] = [];
   private listeners = new Set<(event: AlarmEvent) => void>();
 
   install() {
@@ -68,7 +71,7 @@ export class FakeAndroidAlarms {
         this.legacyStream.delete(opts.alertId);
         return { ok: true };
       },
-      reconcileAlarms: async (opts: { scope: string; seq: number; knownIds: string[]; alarms: IncomingAlarm[] }) => {
+      reconcileAlarms: async (opts: { scope: string; seq: number; knownIds: string[]; alarms: IncomingAlarm[]; timerIds?: string[] }) => {
         this.calls.push('reconcile');
         if (this.failReconcile > 0) {
           this.failReconcile--;
@@ -76,7 +79,18 @@ export class FakeAndroidAlarms {
         }
         const wanted = new Set(opts.alarms.map(alarm => alarm.alarmId));
         const cancelled: string[] = [];
+        const runningTimers = Array.isArray(opts.timerIds) ? new Set(opts.timerIds) : null;
         for (const entry of this.registry.values()) {
+          if (entry.entryType === 'timer') {
+            // PlanadayAlarmLedger.apply: a timer the planner no longer runs stops. Without a list, timers are left alone.
+            if (!runningTimers || !entry.active || runningTimers.has(entry.alarmId) || entry.seq > opts.seq) continue;
+            entry.active = false;
+            entry.reason = 'timer_not_running';
+            entry.seq = opts.seq;
+            cancelled.push(entry.alarmId);
+            if (this.activeAlertId === entry.alarmId) this.activeAlertId = null;
+            continue;
+          }
           if (!entry.active || wanted.has(entry.alarmId) || entry.seq > opts.seq) continue;
           entry.active = false;
           entry.snoozeAtMs = 0;
@@ -108,7 +122,7 @@ export class FakeAndroidAlarms {
         }
         return { ok: true, results, cancelled, fired: this.fired };
       },
-      invalidateAlarm: async (opts: { alarmId: string; seq: number }) => {
+      invalidateAlarm: async (opts: { alarmId: string; seq: number; reason?: string }) => {
         this.calls.push(`invalidate:${opts.alarmId}`);
         if (this.failInvalidate > 0) {
           this.failInvalidate--;
@@ -116,7 +130,7 @@ export class FakeAndroidAlarms {
         }
         const prior = this.registry.get(opts.alarmId);
         this.registry.set(opts.alarmId, {
-          alarmId: opts.alarmId, revision: prior?.revision ?? '', scope: prior?.scope ?? '', active: false, snoozeAtMs: 0,
+          alarmId: opts.alarmId, entryType: prior?.entryType, reason: opts.reason, revision: prior?.revision ?? '', scope: prior?.scope ?? '', active: false, snoozeAtMs: 0,
           seq: Math.max(opts.seq, prior?.seq ?? 0), occurrences: [], firedAtMs: prior?.firedAtMs ?? [], snoozeMin: prior?.snoozeMin ?? 9,
         });
         this.legacyStream.delete(opts.alarmId);
@@ -130,11 +144,27 @@ export class FakeAndroidAlarms {
         entry.snoozeAtMs = opts.atMs;
         return { ok: true };
       },
-      claimOccurrence: async (opts: { alarmId: string; atMs: number }) => {
-        const entry = this.registry.get(opts.alarmId);
-        if (entry?.firedAtMs.includes(opts.atMs)) return { claimed: false };
-        entry?.firedAtMs.push(opts.atMs);
-        return { claimed: true };
+      claimOccurrence: async (opts: { alarmId: string; atMs: number }) => ({ claimed: this.claim(opts.alarmId, opts.atMs) }),
+      scheduleNativeTimer: async (opts: { timerId: string; seq: number; remainingMs: number; targetWallMs: number }) => {
+        this.timerCalls.push(`schedule:${opts.timerId}`);
+        const prior = this.registry.get(opts.timerId);
+        this.registry.set(opts.timerId, {
+          alarmId: opts.timerId, entryType: 'timer', reason: '', revision: `timer|${opts.targetWallMs}|${opts.remainingMs}`,
+          scope: 'timer', seq: Math.max(opts.seq, prior?.seq ?? 0), active: true, snoozeAtMs: 0,
+          occurrences: [{ atMs: opts.targetWallMs, local: '' }], firedAtMs: [], snoozeMin: 0,
+        });
+        return { ok: true, exact: true, scheduleApi: 'setExactAndAllowWhileIdle' };
+      },
+      cancelNativeTimer: async (opts: { timerId: string; seq: number; reason?: string }) => {
+        this.timerCalls.push(`cancel:${opts.timerId}`);
+        const prior = this.registry.get(opts.timerId);
+        this.registry.set(opts.timerId, {
+          alarmId: opts.timerId, entryType: 'timer', reason: opts.reason ?? 'cancelled', revision: prior?.revision ?? '',
+          scope: 'timer', seq: Math.max(opts.seq, prior?.seq ?? 0), active: false, snoozeAtMs: 0, occurrences: [],
+          firedAtMs: prior?.firedAtMs ?? [], snoozeMin: 0,
+        });
+        if (this.activeAlertId === opts.timerId) this.activeAlertId = null;
+        return { ok: true };
       },
       getAlarmRegistry: async () => ({
         initialized: true, activeAlertId: this.activeAlertId, entries: [...this.registry.values()], events: [],
@@ -174,6 +204,37 @@ export class FakeAndroidAlarms {
 
   emit(event: AlarmEvent) {
     for (const listener of this.listeners) listener(event);
+  }
+
+  /** Same checks, in the same order, as PlanadayAlarmLedger.claim: the open planner asks to ring one occurrence. */
+  claim(id: string, atMs: number): boolean {
+    const entry = this.registry.get(id);
+    if (entry?.firedAtMs.includes(atMs)) return false;
+    if (!entry || !entry.active) return true;
+    entry.firedAtMs.push(atMs);
+    if (entry.entryType === 'timer') {
+      entry.active = false;
+      entry.reason = 'completed';
+    }
+    return true;
+  }
+
+  /** Android delivers a countdown timer (PlanadayAlarmLedger.decide for KIND_TIMER). True when it rings. */
+  fireTimer(id: string): boolean {
+    const entry = this.registry.get(id);
+    const atMs = entry?.occurrences[0]?.atMs;
+    if (!entry || entry.entryType !== 'timer' || !entry.active || atMs === undefined || entry.firedAtMs.includes(atMs)) return false;
+    entry.firedAtMs.push(atMs);
+    entry.active = false;
+    entry.reason = 'completed';
+    this.activeAlertId = id;
+    this.started.push(id);
+    return true;
+  }
+
+  isTimerArmed(id: string) {
+    const entry = this.registry.get(id);
+    return Boolean(entry?.entryType === 'timer' && entry.active);
   }
 
   private managedArmed(id: string) {

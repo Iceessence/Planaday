@@ -1,5 +1,14 @@
 # Testing and verification
 
+## Prompt 1.2 corrective audit for 5.0.6
+
+| Gate | Local result |
+| --- | --- |
+| Automated suite | 379 tests in 49 files passed, including Prompt 1.1 and 1.2 regressions and the timer tests. The tracked benchmark evidence is kept at its baseline. |
+| Native ledger | 73 standalone JVM checks passed, including clock-change deduplication, valid late occurrences and ledger compatibility. |
+| Builds | Client and server TypeScript checks and production builds passed. Gradle assembled a debug APK with the minified web bundle for API 36 fixture testing. |
+| Android acceptance | See the [audit checkpoint](phases/01.md#prompt-12-corrective-audit) for emulator and owner physical-device status. |
+
 ## Initialization rerun
 
 November 30, 2026 (Pacific time), Planaday `5.0.0` at `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2`, Windows, Node `24.22.3`, Vitest `3.2.7`, Vite `6.4.6`. The existing `node_modules` was used. The shell had Node but no `npm` command on its PATH, so the same installed script executables were invoked through Node.

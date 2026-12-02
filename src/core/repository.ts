@@ -55,13 +55,16 @@ export interface AlarmChange { before: LifeRecord | null; after: LifeRecord | nu
 type AlarmChangeHook = (changes: AlarmChange[], stored: boolean) => Promise<void>;
 let alarmChangeHook: AlarmChangeHook | null = null;
 
-/** The alarm scheduler listens here, so every stored change reaches it before the action is acknowledged. */
+/** The alarm scheduler listens here, so every stored alarm or timer change reaches it before the action is acknowledged. */
 export function registerAlarmChangeHook(hook: AlarmChangeHook): void {
   alarmChangeHook = hook;
 }
 
 async function applyAlarmChanges(changes: AlarmChange[], stored = true): Promise<void> {
-  const alarms = changes.filter(change => (change.before ?? change.after)?.type === 'alarm');
+  const alarms = changes.filter(change => {
+    const type = (change.before ?? change.after)?.type;
+    return type === 'alarm' || type === 'timer';
+  });
   if (!alarms.length || !alarmChangeHook) return;
   try { await alarmChangeHook(alarms, stored); } catch (error) { console.error('Alarm scheduling follow-up failed', error); }
 }
@@ -484,12 +487,12 @@ export async function softDeleteRecord(
     }
   }
 
-  // Silence the alarm before the record moves, so an interruption here can never leave a trashed alarm audible.
+  // Silence the alarm or timer before the record moves, so an interruption here can never leave it audible.
   await applyAlarmChanges([{ before: target, after: trashed }], false);
   try {
     await batchApplyChanges(`Moved "${target.title}" to Trash`, async () => changes);
   } catch (error) {
-    await applyAlarmChanges([{ before: null, after: target }]);
+    await applyAlarmChanges([{ before: trashed, after: target }]);
     throw error;
   }
   return { trashed, affectedCount: changes.length };

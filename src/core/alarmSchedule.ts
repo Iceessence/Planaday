@@ -215,6 +215,7 @@ export interface AlarmTimingSample {
   scheduledWallMs: number;
   receiverWallMs: number;
   receiverLatencyMs: number; // Signed: negative = early, positive = late
+  /** Each stage below is measured from Android's callback. -1 means it was not measured or did not happen. */
   notifDelayMs: number;
   fullScreenDelayMs: number;
   audioDelayMs: number;
@@ -245,6 +246,9 @@ export interface AlarmTimingSummary {
   medianAudioDelayMs: number | null;
   worstAudioDelayMs: number | null;
   worstTotalOnsetLatencyMs: number | null;
+  /** Deliveries whose full-screen alert actually appeared. */
+  fullScreenShownCount: number;
+  worstFullScreenDelayMs: number | null;
 }
 
 function percentile(sorted: number[], p: number): number | null {
@@ -260,10 +264,12 @@ export function summarizeTimingSamples(samples: readonly AlarmTimingSample[]): A
       count: 0, earlyCount: 0, over2sCount: 0, over5sCount: 0,
       medianReceiverLatencyMs: null, p95ReceiverLatencyMs: null, worstReceiverLatencyMs: null,
       earliestReceiverLatencyMs: null, medianAudioDelayMs: null, worstAudioDelayMs: null, worstTotalOnsetLatencyMs: null,
+      fullScreenShownCount: 0, worstFullScreenDelayMs: null,
     };
   }
   const rx = samples.map(s => s.receiverLatencyMs).sort((a, b) => a - b);
   const audio = samples.filter(s => s.audioDelayMs >= 0).map(s => s.audioDelayMs).sort((a, b) => a - b);
+  const fullScreen = samples.filter(s => s.fullScreenDelayMs >= 0).map(s => s.fullScreenDelayMs).sort((a, b) => a - b);
   const total = samples.filter(s => typeof s.totalOnsetLatencyMs === 'number').map(s => s.totalOnsetLatencyMs as number).sort((a, b) => a - b);
   const earlyCount = samples.filter(s => s.receiverLatencyMs < 0).length;
   const over2sCount = samples.filter(s => (s.totalOnsetLatencyMs ?? s.receiverLatencyMs) > 2000).length;
@@ -280,7 +286,33 @@ export function summarizeTimingSamples(samples: readonly AlarmTimingSample[]): A
     medianAudioDelayMs: percentile(audio, 50),
     worstAudioDelayMs: audio.length ? audio[audio.length - 1] : null,
     worstTotalOnsetLatencyMs: total.length ? total[total.length - 1] : null,
+    fullScreenShownCount: fullScreen.length,
+    worstFullScreenDelayMs: fullScreen.length ? fullScreen[fullScreen.length - 1] : null,
   };
+}
+
+/** A latency that can be early (negative), on time or late. Missing is never shown as a number. */
+export function formatSignedLatency(ms?: number | null): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return 'not measured';
+  if (ms < 0) return `${ms} ms (early)`;
+  if (ms === 0) return '0 ms (on time)';
+  if (ms >= 1000) return `+${(ms / 1000).toFixed(2)} s (${ms} ms)`;
+  return `+${ms} ms`;
+}
+
+/** Time from Android's callback to one later stage. Android records -1 when the stage was not measured. */
+export function formatStageDelay(ms?: number | null): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return 'not measured';
+  return ms === 0 ? '0 ms' : `+${ms} ms`;
+}
+
+/** Why a delivery has no full-screen delay matters: not used, not allowed, or Android chose a notification. */
+export function formatFullScreenDelay(sample: Pick<AlarmTimingSample, 'fullScreenDelayMs' | 'fullScreenAttached' | 'fullScreenAllowed'>): string {
+  if (sample.fullScreenDelayMs >= 0) return formatStageDelay(sample.fullScreenDelayMs);
+  if (!sample.fullScreenAttached) return 'not used for this alert';
+  if (!sample.fullScreenAllowed) return 'not allowed by Android';
+  // Android shows a heads-up notification instead while the screen is on and unlocked.
+  return 'not shown (Android used a notification)';
 }
 
 /** Computes remaining duration for a running countdown using monotonic elapsed time, immune to wall-clock jumps. */
@@ -291,6 +323,17 @@ export function computeMonotonicCountdownRemainingMs(
 ): number {
   const elapsed = Math.max(0, nowPerfMs - anchorPerfMs);
   return Math.max(0, remainingAtAnchorMs - elapsed);
+}
+
+/**
+ * End of the next auto-repeat round. Rounds follow each other back to back from the previous deadline, so
+ * a late notice (the 2.5 s native lead, a slow tick) does not shift every later round. When the planner
+ * noticed so late that the next round would end within a second or is already over (the app was closed),
+ * a fresh full round starts now instead of ringing at once.
+ */
+export function nextAutoRepeatEndMs(previousEndMs: number, durationMs: number, nowMs: number): number {
+  const backToBack = previousEndMs + durationMs;
+  return Number.isFinite(backToBack) && backToBack - nowMs >= 1000 ? backToBack : nowMs + durationMs;
 }
 
 /** Changes only when the planned times change. Sound, title and the enabled switch do not affect it. */
