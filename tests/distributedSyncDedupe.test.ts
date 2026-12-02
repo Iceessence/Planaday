@@ -65,6 +65,42 @@ describe('Distributed Offline Deduplication & Conflict Safety', () => {
     expect(hasConflict).toBe(false);
     const comps = (merged.payload as ChorePayload).completions;
     expect(comps.map((c) => c.completionId)).toEqual(['shared-comp-1', 'phone-comp-2', 'desk-comp-3']);
+    // Prompt 1.3A: the schedule follows the newest completion from either device.
+    expect((merged.payload as ChorePayload).lastCompletedDate).toBe('2026-02-15');
+    expect((merged.payload as ChorePayload).nextDueDate).toBe('2026-02-22');
+  });
+
+  it('Prompt 1.3A: a completion corrected on one device appears once after merging', () => {
+    const original = { id: 'c_1', completionId: 'c1:2026-02-10', completedDate: '2026-02-10', completedAt: '2026-02-10T12:00:00Z', scheduledDueDate: '2026-02-08', daysDelta: 2 };
+    const phone = makeChore('c1', 'dev_phone', [{ ...original, completionId: 'c1:2026-02-07', completedDate: '2026-02-07', completedAt: '2026-02-07T12:00:00Z', daysDelta: -1 }]);
+    phone.payload.nextDueDate = '2026-02-14';
+    phone.updatedAt = '2026-02-11T09:00:00.000Z';
+    const desktop = makeChore('c1', 'dev_desktop', [original]);
+    desktop.payload.nextDueDate = '2026-02-17';
+    desktop.payload.notifyEnabled = false;
+    desktop.updatedAt = '2026-02-10T20:00:00.000Z';
+
+    const { merged } = mergeRecordsSafely(desktop, phone);
+    const p = merged.payload as ChorePayload;
+    expect(p.completions.map((c) => c.completedDate)).toEqual(['2026-02-07']);
+    expect(p.lastCompletedDate).toBe('2026-02-07');
+    expect(p.nextDueDate).toBe('2026-02-14');
+  });
+
+  it('Prompt 1.3A: an older offline completion merged later does not move the schedule back', () => {
+    const phone = makeChore('c1', 'dev_phone', [{ id: 'p1', completionId: 'c1:2026-02-03', completedDate: '2026-02-03', completedAt: '2026-02-03T12:00:00Z', historical: true }]);
+    phone.payload.lastCompletedDate = '2026-02-03';
+    phone.payload.nextDueDate = '2026-02-10';
+    phone.updatedAt = '2026-02-12T09:00:00.000Z';
+    const desktop = makeChore('c1', 'dev_desktop', [{ id: 'd1', completionId: 'c1:2026-02-09', completedDate: '2026-02-09', completedAt: '2026-02-09T18:00:00Z', scheduledDueDate: '2026-02-09', daysDelta: 0 }]);
+    desktop.payload.nextDueDate = '2026-02-16';
+    desktop.updatedAt = '2026-02-11T09:00:00.000Z';
+
+    const { merged } = mergeRecordsSafely(desktop, phone);
+    const p = merged.payload as ChorePayload;
+    expect(p.completions.map((c) => c.completedDate)).toEqual(['2026-02-03', '2026-02-09']);
+    expect(p.lastCompletedDate).toBe('2026-02-09');
+    expect(p.nextDueDate).toBe('2026-02-16');
   });
 
   it('rejects duplicate server-side singleton records via dedupe_key conflict', () => {

@@ -26,6 +26,9 @@ import { hasAdvancedFeature, isSimpleMode, shouldCarryForwardTasks } from '../..
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDaysIso, formatDateLocalized, formatTimeDisplay } from '../../core/temporal';
 import { computeChoreFreshnessAtDate } from '../../core/recurrence';
+import { completeChore } from '../../core/choreActions';
+import { choreCompletionDateForView, effectiveChoreDueDate } from '../../core/choreEngine';
+import { describeActionFailure, friendlyChoreDate } from './ChoreActionPanels';
 import { getDayEvents } from '../../core/periodSpreads';
 import { availableTaskGaps, calendarDayAvailability, plannerClock, planningWindow } from '../../core/dayPlanning';
 import {
@@ -287,6 +290,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     for (const c of allChores) { const status = computeChoreFreshnessAtDate(c.payload, activeDate).status; if (status === 'overdue') overdueChores.push(c); else if (status === 'due_today') dueChores.push(c); }
     return { overdueChores, dueChores };
   }, [allChores, activeDate]);
+  // Chores ticked while viewing a past day are recorded on that day; a future day records today.
+  const choreDoneDate = choreCompletionDateForView(activeDate, logicalToday);
   const openTaskCount = allTasks.filter((t) => t.status === 'active').length;
 
   const diaryRecord = records.find(
@@ -582,7 +587,11 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
               checked={ev.status === 'done'}
               onClick={(e) => e.stopPropagation()}
               onChange={async () => {
-                await completeActionAtomically(ev.id, { completedDateIso: activeDate });
+                const result = await completeActionAtomically(ev.id, { completedDateIso: activeDate });
+                if (result && !result.ok) {
+                  pushToast(describeActionFailure(result), { tone: 'warn' });
+                  return;
+                }
                 pushToast(`Synced "${ev.title}" across Today, Tasks & Calendar`, { canUndo: true });
               }}
             />
@@ -1613,18 +1622,23 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                     <div style={{ minWidth: 0 }}>
                       <strong style={{ fontSize: '0.9rem' }}>{ch.title}</strong>
                       <div className="dp-muted" style={{ fontSize: '0.75rem' }}>
-                        Due {ch.payload.nextDueDate}
+                        Due {friendlyChoreDate(effectiveChoreDueDate(ch.payload))}
                       </div>
                     </div>
                     <button
                       type="button"
                       className="dp-btn dp-btn-primary dp-btn-sm"
+                      title={choreDoneDate < logicalToday ? `Record it as done on ${friendlyChoreDate(choreDoneDate)}` : 'Record it as done today'}
                       onClick={async () => {
-                        await completeActionAtomically(ch.id, { completedDateIso: activeDate });
-                        pushToast(`Completed chore "${ch.title}"`, { canUndo: true });
+                        const result = await completeChore(ch.id, { completedDate: choreDoneDate });
+                        if (!result.ok) {
+                          pushToast(describeActionFailure(result), { tone: 'warn' });
+                          return;
+                        }
+                        pushToast(`Completed chore "${ch.title}" on ${friendlyChoreDate(choreDoneDate)}. Next due ${friendlyChoreDate(result.nextDueDate)}.`, { canUndo: true });
                       }}
                     >
-                      <Check size={13} /> Done
+                      <Check size={13} /> {choreDoneDate < logicalToday ? `Done ${friendlyChoreDate(choreDoneDate)}` : 'Done'}
                     </button>
                   </div>
                 ))

@@ -816,3 +816,36 @@ progress.dp-receipt-progress::-moz-progress-bar {
     grid-template-columns: 1fr;
   }
 }
+
+/* Prompt 1.3A: labelled chore form fields. Fields keep a usable minimum width and wrap instead of shrinking,
+   so names stay readable on narrow Android screens. */
+.dp-chore-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.dp-chore-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.8rem;
+}
+
+.dp-chore-field > span {
+  color: var(--dp-muted);
+  font-weight: 600;
+}
+
+.dp-chore-field > .dp-input,
+.dp-chore-field > .dp-select {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px; /* 16px or more stops mobile browsers from zooming into the field */
+}
+
+.dp-chore-field-wide > .dp-input {
+  min-width: min(100%, 240px);
+}

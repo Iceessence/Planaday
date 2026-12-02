@@ -11,7 +11,19 @@ const {
   EXPECTED_LOCAL_ORIGIN,
   LOOPBACK_PROBE_PATH,
   bindStrictLocalServer,
+  resolveUserDataDir,
+  detectLegacyProfiles,
 } = require('./storageIdentity.cjs');
+
+// AUDIT-018: pin the Windows profile folder before anything reads userData or takes the single-instance lock.
+const userDataResolution = resolveUserDataDir({
+  appDataDir: app.getPath('appData'),
+  currentUserDataDir: app.getPath('userData'),
+  hasUserDataDirSwitch: app.commandLine.hasSwitch('user-data-dir'),
+});
+if (userDataResolution.pinned && path.resolve(app.getPath('userData')) !== path.resolve(userDataResolution.dir)) {
+  app.setPath('userData', userDataResolution.dir);
+}
 
 const activeDesktopDownloads = new Map();
 
@@ -433,6 +445,12 @@ if (!gotSingleInstanceLock) {
       userDataDir: app.getPath('userData'),
       offlineMusicRootDir: path.join(app.getPath('userData'), 'offline-music'),
       singleInstanceLockHeld: gotSingleInstanceLock,
+      userDataPinned: userDataResolution.pinned,
+      userDataSource: userDataResolution.source,
+      legacyProfiles: detectLegacyProfiles({
+        appDataDir: app.getPath('appData'),
+        activeUserDataDir: app.getPath('userData'),
+      }),
       desktopVersion: app.getVersion(),
       electronVersion: process.versions.electron || null,
       platform: process.platform,

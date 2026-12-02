@@ -1,8 +1,9 @@
 import { createId, db, getOrInitSettings } from './db';
 import { batchApplyChanges, createRecord } from './repository';
 import { evaluateAutomations } from './automations';
-import { computeNextChoreDueDate } from './recurrence';
-import { addDaysIso, diffDaysIso } from './temporal';
+import { completeChore, logicalTodayFor, type ChoreActionResult } from './choreActions';
+import { choreCompletionDateForView } from './choreEngine';
+import { addDaysIso } from './temporal';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -101,7 +102,24 @@ export async function completeActionAtomically(
     timeLogOnly?: boolean;
     assigneeId?: string | null;
   }
-): Promise<void> {
+): Promise<ChoreActionResult | void> {
+  // Prompt 1.3A: chores (and calendar blocks linked to a chore) use the canonical chore engine, which keeps the newest
+  // completion as the schedule anchor and only runs automations for work done today. A view showing a future day
+  // records the work as done today, because it cannot have happened on a date that has not arrived.
+  if (!options.timeLogOnly) {
+    const direct = await db.records.get(recordId);
+    const linkedId = direct?.type === 'event' ? (direct.payload as unknown as CalendarEventPayload).linkedActionId : null;
+    const linked = linkedId ? await db.records.get(linkedId) : null;
+    if (direct?.type === 'chore' || linked?.type === 'chore') {
+      const today = logicalTodayFor(await getOrInitSettings());
+      return completeChore(recordId, {
+        completedDate: choreCompletionDateForView(options.completedDateIso, today),
+        minutesSpent: options.minutesLogged,
+        assigneeId: options.assigneeId,
+      });
+    }
+  }
+
   const settings = await getOrInitSettings();
   const now = new Date().toISOString();
 
@@ -138,54 +156,7 @@ export async function completeActionAtomically(
       return changes;
     }
 
-    if (target.type === 'chore') {
-      const cp = target.payload as unknown as ChorePayload;
-      const completionKey = `${target.id}:${options.completedDateIso}`;
-      const existingCompletions = cp.completions ?? [];
-      if (
-        existingCompletions.some(
-          (c) => (c.completionId && c.completionId === completionKey) || c.completedDate === options.completedDateIso
-        )
-      ) {
-        // Idempotent guard against duplicate rapid double-clicks / synced completion replay on the same date
-        return changes;
-      }
-      const scheduledDue = cp.nextDueDate || options.completedDateIso;
-      const daysDelta = diffDaysIso(scheduledDue, options.completedDateIso);
-      const wasOnTime = daysDelta <= 0;
-      const nextDueDate = computeNextChoreDueDate(cp, options.completedDateIso);
-      const nextChore: LifeRecord = {
-        ...target,
-        status: 'active', // Chores remain active recurring items with updated freshness/due date
-        updatedAt: now,
-        rev: target.rev + 1,
-        deviceId: settings.deviceId,
-        payload: {
-          ...cp,
-          lastCompletedDate: options.completedDateIso,
-          nextDueDate,
-          snoozedUntil: null,
-          usageCount: 0,
-          checklist: (cp.checklist ?? []).map((c) => ({ ...c, done: false })),
-          completions: [
-            ...existingCompletions,
-            {
-              id: createId('cmp'),
-              completionId: completionKey,
-              completedAt: now,
-              completedDate: options.completedDateIso,
-              scheduledDueDate: scheduledDue,
-              wasOnTime,
-              daysDelta,
-              assigneeId: options.assigneeId ?? target.assigneeId ?? null,
-              minutesSpent: options.minutesLogged ?? target.estimateMin ?? 15,
-            },
-          ],
-        },
-      };
-      changes.push({ recordId: target.id, before: target, after: nextChore });
-      completedSummary = { kind: 'chore', title: target.title, category: target.category || cp.room, tags: target.tags, workspaceId: target.workspaceId };
-    } else if (target.type === 'goal') {
+    if (target.type === 'goal') {
       // Partial work on a scheduled goal block NEVER prematurely completes a multi-step goal!
       return changes;
     } else {
@@ -650,6 +621,8 @@ export function computeChorePunctualityStats(
     let cTotal = 0;
     let cOnTime = 0;
     for (const entry of completions) {
+      // Prompt 1.3A: history-only entries satisfied no scheduled occurrence, so they say nothing about adherence.
+      if (entry.historical && !entry.scheduledDueDate) continue;
       cTotal++;
       // Explicit wasOnTime or infer from scheduledDueDate if present; legacy entries without scheduledDueDate default to on-time
       const onTime =

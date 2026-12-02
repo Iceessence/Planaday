@@ -6,7 +6,7 @@ The source bundle is preserved as individual files under [sources](sources). The
 
 Prompts 01–30 use existing authorized hosting and Home Assistant Green. ATLAS and any migration off Green are deferred to 31–32. See [future dependencies](FUTURE_DEPENDENCIES.md) for shared foundations and affected regression checks.
 
-Phase 01 is executed as prompts 1.1–1.14, followed by 02–32. The [prompt index](PROMPT_INDEX.md) lists all 45 batches.
+Phase 01 is executed as prompts 1.1–1.14, with corrective batch 1.3A (Chores) inserted between 1.3 and 1.4, followed by 02–32. The [prompt index](PROMPT_INDEX.md) lists all 46 batches. Prompt 1.3A repairs Chores defects early; Prompt 03 still owns the full Chores redesign and its requirements.
 
 ## 01–06 Critical reliability and performance
 

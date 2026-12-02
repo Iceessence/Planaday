@@ -84,6 +84,7 @@ import {
 } from './alarmSchedule';
 import { timeToMinutes } from './planActions';
 import { expandRecurrenceDates } from './recurrence';
+import { isChoreDueForReminder } from './choreEngine';
 import type {
   AppSettings,
   CalendarEventPayload,
@@ -397,6 +398,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [ringingAlarm, setRingingAlarm] = useState<LifeRecord | null>(null);
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null>(null);
   const firedAlertsRef = React.useRef<Set<string>>(new Set());
+  const scheduledChoreRemindersRef = React.useRef<Set<string>>(new Set());
+  const choreRemindersSeededRef = React.useRef<{ day: string; ids: Set<string> }>({ day: '', ids: new Set() });
   const lastMinuteCheckedRef = React.useRef<string>('');
 
   const liveSettings = useLiveQuery(() => db.settings.get('app-settings'), []);
@@ -1463,7 +1466,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           const key = `chores:${logicalToday}:${prefs.choreReminderTime}`;
           if (!firedAlertsRef.current.has(key)) {
             const due = activeChores.filter(
-              (c) => !c.payload.paused && c.payload.notifyEnabled !== false && !c.payload.customReminderTime && c.payload.nextDueDate <= logicalToday
+              (c) => !c.payload.customReminderTime && isChoreDueForReminder(c.payload, logicalToday)
             );
             if (due.length > 0) {
               firedAlertsRef.current.add(key);
@@ -1477,7 +1480,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         }
         for (const c of activeChores) {
           if (c.payload.paused || c.payload.notifyEnabled === false) continue;
-          if (c.payload.customReminderTime && c.payload.customReminderTime === hhmm && c.payload.nextDueDate <= logicalToday) {
+          if (c.payload.customReminderTime && c.payload.customReminderTime === hhmm && isChoreDueForReminder(c.payload, logicalToday)) {
             const key = `chore:${c.id}:${logicalToday}:${hhmm}`;
             if (!firedAlertsRef.current.has(key)) {
               firedAlertsRef.current.add(key);
@@ -1574,17 +1577,47 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   // Schedule native Capacitor alerts for today's Due Chores & Medication Reminders
   useEffect(() => {
     const prefs = settings.notificationPrefs;
-    if (!settings.notificationsEnabled || !prefs.enabled) return;
+    // Prompt 1.3A: a chore reminder that no longer applies (completed, rescheduled, skipped, snoozed, paused,
+    // trashed or switched off) is cancelled instead of being left to fire.
+    const wantedChoreReminders = new Set<string>();
+    // After a restart the set of reminders scheduled earlier is unknown, so the first time each possible reminder for
+    // today is seen (including chores that load or sync in later) it is treated as scheduled; the ones no longer
+    // wanted are then cancelled once.
+    const seeded = choreRemindersSeededRef.current;
+    if (seeded.day !== logicalToday) {
+      seeded.day = logicalToday;
+      seeded.ids = new Set();
+    }
+    const seedReminder = (id: string) => {
+      if (seeded.ids.has(id)) return;
+      seeded.ids.add(id);
+      scheduledChoreRemindersRef.current.add(id);
+    };
+    seedReminder(`chores-digest-${logicalToday}`);
+    for (const c of activeChores) {
+      if (c.payload.customReminderTime) seedReminder(`chore-${c.id}-${logicalToday}`);
+    }
+    const cancelObsoleteChoreReminders = () => {
+      for (const id of scheduledChoreRemindersRef.current) {
+        if (!wantedChoreReminders.has(id)) void cancelNativeNotification(id);
+      }
+      scheduledChoreRemindersRef.current = wantedChoreReminders;
+    };
+    if (!settings.notificationsEnabled || !prefs.enabled) {
+      cancelObsoleteChoreReminders();
+      return;
+    }
     const nowMs = Date.now();
     if (prefs.notifyChores && activeChores.length > 0) {
       const digestChores = activeChores.filter(
-        (c) => !c.payload.paused && c.payload.notifyEnabled !== false && !c.payload.customReminderTime && c.payload.nextDueDate <= logicalToday
+        (c) => !c.payload.customReminderTime && isChoreDueForReminder(c.payload, logicalToday)
       );
       if (digestChores.length > 0 && prefs.choreReminderTime) {
         const [ch, cm] = prefs.choreReminderTime.split(':').map(Number);
         const fire = new Date();
         fire.setHours(ch || 9, cm || 0, 0, 0);
         if (fire.getTime() > nowMs) {
+          wantedChoreReminders.add(`chores-digest-${logicalToday}`);
           void scheduleNativeNotification(
             `chores-digest-${logicalToday}`,
             `${digestChores.length} Chore${digestChores.length === 1 ? '' : 's'} Due Today`,
@@ -1594,11 +1627,12 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         }
       }
       for (const c of activeChores) {
-        if (c.payload.paused || c.payload.notifyEnabled === false || !c.payload.customReminderTime || c.payload.nextDueDate > logicalToday) continue;
+        if (!c.payload.customReminderTime || !isChoreDueForReminder(c.payload, logicalToday)) continue;
         const [ch, cm] = c.payload.customReminderTime.split(':').map(Number);
         const fire = new Date();
         fire.setHours(ch || 9, cm || 0, 0, 0);
         if (fire.getTime() > nowMs) {
+          wantedChoreReminders.add(`chore-${c.id}-${logicalToday}`);
           void scheduleNativeNotification(
             `chore-${c.id}-${logicalToday}`,
             `Chore Reminder: ${c.title}`,
@@ -1608,6 +1642,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         }
       }
     }
+    cancelObsoleteChoreReminders();
     if (prefs.notifyAlarms && activeMeds.length > 0) {
       for (const m of activeMeds) {
         const mp = m.payload as { dose?: string; timeOfDay?: string; secondTimeOfDay?: string; reminderEnabled?: boolean; skippedLog?: Array<{ date: string }> };

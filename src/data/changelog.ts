@@ -14,6 +14,42 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.9',
+    date: '2026-12-02',
+    title: 'Chores: complete on another date, change due dates, history and reliable reminders',
+    highlights: [
+      'Chores now have Done on another date…, with a preview of the resulting due date. Completions can be recorded for today or any past day, before or after the due date, with an optional time, minutes, notes and supplies.',
+      'Change due date… moves only this occurrence or the whole schedule, shows what happens next, and can skip an occurrence without recording it as done.',
+      'History lists each completion with its scheduled and actual dates, early or late timing, minutes, notes and supplies used, plus skips and date changes. Completion dates can be corrected and entries deleted after confirmation.',
+    ],
+    bugFixes: [
+      'Recording an older completion after a newer one no longer moves the schedule backwards. The newest completion always sets the next due date.',
+      'Changing a chore\'s due date now saves the chosen date, replaces an older snooze, and stays after navigating away, reloading, restarting and synchronizing.',
+      'Today and Home record a chore ticked while viewing a past day on that day, and never record a future date.',
+      'Undoing a completion returns the linked supplies it used, and linked supplies are never deducted twice.',
+      'Chore automations no longer run again when past work is entered.',
+      'Chore reminders are cancelled when a chore is completed, moved, skipped, snoozed, paused or trashed, including reminders left from an earlier session.',
+      'Room Health no longer counts paused chores.',
+      'The Windows profile folder is pinned to its established location, and copied Storage Diagnostics omit server addresses and account names.',
+    ],
+    performanceAndSync: [
+      'Synchronizing a chore changed on two devices keeps one version of a corrected completion and follows the newest completion.',
+      'Large chore lists render in pages, and drag reordering saves only chores whose position changed. Calculations were tested with 10,000 chores.',
+    ],
+    mobileAndUx: [
+      'Chore forms have visible labels and keep the name readable on narrow screens. The room is a normal text field with a separate room picker, and a first due date can be chosen.',
+      'Number fields can be cleared and retyped on Android, and use the numeric keypad.',
+    ],
+    storageAndData: [
+      'No database migration. New chore fields are optional and older chores work unchanged. Android package com.dayplana.planner, the permanent signing lineage and the Windows origin http://127.0.0.1:41932 are preserved.',
+    ],
+    knownLimitations: [
+      'Due dates already affected by the earlier defect are not rewritten automatically; use Change due date… to correct them.',
+      'If two devices change the same chore while offline, a completion deleted on one device can return when they synchronize.',
+      'Android keyboard and form behaviour, overnight alarm idle and physical-phone upgrade acceptance remain open for owner confirmation.',
+    ],
+  },
+  {
     version: '5.0.8',
     date: '2026-12-02',
     title: 'Windows storage origin protection, storage diagnostics and upgrade continuity',

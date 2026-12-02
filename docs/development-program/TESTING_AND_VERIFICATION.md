@@ -1,5 +1,23 @@
 # Testing and verification
 
+## Prompt 1.3A verification
+
+December 2, 2026 (Pacific time), Planaday `5.0.9` candidate on `main`, Windows, Node `24.17.0`. Covers the Prompt 1.3 independent verification corrections and the Prompt 1.3A Chores repair.
+
+| Check | Result |
+| --- | --- |
+| Baseline reproduction | `tests/choresBaselineRepro.test.ts` failed on the 5.0.8 code for both owner-reported defects (older completion replaced the anchor; changed due date did not take effect) and passes after the repair. |
+| Chore engine | 35 tests in [choreEngine.test.ts](../../tests/choreEngine.test.ts): completion today, past, early, late and overdue; future and duplicate refusal; correction and removal re-anchoring; occurrence vs schedule moves; skip; all seven recurrence modes; after-completion vs fixed (due Dec 1, done Dec 3 → Dec 10 vs Dec 8); freshness and historical replay; Room Health with paused chores; on-time statistics; reminder eligibility; time zones, DST, month end and leap years. |
+| Persisted actions | 11 tests in [choreActions.test.ts](../../tests/choreActions.test.ts) against IndexedDB: stored dates and outbox, refusal leaves the record unchanged, viewed future day records today, automations only for today, linked calendar block, supplies deducted once and returned by removal or one-step undo, due date survives closing and reopening the database, skip, Trash and restore. |
+| Chores screen | 7 tests in [choresUi.test.tsx](../../tests/choresUi.test.tsx) drive the real view: Done on another date with preview and future refusal; Change due date with an empty-date guard, stale-snooze replacement and remount; skip only after confirmation; History correction and confirmed deletion; labelled create form with plain room field, first due date and a clearable number; 1,000 chores rendered in pages. |
+| Reminders | 2 tests in [choreReminders.test.tsx](../../tests/choreReminders.test.tsx): reminders cancelled after completion, date change and pause, unrelated reminders kept, and a reminder left from an earlier session cancelled. |
+| Sync merge | 3 new cases in [distributedSyncDedupe.test.ts](../../tests/distributedSyncDedupe.test.ts): schedule follows the newest completion from either device, a corrected completion appears once, an older offline completion does not move the schedule back. |
+| Scale | 5 tests in [chorePerformance.test.ts](../../tests/chorePerformance.test.ts): freshness, Room Health and statistics for 100, 1,000 and 10,000 chores (about 1.3 s for 10,000 on this computer), ten years of daily history, and merging two long histories. |
+| Prompt 1.3 corrections | [windowsStorageIdentity.test.ts](../../tests/windowsStorageIdentity.test.ts) (profile folder pinned before the single-instance lock, override respected, older profiles detected) and [storageDiagnosticsAndUpgrade.test.tsx](../../tests/storageDiagnosticsAndUpgrade.test.tsx) (copied report omits server addresses, account names and account database names). |
+| Complete automated suite | Passed. **486 tests in 58 files.** Client and server type checks, web production build and server build passed. |
+| Android, Windows and release | Recorded below after the signed build, emulator upgrade with chore fixtures, Windows portable checks and publication. |
+| Physical phone | Pending owner: Chores forms and keyboard on the phone, in-place upgrade to 5.0.9, alarm listening and overnight idle. |
+
 ## Prompt 1.3 verification
 
 December 2, 2026 (Pacific time), Planaday `5.0.8` at `e710231d53ad849f24176440907368d80f7f8699`, Windows, Node `24.17.0`, JDK `21.0.9`.

@@ -11,7 +11,8 @@ import { detectRuntimePlatform } from './nativeAlarms';
 import { getBuildDistributionChannel, isFeatureEntitled } from './entitlements';
 import { blobUrlCache } from './blobCache';
 import { compactOutbox, runOrphanBlobGC, subscribeRepository } from './repository';
-import type { AppSettings, LifeRecord, OperatingMode, OutboxOp, SyncConflict, SyncFallbackEndpoint, SyncMode, SyncPolicyConfig } from './types';
+import { mergeChoreCompletionLists, reanchorMergedChore } from './choreEngine';
+import type { AppSettings, ChoreCompletionEntry, ChorePayload, LifeRecord, OperatingMode, OutboxOp, SyncConflict, SyncFallbackEndpoint, SyncMode, SyncPolicyConfig } from './types';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error' | 'standalone' | 'deferred';
 
@@ -703,18 +704,15 @@ export function mergeRecordsSafely(
   merged.rev = Math.max(local.rev, remote.rev) + 1;
   merged.updatedAt = new Date().toISOString();
 
-  // Union chore completions idempotently by completionId / completedDate so offline completions on two devices never double-count or drop history
+  // Union chore completions so offline completions on two devices never double-count or drop history. The same entry
+  // corrected on one device keeps one version, and the schedule follows the newest completion (Prompt 1.3A).
   if (local.type === 'chore' && Array.isArray(localPayload.completions) && Array.isArray(remotePayload.completions)) {
-    const seen = new Set<string>();
-    const combined: Array<Record<string, unknown>> = [];
-    for (const entry of [...(localPayload.completions as Array<Record<string, unknown>>), ...(remotePayload.completions as Array<Record<string, unknown>>)]) {
-      const k = String(entry.completionId || `${local.id}:${entry.completedDate ?? entry.id}`);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      combined.push(entry);
-    }
-    combined.sort((a, b) => String(a.completedAt ?? '').localeCompare(String(b.completedAt ?? '')));
-    (merged.payload as Record<string, unknown>).completions = combined;
+    const combined = mergeChoreCompletionLists(
+      localPayload.completions as ChoreCompletionEntry[],
+      remotePayload.completions as ChoreCompletionEntry[],
+      remote.updatedAt > local.updatedAt
+    );
+    merged.payload = reanchorMergedChore({ ...(merged.payload as unknown as ChorePayload), completions: combined }) as unknown as LifeRecord['payload'];
   }
 
   return { merged, hasConflict: textConflict };

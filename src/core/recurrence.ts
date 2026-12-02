@@ -294,13 +294,23 @@ export function computeChoreFreshnessAtDate(chore: ChorePayload, asOfDateIso: st
   };
 }
 
+/**
+ * Room Health: the average freshness of a room's active chores as of `asOfDateIso`, using only completions on or
+ * before that date. Paused chores are left out (Prompt 1.3A): a paused chore is not being kept up, so counting it as
+ * 100% fresh made neglected rooms look healthy. A room whose chores are all paused reports 100% with total 0.
+ */
 export function computeRoomHealthSummary(
   chores: Array<LifeRecord<ChorePayload>>,
   asOfDateIso: string
 ): Array<{ room: string; healthPct: number; overdueCount: number; dueTodayCount: number; total: number }> {
   const byRoom = new Map<string, Array<LifeRecord<ChorePayload>>>();
   for (const ch of chores) {
+    if (ch.deletedAt) continue;
     const room = ch.payload.room || 'General';
+    if (ch.payload.paused) {
+      if (!byRoom.has(room)) byRoom.set(room, []);
+      continue;
+    }
     const arr = byRoom.get(room) ?? [];
     arr.push(ch);
     byRoom.set(room, arr);

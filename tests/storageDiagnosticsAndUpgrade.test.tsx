@@ -111,9 +111,12 @@ describe('Storage Diagnostics and Android/Windows Upgrade Preservation (Prompt 1
         expectedOrigin: EXPECTED_WINDOWS_LOCAL_ORIGIN,
         actualOrigin: EXPECTED_WINDOWS_LOCAL_ORIGIN,
         localPort: 41932,
-        userDataDir: 'C:\\Users\\PrivateOwner\\AppData\\Roaming\\Planaday',
-        offlineMusicRootDir: 'C:\\Users\\PrivateOwner\\AppData\\Roaming\\Planaday\\offline-music',
+        userDataDir: 'C:\\Users\\PrivateOwner\\AppData\\Roaming\\planaday-desktop',
+        offlineMusicRootDir: 'C:\\Users\\PrivateOwner\\AppData\\Roaming\\planaday-desktop\\offline-music',
         singleInstanceLockHeld: true,
+        userDataPinned: true,
+        userDataSource: 'pinned',
+        legacyProfiles: [{ name: 'dayplana-desktop', hasLocalDatabase: true }],
         desktopVersion: '5.0.7',
         electronVersion: '39.2.7',
         platform: 'win32',
@@ -158,7 +161,9 @@ describe('Storage Diagnostics and Android/Windows Upgrade Preservation (Prompt 1
     expect(snapshot.actualOrigin).toBe(EXPECTED_WINDOWS_LOCAL_ORIGIN);
     expect(snapshot.originMatches).toBe(true);
     expect(snapshot.originRoleExplanation).toContain('NOT intended to be opened in a separate web browser');
-    expect(snapshot.localProfileDir).toBe('C:\\Users\\PrivateOwner\\AppData\\Roaming\\Planaday');
+    expect(snapshot.localProfileDir).toBe('C:\\Users\\PrivateOwner\\AppData\\Roaming\\planaday-desktop');
+    expect(snapshot.desktopProfilePinned).toBe(true);
+    expect(snapshot.legacyDesktopProfiles).toEqual([{ name: 'dayplana-desktop', hasLocalDatabase: true }]);
     expect(snapshot.desktopSingleInstanceLockHeld).toBe(true);
     expect(snapshot.databaseName).toBe('dayplana-v2');
     expect(snapshot.declaredSchemaVersion).toBe(3);
@@ -188,6 +193,16 @@ describe('Storage Diagnostics and Android/Windows Upgrade Preservation (Prompt 1
     expect(report).not.toContain('sk-secret-ai-key-99999');
     expect(report).not.toContain('private-topic-secret');
     expect(report).not.toContain('should-strip');
+    // Prompt 1.3 audit: a copied report must not reveal server host names, IP addresses or the account name.
+    expect(report).not.toContain('192.168.1.50');
+    expect(report).not.toContain('planner.example');
+    expect(report).not.toContain('Home Owner');
+    expect(report).not.toContain('usr_owner');
+    expect(report).toContain('http://[local network address]:3005');
+    expect(report).toContain('https://[Tailscale address]');
+    expect(report).toContain('Signed in (name omitted)');
+    expect(report).toContain('Desktop profile folder: Pinned (planaday-desktop)');
+    expect(report).toContain('Legacy desktop profiles kept (not used): dayplana-desktop (has local data)');
   });
 
   it('reports Android package identity and truthful Unavailable labels when metrics are unavailable', async () => {

@@ -23,6 +23,9 @@ import { useApp } from '../../core/AppContext';
 import { addDaysIso, diffDaysIso, formatDateLocalized, formatTimeDisplay, getZonedClockParts } from '../../core/temporal';
 import { computeChoreFreshnessAtDate, expandRecurrenceDates } from '../../core/recurrence';
 import { completeActionAtomically, timeToMinutes } from '../../core/planActions';
+import { completeChore } from '../../core/choreActions';
+import { choreCompletionDateForView } from '../../core/choreEngine';
+import { describeActionFailure, friendlyChoreDate } from './ChoreActionPanels';
 import { createRecord, updateRecord } from '../../core/repository';
 import { WeatherCard } from '../../components/Common/WeatherCard';
 import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
@@ -450,11 +453,16 @@ export const HomeDashboard: React.FC = () => {
                       type="button"
                       className="dp-btn dp-btn-primary dp-btn-sm"
                       onClick={async () => {
-                        await completeActionAtomically(c.id, { completedDateIso: activeDate });
-                        pushToast(`Completed chore "${c.title}"!`, { canUndo: true });
+                        const doneOn = choreCompletionDateForView(activeDate, logicalToday);
+                        const result = await completeChore(c.id, { completedDate: doneOn });
+                        if (!result.ok) {
+                          pushToast(describeActionFailure(result), { tone: 'warn' });
+                          return;
+                        }
+                        pushToast(`Completed chore "${c.title}" on ${friendlyChoreDate(doneOn)}. Next due ${friendlyChoreDate(result.nextDueDate)}.`, { canUndo: true });
                       }}
                     >
-                      <Check size={13} /> Done
+                      <Check size={13} /> {activeDate < logicalToday ? `Done ${friendlyChoreDate(activeDate)}` : 'Done'}
                     </button>
                   </div>
                 );

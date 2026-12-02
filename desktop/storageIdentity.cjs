@@ -1,10 +1,51 @@
+const fs = require('node:fs');
 const http = require('node:http');
+const path = require('node:path');
 const { execFile } = require('node:child_process');
 
 const LOCAL_HOST = '127.0.0.1';
 const LOCAL_PORT = 41932;
 const EXPECTED_LOCAL_ORIGIN = `http://${LOCAL_HOST}:${LOCAL_PORT}`;
 const LOOPBACK_PROBE_PATH = '/__planaday_loopback_probe';
+
+// The Windows profile folder that every released desktop build has used since the v2.1.0 rebrand.
+// Electron derives it from package.json `name` (electron-builder drops `productName` from the packaged
+// manifest), so renaming the package would silently move IndexedDB to an empty folder. Pin it instead.
+const DESKTOP_PROFILE_DIRNAME = 'planaday-desktop';
+// Profiles written by builds before the rebrand. Planaday never reads, moves or deletes them; it only reports them.
+const LEGACY_PROFILE_DIRNAMES = ['dayplana-desktop'];
+const ORIGIN_INDEXEDDB_DIRNAME = 'http_127.0.0.1_41932.indexeddb.leveldb';
+
+/**
+ * Decides which userData folder the desktop shell must use. A `--user-data-dir` override (isolated test
+ * profiles) is always respected; otherwise the folder is pinned to `%APPDATA%\planaday-desktop`.
+ */
+function resolveUserDataDir({ appDataDir, currentUserDataDir, hasUserDataDirSwitch }) {
+  if (hasUserDataDirSwitch) {
+    return { dir: currentUserDataDir, pinned: false, source: 'command-line override' };
+  }
+  return { dir: path.join(appDataDir, DESKTOP_PROFILE_DIRNAME), pinned: true, source: 'pinned' };
+}
+
+/** Lists legacy desktop profiles that still exist next to the active one. Read-only. */
+function detectLegacyProfiles({ appDataDir, activeUserDataDir, existsSync = fs.existsSync }) {
+  const active = path.resolve(activeUserDataDir || '');
+  const found = [];
+  for (const name of LEGACY_PROFILE_DIRNAMES) {
+    const dir = path.join(appDataDir, name);
+    if (path.resolve(dir) === active) continue;
+    let present = false;
+    let hasLocalDatabase = false;
+    try {
+      present = existsSync(dir);
+      hasLocalDatabase = present && existsSync(path.join(dir, 'IndexedDB', ORIGIN_INDEXEDDB_DIRNAME));
+    } catch {
+      present = false;
+    }
+    if (present) found.push({ name, hasLocalDatabase });
+  }
+  return found;
+}
 
 function runCommandSafe(file, args, timeoutMs = 2000, execFileImpl = execFile) {
   return new Promise((resolve) => {
@@ -347,6 +388,10 @@ module.exports = {
   LOCAL_PORT,
   EXPECTED_LOCAL_ORIGIN,
   LOOPBACK_PROBE_PATH,
+  DESKTOP_PROFILE_DIRNAME,
+  LEGACY_PROFILE_DIRNAMES,
+  resolveUserDataDir,
+  detectLegacyProfiles,
   parseNetstatListeningPid,
   parseTasklistCsvProcessName,
   parseLsofOutput,

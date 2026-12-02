@@ -17,6 +17,9 @@ export interface DesktopStorageIdentityBridge {
   userDataDir: string;
   offlineMusicRootDir?: string;
   singleInstanceLockHeld?: boolean;
+  userDataPinned?: boolean;
+  userDataSource?: string;
+  legacyProfiles?: Array<{ name: string; hasLocalDatabase: boolean }>;
   desktopVersion?: string;
   electronVersion?: string | null;
   platform?: string;
@@ -47,6 +50,12 @@ export interface StorageDiagnosticsSnapshot {
   localProfileDirUnavailableReason: string | null;
   offlineMusicDir: string | null;
   desktopSingleInstanceLockHeld: boolean | null;
+  /** True when the desktop shell pinned its profile folder; false for a --user-data-dir override; null off desktop. */
+  desktopProfilePinned: boolean | null;
+  /** Profiles left by builds before the Planaday rebrand. Never read or deleted, only reported. */
+  legacyDesktopProfiles: Array<{ name: string; hasLocalDatabase: boolean }>;
+  /** Other Planaday databases on this storage origin (signed-out guest, other accounts, or the primary one). */
+  otherLocalDatabases: Array<{ name: string; label: string }> | null;
   desktopVersion: string | null;
   androidIdentity: AndroidPackageIdentitySnapshot | null;
   storageHealth: {
@@ -109,6 +118,46 @@ export function describeAccountNamespace(databaseName: string): string {
   if (databaseName === `${LOCAL_DATABASE_NAME}.guest`) return 'Signed-out guest database';
   if (databaseName.startsWith(`${LOCAL_DATABASE_NAME}.account.`)) return 'Account-scoped database';
   return 'Custom database namespace';
+}
+
+/**
+ * Lists the other Planaday IndexedDB databases on this origin. A database chosen by the active-account key
+ * that differs from where the data actually lives would look like an empty profile, so diagnostics surface them.
+ * Returns null when the browser cannot enumerate databases.
+ */
+export async function listOtherLocalDatabases(activeName: string): Promise<Array<{ name: string; label: string }> | null> {
+  const factory = typeof indexedDB !== 'undefined' ? (indexedDB as IDBFactory & { databases?: () => Promise<Array<{ name?: string }>> }) : null;
+  if (!factory?.databases) return null;
+  try {
+    const all = await factory.databases();
+    return all
+      .map(entry => entry.name ?? '')
+      .filter(name => name && name !== activeName && (name === LOCAL_DATABASE_NAME || name.startsWith(`${LOCAL_DATABASE_NAME}.`)))
+      .sort()
+      .map(name => ({ name, label: describeAccountNamespace(name) }));
+  } catch {
+    return null;
+  }
+}
+
+const TAILSCALE_HOST = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/;
+const PRIVATE_HOST = /^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|localhost|\[::1\])$/i;
+
+/** Describes a server address for a copied report without revealing its host name or IP address. */
+export function describeServerForReport(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const kind = TAILSCALE_HOST.test(host) || host.endsWith('.ts.net')
+      ? 'Tailscale address'
+      : PRIVATE_HOST.test(host) || host.endsWith('.local') || host.endsWith('.lan') || host.endsWith('.home.arpa')
+        ? 'local network address'
+        : 'internet address';
+    return `${parsed.protocol}//[${kind}]${parsed.port ? `:${parsed.port}` : ''}`;
+  } catch {
+    return '[configured address]';
+  }
 }
 
 export function formatByteSize(bytes: number | null | undefined): string {
@@ -333,6 +382,9 @@ export async function collectStorageDiagnostics(input: {
       typeof desktopIdentity?.singleInstanceLockHeld === 'boolean'
         ? desktopIdentity.singleInstanceLockHeld
         : null,
+    desktopProfilePinned: typeof desktopIdentity?.userDataPinned === 'boolean' ? desktopIdentity.userDataPinned : null,
+    legacyDesktopProfiles: Array.isArray(desktopIdentity?.legacyProfiles) ? desktopIdentity.legacyProfiles : [],
+    otherLocalDatabases: await listOtherLocalDatabases(db.name),
     desktopVersion: desktopIdentity?.desktopVersion ?? desktopBridge?.version ?? null,
     androidIdentity,
     storageHealth: {
@@ -392,12 +444,24 @@ export function formatSanitizedDiagnosticsReport(snapshot: StorageDiagnosticsSna
     `Expected local storage origin: ${snapshot.expectedOrigin}`,
     `Actual local storage origin: ${snapshot.actualOrigin} (${snapshot.originMatches ? 'MATCH' : 'MISMATCH'})`,
     `Local profile directory: ${snapshot.localProfileDir ? '[redacted local path]' : 'Unavailable'}`,
-    `Database: ${snapshot.databaseName} (${snapshot.accountNamespaceLabel})`,
+    `Database: ${snapshot.databaseName.startsWith(`${LOCAL_DATABASE_NAME}.account.`) ? `${LOCAL_DATABASE_NAME}.account.[redacted]` : snapshot.databaseName} (${snapshot.accountNamespaceLabel})`,
     `Schema version: Dexie v${snapshot.declaredSchemaVersion}${snapshot.liveSchemaVersion !== null ? ` (live v${snapshot.liveSchemaVersion})` : ' (live version unavailable)'} | Sync protocol v${snapshot.syncProtocolVersion}`,
   ];
 
   if (snapshot.desktopSingleInstanceLockHeld !== null) {
     lines.push(`Desktop single-instance lock: ${snapshot.desktopSingleInstanceLockHeld ? 'Active' : 'Inactive'}`);
+  }
+  if (snapshot.desktopProfilePinned !== null) {
+    lines.push(`Desktop profile folder: ${snapshot.desktopProfilePinned ? 'Pinned (planaday-desktop)' : 'Command-line override (isolated profile)'}`);
+  }
+  if (snapshot.legacyDesktopProfiles.length > 0) {
+    lines.push(`Legacy desktop profiles kept (not used): ${snapshot.legacyDesktopProfiles
+      .map(p => `${p.name}${p.hasLocalDatabase ? ' (has local data)' : ''}`).join(', ')}`);
+  }
+  if (snapshot.otherLocalDatabases !== null) {
+    lines.push(`Other Planaday databases on this device: ${snapshot.otherLocalDatabases.length
+      ? snapshot.otherLocalDatabases.map(d => d.label).join(', ')
+      : 'None'}`);
   }
   if (snapshot.androidIdentity) {
     lines.push(
@@ -433,12 +497,12 @@ export function formatSanitizedDiagnosticsReport(snapshot: StorageDiagnosticsSna
         : 'Unavailable (server offline or not connected)'
     }`,
     `Operating mode: ${snapshot.remoteServer.operatingMode}`,
-    `Remote sync server: ${snapshot.remoteServer.primaryUrl ?? 'None configured (local-only)'}${
-      snapshot.remoteServer.fallbackUrls.length ? ` | Alternates: ${snapshot.remoteServer.fallbackUrls.join(', ')}` : ''
+    `Remote sync server: ${describeServerForReport(snapshot.remoteServer.primaryUrl) ?? 'None configured (local-only)'}${
+      snapshot.remoteServer.fallbackUrls.length ? ` | Alternates: ${snapshot.remoteServer.fallbackUrls.map(describeServerForReport).join(', ')}` : ''
     }`,
-    `Active connected sync endpoint: ${snapshot.remoteServer.activeConnectedUrl ?? 'Not connected'}`,
+    `Active connected sync endpoint: ${describeServerForReport(snapshot.remoteServer.activeConnectedUrl) ?? 'Not connected'}`,
     `Last sync: ${snapshot.remoteServer.lastSyncAt ?? 'Never'} (seq ${snapshot.remoteServer.lastSyncSeq})`,
-    `Account: ${snapshot.remoteServer.signedInLabel}`
+    `Account: ${snapshot.remoteServer.signedInLabel.startsWith('Local / offline') ? snapshot.remoteServer.signedInLabel : 'Signed in (name omitted)'}`
   );
 
   return lines.join('\n');

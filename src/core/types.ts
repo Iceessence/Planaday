@@ -342,9 +342,15 @@ export interface TaskPayload {
 export interface ChoreCompletionEntry {
   id: string;
   completionId?: string;
-  completedAt: string; // ISO
-  completedDate: string; // YYYY-MM-DD
-  scheduledDueDate?: string; // YYYY-MM-DD when it was due
+  completedAt: string; // ISO: the best known actual completion instant
+  completedDate: string; // YYYY-MM-DD local calendar date the work was actually done
+  /** HH:MM local time the work was done, when the person gave one (Prompt 1.3A). */
+  completedTime?: string | null;
+  /** ISO instant the completion was entered into Planaday (Prompt 1.3A). Older entries lack it. */
+  recordedAt?: string;
+  scheduledDueDate?: string; // YYYY-MM-DD occurrence this completion satisfied
+  /** True when the completion was older than the newest one when entered, so it fills history only. */
+  historical?: boolean;
   wasOnTime?: boolean;
   daysDelta?: number; // <= 0 on time/early, > 0 days late
   assigneeId?: string | null;
@@ -354,6 +360,23 @@ export interface ChoreCompletionEntry {
   distractionMinutes?: number;
   distractionNote?: string;
   notes?: string;
+  /** Pantry units this completion deducted, so undo can return exactly those (Prompt 1.3A). */
+  supplyUsage?: Array<{ lotId: string; title: string; quantity: number }>;
+}
+
+export interface ChoreRescheduleEntry {
+  id: string;
+  at: string; // ISO when the change was made
+  from: string; // YYYY-MM-DD due date before
+  to: string; // YYYY-MM-DD due date after
+  scope: 'occurrence' | 'series';
+}
+
+export interface ChoreSkipEntry {
+  id: string;
+  skippedAt: string; // ISO
+  scheduledDueDate: string; // YYYY-MM-DD occurrence that was skipped
+  nextDueDate: string; // YYYY-MM-DD due date after the skip
 }
 
 export interface ChorePayload {
@@ -380,6 +403,12 @@ export interface ChorePayload {
   customReminderTime?: string | null; // optional per-chore HH:MM override
   customSound?: string; // 'default' | chimeStyle | AlarmRingtoneId | blob:<hash>
   completions: ChoreCompletionEntry[];
+  /** Regular date of the current occurrence when only that occurrence was moved (fixed cadence keeps it). */
+  rescheduledFrom?: string | null;
+  /** Bounded log of due-date changes (newest last). */
+  rescheduleLog?: ChoreRescheduleEntry[];
+  /** Occurrences skipped on purpose. Never counted as completions. */
+  skippedOccurrences?: ChoreSkipEntry[];
 }
 
 export interface EventBufferWings {

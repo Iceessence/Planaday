@@ -2,17 +2,17 @@
 
 ## Active handoff
 
-Updated December 2, 2026 (Pacific time). Prompt 1.3 (Windows storage identity, read-only Storage Diagnostics, and Android/Windows upgrade reliability) is implemented, verified, and released in **5.0.8**. Physical-phone upgrade acceptance and prior physical-phone alarm listening / overnight Doze acceptance remain with the owner. Prompt 1.4 has not started.
+Updated December 2, 2026 (Pacific time). Prompt 1.3 was independently verified (four corrections) and corrective batch **Prompt 1.3A — Chores functionality repair** is implemented and verified automatically for **5.0.9**. The unified 5.0.9 prerelease follows the signed build, emulator upgrade and Windows checks. Do not begin Prompt 1.4 until the owner authorizes it.
 
 | Field | Value |
 | --- | --- |
-| Active prompt | Prompt 1.3 complete (awaiting physical-phone acceptance): `AUDIT-018` (verified fixed), `S01.02`, `S01.03`, `S30.11`, `S24.08` (desktop/identity scope). [Record](phases/01.md#prompt-13-record) |
-| Branch and baseline | `main` tracks `origin/main`. Prompt 1.3 release commit `e710231d53ad849f24176440907368d80f7f8699` (prior baseline `4f1a8bb`). |
-| Versions | [5.0.8 (Android 5044)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.8-rc.1) from `e710231d53ad849f24176440907368d80f7f8699`. Previous release [5.0.7 (Android 5042)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.7-rc.1). |
-| Verification | 418 automated tests in 52 files (including 10 new Prompt 1.3 tests and native JVM alarm ledger checks), client/server typechecks and production builds passed. Signed Android API 36 in-place upgrade (`5.0.7` 5042 → `5.0.8` 5044) kept records, outbox, branding, onboarding state, permissions, and verified Storage Diagnostics (`http://localhost`, Dexie v3). Isolated Windows portable `5.0.7` → `5.0.8` upgrade kept IndexedDB fixture and sync URLs on `http://127.0.0.1:41932`, verified sandboxed IPC + Storage Diagnostics, exited cleanly on second-instance launch, and refused alternate ports/storage during a live port-`41932` conflict. Docker passed 325/325 isolated checks and anonymous GHCR pull. [Evidence](TESTING_AND_VERIFICATION.md#prompt-13-verification) |
-| Compatibility | No Dexie, SQLite, or sync protocol schema break. Preserves Android package `com.dayplana.planner`, permanent sideload signer `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`, WebView origin `http://localhost`, Windows origin `http://127.0.0.1:41932`, and all 5.0.4–5.0.7 alarm/timer/audio improvements. Legacy debug build `5021` uses a different signer and cannot update in place without a separate clean install. |
-| Release | [5.0.8 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.8-rc.1) with all six assets verified via anonymous download and SHA-256. Docker `ghcr.io/iceessence/planaday@sha256:e1935f9f5db809de6181f81f1b13f874aa4d2c4f1244777a474da833d923721c` (`linux/amd64`; tags `:5.0.8`, `:sha-e710231`; `:latest` untouched). Dockge update and rollback pins are in the release notes. |
-| Owner actions | Test in-place Android upgrade (`5044`) and Windows portable update, inspect **Settings → 3-Mode Sync & Storage → Storage Diagnostics**, and complete remaining physical-phone alarm listening / overnight Doze acceptance. Authorize Prompt 1.4 separately when ready. |
+| Active prompt | Prompt 1.3 independent verification and Prompt 1.3A (Chores). [1.3A record](phases/01.md#prompt-13a-record) · [1.3 verification](phases/01.md#prompt-13-independent-verification) |
+| Branch and baseline | `main` tracks `origin/main`. Starting point `24ac6b2` (5.0.8 records). |
+| Versions | 5.0.9 candidate (Android version code assigned by the signed CI build). Previous release [5.0.8 (Android 5044)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.8-rc.1). |
+| Verification | 486 automated tests in 58 files, client/server type checks, web and server builds passed. [Prompt 1.3A verification](TESTING_AND_VERIFICATION.md#prompt-13a-verification). Signed upgrade with chore fixtures, Windows portable checks and Docker checks are recorded there when complete. |
+| Compatibility | No Dexie, SQLite or sync protocol change; new chore fields are optional. Package `com.dayplana.planner`, permanent signer, WebView origin `http://localhost` and Windows origin `http://127.0.0.1:41932` preserved. |
+| Release | Unified 5.0.9 prerelease (`v5.0.9-rc.1`) pending verification. No Docker `latest`, no deployment. |
+| Owner actions | After release: install 5.0.9 in place on the phone, check Chores (Done on another date, Change due date, History, forms and keyboard), Windows portable update, and the open alarm listening / overnight checks. Authorize Prompt 1.4 separately. |
 
 Update this table after every task. Keep detailed audit evidence and security findings in the ignored local directory.
 

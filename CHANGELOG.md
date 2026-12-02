@@ -4,6 +4,19 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.9] — December 2, 2026 — Phase 01 candidate, Chores repair and Prompt 1.3 verification
+
+- **Done on another date…** records a chore for today or any past day, before or after its due date, with an optional time, minutes, notes and linked supplies, and previews the resulting due date. Future dates and a second completion on the same date are refused with an explanation.
+- **Change due date…** moves only this occurrence or the whole schedule, previews what follows, replaces an older snooze, and can skip an occurrence without recording it as done.
+- **History** shows each completion's scheduled and actual dates, timing, minutes, notes and supplies used, plus skips and date changes. Dates can be corrected and entries deleted after confirmation.
+- Recording an older completion no longer moves the schedule backwards. The newest completion sets the next due date, and older ones fill history without affecting the on-time rate.
+- Today and Home record a chore ticked while viewing a past day on that day, and never record a future date.
+- Linked supplies are deducted once and returned by undo or deletion. Chore automations run only for work done today. Chore reminders are cancelled when they no longer apply. Room Health excludes paused chores.
+- Synchronizing a chore changed on two devices keeps one version of a corrected completion and follows the newest completion.
+- Chore forms have visible labels, keep the name readable on narrow screens, use a normal room field with a separate picker, and let number fields be cleared and retyped on Android. Long chore lists render in pages.
+- Prompt 1.3 verification: the Windows profile folder is pinned to its established location, and copied Storage Diagnostics omit server addresses and account names.
+- No database migration. New chore fields are optional.
+
 ## [5.0.8] — December 2, 2026 — Phase 01 candidate, Windows storage identity and upgrade reliability
 
 - Removed the Windows desktop random-port fallback (`server.listen(0)`) so Planaday Desktop strictly requires its established local storage origin (`http://127.0.0.1:41932`) and never opens a separate empty profile when port `41932` is busy.

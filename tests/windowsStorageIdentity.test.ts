@@ -317,3 +317,64 @@ describe('AUDIT-018: Windows storage identity, strict port binding, and packagin
     expect(unavailable).toEqual({ pid: null, processName: null });
   });
 });
+
+// Prompt 1.3 independent audit (A13-D1, A13-D2). Electron names the Windows profile folder after package.json
+// `name`; the packaged app has no `productName`, so the real folder is %APPDATA%\planaday-desktop. A rename at
+// the v2.1.0 rebrand already left an orphaned `dayplana-desktop` profile behind. The folder is now pinned.
+describe('Prompt 1.3 audit: Windows profile folder stays pinned', () => {
+  const identity = require('../desktop/storageIdentity.cjs') as {
+    DESKTOP_PROFILE_DIRNAME: string;
+    resolveUserDataDir: (o: { appDataDir: string; currentUserDataDir: string; hasUserDataDirSwitch: boolean }) => {
+      dir: string; pinned: boolean; source: string;
+    };
+    detectLegacyProfiles: (o: { appDataDir: string; activeUserDataDir: string; existsSync?: (p: string) => boolean }) =>
+      Array<{ name: string; hasLocalDatabase: boolean }>;
+  };
+  const appData = path.join('C:', 'Users', 'Someone', 'AppData', 'Roaming');
+
+  it('pins userData to the folder every released build used, whatever the package is called', () => {
+    // The current folder Electron would pick after a hypothetical rename must not win.
+    const renamed = identity.resolveUserDataDir({
+      appDataDir: appData,
+      currentUserDataDir: path.join(appData, 'Planaday'),
+      hasUserDataDirSwitch: false,
+    });
+    expect(renamed).toEqual({ dir: path.join(appData, 'planaday-desktop'), pinned: true, source: 'pinned' });
+    expect(identity.DESKTOP_PROFILE_DIRNAME).toBe('planaday-desktop');
+  });
+
+  it('keeps an explicit --user-data-dir override so isolated test profiles never touch the real one', () => {
+    const isolated = path.join('D:', 'tmp', 'isolated-profile');
+    expect(identity.resolveUserDataDir({ appDataDir: appData, currentUserDataDir: isolated, hasUserDataDirSwitch: true }))
+      .toEqual({ dir: isolated, pinned: false, source: 'command-line override' });
+  });
+
+  it('reports a leftover pre-rename profile without treating the active profile as legacy', () => {
+    const existing = new Set([
+      path.join(appData, 'dayplana-desktop'),
+      path.join(appData, 'dayplana-desktop', 'IndexedDB', 'http_127.0.0.1_41932.indexeddb.leveldb'),
+    ]);
+    const existsSync = (p: string) => existing.has(p);
+    expect(identity.detectLegacyProfiles({ appDataDir: appData, activeUserDataDir: path.join(appData, 'planaday-desktop'), existsSync }))
+      .toEqual([{ name: 'dayplana-desktop', hasLocalDatabase: true }]);
+    // Nothing left behind: nothing reported.
+    expect(identity.detectLegacyProfiles({ appDataDir: appData, activeUserDataDir: path.join(appData, 'planaday-desktop'), existsSync: () => false }))
+      .toEqual([]);
+    // An isolated run pointed at the legacy folder itself does not report it as legacy.
+    expect(identity.detectLegacyProfiles({ appDataDir: appData, activeUserDataDir: path.join(appData, 'dayplana-desktop'), existsSync }))
+      .toEqual([]);
+  });
+
+  it('pins the folder in main.cjs before the single-instance lock and keeps the package name unchanged', () => {
+    const mainSource = fs.readFileSync(path.resolve(__dirname, '../desktop/main.cjs'), 'utf8');
+    const pinAt = mainSource.indexOf("app.setPath('userData', userDataResolution.dir)");
+    const lockAt = mainSource.indexOf('app.requestSingleInstanceLock()');
+    expect(pinAt).toBeGreaterThan(0);
+    expect(lockAt).toBeGreaterThan(pinAt);
+    expect(mainSource).toContain("hasUserDataDirSwitch: app.commandLine.hasSwitch('user-data-dir')");
+    // No other code path may move userData.
+    expect(mainSource.match(/app\.setPath\('userData'/g)).toHaveLength(1);
+    const desktopPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../desktop/package.json'), 'utf8')) as { name: string };
+    expect(desktopPkg.name).toBe('planaday-desktop');
+  });
+});

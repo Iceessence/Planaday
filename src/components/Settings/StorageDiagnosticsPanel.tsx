@@ -49,7 +49,7 @@ export const StorageDiagnosticsPanel: React.FC<StorageDiagnosticsPanelProps> = (
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
-        setStatusMessage('Copied sanitized diagnostics (local filesystem paths and secrets omitted).');
+        setStatusMessage('Copied sanitized diagnostics (local paths, server addresses, account names and secrets omitted).');
         pushToast('Copied sanitized storage diagnostics.');
       } else {
         setStatusMessage('Clipboard unavailable on this device.');
@@ -142,6 +142,30 @@ export const StorageDiagnosticsPanel: React.FC<StorageDiagnosticsPanelProps> = (
                 <div>
                   <span className="dp-muted">Desktop single-instance lock: </span>
                   <strong>{snapshot.desktopSingleInstanceLockHeld ? 'Active ✓' : 'Inactive'}</strong>
+                </div>
+              )}
+              {snapshot.desktopProfilePinned !== null && (
+                <div>
+                  <span className="dp-muted">Desktop profile folder: </span>
+                  <strong>{snapshot.desktopProfilePinned ? 'Pinned ✓' : 'Command-line override (isolated profile)'}</strong>
+                </div>
+              )}
+              {snapshot.legacyDesktopProfiles.length > 0 && (
+                <div role="note">
+                  <span className="dp-muted">Older desktop profile kept: </span>
+                  <strong>{snapshot.legacyDesktopProfiles.map(p => p.name).join(', ')}</strong>
+                  <div className="dp-muted">
+                    {snapshot.legacyDesktopProfiles.some(p => p.hasLocalDatabase)
+                      ? 'A build from before the Planaday rename stored data in this folder. Planaday does not use, move or delete it. If records you expect are missing, keep that folder and ask for a guided import rather than deleting it.'
+                      : 'Left by a build from before the Planaday rename. Planaday does not use, move or delete it.'}
+                  </div>
+                </div>
+              )}
+              {snapshot.otherLocalDatabases && snapshot.otherLocalDatabases.length > 0 && (
+                <div>
+                  <span className="dp-muted">Other Planaday databases on this device: </span>
+                  <strong>{snapshot.otherLocalDatabases.map(d => d.label).join(', ')}</strong>
+                  <div className="dp-muted">Each account and the signed-out guest keep separate local data. Signing in to the matching account opens it.</div>
                 </div>
               )}
               {snapshot.androidIdentity && (

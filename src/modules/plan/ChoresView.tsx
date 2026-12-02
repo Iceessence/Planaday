@@ -1,19 +1,27 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Check, Copy, Download, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, Copy, Download, History, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
+import { NumberField } from '../../components/Common/NumberField';
 import { useApp } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
 import { DEFAULT_MODULE_PREFS } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { computeChoreFreshnessAtDate, computeRoomHealthSummary } from '../../core/recurrence';
-import { completeActionAtomically, computeChorePunctualityStats, scheduleActionOnCalendar } from '../../core/planActions';
+import { computeChorePunctualityStats, scheduleActionOnCalendar } from '../../core/planActions';
+import { completeChore } from '../../core/choreActions';
+import { isValidIsoDate, latestCompletion } from '../../core/choreEngine';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeInput } from '../../components/Common/SafeTextEditor';
+import { ChoreCompletePanel, ChoreHistoryPanel, ChoreReschedulePanel, describeActionFailure, friendlyChoreDate } from './ChoreActionPanels';
 import type { ChorePayload, ItemTitleClickAction, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
+
+const DEFAULT_ROOMS = ['Kitchen', 'Bathroom', 'Bedroom', 'Living Room', 'Laundry', 'Garage', 'Yard', 'Office', 'Car', 'Entryway', 'Home'];
+type ChorePanelKind = 'complete' | 'reschedule' | 'history';
+const CHORE_PAGE_SIZE = 100;
 
 export const ChoresView: React.FC = () => {
   const { settings, patchSettings, records, logicalToday, activeDate, pushToast } = useApp();
@@ -48,9 +56,17 @@ export const ChoresView: React.FC = () => {
   const [dueFilter, setDueFilter] = useState<'all' | 'overdue' | 'due_today' | 'fresh'>('all');
   const [sortBy, setSortBy] = useState<'custom' | 'due' | 'freshness' | 'room' | 'difficulty' | 'title'>('due');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
-  const [replayDate, setReplayDate] = useState(activeDate);
+  const [firstDueDate, setFirstDueDate] = useState('');
+  // The replay date follows the app's viewed date unless the person picks one here.
+  const [replayOverride, setReplayOverride] = useState<string | null>(null);
+  const replayDate = replayOverride ?? activeDate;
+  const [openPanel, setOpenPanel] = useState<{ id: string; kind: ChorePanelKind } | null>(null);
+  const togglePanel = (id: string, kind: ChorePanelKind) =>
+    setOpenPanel(cur => (cur && cur.id === id && cur.kind === kind ? null : { id, kind }));
   const [editingChoreId, setEditingChoreId] = useState<string | null>(null);
   const [dragChoreId, setDragChoreId] = useState<string | null>(null);
+  // Large households: render the list in pages so 1,000+ chores stay responsive.
+  const [visibleCount, setVisibleCount] = useState(CHORE_PAGE_SIZE);
   const [logChoreMin, setLogChoreMin] = useState<Record<string, number>>({});
   const [logChoreDistracted, setLogChoreDistracted] = useState<Record<string, boolean>>({});
   const [supplyDeductOverrides, setSupplyDeductOverrides] = useState<Record<string, boolean>>({});
@@ -66,46 +82,27 @@ export const ChoresView: React.FC = () => {
     pushToast(`Renamed chore to "${trimmed}"`, { canUndo: true });
   };
 
+  // One atomic save: the completion, minutes, supplies and any linked calendar block, undone together.
   const completeChoreToday = async (c: LifeRecord<ChorePayload>) => {
     const mins = logChoreMin[c.id] ?? c.estimateMin ?? 15;
     const dist = Boolean(logChoreDistracted[c.id]);
-    await completeActionAtomically(c.id, { completedDateIso: logicalToday });
-    await updateRecord<ChorePayload>(
-      c.id,
-      (cur) => {
-        const comps = [...(cur.payload.completions ?? [])];
-        if (comps.length > 0) {
-          comps[comps.length - 1] = {
-            ...comps[comps.length - 1],
-            minutesSpent: mins,
-            distracted: dist,
-          };
-        }
-        return { ...cur, payload: { ...cur.payload, completions: comps } };
-      },
-      { skipUndo: true }
-    );
-    let supplySummary = '';
-    if (shouldDeductSupplies(c.id) && c.payload.linkedSupplies?.length) {
-      let deducted = 0;
-      const lots = records.filter((r) => r.type === 'pantry_lot' && !r.deletedAt);
-      for (const sup of c.payload.linkedSupplies) {
-        const supLow = sup.trim().toLowerCase();
-        const match = lots.find((l) => l.title.toLowerCase().includes(supLow));
-        if (match) {
-          const curQty = Number((match.payload as { quantity?: number }).quantity ?? 0);
-          if (curQty > 0) {
-            await updateRecord(match.id, (cur) => ({
-              ...cur,
-              payload: { ...cur.payload, quantity: Math.max(0, Number((cur.payload as { quantity?: number }).quantity ?? 0) - 1) },
-            }));
-            deducted++;
-          }
-        }
-      }
-      if (deducted > 0) supplySummary = ` · ${deducted} pantry supply deducted`;
+    const result = await completeChore(c.id, {
+      completedDate: logicalToday,
+      minutesSpent: mins,
+      distracted: dist,
+      deductSupplies: shouldDeductSupplies(c.id),
+    });
+    if (!result.ok) {
+      pushToast(describeActionFailure(result), { tone: 'warn' });
+      return;
     }
-    pushToast(`Completed "${c.title}" (${mins}m${dist ? ', distracted' : ''})${supplySummary} — next due recalculated`, { canUndo: true });
+    const supplySummary = result.suppliesDeducted ? ` · ${result.suppliesDeducted} pantry supply deducted` : '';
+    pushToast(`Completed "${c.title}" (${mins}m${dist ? ', distracted' : ''})${supplySummary}. Next due ${friendlyChoreDate(result.nextDueDate)}.`, { canUndo: true });
+  };
+
+  const onPanelSaved = (message: string) => {
+    setOpenPanel(null);
+    pushToast(message, { canUndo: true });
   };
 
   const chores = useMemo(
@@ -113,6 +110,11 @@ export const ChoresView: React.FC = () => {
     [records]
   );
 
+  const activeChores = useMemo(() => chores.filter((c) => !c.deletedAt), [chores]);
+  const roomSuggestions = useMemo(
+    () => Array.from(new Set([...activeChores.map((c) => c.payload.room).filter(Boolean), ...DEFAULT_ROOMS])).sort((a, b) => a.localeCompare(b)),
+    [activeChores]
+  );
   const roomHealth = useMemo(() => computeRoomHealthSummary(chores, replayDate), [chores, replayDate]);
   const punctuality = useMemo(() => computeChorePunctualityStats(chores), [chores]);
   const punctualityById = useMemo(() => new Map(punctuality.perChore.map((x) => [x.choreId, x])), [punctuality]);
@@ -173,7 +175,7 @@ export const ChoresView: React.FC = () => {
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
-        nextDueDate: logicalToday,
+        nextDueDate: isValidIsoDate(firstDueDate) ? firstDueDate : logicalToday,
         notifyEnabled: choreNotify,
         customReminderTime: choreReminderTime || null,
         completions: [],
@@ -188,6 +190,7 @@ export const ChoresView: React.FC = () => {
     );
     setTitle('');
     setSupplies('');
+    setFirstDueDate('');
     setChoreReminderTime('');
     setChoreNotify(true);
     setMarkImportant(false);
@@ -240,9 +243,14 @@ export const ChoresView: React.FC = () => {
               className="dp-input"
               style={{ width: 'auto', padding: '4px 8px' }}
               value={replayDate}
-              onChange={(e) => e.target.value && setReplayDate(e.target.value)}
+              onChange={(e) => setReplayOverride(isValidIsoDate(e.target.value) ? e.target.value : null)}
             />
           </label>
+          {replayOverride && (
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setReplayOverride(null)}>
+              Back to {activeDate === logicalToday ? 'today' : 'viewed date'}
+            </button>
+          )}
           <button type="button" className="dp-btn dp-btn-sm" onClick={handleExportCsv}>
             <Download size={14} /> CSV
           </button>
@@ -273,7 +281,7 @@ export const ChoresView: React.FC = () => {
           <label className="dp-row" style={{ gap: 6 }}>
             <span className="dp-muted">Default room:</span>
             <input
-              list="dp-chore-rooms"
+              autoComplete="off"
               aria-label="Default chore room"
               className="dp-input"
               style={{ width: 120 }}
@@ -384,21 +392,54 @@ export const ChoresView: React.FC = () => {
 
       {/* Add Chore Form */}
       <form className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleAdd)}>
-        <div className="dp-row">
-          <input className="dp-input" style={{ flex: 2 }} placeholder="New chore (e.g., Wash bedsheets)…" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <input list="dp-chore-rooms" className="dp-input" style={{ flex: 1 }} placeholder="Room / Zone (pick or type)…" value={room} onChange={(e) => setRoom(e.target.value)} />
-          <datalist id="dp-chore-rooms">
-            {['Kitchen', 'Bathroom', 'Bedroom', 'Living Room', 'Laundry', 'Garage', 'Yard', 'Office', 'Car', 'Entryway', 'Home'].map((r) => (
-              <option key={r} value={r} />
-            ))}
-          </datalist>
-          <label className="dp-row">
-            <span className="dp-muted">Every</span>
-            <input type="number" min={1} max={3650} className="dp-input" style={{ width: 68 }} value={intervalDays} onChange={(e) => setIntervalDays(Number(e.target.value) || 1)} />
-            <span className="dp-muted">days</span>
+        <label className="dp-chore-field dp-chore-field-wide">
+          <span>Chore name</span>
+          <input
+            className="dp-input"
+            placeholder="e.g. Wash bedsheets"
+            value={title}
+            autoComplete="off"
+            enterKeyHint="done"
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <div className="dp-chore-form-grid">
+          <label className="dp-chore-field">
+            <span>Room or area</span>
+            <input
+              className="dp-input"
+              placeholder="Type a room"
+              value={room}
+              autoComplete="off"
+              enterKeyHint="done"
+              onChange={(e) => setRoom(e.target.value)}
+            />
           </label>
-          <button type="submit" className="dp-btn dp-btn-primary">
-            <Plus size={15} /> Add
+          <label className="dp-chore-field">
+            <span>Pick a room</span>
+            <select
+              className="dp-select"
+              value=""
+              onChange={(e) => e.target.value && setRoom(e.target.value)}
+            >
+              <option value="">Choose…</option>
+              {roomSuggestions.map((r) => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+            </select>
+          </label>
+          <label className="dp-chore-field">
+            <span>Repeat every (days)</span>
+            <NumberField className="dp-input" min={1} max={3650} value={intervalDays} onCommit={setIntervalDays} aria-label="Repeat every how many days" />
+          </label>
+          <label className="dp-chore-field">
+            <span>First due date</span>
+            <input type="date" className="dp-input" value={firstDueDate || logicalToday} onChange={(e) => setFirstDueDate(e.target.value)} />
+          </label>
+        </div>
+        <div className="dp-row">
+          <button type="submit" className="dp-btn dp-btn-primary" disabled={!title.trim()}>
+            <Plus size={15} /> Add chore
           </button>
         </div>
         {showChoreAnalytics && (
@@ -420,14 +461,17 @@ export const ChoresView: React.FC = () => {
               <option value="high">High Energy</option>
             </select>
             <label className="dp-row">
-              <span className="dp-muted">Min:</span>
-              <input type="number" min={2} max={240} className="dp-input" style={{ width: 64 }} value={estimateMin} onChange={(e) => setEstimateMin(Number(e.target.value) || 10)} />
+              <span className="dp-muted">Minutes:</span>
+              <NumberField className="dp-input" style={{ width: 64 }} min={2} max={240} value={estimateMin} onCommit={setEstimateMin} aria-label="Estimated minutes" />
             </label>
             <label className="dp-row">
-              <span className="dp-muted">Diff (1-5):</span>
-              <input type="number" min={1} max={5} className="dp-input" style={{ width: 56 }} value={difficulty} onChange={(e) => setDifficulty(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)} />
+              <span className="dp-muted">Difficulty (1-5):</span>
+              <NumberField className="dp-input" style={{ width: 56 }} min={1} max={5} value={difficulty} onCommit={(v) => setDifficulty(v as 1 | 2 | 3 | 4 | 5)} aria-label="Difficulty from 1 to 5" />
             </label>
-            <input className="dp-input" style={{ flex: 1 }} placeholder="Linked supplies (comma separated)" value={supplies} onChange={(e) => setSupplies(e.target.value)} />
+            <label className="dp-chore-field" style={{ flex: 1, minWidth: 180 }}>
+              <span>Linked supplies (comma separated)</span>
+              <input className="dp-input" placeholder="e.g. dish soap, sponge" value={supplies} autoComplete="off" onChange={(e) => setSupplies(e.target.value)} />
+            </label>
             <label className="dp-row" style={{ fontSize: '0.82rem', gap: 5 }}>
               <input type="checkbox" checked={choreNotify} onChange={(e) => setChoreNotify(e.target.checked)} />
               <span>🔔 Notify</span>
@@ -567,7 +611,7 @@ export const ChoresView: React.FC = () => {
 
       {/* Chores List */}
       <div className="dp-stack">
-        {filtered.map((c) => {
+        {filtered.slice(0, visibleCount).map((c) => {
           const state = freshnessById.get(c.id)!;
           return (
             <div
@@ -584,7 +628,10 @@ export const ChoresView: React.FC = () => {
                 if (from >= 0 && to >= 0) {
                   ids.splice(from, 1);
                   ids.splice(to, 0, dragChoreId);
+                  // Write only chores whose position actually changed.
+                  const orderById = new Map(filtered.map((x) => [x.id, x.payload.sortOrder]));
                   for (let i = 0; i < ids.length; i++) {
+                    if (orderById.get(ids[i]) === i) continue;
                     await updateRecord<ChorePayload>(ids[i], (cur) => ({ ...cur, payload: { ...cur.payload, sortOrder: i } }), { skipUndo: true });
                   }
                   setSortBy('custom');
@@ -691,9 +738,17 @@ export const ChoresView: React.FC = () => {
                     <span
                       className="dp-pill"
                       style={{ color: state.status === 'overdue' ? 'var(--dp-danger)' : undefined }}
+                      title={c.payload.rescheduledFrom ? `Moved from ${c.payload.rescheduledFrom}` : undefined}
                     >
-                      Due: {state.effectiveDueDate}
+                      {state.status === 'overdue' ? 'Overdue since' : 'Due'} {friendlyChoreDate(state.effectiveDueDate)}
+                      {state.effectiveDueDate !== c.payload.nextDueDate && c.payload.snoozedUntil === state.effectiveDueDate ? ' (snoozed)' : ''}
+                      {c.payload.rescheduledFrom ? ' (moved)' : ''}
                     </span>
+                    {(latestCompletion(c.payload.completions)?.completedDate ?? c.payload.lastCompletedDate) && (
+                      <span className="dp-muted" style={{ fontSize: '0.76rem' }}>
+                        Last done {friendlyChoreDate(latestCompletion(c.payload.completions)?.completedDate ?? c.payload.lastCompletedDate)}
+                      </span>
+                    )}
                     {showChoreAnalytics && <span className="dp-pill">{c.payload.choreMode.replace('_', ' ')}</span>}
                     {showChoreAnalytics && punctualityById.get(c.id)?.onTimePct !== null && punctualityById.get(c.id)?.onTimePct !== undefined && (
                       <span className="dp-pill highlight">
@@ -741,14 +796,14 @@ export const ChoresView: React.FC = () => {
                   {showChoreAnalytics && (
                   <>
                   <label className="dp-row" style={{ gap: 3, fontSize: '0.76rem' }} title="Optional actual minutes taken">
-                    <input
-                      type="number"
+                    <NumberField
                       min={1}
-                      max={300}
+                      max={600}
                       className="dp-input"
                       style={{ width: 54, padding: '2px 5px', fontSize: '0.76rem' }}
+                      aria-label={`Minutes spent on ${c.title}`}
                       value={logChoreMin[c.id] ?? c.estimateMin ?? 15}
-                      onChange={(e) => setLogChoreMin((p) => ({ ...p, [c.id]: Number(e.target.value) || 10 }))}
+                      onCommit={(v) => setLogChoreMin((p) => ({ ...p, [c.id]: v }))}
                     />
                     <span className="dp-muted">m</span>
                   </label>
@@ -780,6 +835,30 @@ export const ChoresView: React.FC = () => {
                     onClick={() => void completeChoreToday(c)}
                   >
                     <Check size={14} /> {simpleMode ? 'Done' : 'Done Today'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`dp-btn dp-btn-sm ${openPanel?.id === c.id && openPanel.kind === 'complete' ? 'dp-btn-primary' : ''}`}
+                    aria-expanded={openPanel?.id === c.id && openPanel.kind === 'complete'}
+                    onClick={() => togglePanel(c.id, 'complete')}
+                  >
+                    <Check size={13} /> Done on another date…
+                  </button>
+                  <button
+                    type="button"
+                    className={`dp-btn dp-btn-sm ${openPanel?.id === c.id && openPanel.kind === 'reschedule' ? 'dp-btn-primary' : ''}`}
+                    aria-expanded={openPanel?.id === c.id && openPanel.kind === 'reschedule'}
+                    onClick={() => togglePanel(c.id, 'reschedule')}
+                  >
+                    <CalendarClock size={13} /> Change due date…
+                  </button>
+                  <button
+                    type="button"
+                    className={`dp-btn dp-btn-sm ${openPanel?.id === c.id && openPanel.kind === 'history' ? 'dp-btn-primary' : ''}`}
+                    aria-expanded={openPanel?.id === c.id && openPanel.kind === 'history'}
+                    onClick={() => togglePanel(c.id, 'history')}
+                  >
+                    <History size={13} /> History
                   </button>
                   {showChoreAnalytics && (
                   <>
@@ -865,6 +944,24 @@ export const ChoresView: React.FC = () => {
                   </button>
                 </div>
               </div>
+              {openPanel?.id === c.id && openPanel.kind === 'complete' && (
+                <ChoreCompletePanel
+                  key={`complete-${c.id}`}
+                  chore={c}
+                  today={logicalToday}
+                  initialDate={activeDate < logicalToday ? activeDate : undefined}
+                  defaultMinutes={logChoreMin[c.id] ?? c.estimateMin ?? 15}
+                  defaultDeductSupplies={shouldDeductSupplies(c.id)}
+                  onSaved={onPanelSaved}
+                  onCancel={() => setOpenPanel(null)}
+                />
+              )}
+              {openPanel?.id === c.id && openPanel.kind === 'reschedule' && (
+                <ChoreReschedulePanel key={`reschedule-${c.id}`} chore={c} today={logicalToday} onSaved={onPanelSaved} onCancel={() => setOpenPanel(null)} />
+              )}
+              {openPanel?.id === c.id && openPanel.kind === 'history' && (
+                <ChoreHistoryPanel key={`history-${c.id}`} chore={c} today={logicalToday} onSaved={(m) => pushToast(m, { canUndo: true })} />
+              )}
               {editingChoreId === c.id && (
                 <div className="dp-stack" style={{ gap: 8, padding: 10, borderRadius: 8, background: 'var(--dp-surface-muted)' }}>
                   <strong style={{ fontSize: '0.82rem' }}>✏️ Edit Chore Settings</strong>
@@ -901,17 +998,17 @@ export const ChoresView: React.FC = () => {
                     />
                     <label className="dp-row" style={{ gap: 4, fontSize: '0.82rem' }}>
                       <span className="dp-muted">Every</span>
-                      <input
-                        type="number"
+                      <NumberField
                         min={1}
                         max={3650}
                         className="dp-input"
                         style={{ width: 68 }}
+                        aria-label="Repeat every how many days"
                         value={c.payload.intervalDays}
-                        onChange={(e) =>
+                        onCommit={(v) =>
                           void updateRecord<ChorePayload>(c.id, (cur) => ({
                             ...cur,
-                            payload: { ...cur.payload, intervalDays: Math.max(1, Math.min(3650, Number(e.target.value) || 1)) },
+                            payload: { ...cur.payload, intervalDays: v },
                           }))
                         }
                       />
@@ -942,17 +1039,17 @@ export const ChoresView: React.FC = () => {
                     {c.payload.choreMode === 'usage_counter' && (
                       <label className="dp-row" style={{ gap: 4 }}>
                         <span className="dp-muted">Target uses:</span>
-                        <input
-                          type="number"
+                        <NumberField
                           min={1}
                           max={500}
                           className="dp-input"
                           style={{ width: 64 }}
+                          aria-label="Target uses"
                           value={c.payload.usageTarget ?? 5}
-                          onChange={(e) =>
+                          onCommit={(v) =>
                             void updateRecord<ChorePayload>(c.id, (cur) => ({
                               ...cur,
-                              payload: { ...cur.payload, usageTarget: Math.max(1, Number(e.target.value) || 1) },
+                              payload: { ...cur.payload, usageTarget: v },
                             }))
                           }
                         />
@@ -961,17 +1058,17 @@ export const ChoresView: React.FC = () => {
                     {c.payload.choreMode === 'elapsed_hours' && (
                       <label className="dp-row" style={{ gap: 4 }}>
                         <span className="dp-muted">Every:</span>
-                        <input
-                          type="number"
+                        <NumberField
                           min={1}
                           max={720}
                           className="dp-input"
                           style={{ width: 64 }}
+                          aria-label="Repeat every how many hours"
                           value={c.payload.elapsedHoursTarget ?? 48}
-                          onChange={(e) =>
+                          onCommit={(v) =>
                             void updateRecord<ChorePayload>(c.id, (cur) => ({
                               ...cur,
-                              payload: { ...cur.payload, elapsedHoursTarget: Math.max(1, Number(e.target.value) || 24) },
+                              payload: { ...cur.payload, elapsedHoursTarget: v },
                             }))
                           }
                         />
@@ -1020,17 +1117,17 @@ export const ChoresView: React.FC = () => {
                     </select>
                     <label className="dp-row" style={{ gap: 4 }}>
                       <span className="dp-muted">Est:</span>
-                      <input
-                        type="number"
+                      <NumberField
                         min={2}
                         max={240}
                         className="dp-input"
                         style={{ width: 64 }}
+                        aria-label="Estimated minutes"
                         value={c.estimateMin ?? 15}
-                        onChange={(e) =>
+                        onCommit={(v) =>
                           void updateRecord<ChorePayload>(c.id, (cur) => ({
                             ...cur,
-                            estimateMin: Math.max(2, Number(e.target.value) || 10),
+                            estimateMin: v,
                           }))
                         }
                       />
@@ -1038,40 +1135,30 @@ export const ChoresView: React.FC = () => {
                     </label>
                     <label className="dp-row" style={{ gap: 4 }}>
                       <span className="dp-muted">Diff:</span>
-                      <input
-                        type="number"
+                      <NumberField
                         min={1}
                         max={5}
                         className="dp-input"
                         style={{ width: 54 }}
+                        aria-label="Difficulty from 1 to 5"
                         value={c.payload.difficulty}
-                        onChange={(e) =>
+                        onCommit={(v) =>
                           void updateRecord<ChorePayload>(c.id, (cur) => ({
                             ...cur,
                             payload: {
                               ...cur.payload,
-                              difficulty: Math.max(1, Math.min(5, Number(e.target.value) || 1)) as 1 | 2 | 3 | 4 | 5,
+                              difficulty: v as 1 | 2 | 3 | 4 | 5,
                             },
                           }))
                         }
                       />
                     </label>
-                    <label className="dp-row" style={{ gap: 4 }}>
-                      <span className="dp-muted">Next Due:</span>
-                      <input
-                        type="date"
-                        className="dp-input"
-                        style={{ width: 'auto' }}
-                        value={c.payload.nextDueDate}
-                        onChange={(e) =>
-                          e.target.value &&
-                          void updateRecord<ChorePayload>(c.id, (cur) => ({
-                            ...cur,
-                            payload: { ...cur.payload, nextDueDate: e.target.value },
-                          }))
-                        }
-                      />
-                    </label>
+                    <span className="dp-row" style={{ gap: 4 }}>
+                      <span className="dp-muted">Next due: {friendlyChoreDate(c.payload.nextDueDate)}</span>
+                      <button type="button" className="dp-btn dp-btn-sm" onClick={() => setOpenPanel({ id: c.id, kind: 'reschedule' })}>
+                        <CalendarClock size={13} /> Change…
+                      </button>
+                    </span>
                     <SafeInput
                       className="dp-input"
                       recordKey={`${c.id}:supplies`}
@@ -1216,6 +1303,11 @@ export const ChoresView: React.FC = () => {
             </div>
           );
         })}
+        {filtered.length > visibleCount && (
+          <button type="button" className="dp-btn" onClick={() => setVisibleCount((n) => n + CHORE_PAGE_SIZE * 2)}>
+            Show more chores ({(filtered.length - visibleCount).toLocaleString()} not shown)
+          </button>
+        )}
         {filtered.length === 0 && (
           <div className="dp-empty">
             <strong>No chores match these filters</strong>
