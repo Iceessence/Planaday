@@ -101,7 +101,7 @@ function newScopeState(): ScopeState {
 }
 
 function active(state: ScopeState | undefined): state is ScopeState {
-  return Boolean(state && state.status !== 'not-started' && state.status !== 'unavailable');
+  return Boolean(state && state.status !== 'not-started');
 }
 
 function randomRef(): string {
@@ -187,8 +187,9 @@ function schedule(scope: string, field: ProtectedSettingsField, value: string) {
 async function persist(scope: string, field: ProtectedSettingsField, value: string): Promise<void> {
   const state = scopes.get(scope);
   if (!state || !state.database) return;
-  const vault = state.vault ?? await defaultVaultOps();
+  let vault: CredentialVaultOps;
   try {
+    vault = state.vault ?? await defaultVaultOps();
     await vault.write(scope, CREDENTIAL_VAULT_NAMES[field], value);
     const check = await vault.read(scope, CREDENTIAL_VAULT_NAMES[field]);
     const ok = value ? check.status === 'found' && check.value === value : check.status === 'missing';
@@ -246,12 +247,16 @@ async function refreshFromVault(scope: string, field: ProtectedSettingsField): P
     state.secured[field] = entry.value;
     state.fields[field] = 'protected';
     if (ref) state.refs[field] = ref;
-  } else if (entry.status === 'missing') {
+  } else if (entry.status === 'missing' && !(ref && row && !(field in row && row[field] !== undefined))) {
     state.secured[field] = '';
     state.fields[field] = 'none';
     if (ref) state.refs[field] = ref;
   } else {
+    // The newer credential cannot be read here. Never fall back to the superseded one; adopt the marker so reads
+    // stop re-triggering this refresh, and ask for sign-in again.
+    state.secured[field] = '';
     state.fields[field] = 'unreadable';
+    if (ref) state.refs[field] = ref;
   }
   refreshStatus(state);
 }
@@ -303,13 +308,15 @@ export async function initCredentialStore(database: VaultDatabase, options: { va
   const state = newScopeState();
   state.database = database;
   scopes.set(scope, state);
+  let row: (AppSettings & Record<string, unknown>) | undefined;
+  let hydrated = false;
   try {
+    row = await database.settings.get(SETTINGS_ROW_ID) as (AppSettings & Record<string, unknown>) | undefined;
     const vault = options.vault ?? await defaultVaultOps();
     state.vault = vault;
     const readVaultEntry = vault.read;
     const writeVaultEntry = vault.write;
     state.backend = await vault.backend();
-    const row = await database.settings.get(SETTINGS_ROW_ID) as (AppSettings & Record<string, unknown>) | undefined;
     const pending: Array<[ProtectedSettingsField, string]> = [];
     for (const field of PROTECTED_SETTINGS_FIELDS) {
       const stored = row?.[field];
@@ -324,30 +331,40 @@ export async function initCredentialStore(database: VaultDatabase, options: { va
         continue;
       }
       const entry = await readVaultEntry(scope, CREDENTIAL_VAULT_NAMES[field]);
+      const marked = Boolean((row?.credentialRefs as Partial<Record<ProtectedSettingsField, string>> | undefined)?.[field]);
       if (entry.status === 'found') {
         state.secured[field] = entry.value;
         state.fields[field] = 'protected';
-      } else if (entry.status === 'missing') {
+      } else if (entry.status === 'missing' && !marked) {
         state.secured[field] = '';
         state.fields[field] = 'none';
       } else {
+        // Unreadable, or missing although this row recorded a verified vault copy (for example after an Android
+        // system restore, which deliberately leaves device-bound secrets behind): ask to sign in again.
         state.fields[field] = 'unreadable';
       }
       const ref = (row?.credentialRefs as Partial<Record<ProtectedSettingsField, string>> | undefined)?.[field];
       if (ref) state.refs[field] = ref;
     }
     refreshStatus(state);
+    hydrated = true;
     // One-time move of the pre-vault AI key left in old settings rows (the app already reads it from the vault).
-    if (row && typeof row.aiApiKey === 'string' && row.aiApiKey.trim()) {
-      const legacyKey = row.aiApiKey.trim();
-      const existing = await readVaultEntry(scope, AI_KEY_VAULT_NAME);
-      if (existing.status === 'missing') await writeVaultEntry(scope, AI_KEY_VAULT_NAME, legacyKey);
-      const check = await readVaultEntry(scope, AI_KEY_VAULT_NAME);
-      if (check.status === 'found') {
-        await database.transaction('rw', (database as unknown as { settings: unknown }).settings, async () => {
-          const current = await database.settings.get(SETTINGS_ROW_ID);
-          if (current && current.aiApiKey?.trim() === legacyKey) await database.settings.put({ ...current, aiApiKey: '' });
-        });
+    // Optional: a failure here is reported but never undoes the hydrated credentials above.
+    const aiRow = row;
+    if (aiRow && typeof aiRow.aiApiKey === 'string' && aiRow.aiApiKey.trim()) {
+      try {
+        const legacyKey = aiRow.aiApiKey.trim();
+        const existing = await readVaultEntry(scope, AI_KEY_VAULT_NAME);
+        if (existing.status === 'missing') await writeVaultEntry(scope, AI_KEY_VAULT_NAME, legacyKey);
+        const check = await readVaultEntry(scope, AI_KEY_VAULT_NAME);
+        if (check.status === 'found' && check.value === legacyKey) {
+          await database.transaction('rw', (database as unknown as { settings: unknown }).settings, async () => {
+            const current = await database.settings.get(SETTINGS_ROW_ID);
+            if (current && current.aiApiKey?.trim() === legacyKey) await database.settings.put({ ...current, aiApiKey: '' });
+          });
+        }
+      } catch (error) {
+        state.lastError = error instanceof Error ? error.message : 'The AI key could not be protected yet.';
       }
     }
     for (const [field, value] of pending) await persist(scope, field, value);
@@ -357,9 +374,21 @@ export async function initCredentialStore(database: VaultDatabase, options: { va
       state.legacyEntriesRemaining = legacy.remaining;
     }
   } catch (error) {
-    // The vault itself is unavailable: keep the previous plaintext behaviour rather than lose access.
-    state.status = 'unavailable';
     state.lastError = error instanceof Error ? error.message : 'The secure vault is unavailable.';
+    if (!hydrated) {
+      // The vault could not be reached. Plaintext keeps working, a credential the row says is in the vault is
+      // reported as unreadable (sign in again), and routine saves cannot overwrite it while protection is down.
+      for (const field of PROTECTED_SETTINGS_FIELDS) {
+        const stored = row?.[field];
+        const marked = Boolean((row?.credentialRefs as Partial<Record<ProtectedSettingsField, string>> | undefined)?.[field]);
+        state.secured[field] = '';
+        if (typeof stored === 'string' && stored) state.fields[field] = 'plaintext-fallback';
+        else if (stored === undefined && marked) state.fields[field] = 'unreadable';
+        else state.fields[field] = 'none';
+      }
+      refreshStatus(state);
+      if (state.status === 'protected') state.status = 'unavailable';
+    }
   }
   if (!channel && typeof BroadcastChannel !== 'undefined') {
     channel = new BroadcastChannel(CHANNEL_NAME);

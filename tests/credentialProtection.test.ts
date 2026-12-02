@@ -159,6 +159,76 @@ describe('Credential protection (AUDIT-022)', () => {
     expect((await getOrInitSettings()).syncAuthToken).toBe(TOKEN_B);
   });
 
+  it('asks for sign-in again when a restored profile kept the vault marker but not the vault entry', async () => {
+    // Android system restore deliberately leaves the Keystore-bound secrets behind, so the entry is simply missing.
+    await db.settings.put({ ...signedIn(), syncAuthToken: TOKEN_A });
+    const vault = memoryVault();
+    await initCredentialStore(db, { vault });
+    expect((await rawSettingsRow())?.credentialRefs).toHaveProperty('syncAuthToken');
+    resetCredentialStoreForTests();
+    const snapshot = await initCredentialStore(db, { vault: memoryVault() });
+    expect(snapshot.fields.syncAuthToken).toBe('unreadable');
+    expect(needsReauthentication(db.name)).toBe(true);
+    expect(await getOrInitSettings()).toMatchObject({ signedInUserId: 'usr_owner', onboardingCompleted: true });
+    // A device that never stored a credential is simply signed out, not asked to recover.
+    resetCredentialStoreForTests();
+    await db.settings.put({ ...signedIn(), signedInUserId: undefined });
+    expect((await initCredentialStore(db, { vault: memoryVault() })).fields.syncAuthToken).toBe('none');
+  });
+
+  it('stops using a replaced token when another window stored one this device cannot read', async () => {
+    await db.settings.put({ ...signedIn(), syncAuthToken: TOKEN_A });
+    const vault = memoryVault();
+    await initCredentialStore(db, { vault });
+    expect((await getOrInitSettings()).syncAuthToken).toBe(TOKEN_A);
+    vault.read = async () => ({ status: 'unreadable', value: '' });
+    const raw = new Dexie(db.name);
+    await raw.open();
+    const row = await raw.table('settings').get('app-settings');
+    await raw.table('settings').put({ ...row, credentialRefs: { ...row.credentialRefs, syncAuthToken: 'cr_other_window' } });
+    raw.close();
+    expect((await db.settings.get('app-settings'))?.syncAuthToken).toBeUndefined();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect((await db.settings.get('app-settings'))?.syncAuthToken).toBeUndefined();
+    expect(needsReauthentication(db.name)).toBe(true);
+  });
+
+  it('keeps protected credentials intact when the vault cannot be reached at startup', async () => {
+    await db.settings.put({ ...signedIn(), syncAuthToken: TOKEN_A, ntfyPushUrl: NTFY });
+    const vault = memoryVault();
+    await initCredentialStore(db, { vault });
+    resetCredentialStoreForTests();
+    const down = memoryVault({ read: async () => { throw new Error('vault offline'); } });
+    const snapshot = await initCredentialStore(db, { vault: down });
+    expect(snapshot.status).toBe('reauthentication-required');
+    expect(snapshot.lastError).toContain('vault offline');
+    // Routine saves must not record "no push topic" or "signed out" over the protected copies.
+    await updateSettings({ plannerTitle: 'Saved during the outage' });
+    const raw = await rawSettingsRow();
+    expect(raw).not.toHaveProperty('syncAuthToken');
+    expect(raw).not.toHaveProperty('ntfyPushUrl');
+    expect(raw?.plannerTitle).toBe('Saved during the outage');
+    // Once the vault is back, everything is still there.
+    resetCredentialStoreForTests();
+    await initCredentialStore(db, { vault });
+    expect(await getOrInitSettings()).toMatchObject({ syncAuthToken: TOKEN_A, ntfyPushUrl: NTFY, plannerTitle: 'Saved during the outage' });
+  });
+
+  it('does not switch protection off when the optional AI key move fails', async () => {
+    await db.settings.put({ ...signedIn(), syncAuthToken: TOKEN_A, aiApiKey: 'fixture-ai-key' });
+    const vault = memoryVault();
+    await initCredentialStore(db, { vault });
+    resetCredentialStoreForTests();
+    const current = await rawSettingsRow();
+    await db.settings.put({ ...current, aiApiKey: 'fixture-ai-key-2' } as never);
+    const flaky = memoryVault({ ...vault, write: async () => { throw new Error('AI key write refused'); } });
+    flaky.entries.set(`${db.name}:${CREDENTIAL_VAULT_NAMES.syncAuthToken}`, TOKEN_A);
+    const snapshot = await initCredentialStore(db, { vault: flaky });
+    expect(snapshot.status).toBe('protected');
+    expect((await getOrInitSettings()).syncAuthToken).toBe(TOKEN_A);
+    expect((await rawSettingsRow())?.aiApiKey).toBe('fixture-ai-key-2');
+  });
+
   it('moves a leftover plaintext AI key into the vault that the AI client already reads', async () => {
     await db.settings.put({ ...signedIn(), aiApiKey: 'fixture-ai-key' });
     await initCredentialStore(db);

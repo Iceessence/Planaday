@@ -45,7 +45,9 @@ The migration has no schema or protocol version change. It is idempotent: runnin
 
 ## When the device key is missing
 
-A restored or transferred profile can carry a vault entry that the new device cannot decrypt. The store reports `reauthentication-required` and the app shows "Sign in again to resume sync" with a Sign in button. It does not clear the database, settings, server addresses, account selection or onboarding state, and unrelated saves never delete the unreadable entry. A fresh sign-in replaces it.
+A restored or transferred profile can carry a vault entry that the new device cannot decrypt. After an Android system restore the entry is simply absent, because the backup rules leave it behind, while the settings row still holds its `credentialRefs` marker. Both cases report `reauthentication-required`, and the app shows "Sign in again to resume sync" with a Sign in button. It does not clear the database, settings, server addresses, account selection or onboarding state, and unrelated saves never delete the unreadable entry. A fresh sign-in replaces it.
+
+If the vault cannot be reached at all during startup, plaintext credentials keep working, and vault-backed ones are treated the same way. Protection stays switched on, so routine settings saves cannot record "signed out" or "no push topic" over the protected copies. Startup waits for the vault instead of timing out, because settings read before that point would not yet include the protected values.
 
 A failed vault read is never treated as a damaged database.
 
