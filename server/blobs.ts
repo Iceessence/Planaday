@@ -33,12 +33,45 @@ function isErrnoCode(err: unknown, codes: string[]): boolean {
   return Boolean(err && typeof err === 'object' && 'code' in err && codes.includes(String((err as { code?: unknown }).code)));
 }
 
+/** Temporary upload files older than this are left over from an interrupted process and are removed on start. */
+export const STALE_BLOB_TMP_MS = 60 * 60 * 1000;
+const TMP_FILE_RE = /^\.[a-f0-9]{12,128}\.[a-f0-9]{16}\.(bin|json)\.tmp$/i;
+
 export class ServerBlobStore {
   private blobsDir: string;
+  public readonly staleTmpFilesRemoved: number;
 
   constructor(dataDir: string) {
     this.blobsDir = path.join(dataDir, 'blobs');
     fs.mkdirSync(this.blobsDir, { recursive: true });
+    this.staleTmpFilesRemoved = this.removeStaleTmpFiles();
+  }
+
+  /** Removes only this store's own temporary upload files, and only when they are old enough to be orphans. */
+  private removeStaleTmpFiles(now = Date.now()): number {
+    let removed = 0;
+    for (const f of fs.readdirSync(this.blobsDir)) {
+      if (!TMP_FILE_RE.test(f)) continue;
+      const p = path.join(this.blobsDir, f);
+      try {
+        if (now - fs.statSync(p).mtimeMs > STALE_BLOB_TMP_MS) {
+          fs.unlinkSync(p);
+          removed++;
+        }
+      } catch {
+        // Another process may have published or removed it already.
+      }
+    }
+    return removed;
+  }
+
+  private isValidSidecar(metaPath: string, safe: string): boolean {
+    try {
+      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Partial<BlobMeta>;
+      return Boolean(meta) && typeof meta === 'object' && meta.hash === safe && typeof meta.mimeType === 'string';
+    } catch {
+      return false;
+    }
   }
 
   /** Accepts 64-char SHA-256 hashes and pre-existing 12..128 hex legacy identifiers for read-only compatibility. */
@@ -88,26 +121,48 @@ export class ServerBlobStore {
     };
   }
 
-  private publishExclusiveFile(tmpPath: string, destPath: string, data: Buffer): 'created' | 'existed' {
+  /**
+   * Publishes a fully written temporary file without ever exposing a partially written destination.
+   * Hard links give exclusive creation. Where links are unsupported, an atomic rename is used only when
+   * the destination does not exist (or, for verified content, holds damaged bytes), so readers see either
+   * nothing or the complete file.
+   */
+  private publishExclusiveFile(tmpPath: string, destPath: string, replaceIf: () => boolean): 'created' | 'existed' {
     try {
       fs.linkSync(tmpPath, destPath);
       return 'created';
     } catch (err) {
       if (isErrnoCode(err, ['EEXIST'])) {
-        return 'existed';
+        if (!replaceIf()) return 'existed';
+        this.quarantine(destPath);
+        fs.renameSync(tmpPath, destPath);
+        return 'created';
       }
       if (isErrnoCode(err, ['EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS', 'EACCES'])) {
-        try {
-          fs.writeFileSync(destPath, data, { flag: 'wx' });
-          return 'created';
-        } catch (wxErr) {
-          if (isErrnoCode(wxErr, ['EEXIST'])) {
-            return 'existed';
-          }
-          throw wxErr;
-        }
+        if (fs.existsSync(destPath) && !replaceIf()) return 'existed';
+        fs.renameSync(tmpPath, destPath);
+        return 'created';
       }
       throw err;
+    }
+  }
+
+  /** Moves a damaged file aside (never deletes it) so verified bytes can take its place. */
+  private quarantine(p: string): void {
+    const dir = path.join(this.blobsDir, 'quarantine');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.renameSync(p, path.join(dir, `${path.basename(p)}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.damaged`));
+    } catch (err) {
+      if (!isErrnoCode(err, ['ENOENT'])) throw err;
+    }
+  }
+
+  private sha256File(p: string): string | null {
+    try {
+      return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+    } catch {
+      return null;
     }
   }
 
@@ -133,24 +188,6 @@ export class ServerBlobStore {
     const dataPath = path.join(this.blobsDir, `${safe}.bin`);
     const metaPath = path.join(this.blobsDir, `${safe}.json`);
 
-    const verifyExistingOrThrow = (): BlobMeta => {
-      const existingData = fs.readFileSync(dataPath);
-      const existingSha = crypto.createHash('sha256').update(existingData).digest('hex');
-      if (existingSha !== safe || !existingData.equals(data)) {
-        throw new BlobStorageError(
-          409,
-          'BLOB_CONFLICT',
-          'Existing stored attachment differs from uploaded bytes and cannot be overwritten.'
-        );
-      }
-      return this.readMetaOrFallback(metaPath, safe, existingData.byteLength);
-    };
-
-    // Fast path: blob already exists — verify immutability without rewriting .bin or .json
-    if (fs.existsSync(dataPath)) {
-      return verifyExistingOrThrow();
-    }
-
     const nonce = crypto.randomBytes(8).toString('hex');
     const tmpDataPath = path.join(this.blobsDir, `.${safe}.${nonce}.bin.tmp`);
     const tmpMetaPath = path.join(this.blobsDir, `.${safe}.${nonce}.json.tmp`);
@@ -165,18 +202,26 @@ export class ServerBlobStore {
     };
     const metaBytes = Buffer.from(JSON.stringify(meta), 'utf8');
 
+    // Stored bytes are valid only when they hash to the identifier. Anything else is damage from an
+    // interrupted write (or tampering) and is replaced by these verified bytes; valid content is never replaced.
+    const existingIsDamaged = () => this.sha256File(dataPath) !== safe;
+    const sidecarIsDamaged = () => !this.isValidSidecar(metaPath, safe);
+
     try {
-      fs.writeFileSync(tmpDataPath, data);
-      const dataOutcome = this.publishExclusiveFile(tmpDataPath, dataPath, data);
-      if (dataOutcome === 'existed') {
-        return verifyExistingOrThrow();
+      if (fs.existsSync(dataPath) && existingIsDamaged()) this.quarantine(dataPath);
+      if (!fs.existsSync(dataPath)) {
+        fs.writeFileSync(tmpDataPath, data);
+        this.publishExclusiveFile(tmpDataPath, dataPath, existingIsDamaged);
       }
-      fs.writeFileSync(tmpMetaPath, metaBytes);
-      const metaOutcome = this.publishExclusiveFile(tmpMetaPath, metaPath, metaBytes);
-      if (metaOutcome === 'existed') {
-        return this.readMetaOrFallback(metaPath, safe, data.byteLength);
+      if (this.sha256File(dataPath) !== safe) {
+        throw new BlobStorageError(409, 'BLOB_CONFLICT', 'Stored attachment could not be verified after publication.');
       }
-      return meta;
+      // Metadata is first-writer-wins. A missing or unreadable sidecar (an interrupted earlier upload) is restored.
+      if (!fs.existsSync(metaPath) || sidecarIsDamaged()) {
+        fs.writeFileSync(tmpMetaPath, metaBytes);
+        this.publishExclusiveFile(tmpMetaPath, metaPath, sidecarIsDamaged);
+      }
+      return this.readMetaOrFallback(metaPath, safe, data.byteLength);
     } finally {
       try { if (fs.existsSync(tmpDataPath)) fs.unlinkSync(tmpDataPath); } catch { /* ignore */ }
       try { if (fs.existsSync(tmpMetaPath)) fs.unlinkSync(tmpMetaPath); } catch { /* ignore */ }

@@ -623,6 +623,17 @@ export class SyncDatabase {
     return [];
   }
 
+  public getRecordsByIds(ids: string[]): ServerLifeRecord[] {
+    if (!ids.length) return [];
+    const out: ServerLifeRecord[] = [];
+    const stmt = this.db.prepare('SELECT json_data FROM records WHERE id = ?');
+    for (const id of ids.slice(0, 5000)) {
+      const row = stmt.get(id) as { json_data: string } | undefined;
+      if (row) out.push(JSON.parse(row.json_data) as ServerLifeRecord);
+    }
+    return out;
+  }
+
   public getRecordsReferencingBlob(hash: string): ServerLifeRecord[] {
     const clean = hash.toLowerCase();
     const rows = this.db

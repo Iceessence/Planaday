@@ -202,7 +202,9 @@ describe('Prompt 1.5 — Server Data Integrity and Access Hardening', () => {
       expect(badDigestPut.status).toBe(400);
       expect(fs.readFileSync(path.join(blobsDir, `${hashA}.bin`)).equals(contentA)).toBe(true);
 
-      // Existing corrupted/conflicting file at a 64-char hash path MUST NOT be silently overwritten (409)
+      // Prompt 1.6 review: bytes stored under a 64-char hash that do not hash to it are damage (for example an
+      // interrupted write), not valid content. A verified upload repairs them; the damaged file is kept in
+      // quarantine rather than deleted. (5.0.11 returned 409 here, which left the attachment unreadable forever.)
       const contentConflict = Buffer.from('legitimate-content-for-conflict-hash');
       const hashConflict = sha256(contentConflict);
       fs.writeFileSync(path.join(blobsDir, `${hashConflict}.bin`), Buffer.from('preexisting-different-bytes'));
@@ -211,8 +213,11 @@ describe('Prompt 1.5 — Server Data Integrity and Access Hardening', () => {
         headers: { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/octet-stream' },
         body: contentConflict,
       });
-      expect(conflictPut.status).toBe(409);
-      expect(fs.readFileSync(path.join(blobsDir, `${hashConflict}.bin`)).toString()).toBe('preexisting-different-bytes');
+      expect(conflictPut.status).toBe(200);
+      expect(fs.readFileSync(path.join(blobsDir, `${hashConflict}.bin`)).equals(contentConflict)).toBe(true);
+      const quarantined = fs.readdirSync(path.join(blobsDir, 'quarantine')).filter(f => f.startsWith(`${hashConflict}.bin.`));
+      expect(quarantined).toHaveLength(1);
+      expect(fs.readFileSync(path.join(blobsDir, 'quarantine', quarantined[0])).toString()).toBe('preexisting-different-bytes');
 
       // 3. Deduplication privacy:
       // Sarah does NOT have access to Owner's private blob just by knowing hashA

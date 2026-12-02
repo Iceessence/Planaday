@@ -15,6 +15,7 @@ import {
   OWNER_USER_ID,
   OwnerSetupError,
   ServerAuthStore,
+  extractBlobHashes,
   type AuthenticatedPrincipal,
   type InvitationGrantSpec,
   type SharePermission,
@@ -680,7 +681,15 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       if (!activeShare || !authStore.canRevokeShare(activeShare, actorId, actorRole)) {
         return null;
       }
-      const affectedIds = syncDb.getRecordIdsMatchingShare(activeShare, OWNER_USER_ID);
+      // Only records the target can no longer reach through another active share are tombstoned.
+      const remaining = authStore
+        .getActiveSharesTargetingUser(activeShare.targetUserId)
+        .filter((s) => s.shareId !== activeShare.shareId);
+      const targetUser = authStore.userLevelPrincipal(activeShare.targetUserId);
+      const affectedIds = syncDb
+        .getRecordsByIds(syncDb.getRecordIdsMatchingShare(activeShare, OWNER_USER_ID))
+        .filter((rec) => authStore.getEffectiveRecordPermission(targetUser, rec, remaining) === null)
+        .map((rec) => rec.id);
       const nextSeq = syncDb.advanceSeq();
       const res = authStore.revokeShare(req.params.id, actorId, actorRole, nextSeq, affectedIds);
       if (!res.ok) return null;
@@ -746,6 +755,11 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     }
   });
 
+  const blobRecordLookup = (hash: string) => ({
+    byIds: (ids: string[]) => syncDb.getRecordsByIds(ids),
+    referencing: () => syncDb.getRecordsReferencingBlob(hash),
+  });
+
   const isDeletionEquivalentRecord = (existing: ServerLifeRecord, incoming: ServerLifeRecord): boolean => {
     if (Boolean(incoming.deletedAt) !== Boolean(existing.deletedAt)) return true;
     const raw = incoming as Record<string, unknown>;
@@ -807,7 +821,12 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
           if (!caps.isOwner) {
             // AUDIT-009: Shared editors cannot delete, soft-delete, tombstone, restore, move workspaces,
             // change record type, or mutate ownership/sharing metadata.
-            if (op.operation === 'delete' || !op.record || (!caps.canDelete && isDeletionEquivalentRecord(existing, op.record))) {
+            if (
+              op.operation === 'delete' ||
+              !op.record ||
+              Boolean(existing.deletedAt) ||
+              (!caps.canDelete && isDeletionEquivalentRecord(existing, op.record))
+            ) {
               return reply.code(403).send({
                 ok: false,
                 error: 'Shared edit permission does not allow deleting or restoring records.',
@@ -862,6 +881,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
           const existingOwner = existing.ownerUserId || principal.userId;
           if (op.record) {
             const nextWs = op.record.workspaceId.trim();
+            let nextOwner = existingOwner;
             if (nextWs !== existing.workspaceId) {
               const wsCheck = authStore.canWriteToWorkspace(principal, nextWs, cachedShares);
               if (!wsCheck.allowed) {
@@ -872,6 +892,8 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
                 });
               }
               if (wsCheck.autoCreateOwner) newOwnerWorkspaces.add(nextWs);
+              // A record moved into a workspace belongs to that workspace's owner, exactly like one created there.
+              if (wsCheck.ownerUserId) nextOwner = wsCheck.ownerUserId;
             }
             if (op.record.ownerUserId !== undefined && op.record.ownerUserId !== null && op.record.ownerUserId !== existingOwner) {
               return reply.code(403).send({
@@ -885,7 +907,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
               ...op,
               record: {
                 ...cleaned,
-                ownerUserId: existingOwner,
+                ownerUserId: nextOwner,
                 deviceId: effectiveDeviceId,
               },
             });
@@ -947,7 +969,24 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       }
     }
 
-    const result = syncDb.applyOperations(effectiveDeviceId, sanitizedOps, () => {
+    // Prompt 1.6 review (AUDIT-004/035): bind attachments to a record only when the person writing the
+    // record can already reach those bytes. A digest typed into a record never becomes an access grant.
+    const pendingBindings: Array<{ opId: string; hash: string; recordId: string }> = [];
+    for (const op of sanitizedOps) {
+      if (op.operation !== 'upsert' || !op.record) continue;
+      for (const h of extractBlobHashes(JSON.stringify(op.record))) {
+        if (!authStore.isKnownBlob(h) || authStore.isBlobBoundToRecord(h, op.record.id)) continue;
+        if (authStore.canAccessBlob(principal, h, blobRecordLookup(h), cachedShares)) {
+          pendingBindings.push({ opId: op.opId, hash: h, recordId: op.record.id });
+        }
+      }
+    }
+
+    const result = syncDb.applyOperations(effectiveDeviceId, sanitizedOps, (applied) => {
+      const accepted = new Set(applied.acceptedOpIds);
+      for (const b of pendingBindings) {
+        if (accepted.has(b.opId)) authStore.bindBlobToRecord(b.hash, b.recordId, principal?.userId ?? OWNER_USER_ID);
+      }
       if (principal) {
         for (const wsId of newOwnerWorkspaces) {
           authStore.registerWorkspace(wsId, principal.userId, 'custom');
@@ -994,7 +1033,13 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
           sharePermission: perm,
         });
       }
-      revokedRecordIds = authStore.getRevokedRecordIdsSince(principal.userId, sinceSafe);
+      // A revocation tombstone is not sent for a record the user can still read (overlapping or re-granted share).
+      const stillReadable = new Set(records.map((r) => r.id));
+      revokedRecordIds = authStore.getRevokedRecordIdsSince(principal.userId, sinceSafe).filter((id) => {
+        if (stillReadable.has(id)) return false;
+        const rec = syncDb.getRecordById(id);
+        return !rec || authStore.getEffectiveRecordPermission(principal, rec, cachedShares) === null;
+      });
     }
 
     const identity = syncDb.getServerIdentity();
@@ -1105,11 +1150,21 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     try {
       const meta = blobStore.putBlob(hash, buf, mimeType, name);
       if (req.principal && targetWorkspaceId) {
+        const uploader = req.principal;
+        const shares = authStore.getActiveSharesTargetingUser(uploader.userId);
         syncDb.withTransaction(() => {
           if (shouldRegisterCustomWs) {
-            authStore.registerWorkspace(targetWorkspaceId!, req.principal!.userId, 'custom');
+            authStore.registerWorkspace(targetWorkspaceId!, uploader.userId, 'custom');
           }
-          authStore.recordBlobOwner(meta.hash, req.principal!.userId, targetWorkspaceId);
+          authStore.recordBlobOwner(meta.hash, uploader.userId, targetWorkspaceId);
+          // Records pushed before their attachment finished uploading are bound now, but only records the
+          // uploader (who has just proven possession of the bytes) owns or may edit.
+          if (meta.hash.length === 64) {
+            for (const rec of syncDb.getRecordsReferencingBlob(meta.hash)) {
+              const perm = authStore.getEffectiveRecordPermission(uploader, rec, shares);
+              if (perm === 'owner' || perm === 'edit') authStore.bindBlobToRecord(meta.hash, rec.id, uploader.userId);
+            }
+          }
         });
       }
       return reply.code(200).send({ ok: true, meta });
@@ -1130,8 +1185,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       // Enforce multi-user & workspace-scoped blob ACLs independently of hash knowledge.
       if (req.principal) {
         const cachedShares = authStore.getActiveSharesTargetingUser(req.principal.userId);
-        const referencing = syncDb.getRecordsReferencingBlob(found.meta.hash);
-        const permitted = authStore.canAccessBlob(req.principal, found.meta.hash, referencing, cachedShares);
+        const permitted = authStore.canAccessBlob(req.principal, found.meta.hash, blobRecordLookup(found.meta.hash), cachedShares);
         if (!permitted) {
           return reply.code(403).send({
             ok: false,

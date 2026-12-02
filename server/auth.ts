@@ -103,6 +103,22 @@ export interface WorkspaceWriteDecision {
   error?: string;
 }
 
+/** Record access used by blob authorization: bound records by id, and legacy digest references. */
+export interface BlobRecordLookup {
+  byIds: (ids: string[]) => ServerLifeRecord[];
+  referencing: () => ServerLifeRecord[];
+}
+
+/** Distinct 64-character SHA-256 digests mentioned anywhere in a record's JSON (lower case, capped). */
+export function extractBlobHashes(json: string, limit = 200): string[] {
+  const out = new Set<string>();
+  for (const m of json.matchAll(/(?<![a-f0-9])[a-f0-9]{64}(?![a-f0-9])/gi)) {
+    out.add(m[0].toLowerCase());
+    if (out.size >= limit) break;
+  }
+  return [...out];
+}
+
 export interface RecordCapabilities {
   perm: 'owner' | 'edit' | 'read' | null;
   canRead: boolean;
@@ -257,6 +273,19 @@ export class ServerAuthStore {
         PRIMARY KEY (hash, user_id, workspace_id)
       );
       CREATE INDEX IF NOT EXISTS idx_blob_access_user ON blob_access(user_id, hash);
+      CREATE TABLE IF NOT EXISTS blob_record_refs (
+        hash TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        bound_by_user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (hash, record_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_blob_record_refs_record ON blob_record_refs(record_id);
+      CREATE TABLE IF NOT EXISTS server_migrations (
+        name TEXT PRIMARY KEY,
+        applied_at TEXT NOT NULL,
+        detail TEXT
+      );
     `);
 
     // Safe additive column migrations for existing databases
@@ -276,6 +305,8 @@ export class ServerAuthStore {
     this.syncOwnerRowToUsers();
     // Deterministically populate authoritative workspace ownership & multi-owner blob access
     this.migrateWorkspaceOwnershipAndBlobAccess();
+    // Prompt 1.6 review: bind existing records to the attachments their authors could already reach.
+    this.migrateBlobRecordBindings();
 
     // Optional deterministic bootstrap via env var PLANADAY_OWNER_TOKEN for headless Docker deployments
     const envToken = process.env.PLANADAY_OWNER_TOKEN?.trim();
@@ -402,6 +433,125 @@ export class ServerAuthStore {
       try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
       throw err;
     }
+  }
+
+  /** Lists applied one-time server migrations for diagnostics (names and dates only). */
+  public listServerMigrations(): Array<{ name: string; appliedAt: string; detail: string | null }> {
+    return (this.db.prepare('SELECT name, applied_at, detail FROM server_migrations ORDER BY applied_at').all() as Array<{
+      name: string;
+      applied_at: string;
+      detail: string | null;
+    }>).map((r) => ({ name: r.name, appliedAt: r.applied_at, detail: r.detail }));
+  }
+
+  /** User-level principal (no device narrowing), for evaluating stored relationships such as share overlaps. */
+  public userLevelPrincipal(userId: string): AuthenticatedPrincipal {
+    return this.userPrincipal(userId);
+  }
+
+  private userPrincipal(userId: string): AuthenticatedPrincipal {
+    return {
+      tokenId: 'migration',
+      userId,
+      deviceId: 'migration',
+      label: 'migration',
+      role: userId === OWNER_USER_ID ? 'owner' : 'member',
+      allowedWorkspaces: null,
+      privateWorkspaceId: '',
+    } as unknown as AuthenticatedPrincipal;
+  }
+
+  /**
+   * Prompt 1.6 review of AUDIT-004/035: one-time, additive backfill of blob_record_refs. A 64-character
+   * attachment is bound to an existing record when a user who uploaded those bytes owns that record, uploaded
+   * them into the record's workspace, or can edit the record. A record that only mentions a digest is not bound.
+   * Nothing is deleted. Recorded in server_migrations so it runs once.
+   */
+  private migrateBlobRecordBindings(): void {
+    const name = 'p16_blob_record_refs_v1';
+    if (this.db.prepare('SELECT 1 FROM server_migrations WHERE name = ?').get(name)) return;
+    const hasRecords = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'records'").get());
+    const grants = this.db.prepare('SELECT hash, user_id, workspace_id FROM blob_access').all() as Array<{
+      hash: string;
+      user_id: string;
+      workspace_id: string;
+    }>;
+    const byHash = new Map<string, Array<{ userId: string; workspaceId: string }>>();
+    for (const g of grants) {
+      if (g.hash.length !== 64) continue;
+      const list = byHash.get(g.hash) ?? [];
+      list.push({ userId: g.user_id, workspaceId: g.workspace_id });
+      byHash.set(g.hash, list);
+    }
+    let bound = 0;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      if (hasRecords && byHash.size > 0) {
+        const insert = this.db.prepare(
+          'INSERT OR IGNORE INTO blob_record_refs (hash, record_id, bound_by_user_id, created_at) VALUES (?, ?, ?, ?)'
+        );
+        const now = new Date().toISOString();
+        const shareCache = new Map<string, ResourceShareRecord[]>();
+        const rows = this.db.prepare('SELECT json_data FROM records').iterate() as Iterable<{ json_data: string }>;
+        for (const row of rows) {
+          const hashes = extractBlobHashes(row.json_data).filter((h) => byHash.has(h));
+          if (hashes.length === 0) continue;
+          let rec: ServerLifeRecord;
+          try {
+            rec = JSON.parse(row.json_data) as ServerLifeRecord;
+          } catch {
+            continue;
+          }
+          const recordOwner = rec.ownerUserId || OWNER_USER_ID;
+          for (const h of hashes) {
+            const holder = byHash.get(h)!.find((g) => {
+              if (g.userId === recordOwner || g.workspaceId === rec.workspaceId) return true;
+              if (!shareCache.has(g.userId)) shareCache.set(g.userId, this.getActiveSharesTargetingUser(g.userId));
+              const perm = this.getEffectiveRecordPermission(this.userPrincipal(g.userId), rec, shareCache.get(g.userId));
+              return perm === 'owner' || perm === 'edit';
+            });
+            if (holder) {
+              insert.run(h, rec.id, holder.userId, now);
+              bound++;
+            }
+          }
+        }
+      }
+      this.db
+        .prepare('INSERT INTO server_migrations (name, applied_at, detail) VALUES (?, ?, ?)')
+        .run(name, new Date().toISOString(), `bound=${bound}`);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw err;
+    }
+  }
+
+  public isBlobBoundToRecord(hash: string, recordId: string): boolean {
+    return Boolean(
+      this.db.prepare('SELECT 1 FROM blob_record_refs WHERE hash = ? AND record_id = ?').get(hash.toLowerCase(), recordId)
+    );
+  }
+
+  public getBoundRecordIds(hash: string): string[] {
+    return (this.db.prepare('SELECT record_id FROM blob_record_refs WHERE hash = ?').all(hash.toLowerCase()) as Array<{
+      record_id: string;
+    }>).map((r) => r.record_id);
+  }
+
+  public bindBlobToRecord(hash: string, recordId: string, userId: string): void {
+    this.db
+      .prepare('INSERT OR IGNORE INTO blob_record_refs (hash, record_id, bound_by_user_id, created_at) VALUES (?, ?, ?, ?)')
+      .run(hash.toLowerCase(), recordId, userId, new Date().toISOString());
+  }
+
+  /** True when attachment bytes have been recorded for this hash (any uploader). */
+  public isKnownBlob(hash: string): boolean {
+    const clean = hash.toLowerCase();
+    return Boolean(
+      this.db.prepare('SELECT 1 FROM blob_access WHERE hash = ? LIMIT 1').get(clean) ||
+        this.db.prepare('SELECT 1 FROM blob_owners WHERE hash = ? LIMIT 1').get(clean)
+    );
   }
 
   public isOwnerInitialized(): boolean {
@@ -1509,7 +1659,7 @@ export class ServerAuthStore {
   public canAccessBlob(
     principal: AuthenticatedPrincipal | null | undefined,
     hash: string,
-    referencingRecords: ServerLifeRecord[],
+    records: BlobRecordLookup,
     cachedShares?: ResourceShareRecord[]
   ): boolean {
     if (!principal) return true;
@@ -1519,6 +1669,7 @@ export class ServerAuthStore {
     const grants = this.db
       .prepare('SELECT user_id, workspace_id FROM blob_access WHERE hash = ?')
       .all(cleanHash) as Array<{ user_id: string; workspace_id: string }>;
+    let legacyOwner: string | null = null;
 
     if (grants.length > 0) {
       for (const g of grants) {
@@ -1541,8 +1692,15 @@ export class ServerAuthStore {
         if (!Array.isArray(principal.allowedWorkspaces)) return true;
         if (!ws || principal.allowedWorkspaces.includes(ws)) return true;
       }
+      legacyOwner = ownerUserId;
     }
 
-    return referencingRecords.some((rec) => this.getEffectiveRecordPermission(principal, rec, shares) !== null);
+    // Prompt 1.6 review: a record only conveys access when it is entitled to the attachment. Recorded uploads
+    // use explicit bindings made by someone who could already reach the bytes. Unrecorded legacy files convey
+    // access only through records of their legacy owner. Mentioning a digest in your own record grants nothing.
+    const eligible = legacyOwner === null
+      ? records.byIds(this.getBoundRecordIds(cleanHash))
+      : records.referencing().filter((rec) => (rec.ownerUserId || OWNER_USER_ID) === legacyOwner);
+    return eligible.some((rec) => !rec.deletedAt && this.getEffectiveRecordPermission(principal, rec, shares) !== null);
   }
 }
