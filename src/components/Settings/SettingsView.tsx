@@ -70,6 +70,7 @@ import { AlarmReliabilityPanel } from './AlarmReliabilityPanel';
 import { AndroidAlarmVolume } from '../Common/AndroidAlarmVolume';
 import { AndroidReliabilityPanel } from './AndroidReliabilityPanel';
 import { StorageDiagnosticsPanel } from './StorageDiagnosticsPanel';
+import { RestorePanel } from './RestorePanel';
 import { AuthorizedDevices, type DeviceAction, type DeviceSignIn } from './AuthorizedDevices';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
 
@@ -413,7 +414,6 @@ export const SettingsView: React.FC = () => {
     return MODULE_META.filter((m) => words.every((w) => `${m.label} ${m.group} ${m.id}`.toLowerCase().includes(w)));
   }, [moduleQuery]);
 
-  const importBackupRef = useRef<HTMLInputElement | null>(null);
   const importPreferencesRef = useRef<HTMLInputElement | null>(null);
   const importThemeRef = useRef<HTMLInputElement | null>(null);
 
@@ -433,17 +433,12 @@ export const SettingsView: React.FC = () => {
     });
   };
 
-  const handleBackupImport = async (file: File, preferencesOnly = false) => {
+  // Settings-only import. Full restores go through RestorePanel (preview, categories, report, undo).
+  const handleBackupImport = async (file: File, preferencesOnly = true) => {
     try {
-      if (/\.zip$/i.test(file.name)) {
-        const res = await importZipBackup(file, { preferencesOnly });
-        if (!preferencesOnly) pushToast(`Imported ${res.importedRecords} records & ${res.importedBlobs} binary blobs from ZIP.`);
-      } else {
-        const txt = await file.text();
-        const res = await importJsonBackup(txt, { preferencesOnly });
-        if (!preferencesOnly) pushToast(`Imported ${res.importedRecords} records from JSON backup.`);
-      }
-      if (preferencesOnly) pushToast('Restored appearance, navigation, and planner preferences.');
+      if (/\.zip$/i.test(file.name)) await importZipBackup(file, { preferencesOnly });
+      else await importJsonBackup(await file.text(), { preferencesOnly });
+      pushToast('Restored appearance, navigation, and planner preferences.');
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Backup import failed', { tone: 'danger' });
     }
@@ -3399,9 +3394,6 @@ export const SettingsView: React.FC = () => {
               >
                 Direct Disk Folder Backup (Desktop)
               </button>
-              <button type="button" className="dp-btn" disabled={localBackupBusy} onClick={() => importBackupRef.current?.click()}>
-                Import JSON / ZIP Backup
-              </button>
               <button type="button" className="dp-btn" disabled={localBackupBusy} onClick={() => importPreferencesRef.current?.click()}>
                 Restore appearance and planner preferences
               </button>
@@ -3410,19 +3402,10 @@ export const SettingsView: React.FC = () => {
                 if (file) void runLocalBackup(() => handleBackupImport(file, true));
                 e.target.value = '';
               }} />
-              <input
-                ref={importBackupRef}
-                type="file"
-                accept=".json,.zip"
-                hidden
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void runLocalBackup(() => handleBackupImport(f));
-                  e.target.value = '';
-                }}
-              />
             </div>
           </div>
+
+          <RestorePanel disabled={localBackupBusy} />
 
           <div className="dp-card dp-stack">
             <h4>Storage Identity &amp; Diagnostics</h4>

@@ -11,6 +11,7 @@ import { AppProvider } from '../src/core/AppContext';
 import { startAlarmAuthority } from '../src/core/alarmAuthority';
 import { audioCoordinator } from '../src/core/audioCoordinator';
 import { exportFullJsonBackup, importJsonBackup } from '../src/core/backup';
+import { restoreBackupFile } from '../src/core/restore';
 import { db, getOrInitSettings } from '../src/core/db';
 import { __resetNativeNotificationChannelStateForTests } from '../src/core/nativeAlarms';
 import { createRecord, restoreFromTrash, softDeleteRecord, updateRecord } from '../src/core/repository';
@@ -154,8 +155,13 @@ describe('ALARM-CANCEL-001 deleted and disabled alarms', { timeout: 20_000 }, ()
     const still = await createRecord('alarm', 'Still enabled', daily());
     const backup = await exportFullJsonBackup();
     await softDeleteRecord(deleted.id);
+    // Prompt 1.6 intentionally changed the default: a merge restore keeps the newer local deletion instead of
+    // overwriting it with the older backup copy. An explicit "replace" restore brings it back switched off.
     await importJsonBackup(backup);
-    expect((await db.records.get(deleted.id))?.payload).toMatchObject({ enabled: false });
+    expect((await db.records.get(deleted.id))?.deletedAt).toBeTruthy();
+    expect((await db.records.get(still.id))?.payload).toMatchObject({ enabled: true });
+    await restoreBackupFile(new Blob([backup]), { mode: 'replace', categories: ['records'] });
+    expect(await db.records.get(deleted.id)).toMatchObject({ deletedAt: null, payload: { enabled: false } });
     expect((await db.records.get(still.id))?.payload).toMatchObject({ enabled: true });
   });
 

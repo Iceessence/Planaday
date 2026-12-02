@@ -1,7 +1,7 @@
-import { quietRestoredAlarm } from './alarmSchedule';
-import { strFromU8, strToU8, unzipSync, zip, zipSync } from 'fflate';
+import { strToU8, zip, zipSync } from 'fflate';
 import { PLANADAY_RELEASE } from './releaseInfo';
-import { blobToArrayBuffer, createId, db, getOrInitSettings, legacyBlobHash, mergeSettingsObject, sha256Hex } from './db';
+import { blobToArrayBuffer, db, getOrInitSettings, mergeSettingsObject, sha256Hex } from './db';
+import { restoreBackupFile, type RestoreCategory, type RestoreReport } from './restore';
 import type { AppSettings, LifeRecord, RevisionRecord, TimeLedgerEntry } from './types';
 
 export interface DayplanaBackupPayload {
@@ -9,6 +9,8 @@ export interface DayplanaBackupPayload {
   appVersion?: string;
   schemaVersion?: number;
   exportedAt: string;
+  /** Where the backup was made (no device identifiers). Added in 5.0.12. */
+  exportedFrom?: { platform: string };
   settings: AppSettings;
   records: LifeRecord[];
   revisions: RevisionRecord[];
@@ -28,6 +30,15 @@ export interface BackupIntegrityManifest {
   blobChecksums: Record<string, { size: number; mimeType: string; name: string }>;
 }
 
+function currentPlatform(): string {
+  if (typeof window === 'undefined') return 'web';
+  const w = window as unknown as { Capacitor?: { getPlatform?(): string }; dayplanaDesktop?: { platform?: string } };
+  const native = w.Capacitor?.getPlatform?.();
+  if (native === 'android' || native === 'ios') return native;
+  if (w.dayplanaDesktop) return w.dayplanaDesktop.platform === 'win32' ? 'windows' : 'desktop';
+  return 'web';
+}
+
 async function readBackupSnapshot() {
   const initialized = await getOrInitSettings();
   const [settings, records, revisions, timeLedger, blobs] = await db.transaction('r', [db.settings, db.records, db.revisions, db.timeLedger, db.blobs], () => Promise.all([
@@ -44,6 +55,7 @@ async function readBackupSnapshot() {
     appVersion: PLANADAY_RELEASE.version,
     schemaVersion: PLANADAY_RELEASE.indexedDbSchemaVersion,
     exportedAt: new Date().toISOString(),
+    exportedFrom: { platform: currentPlatform() },
     settings: { ...mergeSettingsObject(initialized, settings), syncAuthToken: undefined, aiApiKey: '', ntfyPushUrl: '',
       entitlement: settings.entitlement ? { ...settings.entitlement, purchaseToken: undefined } : undefined },
     records,
@@ -111,171 +123,41 @@ export async function exportFullZipBackup(): Promise<Blob> {
   return new Blob([zipped.slice()], { type: 'application/zip' });
 }
 
-const PORTABLE_PREFERENCE_KEYS = [
-  'plannerTitle', 'cardRadius', 'mobileLayoutMode', 'uiScalePct', 'hiddenSidebarViews', 'collapsedSidebarGroups',
-  'creationMode', 'themePresetId', 'customTokens', 'colorScheme', 'contrastLevel', 'paperMaterial',
-  'spreadPaperOverrides', 'paperGrain', 'bookSpineShadow', 'binderTabs', 'fontPairing', 'fontSizePx', 'lineHeight',
-  'density', 'iconPack', 'reducedMotion', 'hapticsEnabled', 'rtl', 'locale', 'dayBoundaryHour', 'weekStartsOn',
-  'showWeekends', 'defaultTimeZone', 'secondaryTimeZone', 'timeFormat', 'dailyCapacityHours', 'enabledModules',
-  'startupView', 'calendarDateClickAction', 'spreadPreferences', 'mobilePrimaryTabs', 'mobileNavCustomLabels',
-  'mobileNavFavorites', 'mobileNavConfig', 'homeWidgets', 'todayLeftWidgets', 'todayRightWidgets', 'interfaceMode',
-  'simpleModeOverrides', 'carryForwardTasksInSimpleMode', 'shortcuts', 'clockConfig',
-] as const satisfies readonly (keyof AppSettings)[];
+/** Settings-only import: appearance, planner preferences and module layout. Never records or connections. */
+export const PREFERENCE_RESTORE_CATEGORIES: RestoreCategory[] = ['appearance', 'preferences', 'modules'];
 
+/**
+ * Compatibility wrapper over the staged restore (Prompt 1.6). Uses the safe defaults: records merge without
+ * overwriting newer local copies, and connection, integration, notification and credential settings are kept.
+ */
 export async function importJsonBackup(
   jsonText: string,
   options: { queueForSyncReconcile?: boolean; preferencesOnly?: boolean } = {}
-): Promise<{ importedRecords: number }> {
-  const parsed = JSON.parse(jsonText) as DayplanaBackupPayload;
-  if (!parsed || parsed.format !== 'dayplana-backup-v2' || !Array.isArray(parsed.records)) {
-    throw new Error('Invalid Planaday/Dayplana backup JSON format.');
-  }
-
-  if (options.preferencesOnly) {
-    if (!parsed.settings || typeof parsed.settings !== 'object') throw new Error('Backup preferences are missing.');
-    const preferences = Object.fromEntries(PORTABLE_PREFERENCE_KEYS.flatMap(key =>
-      parsed.settings[key] === undefined ? [] : [[key, parsed.settings[key]]])) as Partial<AppSettings>;
-    await db.transaction('rw', db.settings, async () => {
-      const current = await getOrInitSettings();
-      await db.settings.put(mergeSettingsObject(current, preferences));
-    });
-    return { importedRecords: 0 };
-  }
-
-  const now = new Date().toISOString();
-  await db.transaction('rw', [db.records, db.revisions, db.timeLedger, db.settings, db.outbox], async () => {
-    const current = await getOrInitSettings();
-    if (current.signedInUserId && parsed.settings?.signedInUserId &&
-      (current.signedInServerId !== parsed.settings.signedInServerId || current.signedInUserId !== parsed.settings.signedInUserId)) {
-      throw new Error('Sign in to the account that created this backup before restoring it.');
-    }
-    const existing = await db.records.bulkGet(parsed.records.map(record => record.id));
-    const records = parsed.records.map((record, index) => quietRestoredAlarm(record, existing[index]));
-    if (records.length) await db.records.bulkPut(records);
-    if (parsed.revisions?.length) await db.revisions.bulkPut(parsed.revisions);
-    if (parsed.timeLedger?.length) await db.timeLedger.bulkPut(parsed.timeLedger);
-    if (parsed.settings) {
-      // PD-003: Always clear bound server identity on backup restore so replacement servers
-      // trigger explicit/safe reconciliation rather than falsely reporting "synced"!
-      await db.settings.put({
-        ...parsed.settings,
-        id: 'app-settings',
-        deviceId: current.deviceId,
-        syncAuthToken: undefined,
-        ...(current.aiApiKey
-          ? { aiApiKey: current.aiApiKey, aiEndpoint: current.aiEndpoint, aiConfig: current.aiConfig }
-          : { aiApiKey: '' }),
-        ntfyPushUrl: current.ntfyPushUrl,
-        signedInServerId: current.signedInServerId,
-        signedInUserId: current.signedInUserId,
-        signedInUsername: current.signedInUsername,
-        signedInDisplayName: current.signedInDisplayName,
-        signedInRole: current.signedInRole,
-        entitlement: current.entitlement,
-        lastSyncServerId: undefined,
-        lastSyncEpoch: undefined,
-        restoredFromBackupAt: now,
-      });
-    }
-    if (options.queueForSyncReconcile) {
-      for (const rec of records) {
-        await db.outbox.put({
-          opId: createId('op'),
-          recordId: rec.id,
-          operation: 'upsert',
-          record: rec,
-          baseRev: 0,
-          createdAt: now,
-          attempts: 0,
-        });
-      }
-    }
+): Promise<{ importedRecords: number; report: RestoreReport }> {
+  const { report } = await restoreBackupFile(new Blob([jsonText], { type: 'application/json' }), {
+    categories: options.preferencesOnly ? PREFERENCE_RESTORE_CATEGORIES : undefined,
+    queueForSyncReconcile: options.queueForSyncReconcile,
   });
-
-  return { importedRecords: parsed.records.length };
+  return { importedRecords: report.records.added + report.records.updated + report.records.replaced, report };
 }
 
 export async function importZipBackup(
   zipFile: Blob,
   options: { maxExpandedBytes?: number; preferencesOnly?: boolean } = {}
-): Promise<{ importedRecords: number; importedBlobs: number; verifiedIntegrity: boolean; missingBlobs: string[] }> {
-  const ab = await blobToArrayBuffer(zipFile);
-  let expandedBytes = 0;
-  const maxExpandedBytes = options.maxExpandedBytes ?? 1024 * 1024 * 1024;
-  if (!Number.isFinite(maxExpandedBytes) || maxExpandedBytes <= 0) throw new Error('Invalid backup expansion limit.');
-  const extracted = unzipSync(new Uint8Array(ab), { filter: file => {
-    expandedBytes += file.originalSize;
-    if (expandedBytes > maxExpandedBytes) throw new Error('Backup exceeds the configured expanded-size safety limit.');
-    return file.name === 'dayplana-data.json' || file.name === 'manifest.json' ||
-      (!options.preferencesOnly && /^blobs\/[a-f0-9]{16,64}$/i.test(file.name));
-  } });
-  const dataBytes = extracted['dayplana-data.json'];
-  if (!dataBytes) {
-    throw new Error('Backup ZIP is missing dayplana-data.json');
-  }
-
-  // Verify manifest data digest when manifest.json is present
-  let verifiedIntegrity = Boolean(extracted['manifest.json']);
-  if (extracted['manifest.json']) {
-    const manifest = JSON.parse(strFromU8(extracted['manifest.json'])) as BackupIntegrityManifest;
-    const actualDataHash = await sha256Hex(
-      dataBytes.buffer.slice(dataBytes.byteOffset, dataBytes.byteOffset + dataBytes.byteLength) as ArrayBuffer
-    );
-    if (manifest.dataSha256?.length !== 64) verifiedIntegrity = false;
-    const legacyMatches = !verifiedIntegrity && manifest.dataSha256 === legacyBlobHash(dataBytes.buffer.slice(dataBytes.byteOffset, dataBytes.byteOffset + dataBytes.byteLength) as ArrayBuffer);
-    if (!manifest.dataSha256 || (actualDataHash !== manifest.dataSha256 && !legacyMatches)) {
-      throw new Error('Backup integrity check failed: dayplana-data.json SHA-256 mismatch.');
-    }
-  }
-
-  const jsonText = strFromU8(dataBytes);
-  if (options.preferencesOnly) {
-    await importJsonBackup(jsonText, { preferencesOnly: true });
-    return { importedRecords: 0, importedBlobs: 0, verifiedIntegrity: false, missingBlobs: [] };
-  }
-  const parsed = JSON.parse(jsonText) as DayplanaBackupPayload;
-  const stagedBlobs: Array<import('./types').BlobRecord> = [];
-
-  let importedBlobs = 0;
-  const missingBlobs: string[] = [];
-  for (const meta of parsed.blobsMeta ?? []) {
-    const blobBytes = extracted[`blobs/${meta.hash}`];
-    if (!blobBytes) {
-      missingBlobs.push(meta.hash);
-      verifiedIntegrity = false;
-      continue;
-    }
-    const buf = blobBytes.buffer.slice(blobBytes.byteOffset, blobBytes.byteOffset + blobBytes.byteLength) as ArrayBuffer;
-    if (meta.hash.length === 64) {
-      const actualHash = await sha256Hex(buf);
-      if (actualHash !== meta.hash.toLowerCase()) {
-        throw new Error(
-          `Backup blob integrity mismatch for "${meta.name}" (expected ${meta.hash.slice(0, 12)}…, got ${actualHash.slice(0, 12)}…, ${buf.byteLength}B).`
-        );
-      }
-    }
-    if (meta.hash.length !== 64) {
-      verifiedIntegrity = false;
-      if (legacyBlobHash(buf) !== meta.hash.toLowerCase()) throw new Error(`Legacy backup blob checksum mismatch: ${meta.name}`);
-    }
-    if (buf.byteLength !== meta.size) throw new Error(`Backup blob size mismatch: ${meta.name}`);
-    stagedBlobs.push({
-      hash: meta.hash,
-      mimeType: meta.mimeType,
-      name: meta.name,
-      size: buf.byteLength,
-      createdAt: meta.createdAt,
-      data: buf,
-      synced: false,
-    });
-    importedBlobs++;
-  }
-  const { importedRecords } = await db.transaction('rw', [db.records, db.revisions, db.timeLedger, db.settings, db.outbox, db.blobs], async () => {
-    const result = await importJsonBackup(jsonText);
-    if (stagedBlobs.length) await db.blobs.bulkPut(stagedBlobs);
-    return result;
+): Promise<{ importedRecords: number; importedBlobs: number; verifiedIntegrity: boolean; missingBlobs: string[]; report: RestoreReport }> {
+  const { preview, report } = await restoreBackupFile(zipFile, {
+    categories: options.preferencesOnly ? PREFERENCE_RESTORE_CATEGORIES : undefined,
+    maxExpandedBytes: options.maxExpandedBytes,
   });
-  return { importedRecords, importedBlobs, verifiedIntegrity, missingBlobs };
+  const verifiedIntegrity = !options.preferencesOnly && preview.integrity.dataDigestVerified &&
+    preview.attachments.missing === 0 && preview.attachments.invalid === 0;
+  return {
+    importedRecords: report.records.added + report.records.updated + report.records.replaced,
+    importedBlobs: report.attachments.added + report.attachments.alreadyPresent,
+    verifiedIntegrity,
+    missingBlobs: preview.attachments.missingIds,
+    report,
+  };
 }
 
 export function sanitizeDownloadFilename(rawName: string, fallback = 'planaday-export.txt'): string {
