@@ -2,17 +2,17 @@
 
 ## Active handoff
 
-Updated December 2, 2026 (Pacific time). The owner accepted 5.0.6 full-screen controls and reported excessive volume. The focused Prompt 1.2 alarm audio correction has been verified and released in 5.0.7. Physical listening and overnight acceptance remain open. Prompt 1.3 has not started.
+Updated December 2, 2026 (Pacific time). Prompt 1.3 (Windows storage identity, read-only Storage Diagnostics, and Android/Windows upgrade reliability) is implemented, verified, and released in **5.0.8**. Physical-phone upgrade acceptance and prior physical-phone alarm listening / overnight Doze acceptance remain with the owner. Prompt 1.4 has not started.
 
 | Field | Value |
 | --- | --- |
-| Active prompt | Prompt 1.2 focused audio correction, carrying forward `ALARM-TIMING-001`, `ALARM-CANCEL-001` and `S01.12`. [Record](phases/01.md#prompt-12-alarm-audio-correction) |
-| Branch and baseline | `main` tracks `origin/main`. Audio correction baseline `efab0b6de8e86f35b884fa8bc268873e459431be`. |
-| Versions | [5.0.7 (Android 5042)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.7-rc.1) from `ed0201ba922d9a5d3cc5dc131e478ec8e9179305`. Previous release [5.0.6 (Android 5038)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.6-rc.1). |
-| Verification | 408 automated tests, 3,425 JVM gain assertions, 73 JVM ledger rules and targeted API 36 playback checks passed. Signed upgrade, Windows runtime, browser offline audio and 273 Docker fixture checks passed. [Evidence](TESTING_AND_VERIFICATION.md#prompt-12-alarm-audio-correction) |
-| Compatibility | The signed update kept the Android install identity, settings grant, note and registered alarm. Windows kept its application origin and fixture across reload. Android refreshes native gain parameters from saved alarms when the app reconciles. |
-| Release | [5.0.7 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.7-rc.1) with six anonymous downloads verified. Docker `ghcr.io/iceessence/planaday@sha256:2976997eec9cc10191142021a310fd6145518f973a8dbb742475559d9e27b9d2`, `linux/amd64`. The release notes give the Dockge update and rollback procedure. |
-| Owner actions | Open the signed update once to refresh schedules, then complete physical listening and overnight acceptance. The owner supplies Prompt 1.3 separately. |
+| Active prompt | Prompt 1.3 complete (awaiting physical-phone acceptance): `AUDIT-018` (verified fixed), `S01.02`, `S01.03`, `S30.11`, `S24.08` (desktop/identity scope). [Record](phases/01.md#prompt-13-record) |
+| Branch and baseline | `main` tracks `origin/main`. Prompt 1.3 release commit `e710231d53ad849f24176440907368d80f7f8699` (prior baseline `4f1a8bb`). |
+| Versions | [5.0.8 (Android 5044)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.8-rc.1) from `e710231d53ad849f24176440907368d80f7f8699`. Previous release [5.0.7 (Android 5042)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.7-rc.1). |
+| Verification | 418 automated tests in 52 files (including 10 new Prompt 1.3 tests and native JVM alarm ledger checks), client/server typechecks and production builds passed. Signed Android API 36 in-place upgrade (`5.0.7` 5042 → `5.0.8` 5044) kept records, outbox, branding, onboarding state, permissions, and verified Storage Diagnostics (`http://localhost`, Dexie v3). Isolated Windows portable `5.0.7` → `5.0.8` upgrade kept IndexedDB fixture and sync URLs on `http://127.0.0.1:41932`, verified sandboxed IPC + Storage Diagnostics, exited cleanly on second-instance launch, and refused alternate ports/storage during a live port-`41932` conflict. Docker passed 325/325 isolated checks and anonymous GHCR pull. [Evidence](TESTING_AND_VERIFICATION.md#prompt-13-verification) |
+| Compatibility | No Dexie, SQLite, or sync protocol schema break. Preserves Android package `com.dayplana.planner`, permanent sideload signer `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`, WebView origin `http://localhost`, Windows origin `http://127.0.0.1:41932`, and all 5.0.4–5.0.7 alarm/timer/audio improvements. Legacy debug build `5021` uses a different signer and cannot update in place without a separate clean install. |
+| Release | [5.0.8 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.8-rc.1) with all six assets verified via anonymous download and SHA-256. Docker `ghcr.io/iceessence/planaday@sha256:e1935f9f5db809de6181f81f1b13f874aa4d2c4f1244777a474da833d923721c` (`linux/amd64`; tags `:5.0.8`, `:sha-e710231`; `:latest` untouched). Dockge update and rollback pins are in the release notes. |
+| Owner actions | Test in-place Android upgrade (`5044`) and Windows portable update, inspect **Settings → 3-Mode Sync & Storage → Storage Diagnostics**, and complete remaining physical-phone alarm listening / overnight Doze acceptance. Authorize Prompt 1.4 separately when ready. |
 
 Update this table after every task. Keep detailed audit evidence and security findings in the ignored local directory.
 
