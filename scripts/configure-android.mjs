@@ -73,6 +73,17 @@ if (permissions.length) {
 if (!manifest.includes('android:networkSecurityConfig=')) {
   manifest = manifest.replace('<application', '<application android:networkSecurityConfig="@xml/network_security_config"');
 }
+// Prompt 1.6 (AUDIT-022): keep Android backup on, but never back up or transfer the Keystore-encrypted vault
+// (its key cannot leave the device, so a restored copy could never be decrypted) or re-downloadable music.
+if (!manifest.includes('android:fullBackupContent=')) {
+  manifest = manifest.replace('<application', '<application android:fullBackupContent="@xml/planaday_backup_rules"');
+}
+if (!manifest.includes('android:dataExtractionRules=')) {
+  manifest = manifest.replace('<application', '<application android:dataExtractionRules="@xml/planaday_data_extraction_rules"');
+}
+if (/android:allowBackup="false"/.test(manifest)) {
+  throw new Error('Android backup must stay enabled; exclusions are applied by the Planaday backup rules.');
+}
 if (!manifest.includes('android:usesCleartextTraffic=')) {
   manifest = manifest.replace('<application', '<application android:usesCleartextTraffic="true"');
 }
@@ -430,6 +441,27 @@ writeFileSync(resolve(xmlDir, 'network_security_config.xml'), `<?xml version="1.
     </trust-anchors>
   </base-config>
 </network-security-config>
+`);
+const vaultExclusion = '<exclude domain="sharedpref" path="planaday_device_secrets_v1.xml" />';
+const musicExclusion = '<exclude domain="file" path="planaday_music/" />';
+writeFileSync(resolve(xmlDir, 'planaday_backup_rules.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Everything else (planner data, settings) stays in the system backup. -->
+<full-backup-content>
+    ${vaultExclusion}
+    ${musicExclusion}
+</full-backup-content>
+`);
+writeFileSync(resolve(xmlDir, 'planaday_data_extraction_rules.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. -->
+<data-extraction-rules>
+    <cloud-backup>
+        ${vaultExclusion}
+        ${musicExclusion}
+    </cloud-backup>
+    <device-transfer>
+        ${vaultExclusion}
+    </device-transfer>
+</data-extraction-rules>
 `);
 writeFileSync(manifestPath, manifest);
 writeFileSync(gradlePath, gradle);
