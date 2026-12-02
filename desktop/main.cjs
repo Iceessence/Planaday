@@ -4,7 +4,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog, safeStorage } = require('electron');
+const { createDesktopVault } = require('./secureVault.cjs');
 const {
   LOCAL_HOST,
   LOCAL_PORT,
@@ -455,6 +456,21 @@ if (!gotSingleInstanceLock) {
       electronVersion: process.versions.electron || null,
       platform: process.platform,
     }));
+
+    // Prompt 1.6: OS-protected credential vault (DPAPI). Only Planaday's own local origin may use it.
+    const desktopVault = createDesktopVault({ safeStorage, userDataDir: () => app.getPath('userData') });
+    const fromPlanaday = (event) => {
+      const url = event.senderFrame?.url || '';
+      return url === EXPECTED_LOCAL_ORIGIN || url.startsWith(`${EXPECTED_LOCAL_ORIGIN}/`);
+    };
+    const vaultHandler = (operation) => (event, input) => {
+      if (!fromPlanaday(event)) throw new Error('Vault access refused');
+      return desktopVault[operation](input);
+    };
+    ipcMain.handle('planaday:vault-status', vaultHandler('status'));
+    ipcMain.handle('planaday:vault-read', vaultHandler('read'));
+    ipcMain.handle('planaday:vault-write', vaultHandler('write'));
+    ipcMain.handle('planaday:vault-remove', vaultHandler('remove'));
 
     ipcMain.handle('planaday:new-window', async () => {
       await openAdditionalWindow(appIcon);

@@ -8,6 +8,12 @@ contextBridge.exposeInMainWorld('dayplanaDesktop', {
   platform: process.platform,
   version: '5.0.9',
   getStorageIdentity: () => ipcRenderer.invoke('planaday:get-storage-identity'),
+  vault: {
+    status: () => ipcRenderer.invoke('planaday:vault-status'),
+    read: (input) => ipcRenderer.invoke('planaday:vault-read', input),
+    write: (input) => ipcRenderer.invoke('planaday:vault-write', input),
+    remove: (input) => ipcRenderer.invoke('planaday:vault-remove', input),
+  },
   openNewWindow: () => ipcRenderer.invoke('planaday:new-window'),
   printCurrentWindow: () => ipcRenderer.invoke('planaday:print'),
   onOpenFile: (callback) => {

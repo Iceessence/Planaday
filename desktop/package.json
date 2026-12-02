@@ -21,6 +21,7 @@
       "main.cjs",
       "preload.cjs",
       "storageIdentity.cjs",
+      "secureVault.cjs",
       "web/**/*"
     ],
     "fileAssociations": [

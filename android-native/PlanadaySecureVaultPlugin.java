@@ -68,6 +68,18 @@ public class PlanadaySecureVaultPlugin extends Plugin {
     }
 
     @PluginMethod
+    public synchronized void deleteSecret(PluginCall call) {
+        try {
+            String entry = entryKey(call);
+            boolean existed = storage().contains(entry);
+            if (existed && !storage().edit().remove(entry).commit()) throw new IllegalStateException("Could not remove vault entry");
+            call.resolve(new JSObject().put("deleted", existed));
+        } catch (Exception error) {
+            call.reject("Couldn't update the Android vault");
+        }
+    }
+
+    @PluginMethod
     public synchronized void writeSecret(PluginCall call) {
         try {
             String entry = entryKey(call);
