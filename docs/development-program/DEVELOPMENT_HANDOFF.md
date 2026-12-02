@@ -10,7 +10,7 @@ Updated December 1, 2026 (Pacific time) after Prompt 1.1 acceptance and the 5.0.
 | Next prompt | **1.2, Exact alarm timing, full-screen delivery and Android permissions.** The owner authorizes it separately. |
 | Source prompt path | `docs/development-program/private/phase-01/Prompt_1.02_*.md` (local only). Prompt 1.1 used `Prompt_1.01_*.md`. |
 | Requirement IDs | Done here: ALARM-CANCEL-001. Next: ALARM-TIMING-001, S01.12 |
-| Branch | `codex/planaday-prompt-01`, upstream `origin/codex/planaday-prompt-01`. `main` untouched. |
+| Branch | `main`, upstream `origin/main`, the permanent branch since December 1, 2026. `codex/planaday-prompt-01` is kept as history. |
 | Starting commit | `f92af4c4f2bb11c0b009212ca50c5079edb71524` |
 | Implementation commit | `5896a33c65c4905bcd97a1975cfbf2b88d3ee114`. Later commits are documentation. |
 | Version | 5.0.4, published as [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1): Android 5031, Windows, Docker `sha256:fc101d4f45373b4130de8b6d2d5c507ead0637694b16023851d31f41ce7be0bb`. Next release 5.0.5. |

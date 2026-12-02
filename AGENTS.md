@@ -6,7 +6,7 @@ Start with the [development handoff](docs/development-program/DEVELOPMENT_HANDOF
 
 ## Branch
 
-The active development branch is `codex/planaday-prompt-01` until Phase 01 is safely integrated. `main` then becomes the permanent branch for all developers. Do not create agent-specific branches, worktrees or duplicate checkouts. Never force-push, rewrite history, or merge to `main` before the [transition gate](docs/development-program/GITHUB_RELEASE_MANAGEMENT.md#main-branch-transition) is satisfied.
+All developers work directly on `main` in the shared checkout. It is the permanent branch, and pushing to it publishes nothing. `codex/planaday-prompt-01` is kept as history: never delete it, commit to it, or develop there. Do not create agent-specific branches, worktrees or duplicate checkouts. Never force-push or rewrite history. `main` refuses force-pushes and deletion.
 
 ## Before every task
 

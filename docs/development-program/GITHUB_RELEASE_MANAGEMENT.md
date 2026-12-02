@@ -46,7 +46,7 @@ Owner policy from December 1, 2026. It applies to Codex, Claude Code and Antigra
 | 6. Release | Create `vX.Y.Z-rc.N` with `--target <release commit> --prerelease`. Attach `Planaday-X.Y.Z-Android-<code>.apk`, `Planaday-X.Y.Z-Windows-x64-Portable.exe`, `android-build-info.txt`, `docker-image.txt`, `provenance.json` and `SHA256SUMS.txt`. |
 | 7. Release notes | Changes, downloads, image digest, certificate, update order, Dockge steps with the digest, Windows steps, Android steps, compatibility and rollback, verification by level, known limits. Use [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1) as the template. Keep unresolved review detail out. |
 | 8. Verify publication | Download every asset without signing in and check `SHA256SUMS.txt`. Confirm the tag resolves to the release commit and the registry digest matches. |
-| 9. Records | Add the new digest to `PREVIOUS_IMAGES` in the Docker workflow for the next upgrade test. Update the phase record, progress ledger, handoff, prompt index and draft PR. |
+| 9. Records | Add the new digest to `PREVIOUS_IMAGES` in the Docker workflow for the next upgrade test. Update the phase record, progress ledger, handoff and prompt index. |
 
 Never move a published tag, delete or replace release files, or publish Docker `latest`. A release never deploys anything. The owner updates the server.
 
@@ -77,16 +77,27 @@ Updated December 1, 2026.
 
 ## Main branch transition
 
-**Status, December 1, 2026: technically ready, awaiting owner approval of the changed gate.** Local `main` (`1ade095`) and `origin/main` (`0345fd2`) are ancestors of the phase branch, so the integration is a fast-forward that keeps every commit. Nothing is uncommitted. Private material is untracked.
+**Status: completed December 1, 2026 with the owner's approval of the changes below.** See the [transition record](#transition-record). Local `main` (`1ade095`) and `origin/main` (`0345fd2`) are ancestors of the phase branch, so the integration is a fast-forward that keeps every commit. Nothing is uncommitted. Private material is untracked.
 
 The original gate required Prompts 1.1–1.14 first. An earlier transition needs these changes, which need the owner's approval:
 
 1. **Gate.** `main` may carry unfinished Phase 01 work. Each sub-prompt is published as a prerelease, so `main` is the working branch, not a stable release. Open requirements stay in the [phase record](phases/01.md) and the private register.
 2. **Pushes to `main` publish nothing.** The Docker workflow on this branch already does this. It takes effect on `main` with the fast-forward, because GitHub runs the workflow file from the pushed commit. The first push then runs tests and the isolated image test only. The native workflow builds artifacts but publishes nothing.
-3. **Protect `main`** against force-pushes and deletion. This is a repository setting for the owner to approve. It does not require pull requests.
+3. **Protect `main`** against force-pushes and deletion with a repository ruleset. Pull requests are not required.
 4. **After the transition** `codex/planaday-prompt-01` and PR #2 are kept, not deleted. PR #2 then shows as merged. All instructions name `main` as the permanent branch.
 
 Checks completed for the transition: commits preserved (ancestry verified); tests and builds passing at `5896a33`; private material excluded; version tags guarded; documentation-only pushes do not publish; publishing never deploys; prerelease and stable separated above. Remaining items are listed in the [phase record](phases/01.md#phase-01-tracking-register).
+
+### Transition record
+
+| Check | Result |
+| --- | --- |
+| Approval | Owner approved the proposal on December 1, 2026 |
+| Before | Local `main` `1ade095`, GitHub `main` `0345fd2`, both ancestors of the phase branch. Worktree clean. |
+| Tests | Both TypeScript projects, 358 tests in 47 files and the web build passed at the integration commit |
+| Integration | Fast-forward of local and GitHub `main` to the phase branch head. No merge commit, no rewritten history. |
+| Workflows | Results recorded in the handoff after the first push. |
+| Kept | `codex/planaday-prompt-01` and PR #2 |
 
 ## Disclosure review
 
