@@ -428,7 +428,7 @@ describe('Prompt 1.2 — ALARM-TIMING-001 & S01.12', () => {
     // Android 16 skipped the full-screen launch once four other Planaday notifications were showing and the alert
     // was folded into the app's automatic group (reproduced on an API 36 emulator during the 5.0.6 audit).
     const service = fs.readFileSync(path.resolve('android-native/PlanadayAlarmAudioService.java'), 'utf8');
-    const builder = service.slice(service.indexOf('new NotificationCompat.Builder(this, ALARM_CHANNEL_ID)'));
+    const builder = service.slice(service.indexOf('new NotificationCompat.Builder(this,'));
     expect(builder.indexOf('.setGroup(ACTIVE_ALERT_GROUP)')).toBeGreaterThan(0);
     expect(builder.indexOf('.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)')).toBeGreaterThan(0);
     expect(builder.indexOf('b.setFullScreenIntent(fsPi, true)')).toBeGreaterThan(0);

@@ -20,6 +20,8 @@ The expanded Phase 01 adds 5 owner-reported issues and 39 independent review ent
 
 The [Prompt 1.2 corrective audit](phases/01.md#prompt-12-corrective-audit) records automated and emulator verification for `ALARM-TIMING-001` and `S01.12`, including the `ALARM-CANCEL-001` regression gate. The unified [5.0.6 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.6-rc.1) is published. Physical-device acceptance stays open until the owner checks the signed APK.
 
+The owner confirmed full-screen delivery and controls on 5.0.6 and reported excessive gain. The [5.0.7 audio correction](phases/01.md#prompt-12-alarm-audio-correction) records the resulting follow-up. Overall `ALARM-TIMING-001` physical acceptance remains open.
+
 ## Tracking work against the prompt
 
 - Use the authorized numbered prompt as the implementation scope. Walk every workstream and its completion gate alongside the phase record's source IDs. Create subentries for independently verifiable requirements or acceptance cases under the same ID. Track prompt-only criteria by their exact heading or numbered item.

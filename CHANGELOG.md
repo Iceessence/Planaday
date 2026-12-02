@@ -4,6 +4,14 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.7] — December 2, 2026 — Phase 01 candidate, alarm volume and sound library
+
+- Wake-up alarms apply the individual 0–100% gain on the Android Alarm stream. The editor shows Android volume steps, offers presets and opens Android Sound settings.
+- Gradual volume starts at zero and increases to the selected gain over the configured duration. Silent alarms keep their screen and controls, with vibration independently configurable.
+- Preview the selected volume or the full ramp. Scheduled alarms take priority over previews.
+- The offline library adds Morning Dew, First Light, Forest Awakening, Ocean Sunrise, Bamboo Garden, Celestial Drift, Gentle Rain and Mountain Morning.
+- Alarm reliability diagnostics show applied gain, route, source and observed system volume steps.
+
 ## [5.0.6] — December 1, 2026 — Phase 01 candidate, timer and alarm screen corrections
 
 - Countdown timers that are moved to Trash, deleted on another device, finished, paused or have timer notifications turned off no longer ring from Android's own schedule. A running timer restored from Trash is scheduled again.

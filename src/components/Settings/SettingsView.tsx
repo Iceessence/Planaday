@@ -67,6 +67,7 @@ import type { AdvancedFeatureKey, AppSettings, DailyNotesMode, InterfaceMode, It
 import { DEFAULT_GPU_CONFIG, DEFAULT_MOBILE_NAV_CONFIG, DEFAULT_MODULE_PREFS, DEFAULT_SYNC_POLICY } from '../../core/db';
 import { DEFAULT_MOBILE_PRIMARY_TABS, MOBILE_NAV_LABEL_MAP } from '../Shell/MobileNav';
 import { AlarmReliabilityPanel } from './AlarmReliabilityPanel';
+import { AndroidAlarmVolume } from '../Common/AndroidAlarmVolume';
 import { AndroidReliabilityPanel } from './AndroidReliabilityPanel';
 import { AuthorizedDevices, type DeviceAction, type DeviceSignIn } from './AuthorizedDevices';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
@@ -938,7 +939,7 @@ export const SettingsView: React.FC = () => {
                     <div>
                       <strong>🔊 Native Android Audio Stream Routing &amp; Alarm–Music Coordination</strong>
                       <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
-                        Alarms &amp; timer completions use Android <code>AudioAttributes.USAGE_ALARM</code> (system Alarm volume), completely independent of Media volume. Planaday never silently modifies your system volume.
+                        Wake-up alarms use the Android Alarm stream. Each alarm has its own playback volume. Choose the stream for other alerts below.
                       </div>
                     </div>
                     <button
@@ -973,10 +974,7 @@ export const SettingsView: React.FC = () => {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
                     <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
                       <strong>⏰ Alarms</strong>
-                      <select className="dp-select" value={ar.alarmsStream} onChange={(e) => updateAudioRouting({ alarmsStream: e.target.value as 'alarm' | 'notification' | 'media' })}>
-                        <option value="alarm">System Alarm Volume (USAGE_ALARM)</option>
-                        <option value="notification">System Notification Volume</option>
-                      </select>
+                      <AndroidAlarmVolume />
                       <button type="button" className="dp-btn dp-btn-sm" disabled={testingAudioCat === 'alarm'} onClick={() => void runCategoryTest('alarm', 'Alarm', 'sunrise_harp')}>
                         Test Alarm Stream
                       </button>

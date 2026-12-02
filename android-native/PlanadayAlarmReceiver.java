@@ -143,9 +143,12 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, occurrence);
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_TITLE, (snoozed ? "Snoozed: " : "") + entry.param("title", isTimer ? "Timer Finished" : "Planaday Alarm"));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_BODY, entry.param("body", isTimer ? "Countdown complete" : "Scheduled alarm"));
-            svc.putExtra(PlanadayAlarmAudioService.EXTRA_USAGE, entry.param("usage", "alarm"));
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_USAGE, isTimer ? entry.param("usage", "alarm") : "alarm");
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_SOUND_ID, entry.param("soundId", "sunrise_harp"));
-            svc.putExtra(PlanadayAlarmAudioService.EXTRA_VOLUME, number(entry.param("volume", "0.9"), 0.9f));
+            float gain = number(entry.param("volume", "0.85"), 0.85f);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_VOLUME, gain);
+            svc.putExtra(PlanadayAlarmAudioService.EXTRA_CONFIGURED_VOLUME,
+                    number(entry.param("configuredVolume", ""), gain));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_RAMP_SEC, (int) number(entry.param("rampSec", isTimer ? "0" : "15"), isTimer ? 0f : 15f));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_LOOP, !"false".equals(entry.param("loop", "true")));
             svc.putExtra(PlanadayAlarmAudioService.EXTRA_VIBRATE, !"false".equals(entry.param("vibrate", "true")));

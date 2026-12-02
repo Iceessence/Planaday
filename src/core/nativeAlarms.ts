@@ -370,13 +370,15 @@ export async function scheduleNativeNotification(
   id: string,
   title: string,
   body: string,
-  fireAtMs: number
+  fireAtMs: number,
+  visualOnly = false,
 ): Promise<boolean> {
   if (!Number.isFinite(fireAtMs) || fireAtMs <= Date.now()) return false;
   const cap = getCapacitor();
   const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
   if (!plugin) return false;
-  await ensureNativeNotificationChannel();
+  await (visualOnly ? ensureNativeStatusChannel() : ensureNativeNotificationChannel());
+  const channelId = visualOnly ? PLANADAY_STATUS_CHANNEL_ID : PLANADAY_ALERT_CHANNEL_ID;
   const notifId = hashIdToInt(id);
   try {
     await plugin.schedule({
@@ -385,7 +387,7 @@ export async function scheduleNativeNotification(
           id: notifId,
           title,
           body,
-          channelId: PLANADAY_ALERT_CHANNEL_ID,
+          channelId,
           schedule: { at: new Date(fireAtMs), allowWhileIdle: true },
         },
       ],
@@ -401,7 +403,7 @@ export async function scheduleNativeNotification(
             id: notifId,
             title,
             body,
-            channelId: PLANADAY_ALERT_CHANNEL_ID,
+            channelId,
             schedule: { at: new Date(fireAtMs) },
           },
         ],
@@ -420,15 +422,16 @@ export async function scheduleNativeNotification(
 export async function sendNativeImmediateNotification(
   title: string,
   body: string,
-  delayMs = 0
+  delayMs = 0,
+  visualOnly = false,
 ): Promise<boolean> {
   const cap = getCapacitor();
   const plugin = cap?.isNativePlatform?.() ? cap.Plugins?.LocalNotifications : null;
   if (!plugin) return false;
-  await ensureNativeNotificationChannel();
+  await (visualOnly ? ensureNativeStatusChannel() : ensureNativeNotificationChannel());
   const notifId = hashIdToInt(`now:${Date.now()}:${title}`);
   if (delayMs > 0) {
-    return scheduleNativeNotification(`delay:${notifId}`, title, body, Date.now() + delayMs);
+    return scheduleNativeNotification(`delay:${notifId}`, title, body, Date.now() + delayMs, visualOnly);
   }
   try {
     await plugin.schedule({
@@ -437,14 +440,14 @@ export async function sendNativeImmediateNotification(
           id: notifId,
           title,
           body,
-          channelId: PLANADAY_ALERT_CHANNEL_ID,
+          channelId: visualOnly ? PLANADAY_STATUS_CHANNEL_ID : PLANADAY_ALERT_CHANNEL_ID,
         },
       ],
     });
     return true;
   } catch {
     // Some Android versions prefer an explicit +500ms schedule timestamp over omitted schedule
-    return scheduleNativeNotification(`immed:${notifId}`, title, body, Date.now() + 500);
+    return scheduleNativeNotification(`immed:${notifId}`, title, body, Date.now() + 500, visualOnly);
   }
 }
 
@@ -476,12 +479,12 @@ export function fireLocalAlert(
   if (prefs?.osPushEnabled !== false) {
     const cap = getCapacitor();
     if (cap?.isNativePlatform?.() && cap.Plugins?.LocalNotifications) {
-      void sendNativeImmediateNotification(title, body, 0);
+      void sendNativeImmediateNotification(title, body, 0, true);
       return;
     }
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {
-        new Notification(title, { body, icon: '/icons/icon.svg' });
+        new Notification(title, { body, icon: '/icons/icon.svg', silent: true });
       } catch {
         // fallback to in-app chime/toast
       }

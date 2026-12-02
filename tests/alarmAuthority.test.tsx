@@ -296,6 +296,41 @@ describe('ringing, one-time and restored alarms', () => {
     host.remove();
   });
 
+  it('accepts a blank volume edit, then saves zero, a custom ramp and independent vibration', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => { root!.render(<AppProvider><TimeSuiteView initialTab="alarms" /></AppProvider>); });
+    await act(async () => { await settle(400); });
+    const input = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+    const change = async (element: HTMLInputElement | HTMLSelectElement, value: string) => {
+      await act(async () => {
+        const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(element, value);
+        element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+      });
+    };
+    await change(input('Individual alarm volume percent'), '');
+    expect(input('Individual alarm volume percent').value).toBe('');
+    await change(input('Individual alarm volume percent'), '0');
+    expect(input('Individual alarm volume slider').value).toBe('0');
+    await change(host.querySelector<HTMLSelectElement>('[aria-label="Gradual volume duration"]')!, 'custom');
+    await change(input('Custom alarm ramp seconds'), '5');
+    await change(input('Custom alarm ramp seconds'), '500');
+    const form = input('Individual alarm volume percent').closest('form')!;
+    const vibrate = [...form.querySelectorAll('label')].find(label => label.textContent?.trim() === 'Vibrate')!;
+    await act(async () => { vibrate.querySelector('input')!.click(); });
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await settle(250);
+    });
+    const records = await db.records.where('type').equals('alarm').toArray();
+    expect(records).toHaveLength(1);
+    expect(records[0].payload).toMatchObject({ volume: 0, volumeRampSec: 500, vibrate: false });
+    expect(android.isArmed(records[0].id)).toBe(true);
+    host.remove();
+  });
+
   it('stops a ringing alarm that is deleted, and leaves a test ring of a switched-off alarm alone', async () => {
     const alarm = await createRecord('alarm', 'Ringing', daily());
     await mount();

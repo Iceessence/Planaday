@@ -72,7 +72,7 @@ describe('Capacitor Native Android Notifications & Exact Alarm Fallback', () => 
       ],
     });
 
-    // fireLocalAlert must call Capacitor LocalNotifications instead of WebView Notification()
+    // The visual notification must not add a second audio source.
     schedule.mockClear();
     fireLocalAlert('Timer Done', '1m timer finished', 'bell', {
       enabled: true,
@@ -85,7 +85,7 @@ describe('Capacitor Native Android Notifications & Exact Alarm Fallback', () => 
         expect.objectContaining({
           title: 'Timer Done',
           body: '1m timer finished',
-          channelId: PLANADAY_ALERT_CHANNEL_ID,
+          channelId: PLANADAY_STATUS_CHANNEL_ID,
         }),
       ],
     });

@@ -10,19 +10,16 @@ import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
-import android.media.MediaPlayer;
 import android.os.Build;
-import android.os.Handler;
 import android.os.IBinder;
-import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.util.Base64;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -41,6 +38,7 @@ import java.util.TimeZone;
  */
 public class PlanadayAlarmAudioService extends Service {
     public static final String ALARM_CHANNEL_ID = "planaday_alarm_stream";
+    private static final String VISUAL_ALARM_CHANNEL_ID = "planaday_alarm_controls";
     public static final String REMINDER_CHANNEL_ID = "planaday_reminder_stream";
     public static final int FOREGROUND_NOTIF_ID = 930001;
     /** Notification group used only by the sounding alert, so Android never auto-groups it with other notifications. */
@@ -57,6 +55,7 @@ public class PlanadayAlarmAudioService extends Service {
     public static final String EXTRA_CUSTOM_B64 = "custom_b64";
     public static final String EXTRA_CUSTOM_EXT = "custom_ext";
     public static final String EXTRA_VOLUME = "volume";
+    public static final String EXTRA_CONFIGURED_VOLUME = "configured_volume";
     public static final String EXTRA_RAMP_SEC = "ramp_sec";
     public static final String EXTRA_LOOP = "loop";
     public static final String EXTRA_VIBRATE = "vibrate";
@@ -84,21 +83,25 @@ public class PlanadayAlarmAudioService extends Service {
     public static final String EXTRA_TIMEZONE_ID = "timezone_id";
 
     private static volatile String activeAlertId = null;
+    private static PlanadayAlertPlayer activePlayer;
 
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private MediaPlayer mediaPlayer = null;
+    private String activeKind;
+    private long activeOccurrence;
+    private boolean activeScheduled;
     private Vibrator vibrator = null;
     private AudioManager audioManager = null;
     private AudioFocusRequest focusRequest = null;
     private PowerManager.WakeLock cpuWakeLock = null;
-    private Runnable rampRunnable = null;
     private boolean coordinatedWithMusic = false;
     private boolean autoResumeMusic = true;
-    private File tempCustomFile = null;
     private Notification activeNotification = null;
 
     public static String getActiveAlertId() {
         return activeAlertId;
+    }
+
+    static JSONObject audioSnapshot(Context context) {
+        return activePlayer != null ? activePlayer.snapshot() : PlanadayAlertPlayer.lastSnapshot(context, "alert");
     }
 
     public static void ensureChannels(Context ctx) {
@@ -114,7 +117,6 @@ public class PlanadayAlarmAudioService extends Service {
             );
             alarmCh.setDescription("High-priority alarms and timer completion controls routed via system Alarm volume.");
             alarmCh.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
-            alarmCh.setBypassDnd(true);
             alarmCh.enableVibration(false);
             alarmCh.setSound(null, null); // Audio is driven directly by MediaPlayer with USAGE_ALARM to prevent duplicate sound!
             nm.createNotificationChannel(alarmCh);
@@ -182,8 +184,9 @@ public class PlanadayAlarmAudioService extends Service {
         if (soundId == null || soundId.isEmpty()) soundId = "sunrise_harp";
         String customB64 = intent.getStringExtra(EXTRA_CUSTOM_B64);
         String customExt = intent.getStringExtra(EXTRA_CUSTOM_EXT);
-        float targetVolume = Math.max(0.05f, Math.min(1.0f, intent.getFloatExtra(EXTRA_VOLUME, 0.9f)));
-        int rampSec = Math.max(0, intent.getIntExtra(EXTRA_RAMP_SEC, 15));
+        float targetVolume = PlanadayAlarmGain.normalize(intent.getFloatExtra(EXTRA_VOLUME, 0.85f), 0.85f);
+        float configuredVolume = intent.getFloatExtra(EXTRA_CONFIGURED_VOLUME, targetVolume);
+        int rampSec = Math.max(0, Math.min(PlanadayAlarmGain.MAX_RAMP_SECONDS, intent.getIntExtra(EXTRA_RAMP_SEC, 15)));
         boolean loop = intent.getBooleanExtra(EXTRA_LOOP, true);
         boolean vibrate = intent.getBooleanExtra(EXTRA_VIBRATE, true);
         String musicPolicy = intent.getStringExtra(EXTRA_MUSIC_POLICY);
@@ -204,19 +207,29 @@ public class PlanadayAlarmAudioService extends Service {
         if (revision != null && !PlanadayAlarmScheduler.mayRing(this, alertId, revision)) {
             // Android requires a foreground notification for every foreground start, including this refused one.
             startForeground(FOREGROUND_NOTIF_ID, activeNotification != null ? activeNotification
-                    : buildForegroundNotification(alertId, "Planaday", "Alarm cancelled", false, snoozeMin, kind, 0L, false));
+                    : buildForegroundNotification(alertId, "Planaday", "Alarm cancelled", false, snoozeMin, kind, usageKey, 0L, false));
             if (activeAlertId == null) stopPlaybackAndSelf();
             return START_NOT_STICKY;
         }
 
-        // Prevent overlapping duplicate alarm streams
+        if (activeAlertId != null && ((activeScheduled && revision == null)
+                || (activeAlertId.equals(alertId) && kind.equals(activeKind) && occurrence == activeOccurrence))) {
+            startForeground(FOREGROUND_NOTIF_ID, activeNotification);
+            if (activePlayer != null) activePlayer.markDuplicateSuppressed();
+            return START_NOT_STICKY;
+        }
+
+        PlanadayAlarmAudioPlugin.stopNativePreview();
         stopCurrentMediaOnly();
         String replacedAlertId = activeAlertId;
         activeAlertId = alertId;
+        activeKind = kind;
+        activeOccurrence = occurrence;
+        activeScheduled = revision != null;
         autoResumeMusic = autoResume;
 
         boolean attachFullScreen = "alarm".equals(usageKey) || PlanadayAlarmLedger.KIND_TIMER.equals(kind);
-        Notification notif = buildForegroundNotification(alertId, title, body, showSnooze, snoozeMin, kind, receiverElapsedMs, attachFullScreen);
+        Notification notif = buildForegroundNotification(alertId, title, body, showSnooze, snoozeMin, kind, usageKey, receiverElapsedMs, attachFullScreen);
         activeNotification = notif;
         startForeground(FOREGROUND_NOTIF_ID, notif);
         long notifElapsedMs = SystemClock.elapsedRealtime();
@@ -225,20 +238,27 @@ public class PlanadayAlarmAudioService extends Service {
         // full-screen intent evaluation (which requires the screen to be off or locked). PlanadayAlarmActivity
         // declares turnScreenOn=true and showWhenLocked=true so Android wakes the display as it launches.
 
-        // Coordinate with PlanadayMediaService BEFORE starting alert playback
-        coordinatedWithMusic = true;
-        PlanadayMediaService.onAlertStart(musicPolicy, duckLevel);
-        requestTransientAudioFocus(usageKey, musicPolicy);
+        if (targetVolume > 0) {
+            coordinatedWithMusic = true;
+            PlanadayMediaService.onAlertStart(musicPolicy, duckLevel);
+            requestTransientAudioFocus(usageKey, musicPolicy);
+        } else if (coordinatedWithMusic) {
+            coordinatedWithMusic = false;
+            abandonAudioFocus();
+            PlanadayMediaService.onAlertStop(autoResumeMusic);
+        }
 
         if (vibrate) {
             startVibration(loop);
         }
 
-        String soundSource = startNativeMediaPlayer(usageKey, soundId, customB64, customExt, targetVolume, rampSec, loop);
+        activePlayer = new PlanadayAlertPlayer(this, "alert", usageKey, soundId, configuredVolume,
+                targetVolume, rampSec, loop, () -> { if (!loop) stopPlaybackAndSelf(); });
+        String soundSource = activePlayer.start(customB64, customExt);
         long audioStartWallMs = System.currentTimeMillis();
         long audioStartElapsedMs = SystemClock.elapsedRealtime();
 
-        if (receiverWallMs > 0L && receiverElapsedMs > 0L && occurrence > 0L && soundSource != null) {
+        if (receiverWallMs > 0L && receiverElapsedMs > 0L && occurrence > 0L) {
             PlanadayAlarmLedger.TimingSample sample = new PlanadayAlarmLedger.TimingSample();
             sample.alarmId = alertId;
             sample.kind = kind;
@@ -247,8 +267,9 @@ public class PlanadayAlarmAudioService extends Service {
             sample.receiverWallMs = receiverWallMs;
             sample.receiverLatencyMs = receiverWallMs - occurrence;
             sample.notifDelayMs = Math.max(0L, notifElapsedMs - receiverElapsedMs);
-            sample.audioDelayMs = Math.max(0L, audioStartElapsedMs - receiverElapsedMs);
-            sample.totalOnsetLatencyMs = audioStartWallMs - occurrence;
+            boolean played = !"silent".equals(soundSource) && !"unavailable".equals(soundSource);
+            sample.audioDelayMs = played ? Math.max(0L, audioStartElapsedMs - receiverElapsedMs) : -1L;
+            sample.totalOnsetLatencyMs = played ? audioStartWallMs - occurrence : Long.MIN_VALUE;
             sample.exactPermitted = intent.getBooleanExtra(EXTRA_EXACT_PERMITTED, false);
             sample.fullScreenAllowed = intent.getBooleanExtra(EXTRA_FULLSCREEN_ALLOWED, false);
             sample.fullScreenAttached = attachFullScreen;
@@ -267,8 +288,8 @@ public class PlanadayAlarmAudioService extends Service {
 
         if (replacedAlertId != null && !replacedAlertId.equals(alertId)) {
             // An in-place takeover can report its screen delay synchronously. Store this delivery before switching.
-            boolean switched = soundSource != null && attachFullScreen && PlanadayAlarmActivity.takeOver(replacedAlertId,
-                    buildAlertScreenIntent(alertId, title, body, showSnooze, snoozeMin, kind, receiverElapsedMs));
+            boolean switched = attachFullScreen && PlanadayAlarmActivity.takeOver(replacedAlertId,
+                    buildAlertScreenIntent(alertId, title, body, showSnooze, snoozeMin, kind, usageKey, receiverElapsedMs));
             if (!switched) PlanadayAlarmActivity.finishIfMatching(replacedAlertId);
         }
 
@@ -306,6 +327,7 @@ public class PlanadayAlarmAudioService extends Service {
             boolean showSnooze,
             @Nullable String snoozeMin,
             String kind,
+            String usage,
             long receiverElapsedMs,
             boolean attachFullScreen
     ) {
@@ -324,7 +346,8 @@ public class PlanadayAlarmAudioService extends Service {
         int iconRes = getApplicationInfo().icon;
         if (iconRes == 0) iconRes = android.R.drawable.ic_lock_idle_alarm;
 
-        NotificationCompat.Builder b = new NotificationCompat.Builder(this, ALARM_CHANNEL_ID)
+        NotificationChannel controls = alarmControlsChannel();
+        NotificationCompat.Builder b = new NotificationCompat.Builder(this, controls == null ? ALARM_CHANNEL_ID : controls.getId())
                 .setSmallIcon(iconRes)
                 .setContentTitle(title)
                 .setContentText(body)
@@ -340,6 +363,10 @@ public class PlanadayAlarmAudioService extends Service {
                 .setGroup(ACTIVE_ALERT_GROUP)
                 .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
                 .addAction(0, "Dismiss", dismissPi);
+        if (controls != null && (controls.getSound() != null || controls.shouldVibrate())) {
+            // Channel sound can be customized in Android. A silent notification may then be heads-up only.
+            b.setSilent(true);
+        }
 
         if (showSnooze) {
             Intent snoozeIntent = new Intent(this, PlanadayAlarmReceiver.class);
@@ -350,7 +377,7 @@ public class PlanadayAlarmAudioService extends Service {
         }
 
         if (attachFullScreen) {
-            Intent fsIntent = buildAlertScreenIntent(alertId, title, body, showSnooze, snoozeMin, kind, receiverElapsedMs);
+            Intent fsIntent = buildAlertScreenIntent(alertId, title, body, showSnooze, snoozeMin, kind, usage, receiverElapsedMs);
             PendingIntent fsPi = PendingIntent.getActivity(this, FOREGROUND_NOTIF_ID + 3, fsIntent, piFlags);
             // Android honors USE_FULL_SCREEN_INTENT permission and automatically falls back to a heads-up notification
             // if full-screen intents are restricted on API 34+ or the screen is already interactive.
@@ -360,9 +387,25 @@ public class PlanadayAlarmAudioService extends Service {
         return b.build();
     }
 
+    private NotificationChannel alarmControlsChannel() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null) return null;
+        NotificationChannel channel = manager.getNotificationChannel(ALARM_CHANNEL_ID);
+        if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE
+                || (channel.getSound() == null && !channel.shouldVibrate())) return channel;
+        NotificationChannel controls = manager.getNotificationChannel(VISUAL_ALARM_CHANNEL_ID);
+        if (controls != null) return controls;
+        controls = new NotificationChannel(VISUAL_ALARM_CHANNEL_ID, "Planaday Alarm Controls", channel.getImportance());
+        controls.setSound(null, null);
+        controls.enableVibration(false);
+        controls.setLockscreenVisibility(channel.getLockscreenVisibility());
+        manager.createNotificationChannel(controls);
+        return controls;
+    }
+
     /** The full-screen alert screen for one alert, used by the notification and by an in-place takeover. */
     private Intent buildAlertScreenIntent(String alertId, String title, String body, boolean showSnooze,
-                                          @Nullable String snoozeMin, String kind, long receiverElapsedMs) {
+                                          @Nullable String snoozeMin, String kind, String usage, long receiverElapsedMs) {
         Intent fsIntent = new Intent(this, PlanadayAlarmActivity.class);
         fsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         fsIntent.putExtra(EXTRA_ALERT_ID, alertId);
@@ -371,6 +414,7 @@ public class PlanadayAlarmAudioService extends Service {
         fsIntent.putExtra(EXTRA_LOOP, showSnooze);
         fsIntent.putExtra(EXTRA_SNOOZE_MIN, snoozeMin == null ? "9" : snoozeMin);
         fsIntent.putExtra(EXTRA_KIND, kind);
+        fsIntent.putExtra(EXTRA_USAGE, usage);
         fsIntent.putExtra(EXTRA_RECEIVER_ELAPSED_MS, receiverElapsedMs);
         return fsIntent;
     }
@@ -421,95 +465,6 @@ public class PlanadayAlarmAudioService extends Service {
     }
 
     @Nullable
-    private String startNativeMediaPlayer(
-            String usageKey,
-            String soundId,
-            @Nullable String customB64,
-            @Nullable String customExt,
-            float targetVolume,
-            int rampSec,
-            boolean loop
-    ) {
-        try {
-            File audioFile = null;
-            String soundSource = "synth";
-            if (customB64 != null && !customB64.isEmpty()) {
-                audioFile = writeCustomTempFile(customB64, customExt);
-                soundSource = "custom";
-            } else if (soundId != null && soundId.startsWith("blob:")) {
-                audioFile = resolveCachedCustomSound(this, soundId);
-                soundSource = audioFile != null ? "custom" : "synth_fallback";
-            }
-            if (audioFile == null || !audioFile.exists() || audioFile.length() == 0) {
-                audioFile = ensureSynthWavFile(this, soundId);
-                if (!"synth_fallback".equals(soundSource)) soundSource = "synth";
-            }
-
-            AudioAttributes attrs = buildAudioAttributes(usageKey);
-            MediaPlayer mp = new MediaPlayer();
-            mp.setAudioAttributes(attrs);
-            try {
-                mp.setDataSource(audioFile.getAbsolutePath());
-                mp.prepare();
-            } catch (Exception customFailed) {
-                // If an imported custom sound file is corrupt or unsupported, immediately fall back to built-in tone.
-                mp.reset();
-                mp.setAudioAttributes(attrs);
-                File fallbackWav = ensureSynthWavFile(this, "sunrise_harp");
-                mp.setDataSource(fallbackWav.getAbsolutePath());
-                mp.prepare();
-                soundSource = "synth_fallback";
-            }
-            mp.setLooping(loop);
-
-            float initialVol = (loop && rampSec > 0) ? Math.max(0.15f, targetVolume * 0.25f) : targetVolume;
-            mp.setVolume(initialVol, initialVol);
-            mp.setOnCompletionListener(player -> {
-                if (!loop) {
-                    stopPlaybackAndSelf();
-                }
-            });
-            mp.start();
-            mediaPlayer = mp;
-
-            if (loop && rampSec > 0) {
-                final long startElapsedMs = SystemClock.elapsedRealtime();
-                final long rampMs = rampSec * 1000L;
-                rampRunnable = new Runnable() {
-                    @Override
-                    public void run() {
-                        MediaPlayer cur = mediaPlayer;
-                        if (cur == null) return;
-                        float progress = Math.min(1.0f, (SystemClock.elapsedRealtime() - startElapsedMs) / (float) rampMs);
-                        float v = Math.min(targetVolume, Math.max(0.15f, targetVolume * (0.25f + 0.75f * progress)));
-                        try {
-                            cur.setVolume(v, v);
-                        } catch (Exception ignored) {}
-                        if (progress < 1.0f) {
-                            mainHandler.postDelayed(this, 500);
-                        }
-                    }
-                };
-                mainHandler.postDelayed(rampRunnable, 500);
-            }
-            return soundSource;
-        } catch (Exception ignored) {
-            stopPlaybackAndSelf();
-            return null;
-        }
-    }
-
-    private File writeCustomTempFile(String b64, @Nullable String ext) throws IOException {
-        String safeExt = (ext != null && ext.matches("[a-zA-Z0-9]{1,5}")) ? ext : "mp3";
-        byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
-        File out = new File(getCacheDir(), "planaday_custom_alarm_" + System.currentTimeMillis() + "." + safeExt);
-        try (FileOutputStream fos = new FileOutputStream(out)) {
-            fos.write(bytes);
-        }
-        tempCustomFile = out;
-        return out;
-    }
-
     private void startVibration(boolean loop) {
         if (vibrator == null || !vibrator.hasVibrator()) return;
         long[] pattern = loop ? new long[]{0, 450, 250, 450, 600} : new long[]{0, 220, 100, 220};
@@ -525,28 +480,14 @@ public class PlanadayAlarmAudioService extends Service {
     }
 
     private void stopCurrentMediaOnly() {
-        if (rampRunnable != null) {
-            mainHandler.removeCallbacks(rampRunnable);
-            rampRunnable = null;
-        }
-        if (mediaPlayer != null) {
-            try {
-                if (mediaPlayer.isPlaying()) mediaPlayer.stop();
-                mediaPlayer.release();
-            } catch (Exception ignored) {}
-            mediaPlayer = null;
+        if (activePlayer != null) {
+            activePlayer.stop();
+            activePlayer = null;
         }
         if (vibrator != null) {
             try {
                 vibrator.cancel();
             } catch (Exception ignored) {}
-        }
-        if (tempCustomFile != null) {
-            try {
-                //noinspection ResultOfMethodCallIgnored
-                tempCustomFile.delete();
-            } catch (Exception ignored) {}
-            tempCustomFile = null;
         }
     }
 
@@ -604,7 +545,7 @@ public class PlanadayAlarmAudioService extends Service {
     public static File ensureSynthWavFile(Context ctx, String soundId) throws IOException {
         String key = (soundId == null || soundId.trim().isEmpty()) ? "sunrise_harp" : soundId.trim().replaceAll("[^a-zA-Z0-9_]", "");
         if (key.isEmpty()) key = "sunrise_harp";
-        File wav = new File(ctx.getCacheDir(), "planaday_tone_v1_" + key + ".wav");
+        File wav = new File(ctx.getCacheDir(), "planaday_tone_v2_" + key + ".wav");
         if (wav.exists() && wav.length() > 100) return wav;
 
         double[][] notes = notesForSound(key);
@@ -639,9 +580,12 @@ public class PlanadayAlarmAudioService extends Service {
             }
         }
 
+        double peak = 0;
+        for (double sample : mix) peak = Math.max(peak, Math.abs(sample));
+        double attenuation = peak > 0.82 ? 0.82 / peak : 1.0;
         byte[] pcm = new byte[numSamples * 2];
         for (int i = 0; i < numSamples; i++) {
-            double v = Math.max(-0.98, Math.min(0.98, mix[i]));
+            double v = mix[i] * attenuation;
             short sample = (short) (v * 32767.0);
             pcm[i * 2] = (byte) (sample & 0xFF);
             pcm[i * 2 + 1] = (byte) ((sample >> 8) & 0xFF);

@@ -74,6 +74,7 @@ import {
   startAlarmAuthority,
 } from './alarmAuthority';
 import { audioCoordinator, type PlanadayAudioCategory } from './audioCoordinator';
+import { alarmVolumePercent } from './alarmVolume';
 import {
   computeMonotonicCountdownRemainingMs,
   computeNextAlarmTrigger,
@@ -741,10 +742,10 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const ringAlarm = useCallback(
     async (alarm: LifeRecord, preview: boolean) => {
       const p = normalizeAlarmPayload(alarm.payload as Record<string, unknown>);
-      const vol01 = Math.max(0.05, Math.min(1, ((p.volume ?? settings.notificationPrefs.volume ?? 85) / 100)));
+      const vol01 = alarmVolumePercent(p.volume) / 100;
       previewRingRef.current = preview;
       setRingingAlarm(alarm);
-      if (settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      if (!hasNativeAlarmLedger() && settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
           navigator.vibrate?.([400, 200, 400, 200, 400]);
         } catch {
@@ -752,17 +753,16 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         }
       }
       if (
-        settings.notificationPrefs.osPushEnabled !== false &&
+        !hasNativeAlarmLedger() && settings.notificationPrefs.osPushEnabled !== false &&
         typeof Notification !== 'undefined' &&
         Notification.permission === 'granted'
       ) {
         try {
-          new Notification(`⏰ ${alarm.title}`, { body: `Scheduled alarm at ${p.time} (${p.profile})`, icon: '/icons/icon.svg' });
+          new Notification(`⏰ ${alarm.title}`, { body: `Scheduled alarm at ${p.time} (${p.profile})`, icon: '/icons/icon.svg', silent: true });
         } catch {
           // fallback handled by modal + audio loop
         }
       }
-      if (settings.notificationPrefs.soundEnabled === false) return;
       await audioCoordinator.startAlertLoop({
         alertId: alarm.id,
         category: 'alarm',
@@ -784,7 +784,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   );
 
   // The Ring buttons in the planner are tests of the sound. They work for alarms that are off.
-  const triggerAlarmRing = useCallback((alarm: LifeRecord) => { void ringAlarm(alarm, true); }, [ringAlarm]);
+  const triggerAlarmRing = useCallback((alarm: LifeRecord) => {
+    if (!ringingAlarm || previewRingRef.current) void ringAlarm(alarm, true);
+  }, [ringAlarm, ringingAlarm]);
 
   // Stop an alarm that is deleted or switched off while it rings, here or on another device.
   useEffect(() => {
@@ -932,7 +934,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         void audioCoordinator.playCategoryBurst({
           category: audioCategory,
           soundId: effSound,
-          volume01: Math.max(0.05, Math.min(1, effVolume / 100)),
+          volume01: alarmVolumePercent(effVolume) / 100,
           dedupeKey: override?.dedupeKey ?? `${kind}:${title}`,
           prefs,
         });

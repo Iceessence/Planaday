@@ -11,9 +11,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.media.AudioAttributes;
 import android.media.AudioManager;
-import android.media.MediaPlayer;
+import android.os.Handler;
+import android.os.Looper;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -67,9 +67,12 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     private static final String PREFS_PERM_ASKED = "planaday_perm_asked";
     private static volatile PlanadayAlarmAudioPlugin activeInstance = null;
     private static final ConcurrentLinkedQueue<JSObject> pendingEvents = new ConcurrentLinkedQueue<>();
-    private static final String[] ALARM_PARAMS = {"title", "body", "usage", "soundId", "volume", "rampSec", "loop",
+    private static final String[] ALARM_PARAMS = {"title", "body", "usage", "soundId", "volume", "configuredVolume", "rampSec", "loop",
             "vibrate", "musicPolicy", "duckLevel", "autoResume", "snoozeMin"};
-    private MediaPlayer previewPlayer = null;
+    private static final Handler audioHandler = new Handler(Looper.getMainLooper());
+    private static PlanadayAlertPlayer previewPlayer;
+    private static boolean editorPreview;
+    private static Runnable previewTimeout;
 
     public static boolean isBridgeAttached() {
         PlanadayAlarmAudioPlugin inst = activeInstance;
@@ -431,9 +434,15 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        releasePreviewPlayer();
+        if (activeInstance == this) audioHandler.post(PlanadayAlarmAudioPlugin::stopNativePreview);
         if (activeInstance == this) activeInstance = null;
         super.handleOnDestroy();
+    }
+
+    @Override
+    protected void handleOnPause() {
+        if (editorPreview) stopNativePreview();
+        super.handleOnPause();
     }
 
     public static void dispatchAlarmEvent(String alertId, String action) {
@@ -467,6 +476,8 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         svc.putExtra(PlanadayAlarmAudioService.EXTRA_CUSTOM_B64, call.getString("customBase64", ""));
         svc.putExtra(PlanadayAlarmAudioService.EXTRA_CUSTOM_EXT, call.getString("customExt", "mp3"));
         svc.putExtra(PlanadayAlarmAudioService.EXTRA_VOLUME, call.getFloat("volume", 0.9f));
+        svc.putExtra(PlanadayAlarmAudioService.EXTRA_CONFIGURED_VOLUME,
+                call.getFloat("configuredVolume", call.getFloat("volume", 0.85f)));
         svc.putExtra(PlanadayAlarmAudioService.EXTRA_RAMP_SEC, call.getInt("rampSec", 15));
         svc.putExtra(PlanadayAlarmAudioService.EXTRA_LOOP, Boolean.TRUE.equals(call.getBoolean("loop", true)));
         svc.putExtra(PlanadayAlarmAudioService.EXTRA_VIBRATE, Boolean.TRUE.equals(call.getBoolean("vibrate", true)));
@@ -483,7 +494,6 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
 
     @PluginMethod
     public void stopAlarm(PluginCall call) {
-        releasePreviewPlayer();
         Context ctx = getContext();
         Intent svc = new Intent(ctx, PlanadayAlarmAudioService.class);
         svc.setAction(PlanadayAlarmAudioService.ACTION_STOP);
@@ -496,43 +506,51 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openAlarmVolumeSettings(PluginCall call) {
+        openSettingsIntent(call, new Intent(Settings.ACTION_SOUND_SETTINGS), "Android Sound settings are unavailable");
+    }
+
+    @PluginMethod
+    public void playAlarmPreview(PluginCall call) {
+        audioHandler.post(() -> playAudio(call, true));
+    }
+
+    @PluginMethod
+    public void stopAlarmPreview(PluginCall call) {
+        audioHandler.post(() -> {
+            if (editorPreview) stopNativePreview();
+            call.resolve(new JSObject().put("ok", true));
+        });
+    }
+
+    @PluginMethod
     public void playOnce(PluginCall call) {
-        String usage = call.getString("usage", "alarm");
-        String soundId = call.getString("soundId", "sunrise_harp");
-        String customB64 = call.getString("customBase64", "");
-        String customExt = call.getString("customExt", "mp3");
-        float relVol = Math.max(0.05f, Math.min(1.0f, call.getFloat("volume", 0.85f)));
+        audioHandler.post(() -> playAudio(call, false));
+    }
 
-        try {
-            releasePreviewPlayer();
-            File audioFile;
-            if (customB64 != null && !customB64.isEmpty()) {
-                String safeExt = (customExt != null && customExt.matches("[a-zA-Z0-9]{1,5}")) ? customExt : "mp3";
-                audioFile = new File(getContext().getCacheDir(), "planaday_preview_" + System.currentTimeMillis() + "." + safeExt);
-                try (FileOutputStream fos = new FileOutputStream(audioFile)) {
-                    fos.write(Base64.decode(customB64, Base64.DEFAULT));
-                }
-            } else {
-                audioFile = PlanadayAlarmAudioService.ensureSynthWavFile(getContext(), soundId);
-            }
-
-            AudioAttributes attrs = PlanadayAlarmAudioService.buildAudioAttributes(usage);
-            MediaPlayer mp = new MediaPlayer();
-            mp.setAudioAttributes(attrs);
-            mp.setDataSource(audioFile.getAbsolutePath());
-            mp.setVolume(relVol, relVol);
-            mp.setOnCompletionListener(player -> releasePreviewPlayer());
-            mp.prepare();
-            mp.start();
-            previewPlayer = mp;
-
-            JSObject out = new JSObject();
-            out.put("ok", true);
-            out.put("usage", usage);
-            call.resolve(out);
-        } catch (Exception e) {
-            call.reject("Native test audio failed: " + e.getMessage());
+    private void playAudio(PluginCall call, boolean preview) {
+        if (PlanadayAlarmAudioService.getActiveAlertId() != null || (!preview && editorPreview)) {
+            call.resolve(new JSObject().put("ok", false).put("suppressed", true));
+            return;
         }
+        stopNativePreview();
+        editorPreview = preview;
+        String usage = preview ? "alarm" : call.getString("usage", "alarm");
+        String soundId = call.getString("soundId", "sunrise_harp");
+        float gain = PlanadayAlarmGain.normalize(call.getFloat("volume", 0.85f), 0.85f);
+        int ramp = preview ? Math.max(0, Math.min(PlanadayAlarmGain.MAX_RAMP_SECONDS, call.getInt("rampSec", 0))) : 0;
+        previewPlayer = new PlanadayAlertPlayer(getContext(), preview ? "preview" : "one_shot", usage, soundId,
+                gain, gain, ramp, preview, PlanadayAlarmAudioPlugin::stopNativePreview);
+        String source = previewPlayer.start(call.getString("customBase64", ""), call.getString("customExt", "mp3"));
+        boolean audibleSource = !"unavailable".equals(source) && !"silent".equals(source);
+        if (preview && audibleSource) {
+            previewTimeout = PlanadayAlarmAudioPlugin::stopNativePreview;
+            audioHandler.postDelayed(previewTimeout, ramp <= 0 ? 15_000L : ramp * 1000L + 5000L);
+        } else if (!audibleSource) {
+            stopNativePreview();
+        }
+        call.resolve(new JSObject().put("ok", !"unavailable".equals(source)).put("usage", usage)
+                .put("silent", "silent".equals(source)));
     }
 
     /** Replace the complete set of alarms that may ring on this device. */
@@ -793,6 +811,10 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
 
     @PluginMethod
     public void getAudioDiagnostics(PluginCall call) {
+        audioHandler.post(() -> readAudioDiagnostics(call));
+    }
+
+    private void readAudioDiagnostics(PluginCall call) {
         Context ctx = getContext();
         AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
         AlarmManager alarmMgr = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -818,6 +840,11 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && nm != null) {
             out.put("dndFilter", nm.getCurrentInterruptionFilter());
         }
+        out.put("lastAlert", PlanadayAlarmAudioService.audioSnapshot(ctx));
+        out.put("lastPreview", editorPreview && previewPlayer != null
+                ? previewPlayer.snapshot() : PlanadayAlertPlayer.lastSnapshot(ctx, "preview"));
+        out.put("lastOneShot", !editorPreview && previewPlayer != null
+                ? previewPlayer.snapshot() : PlanadayAlertPlayer.lastSnapshot(ctx, "one_shot"));
         call.resolve(out);
     }
 
@@ -831,13 +858,15 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         call.resolve(new JSObject().put("events", arr));
     }
 
-    private void releasePreviewPlayer() {
+    static void stopNativePreview() {
+        if (previewTimeout != null) {
+            audioHandler.removeCallbacks(previewTimeout);
+            previewTimeout = null;
+        }
         if (previewPlayer != null) {
-            try {
-                if (previewPlayer.isPlaying()) previewPlayer.stop();
-                previewPlayer.release();
-            } catch (Exception ignored) {}
+            previewPlayer.stop();
             previewPlayer = null;
         }
+        editorPreview = false;
     }
 }

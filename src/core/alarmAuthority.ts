@@ -9,6 +9,7 @@ import {
   type AlarmTimingSample,
 } from './alarmSchedule';
 import { resolveAudioStreamForCategory } from './audioCoordinator';
+import { alarmVolumePercent } from './alarmVolume';
 import { blobToArrayBuffer, db, DEFAULT_AUDIO_ROUTING_PREFS, getOrInitSettings } from './db';
 import { cancelNativeNotification, scheduleNativeNotification } from './nativeAlarms';
 import { isRecordVisibleForProfile } from './recordVisibility';
@@ -93,6 +94,7 @@ interface NativeAlarmScheduler {
     usage: string;
     soundId: string;
     volume: string;
+    configuredVolume?: string;
     rampSec: string;
     loop: string;
     vibrate: string;
@@ -279,10 +281,11 @@ async function runReconcile(): Promise<void> {
         body: `${p.time} (${p.profile})`.slice(0, 200),
         usage: resolveAudioStreamForCategory('alarm', routing),
         soundId: p.ringtone && p.ringtone !== 'default' ? p.ringtone : 'sunrise_harp',
-        volume: String(Math.max(0.05, Math.min(1, (p.volume ?? settings.notificationPrefs.volume ?? 85) / 100))),
+        volume: String(settings.notificationPrefs.soundEnabled === false ? 0 : alarmVolumePercent(p.volume) / 100),
+        configuredVolume: String(alarmVolumePercent(p.volume) / 100),
         rampSec: String(p.volumeRampSec ?? 15),
         loop: 'true',
-        vibrate: String(p.vibrate !== false),
+        vibrate: String(settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false),
         musicPolicy: routing.alarmMusicPolicy,
         duckLevel: String(Math.max(0.05, Math.min(0.8, routing.duckLevelPct / 100))),
         autoResume: String(routing.autoResumeMusicAfterAlert),
@@ -367,7 +370,7 @@ async function reconcileNotifications(wanted: LifeRecord[], now: Date): Promise<
     const payload = record.payload as Record<string, unknown>;
     const next = computeNextAlarmTrigger(payload, now);
     const p = normalizeAlarmPayload(payload);
-    if (next) await scheduleNativeNotification(record.id, `Planaday Alarm: ${record.title}`, `${p.time} (${p.profile})`, next.nextFireMs);
+    if (next) await scheduleNativeNotification(record.id, `Planaday Alarm: ${record.title}`, `${p.time} (${p.profile})`, next.nextFireMs, true);
   }
 }
 
@@ -513,7 +516,8 @@ export async function scheduleManagedTimer(opts: {
         body: 'Countdown finished — tap Dismiss to stop.',
         usage: resolveAudioStreamForCategory(opts.category ?? 'timer_completion', routing),
         soundId,
-        volume: String(Math.max(0.05, Math.min(1, effVol / 100))),
+        volume: String(settings.notificationPrefs.soundEnabled === false ? 0 : alarmVolumePercent(effVol) / 100),
+        configuredVolume: String(alarmVolumePercent(effVol) / 100),
         rampSec: '0',
         loop: 'true',
         vibrate: String(settings.notificationPrefs.vibrateEnabled !== false),
@@ -530,7 +534,8 @@ export async function scheduleManagedTimer(opts: {
     opts.timerId,
     `Timer Done: ${opts.label}`,
     `Your Planaday timer "${opts.label}" finished!`,
-    opts.targetWallMs
+    opts.targetWallMs,
+    true
   );
   return { ok, scheduleApi: ok ? 'localNotifications' : 'failed' };
 }

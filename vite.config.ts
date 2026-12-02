@@ -22,7 +22,7 @@ function planadayOfflineManifestPlugin(): Plugin {
           const full = path.join(dir, entry.name);
           if (entry.isDirectory()) {
             walk(full, rel);
-          } else if (/\.(m?js|css|svg|png|webp|woff2|webmanifest|html)$/i.test(entry.name)) {
+          } else if (/\.(m?js|css|svg|png|webp|woff2|webmanifest|html)$/i.test(entry.name) || /^alarm-sounds\/[a-z0-9_]+\.mp3$/.test(rel)) {
             assets.add(`/${rel.replace(/\\/g, '/')}`);
           }
         }

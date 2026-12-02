@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -259,6 +260,9 @@ public class PlanadayAlarmActivity extends Activity {
         activeAlertId = alertId;
         kind = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_KIND);
         if (kind == null || kind.isEmpty()) kind = PlanadayAlarmLedger.KIND_MAIN;
+        String usage = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_USAGE);
+        setVolumeControlStream("notification".equals(usage) ? AudioManager.STREAM_NOTIFICATION
+                : "media".equals(usage) ? AudioManager.STREAM_MUSIC : AudioManager.STREAM_ALARM);
 
         String title = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_TITLE);
         String body = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_BODY);

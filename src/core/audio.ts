@@ -1,6 +1,7 @@
 // Offline Web Audio Synthesized Ambient Soundscapes, Alarm Ringtones, Custom Blob Audio & Chimes
 import { getBlobObjectUrl } from './db';
 import type { AlarmRingtoneId } from './alarmSchedule';
+import { alarmRampSeconds, playbackGain, rampGain } from './alarmVolume';
 
 export type SoundscapeChannel = 'brown' | 'pink' | 'white' | 'rain' | 'cafe' | 'lofi';
 
@@ -10,18 +11,30 @@ export interface AlarmRingtoneDef {
   emoji: string;
   description: string;
   loopIntervalMs: number;
+  category: 'Piano and melodic' | 'Ambient' | 'Nature' | 'Traditional alarms';
+  bundled?: boolean;
 }
 
 export const ALARM_RINGTONES: AlarmRingtoneDef[] = [
-  { id: 'sunrise_harp', name: 'Sunrise Harp', emoji: '🌅', description: 'Warm ascending harp arpeggio', loopIntervalMs: 2600 },
-  { id: 'classic_bell', name: 'Classic Twin Bell', emoji: '🔔', description: 'Crisp nostalgic double-ring bell', loopIntervalMs: 2100 },
-  { id: 'radar_pulse', name: 'Radar Pulse', emoji: '📡', description: 'Modern rhythmic smartphone pulse', loopIntervalMs: 2000 },
-  { id: 'morning_chimes', name: 'Morning Chimes', emoji: '🎐', description: 'Peaceful pentatonic wind chimes', loopIntervalMs: 2800 },
-  { id: 'retro_digital', name: 'Retro Bedside Beep', emoji: '📟', description: 'Classic digital 4-beep clock', loopIntervalMs: 1800 },
-  { id: 'bright_marimba', name: 'Bright Marimba', emoji: '🎵', description: 'Cheerful upbeat wake-up melody', loopIntervalMs: 2400 },
-  { id: 'zen_bowl', name: 'Zen Singing Bowl', emoji: '🪷', description: 'Deep resonant temple harmonic', loopIntervalMs: 3200 },
-  { id: 'urgent_siren', name: 'Urgent Wake Alert', emoji: '🚨', description: 'High-contrast dual-tone wake-up', loopIntervalMs: 1700 },
+  { id: 'sunrise_harp', name: 'Sunrise Harp', emoji: '🌅', description: 'Warm ascending harp arpeggio', loopIntervalMs: 2600, category: 'Piano and melodic' },
+  { id: 'classic_bell', name: 'Classic Twin Bell', emoji: '🔔', description: 'Crisp nostalgic double-ring bell', loopIntervalMs: 2100, category: 'Traditional alarms' },
+  { id: 'radar_pulse', name: 'Radar Pulse', emoji: '📡', description: 'Modern rhythmic smartphone pulse', loopIntervalMs: 2000, category: 'Traditional alarms' },
+  { id: 'morning_chimes', name: 'Morning Chimes', emoji: '🎐', description: 'Peaceful pentatonic wind chimes', loopIntervalMs: 2800, category: 'Piano and melodic' },
+  { id: 'retro_digital', name: 'Retro Bedside Beep', emoji: '📟', description: 'Classic digital 4-beep clock', loopIntervalMs: 1800, category: 'Traditional alarms' },
+  { id: 'bright_marimba', name: 'Bright Marimba', emoji: '🎵', description: 'Cheerful upbeat wake-up melody', loopIntervalMs: 2400, category: 'Piano and melodic' },
+  { id: 'zen_bowl', name: 'Zen Singing Bowl', emoji: '🪷', description: 'Deep resonant temple harmonic', loopIntervalMs: 3200, category: 'Ambient' },
+  { id: 'urgent_siren', name: 'Urgent Wake Alert', emoji: '🚨', description: 'High-contrast dual-tone wake-up', loopIntervalMs: 1700, category: 'Traditional alarms' },
+  { id: 'morning_dew', name: 'Morning Dew', emoji: '🎹', description: 'Warm, widely spaced piano notes', loopIntervalMs: 16000, category: 'Piano and melodic', bundled: true },
+  { id: 'first_light', name: 'First Light', emoji: '🌤️', description: 'Slowly evolving warm tones', loopIntervalMs: 16000, category: 'Ambient', bundled: true },
+  { id: 'forest_awakening', name: 'Forest Awakening', emoji: '🌿', description: 'Soft birdsong and forest ambience', loopIntervalMs: 16000, category: 'Nature', bundled: true },
+  { id: 'ocean_sunrise', name: 'Ocean Sunrise', emoji: '🌊', description: 'Soft waves and distant melodic tones', loopIntervalMs: 16000, category: 'Nature', bundled: true },
+  { id: 'bamboo_garden', name: 'Bamboo Garden', emoji: '🎋', description: 'Mellow bamboo chimes over flowing water', loopIntervalMs: 16000, category: 'Nature', bundled: true },
+  { id: 'celestial_drift', name: 'Celestial Drift', emoji: '✨', description: 'Airy pads with delicate bells', loopIntervalMs: 16000, category: 'Ambient', bundled: true },
+  { id: 'gentle_rain', name: 'Gentle Rain', emoji: '🌧️', description: 'Light rainfall with soft piano', loopIntervalMs: 16000, category: 'Nature', bundled: true },
+  { id: 'mountain_morning', name: 'Mountain Morning', emoji: '🏔️', description: 'Airy flute and a light breeze', loopIntervalMs: 16000, category: 'Nature', bundled: true },
 ];
+
+export const ALARM_SOUND_CATEGORIES = ['Piano and melodic', 'Ambient', 'Nature', 'Traditional alarms'] as const;
 
 export function getRingtoneLabel(ringtoneId?: string, customName?: string): string {
   if (!ringtoneId) return '🌅 Sunrise Harp';
@@ -32,7 +45,7 @@ export function getRingtoneLabel(ringtoneId?: string, customName?: string): stri
 
 type ToneDef = { freq: number; delay: number; dur: number; wave: OscillatorType; gainMul?: number };
 
-const RINGTONE_PATTERNS: Record<AlarmRingtoneId, ToneDef[]> = {
+const RINGTONE_PATTERNS: Partial<Record<AlarmRingtoneId, ToneDef[]>> & { sunrise_harp: ToneDef[] } = {
   sunrise_harp: [
     { freq: 392.0, delay: 0.0, dur: 0.55, wave: 'sine' },
     { freq: 493.88, delay: 0.16, dur: 0.55, wave: 'sine' },
@@ -112,8 +125,10 @@ class OfflineAudioEngine {
     lofi: 0,
   };
   private alarmIntervalId: number | null = null;
+  private alarmRampTimeoutId: number | null = null;
   private activeHtmlAudio: HTMLAudioElement | null = null;
   private activeObjectUrl: string | null = null;
+  private activeAlarmGain: GainNode | null = null;
   private generation = 0;
   private alarmOscillators = new Set<OscillatorNode>();
 
@@ -129,26 +144,30 @@ class OfflineAudioEngine {
     return this.ctx;
   }
 
-  private playToneSequence(notes: ToneDef[], volume: number, alarm = false) {
+  private playToneSequence(notes: ToneDef[], volume: number, alarmOutput?: GainNode) {
     if (!Number.isFinite(volume) || volume <= 0) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    const clampedVol = Math.max(0.01, Math.min(1, volume));
+    const clampedVol = playbackGain(volume);
     const now = ctx.currentTime;
+    const multiplier = ({ wave, gainMul }: ToneDef) => gainMul ?? (wave === 'square' ? 0.38 : 0.72);
+    const maxOverlap = Math.max(...notes.map(({ delay: at }) => notes.reduce((sum, note) =>
+      note.delay <= at && note.delay + note.dur > at ? sum + multiplier(note) : sum, 0)));
+    const attenuation = maxOverlap > 0.82 ? 0.82 / maxOverlap : 1;
 
     notes.forEach(({ freq, delay, dur, wave, gainMul }) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = wave;
-      const defaultMul = wave === 'square' ? 0.38 : 0.72;
-      const peakGain = clampedVol * (gainMul ?? defaultMul);
+      const peakGain = clampedVol * multiplier({ freq, delay, dur, wave, gainMul }) * attenuation;
       osc.frequency.setValueAtTime(freq, now + delay);
-      gain.gain.setValueAtTime(0.001, now + delay);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.005, peakGain), now + delay + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+      gain.gain.setValueAtTime(0, now + delay);
+      gain.gain.linearRampToValueAtTime(peakGain, now + delay + 0.02);
+      gain.gain.exponentialRampToValueAtTime(peakGain * 0.001, now + delay + dur - 0.01);
+      gain.gain.linearRampToValueAtTime(0, now + delay + dur);
       osc.connect(gain);
-      gain.connect(ctx.destination);
-      if (alarm) this.alarmOscillators.add(osc);
+      gain.connect(alarmOutput ?? ctx.destination);
+      if (alarmOutput) this.alarmOscillators.add(osc);
       osc.onended = () => { this.alarmOscillators.delete(osc); osc.disconnect(); gain.disconnect(); };
       osc.start(now + delay);
       osc.stop(now + delay + dur + 0.04);
@@ -197,101 +216,105 @@ class OfflineAudioEngine {
     this.playToneSequence(patterns[type] ?? patterns.bell, volume);
   }
 
-  /**
-   * Plays a single preview burst of any built-in musical ringtone OR a custom uploaded audio blob (`blob:<hash>`).
-   */
-  public async playRingtoneOnce(ringtoneId = 'sunrise_harp', volume = 0.75): Promise<void> {
-    if (!Number.isFinite(volume) || volume <= 0) return;
-    const clampedVol = Math.min(1, volume);
-    const generation = this.generation;
-    if (ringtoneId.startsWith('blob:')) {
-      const hash = ringtoneId.slice(5);
-      const url = await getBlobObjectUrl(hash, false, true).catch(() => null);
-      if (generation !== this.generation) { if (url) URL.revokeObjectURL(url); return; }
-      if (url && typeof Audio !== 'undefined') {
-        this.stopAlarmLoop();
-        this.activeObjectUrl = url;
-        const audio = new Audio(url);
-        audio.volume = clampedVol;
-        this.activeHtmlAudio = audio;
-        audio.onended = () => { if (this.activeHtmlAudio === audio) this.stopAlarmLoop(); };
-        try {
-          await audio.play();
-          return;
-        } catch {
-          if (this.activeHtmlAudio !== audio) return;
-          this.stopAlarmLoop();
-          // fallback to synth if autoplay blocked
-        }
-      }
-    }
-    const key = (Object.prototype.hasOwnProperty.call(RINGTONE_PATTERNS, ringtoneId) ? ringtoneId : 'sunrise_harp') as AlarmRingtoneId;
-    this.playToneSequence(RINGTONE_PATTERNS[key], clampedVol);
+  public playRingtoneOnce(ringtoneId = 'sunrise_harp', volume = 0.75): Promise<void> {
+    return this.playAlarmSound(ringtoneId, playbackGain(volume), 0, false);
   }
 
-  /**
-   * Starts a continuous looping alarm ringtone with gradual volume ramp-in until stopAlarmLoop() is called.
-   */
-  public startAlarmLoop(ringtoneId = 'sunrise_harp', targetVolume = 0.85, rampSec = 20): void {
-    this.stopAlarmLoop();
-    if (!Number.isFinite(targetVolume) || targetVolume <= 0) return;
-    const generation = this.generation;
-    const clampedTarget = Math.min(1, targetVolume);
-    const startedAt = Date.now();
-    const rampMs = Number.isFinite(rampSec) ? Math.max(1, rampSec * 1000) : 20000;
+  public startAlarmLoop(ringtoneId = 'sunrise_harp', volume = 0.85, rampSec = 20): Promise<void> {
+    return this.playAlarmSound(ringtoneId, playbackGain(volume), alarmRampSeconds(rampSec, 20) * 1000, true);
+  }
 
-    if (ringtoneId.startsWith('blob:')) {
-      const hash = ringtoneId.slice(5);
-      void getBlobObjectUrl(hash, false, true).catch(() => null).then((url) => {
-        if (generation !== this.generation) { if (url) URL.revokeObjectURL(url); return; }
-        if (url && typeof Audio !== 'undefined') {
-          this.activeObjectUrl = url;
-          const audio = new Audio(url);
-          audio.loop = true;
-          audio.volume = Math.min(clampedTarget, Math.max(0.15, clampedTarget * 0.35));
-          this.activeHtmlAudio = audio;
-          audio.play().catch(() => {
-            if (generation !== this.generation) return;
-            this.stopAlarmLoop();
-            this.startSynthAlarmLoop('sunrise_harp', clampedTarget, rampMs, startedAt);
-          });
-          this.alarmIntervalId = window.setInterval(() => {
-            if (!this.activeHtmlAudio) return;
-            const progress = Math.min(1, (Date.now() - startedAt) / rampMs);
-            this.activeHtmlAudio.volume = Math.min(clampedTarget, Math.max(0.15, clampedTarget * (0.25 + 0.75 * progress)));
-          }, 800);
-        } else {
-          this.startSynthAlarmLoop('sunrise_harp', clampedTarget, rampMs, startedAt);
-        }
-      });
+  private async playAlarmSound(ringtoneId: string, target: number, rampMs: number, loop: boolean) {
+    this.stopAlarmLoop();
+    if (target === 0) return;
+    const generation = this.generation;
+    const custom = ringtoneId.startsWith('blob:');
+    const def = ALARM_RINGTONES.find(ringtone => ringtone.id === ringtoneId);
+    const customUrl = custom ? await getBlobObjectUrl(ringtoneId.slice(5), false, true).catch(() => null) : null;
+    if (generation !== this.generation) {
+      if (customUrl) URL.revokeObjectURL(customUrl);
       return;
     }
 
-    const key = (Object.prototype.hasOwnProperty.call(RINGTONE_PATTERNS, ringtoneId) ? ringtoneId : 'sunrise_harp') as AlarmRingtoneId;
-    this.startSynthAlarmLoop(key, clampedTarget, rampMs, startedAt);
+    const path = customUrl ?? (def?.bundled ? `${import.meta.env.BASE_URL}alarm-sounds/${def.id}.mp3` : null);
+    let startedAt = performance.now();
+    if (path && typeof Audio !== 'undefined') {
+      const audio = new Audio(path);
+      this.activeObjectUrl = customUrl;
+      this.activeHtmlAudio = audio;
+      audio.loop = loop;
+      audio.volume = rampGain(target, 0, rampMs);
+      let playing = false;
+      const useFallback = () => {
+        if (generation !== this.generation) return;
+        this.stopAlarmLoop();
+        this.startSynthPlayback('sunrise_harp', target, rampMs, playing ? performance.now() - startedAt : 0, loop);
+      };
+      audio.onerror = useFallback;
+      audio.onended = () => {
+        if (this.activeHtmlAudio === audio) this.stopAlarmLoop();
+      };
+      try {
+        await audio.play();
+        if (generation !== this.generation) return;
+        playing = true;
+        startedAt = performance.now();
+        if (rampMs > 0) {
+          const applyGain = () => {
+            if (this.activeHtmlAudio !== audio) return;
+            const elapsed = performance.now() - startedAt;
+            audio.volume = rampGain(target, elapsed, rampMs);
+            if (elapsed < rampMs) {
+              this.alarmRampTimeoutId = window.setTimeout(applyGain, Math.min(50, rampMs - elapsed));
+            }
+          };
+          applyGain();
+        }
+      } catch {
+        useFallback();
+      }
+      return;
+    }
+
+    if (customUrl) URL.revokeObjectURL(customUrl);
+    this.startSynthPlayback(def?.id ?? 'sunrise_harp', target, rampMs, 0, loop);
   }
 
-  private startSynthAlarmLoop(key: AlarmRingtoneId, targetVolume: number, rampMs: number, startedAt: number) {
-    const def = ALARM_RINGTONES.find((r) => r.id === key) ?? ALARM_RINGTONES[0];
-    const playStep = () => {
-      const progress = Math.min(1, (Date.now() - startedAt) / rampMs);
-      const vol = Math.min(targetVolume, Math.max(0.12, targetVolume * (0.3 + 0.7 * progress)));
-      this.playToneSequence(RINGTONE_PATTERNS[key], vol, true);
-    };
-    playStep();
-    this.alarmIntervalId = window.setInterval(playStep, def.loopIntervalMs);
+  private startSynthPlayback(id: AlarmRingtoneId, target: number, rampMs: number, elapsed: number, loop: boolean) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const notes = RINGTONE_PATTERNS[id] ?? RINGTONE_PATTERNS.sunrise_harp;
+    const interval = ALARM_RINGTONES.find(ringtone => ringtone.id === id)?.loopIntervalMs ?? 2600;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(rampGain(target, elapsed, rampMs), ctx.currentTime);
+    if (rampMs > elapsed) {
+      gain.gain.linearRampToValueAtTime(target, ctx.currentTime + (rampMs - elapsed) / 1000);
+    }
+    gain.connect(ctx.destination);
+    this.activeAlarmGain = gain;
+    const play = () => this.playToneSequence(notes, 1, gain);
+    play();
+    if (loop) this.alarmIntervalId = window.setInterval(play, interval);
   }
 
   public stopAlarmLoop(): void {
     this.generation++;
+    this.activeAlarmGain?.disconnect();
+    this.activeAlarmGain = null;
     for (const osc of this.alarmOscillators) { try { osc.stop(); } catch { /* already stopped */ } }
     this.alarmOscillators.clear();
     if (this.alarmIntervalId !== null) {
       window.clearInterval(this.alarmIntervalId);
       this.alarmIntervalId = null;
     }
+    if (this.alarmRampTimeoutId !== null) {
+      window.clearTimeout(this.alarmRampTimeoutId);
+      this.alarmRampTimeoutId = null;
+    }
     if (this.activeHtmlAudio) {
       try {
+        this.activeHtmlAudio.onerror = null;
+        this.activeHtmlAudio.onended = null;
         this.activeHtmlAudio.pause();
         this.activeHtmlAudio.currentTime = 0;
       } catch {

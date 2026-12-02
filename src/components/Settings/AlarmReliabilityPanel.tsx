@@ -9,6 +9,7 @@ import {
   alarmScheduleRevision, computeNextAlarmTrigger, formatFullScreenDelay, formatSignedLatency, formatStageDelay, summarizeTimingSamples,
 } from '../../core/alarmSchedule';
 import { db } from '../../core/db';
+import { audioCoordinator, type NativeAudioDiagnostics } from '../../core/audioCoordinator';
 import {
   detectRuntimePlatform,
   openNativeExactAlarmSettings,
@@ -39,6 +40,7 @@ export function AlarmReliabilityPanel() {
   const pendingIds = useLiveQuery(async () => new Set((await db.outbox.toArray()).map(op => op.recordId)), []) ?? new Set<string>();
   const conflicts = useLiveQuery(() => conflictedAlarmIds(), []) ?? new Set<string>();
   const [registry, setRegistry] = useState<NativeAlarmRegistry | null>(null);
+  const [audio, setAudio] = useState<NativeAudioDiagnostics | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const android = hasNativeAlarmLedger();
@@ -47,6 +49,7 @@ export function AlarmReliabilityPanel() {
   const refresh = useCallback(async () => {
     try {
       setRegistry(await readNativeAlarmRegistry());
+      setAudio(await audioCoordinator.getNativeAudioDiagnostics());
       setMessage('');
     } catch {
       setMessage('Android did not return its alarm state. The state on this device is unknown.');
@@ -96,6 +99,7 @@ export function AlarmReliabilityPanel() {
         revision: alarmScheduleRevision(item.payload as Record<string, unknown>),
         native: registry?.entries.find(entry => entry.alarmId === item.id) ?? null,
       })),
+      audio: android ? await audioCoordinator.getNativeAudioDiagnostics() : null,
       timingSummary,
       timingSamples,
       events: registry?.events ?? [],
@@ -108,7 +112,7 @@ export function AlarmReliabilityPanel() {
     }
   };
 
-  if (!alarms.length && !registry?.events.length && !timingSamples.length) return null;
+  if (!alarms.length && !registry?.events.length && !timingSamples.length && !audio?.lastAlert && !audio?.lastPreview) return null;
 
   const hasInexactEntries = android && (
     registry?.canScheduleExactAlarms === false ||
@@ -126,6 +130,27 @@ export function AlarmReliabilityPanel() {
             ? 'Windows desktop runs alarms while Planaday stays open in the system tray and the PC is awake. Alarms cannot wake a sleeping, hibernating, or shut-down PC, or ring after you quit Planaday.'
             : 'Web browsers ring alarms only while Planaday stays open in an active tab. Background tab throttling, closed browsers, or device sleep will delay or prevent delivery.'}
       </p>
+
+      {audio?.nativeAvailable && (
+        <details className="dp-details">
+          <summary>Native playback gain and volume steps</summary>
+          <p className="dp-muted">Gain is the software multiplier. Android volume steps reflect the system stream setting. Physical loudness depends on the sound, device and output.</p>
+          <button type="button" className="dp-btn dp-btn-sm" onClick={() => void refresh()}>Refresh audio diagnostics</button>
+          {([['Alert', audio.lastAlert], ['Editor preview', audio.lastPreview], ['One-shot alert', audio.lastOneShot]] as const)
+            .map(([label, sample]) => sample && (
+              <div key={label} className="dp-card" style={{ padding: 8, marginTop: 8 }}>
+                <strong>{label}</strong>
+                <div>{sample.configuredVolumePercent}% configured · {Number(sample.targetGain.toFixed(4))} target gain · {sample.soundSource} · {sample.usage} stream</div>
+                <div>Applied gain {sample.initialGain == null ? '—' : Number(sample.initialGain.toFixed(4))} initial · {sample.maximumAppliedGain == null ? '—' : Number(sample.maximumAppliedGain.toFixed(4))} peak · {sample.lastAppliedGain == null ? '—' : Number(sample.lastAppliedGain.toFixed(4))} latest</div>
+                <div>{sample.rampSec}s ramp · {(sample.rampElapsedMs / 1000).toFixed(1)}s at latest gain update · {sample.rampComplete ? 'target reached' : 'target pending'}</div>
+                <div>Alarm {sample.alarmVolumeAtStart} → {sample.alarmVolume}/{sample.alarmMaxVolume} · Media {sample.mediaVolumeAtStart} → {sample.mediaVolume}</div>
+                <div>{sample.intentionallySilent ? 'Intentionally silent' : sample.playbackStarted ? 'Playback started' : 'Playback unavailable'}
+                  {sample.fallbackUsed ? ' · fallback used' : ''}{sample.duplicateSuppressed ? ' · duplicate suppressed' : ''}
+                  {sample.systemVolumeChangeObserved ? ' · system adjustment observed' : ' · no system adjustment observed'}</div>
+              </div>
+            ))}
+        </details>
+      )}
 
       {status.lastError && (
         <p role="alert">

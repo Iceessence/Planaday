@@ -1,5 +1,15 @@
 # Testing and verification
 
+## Prompt 1.2 alarm audio correction
+
+The [audio correction record](phases/01.md#prompt-12-alarm-audio-correction) tracks the 5.0.7 scope. The prior owner check passed full-screen presentation and failed alarm volume. Physical listening and overnight idle remain open.
+
+- The focused baseline suite reproduced six failures in gain normalization and legacy stream routing.
+- All 408 automated tests passed in 50 files, including blank-to-zero input, custom ramp persistence, cancellation, timers, gain boundaries and sound IDs.
+- Standalone Java verification passed 3,425 gain and ramp assertions and 73 existing ledger rules. Client and server typechecks, the production web and server builds, and the Android API 36 test APK build passed.
+- The offline manifest contains every [new asset](ALARM_AUDIO_ASSETS.md). FFmpeg decoded all eight and measured peaks between −17.62 and −14.12 dBFS.
+- API 36 native playback covered 0%, 1%, 2%, 5%, 10%, 25%, 50% and 100% with ramps on and off. It verified Alarm and Media index combinations, a five-second ramp capped at 1%, missing and corrupt audio fallback, native previews for all eight sounds, preview preemption and a quiet countdown on the Notification stream. The actual applied gain came from calls to the player. Physical loudness requires listening on the phone.
+
 ## Prompt 1.2 corrective audit for 5.0.6
 
 | Gate | Local result |

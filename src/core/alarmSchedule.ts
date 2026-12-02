@@ -1,5 +1,6 @@
 // Pure Alarm Scheduling & Next-Trigger Computation Utilities
 // Shared by TimeSuiteView, AppContext global alarm loop, and Capacitor native OS scheduling.
+import { alarmRampSeconds, alarmVolumePercent } from './alarmVolume';
 
 export type AlarmRingtoneId =
   | 'sunrise_harp'
@@ -9,7 +10,15 @@ export type AlarmRingtoneId =
   | 'retro_digital'
   | 'bright_marimba'
   | 'zen_bowl'
-  | 'urgent_siren';
+  | 'urgent_siren'
+  | 'morning_dew'
+  | 'first_light'
+  | 'forest_awakening'
+  | 'ocean_sunrise'
+  | 'bamboo_garden'
+  | 'celestial_drift'
+  | 'gentle_rain'
+  | 'mountain_morning';
 
 export interface AlarmPayload {
   time: string; // HH:MM (24h)
@@ -46,13 +55,13 @@ export function normalizeAlarmPayload(raw: Record<string, unknown>): AlarmPayloa
     scheduleDate: typeof raw.scheduleDate === 'string' && raw.scheduleDate ? raw.scheduleDate : null,
     ringtone: typeof raw.ringtone === 'string' && raw.ringtone ? raw.ringtone : 'sunrise_harp',
     ringtoneName: typeof raw.ringtoneName === 'string' ? raw.ringtoneName : undefined,
-    volume: typeof raw.volume === 'number' && Number.isFinite(raw.volume) ? Math.max(5, Math.min(100, raw.volume)) : 85,
+    volume: alarmVolumePercent(raw.volume),
     vibrate: raw.vibrate !== false,
     challenge:
       raw.challenge === 'math' || raw.challenge === 'affirmation' || raw.challenge === 'memory'
         ? raw.challenge
         : 'none',
-    volumeRampSec: typeof raw.volumeRampSec === 'number' && Number.isFinite(raw.volumeRampSec) ? Math.max(0, Math.min(3600, raw.volumeRampSec)) : 30,
+    volumeRampSec: alarmRampSeconds(raw.volumeRampSec),
     snoozeMin: typeof raw.snoozeMin === 'number' && Number.isFinite(raw.snoozeMin) ? Math.max(1, Math.min(1440, Math.round(raw.snoozeMin))) : 9,
     maxSnoozes: typeof raw.maxSnoozes === 'number' && Number.isFinite(raw.maxSnoozes) ? Math.max(0, Math.floor(raw.maxSnoozes)) : 3,
     skipNext: Boolean(raw.skipNext),

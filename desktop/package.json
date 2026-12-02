@@ -1,6 +1,6 @@
 {
   "name": "planaday-desktop",
-  "version": "5.0.6",
+  "version": "5.0.7",
   "description": "Planaday Native Desktop App — Standalone Offline Life Planner, Scanner, PDF Studio & Docker Sync",
   "main": "main.cjs",
   "scripts": {

@@ -8,6 +8,7 @@
 // - Prevents duplicate/overlapping alert playback across simultaneous timers and alarms.
 
 import { audioEngine } from './audio';
+import { alarmRampSeconds, alarmVolumePercent, playbackGain } from './alarmVolume';
 import { blobToArrayBuffer, db, DEFAULT_AUDIO_ROUTING_PREFS } from './db';
 import type {
   AlarmMusicInteractionPolicy,
@@ -38,6 +39,36 @@ export interface NativeAudioDiagnostics {
   notificationsEnabled?: boolean;
   canScheduleExactAlarms?: boolean;
   dndFilter?: number; // 1=ALL, 2=PRIORITY, 3=NONE, 4=ALARMS
+  lastAlert?: NativePlaybackDiagnostics;
+  lastPreview?: NativePlaybackDiagnostics;
+  lastOneShot?: NativePlaybackDiagnostics;
+}
+
+export interface NativePlaybackDiagnostics {
+  configuredVolumePercent: number;
+  targetGain: number;
+  initialGain: number | null;
+  maximumAppliedGain: number | null;
+  lastAppliedGain: number | null;
+  rampElapsedMs: number;
+  rampSec: number;
+  rampComplete: boolean;
+  playing: boolean;
+  playbackStarted: boolean;
+  intentionallySilent: boolean;
+  fallbackUsed: boolean;
+  duplicateSuppressed: boolean;
+  soundSource: string;
+  usage: AndroidAudioStreamCategory;
+  audioAttributesUsage: number;
+  audioContentType: number;
+  stream: number;
+  alarmVolumeAtStart: number;
+  alarmVolume: number;
+  alarmMaxVolume: number;
+  mediaVolumeAtStart: number;
+  mediaVolume: number;
+  systemVolumeChangeObserved: boolean;
 }
 
 interface PlanadayAlarmAudioNativePlugin {
@@ -50,6 +81,7 @@ interface PlanadayAlarmAudioNativePlugin {
     customBase64?: string;
     customExt?: string;
     volume: number;
+    configuredVolume?: number;
     rampSec: number;
     loop: boolean;
     vibrate: boolean;
@@ -64,7 +96,19 @@ interface PlanadayAlarmAudioNativePlugin {
     customBase64?: string;
     customExt?: string;
     volume: number;
-  }): Promise<{ ok: boolean; usage?: string }>;
+  }): Promise<{ ok: boolean; suppressed?: boolean; usage?: string }>;
+  playAlarmPreview?(opts: {
+    soundId: string;
+    customBase64?: string;
+    customExt?: string;
+    volume: number;
+    rampSec: number;
+  }): Promise<{ ok: boolean; suppressed?: boolean; silent?: boolean }>;
+  stopAlarmPreview?(): Promise<{ ok: boolean }>;
+  openAlarmVolumeSettings?(): Promise<{ ok: boolean }>;
+  cacheCustomAlarmSound?(opts: {
+    soundId: string; base64: string; ext?: string;
+  }): Promise<{ ok: boolean }>;
   getAudioDiagnostics(): Promise<NativeAudioDiagnostics>;
   drainPendingEvents?(): Promise<{ events?: Array<{ alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number; handled?: boolean }> }>;
   addListener?(
@@ -103,7 +147,7 @@ export function resolveAudioStreamForCategory(
   const cfg: AudioRoutingPreferences = { ...DEFAULT_AUDIO_ROUTING_PREFS, ...(routing ?? {}) };
   switch (category) {
     case 'alarm':
-      return cfg.alarmsStream || 'alarm';
+      return 'alarm';
     case 'timer_completion':
       return cfg.timerCompletionStream || 'alarm';
     case 'pomodoro_completion':
@@ -153,6 +197,10 @@ class CoordinatedAudioManager {
   private activeAlerts = new Map<string, { policy: AlarmMusicInteractionPolicy; autoResume: boolean; startedAt: number }>();
   private wasMusicPlayingBeforeAlert = false;
   private recentBurstKeys = new Map<string, number>();
+  private activeLoopId: string | null = null;
+  private previewGeneration = 0;
+  private previewTimer: ReturnType<typeof setTimeout> | undefined;
+  private previewActive = false;
 
   public registerMusicHooks(hooks: MusicAlertHooks | null): () => void {
     this.musicHooks = hooks;
@@ -222,24 +270,33 @@ class CoordinatedAudioManager {
     const routing = { ...DEFAULT_AUDIO_ROUTING_PREFS, ...(opts.prefs?.audioRouting ?? {}) };
     const stream = resolveAudioStreamForCategory(opts.category, routing);
     const soundId = opts.soundId && opts.soundId !== 'default' ? opts.soundId : 'sunrise_harp';
-    const relVol = Math.max(0.05, Math.min(1, opts.volume01));
-    const rampSec = opts.rampSec ?? 15;
-
-    this.beginMusicCoordination(opts.alertId, routing.alarmMusicPolicy, routing.duckLevelPct, routing.autoResumeMusicAfterAlert);
+    const configured = playbackGain(opts.volume01);
+    const relVol = opts.prefs?.soundEnabled === false ? 0 : configured;
+    const rampSec = alarmRampSeconds(opts.rampSec, 15);
 
     const native = getNativeAlarmAudioPlugin();
+    if (this.activeLoopId === opts.alertId) return { usedNative: Boolean(native), stream };
+    this.stopAlarmPreview();
+    this.activeLoopId = opts.alertId;
+    if (relVol > 0) this.beginMusicCoordination(opts.alertId, routing.alarmMusicPolicy, routing.duckLevelPct, routing.autoResumeMusicAfterAlert);
+
     if (native) {
-      const custom = await resolveCustomBlobBase64(soundId);
       try {
+        const custom = relVol > 0 ? await resolveCustomBlobBase64(soundId) : {};
+        if (custom.base64 && native.cacheCustomAlarmSound) {
+          await native.cacheCustomAlarmSound({ soundId, base64: custom.base64, ext: custom.ext }).catch(() => undefined);
+        }
+        if (this.activeLoopId !== opts.alertId) return { usedNative: false, stream };
         await native.startAlarm({
           alertId: opts.alertId,
           title: opts.title,
           body: opts.body,
           usage: stream,
           soundId,
-          customBase64: custom.base64,
-          customExt: custom.ext,
+          customBase64: native.cacheCustomAlarmSound ? undefined : custom.base64,
+          customExt: native.cacheCustomAlarmSound ? undefined : custom.ext,
           volume: relVol,
+          configuredVolume: configured,
           rampSec,
           loop: true,
           vibrate: opts.vibrate !== false,
@@ -249,21 +306,69 @@ class CoordinatedAudioManager {
         });
         return { usedNative: true, stream };
       } catch {
-        // fallback cleanly to web audio loop below
+        await this.stopAlertLoop(opts.alertId);
+        return { usedNative: false, stream };
       }
     }
 
-    audioEngine.startAlarmLoop(soundId, relVol, rampSec);
+    void audioEngine.startAlarmLoop(soundId, relVol, rampSec);
     return { usedNative: false, stream };
   }
 
   public async stopAlertLoop(alertId?: string): Promise<void> {
-    audioEngine.stopAlarmLoop();
+    if (!alertId || this.activeLoopId === alertId) {
+      if (this.activeLoopId) audioEngine.stopAlarmLoop();
+      this.activeLoopId = null;
+    }
     const native = getNativeAlarmAudioPlugin();
     if (native) {
       await native.stopAlarm(alertId ? { alertId } : undefined).catch(() => undefined);
     }
-    this.finishMusicCoordination(alertId);
+    if (!alertId || this.activeAlerts.has(alertId)) this.finishMusicCoordination(alertId);
+  }
+
+  public async startAlarmPreview(soundId: string, volume: number, rampSec: number): Promise<boolean> {
+    this.stopAlarmPreview();
+    if (this.activeLoopId !== null) return false;
+    const target = playbackGain(volume);
+    const duration = alarmRampSeconds(rampSec, 0);
+    const native = getNativeAlarmAudioPlugin();
+    const generation = this.previewGeneration;
+    this.previewActive = true;
+    if (native) {
+      const custom = target > 0 ? await resolveCustomBlobBase64(soundId) : {};
+      if (generation !== this.previewGeneration) return false;
+      const result = await native.playAlarmPreview?.({
+        soundId, volume: target, rampSec: duration, customBase64: custom.base64, customExt: custom.ext,
+      }).catch(() => undefined);
+      if (generation !== this.previewGeneration) return false;
+      if (!result?.ok || result.silent) {
+        this.previewActive = false;
+        return Boolean(result?.ok);
+      }
+    } else {
+      if (target === 0) {
+        this.previewActive = false;
+        return true;
+      }
+      void audioEngine.startAlarmLoop(soundId, target, duration);
+    }
+    this.previewTimer = setTimeout(() => this.stopAlarmPreview(), duration ? duration * 1000 + 5000 : 15_000);
+    return true;
+  }
+
+  public stopAlarmPreview(): void {
+    this.previewGeneration++;
+    clearTimeout(this.previewTimer);
+    if (!this.previewActive) return;
+    this.previewActive = false;
+    const native = getNativeAlarmAudioPlugin();
+    if (native) void native.stopAlarmPreview?.().catch(() => undefined);
+    else audioEngine.stopAlarmLoop();
+  }
+
+  public async openAlarmVolumeSettings(): Promise<boolean> {
+    return Boolean((await getNativeAlarmAudioPlugin()?.openAlarmVolumeSettings?.().catch(() => undefined))?.ok);
   }
 
   /**
@@ -296,7 +401,9 @@ class CoordinatedAudioManager {
     }
 
     const soundId = opts.soundId && opts.soundId !== 'default' ? opts.soundId : opts.prefs?.chimeStyle || 'bell';
-    const relVol = Math.max(0.05, Math.min(1, opts.volume01 ?? ((opts.prefs?.volume ?? 75) / 100)));
+    const relVol = opts.prefs?.soundEnabled === false ? 0
+      : playbackGain(opts.volume01 ?? alarmVolumePercent(opts.prefs?.volume, 75) / 100);
+    if (relVol === 0) return { usedNative: false, stream };
     const shouldCoord =
       opts.coordinateMusic !== false &&
       (opts.category === 'alarm' || opts.category === 'timer_completion' || opts.category === 'pomodoro_completion');
@@ -310,19 +417,27 @@ class CoordinatedAudioManager {
       const native = getNativeAlarmAudioPlugin();
       if (native) {
         const custom = await resolveCustomBlobBase64(soundId);
-        await native.playOnce({
+        const result = await native.playOnce({
           usage: stream,
           soundId,
           customBase64: custom.base64,
           customExt: custom.ext,
           volume: relVol,
         });
+        if (result?.suppressed) {
+          if (shouldCoord) this.finishMusicCoordination(burstId);
+          return { usedNative: false, stream, suppressed: true };
+        }
         if (shouldCoord) {
           setTimeout(() => this.finishMusicCoordination(burstId), 2600);
         }
         return { usedNative: true, stream };
       }
 
+      if (this.activeLoopId || this.previewActive) {
+        if (shouldCoord) this.finishMusicCoordination(burstId);
+        return { usedNative: false, stream, suppressed: true };
+      }
       const classicChimes = new Set(['soft', 'bell', 'complete', 'marimba', 'classic_alarm', 'woodblock', 'bright']);
       if (classicChimes.has(soundId)) {
         audioEngine.playChime(soundId as ChimeStyle | 'complete', relVol);
@@ -384,6 +499,8 @@ class CoordinatedAudioManager {
   }
 
   public __resetForTests(): void {
+    this.stopAlarmPreview();
+    this.activeLoopId = null;
     this.activeAlerts.clear();
     this.wasMusicPlayingBeforeAlert = false;
     this.recentBurstKeys.clear();

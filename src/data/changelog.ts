@@ -14,6 +14,25 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.7',
+    date: '2026-12-02',
+    title: 'Quiet alarm volumes and eight peaceful sounds',
+    highlights: [
+      'Set each wake-up alarm from 0% through 100%. Android Alarm volume is a separate phone-wide setting.',
+      'Eight original sounds work offline, with previews at the selected volume or through the full gradual ramp.',
+    ],
+    bugFixes: [
+      'The ramp starts at zero and reaches the configured gain without exceeding it. A silent alarm still shows its controls, with vibration set separately.',
+      'Alarm previews use the native Alarm stream on Android and stop when a scheduled alert starts.',
+    ],
+    performanceAndSync: [],
+    mobileAndUx: [
+      'The editor shows Android Alarm volume steps and opens Android Sound settings. The full-screen wake-up alarm routes the hardware volume buttons to Alarm.',
+    ],
+    storageAndData: ['Existing alarm records, sound selections and imported files carry forward.'],
+    knownLimitations: ['Physical-phone listening and quiet alarm acceptance remain open.'],
+  },
+  {
     version: '5.0.6',
     date: '2026-12-01',
     title: 'Timer cancellation, one completion sound and alarm screen corrections',

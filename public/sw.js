@@ -100,11 +100,28 @@ self.addEventListener('fetch', (event) => {
   // request. Hashed build assets are identical for every same-origin caller.
   const matchOptions = url.pathname.startsWith('/assets/') ? { ignoreVary: true } : undefined;
   event.respondWith(
-    caches.match(req, matchOptions).then((cached) => {
-      if (cached) return cached;
+    caches.match(req, matchOptions).then(async (cached) => {
+      if (cached) {
+        if (url.pathname.startsWith('/alarm-sounds/') && req.headers.has('Range')) {
+          const match = /^bytes=(\d+)-(\d*)$/i.exec(req.headers.get('Range'));
+          if (match) {
+            const bytes = await cached.arrayBuffer();
+            const start = Number(match[1]);
+            const end = match[2] ? Math.min(Number(match[2]), bytes.byteLength - 1) : bytes.byteLength - 1;
+            if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${bytes.byteLength}` } });
+            return new Response(bytes.slice(start, end + 1), { status: 206, headers: {
+              'Content-Type': 'audio/mpeg',
+              'Content-Range': `bytes ${start}-${end}/${bytes.byteLength}`,
+              'Content-Length': String(end - start + 1),
+              'Accept-Ranges': 'bytes',
+            } });
+          }
+        }
+        return cached;
+      }
       return fetch(req)
         .then(async (res) => {
-          if (res && res.ok && res.type === 'basic') {
+          if (res && res.ok && res.status !== 206 && res.type === 'basic') {
             const cache = await caches.open(activeBuildCacheName);
             await cache.put(req, res.clone());
           }

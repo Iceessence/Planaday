@@ -195,6 +195,8 @@ const nativeFiles = [
   'PlanadayChronometerReceiver.java',
   'PlanadayBillingPlugin.java',
   'PlanadayAlarmAudioService.java',
+  'PlanadayAlarmGain.java',
+  'PlanadayAlertPlayer.java',
   'PlanadayAlarmActivity.java',
   'PlanadayAlarmReceiver.java',
   'PlanadayAlarmLedger.java',

@@ -23,8 +23,10 @@ import { persistedTimeState, saveStopwatches, subscribeStopwatchState, type Extr
 import { COMMON_TIMEZONES, convertEventTimeZone, formatTimeDisplay } from '../../core/temporal';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { createId, db, DEFAULT_MODULE_PREFS, storeBlob } from '../../core/db';
-import { ALARM_RINGTONES, audioEngine, getRingtoneLabel, type SoundscapeChannel } from '../../core/audio';
+import { ALARM_RINGTONES, ALARM_SOUND_CATEGORIES, audioEngine, getRingtoneLabel, type SoundscapeChannel } from '../../core/audio';
 import { audioCoordinator } from '../../core/audioCoordinator';
+import { alarmRampSeconds, alarmVolumePercent, DEFAULT_ALARM_VOLUME, MAX_ALARM_RAMP_SECONDS } from '../../core/alarmVolume';
+import { AndroidAlarmVolume } from '../../components/Common/AndroidAlarmVolume';
 import { musicPlayer } from '../../core/musicPlayer';
 import { fetchPlaylistDetail, getServersForActiveProfile } from '../../core/navidrome';
 import { getOfflineProfileScope } from '../../core/offlineMusic';
@@ -51,6 +53,24 @@ import { ClockWidget, CLOCK_DESIGN_OPTIONS } from '../../components/Common/Clock
 import type { CalendarEventPayload, ChimeStyle, ChronometerNotificationAction, ClockVisualConfig, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
 
 export type { StopwatchLap, ExtraStopwatchItem } from '../../core/stopwatchService';
+
+const ALARM_VOLUME_PRESETS = [
+  [0, 'Silent'], [1, 'Extremely quiet'], [2, 'Very quiet'], [5, 'Quiet'], [10, 'Soft'],
+  [25, 'Moderate'], [50, 'Medium'], [75, 'Loud'], [100, 'Maximum'],
+] as const;
+const ALARM_RAMP_PRESETS = [0, 5, 10, 15, 30, 60, 90, 120, 180, 300];
+
+function alarmSoundOptions(describe = false) {
+  return ALARM_SOUND_CATEGORIES.map(category => (
+    <optgroup key={category} label={category}>
+      {ALARM_RINGTONES.filter(sound => sound.category === category).map(sound => (
+        <option key={sound.id} value={sound.id}>
+          {sound.emoji} {sound.name}{describe ? ` — ${sound.description}` : ''}
+        </option>
+      ))}
+    </optgroup>
+  ));
+}
 
 export function formatStopwatchMs(ms: number, precision: 'milliseconds' | 'centiseconds' | 'seconds' = 'centiseconds'): string {
   const safe = Math.max(0, Math.floor(ms));
@@ -189,13 +209,55 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
   const [alarmScheduleDate, setAlarmScheduleDate] = useState<string>(logicalToday);
   const [alarmRingtone, setAlarmRingtone] = useState<string>(() => defaultRingtoneForStyle(mp.defaultAlarmProfile));
   const [alarmRingtoneName, setAlarmRingtoneName] = useState<string>('');
-  const [alarmVolume, setAlarmVolume] = useState<number>(85);
+  const [alarmVolumeInput, setAlarmVolumeInput] = useState(String(DEFAULT_ALARM_VOLUME));
+  const [alarmVolume, setAlarmVolume] = useState(DEFAULT_ALARM_VOLUME);
+  const [alarmVibrate, setAlarmVibrate] = useState(true);
   const [alarmNotes, setAlarmNotes] = useState<string>('');
   const [alarmChallenge, setAlarmChallenge] = useState<'none' | 'math' | 'affirmation' | 'memory'>('none');
   const [alarmRampSec, setAlarmRampSec] = useState(() => mp.defaultAlarmRampSec);
+  const [customAlarmRamp, setCustomAlarmRamp] = useState(() => !ALARM_RAMP_PRESETS.includes(mp.defaultAlarmRampSec));
+  const [alarmRampInput, setAlarmRampInput] = useState(() => String(mp.defaultAlarmRampSec));
   const [alarmSnoozeMin, setAlarmSnoozeMin] = useState(() => mp.defaultAlarmSnoozeMin);
   const [alarmMaxSnooze, setAlarmMaxSnooze] = useState(3);
-  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [previewStatus, setPreviewStatus] = useState('');
+  const previewAttempt = useRef(0);
+
+  function changeAlarmVolume(value: number) {
+    setAlarmVolume(value);
+    setAlarmVolumeInput(String(value));
+  }
+
+  function changeAlarmRamp(value: number, custom = !ALARM_RAMP_PRESETS.includes(value)) {
+    setAlarmRampSec(value);
+    setCustomAlarmRamp(custom);
+    setAlarmRampInput(String(value));
+  }
+
+  function stopPreview() {
+    previewAttempt.current++;
+    audioCoordinator.stopAlarmPreview();
+    setPreviewStatus('');
+  }
+
+  async function previewAlarm(ramp: number) {
+    const attempt = ++previewAttempt.current;
+    const volume = settings.notificationPrefs.soundEnabled === false ? 0 : alarmVolume / 100;
+    setPreviewStatus('Starting preview…');
+    const started = await audioCoordinator.startAlarmPreview(alarmRingtone, volume, ramp);
+    if (attempt !== previewAttempt.current) return;
+    setPreviewStatus(started
+      ? volume === 0 ? 'Silent preview' : ramp ? `Preview includes the full ${ramp}-second ramp.` : 'Preview at the selected volume for up to 15 seconds.'
+      : 'Preview unavailable while an alarm is active or audio cannot start.');
+  }
+
+  useEffect(() => {
+    if (tab !== 'alarms') return;
+    return () => {
+      previewAttempt.current++;
+      audioCoordinator.stopAlarmPreview();
+      setPreviewStatus('');
+    };
+  }, [tab]);
 
   // Alarm Sort & Filter state
   const [alarmSearch, setAlarmSearch] = useState('');
@@ -322,6 +384,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
   }, [alarms, now]);
 
   const resetAlarmForm = () => {
+    stopPreview();
     setEditingAlarmId(null);
     setAlarmTitle('Morning Wake-Up');
     setAlarmTime('07:00');
@@ -331,15 +394,17 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     setAlarmScheduleDate(logicalToday);
     setAlarmRingtone(defaultRingtoneForStyle(mp.defaultAlarmProfile));
     setAlarmRingtoneName('');
-    setAlarmVolume(85);
+    changeAlarmVolume(DEFAULT_ALARM_VOLUME);
+    setAlarmVibrate(true);
     setAlarmNotes('');
     setAlarmChallenge('none');
-    setAlarmRampSec(mp.defaultAlarmRampSec);
+    changeAlarmRamp(mp.defaultAlarmRampSec);
     setAlarmSnoozeMin(mp.defaultAlarmSnoozeMin);
     setAlarmMaxSnooze(3);
   };
 
   const loadAlarmForEdit = (a: LifeRecord) => {
+    stopPreview();
     const p = normalizeAlarmPayload(a.payload as Record<string, unknown>);
     setEditingAlarmId(a.id);
     setAlarmTitle(a.title);
@@ -350,10 +415,11 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     setAlarmScheduleDate(p.scheduleDate || logicalToday);
     setAlarmRingtone(p.ringtone || 'sunrise_harp');
     setAlarmRingtoneName(p.ringtoneName || '');
-    setAlarmVolume(p.volume ?? 85);
+    changeAlarmVolume(p.volume ?? DEFAULT_ALARM_VOLUME);
+    setAlarmVibrate(p.vibrate !== false);
     setAlarmNotes(p.notes || '');
     setAlarmChallenge(p.challenge);
-    setAlarmRampSec(p.volumeRampSec);
+    changeAlarmRamp(p.volumeRampSec);
     setAlarmSnoozeMin(p.snoozeMin);
     setAlarmMaxSnooze(p.maxSnoozes);
   };
@@ -530,7 +596,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 type="button"
                 className="dp-btn dp-btn-sm"
                 onClick={() =>
-                  audioEngine.playChime(settings.notificationPrefs.chimeStyle, Math.max(0.05, settings.notificationPrefs.volume / 100))
+                  audioEngine.playChime(settings.notificationPrefs.chimeStyle, alarmVolumePercent(settings.notificationPrefs.volume, 75) / 100)
                 }
               >
                 ▶ Test
@@ -717,14 +783,14 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 type="number"
                 aria-label="Default alarm ramp seconds"
                 min={0}
-                max={90}
+                max={MAX_ALARM_RAMP_SECONDS}
                 className="dp-input"
                 style={{ width: 64 }}
                 value={mp.defaultAlarmRampSec}
                 onChange={(e) => {
-                  const v = Math.max(0, Math.min(90, Number(e.target.value) || 0));
+                  const v = alarmRampSeconds(Number(e.target.value), 0);
                   patchModulePrefs({ defaultAlarmRampSec: v });
-                  if (!editingAlarmId) setAlarmRampSec(v);
+                  if (!editingAlarmId) changeAlarmRamp(v);
                 }}
               />
               <span className="dp-muted">sec</span>
@@ -1091,8 +1157,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
             style={{ padding: 14, gap: 10 }}
             onSubmit={guardForm('form-1', async (e) => {
               e.preventDefault();
-              audioEngine.stopAlarmLoop();
-              setPreviewPlaying(false);
+              stopPreview();
               const payload = {
                 time: alarmTime,
                 profile: alarmProfile.trim() || 'Workday',
@@ -1103,7 +1168,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 ringtone: alarmRingtone,
                 ringtoneName: alarmRingtoneName || undefined,
                 volume: alarmVolume,
-                vibrate: true,
+                vibrate: alarmVibrate,
                 challenge: alarmChallenge,
                 volumeRampSec: alarmRampSec,
                 snoozeMin: alarmSnoozeMin,
@@ -1255,19 +1320,12 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                     setAlarmRingtone(val);
                     const custom = (settings.customRingtones ?? []).find((c) => `blob:${c.hash}` === val);
                     setAlarmRingtoneName(custom?.name ?? '');
-                    audioEngine.stopAlarmLoop();
-                    setPreviewPlaying(false);
+                    stopPreview();
                   }}
                 >
-                  <optgroup label="Built-In Musical Ringtones (Offline)">
-                    {ALARM_RINGTONES.map((rt) => (
-                      <option key={rt.id} value={rt.id}>
-                        {rt.emoji} {rt.name} — {rt.description}
-                      </option>
-                    ))}
-                  </optgroup>
+                  {alarmSoundOptions(true)}
                   {(settings.customRingtones ?? []).length > 0 && (
-                    <optgroup label="My Uploaded Ringtones">
+                    <optgroup label="Imported audio">
                       {(settings.customRingtones ?? []).map((cr) => (
                         <option key={cr.hash} value={`blob:${cr.hash}`}>
                           🎶 {cr.name}
@@ -1277,21 +1335,15 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                   )}
                 </select>
 
-                <button
-                  type="button"
-                  className="dp-btn dp-btn-sm"
-                  onClick={() => {
-                    if (previewPlaying) {
-                      audioEngine.stopAlarmLoop();
-                      setPreviewPlaying(false);
-                    } else {
-                      setPreviewPlaying(true);
-                      void audioEngine.playRingtoneOnce(alarmRingtone, alarmVolume / 100);
-                      window.setTimeout(() => setPreviewPlaying(false), 2600);
-                    }
-                  }}
-                >
-                  {previewPlaying ? <Square size={13} /> : <Play size={13} />} {previewPlaying ? 'Stop' : 'Preview'}
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => void previewAlarm(0)}>
+                  <Play size={13} /> Preview selected volume
+                </button>
+                <button type="button" className="dp-btn dp-btn-sm" disabled={alarmRampSec === 0}
+                  onClick={() => void previewAlarm(alarmRampSec)}>
+                  <Play size={13} /> Preview gradual ramp
+                </button>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={stopPreview}>
+                  <Square size={13} /> Stop preview
                 </button>
 
                 <label className="dp-btn dp-btn-sm" style={{ cursor: 'pointer' }}>
@@ -1310,6 +1362,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                             customRingtones: [...existing, { hash: stored.hash, name: f.name }],
                           });
                         }
+                        stopPreview();
                         setAlarmRingtone(`blob:${stored.hash}`);
                         setAlarmRingtoneName(f.name);
                         pushToast(`Uploaded & selected custom ringtone "${f.name}"`);
@@ -1319,19 +1372,77 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                   />
                 </label>
               </div>
+              {previewStatus && <span className="dp-muted" role="status">{previewStatus}</span>}
 
               <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, fontSize: '0.82rem' }}>
                 <label className="dp-row" style={{ gap: 6 }}>
                   <Volume2 size={14} />
-                  <span>Alarm Volume: <strong>{alarmVolume}%</strong></span>
+                  <span>Individual alarm volume <strong>{alarmVolume}%</strong></span>
                   <input
+                    aria-label="Individual alarm volume slider"
                     type="range"
-                    min={10}
+                    min={0}
                     max={100}
+                    step={1}
                     value={alarmVolume}
-                    onChange={(e) => setAlarmVolume(Number(e.target.value))}
+                    onChange={(e) => changeAlarmVolume(Number(e.target.value))}
                   />
                 </label>
+                <label className="dp-row">
+                  <input aria-label="Individual alarm volume percent" className="dp-input" style={{ width: 74 }}
+                    type="number" inputMode="numeric" min={0} max={100} step="any" value={alarmVolumeInput}
+                    onChange={e => {
+                      const value = e.target.value;
+                      setAlarmVolumeInput(value);
+                      if (value !== '') setAlarmVolume(alarmVolumePercent(Number(value), alarmVolume));
+                    }}
+                    onBlur={() => setAlarmVolumeInput(String(alarmVolume))}
+                  /> %
+                </label>
+                <select aria-label="Alarm volume preset" className="dp-select" style={{ width: 'auto' }}
+                  value={ALARM_VOLUME_PRESETS.some(([value]) => value === alarmVolume) ? alarmVolume : ''}
+                  onChange={e => changeAlarmVolume(Number(e.target.value))}>
+                  <option value="" disabled>Volume presets</option>
+                  {ALARM_VOLUME_PRESETS.map(([value, label]) => <option key={value} value={value}>{label} ({value}%)</option>)}
+                </select>
+                <label className="dp-row">
+                  <input type="checkbox" checked={alarmVibrate} onChange={e => setAlarmVibrate(e.target.checked)} />
+                  Vibrate
+                </label>
+                {settings.notificationPrefs.vibrateEnabled === false && <span className="dp-muted">Vibration is off in Settings.</span>}
+                {(alarmVolume === 0 || settings.notificationPrefs.soundEnabled === false) && (
+                  <span role="status">This alarm is silent and may not wake you.</span>
+                )}
+              </div>
+              <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <label className="dp-row">
+                  Gradual volume
+                  <select aria-label="Gradual volume duration" className="dp-select" style={{ width: 'auto' }}
+                    value={customAlarmRamp ? 'custom' : alarmRampSec}
+                    onChange={e => {
+                      if (e.target.value === 'custom') changeAlarmRamp(alarmRampSec, true);
+                      else changeAlarmRamp(Number(e.target.value));
+                    }}>
+                    {ALARM_RAMP_PRESETS.map(duration => <option key={duration} value={duration}>{duration ? `${duration} sec` : 'Off'}</option>)}
+                    <option value="custom">Custom</option>
+                  </select>
+                </label>
+                {customAlarmRamp && (
+                  <label className="dp-row">
+                    Seconds
+                    <input aria-label="Custom alarm ramp seconds" type="number" min={0} max={MAX_ALARM_RAMP_SECONDS}
+                      className="dp-input" style={{ width: 96 }} value={alarmRampInput}
+                      onChange={e => {
+                        setAlarmRampInput(e.target.value);
+                        setAlarmRampSec(alarmRampSeconds(e.target.valueAsNumber, alarmRampSec));
+                      }}
+                      onBlur={() => setAlarmRampInput(String(alarmRampSec))} />
+                  </label>
+                )}
+                {alarmRampSec > 0 && <span className="dp-muted">Starts at 0% and reaches {alarmVolume}% in {alarmRampSec} seconds.</span>}
+              </div>
+              <AndroidAlarmVolume />
+              <div className="dp-row">
                 <input
                   className="dp-input"
                   style={{ flex: '1 1 180px', padding: '4px 8px', fontSize: '0.82rem' }}
@@ -1344,7 +1455,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
 
             <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
               <details className="dp-details" style={{ flex: 1 }}>
-                <summary>Wake-Up Challenge, Gradual Ramp &amp; Snooze Options</summary>
+                <summary>Wake-Up Challenge &amp; Snooze Options</summary>
                 <div className="dp-row" style={{ marginTop: 10, flexWrap: 'wrap', gap: 8 }}>
                   <select aria-label="Dismiss challenge" className="dp-select" style={{ width: 'auto' }} value={alarmChallenge} onChange={(e) => setAlarmChallenge(e.target.value as typeof alarmChallenge)}>
                     <option value="none">No dismiss challenge</option>
@@ -1352,10 +1463,6 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                     <option value="affirmation">Affirmation Typing Challenge</option>
                     <option value="memory">Memory Code Challenge</option>
                   </select>
-                  <label className="dp-row">
-                    <span className="dp-muted">Volume Ramp (sec):</span>
-                    <input type="number" min={0} max={90} className="dp-input" style={{ width: 64 }} value={alarmRampSec} onChange={(e) => setAlarmRampSec(Number(e.target.value) || 0)} />
-                  </label>
                   <label className="dp-row">
                     <span className="dp-muted">Snooze (min):</span>
                     <input type="number" min={1} max={30} className="dp-input" style={{ width: 64 }} value={alarmSnoozeMin} onChange={(e) => setAlarmSnoozeMin(Number(e.target.value) || 9)} />
@@ -1597,9 +1704,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                   <option value="soft">🌿 Soft</option>
                   <option value="marimba">🎵 Marimba</option>
                   <option value="classic_alarm">⏰ Classic Alarm</option>
-                  {ALARM_RINGTONES.map((rt) => (
-                    <option key={rt.id} value={rt.id}>{rt.emoji} {rt.name}</option>
-                  ))}
+                  {alarmSoundOptions()}
                   {(settings.customRingtones ?? []).map((cr) => (
                     <option key={cr.hash} value={`blob:${cr.hash}`}>🎶 {cr.name}</option>
                   ))}
@@ -1982,7 +2087,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                     void audioCoordinator.playCategoryBurst({
                       category: 'stopwatch_lap',
                       soundId: 'woodblock',
-                      volume01: Math.max(0.1, (settings.notificationPrefs.volume ?? 75) / 100),
+                      volume01: alarmVolumePercent(settings.notificationPrefs.volume, 75) / 100,
                       prefs: settings.notificationPrefs,
                       coordinateMusic: false,
                     });
