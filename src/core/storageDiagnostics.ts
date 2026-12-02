@@ -33,6 +33,31 @@ export interface AndroidPackageIdentitySnapshot {
   signingCertificates: string[];
 }
 
+export interface MigrationDiagnostics {
+  previousReleaseVersion: string | null;
+  previousSchemaVersion: number | null;
+  currentReleaseSince: string | null;
+  credentialStorage: {
+    status: string;
+    backend: string;
+    syncToken: string;
+    pushTopic: string;
+    migratedAt: string | null;
+    lastError: string | null;
+    legacyEntriesRemaining: number;
+  };
+  restoreCheckpointAt: string | null;
+  boundServer: string | null;
+  syncEpoch: number | null;
+  alarmScheduling: {
+    nativeAvailable: boolean;
+    notificationsEnabled: boolean | null;
+    exactAlarmsAllowed: boolean | null;
+    enabledAlarms: number;
+  };
+  recoveryOptions: string[];
+}
+
 export interface StorageDiagnosticsSnapshot {
   collectedAt: string;
   platform: RuntimePlatform;
@@ -99,6 +124,73 @@ export interface StorageDiagnosticsSnapshot {
     lastSyncAt: string | null;
     lastSyncSeq: number;
     signedInLabel: string;
+  };
+  /** Prompt 1.6: upgrade, credential and recovery state. Redacted: no tokens, paths or personal names. */
+  migration?: MigrationDiagnostics;
+}
+
+/** Shortens a server identity for display (it is not a secret, but full ids are not needed to diagnose). */
+export function shortServerId(id: string | null | undefined): string | null {
+  if (!id) return null;
+  return id.length > 14 ? `${id.slice(0, 10)}…${id.slice(-4)}` : id;
+}
+
+const FIELD_LABEL: Record<string, string> = {
+  none: 'Not stored',
+  protected: 'Protected',
+  'plaintext-pending': 'Being protected',
+  'plaintext-fallback': 'Unprotected fallback (vault unavailable)',
+  unreadable: 'Unreadable here (sign in again)',
+};
+
+async function collectMigrationDiagnostics(settings: AppSettings): Promise<MigrationDiagnostics> {
+  const [{ readReleaseHistory }, { getCredentialStorageSnapshot }, { getRestoreCheckpointSummary }] = await Promise.all([
+    import('./releaseHistory'), import('./credentialStore'), import('./restore'),
+  ]);
+  const history = readReleaseHistory();
+  const credentials = getCredentialStorageSnapshot(db.name);
+  const checkpoint = await getRestoreCheckpointSummary().catch(() => null);
+  const enabledAlarms = await db.records.where('type').equals('alarm')
+    .filter(record => !record.deletedAt && (record.payload as { enabled?: boolean })?.enabled !== false).count().catch(() => 0);
+  let alarm: { nativeAvailable: boolean; notificationsEnabled?: boolean; canScheduleExactAlarms?: boolean } = { nativeAvailable: false };
+  try {
+    const { audioCoordinator } = await import('./audioCoordinator');
+    alarm = await Promise.race([
+      audioCoordinator.getNativeAudioDiagnostics(),
+      new Promise<typeof alarm>(resolve => setTimeout(() => resolve({ nativeAvailable: false }), 1500)),
+    ]);
+  } catch {
+    alarm = { nativeAvailable: false };
+  }
+  const recoveryOptions: string[] = [];
+  if (credentials.fields.syncAuthToken === 'unreadable') recoveryOptions.push('Sign in again to resume sync. Planner data and settings on this device are kept.');
+  if (credentials.status === 'fallback') recoveryOptions.push('Credentials are kept unprotected until the secure vault is available again; restart Planaday to retry.');
+  if (checkpoint) recoveryOptions.push('Undo the most recent restore from Backup & Export.');
+  recoveryOptions.push('Restore selected categories from a backup ZIP with preview (connections and sign-in are kept).');
+  if (settings.syncServerUrl) recoveryOptions.push('Server SQLite backups can be restored by the server owner without touching this device.');
+  return {
+    previousReleaseVersion: history?.previousVersion ?? null,
+    previousSchemaVersion: history?.previousSchema ?? null,
+    currentReleaseSince: history?.currentSince || null,
+    credentialStorage: {
+      status: credentials.status,
+      backend: credentials.backend,
+      syncToken: FIELD_LABEL[credentials.fields.syncAuthToken] ?? credentials.fields.syncAuthToken,
+      pushTopic: FIELD_LABEL[credentials.fields.ntfyPushUrl] ?? credentials.fields.ntfyPushUrl,
+      migratedAt: credentials.migratedAt,
+      lastError: credentials.lastError ? credentials.lastError.slice(0, 160) : null,
+      legacyEntriesRemaining: credentials.legacyEntriesRemaining,
+    },
+    restoreCheckpointAt: checkpoint?.createdAt ?? null,
+    boundServer: shortServerId(settings.signedInServerId ?? settings.lastSyncServerId),
+    syncEpoch: typeof settings.lastSyncEpoch === 'number' ? settings.lastSyncEpoch : null,
+    alarmScheduling: {
+      nativeAvailable: alarm.nativeAvailable,
+      notificationsEnabled: typeof alarm.notificationsEnabled === 'boolean' ? alarm.notificationsEnabled : null,
+      exactAlarmsAllowed: typeof alarm.canScheduleExactAlarms === 'boolean' ? alarm.canScheduleExactAlarms : null,
+      enabledAlarms,
+    },
+    recoveryOptions,
   };
 }
 
@@ -429,6 +521,7 @@ export async function collectStorageDiagnostics(input: {
       lastSyncSeq: input.settings.lastSyncSeq ?? 0,
       signedInLabel,
     },
+    migration: await collectMigrationDiagnostics(input.settings).catch(() => undefined),
   };
 }
 
@@ -504,6 +597,18 @@ export function formatSanitizedDiagnosticsReport(snapshot: StorageDiagnosticsSna
     `Last sync: ${snapshot.remoteServer.lastSyncAt ?? 'Never'} (seq ${snapshot.remoteServer.lastSyncSeq})`,
     `Account: ${snapshot.remoteServer.signedInLabel.startsWith('Local / offline') ? snapshot.remoteServer.signedInLabel : 'Signed in (name omitted)'}`
   );
+  const m = snapshot.migration;
+  if (m) {
+    lines.push(
+      `Previous release on this device: ${m.previousReleaseVersion ? `v${m.previousReleaseVersion} (schema v${m.previousSchemaVersion ?? '?'})` : 'Unknown (first run or not recorded)'}${m.currentReleaseSince ? ` | Current since ${m.currentReleaseSince}` : ''}`,
+      `Credential storage: ${m.credentialStorage.status} via ${m.credentialStorage.backend} | Sync sign-in: ${m.credentialStorage.syncToken} | Push topic: ${m.credentialStorage.pushTopic}${m.credentialStorage.legacyEntriesRemaining > 0 ? ` | Older vault entries pending: ${m.credentialStorage.legacyEntriesRemaining}` : ''}`,
+      `Credential migration: ${m.credentialStorage.migratedAt ?? 'No migration needed this session'}${m.credentialStorage.lastError ? ` | Last error: ${m.credentialStorage.lastError}` : ''}`,
+      `Bound sync server: ${m.boundServer ?? 'None'}${m.syncEpoch !== null ? ` (epoch ${m.syncEpoch})` : ''}`,
+      `Alarm scheduling: ${m.alarmScheduling.enabledAlarms} enabled alarm(s) | Native scheduler: ${m.alarmScheduling.nativeAvailable ? 'Available' : 'Not available on this platform'}${m.alarmScheduling.notificationsEnabled === null ? '' : ` | Notifications: ${m.alarmScheduling.notificationsEnabled ? 'Allowed' : 'Blocked'}`}${m.alarmScheduling.exactAlarmsAllowed === null ? '' : ` | Exact alarms: ${m.alarmScheduling.exactAlarmsAllowed ? 'Allowed' : 'Not allowed'}`}`,
+      `Last restore checkpoint: ${m.restoreCheckpointAt ?? 'None'}`,
+      `Recovery options: ${m.recoveryOptions.join(' / ')}`,
+    );
+  }
 
   return lines.join('\n');
 }

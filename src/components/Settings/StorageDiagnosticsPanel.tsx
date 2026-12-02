@@ -307,6 +307,38 @@ export const StorageDiagnosticsPanel: React.FC<StorageDiagnosticsPanelProps> = (
               </div>
             </div>
           </div>
+          {snapshot.migration && (
+            <div className="dp-stack" style={{ gap: 4, fontSize: '0.84rem' }} aria-label="Upgrade and recovery">
+              <strong>Upgrade, credentials and recovery</strong>
+              <div>
+                <span className="dp-muted">Previous release on this device: </span>
+                {snapshot.migration.previousReleaseVersion
+                  ? `v${snapshot.migration.previousReleaseVersion} (schema v${snapshot.migration.previousSchemaVersion ?? '?'})`
+                  : 'Unknown (first run or not recorded)'}
+              </div>
+              <div>
+                <span className="dp-muted">Credential storage: </span>
+                {snapshot.migration.credentialStorage.status} ({snapshot.migration.credentialStorage.backend}) · Sync sign-in:{' '}
+                {snapshot.migration.credentialStorage.syncToken} · Push topic: {snapshot.migration.credentialStorage.pushTopic}
+                {snapshot.migration.credentialStorage.lastError ? ` · Last error: ${snapshot.migration.credentialStorage.lastError}` : ''}
+              </div>
+              <div>
+                <span className="dp-muted">Bound sync server: </span>
+                {snapshot.migration.boundServer ?? 'None'}
+                {snapshot.migration.syncEpoch !== null ? ` (epoch ${snapshot.migration.syncEpoch})` : ''}
+              </div>
+              <div>
+                <span className="dp-muted">Alarm scheduling: </span>
+                {snapshot.migration.alarmScheduling.enabledAlarms} enabled ·{' '}
+                {snapshot.migration.alarmScheduling.nativeAvailable ? 'native scheduler available' : 'native scheduler not available here'}
+                {snapshot.migration.alarmScheduling.notificationsEnabled === false ? ' · notifications blocked' : ''}
+                {snapshot.migration.alarmScheduling.exactAlarmsAllowed === false ? ' · exact alarms not allowed' : ''}
+              </div>
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {snapshot.migration.recoveryOptions.map(option => <li key={option}>{option}</li>)}
+              </ul>
+            </div>
+          )}
           <div className="dp-muted" style={{ fontSize: '0.76rem' }}>
             Snapshot taken {new Date(snapshot.collectedAt).toLocaleTimeString()} · Read-only on-demand check (no background scanning, no settings modified).
           </div>
