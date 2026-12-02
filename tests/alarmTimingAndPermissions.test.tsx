@@ -435,9 +435,11 @@ describe('Prompt 1.2 — ALARM-TIMING-001 & S01.12', () => {
     expect(service).toMatch(/ACTIVE_ALERT_GROUP = "com\.dayplana\.planner\.ACTIVE_ALERT"/);
     // A replacing alarm takes over the open screen in place: with the display on, Android turns the new full-screen
     // intent into a heads-up notification, so closing the old screen would leave the new alarm without one.
-    const start = service.slice(service.indexOf('String replacedAlertId = activeAlertId;'), service.indexOf('startForeground(FOREGROUND_NOTIF_ID, notif);'));
-    expect(start.indexOf('PlanadayAlarmActivity.takeOver(replacedAlertId')).toBeGreaterThan(0);
-    expect(start.indexOf('if (!switched) PlanadayAlarmActivity.finishIfMatching(replacedAlertId)')).toBeGreaterThan(start.indexOf('takeOver('));
+    const sampleSaved = service.indexOf('PlanadayAlarmScheduler.recordDeliveryTiming(this, sample)');
+    const takeover = service.indexOf('PlanadayAlarmActivity.takeOver(replacedAlertId');
+    expect(sampleSaved).toBeGreaterThan(0);
+    expect(takeover).toBeGreaterThan(sampleSaved);
+    expect(service.indexOf('if (!switched) PlanadayAlarmActivity.finishIfMatching(replacedAlertId)')).toBeGreaterThan(takeover);
     const activity = fs.readFileSync(path.resolve('android-native/PlanadayAlarmActivity.java'), 'utf8');
     expect(activity).toMatch(/public static boolean takeOver\(String replacedAlertId, Intent next\)/);
     expect(activity).toMatch(/!replacedAlertId\.equals\(activeAlertId\)\) return false;/);

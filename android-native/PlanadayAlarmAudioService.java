@@ -216,13 +216,6 @@ public class PlanadayAlarmAudioService extends Service {
         autoResumeMusic = autoResume;
 
         boolean attachFullScreen = "alarm".equals(usageKey) || PlanadayAlarmLedger.KIND_TIMER.equals(kind);
-        if (replacedAlertId != null && !replacedAlertId.equals(alertId)) {
-            // A different alert takes over. A screen still showing the replaced alert switches to this one in place;
-            // an alert without a full-screen screen (a reminder) closes it instead.
-            boolean switched = attachFullScreen && PlanadayAlarmActivity.takeOver(replacedAlertId,
-                    buildAlertScreenIntent(alertId, title, body, showSnooze, snoozeMin, kind, receiverElapsedMs));
-            if (!switched) PlanadayAlarmActivity.finishIfMatching(replacedAlertId);
-        }
         Notification notif = buildForegroundNotification(alertId, title, body, showSnooze, snoozeMin, kind, receiverElapsedMs, attachFullScreen);
         activeNotification = notif;
         startForeground(FOREGROUND_NOTIF_ID, notif);
@@ -270,6 +263,13 @@ public class PlanadayAlarmAudioService extends Service {
             sample.timeZoneId = nonNull(intent.getStringExtra(EXTRA_TIMEZONE_ID));
             if (sample.timeZoneId.isEmpty()) sample.timeZoneId = TimeZone.getDefault().getID();
             PlanadayAlarmScheduler.recordDeliveryTiming(this, sample);
+        }
+
+        if (replacedAlertId != null && !replacedAlertId.equals(alertId)) {
+            // An in-place takeover can report its screen delay synchronously. Store this delivery before switching.
+            boolean switched = soundSource != null && attachFullScreen && PlanadayAlarmActivity.takeOver(replacedAlertId,
+                    buildAlertScreenIntent(alertId, title, body, showSnooze, snoozeMin, kind, receiverElapsedMs));
+            if (!switched) PlanadayAlarmActivity.finishIfMatching(replacedAlertId);
         }
 
         return START_NOT_STICKY;
