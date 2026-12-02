@@ -4,6 +4,19 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.12] — December 2, 2026 — Phase 01 prerelease, safe restore and protected credentials
+
+- **Restore from backup** now opens a preview first. It shows what the file contains, what is new, newer or older than this device, what failed validation and how much space is needed, and changes nothing until you choose.
+- Choose categories (planner records, attachments, appearance, preferences, modules, workspaces, profiles, and opt-in notification, integration and server address settings) and a mode: merge, skip existing, or replace selected.
+- A restore keeps this device's sign-in, server connection, device identity, sync position and native alarm schedule. Restored server addresses are used only after they prove they reach the same server. Restored alarms stay off until turned on.
+- Each restore is checked after it is written, reports what changed without showing any secret, and can be undone from Backup & Export. A failed restore leaves your data as it was.
+- Backups are checked for unsafe paths, oversized or compressed-bomb archives, unknown record types, damaged attachments and newer backup formats before anything is written.
+- The sync sign-in and push topic move from the settings database into protected device storage (Android Keystore, Windows user encryption, or the browser's protected key). The move is verified before the old copy is removed, so nobody is signed out.
+- If a restored or transferred device cannot read its saved sign-in, Planaday asks you to sign in again and keeps all planner data and settings.
+- Android system backup and device transfer leave out the protected key storage and offline music files, and keep everything else eligible.
+- Storage diagnostics show the previous app version, credential protection status, the bound server, alarm scheduling state and recovery options, with no credentials included.
+- Server: attachments are served through a record only when that record is bound to them. Damaged stored attachment bytes are quarantined and repaired by a verified upload, and revoking one share keeps records still reachable through another share.
+
 ## [5.0.11] — December 2, 2026 — Phase 01 prerelease, server data integrity and access hardening
 
 - Enforced immutable 64-character SHA-256 content-addressed attachment uploads with atomic concurrent write handling, per-account and workspace access isolation, and read-only preservation of existing legacy attachment identifiers.

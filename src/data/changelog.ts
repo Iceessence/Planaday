@@ -14,6 +14,38 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.12',
+    date: '2026-12-02',
+    title: 'Safe restore and protected credentials',
+    highlights: [
+      'Restore from backup opens a preview first, then restores only the categories you choose by merging, skipping existing items or replacing them, and can be undone.',
+      'Restores keep this device\'s sign-in, server connection, device identity and alarm schedule. Restored alarms stay off until you turn them on.',
+      'The sync sign-in and push topic now live in protected device storage. The move is verified first, so nobody is signed out.',
+    ],
+    bugFixes: [
+      'A failed restore no longer leaves partial changes. Everything is written in one step and checked afterwards.',
+      'Restored server addresses are used only after they prove they reach the same server, and no sign-in is sent to them before that.',
+      'Attachments are served through a record only when that record is bound to them, and revoking one share keeps records still reachable through another.',
+    ],
+    performanceAndSync: [
+      'Restored records are reconciled with the server at the next sync without changing the sync position or server binding.',
+    ],
+    mobileAndUx: [
+      'A clear "Sign in again" banner appears when a device cannot read its saved sign-in, for example after moving to a new phone.',
+      'Storage diagnostics show the previous app version, credential protection, alarm scheduling and recovery options without revealing credentials.',
+    ],
+    storageAndData: [
+      'Backups are checked for unsafe paths, compressed-bomb archives, unknown record types, damaged attachments and newer formats before anything is written.',
+      'Android backup and device transfer exclude the protected key storage and offline music files and keep planner data eligible.',
+      'No database schema or sync protocol version change.',
+    ],
+    knownLimitations: [
+      'Pending offline changes, native alarm schedules, music ratings and listening history are not part of backups yet (Prompts 1.8 and 1.12).',
+      'A Windows profile copied to another computer or user account needs to sign in again.',
+      'Going back to 5.0.11 or older asks for sign-in again, because older versions read the sign-in from the settings database. Planner data and settings are kept.',
+    ],
+  },
+  {
     version: '5.0.11',
     date: '2026-12-02',
     title: 'Server data integrity, access hardening and offline chore sync',
