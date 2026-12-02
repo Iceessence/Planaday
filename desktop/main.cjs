@@ -4,7 +4,14 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog } = require('electron');
+const {
+  LOCAL_HOST,
+  LOCAL_PORT,
+  EXPECTED_LOCAL_ORIGIN,
+  LOOPBACK_PROBE_PATH,
+  bindStrictLocalServer,
+} = require('./storageIdentity.cjs');
 
 const activeDesktopDownloads = new Map();
 
@@ -42,11 +49,11 @@ function computeDirBytes(dir) {
   return total;
 }
 
-const LOCAL_PORT = 41932;
 let mainWindow = null;
 const secondaryWindows = new Set();
 let tray = null;
 let isQuitting = false;
+let localServer = null;
 let localServerUrl = null;
 let pendingOpenFiles = [];
 
@@ -156,116 +163,135 @@ function deliverFileToRenderer(targetWin, filePath) {
   }
 }
 
-function startLocalStaticServer() {
-  if (localServerUrl) return Promise.resolve(localServerUrl);
-  const webRoot = fs.existsSync(path.join(__dirname, 'web'))
-    ? path.join(__dirname, 'web')
-    : path.resolve(__dirname, '../dist');
-
-  return new Promise((resolve) => {
-    const server = http.createServer((req, res) => {
-      const reqPath = (req.url || '/').split('?')[0];
-      if (reqPath.startsWith('/offline-music/')) {
-        const parts = reqPath.replace(/^\/offline-music\//, '').split('/');
-        if (parts.length !== 2) {
-          res.writeHead(400);
-          res.end('Bad request');
-          return;
-        }
-        const safeScope = parts[0].replace(/[^a-zA-Z0-9_-]/g, '_');
-        const safeFile = path.basename(decodeURIComponent(parts[1]));
-        const scopeDir = getOfflineMusicDir(safeScope);
-        const fullPath = path.resolve(scopeDir, safeFile);
-        if (!fullPath.startsWith(scopeDir + path.sep) || !fs.existsSync(fullPath)) {
-          res.writeHead(404);
-          res.end('Offline track not found');
-          return;
-        }
-        const stat = fs.statSync(fullPath);
-        const mime = getAudioMimeForExt(path.extname(fullPath));
-        const range = req.headers.range;
-        if (range) {
-          const m = /bytes=(\d*)-(\d*)/.exec(range);
-          const start = m && m[1] ? Number(m[1]) : 0;
-          const end = m && m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1;
-          if (start >= stat.size || start > end) {
-            res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
-            res.end();
-            return;
-          }
-          res.writeHead(206, {
-            'Content-Type': mime,
-            'Content-Range': `bytes ${start}-${end}/${stat.size}`,
-            'Accept-Ranges': 'bytes',
-            'Content-Length': end - start + 1,
-          });
-          fs.createReadStream(fullPath, { start, end }).pipe(res);
-        } else {
-          res.writeHead(200, {
-            'Content-Type': mime,
-            'Accept-Ranges': 'bytes',
-            'Content-Length': stat.size,
-          });
-          fs.createReadStream(fullPath).pipe(res);
-        }
-        return;
-      }
-      if (reqPath.startsWith('/api/')) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            error:
-              'Local desktop bundle has no built-in sync API. Set your Docker LAN or Tailscale Server URL in Settings → 3-Mode Sync.',
-          })
-        );
-        return;
-      }
-      const resolvedWebRoot = path.resolve(webRoot);
-      let decodedPath = '/';
-      try {
-        decodedPath = decodeURIComponent(reqPath);
-      } catch {
+function createLocalRequestHandler(webRoot) {
+  return (req, res) => {
+    const reqPath = (req.url || '/').split('?')[0];
+    if (reqPath === LOOPBACK_PROBE_PATH) {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ app: 'planaday-desktop', origin: EXPECTED_LOCAL_ORIGIN }));
+      return;
+    }
+    if (reqPath.startsWith('/offline-music/')) {
+      const parts = reqPath.replace(/^\/offline-music\//, '').split('/');
+      if (parts.length !== 2) {
         res.writeHead(400);
         res.end('Bad request');
         return;
       }
-      const relativeReq = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
-      let filePath = path.resolve(resolvedWebRoot, relativeReq);
-      // Enforce strict directory containment so path-traversal URLs cannot read host files
-      if (filePath !== resolvedWebRoot && !filePath.startsWith(resolvedWebRoot + path.sep)) {
-        res.writeHead(403);
-        res.end('Forbidden');
+      const safeScope = parts[0].replace(/[^a-zA-Z0-9_-]/g, '_');
+      const safeFile = path.basename(decodeURIComponent(parts[1]));
+      const scopeDir = getOfflineMusicDir(safeScope);
+      const fullPath = path.resolve(scopeDir, safeFile);
+      if (!fullPath.startsWith(scopeDir + path.sep) || !fs.existsSync(fullPath)) {
+        res.writeHead(404);
+        res.end('Offline track not found');
         return;
       }
-      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-        filePath = path.join(resolvedWebRoot, 'index.html');
-      }
-      const ext = path.extname(filePath).toLowerCase();
-      fs.readFile(filePath, (err, data) => {
-        if (err) {
-          res.writeHead(404);
-          res.end('Not found');
+      const stat = fs.statSync(fullPath);
+      const mime = getAudioMimeForExt(path.extname(fullPath));
+      const range = req.headers.range;
+      if (range) {
+        const m = /bytes=(\d*)-(\d*)/.exec(range);
+        const start = m && m[1] ? Number(m[1]) : 0;
+        const end = m && m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1;
+        if (start >= stat.size || start > end) {
+          res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` });
+          res.end();
           return;
         }
-        res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
-        res.end(data);
-      });
+        res.writeHead(206, {
+          'Content-Type': mime,
+          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': end - start + 1,
+        });
+        fs.createReadStream(fullPath, { start, end }).pipe(res);
+      } else {
+        res.writeHead(200, {
+          'Content-Type': mime,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': stat.size,
+        });
+        fs.createReadStream(fullPath).pipe(res);
+      }
+      return;
+    }
+    if (reqPath.startsWith('/api/')) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error:
+            'Local desktop bundle has no built-in sync API. Set your Docker LAN or Tailscale Server URL in Settings → 3-Mode Sync & Storage.',
+        })
+      );
+      return;
+    }
+    const resolvedWebRoot = path.resolve(webRoot);
+    let decodedPath = '/';
+    try {
+      decodedPath = decodeURIComponent(reqPath);
+    } catch {
+      res.writeHead(400);
+      res.end('Bad request');
+      return;
+    }
+    const relativeReq = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+    let filePath = path.resolve(resolvedWebRoot, relativeReq);
+    // Enforce strict directory containment so path-traversal URLs cannot read host files
+    if (filePath !== resolvedWebRoot && !filePath.startsWith(resolvedWebRoot + path.sep)) {
+      res.writeHead(403);
+      res.end('Forbidden');
+      return;
+    }
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      filePath = path.join(resolvedWebRoot, 'index.html');
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    fs.readFile(filePath, (err, data) => {
+      if (err) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      res.end(data);
     });
+  };
+}
 
-    server.on('error', () => {
-      server.listen(0, '127.0.0.1', () => {
-        const addr = server.address();
-        const port = typeof addr === 'object' && addr ? addr.port : LOCAL_PORT;
-        localServerUrl = `http://127.0.0.1:${port}`;
-        resolve(localServerUrl);
-      });
-    });
+async function ensureLocalStaticServer({ interactive = true } = {}) {
+  if (localServerUrl) return localServerUrl;
+  const webRoot = fs.existsSync(path.join(__dirname, 'web'))
+    ? path.join(__dirname, 'web')
+    : path.resolve(__dirname, '../dist');
+  const handler = createLocalRequestHandler(webRoot);
 
-    server.listen(LOCAL_PORT, '127.0.0.1', () => {
-      localServerUrl = `http://127.0.0.1:${LOCAL_PORT}`;
-      resolve(localServerUrl);
-    });
+  const result = await bindStrictLocalServer({
+    createServer: () => http.createServer(handler),
+    host: LOCAL_HOST,
+    port: LOCAL_PORT,
+    onConflict: async ({ dialogSpec }) => {
+      if (!interactive) return 'quit';
+      const choice = await dialog.showMessageBox(dialogSpec);
+      return choice.response === 0 ? 'retry' : 'quit';
+    },
   });
+
+  if (!result.ok) {
+    return null;
+  }
+
+  localServer = result.server;
+  localServerUrl = result.origin;
+  return localServerUrl;
+}
+
+async function startLocalStaticServer() {
+  const url = await ensureLocalStaticServer({ interactive: false });
+  if (!url) {
+    throw new Error(`Planaday local storage origin (${EXPECTED_LOCAL_ORIGIN}) is unavailable.`);
+  }
+  return url;
 }
 
 function attachWindowSecurityGuards(win, allowedOrigin) {
@@ -372,19 +398,45 @@ pendingOpenFiles = extractSupportedFilesFromArgv(process.argv);
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
+  isQuitting = true;
   app.quit();
 } else {
   app.on('second-instance', (_event, argv) => {
-    showMainWindow();
     const files = extractSupportedFilesFromArgv(argv);
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      pendingOpenFiles.push(...files);
+      return;
+    }
+    showMainWindow();
     for (const fp of files) {
       deliverFileToRenderer(mainWindow, fp);
     }
   });
 
   app.whenReady().then(async () => {
+    // AUDIT-018: Establish the strict local storage origin BEFORE creating any tray or window.
+    // Never fall back to a random port that would hide existing IndexedDB data behind an empty origin.
+    const verifiedOrigin = await ensureLocalStaticServer({ interactive: true });
+    if (!verifiedOrigin) {
+      isQuitting = true;
+      app.quit();
+      return;
+    }
+
     const appIcon = nativeImage.createFromBuffer(buildPlanadayIconPng());
     createTray(appIcon);
+
+    ipcMain.handle('planaday:get-storage-identity', () => ({
+      expectedOrigin: EXPECTED_LOCAL_ORIGIN,
+      actualOrigin: localServerUrl,
+      localPort: LOCAL_PORT,
+      userDataDir: app.getPath('userData'),
+      offlineMusicRootDir: path.join(app.getPath('userData'), 'offline-music'),
+      singleInstanceLockHeld: gotSingleInstanceLock,
+      desktopVersion: app.getVersion(),
+      electronVersion: process.versions.electron || null,
+      platform: process.platform,
+    }));
 
     ipcMain.handle('planaday:new-window', async () => {
       await openAdditionalWindow(appIcon);
@@ -552,4 +604,12 @@ if (!gotSingleInstanceLock) {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  if (localServer) {
+    try {
+      localServer.close();
+    } catch {
+      // ignore close errors during shutdown
+    }
+    localServer = null;
+  }
 });

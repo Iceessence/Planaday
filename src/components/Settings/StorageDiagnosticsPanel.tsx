@@ -1,0 +1,299 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { useApp, useSyncState } from '../../core/AppContext';
+import {
+  collectStorageDiagnostics,
+  formatByteSize,
+  formatSanitizedDiagnosticsReport,
+  type StorageDiagnosticsSnapshot,
+} from '../../core/storageDiagnostics';
+import type { ServerStorageInfo } from '../../core/sync';
+
+export interface StorageDiagnosticsPanelProps {
+  serverStorage?: ServerStorageInfo | null;
+}
+
+export const StorageDiagnosticsPanel: React.FC<StorageDiagnosticsPanelProps> = ({ serverStorage = null }) => {
+  const { settings, devicePrefs, storageHealth, pushToast } = useApp();
+  const syncState = useSyncState();
+  const [snapshot, setSnapshot] = useState<StorageDiagnosticsSnapshot | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setStatusMessage('');
+    try {
+      const next = await collectStorageDiagnostics({
+        settings,
+        devicePrefs,
+        syncState,
+        serverStorage,
+        fallbackStorageHealth: storageHealth,
+      });
+      setSnapshot(next);
+    } catch {
+      setStatusMessage('Unable to read storage diagnostics right now. Local data was not modified.');
+    } finally {
+      setLoading(false);
+    }
+  }, [settings, devicePrefs, syncState, serverStorage, storageHealth]);
+
+  // Load read-only diagnostics on demand when the panel mounts (and when serverStorage updates).
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const copySanitizedReport = async () => {
+    if (!snapshot) return;
+    const text = formatSanitizedDiagnosticsReport(snapshot);
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setStatusMessage('Copied sanitized diagnostics (local filesystem paths and secrets omitted).');
+        pushToast('Copied sanitized storage diagnostics.');
+      } else {
+        setStatusMessage('Clipboard unavailable on this device.');
+      }
+    } catch {
+      setStatusMessage('Could not copy diagnostics to clipboard.');
+    }
+  };
+
+  return (
+    <section className="dp-card dp-stack" aria-label="Storage Diagnostics" style={{ padding: 14, gap: 10 }}>
+      <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div>
+          <h4 style={{ margin: 0 }}>Storage Diagnostics (Read-Only)</h4>
+          <p className="dp-muted" style={{ margin: '2px 0 0', fontSize: '0.8rem' }}>
+            Inspect local storage identity, schema version, record counts, pending sync operations, backups, and configured remote sync server without modifying any settings or data.
+          </p>
+        </div>
+        <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {snapshot && (
+            <span
+              className="dp-pill"
+              style={{
+                borderColor: snapshot.originMatches ? 'var(--dp-ok)' : 'var(--dp-danger)',
+                color: snapshot.originMatches ? undefined : 'var(--dp-danger)',
+              }}
+            >
+              {snapshot.originMatches ? 'Local Origin Verified ✓' : 'Local Origin Mismatch!'}
+            </span>
+          )}
+          <button type="button" className="dp-btn dp-btn-sm" disabled={loading} onClick={() => void refresh()}>
+            {loading ? 'Refreshing…' : 'Refresh Diagnostics'}
+          </button>
+          <button
+            type="button"
+            className="dp-btn dp-btn-sm"
+            disabled={!snapshot || loading}
+            onClick={() => void copySanitizedReport()}
+          >
+            Copy Sanitized Diagnostics
+          </button>
+        </div>
+      </div>
+
+      {snapshot && !snapshot.originMatches && (
+        <div className="dp-banner danger" role="alert">
+          <span>
+            <strong>Storage origin mismatch detected:</strong> Planaday expected{' '}
+            <code>{snapshot.expectedOrigin}</code> but opened on <code>{snapshot.actualOrigin}</code>. Existing
+            IndexedDB records stored under the expected origin will not appear on a different origin. Keep existing
+            app data intact and relaunch on the expected local origin.
+          </span>
+        </div>
+      )}
+
+      {snapshot && (
+        <>
+          <div className="dp-card" style={{ padding: 10, background: 'var(--dp-surface-2)', fontSize: '0.8rem' }}>
+            <strong>Local Storage Origin vs. Remote Docker Sync Server:</strong>{' '}
+            <span className="dp-muted">{snapshot.originRoleExplanation}</span>
+          </div>
+
+          <div className="dp-grid-2" style={{ gap: 10, fontSize: '0.82rem' }}>
+            <div className="dp-card dp-stack" style={{ padding: 10, gap: 4, background: 'var(--dp-surface-2)' }}>
+              <strong>Local Storage Identity</strong>
+              <div>
+                <span className="dp-muted">Runtime platform: </span>
+                <code>{snapshot.platform}</code>
+              </div>
+              <div>
+                <span className="dp-muted">Expected local origin: </span>
+                <code style={{ overflowWrap: 'anywhere' }}>{snapshot.expectedOrigin}</code>
+              </div>
+              <div>
+                <span className="dp-muted">Actual local origin: </span>
+                <code style={{ overflowWrap: 'anywhere' }}>{snapshot.actualOrigin}</code>
+              </div>
+              <div>
+                <span className="dp-muted">Application profile / data directory: </span>
+                {snapshot.localProfileDir ? (
+                  <>
+                    <code style={{ overflowWrap: 'anywhere' }}>{snapshot.localProfileDir}</code>{' '}
+                    <span className="dp-muted">(local-only; omitted when copied)</span>
+                  </>
+                ) : (
+                  <span className="dp-muted">{snapshot.localProfileDirUnavailableReason ?? 'Unavailable'}</span>
+                )}
+              </div>
+              {snapshot.desktopSingleInstanceLockHeld !== null && (
+                <div>
+                  <span className="dp-muted">Desktop single-instance lock: </span>
+                  <strong>{snapshot.desktopSingleInstanceLockHeld ? 'Active ✓' : 'Inactive'}</strong>
+                </div>
+              )}
+              {snapshot.androidIdentity && (
+                <>
+                  <div>
+                    <span className="dp-muted">Android package: </span>
+                    <code>{snapshot.androidIdentity.packageName}</code> · v
+                    {snapshot.androidIdentity.versionName ?? 'unknown'} (code{' '}
+                    {snapshot.androidIdentity.versionCode ?? 'unknown'}, API{' '}
+                    {snapshot.androidIdentity.androidApi ?? 'unknown'})
+                  </div>
+                  {snapshot.androidIdentity.signingCertificates.length > 0 && (
+                    <div style={{ overflowWrap: 'anywhere' }}>
+                      <span className="dp-muted">APK signer SHA-256: </span>
+                      <code>{snapshot.androidIdentity.signingCertificates[0]}</code>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="dp-card dp-stack" style={{ padding: 10, gap: 4, background: 'var(--dp-surface-2)' }}>
+              <strong>Database, Schema &amp; Health</strong>
+              <div>
+                <span className="dp-muted">Database name: </span>
+                <code>{snapshot.databaseName}</code> ({snapshot.accountNamespaceLabel})
+              </div>
+              <div>
+                <span className="dp-muted">Schema version: </span>
+                Dexie v{snapshot.declaredSchemaVersion}
+                {snapshot.liveSchemaVersion !== null ? ` (live v${snapshot.liveSchemaVersion})` : ' (live version unavailable)'}{' '}
+                · Sync protocol v{snapshot.syncProtocolVersion} · App v{snapshot.releaseVersion}
+              </div>
+              <div>
+                <span className="dp-muted">Estimated local database / origin size: </span>
+                {snapshot.storageHealth.available ? (
+                  <>
+                    <strong>{formatByteSize(snapshot.storageHealth.usageBytes)}</strong>
+                    {snapshot.storageHealth.quotaBytes ? ` / ${formatByteSize(snapshot.storageHealth.quotaBytes)}` : ''}
+                    {typeof snapshot.storageHealth.percentUsed === 'number'
+                      ? ` (${snapshot.storageHealth.percentUsed.toFixed(2)}%)`
+                      : ''}
+                  </>
+                ) : (
+                  <span className="dp-muted">Unavailable</span>
+                )}
+              </div>
+              <div>
+                <span className="dp-muted">Storage health: </span>
+                <strong>{snapshot.storageHealth.statusLabel}</strong>
+              </div>
+              <div>
+                <span className="dp-muted">Account scope: </span>
+                {snapshot.remoteServer.signedInLabel}
+              </div>
+            </div>
+
+            <div className="dp-card dp-stack" style={{ padding: 10, gap: 4, background: 'var(--dp-surface-2)' }}>
+              <strong>Local Counts &amp; Pending Sync Queue</strong>
+              <div>
+                <span className="dp-muted">Stored records: </span>
+                <strong>{snapshot.counts.totalRecords}</strong> total ({snapshot.counts.activeRecords} active,{' '}
+                {snapshot.counts.trashedRecords} in Trash)
+              </div>
+              <div>
+                <span className="dp-muted">Attachments &amp; history: </span>
+                {snapshot.counts.blobs} blobs ({snapshot.counts.unsyncedBlobs} unsynced) · {snapshot.counts.revisions}{' '}
+                revisions · {snapshot.counts.timeLedger} time entries · {snapshot.counts.drafts} drafts
+              </div>
+              <div>
+                <span className="dp-muted">Pending unsynchronized operations: </span>
+                <strong>{snapshot.counts.pendingOutboxOps}</strong> queued outbox op(s) ·{' '}
+                <strong>{snapshot.counts.unresolvedConflicts}</strong> unresolved conflict(s)
+              </div>
+              <div>
+                <span className="dp-muted">Offline music store: </span>
+                {snapshot.counts.offlineMusicDownloads !== null ? (
+                  <>
+                    {snapshot.counts.offlineMusicDownloads} downloaded track(s) ·{' '}
+                    {snapshot.counts.offlineMusicRatings ?? 0} rating(s) · {snapshot.counts.offlineMusicEvents ?? 0}{' '}
+                    listening session(s)
+                  </>
+                ) : (
+                  <span className="dp-muted">Unavailable</span>
+                )}
+              </div>
+            </div>
+
+            <div className="dp-card dp-stack" style={{ padding: 10, gap: 4, background: 'var(--dp-surface-2)' }}>
+              <strong>Backups &amp; Active Remote Server</strong>
+              <div>
+                <span className="dp-muted">Last successful local backup: </span>
+                {snapshot.backups.lastLocalBackupAt ? (
+                  <>
+                    {new Date(snapshot.backups.lastLocalBackupAt).toLocaleString()}
+                    {snapshot.backups.lastLocalBackupFormat
+                      ? ` (${snapshot.backups.lastLocalBackupFormat.toUpperCase()})`
+                      : ''}
+                  </>
+                ) : (
+                  <span className="dp-muted">None recorded on this device</span>
+                )}
+              </div>
+              <div>
+                <span className="dp-muted">Last successful server SQLite backup: </span>
+                {snapshot.backups.lastServerBackupAt ? (
+                  <>
+                    {new Date(snapshot.backups.lastServerBackupAt).toLocaleString()} (
+                    {snapshot.backups.lastServerBackupCount ?? 0} stored)
+                  </>
+                ) : (
+                  <span className="dp-muted">Unavailable (server offline or not connected)</span>
+                )}
+              </div>
+              <div>
+                <span className="dp-muted">Configured remote sync server: </span>
+                {snapshot.remoteServer.primaryUrl ? (
+                  <code style={{ overflowWrap: 'anywhere' }}>{snapshot.remoteServer.primaryUrl}</code>
+                ) : (
+                  <span className="dp-muted">None configured ({snapshot.remoteServer.operatingMode})</span>
+                )}
+              </div>
+              {snapshot.remoteServer.fallbackUrls.length > 0 && (
+                <div>
+                  <span className="dp-muted">Configured alternate addresses: </span>
+                  <code style={{ overflowWrap: 'anywhere' }}>{snapshot.remoteServer.fallbackUrls.join(', ')}</code>
+                </div>
+              )}
+              <div>
+                <span className="dp-muted">Active remote endpoint: </span>
+                {snapshot.remoteServer.activeConnectedUrl ? (
+                  <code style={{ overflowWrap: 'anywhere' }}>{snapshot.remoteServer.activeConnectedUrl}</code>
+                ) : (
+                  <span className="dp-muted">Not currently connected</span>
+                )}
+                {snapshot.remoteServer.lastSyncAt
+                  ? ` · Last sync ${new Date(snapshot.remoteServer.lastSyncAt).toLocaleString()} (seq ${snapshot.remoteServer.lastSyncSeq})`
+                  : ''}
+              </div>
+            </div>
+          </div>
+          <div className="dp-muted" style={{ fontSize: '0.76rem' }}>
+            Snapshot taken {new Date(snapshot.collectedAt).toLocaleTimeString()} · Read-only on-demand check (no background scanning, no settings modified).
+          </div>
+        </>
+      )}
+
+      {statusMessage && (
+        <p role="status" className="dp-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+          {statusMessage}
+        </p>
+      )}
+    </section>
+  );
+};

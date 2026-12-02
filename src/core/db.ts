@@ -658,10 +658,20 @@ export async function getOrInitSettings(): Promise<AppSettings> {
   const existing = await db.settings.get('app-settings');
   const defaults = createDefaultSettings();
   if (existing) {
+    const inferredOnboardingCompleted =
+      typeof existing.onboardingCompleted === 'boolean'
+        ? existing.onboardingCompleted
+        : Boolean(
+            existing.syncServerUrl ||
+              existing.signedInUserId ||
+              (typeof existing.lastSyncSeq === 'number' && existing.lastSyncSeq > 0) ||
+              (await db.records.count()) > 0
+          );
     // Gracefully backfill newly added personalization/profile/notification fields for existing installs
     const merged: AppSettings = {
       ...defaults,
       ...existing,
+      onboardingCompleted: inferredOnboardingCompleted,
       familyProfiles: existing.familyProfiles?.length ? existing.familyProfiles : defaults.familyProfiles,
       activeProfileId: existing.activeProfileId || 'all',
       eventCategories: existing.eventCategories?.length ? existing.eventCategories : defaults.eventCategories,
@@ -905,6 +915,8 @@ export interface DeviceLocalPrefs {
   mobileNavConfig?: MobileNavLayoutConfig;
   sidebarWidthPx?: number;
   sidebarCollapsed?: boolean;
+  lastLocalBackupAt?: string | null;
+  lastLocalBackupFormat?: 'zip' | 'json' | 'folder' | null;
 }
 
 export async function getDevicePrefs(): Promise<DeviceLocalPrefs> {

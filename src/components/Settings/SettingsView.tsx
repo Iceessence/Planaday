@@ -69,6 +69,7 @@ import { DEFAULT_MOBILE_PRIMARY_TABS, MOBILE_NAV_LABEL_MAP } from '../Shell/Mobi
 import { AlarmReliabilityPanel } from './AlarmReliabilityPanel';
 import { AndroidAlarmVolume } from '../Common/AndroidAlarmVolume';
 import { AndroidReliabilityPanel } from './AndroidReliabilityPanel';
+import { StorageDiagnosticsPanel } from './StorageDiagnosticsPanel';
 import { AuthorizedDevices, type DeviceAction, type DeviceSignIn } from './AuthorizedDevices';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
 
@@ -422,7 +423,7 @@ export const SettingsView: React.FC = () => {
               ['profiles', 'Family Profiles'],
               ['modules', 'Tabs & Modules'],
               ['integrations', 'Integrations'],
-              ['sync', '3-Mode Sync'],
+              ['sync', '3-Mode Sync & Storage'],
               ['schedule', 'Clock & Rollover'],
               ['plan', 'Plan & Licensing'],
               ['export', 'Backup & Export'],
@@ -3097,6 +3098,8 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
 
+          <StorageDiagnosticsPanel serverStorage={serverStorage} />
+
           {openConflicts.length > 0 && (
             <div className="dp-card dp-stack" style={{ borderColor: 'var(--dp-warn)' }}>
               <h4>Sync Conflicts ({openConflicts.length}) — Side-by-Side Merge</h4>
@@ -3262,6 +3265,7 @@ export const SettingsView: React.FC = () => {
                 onClick={() => void runLocalBackup(async () => {
                   const zip = await exportFullZipBackup();
                   triggerBrowserDownload(zip, `planaday-full-backup-${logicalToday}.zip`, 'application/zip');
+                  await patchDevicePrefs({ lastLocalBackupAt: new Date().toISOString(), lastLocalBackupFormat: 'zip' });
                   pushToast('Downloaded full ZIP backup (records + blobs).');
                 })}
               >
@@ -3274,6 +3278,7 @@ export const SettingsView: React.FC = () => {
                 onClick={() => void runLocalBackup(async () => {
                   const json = await exportFullJsonBackup();
                   triggerBrowserDownload(json, `planaday-backup-${logicalToday}.json`, 'application/json');
+                  await patchDevicePrefs({ lastLocalBackupAt: new Date().toISOString(), lastLocalBackupFormat: 'json' });
                   pushToast('Downloaded JSON backup.');
                 })}
               >
@@ -3286,6 +3291,7 @@ export const SettingsView: React.FC = () => {
                 onClick={() => void runLocalBackup(async () => {
                   try {
                     const res = await saveDirectToDiskFolder();
+                    await patchDevicePrefs({ lastLocalBackupAt: new Date().toISOString(), lastLocalBackupFormat: 'folder' });
                     pushToast(`Saved ${res.filename} (${res.method})`);
                   } catch (err) {
                     if (err instanceof DOMException && err.name === 'AbortError') pushToast('Folder selection canceled');
@@ -3317,6 +3323,18 @@ export const SettingsView: React.FC = () => {
                   e.target.value = '';
                 }}
               />
+            </div>
+          </div>
+
+          <div className="dp-card dp-stack">
+            <h4>Storage Identity &amp; Diagnostics</h4>
+            <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+              Inspect your local storage origin, schema version, record and outbox counts, backup timestamps, and configured remote sync server (read-only).
+            </p>
+            <div>
+              <button type="button" className="dp-btn" onClick={() => setTab('sync')}>
+                Open Storage Diagnostics (3-Mode Sync &amp; Storage)
+              </button>
             </div>
           </div>
 

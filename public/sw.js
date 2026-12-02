@@ -53,6 +53,9 @@ async function precacheBuildAssets() {
 }
 
 async function cleanupOldBuildCaches() {
+  if (activeBuildCacheName === FALLBACK_CACHE) {
+    await resolveBuildManifest();
+  }
   const keys = await caches.keys();
   const keep = activeBuildCacheName;
   await Promise.all(
@@ -75,8 +78,14 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never cache live sync/API endpoints
-  if (url.pathname.startsWith('/api/')) return;
+  // Never cache live sync/API endpoints, local Electron offline music streams, or desktop loopback probes
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/offline-music/') ||
+    url.pathname.startsWith('/__planaday_')
+  ) {
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
   // Navigation / index.html: Network-First so newly deployed builds load immediately, falling back to cache offline

@@ -35,6 +35,13 @@ function planadayOfflineManifestPlugin(): Plugin {
         assets: Array.from(assets).sort(),
       };
       fs.writeFileSync(path.join(distDir, 'offline-manifest.json'), JSON.stringify(manifest, null, 2));
+      const swPath = path.join(distDir, 'sw.js');
+      if (fs.existsSync(swPath)) {
+        const swSource = fs.readFileSync(swPath, 'utf8');
+        if (!swSource.includes(`planaday-sw-build: ${manifest.buildId}`)) {
+          fs.writeFileSync(swPath, `${swSource.trimEnd()}\n// planaday-sw-build: ${manifest.buildId}\n`);
+        }
+      }
     },
   };
 }
@@ -68,8 +75,10 @@ export default defineConfig({
           // Isolate heavy on-demand studios FIRST before shared core matching
           if (
             norm.includes('/src/components/Settings/SettingsView.tsx') ||
+            norm.includes('/src/components/Settings/StorageDiagnosticsPanel.tsx') ||
             norm.includes('/src/components/Settings/TrashView.tsx') ||
-            norm.includes('/src/core/backup.ts')
+            norm.includes('/src/core/backup.ts') ||
+            norm.includes('/src/core/storageDiagnostics.ts')
           ) {
             return 'settings';
           }

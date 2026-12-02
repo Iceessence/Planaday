@@ -8,7 +8,7 @@ The [5.0.2 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.
 
 ## Capture the installed package identity
 
-1. On the installed app, record the version and version code from Android App info, or use Settings → Notifications & Sound → Android permissions and reliability if that screen is available. It reports the installed APK certificate SHA-256.
+1. On the installed app, record the version and version code from Android App info, or use Settings → Notifications & Sound → Android permissions and reliability (or Settings → 3-Mode Sync & Storage → Storage Diagnostics) if those screens are available. They report the installed package identity, WebView storage origin, and APK certificate SHA-256.
 2. When the older app lacks the screen, use the exact downloaded APK or pull the installed base APK from a specifically authorized device. Use Android SDK `aapt2 dump badging` and `apksigner verify --print-certs` to record the package ID, version code and public certificate fingerprint. Run `adb shell pm path com.dayplana.planner` to locate the installed base APK when necessary. Keep copies and any backups private. Record the device's provenance and the candidate checksum.
 3. Before installation, compare the package ID, signing lineage and version code. For the tested single-certificate APKs, different fingerprints blocked an in-place upgrade. Google Play delivery uses the Play app-signing identity. A Play upload key authenticates the upload and may differ from the installed signing identity. [Android app signing](https://developer.android.com/studio/publish/app-signing)
 

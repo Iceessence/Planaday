@@ -1,0 +1,445 @@
+import { db, getStorageHealth, LOCAL_DATABASE_NAME, type DeviceLocalPrefs, type StorageHealth } from './db';
+import { detectRuntimePlatform, type NativeBridgeInfo } from './nativeAlarms';
+import { offlineMusicDb } from './offlineMusic';
+import { PLANADAY_RELEASE } from './releaseInfo';
+import type { ServerStorageInfo, SyncStateSnapshot } from './sync';
+import type { AppSettings } from './types';
+
+export type RuntimePlatform = NativeBridgeInfo['platform'];
+
+export const EXPECTED_WINDOWS_LOCAL_ORIGIN = 'http://127.0.0.1:41932';
+export const EXPECTED_ANDROID_LOCAL_ORIGIN = 'http://localhost';
+
+export interface DesktopStorageIdentityBridge {
+  expectedOrigin: string;
+  actualOrigin: string | null;
+  localPort: number;
+  userDataDir: string;
+  offlineMusicRootDir?: string;
+  singleInstanceLockHeld?: boolean;
+  desktopVersion?: string;
+  electronVersion?: string | null;
+  platform?: string;
+}
+
+export interface AndroidPackageIdentitySnapshot {
+  packageName: string;
+  versionName: string | null;
+  versionCode: number | null;
+  androidApi: number | null;
+  signingCertificates: string[];
+}
+
+export interface StorageDiagnosticsSnapshot {
+  collectedAt: string;
+  platform: RuntimePlatform;
+  releaseVersion: string;
+  syncProtocolVersion: number;
+  declaredSchemaVersion: number;
+  liveSchemaVersion: number | null;
+  databaseName: string;
+  accountNamespaceLabel: string;
+  expectedOrigin: string;
+  actualOrigin: string;
+  originMatches: boolean;
+  originRoleExplanation: string;
+  localProfileDir: string | null;
+  localProfileDirUnavailableReason: string | null;
+  offlineMusicDir: string | null;
+  desktopSingleInstanceLockHeld: boolean | null;
+  desktopVersion: string | null;
+  androidIdentity: AndroidPackageIdentitySnapshot | null;
+  storageHealth: {
+    available: boolean;
+    persisted: boolean | null;
+    usageBytes: number | null;
+    quotaBytes: number | null;
+    percentUsed: number | null;
+    isNearFull: boolean;
+    statusLabel: string;
+    error: string | null;
+  };
+  counts: {
+    totalRecords: number;
+    activeRecords: number;
+    trashedRecords: number;
+    blobs: number;
+    unsyncedBlobs: number;
+    revisions: number;
+    timeLedger: number;
+    drafts: number;
+    pendingOutboxOps: number;
+    unresolvedConflicts: number;
+    offlineMusicDownloads: number | null;
+    offlineMusicRatings: number | null;
+    offlineMusicEvents: number | null;
+  };
+  backups: {
+    lastLocalBackupAt: string | null;
+    lastLocalBackupFormat: 'zip' | 'json' | 'folder' | null;
+    lastServerBackupAt: string | null;
+    lastServerBackupName: string | null;
+    lastServerBackupCount: number | null;
+    restoredFromBackupAt: string | null;
+  };
+  remoteServer: {
+    operatingMode: AppSettings['operatingMode'];
+    primaryUrl: string | null;
+    fallbackUrls: string[];
+    activeConnectedUrl: string | null;
+    lastSyncAt: string | null;
+    lastSyncSeq: number;
+    signedInLabel: string;
+  };
+}
+
+export function sanitizeDisplayUrl(raw?: string | null): string | null {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname === '/' ? '' : parsed.pathname}`;
+  } catch {
+    return trimmed.replace(/\/\/[^/@]+@/, '//').split(/[?#]/)[0] || null;
+  }
+}
+
+export function describeAccountNamespace(databaseName: string): string {
+  if (databaseName === LOCAL_DATABASE_NAME) return 'Primary local / owner database';
+  if (databaseName === `${LOCAL_DATABASE_NAME}.guest`) return 'Signed-out guest database';
+  if (databaseName.startsWith(`${LOCAL_DATABASE_NAME}.account.`)) return 'Account-scoped database';
+  return 'Custom database namespace';
+}
+
+export function formatByteSize(bytes: number | null | undefined): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return 'Unavailable';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function readDesktopBridge(): {
+  getStorageIdentity?: () => Promise<DesktopStorageIdentityBridge>;
+  version?: string;
+} | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    dayplanaDesktop?: {
+      getStorageIdentity?: () => Promise<DesktopStorageIdentityBridge>;
+      version?: string;
+    };
+  };
+  return win.dayplanaDesktop ?? null;
+}
+
+function readAndroidDiagnosticsBridge(): {
+  getDeviceDiagnostics?: () => Promise<{
+    packageName?: string;
+    versionName?: string;
+    versionCode?: number;
+    androidApi?: number;
+    signingCertificates?: string[];
+  }>;
+} | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    Capacitor?: {
+      Plugins?: {
+        PlanadayAlarmAudio?: {
+          getDeviceDiagnostics?: () => Promise<{
+            packageName?: string;
+            versionName?: string;
+            versionCode?: number;
+            androidApi?: number;
+            signingCertificates?: string[];
+          }>;
+        };
+      };
+    };
+  };
+  return win.Capacitor?.Plugins?.PlanadayAlarmAudio ?? null;
+}
+
+export async function collectStorageDiagnostics(input: {
+  settings: AppSettings;
+  devicePrefs?: DeviceLocalPrefs | null;
+  syncState?: SyncStateSnapshot | null;
+  serverStorage?: ServerStorageInfo | null;
+  fallbackStorageHealth?: StorageHealth | null;
+}): Promise<StorageDiagnosticsSnapshot> {
+  const collectedAt = new Date().toISOString();
+  const runtime = detectRuntimePlatform();
+  const platform = runtime.platform;
+  const actualOrigin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'Unavailable';
+
+  // Read desktop storage identity when running inside Electron
+  let desktopIdentity: DesktopStorageIdentityBridge | null = null;
+  const desktopBridge = readDesktopBridge();
+  if (platform === 'electron-desktop' && desktopBridge?.getStorageIdentity) {
+    try {
+      desktopIdentity = await desktopBridge.getStorageIdentity();
+    } catch {
+      desktopIdentity = null;
+    }
+  }
+
+  // Read Android package & signing identity when running inside Capacitor native
+  let androidIdentity: AndroidPackageIdentitySnapshot | null = null;
+  if (platform === 'capacitor-native') {
+    const androidBridge = readAndroidDiagnosticsBridge();
+    if (androidBridge?.getDeviceDiagnostics) {
+      try {
+        const diag = await androidBridge.getDeviceDiagnostics();
+        if (diag?.packageName) {
+          androidIdentity = {
+            packageName: diag.packageName,
+            versionName: diag.versionName ?? null,
+            versionCode: typeof diag.versionCode === 'number' ? diag.versionCode : null,
+            androidApi: typeof diag.androidApi === 'number' ? diag.androidApi : null,
+            signingCertificates: Array.isArray(diag.signingCertificates) ? diag.signingCertificates : [],
+          };
+        }
+      } catch {
+        androidIdentity = null;
+      }
+    }
+  }
+
+  let expectedOrigin = actualOrigin;
+  let originRoleExplanation =
+    'Your browser origin stores Planaday’s local IndexedDB database. Cross-device sync connects separately to your configured remote Docker server.';
+  if (platform === 'electron-desktop') {
+    expectedOrigin = desktopIdentity?.expectedOrigin || EXPECTED_WINDOWS_LOCAL_ORIGIN;
+    originRoleExplanation =
+      'http://127.0.0.1:41932 is Planaday Desktop’s internal local storage origin. It keeps your Windows IndexedDB profile stable across restarts and updates, is NOT intended to be opened in a separate web browser, and is completely separate from your remote Docker sync server address.';
+  } else if (platform === 'capacitor-native') {
+    expectedOrigin = EXPECTED_ANDROID_LOCAL_ORIGIN;
+    originRoleExplanation =
+      'http://localhost is Planaday Android’s internal packaged WebView storage origin for on-device IndexedDB data. It is completely separate from your remote Docker sync server address.';
+  }
+
+  const normalizedActualOrigin = desktopIdentity?.actualOrigin || actualOrigin;
+  const originMatches =
+    normalizedActualOrigin !== 'Unavailable' &&
+    expectedOrigin !== 'Unavailable' &&
+    normalizedActualOrigin === expectedOrigin;
+
+  // Lightweight on-demand IndexedDB counts (never modifies records or settings)
+  const [
+    totalRecords,
+    trashedRecords,
+    blobs,
+    unsyncedBlobs,
+    revisions,
+    timeLedger,
+    drafts,
+    pendingOutboxOps,
+    unresolvedConflicts,
+    storageEstimateResult,
+  ] = await Promise.all([
+    db.records.count(),
+    db.records.filter((r) => Boolean(r.deletedAt)).count(),
+    db.blobs.count(),
+    db.blobs.filter((b) => !b.synced).count(),
+    db.revisions.count(),
+    db.timeLedger.count(),
+    db.drafts.count(),
+    db.outbox.count(),
+    db.syncConflicts.filter((c) => !c.resolved).count(),
+    (async (): Promise<StorageHealth | null> => {
+      if (typeof navigator === 'undefined' || !navigator.storage?.estimate) {
+        return input.fallbackStorageHealth ?? null;
+      }
+      return getStorageHealth();
+    })(),
+  ]);
+
+  let offlineMusicDownloads: number | null = null;
+  let offlineMusicRatings: number | null = null;
+  let offlineMusicEvents: number | null = null;
+  try {
+    const [dlCount, ratingCount, eventCount] = await Promise.all([
+      offlineMusicDb.downloads.count(),
+      offlineMusicDb.ratings.count(),
+      offlineMusicDb.listeningEvents.count(),
+    ]);
+    offlineMusicDownloads = dlCount;
+    offlineMusicRatings = ratingCount;
+    offlineMusicEvents = eventCount;
+  } catch {
+    offlineMusicDownloads = null;
+    offlineMusicRatings = null;
+    offlineMusicEvents = null;
+  }
+
+  const healthAvailable =
+    storageEstimateResult !== null &&
+    !storageEstimateResult.error &&
+    (typeof navigator !== 'undefined' ? Boolean(navigator.storage?.estimate) : true);
+
+  const storageHealthStatusLabel = !healthAvailable
+    ? 'Unavailable'
+    : storageEstimateResult.isNearFull
+      ? 'Near Full (>90% quota)'
+      : storageEstimateResult.persisted
+        ? 'Healthy (Persistent storage granted)'
+        : 'Healthy (Best-effort browser/WebView quota)';
+
+  // Latest server SQLite backup (if server info was fetched)
+  const sortedServerBackups = [...(input.serverStorage?.backups ?? [])].sort((a, b) =>
+    String(b.modifiedAt || '').localeCompare(String(a.modifiedAt || ''))
+  );
+  const latestServerBackup = sortedServerBackups[0] ?? null;
+
+  const fallbackUrls: string[] = [];
+  const primaryUrl = sanitizeDisplayUrl(input.settings.syncServerUrl);
+  const secondaryUrl = sanitizeDisplayUrl(input.settings.syncFallbackUrl);
+  if (secondaryUrl && secondaryUrl !== primaryUrl) fallbackUrls.push(secondaryUrl);
+  for (const extra of input.settings.syncFallbackEndpoints ?? []) {
+    if (extra.enabled === false) continue;
+    const cleaned = sanitizeDisplayUrl(extra.url);
+    if (cleaned && cleaned !== primaryUrl && !fallbackUrls.includes(cleaned)) {
+      fallbackUrls.push(cleaned);
+    }
+  }
+
+  const signedInLabel = input.settings.signedInUserId
+    ? `${input.settings.signedInDisplayName || input.settings.signedInUsername || input.settings.signedInUserId} (${input.settings.signedInRole || 'member'})`
+    : 'Local / offline profile (no remote account signed in)';
+
+  return {
+    collectedAt,
+    platform,
+    releaseVersion: PLANADAY_RELEASE.version,
+    syncProtocolVersion: PLANADAY_RELEASE.syncProtocolVersion,
+    declaredSchemaVersion: PLANADAY_RELEASE.indexedDbSchemaVersion,
+    liveSchemaVersion: typeof db.verno === 'number' && db.verno > 0 ? db.verno : null,
+    databaseName: db.name,
+    accountNamespaceLabel: describeAccountNamespace(db.name),
+    expectedOrigin,
+    actualOrigin: normalizedActualOrigin,
+    originMatches,
+    originRoleExplanation,
+    localProfileDir: desktopIdentity?.userDataDir ?? null,
+    localProfileDirUnavailableReason:
+      desktopIdentity?.userDataDir
+        ? null
+        : platform === 'electron-desktop'
+          ? 'Unavailable (desktop bridge did not report userData directory)'
+          : 'Unavailable on this platform (managed inside OS/browser sandbox)',
+    offlineMusicDir: desktopIdentity?.offlineMusicRootDir ?? null,
+    desktopSingleInstanceLockHeld:
+      typeof desktopIdentity?.singleInstanceLockHeld === 'boolean'
+        ? desktopIdentity.singleInstanceLockHeld
+        : null,
+    desktopVersion: desktopIdentity?.desktopVersion ?? desktopBridge?.version ?? null,
+    androidIdentity,
+    storageHealth: {
+      available: healthAvailable,
+      persisted: healthAvailable ? storageEstimateResult.persisted : null,
+      usageBytes: healthAvailable ? storageEstimateResult.usageBytes : null,
+      quotaBytes: healthAvailable ? storageEstimateResult.quotaBytes : null,
+      percentUsed: healthAvailable ? storageEstimateResult.percentUsed : null,
+      isNearFull: healthAvailable ? storageEstimateResult.isNearFull : false,
+      statusLabel: storageHealthStatusLabel,
+      error: storageEstimateResult?.error ?? null,
+    },
+    counts: {
+      totalRecords,
+      activeRecords: Math.max(0, totalRecords - trashedRecords),
+      trashedRecords,
+      blobs,
+      unsyncedBlobs,
+      revisions,
+      timeLedger,
+      drafts,
+      pendingOutboxOps,
+      unresolvedConflicts,
+      offlineMusicDownloads,
+      offlineMusicRatings,
+      offlineMusicEvents,
+    },
+    backups: {
+      lastLocalBackupAt: input.devicePrefs?.lastLocalBackupAt ?? null,
+      lastLocalBackupFormat: input.devicePrefs?.lastLocalBackupFormat ?? null,
+      lastServerBackupAt: latestServerBackup?.modifiedAt ?? null,
+      lastServerBackupName: latestServerBackup?.name ?? null,
+      lastServerBackupCount: input.serverStorage ? input.serverStorage.backups.length : null,
+      restoredFromBackupAt: input.settings.restoredFromBackupAt ?? null,
+    },
+    remoteServer: {
+      operatingMode: input.settings.operatingMode,
+      primaryUrl,
+      fallbackUrls,
+      activeConnectedUrl: sanitizeDisplayUrl(input.syncState?.activeServerUrl),
+      lastSyncAt: input.settings.lastSyncAt ?? null,
+      lastSyncSeq: input.settings.lastSyncSeq ?? 0,
+      signedInLabel,
+    },
+  };
+}
+
+/**
+ * Formats a share-safe plain-text diagnostics summary.
+ * Redacts private local filesystem paths and never includes tokens, secrets, or credentials.
+ */
+export function formatSanitizedDiagnosticsReport(snapshot: StorageDiagnosticsSnapshot): string {
+  const lines = [
+    `Planaday Storage Diagnostics (read-only)`,
+    `Collected: ${snapshot.collectedAt}`,
+    `Platform: ${snapshot.platform} | Release: v${snapshot.releaseVersion}${snapshot.desktopVersion ? ` (Desktop shell v${snapshot.desktopVersion})` : ''}`,
+    `Expected local storage origin: ${snapshot.expectedOrigin}`,
+    `Actual local storage origin: ${snapshot.actualOrigin} (${snapshot.originMatches ? 'MATCH' : 'MISMATCH'})`,
+    `Local profile directory: ${snapshot.localProfileDir ? '[redacted local path]' : 'Unavailable'}`,
+    `Database: ${snapshot.databaseName} (${snapshot.accountNamespaceLabel})`,
+    `Schema version: Dexie v${snapshot.declaredSchemaVersion}${snapshot.liveSchemaVersion !== null ? ` (live v${snapshot.liveSchemaVersion})` : ' (live version unavailable)'} | Sync protocol v${snapshot.syncProtocolVersion}`,
+  ];
+
+  if (snapshot.desktopSingleInstanceLockHeld !== null) {
+    lines.push(`Desktop single-instance lock: ${snapshot.desktopSingleInstanceLockHeld ? 'Active' : 'Inactive'}`);
+  }
+  if (snapshot.androidIdentity) {
+    lines.push(
+      `Android package: ${snapshot.androidIdentity.packageName} v${snapshot.androidIdentity.versionName ?? 'unknown'} (code ${snapshot.androidIdentity.versionCode ?? 'unknown'}, API ${snapshot.androidIdentity.androidApi ?? 'unknown'})`
+    );
+    if (snapshot.androidIdentity.signingCertificates.length > 0) {
+      lines.push(`Android APK certificate SHA-256: ${snapshot.androidIdentity.signingCertificates.join(', ')}`);
+    }
+  }
+
+  lines.push(
+    `Storage health: ${snapshot.storageHealth.statusLabel}`,
+    `Estimated local storage: ${
+      snapshot.storageHealth.available
+        ? `${formatByteSize(snapshot.storageHealth.usageBytes)} / ${formatByteSize(snapshot.storageHealth.quotaBytes)} (${(snapshot.storageHealth.percentUsed ?? 0).toFixed(2)}%)`
+        : 'Unavailable'
+    }`,
+    `Records: ${snapshot.counts.totalRecords} total (${snapshot.counts.activeRecords} active, ${snapshot.counts.trashedRecords} trashed) | Blobs: ${snapshot.counts.blobs} (${snapshot.counts.unsyncedBlobs} unsynced) | Revisions: ${snapshot.counts.revisions} | Time ledger: ${snapshot.counts.timeLedger} | Drafts: ${snapshot.counts.drafts}`,
+    `Pending unsynchronized operations: ${snapshot.counts.pendingOutboxOps} outbox ops | Unresolved conflicts: ${snapshot.counts.unresolvedConflicts}`,
+    `Offline music metadata: ${
+      snapshot.counts.offlineMusicDownloads !== null
+        ? `${snapshot.counts.offlineMusicDownloads} downloads, ${snapshot.counts.offlineMusicRatings ?? 0} ratings, ${snapshot.counts.offlineMusicEvents ?? 0} listening events`
+        : 'Unavailable'
+    }`,
+    `Last local backup: ${
+      snapshot.backups.lastLocalBackupAt
+        ? `${snapshot.backups.lastLocalBackupAt}${snapshot.backups.lastLocalBackupFormat ? ` (${snapshot.backups.lastLocalBackupFormat.toUpperCase()})` : ''}`
+        : 'None recorded on this device'
+    }`,
+    `Last server SQLite backup: ${
+      snapshot.backups.lastServerBackupAt
+        ? `${snapshot.backups.lastServerBackupAt} (${snapshot.backups.lastServerBackupCount ?? 0} saved)`
+        : 'Unavailable (server offline or not connected)'
+    }`,
+    `Operating mode: ${snapshot.remoteServer.operatingMode}`,
+    `Remote sync server: ${snapshot.remoteServer.primaryUrl ?? 'None configured (local-only)'}${
+      snapshot.remoteServer.fallbackUrls.length ? ` | Alternates: ${snapshot.remoteServer.fallbackUrls.join(', ')}` : ''
+    }`,
+    `Active connected sync endpoint: ${snapshot.remoteServer.activeConnectedUrl ?? 'Not connected'}`,
+    `Last sync: ${snapshot.remoteServer.lastSyncAt ?? 'Never'} (seq ${snapshot.remoteServer.lastSyncSeq})`,
+    `Account: ${snapshot.remoteServer.signedInLabel}`
+  );
+
+  return lines.join('\n');
+}

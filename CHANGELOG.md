@@ -4,6 +4,15 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.8] — December 2, 2026 — Phase 01 candidate, Windows storage identity and upgrade reliability
+
+- Removed the Windows desktop random-port fallback (`server.listen(0)`) so Planaday Desktop strictly requires its established local storage origin (`http://127.0.0.1:41932`) and never opens a separate empty profile when port `41932` is busy.
+- Added non-privileged conflicting-process inspection and a Retry / Quit recovery dialog when port `41932` is occupied, clearly reassuring users that existing data has not been deleted.
+- Hardened desktop single-instance lock startup order (establishing the strict origin before tray/window creation and preserving files passed to a second launch during startup) and exposed read-only desktop storage identity over sandboxed IPC.
+- Added a read-only **Storage Diagnostics** panel in **Settings → 3-Mode Sync & Storage** (also linked from **Backup & Export**) reporting expected vs. actual local storage origin, desktop profile directory (local-only and redacted in copied output), schema version, estimated local storage usage, record and pending outbox counts, local/server backup timestamps, storage health, Android package/signing identity, and active remote sync server while clearly distinguishing internal loopback/WebView origins from remote Docker sync servers.
+- Hardened Android and Desktop in-place upgrade continuity by stamping build IDs into the built Service Worker (`dist/sw.js`), resolving the build manifest before old cache cleanup, bypassing `/offline-music/` and loopback probe routes in the Service Worker, and preventing legacy upgraded settings rows with existing data from re-opening first-run onboarding.
+- Preserved all previous alarm reliability, timing, timer cancellation, volume gain, gradual ramp, full-screen delivery, and offline peaceful sound improvements from 5.0.4–5.0.7, with no breaking Dexie or SQLite schema changes.
+
 ## [5.0.7] — December 2, 2026 — Phase 01 candidate, alarm volume and sound library
 
 - Wake-up alarms apply the individual 0–100% gain on the Android Alarm stream. The editor shows Android volume steps, offers presets and opens Android Sound settings.

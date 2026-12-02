@@ -14,6 +14,33 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.8',
+    date: '2026-12-02',
+    title: 'Windows storage origin protection, storage diagnostics and upgrade continuity',
+    highlights: [
+      'Windows desktop now strictly enforces local storage origin http://127.0.0.1:41932 and refuses to fall back to a random port when port 41932 is occupied, preventing an empty profile from hiding existing data.',
+      'When port 41932 is busy, Windows desktop identifies the conflicting process when possible and shows a clear Retry / Quit recovery dialog explaining that existing data has not been deleted.',
+      'Added a read-only Storage Diagnostics section under Settings → 3-Mode Sync & Storage showing expected vs. actual local storage origin, schema version, local storage size, record and outbox counts, backup timestamps, Android package/signing identity, and active remote sync server.',
+    ],
+    bugFixes: [
+      'Desktop single-instance startup now binds the strict local storage origin before creating tray or window resources and queues opened files if a second launch occurs during startup.',
+      'Build-stamped service worker updates resolve the active build manifest before cache cleanup and bypass local desktop offline-music and loopback probe routes.',
+      'Legacy upgraded settings rows that already hold local records or server configuration no longer re-open first-run onboarding.',
+    ],
+    performanceAndSync: [
+      'Storage Diagnostics run on demand with read-only IndexedDB count queries and never modify configured servers or local origins.',
+    ],
+    mobileAndUx: [
+      'Copy Sanitized Diagnostics omits private local filesystem paths and credentials while clearly distinguishing the internal desktop loopback origin from remote Docker sync servers.',
+    ],
+    storageAndData: [
+      'No breaking database migration. Dexie schema v3, Android package com.dayplana.planner, permanent sideload signing lineage, WebView origin http://localhost, and Windows origin http://127.0.0.1:41932 are preserved intact.',
+    ],
+    knownLimitations: [
+      'Physical-phone upgrade and prior alarm physical-device listening checks remain open for owner acceptance. Legacy debug build 5021 uses a different signing certificate and cannot upgrade in place without a separate clean install.',
+    ],
+  },
+  {
     version: '5.0.7',
     date: '2026-12-02',
     title: 'Quiet alarm volumes and eight peaceful sounds',
