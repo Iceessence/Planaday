@@ -2,21 +2,21 @@
 
 ## Active handoff
 
-Updated December 2, 2026 (Pacific time). The owner accepted 5.0.6 full-screen controls and reported excessive volume. The Prompt 1.2 alarm audio correction is in 5.0.7 verification. Physical listening acceptance remains open. Prompt 1.3 has not started.
+Updated December 2, 2026 (Pacific time). The owner accepted 5.0.6 full-screen controls and reported excessive volume. The focused Prompt 1.2 alarm audio correction has been verified and released in 5.0.7. Physical listening and overnight acceptance remain open. Prompt 1.3 has not started.
 
 | Field | Value |
 | --- | --- |
 | Active prompt | Prompt 1.2 focused audio correction, carrying forward `ALARM-TIMING-001`, `ALARM-CANCEL-001` and `S01.12`. [Record](phases/01.md#prompt-12-alarm-audio-correction) |
 | Branch and baseline | `main` tracks `origin/main`. Audio correction baseline `efab0b6de8e86f35b884fa8bc268873e459431be`. |
-| Versions | Candidate 5.0.7. Previous release [5.0.6 (Android 5038)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.6-rc.1) from `3c28dabbea6458c2c45fdc753bdba26cd1edb12d`. |
-| Verification | 408 automated tests, 3,425 JVM gain assertions and 73 JVM ledger rules passed. Client and server builds and API 36 test APK passed. [Evidence](TESTING_AND_VERIFICATION.md#prompt-12-alarm-audio-correction) |
-| Compatibility | Planaday continues to use the same application and storage identities, schema versions and sync protocol. Android refreshes native gain parameters from saved alarms when the app reconciles. |
-| Release | [5.0.6 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.6-rc.1); six anonymous downloads verified. Docker `ghcr.io/iceessence/planaday@sha256:9670c5a7b07dc404ea3c3eedf65a148a4851455e659afa4491fe371302eb7367`, `linux/amd64`. The release notes give the Dockge update and rollback procedure. |
-| Owner actions | Complete physical listening and overnight acceptance on the corrected signed APK when published. The owner supplies Prompt 1.3 separately. |
+| Versions | [5.0.7 (Android 5042)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.7-rc.1) from `ed0201ba922d9a5d3cc5dc131e478ec8e9179305`. Previous release [5.0.6 (Android 5038)](https://github.com/Iceessence/Planaday/releases/tag/v5.0.6-rc.1). |
+| Verification | 408 automated tests, 3,425 JVM gain assertions, 73 JVM ledger rules and targeted API 36 playback checks passed. Signed upgrade, Windows runtime, browser offline audio and 273 Docker fixture checks passed. [Evidence](TESTING_AND_VERIFICATION.md#prompt-12-alarm-audio-correction) |
+| Compatibility | The signed update kept the Android install identity, settings grant, note and registered alarm. Windows kept its application origin and fixture across reload. Android refreshes native gain parameters from saved alarms when the app reconciles. |
+| Release | [5.0.7 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.7-rc.1) with six anonymous downloads verified. Docker `ghcr.io/iceessence/planaday@sha256:2976997eec9cc10191142021a310fd6145518f973a8dbb742475559d9e27b9d2`, `linux/amd64`. The release notes give the Dockge update and rollback procedure. |
+| Owner actions | Open the signed update once to refresh schedules, then complete physical listening and overnight acceptance. The owner supplies Prompt 1.3 separately. |
 
 Update this table after every task. Keep detailed audit evidence and security findings in the ignored local directory.
 
-## Current checkpoint
+## Historical initialization checkpoint
 
 The owner supplied **Consolidated Prompt 01 of 32** following initialization on November 30, 2026 (Pacific time). The latest Windows portable package, signed Android APK 5030, and versioned Docker image were published as [v5.0.3-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.3-rc.1) from `878ece2167d88e44023d098658664b77d60e1d9a`. The new server stages backups locally, then verifies the copied snapshot on TrueNAS. Owners can also name installations in Authorized Devices. Both features passed through Settings against an isolated 5.0.2 database. The owner's live Docker reports 5.0.2. A verified manual SQLite snapshot exists on TrueNAS, and live acceptance of the new backup button is pending. The earlier Android build 5021 uses a different signer, and the owner declined a personal phone backup. Draft [PR #2](https://github.com/Iceessence/Planaday/pull/2) and the [active phase record](phases/01.md) track the remaining work.
 
