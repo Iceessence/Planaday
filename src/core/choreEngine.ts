@@ -12,10 +12,17 @@
 // - Skips are kept apart from completions and never count as done work.
 import { computeNextChoreDueDate } from './recurrence';
 import { addDaysIso, diffDaysIso } from './temporal';
-import type { ChoreCompletionEntry, ChorePayload, ChoreRescheduleEntry, ChoreSkipEntry } from './types';
+import type {
+  ChoreCompletionEntry,
+  ChoreDeletedCompletionEntry,
+  ChorePayload,
+  ChoreRescheduleEntry,
+  ChoreSkipEntry,
+} from './types';
 
 export const MAX_RESCHEDULE_LOG = 50;
 export const MAX_SKIP_LOG = 200;
+export const MAX_DELETED_COMPLETIONS = 500;
 
 export type ChoreChangeRefusal = 'invalid_date' | 'future_date' | 'duplicate_date' | 'not_found' | 'invalid_time';
 
@@ -135,8 +142,9 @@ export function planChoreCompletion(
   }
 
   const scheduledDueDate = chore.nextDueDate || input.completedDate;
+  const occurrenceKey = chore.rescheduledFrom || scheduledDueDate;
   const daysDelta = diffDaysIso(scheduledDueDate, input.completedDate);
-  const entry: ChoreCompletionEntry = { ...base, scheduledDueDate, daysDelta, wasOnTime: daysDelta <= 0 };
+  const entry: ChoreCompletionEntry = { ...base, scheduledDueDate, occurrenceKey, daysDelta, wasOnTime: daysDelta <= 0 };
   return {
     ok: true,
     entry,
@@ -170,16 +178,29 @@ function reanchor(chore: ChorePayload, completions: ChoreCompletionEntry[], fall
 
 /**
  * Removes one completion (undo or delete from history). Removing the newest completion makes its occurrence due
- * again; removing an older one leaves the schedule alone.
+ * again; removing an older one leaves the schedule alone. Records a deletion tombstone (Prompt 1.5) so concurrent
+ * offline sync merges do not resurrect the removed completion.
  */
-export function planCompletionRemoval(chore: ChorePayload, entryId: string): ChorePlanResult<{ removed: ChoreCompletionEntry }> {
+export function planCompletionRemoval(
+  chore: ChorePayload,
+  entryId: string,
+  nowIso: string = new Date().toISOString()
+): ChorePlanResult<{ removed: ChoreCompletionEntry }> {
   const existing = chore.completions ?? [];
   const removed = existing.find(c => c.id === entryId);
   if (!removed) return { ok: false, reason: 'not_found' };
   const remaining = existing.filter(c => c.id !== entryId);
+  const deletedCompletions = mergeChoreDeletedCompletions(chore.deletedCompletions ?? [], [
+    {
+      id: removed.id,
+      ...(removed.completionId ? { completionId: removed.completionId } : {}),
+      completedDate: removed.completedDate,
+      deletedAt: nowIso,
+    },
+  ]);
   const wasNewest = latestCompletion(existing)?.id === entryId;
   if (!wasNewest) {
-    return { ok: true, removed, payload: { ...chore, completions: remaining } };
+    return { ok: true, removed, payload: { ...chore, completions: remaining, deletedCompletions } };
   }
   const newLatest = latestCompletion(remaining);
   return {
@@ -188,6 +209,7 @@ export function planCompletionRemoval(chore: ChorePayload, entryId: string): Cho
     payload: {
       ...chore,
       completions: remaining,
+      deletedCompletions,
       lastCompletedDate: newLatest?.completedDate ?? null,
       // The occurrence this completion satisfied is due again. Legacy entries without one fall back to recomputing.
       nextDueDate: removed.scheduledDueDate ?? reanchor(chore, remaining, null).nextDueDate,
@@ -322,42 +344,126 @@ export function describeCompletionTiming(entry: ChoreCompletionEntry): string {
 
 
 
+export interface ChoreOccurrenceConflict {
+  occurrenceKey: string;
+  kept: ChoreCompletionEntry;
+  superseded: ChoreCompletionEntry;
+}
+
+/** Unions completion deletion tombstones across replicas, keeping the newest deletion timestamp per entry id. */
+export function mergeChoreDeletedCompletions(
+  local: ChoreDeletedCompletionEntry[] | undefined,
+  remote: ChoreDeletedCompletionEntry[] | undefined
+): ChoreDeletedCompletionEntry[] {
+  const byId = new Map<string, ChoreDeletedCompletionEntry>();
+  for (const list of [local ?? [], remote ?? []]) {
+    for (const item of list) {
+      if (!item || typeof item.id !== 'string' || !item.id) continue;
+      const existing = byId.get(item.id);
+      if (!existing || String(item.deletedAt ?? '') > String(existing.deletedAt ?? '')) {
+        byId.set(item.id, item);
+      }
+    }
+  }
+  const sorted = [...byId.values()].sort((a, b) => String(a.deletedAt ?? '').localeCompare(String(b.deletedAt ?? '')));
+  return sorted.slice(-MAX_DELETED_COMPLETIONS);
+}
+
+function occurrenceKeyForEntry(entry: ChoreCompletionEntry): string | null {
+  if (entry.historical) return null;
+  const key = entry.occurrenceKey || entry.scheduledDueDate;
+  return typeof key === 'string' && key.trim() ? key.trim() : null;
+}
+
 /**
- * Sync: combines two devices' completion lists for the same chore. The same entry (same id) edited on both sides
- * keeps the version from the newer record, so a date correction never appears twice; one completion per date is kept
- * (the newer side's when both recorded that date); everything else is a union, so offline work is never dropped.
+ * Sync (Prompt 1.3A + Prompt 1.5): combines two devices' completion lists for the same chore.
+ * - Suppresses completions whose stable `id` appears in `deletedCompletions` tombstones (prevents resurrection).
+ * - Same entry (`id`) edited on both sides keeps the newer record's version.
+ * - One completion per `completedDate` is kept (newer side wins).
+ * - Conflicting non-historical completions of the SAME recurring occurrence (`occurrenceKey` / `scheduledDueDate`)
+ *   on DIFFERENT dates keep one deterministic winner and report an explicit `ChoreOccurrenceConflict` rather than
+ *   duplicating the occurrence, while preserving all legitimate separate occurrences and historical entries.
+ */
+export function mergeChoreCompletionListsDetailed(
+  local: ChoreCompletionEntry[],
+  remote: ChoreCompletionEntry[],
+  remoteIsNewer: boolean,
+  deletedCompletions?: ChoreDeletedCompletionEntry[]
+): { completions: ChoreCompletionEntry[]; occurrenceConflicts: ChoreOccurrenceConflict[] } {
+  const deletedIds = new Set((deletedCompletions ?? []).map(d => d.id));
+  const newer = (remoteIsNewer ? remote : local).filter(entry => !deletedIds.has(entry.id));
+  const older = (remoteIsNewer ? local : remote).filter(entry => !deletedIds.has(entry.id));
+  const newerIds = new Set(newer.map(entry => entry.id));
+  const byDate = new Map<string, ChoreCompletionEntry>();
+  const byOccurrence = new Map<string, ChoreCompletionEntry>();
+  const occurrenceConflicts: ChoreOccurrenceConflict[] = [];
+
+  for (const entry of newer) {
+    if (!byDate.has(entry.completedDate)) {
+      byDate.set(entry.completedDate, entry);
+      const occKey = occurrenceKeyForEntry(entry);
+      if (occKey && !byOccurrence.has(occKey)) {
+        byOccurrence.set(occKey, entry);
+      }
+    }
+  }
+  for (const entry of older) {
+    if (newerIds.has(entry.id) || byDate.has(entry.completedDate)) continue;
+    const occKey = occurrenceKeyForEntry(entry);
+    if (occKey) {
+      const existingForOccurrence = byOccurrence.get(occKey);
+      if (existingForOccurrence) {
+        if (existingForOccurrence.completedDate !== entry.completedDate) {
+          occurrenceConflicts.push({
+            occurrenceKey: occKey,
+            kept: existingForOccurrence,
+            superseded: entry,
+          });
+        }
+        continue;
+      }
+      byOccurrence.set(occKey, entry);
+    }
+    byDate.set(entry.completedDate, entry);
+  }
+  return { completions: sortCompletions([...byDate.values()]), occurrenceConflicts };
+}
+
+/**
+ * Sync: combines two devices' completion lists for the same chore.
  */
 export function mergeChoreCompletionLists(
   local: ChoreCompletionEntry[],
   remote: ChoreCompletionEntry[],
-  remoteIsNewer: boolean
+  remoteIsNewer: boolean,
+  deletedCompletions?: ChoreDeletedCompletionEntry[]
 ): ChoreCompletionEntry[] {
-  const newer = remoteIsNewer ? remote : local;
-  const older = remoteIsNewer ? local : remote;
-  const newerIds = new Set(newer.map(entry => entry.id));
-  const byDate = new Map<string, ChoreCompletionEntry>();
-  for (const entry of newer) if (!byDate.has(entry.completedDate)) byDate.set(entry.completedDate, entry);
-  for (const entry of older) {
-    if (newerIds.has(entry.id) || byDate.has(entry.completedDate)) continue;
-    byDate.set(entry.completedDate, entry);
-  }
-  return sortCompletions([...byDate.values()]);
+  return mergeChoreCompletionListsDetailed(local, remote, remoteIsNewer, deletedCompletions).completions;
 }
 
 /**
  * Sync: after merging, the schedule follows the newest completion. When the merged newest completion is not the one
  * the merged record was anchored on (the other device recorded newer work, or the anchor was removed), the last
- * completed date and next due date are rebuilt from it. Otherwise the merged due date is kept, because it may hold a
- * deliberate reschedule.
+ * completed date and next due date are rebuilt from it. When the previous anchor completion was tombstoned, its
+ * scheduled occurrence becomes due again rather than leaving a stale completed schedule.
  */
-export function reanchorMergedChore(chore: ChorePayload): ChorePayload {
+export function reanchorMergedChore(chore: ChorePayload, removedAnchorDueDate: string | null = null): ChorePayload {
   const latest = latestCompletion(chore.completions);
-  if (!latest) return chore;
-  if (chore.lastCompletedDate === latest.completedDate) return chore;
+  if (!latest) {
+    if (!chore.lastCompletedDate && !removedAnchorDueDate) return chore;
+    return {
+      ...chore,
+      lastCompletedDate: null,
+      nextDueDate: removedAnchorDueDate ?? chore.nextDueDate,
+      rescheduledFrom: null,
+      snoozedUntil: null,
+    };
+  }
+  if (chore.lastCompletedDate === latest.completedDate && !removedAnchorDueDate) return chore;
   return {
     ...chore,
     lastCompletedDate: latest.completedDate,
-    nextDueDate: nextDueAfterCompletion({ ...chore, rescheduledFrom: null }, latest.completedDate, latest.scheduledDueDate ?? null),
+    nextDueDate: removedAnchorDueDate ?? nextDueAfterCompletion({ ...chore, rescheduledFrom: null }, latest.completedDate, latest.scheduledDueDate ?? null),
     rescheduledFrom: null,
     snoozedUntil: null,
   };

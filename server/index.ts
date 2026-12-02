@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
-import { SyncDatabase, type IncomingOp } from './db.js';
-import { ServerBlobStore } from './blobs.js';
+import { SyncDatabase, validateIncomingSyncPayload, type IncomingOp, type ServerLifeRecord } from './db.js';
+import { BlobStorageError, ServerBlobStore } from './blobs.js';
 import { createSqliteBackup, listSqliteBackups } from './sqliteBackup.js';
 import { fetchAndParseRecipeUrl } from './recipeProxy.js';
 import { fetchRemoteIcs, lookupBarcodeOpenFoodFacts } from './icsProxy.js';
@@ -432,6 +432,12 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     async (req, reply) => {
       if (!(await requireAuthGuard(req, reply, true))) return;
       const { label = 'New Device', role = 'owner', allowedWorkspaces = null, ttlMinutes = 10 } = req.body ?? {};
+      if (
+        allowedWorkspaces !== null &&
+        (!Array.isArray(allowedWorkspaces) || !allowedWorkspaces.every((ws) => authStore.isValidWorkspaceId(ws)))
+      ) {
+        return reply.code(400).send({ ok: false, error: 'allowedWorkspaces must be null or an array of valid workspace IDs.' });
+      }
       const res = authStore.createPairingCode(label, role, allowedWorkspaces, ttlMinutes);
       return reply.send({ ok: true, ...res });
     }
@@ -622,22 +628,36 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       if (!targetUserId || !resourceType || !resourceId) {
         return reply.code(400).send({ ok: false, error: 'Missing targetUserId, resourceType, or resourceId.' });
       }
-      // Verify the caller owns a specific record before sharing it!
+      if (!['record', 'calendar', 'collection', 'workspace'].includes(resourceType)) {
+        return reply.code(400).send({ ok: false, error: 'Unsupported share resourceType.' });
+      }
+      if (permission !== 'read' && permission !== 'edit') {
+        return reply.code(400).send({ ok: false, error: 'Unsupported share permission.' });
+      }
+      // Verify the caller owns the resource before sharing it!
       if (resourceType === 'record') {
         const existingRec = syncDb.getRecordById(resourceId);
-        if (existingRec && (existingRec.ownerUserId || OWNER_USER_ID) !== actorId) {
+        if (!existingRec || (existingRec.ownerUserId || OWNER_USER_ID) !== actorId) {
           return reply.code(403).send({ ok: false, error: 'Only the record owner can share this record.' });
         }
+      } else if (resourceType === 'workspace') {
+        const wsOwner = authStore.resolveWorkspaceOwner(resourceId);
+        if (wsOwner !== actorId) {
+          return reply.code(403).send({ ok: false, error: 'Only the workspace owner can share this workspace.' });
+        }
       }
-      const share = authStore.grantShare({
-        ownerUserId: actorId,
-        targetUserId,
-        resourceType,
-        resourceId,
-        permission,
-        label,
+      const { share, seq } = syncDb.withTransaction(() => {
+        const granted = authStore.grantShare({
+          ownerUserId: actorId,
+          targetUserId,
+          resourceType,
+          resourceId,
+          permission,
+          label,
+        });
+        const nextSeq = syncDb.advanceSeq();
+        return { share: granted, seq: nextSeq };
       });
-      const seq = syncDb.advanceSeq();
       broadcastSyncUpdate(req.principal?.deviceId ?? 'server', seq, new Set([actorId, targetUserId]));
       return reply.send({ ok: true, share });
     } catch (err) {
@@ -647,26 +667,34 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
 
   app.delete<{ Params: { id: string } }>('/api/shares/:id', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
-    try {
-      const actorId = req.principal?.userId ?? OWNER_USER_ID;
-      const actorRole = req.principal?.role ?? 'owner';
-      const share = authStore.getShareById(req.params.id);
-      if (!share || share.revokedAt) {
-        return reply.code(404).send({ ok: false, error: 'Share not found or already revoked.' });
+    const actorId = req.principal?.userId ?? OWNER_USER_ID;
+    const actorRole = req.principal?.role ?? 'owner';
+    // AUDIT-036: Authorize BEFORE querying records or advancing sync sequence, and use a uniform
+    // non-disclosing 404 response for missing, already-revoked, and unauthorized share IDs.
+    const candidate = authStore.getShareById(req.params.id);
+    if (!authStore.canRevokeShare(candidate, actorId, actorRole)) {
+      return reply.code(404).send({ ok: false, error: 'Share not found or unavailable.' });
+    }
+    const outcome = syncDb.withTransaction(() => {
+      const activeShare = authStore.getShareById(req.params.id);
+      if (!activeShare || !authStore.canRevokeShare(activeShare, actorId, actorRole)) {
+        return null;
       }
-      const allRecords = syncDb.getAllRecords();
-      const affectedIds = allRecords.filter((r) => authStore.doesShareMatchRecord(share, r)).map((r) => r.id);
+      const affectedIds = syncDb.getRecordIdsMatchingShare(activeShare, OWNER_USER_ID);
       const nextSeq = syncDb.advanceSeq();
       const res = authStore.revokeShare(req.params.id, actorId, actorRole, nextSeq, affectedIds);
-      if (res.ok && res.targetUserId) {
-        // Notify revoked user before closing their live SSE stream so clients evict stale copies immediately
-        broadcastSyncUpdate('server-revoke', nextSeq, new Set([res.targetUserId]));
-        disconnectSseForUser(res.targetUserId);
-      }
-      return reply.send({ ok: res.ok, revokedRecordCount: affectedIds.length });
-    } catch (err) {
-      return reply.code(403).send({ ok: false, error: err instanceof Error ? err.message : 'Could not revoke share' });
+      if (!res.ok) return null;
+      return { targetUserId: res.targetUserId, nextSeq, revokedRecordCount: affectedIds.length };
+    });
+    if (!outcome) {
+      return reply.code(404).send({ ok: false, error: 'Share not found or unavailable.' });
     }
+    if (outcome.targetUserId) {
+      // Notify revoked user before closing their live SSE stream so clients evict stale copies immediately
+      broadcastSyncUpdate('server-revoke', outcome.nextSeq, new Set([outcome.targetUserId]));
+      disconnectSseForUser(outcome.targetUserId);
+    }
+    return reply.send({ ok: true, revokedRecordCount: outcome.revokedRecordCount });
   });
 
   app.get<{ Querystring: { limit?: string } }>('/api/shares/activity', async (req, reply) => {
@@ -718,17 +746,42 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     }
   });
 
+  const isDeletionEquivalentRecord = (existing: ServerLifeRecord, incoming: ServerLifeRecord): boolean => {
+    if (Boolean(incoming.deletedAt) !== Boolean(existing.deletedAt)) return true;
+    const raw = incoming as Record<string, unknown>;
+    if (raw.deleted === true || raw.isDeleted === true || raw.tombstone === true) return true;
+    const nextStatus = typeof incoming.status === 'string' ? incoming.status.trim().toLowerCase() : '';
+    const prevStatus = typeof existing.status === 'string' ? existing.status.trim().toLowerCase() : '';
+    if (nextStatus !== prevStatus && /^(deleted|trashed|removed|tombstone)$/.test(nextStatus)) return true;
+    return false;
+  };
+
+  const stripClientSecurityFields = (record: ServerLifeRecord): ServerLifeRecord => {
+    const clean = { ...record };
+    delete clean.sharePermission;
+    return clean;
+  };
+
   // --- Sync Routes (Strict Server-Side Multi-User & Workspace ACLs + Server Identity) ---
-  app.post<{ Body: { deviceId: string; operations: IncomingOp[] } }>('/api/sync/push', async (req, reply) => {
+  app.post<{ Body: { deviceId?: string; operations?: IncomingOp[] } }>('/api/sync/push', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
-    const { deviceId, operations } = req.body ?? { deviceId: 'unknown', operations: [] };
-    const ops = Array.isArray(operations) ? operations : [];
+    const validated = validateIncomingSyncPayload(req.body);
+    if (!validated.ok) {
+      return reply.code(400).send({ ok: false, code: validated.code, error: validated.error });
+    }
+    const ops = validated.operations;
     const principal = req.principal ?? null;
-    const allowed = principal?.allowedWorkspaces;
+    // AUDIT-014 (prereq): Derive authoritative deviceId from authenticated principal instead of client body.
+    const effectiveDeviceId = principal
+      ? principal.deviceId
+      : typeof req.body?.deviceId === 'string' && req.body.deviceId.trim()
+        ? req.body.deviceId.trim()
+        : 'unknown';
     const cachedShares = principal ? authStore.getActiveSharesTargetingUser(principal.userId) : [];
 
     const sanitizedOps: IncomingOp[] = [];
     const sharedEditLogs: Array<{ recordId: string; title: string }> = [];
+    const newOwnerWorkspaces = new Set<string>();
 
     for (const op of ops) {
       const targetId = op.record?.id ?? op.recordId;
@@ -736,98 +789,183 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
 
       if (principal) {
         if (existing) {
-          const perm = authStore.getEffectiveRecordPermission(principal, existing, cachedShares);
-          if (!perm) {
+          const caps = authStore.getRecordCapabilities(principal, existing, cachedShares);
+          if (!caps.canRead) {
             return reply.code(403).send({
               ok: false,
               error: `Not authorized to modify record "${targetId}".`,
               code: 'RECORD_FORBIDDEN',
             });
           }
-          if (perm === 'read') {
+          if (!caps.canEdit) {
             return reply.code(403).send({
               ok: false,
               error: `Read-only share cannot modify record "${targetId}".`,
               code: 'SHARE_READ_ONLY',
             });
           }
-          if (perm === 'edit') {
-            // Shared editor cannot hijack ownership or move record across workspaces
-            if (op.record) {
-              const nextWs = typeof op.record.workspaceId === 'string' ? op.record.workspaceId.trim() : existing.workspaceId;
-              if (nextWs && nextWs !== existing.workspaceId) {
-                return reply.code(403).send({
-                  ok: false,
-                  error: 'Shared editor cannot move record to a different workspace.',
-                  code: 'WORKSPACE_FORBIDDEN',
-                });
-              }
-              sanitizedOps.push({
-                ...op,
-                record: {
-                  ...op.record,
-                  workspaceId: existing.workspaceId,
-                  ownerUserId: existing.ownerUserId || OWNER_USER_ID,
-                },
-              });
-              sharedEditLogs.push({ recordId: existing.id, title: op.record.title || existing.title });
-              continue;
-            }
-          }
-          // Owner modifying own record — still enforce scoped token allowedWorkspaces (including empty []!)
-          if (Array.isArray(allowed)) {
-            const ws = typeof op.record?.workspaceId === 'string' ? op.record.workspaceId.trim() : existing.workspaceId;
-            if (!ws || !allowed.includes(ws) || !allowed.includes(existing.workspaceId)) {
+          if (!caps.isOwner) {
+            // AUDIT-009: Shared editors cannot delete, soft-delete, tombstone, restore, move workspaces,
+            // change record type, or mutate ownership/sharing metadata.
+            if (op.operation === 'delete' || !op.record || (!caps.canDelete && isDeletionEquivalentRecord(existing, op.record))) {
               return reply.code(403).send({
                 ok: false,
-                error: `Device token is not authorized to modify workspace "${ws || '(unspecified)'}".`,
+                error: 'Shared edit permission does not allow deleting or restoring records.',
+                code: 'DELETE_FORBIDDEN',
+              });
+            }
+            const nextWs = op.record.workspaceId.trim();
+            if (nextWs !== existing.workspaceId) {
+              return reply.code(403).send({
+                ok: false,
+                error: 'Shared editor cannot move record to a different workspace.',
                 code: 'WORKSPACE_FORBIDDEN',
               });
             }
+            const existingOwner = existing.ownerUserId || OWNER_USER_ID;
+            if (
+              op.record.type !== existing.type ||
+              (op.record.ownerUserId !== undefined && op.record.ownerUserId !== null && op.record.ownerUserId !== existingOwner) ||
+              (op.record.ownerProfileId !== undefined && (op.record.ownerProfileId ?? null) !== (existing.ownerProfileId ?? null)) ||
+              (op.record.sharedWithAll !== undefined && Boolean(op.record.sharedWithAll) !== Boolean(existing.sharedWithAll)) ||
+              (op.record.sharedWithUserIds !== undefined &&
+                JSON.stringify(op.record.sharedWithUserIds) !== JSON.stringify(existing.sharedWithUserIds ?? [])) ||
+              (op.record.sharedWithProfileIds !== undefined &&
+                JSON.stringify(op.record.sharedWithProfileIds) !== JSON.stringify(existing.sharedWithProfileIds ?? []))
+            ) {
+              return reply.code(403).send({
+                ok: false,
+                error: 'Shared editor cannot modify record ownership, type, or sharing settings.',
+                code: 'RECORD_FORBIDDEN',
+              });
+            }
+            const cleaned = stripClientSecurityFields(op.record);
+            sanitizedOps.push({
+              ...op,
+              record: {
+                ...cleaned,
+                workspaceId: existing.workspaceId,
+                ownerUserId: existingOwner,
+                deletedAt: existing.deletedAt ?? null,
+                ...(existing.ownerProfileId !== undefined ? { ownerProfileId: existing.ownerProfileId } : {}),
+                ...(existing.sharedWithAll !== undefined ? { sharedWithAll: existing.sharedWithAll } : {}),
+                ...(existing.sharedWithUserIds !== undefined ? { sharedWithUserIds: existing.sharedWithUserIds } : {}),
+                ...(existing.sharedWithProfileIds !== undefined ? { sharedWithProfileIds: existing.sharedWithProfileIds } : {}),
+                deviceId: effectiveDeviceId,
+              },
+            });
+            sharedEditLogs.push({ recordId: existing.id, title: cleaned.title || existing.title });
+            continue;
           }
-          sanitizedOps.push(
-            op.record
-              ? { ...op, record: { ...op.record, ownerUserId: existing.ownerUserId || principal.userId } }
-              : op
-          );
+
+          // Owner modifying or deleting own record
+          const existingOwner = existing.ownerUserId || principal.userId;
+          if (op.record) {
+            const nextWs = op.record.workspaceId.trim();
+            if (nextWs !== existing.workspaceId) {
+              const wsCheck = authStore.canWriteToWorkspace(principal, nextWs, cachedShares);
+              if (!wsCheck.allowed) {
+                return reply.code(403).send({
+                  ok: false,
+                  error: wsCheck.error || `Not authorized to move record into workspace "${nextWs}".`,
+                  code: 'WORKSPACE_FORBIDDEN',
+                });
+              }
+              if (wsCheck.autoCreateOwner) newOwnerWorkspaces.add(nextWs);
+            }
+            if (op.record.ownerUserId !== undefined && op.record.ownerUserId !== null && op.record.ownerUserId !== existingOwner) {
+              return reply.code(403).send({
+                ok: false,
+                error: 'Cannot spoof or reassign record ownership via sync push.',
+                code: 'RECORD_FORBIDDEN',
+              });
+            }
+            const cleaned = stripClientSecurityFields(op.record);
+            sanitizedOps.push({
+              ...op,
+              record: {
+                ...cleaned,
+                ownerUserId: existingOwner,
+                deviceId: effectiveDeviceId,
+              },
+            });
+          } else {
+            sanitizedOps.push(op);
+          }
           continue;
         }
 
-        // Brand-new record creation: enforce workspace ACL (Array.isArray handles empty [] strictly!)
-        const ws = typeof op.record?.workspaceId === 'string' ? op.record.workspaceId.trim() : '';
-        if (Array.isArray(allowed)) {
-          // Allow creating inside user's own allowedWorkspaces OR inside a workspace explicitly shared with 'edit' permission
-          const sharedWsEdit = cachedShares.some(
-            (s) => s.resourceType === 'workspace' && s.resourceId === ws && s.permission === 'edit'
-          );
-          if (op.record && (!ws || (!allowed.includes(ws) && !sharedWsEdit))) {
-            return reply.code(403).send({
-              ok: false,
-              error: `Device token is not authorized to create records in workspace "${ws || '(unspecified)'}".`,
-              code: 'WORKSPACE_FORBIDDEN',
-            });
-          }
+        // AUDIT-010: Brand-new record creation — enforce authoritative workspace ownership & device narrowing
+        if (!op.record) {
+          // Delete for non-existent record: harmless no-op only if no record body
+          sanitizedOps.push(op);
+          continue;
         }
-        // Always stamp authoritative server-verified ownerUserId on newly created records
+        const ws = op.record.workspaceId.trim();
+        const wsCheck = authStore.canWriteToWorkspace(principal, ws, cachedShares);
+        if (!wsCheck.allowed || !wsCheck.ownerUserId) {
+          return reply.code(403).send({
+            ok: false,
+            error: wsCheck.error || `Not authorized to create records in workspace "${ws || '(unspecified)'}".`,
+            code: 'WORKSPACE_FORBIDDEN',
+          });
+        }
+        if (
+          op.record.ownerUserId !== undefined &&
+          op.record.ownerUserId !== null &&
+          op.record.ownerUserId !== wsCheck.ownerUserId &&
+          op.record.ownerUserId !== principal.userId
+        ) {
+          return reply.code(403).send({
+            ok: false,
+            error: 'Cannot spoof record ownerUserId on creation.',
+            code: 'RECORD_FORBIDDEN',
+          });
+        }
+        if (wsCheck.autoCreateOwner) {
+          newOwnerWorkspaces.add(ws);
+        }
+        const cleaned = stripClientSecurityFields(op.record);
+        sanitizedOps.push({
+          ...op,
+          record: {
+            ...cleaned,
+            workspaceId: ws,
+            ownerUserId: wsCheck.ownerUserId,
+            deviceId: effectiveDeviceId,
+          },
+        });
+      } else {
+        if (op.record && !op.record.workspaceId.trim()) {
+          return reply.code(400).send({ ok: false, code: 'INVALID_RECORD', error: `Record "${op.record.id}" must have a valid workspaceId.` });
+        }
         sanitizedOps.push(
           op.record
-            ? { ...op, record: { ...op.record, ownerUserId: principal.userId } }
+            ? { ...op, record: { ...stripClientSecurityFields(op.record), deviceId: effectiveDeviceId } }
             : op
         );
-      } else {
-        sanitizedOps.push(op);
       }
     }
 
-    const result = syncDb.applyOperations(deviceId, sanitizedOps);
-    for (const editLog of sharedEditLogs) {
+    const result = syncDb.applyOperations(effectiveDeviceId, sanitizedOps, () => {
       if (principal) {
-        authStore.recordShareActivity(principal.userId, 'shared_record_edited', 'record', editLog.recordId, `Edited shared record "${editLog.title}"`);
+        for (const wsId of newOwnerWorkspaces) {
+          authStore.registerWorkspace(wsId, principal.userId, 'custom');
+        }
+        for (const editLog of sharedEditLogs) {
+          authStore.recordShareActivity(
+            principal.userId,
+            'shared_record_edited',
+            'record',
+            editLog.recordId,
+            `Edited shared record "${editLog.title}"`
+          );
+        }
       }
-    }
+    });
     const identity = syncDb.getServerIdentity();
     if (result.acceptedOpIds.length > 0) {
-      broadcastSyncUpdate(deviceId, result.seq);
+      broadcastSyncUpdate(effectiveDeviceId, result.seq);
     }
     return reply.send({ ...result, serverId: identity.serverId, syncEpoch: identity.syncEpoch });
   });
@@ -872,7 +1010,8 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
 
   app.get<{ Querystring: { deviceId?: string; token?: string } }>('/api/sync/events', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false, true))) return;
-    const deviceId = req.query?.deviceId ?? 'unknown';
+    // AUDIT-014 (prereq): Derive authoritative deviceId from authenticated principal.
+    const deviceId = req.principal?.deviceId ?? (req.query?.deviceId ?? 'unknown');
     const identity = syncDb.getServerIdentity();
     const seq = syncDb.getCurrentSeq();
     reply.hijack();
@@ -916,7 +1055,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     });
   });
 
-  // --- Verified Binary Blob Routes (CONT-003 + PD-015 + PD-004 + Multi-User Blob ACLs) ---
+  // --- Verified Immutable Binary Blob Routes (AUDIT-004 + AUDIT-035 prereq + CONT-003 + PD-015) ---
   app.put<{ Params: { hash: string } }>('/api/blobs/:hash', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
     const { hash } = req.params;
@@ -924,6 +1063,32 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     if (!ALLOWED_BLOB_MIME_RE.test(mimeType)) {
       return reply.code(415).send({ ok: false, error: `Unsupported media type "${mimeType}".` });
     }
+
+    // AUDIT-035 (prereq): Validate x-workspace-id & derive authoritative ownership BEFORE writing bytes to disk.
+    let targetWorkspaceId: string | null = null;
+    let shouldRegisterCustomWs = false;
+    if (req.principal) {
+      const rawWsHeader = req.headers['x-workspace-id'];
+      if (Array.isArray(rawWsHeader)) {
+        return reply.code(400).send({ ok: false, code: 'INVALID_WORKSPACE', error: 'Multiple x-workspace-id headers are not allowed.' });
+      }
+      const explicitWs = typeof rawWsHeader === 'string' ? rawWsHeader.trim() : '';
+      if (explicitWs && !authStore.isValidWorkspaceId(explicitWs)) {
+        return reply.code(400).send({ ok: false, code: 'INVALID_WORKSPACE', error: 'Invalid x-workspace-id header.' });
+      }
+      const resolvedWs = explicitWs || req.principal.privateWorkspaceId;
+      const wsCheck = authStore.canWriteToWorkspace(req.principal, resolvedWs);
+      if (!wsCheck.allowed) {
+        return reply.code(403).send({
+          ok: false,
+          code: 'WORKSPACE_FORBIDDEN',
+          error: wsCheck.error || `Not authorized to upload attachments into workspace "${resolvedWs}".`,
+        });
+      }
+      targetWorkspaceId = resolvedWs;
+      shouldRegisterCustomWs = Boolean(wsCheck.autoCreateOwner);
+    }
+
     const rawBody = req.body;
     const buf = Buffer.isBuffer(rawBody)
       ? rawBody
@@ -939,12 +1104,19 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     }
     try {
       const meta = blobStore.putBlob(hash, buf, mimeType, name);
-      if (req.principal) {
-        const wsHeader = typeof req.headers['x-workspace-id'] === 'string' ? req.headers['x-workspace-id'].trim() : null;
-        authStore.recordBlobOwner(meta.hash, req.principal.userId, wsHeader || req.principal.privateWorkspaceId);
+      if (req.principal && targetWorkspaceId) {
+        syncDb.withTransaction(() => {
+          if (shouldRegisterCustomWs) {
+            authStore.registerWorkspace(targetWorkspaceId!, req.principal!.userId, 'custom');
+          }
+          authStore.recordBlobOwner(meta.hash, req.principal!.userId, targetWorkspaceId);
+        });
       }
       return reply.code(200).send({ ok: true, meta });
     } catch (err) {
+      if (err instanceof BlobStorageError) {
+        return reply.code(err.statusCode).send({ ok: false, code: err.code, error: err.message });
+      }
       return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Invalid blob' });
     }
   });
@@ -955,24 +1127,11 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       const found = blobStore.getBlob(req.params.hash);
       if (!found) return reply.code(404).send({ ok: false, error: 'Blob not found' });
 
-      // Enforce multi-user blob ACLs when authenticated:
-      // Caller must either own the blob OR have read/edit access to a synced record referencing this blob hash!
+      // Enforce multi-user & workspace-scoped blob ACLs independently of hash knowledge.
       if (req.principal) {
-        const ownerInfo = authStore.getBlobOwner(req.params.hash);
-        const ownerUserId = ownerInfo?.ownerUserId ?? OWNER_USER_ID;
-        let permitted = false;
-        if (ownerUserId === req.principal.userId) {
-          if (Array.isArray(req.principal.allowedWorkspaces)) {
-            permitted = !ownerInfo?.workspaceId || req.principal.allowedWorkspaces.includes(ownerInfo.workspaceId);
-          } else {
-            permitted = true;
-          }
-        }
-        if (!permitted) {
-          const cachedShares = authStore.getActiveSharesTargetingUser(req.principal.userId);
-          const referencing = syncDb.getRecordsReferencingBlob(req.params.hash);
-          permitted = referencing.some((rec) => authStore.getEffectiveRecordPermission(req.principal, rec, cachedShares) !== null);
-        }
+        const cachedShares = authStore.getActiveSharesTargetingUser(req.principal.userId);
+        const referencing = syncDb.getRecordsReferencingBlob(found.meta.hash);
+        const permitted = authStore.canAccessBlob(req.principal, found.meta.hash, referencing, cachedShares);
         if (!permitted) {
           return reply.code(403).send({
             ok: false,
@@ -990,6 +1149,9 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       }
       return reply.send(found.data);
     } catch (err) {
+      if (err instanceof BlobStorageError) {
+        return reply.code(err.statusCode).send({ ok: false, code: err.code, error: err.message });
+      }
       return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Invalid blob hash' });
     }
   });

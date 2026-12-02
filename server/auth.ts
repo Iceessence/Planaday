@@ -93,6 +93,23 @@ export interface ShareActivityEntry {
 }
 
 export const OWNER_USER_ID = 'usr_owner';
+const DEFAULT_OWNER_WORKSPACES = ['ws_personal', 'ws_work', 'ws_lab', 'ws_family', 'ws_home'] as const;
+const VALID_WORKSPACE_ID_RE = /^[a-zA-Z0-9._:-]{1,120}$/;
+
+export interface WorkspaceWriteDecision {
+  allowed: boolean;
+  ownerUserId: string | null;
+  autoCreateOwner?: boolean;
+  error?: string;
+}
+
+export interface RecordCapabilities {
+  perm: 'owner' | 'edit' | 'read' | null;
+  canRead: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  isOwner: boolean;
+}
 
 function hashToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -225,6 +242,21 @@ export class ServerAuthStore {
         workspace_id TEXT,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS workspaces (
+        workspace_id TEXT PRIMARY KEY,
+        owner_user_id TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'user',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_workspaces_owner ON workspaces(owner_user_id);
+      CREATE TABLE IF NOT EXISTS blob_access (
+        hash TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (hash, user_id, workspace_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_blob_access_user ON blob_access(user_id, hash);
     `);
 
     // Safe additive column migrations for existing databases
@@ -242,6 +274,8 @@ export class ServerAuthStore {
 
     // Auto-sync existing auth_owner row into auth_users as usr_owner
     this.syncOwnerRowToUsers();
+    // Deterministically populate authoritative workspace ownership & multi-owner blob access
+    this.migrateWorkspaceOwnershipAndBlobAccess();
 
     // Optional deterministic bootstrap via env var PLANADAY_OWNER_TOKEN for headless Docker deployments
     const envToken = process.env.PLANADAY_OWNER_TOKEN?.trim();
@@ -275,6 +309,98 @@ export class ServerAuthStore {
           'INSERT OR IGNORE INTO auth_users (user_id, username, display_name, role, pass_salt, pass_hash, private_workspace_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
         )
         .run(OWNER_USER_ID, 'owner', owner.owner_name || 'Owner', 'owner', owner.pass_salt, owner.pass_hash, 'ws_personal', owner.created_at);
+    }
+  }
+
+  /**
+   * AUDIT-010 + AUDIT-004: Deterministic, idempotent additive migration populating authoritative
+   * workspace ownership and multi-user blob_access grants from existing tables without modifying
+   * or deleting legacy records, and without assigning ambiguous legacy workspaces to members.
+   */
+  private migrateWorkspaceOwnershipAndBlobAccess(): void {
+    const now = new Date().toISOString();
+    const insertWs = this.db.prepare(
+      'INSERT OR IGNORE INTO workspaces (workspace_id, owner_user_id, kind, created_at) VALUES (?, ?, ?, ?)'
+    );
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const wsId of DEFAULT_OWNER_WORKSPACES) {
+        insertWs.run(wsId, OWNER_USER_ID, 'owner_default', now);
+      }
+
+      const users = this.db
+        .prepare('SELECT user_id, private_workspace_id, created_at FROM auth_users')
+        .all() as Array<{ user_id: string; private_workspace_id: string; created_at: string }>;
+      const privateWsToUser = new Map<string, string>();
+      for (const u of users) {
+        if (u.private_workspace_id) {
+          privateWsToUser.set(u.private_workspace_id, u.user_id);
+          insertWs.run(u.private_workspace_id, u.user_id, 'private', u.created_at || now);
+        }
+      }
+
+      // Safely derive workspace ownership for any pre-existing legacy records lacking explicit workspace registration
+      const hasRecordsTable = Boolean(
+        this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'records'").get()
+      );
+      if (hasRecordsTable) {
+        const recordCols = new Set(
+          (this.db.prepare('PRAGMA table_info(records)').all() as Array<{ name: string }>).map((c) => c.name)
+        );
+        const rows = recordCols.has('owner_user_id')
+          ? (this.db
+              .prepare(
+                "SELECT workspace_id, COALESCE(NULLIF(owner_user_id, ''), ?) AS resolved_owner FROM records WHERE workspace_id IS NOT NULL AND workspace_id != '' GROUP BY workspace_id, resolved_owner"
+              )
+              .all(OWNER_USER_ID) as Array<{ workspace_id: string; resolved_owner: string }>)
+          : (this.db
+              .prepare(
+                "SELECT DISTINCT workspace_id, ? AS resolved_owner FROM records WHERE workspace_id IS NOT NULL AND workspace_id != ''"
+              )
+              .all(OWNER_USER_ID) as Array<{ workspace_id: string; resolved_owner: string }>);
+
+        const ownersByWorkspace = new Map<string, Set<string>>();
+        for (const r of rows) {
+          const wsId = r.workspace_id.trim();
+          if (!wsId || !VALID_WORKSPACE_ID_RE.test(wsId)) continue;
+          let set = ownersByWorkspace.get(wsId);
+          if (!set) {
+            set = new Set<string>();
+            ownersByWorkspace.set(wsId, set);
+          }
+          set.add(r.resolved_owner);
+        }
+
+        for (const [wsId, ownerSet] of ownersByWorkspace) {
+          const explicitPrivateOwner = privateWsToUser.get(wsId);
+          if (explicitPrivateOwner) {
+            insertWs.run(wsId, explicitPrivateOwner, 'private', now);
+            continue;
+          }
+          // Never assign foreign ws_user_* prefixes to another user
+          if (wsId.startsWith('ws_user_')) continue;
+          if (ownerSet.size === 1) {
+            const [singleOwner] = [...ownerSet];
+            insertWs.run(wsId, singleOwner, 'legacy_migrated', now);
+          } else if (ownerSet.has(OWNER_USER_ID)) {
+            // Ambiguous legacy workspace containing owner records defaults safely to OWNER_USER_ID, never to a member
+            insertWs.run(wsId, OWNER_USER_ID, 'legacy_migrated', now);
+          }
+        }
+      }
+
+      // Backfill blob_access from legacy blob_owners idempotently
+      this.db
+        .prepare(
+          "INSERT OR IGNORE INTO blob_access (hash, user_id, workspace_id, created_at) SELECT hash, owner_user_id, COALESCE(NULLIF(workspace_id, ''), 'ws_personal'), created_at FROM blob_owners"
+        )
+        .run();
+
+      this.db.exec('COMMIT');
+    } catch (err) {
+      try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw err;
     }
   }
 
@@ -398,6 +524,9 @@ export class ServerAuthStore {
         'INSERT INTO auth_users (user_id, username, display_name, role, pass_salt, pass_hash, private_workspace_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       )
       .run(userId, username, displayName, role, salt, hash, privateWorkspaceId, now);
+    this.db
+      .prepare('INSERT OR IGNORE INTO workspaces (workspace_id, owner_user_id, kind, created_at) VALUES (?, ?, ?, ?)')
+      .run(privateWorkspaceId, userId, 'private', now);
     this.logAudit('user_created', opts.createdBy || OWNER_USER_ID, `user=${username} (${userId})`);
     return { userId, username, displayName, role, privateWorkspaceId, createdAt: now, disabledAt: null };
   }
@@ -433,8 +562,8 @@ export class ServerAuthStore {
       this.logAudit('user_signin_failed', username, deviceId || 'unknown');
       throw new Error('Invalid username or passphrase.');
     }
-    const allowedWorkspaces = row.role === 'owner' ? null : [row.private_workspace_id];
-    const issued = this.issueDeviceToken(deviceId || `dev_${Date.now().toString(36)}`, deviceLabel, row.role, allowedWorkspaces, row.user_id);
+    // User-level workspace ownership & active shares strictly govern access; null means no extra device-level narrowing.
+    const issued = this.issueDeviceToken(deviceId || `dev_${Date.now().toString(36)}`, deviceLabel, row.role, null, row.user_id);
     this.logAudit('user_signin_ok', row.user_id, `${username} on ${deviceLabel}`);
     return {
       ...issued,
@@ -556,26 +685,33 @@ export class ServerAuthStore {
   public redeemPairingCode(code: string, deviceId: string, deviceLabel?: string): { token: string; tokenId: string; role: AuthRole; userId: string } {
     const clean = code.trim().toUpperCase();
     const ch = hashToken(clean);
-    const row = this.db
-      .prepare('SELECT user_id, role, allowed_workspaces, label, expires_at, used_at FROM auth_pairing_codes WHERE code_hash = ?')
-      .get(ch) as
-      | { user_id: string | null; role: AuthRole; allowed_workspaces: string | null; label: string; expires_at: string; used_at: string | null }
-      | undefined;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const row = this.db
+        .prepare('SELECT user_id, role, allowed_workspaces, label, expires_at, used_at FROM auth_pairing_codes WHERE code_hash = ?')
+        .get(ch) as
+        | { user_id: string | null; role: AuthRole; allowed_workspaces: string | null; label: string; expires_at: string; used_at: string | null }
+        | undefined;
 
-    if (!row || row.used_at || new Date(row.expires_at).getTime() < Date.now()) {
-      throw new Error('Pairing code is invalid, already used, or expired.');
+      if (!row || row.used_at || new Date(row.expires_at).getTime() < Date.now()) {
+        throw new Error('Pairing code is invalid, already used, or expired.');
+      }
+      const upd = this.db
+        .prepare('UPDATE auth_pairing_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL')
+        .run(new Date().toISOString(), ch);
+      if (upd.changes !== 1) {
+        throw new Error('Pairing code was already redeemed.');
+      }
+      const workspaces = row.allowed_workspaces !== null ? (JSON.parse(row.allowed_workspaces) as string[]) : null;
+      const uid = row.user_id || OWNER_USER_ID;
+      const issued = this.issueDeviceToken(deviceId, deviceLabel || row.label, row.role, workspaces, uid);
+      this.logAudit('device_paired', issued.tokenId, `device=${deviceId}, role=${row.role}, user=${uid}`);
+      this.db.exec('COMMIT');
+      return { ...issued, role: row.role, userId: uid };
+    } catch (err) {
+      try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw err;
     }
-    const upd = this.db
-      .prepare('UPDATE auth_pairing_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL')
-      .run(new Date().toISOString(), ch);
-    if (upd.changes !== 1) {
-      throw new Error('Pairing code was already redeemed.');
-    }
-    const workspaces = row.allowed_workspaces !== null ? (JSON.parse(row.allowed_workspaces) as string[]) : null;
-    const uid = row.user_id || OWNER_USER_ID;
-    const issued = this.issueDeviceToken(deviceId, deviceLabel || row.label, row.role, workspaces, uid);
-    this.logAudit('device_paired', issued.tokenId, `device=${deviceId}, role=${row.role}, user=${uid}`);
-    return { ...issued, role: row.role, userId: uid };
   }
 
   public verifyBearerToken(rawToken: string | null | undefined): AuthenticatedPrincipal | null {
@@ -753,63 +889,73 @@ export class ServerAuthStore {
   }): { token: string; tokenId: string; user: UserAccountSummary; grantedShares: ResourceShareRecord[] } {
     const clean = opts.code.trim().toUpperCase();
     const ch = hashToken(clean);
-    const inv = this.db
-      .prepare('SELECT invite_id, created_by, label, target_role, granted_shares_json, expires_at, redeemed_at, revoked_at FROM family_invitations WHERE code_hash = ?')
-      .get(ch) as
-      | {
-          invite_id: string;
-          created_by: string;
-          label: string;
-          target_role: AuthRole;
-          granted_shares_json: string;
-          expires_at: string;
-          redeemed_at: string | null;
-          revoked_at: string | null;
-        }
-      | undefined;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const inv = this.db
+        .prepare('SELECT invite_id, created_by, label, target_role, granted_shares_json, expires_at, redeemed_at, revoked_at FROM family_invitations WHERE code_hash = ?')
+        .get(ch) as
+        | {
+            invite_id: string;
+            created_by: string;
+            label: string;
+            target_role: AuthRole;
+            granted_shares_json: string;
+            expires_at: string;
+            redeemed_at: string | null;
+            revoked_at: string | null;
+          }
+        | undefined;
 
-    if (!inv || inv.revoked_at || inv.redeemed_at || new Date(inv.expires_at).getTime() < Date.now()) {
-      throw new Error('Family invitation code is invalid, revoked, already used, or expired.');
-    }
+      if (!inv || inv.revoked_at || inv.redeemed_at || new Date(inv.expires_at).getTime() < Date.now()) {
+        throw new Error('Family invitation code is invalid, revoked, already used, or expired.');
+      }
 
-    const user = this.createUserAccount({
-      username: opts.username,
-      displayName: opts.displayName || inv.label,
-      passphrase: opts.passphrase,
-      role: inv.target_role,
-      createdBy: inv.created_by,
-    });
+      const user = this.createUserAccount({
+        username: opts.username,
+        displayName: opts.displayName || inv.label,
+        passphrase: opts.passphrase,
+        role: inv.target_role,
+        createdBy: inv.created_by,
+      });
 
-    const now = new Date().toISOString();
-    this.db
-      .prepare('UPDATE family_invitations SET redeemed_by = ?, redeemed_at = ? WHERE invite_id = ?')
-      .run(user.userId, now, inv.invite_id);
+      const now = new Date().toISOString();
+      const upd = this.db
+        .prepare('UPDATE family_invitations SET redeemed_by = ?, redeemed_at = ? WHERE invite_id = ? AND redeemed_at IS NULL AND revoked_at IS NULL')
+        .run(user.userId, now, inv.invite_id);
+      if (upd.changes !== 1) {
+        throw new Error('Family invitation code was already redeemed.');
+      }
 
-    const specs = JSON.parse(inv.granted_shares_json || '[]') as InvitationGrantSpec[];
-    const grantedShares: ResourceShareRecord[] = [];
-    for (const spec of specs) {
-      grantedShares.push(
-        this.grantShare({
-          ownerUserId: inv.created_by,
-          targetUserId: user.userId,
-          resourceType: spec.resourceType,
-          resourceId: spec.resourceId,
-          permission: spec.permission,
-          label: spec.label,
-        })
+      const specs = JSON.parse(inv.granted_shares_json || '[]') as InvitationGrantSpec[];
+      const grantedShares: ResourceShareRecord[] = [];
+      for (const spec of specs) {
+        grantedShares.push(
+          this.grantShare({
+            ownerUserId: inv.created_by,
+            targetUserId: user.userId,
+            resourceType: spec.resourceType,
+            resourceId: spec.resourceId,
+            permission: spec.permission,
+            label: spec.label,
+          })
+        );
+      }
+
+      // User-level workspace ownership & active shares strictly govern access; null means no extra device-level narrowing.
+      const issued = this.issueDeviceToken(
+        opts.deviceId || `dev_${Date.now().toString(36)}`,
+        opts.deviceLabel || `${user.displayName}'s Device`,
+        user.role,
+        null,
+        user.userId
       );
+      this.recordShareActivity(user.userId, 'invitation_redeemed', 'invitation', inv.invite_id, `${user.displayName} joined with private workspace ${user.privateWorkspaceId}`);
+      this.db.exec('COMMIT');
+      return { token: issued.token, tokenId: issued.tokenId, user, grantedShares };
+    } catch (err) {
+      try { this.db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw err;
     }
-
-    const allowedWorkspaces = user.role === 'owner' ? null : [user.privateWorkspaceId];
-    const issued = this.issueDeviceToken(
-      opts.deviceId || `dev_${Date.now().toString(36)}`,
-      opts.deviceLabel || `${user.displayName}'s Device`,
-      user.role,
-      allowedWorkspaces,
-      user.userId
-    );
-    this.recordShareActivity(user.userId, 'invitation_redeemed', 'invitation', inv.invite_id, `${user.displayName} joined with private workspace ${user.privateWorkspaceId}`);
-    return { token: issued.token, tokenId: issued.tokenId, user, grantedShares };
   }
 
   public revokeInvitation(inviteId: string, actorUserId: string): boolean {
@@ -958,6 +1104,11 @@ export class ServerAuthStore {
     };
   }
 
+  public canRevokeShare(share: ResourceShareRecord | null, actorUserId: string, actorRole: AuthRole): boolean {
+    if (!share || share.revokedAt) return false;
+    return share.ownerUserId === actorUserId || share.targetUserId === actorUserId || actorRole === 'owner';
+  }
+
   public revokeShare(
     shareId: string,
     actorUserId: string,
@@ -967,11 +1118,14 @@ export class ServerAuthStore {
   ): { ok: boolean; targetUserId?: string } {
     const share = this.getShareById(shareId);
     if (!share || share.revokedAt) return { ok: false };
-    if (share.ownerUserId !== actorUserId && share.targetUserId !== actorUserId && actorRole !== 'owner') {
+    if (!this.canRevokeShare(share, actorUserId, actorRole)) {
       throw new Error('Only the owner of this share can revoke access.');
     }
     const now = new Date().toISOString();
-    this.db.prepare('UPDATE resource_shares SET revoked_at = ? WHERE share_id = ?').run(now, shareId);
+    const upd = this.db
+      .prepare('UPDATE resource_shares SET revoked_at = ? WHERE share_id = ? AND revoked_at IS NULL')
+      .run(now, shareId);
+    if (upd.changes !== 1) return { ok: false };
     const insTomb = this.db.prepare(
       'INSERT INTO revocation_tombstones (seq, target_user_id, record_id, revoked_at) VALUES (?, ?, ?, ?)'
     );
@@ -1085,12 +1239,134 @@ export class ServerAuthStore {
     return false;
   }
 
+  public isValidWorkspaceId(workspaceId: unknown): workspaceId is string {
+    return typeof workspaceId === 'string' && VALID_WORKSPACE_ID_RE.test(workspaceId.trim());
+  }
+
+  public resolveWorkspaceOwner(workspaceId: string): string | null {
+    const clean = workspaceId.trim();
+    if (!clean) return null;
+    const row = this.db
+      .prepare('SELECT owner_user_id FROM workspaces WHERE workspace_id = ?')
+      .get(clean) as { owner_user_id: string } | undefined;
+    if (row) return row.owner_user_id;
+    const userRow = this.db
+      .prepare('SELECT user_id FROM auth_users WHERE private_workspace_id = ?')
+      .get(clean) as { user_id: string } | undefined;
+    if (userRow) return userRow.user_id;
+    return null;
+  }
+
+  public registerWorkspace(workspaceId: string, ownerUserId: string, kind = 'custom'): void {
+    const clean = workspaceId.trim();
+    if (!this.isValidWorkspaceId(clean)) {
+      throw new Error('Invalid workspace identifier.');
+    }
+    this.db
+      .prepare('INSERT OR IGNORE INTO workspaces (workspace_id, owner_user_id, kind, created_at) VALUES (?, ?, ?, ?)')
+      .run(clean, ownerUserId, kind, new Date().toISOString());
+  }
+
+  public canUserReadWorkspace(
+    principal: AuthenticatedPrincipal | null | undefined,
+    workspaceId: string,
+    cachedShares?: ResourceShareRecord[]
+  ): boolean {
+    if (!principal) return true;
+    const clean = workspaceId.trim();
+    if (!this.isValidWorkspaceId(clean)) return false;
+    // Device restriction ALWAYS narrows and never expands user permissions.
+    if (Array.isArray(principal.allowedWorkspaces) && !principal.allowedWorkspaces.includes(clean)) {
+      return false;
+    }
+    const wsOwner = this.resolveWorkspaceOwner(clean);
+    if (wsOwner === principal.userId) return true;
+    if (wsOwner !== null) {
+      const shares = cachedShares ?? this.getActiveSharesTargetingUser(principal.userId);
+      return shares.some(
+        (s) => s.resourceType === 'workspace' && s.resourceId === clean && s.ownerUserId === wsOwner
+      );
+    }
+    return false;
+  }
+
+  /**
+   * AUDIT-010 & AUDIT-035 (prereq): Canonical server-side workspace write/create authorization.
+   * Enforces:
+   * - Valid workspace ID format.
+   * - Explicit device `allowedWorkspaces` restrictions strictly NARROW (never expand) user permissions.
+   * - User may write only in: their private workspace, workspaces they own, or workspaces explicitly shared
+   *   with them with 'edit' permission (or brand-new non-private custom workspaces created by an owner).
+   */
+  public canWriteToWorkspace(
+    principal: AuthenticatedPrincipal | null | undefined,
+    workspaceId: string,
+    cachedShares?: ResourceShareRecord[]
+  ): WorkspaceWriteDecision {
+    const clean = typeof workspaceId === 'string' ? workspaceId.trim() : '';
+    if (!this.isValidWorkspaceId(clean)) {
+      return { allowed: false, ownerUserId: null, error: 'Missing or invalid workspace identifier.' };
+    }
+    if (!principal) {
+      return { allowed: true, ownerUserId: OWNER_USER_ID };
+    }
+    // 1. Device-specific restriction narrows FIRST and can never be bypassed by shares or role.
+    if (Array.isArray(principal.allowedWorkspaces) && !principal.allowedWorkspaces.includes(clean)) {
+      return {
+        allowed: false,
+        ownerUserId: null,
+        error: `Device token is not authorized to write to workspace "${clean}".`,
+      };
+    }
+
+    // 2. Check authoritative workspace ownership.
+    const wsOwner = this.resolveWorkspaceOwner(clean);
+    if (wsOwner === principal.userId) {
+      return { allowed: true, ownerUserId: principal.userId };
+    }
+    if (wsOwner !== null && wsOwner !== principal.userId) {
+      const shares = cachedShares ?? this.getActiveSharesTargetingUser(principal.userId);
+      const editShare = shares.find(
+        (s) =>
+          s.resourceType === 'workspace' &&
+          s.resourceId === clean &&
+          s.ownerUserId === wsOwner &&
+          s.permission === 'edit'
+      );
+      if (editShare) {
+        return { allowed: true, ownerUserId: wsOwner };
+      }
+      return {
+        allowed: false,
+        ownerUserId: null,
+        error: `Not authorized to create or write in workspace "${clean}".`,
+      };
+    }
+
+    // 3. Unregistered workspace ID: block reserved private workspace namespace and non-owner workspace creation.
+    if (clean.startsWith('ws_user_')) {
+      return {
+        allowed: false,
+        ownerUserId: null,
+        error: `Workspace "${clean}" belongs to a reserved private namespace.`,
+      };
+    }
+    if (principal.role === 'owner') {
+      return { allowed: true, ownerUserId: principal.userId, autoCreateOwner: true };
+    }
+    return {
+      allowed: false,
+      ownerUserId: null,
+      error: `Not authorized to create records in unregistered workspace "${clean}".`,
+    };
+  }
+
   /**
    * Authoritative server-side ACL evaluator for any record read/write.
    * Enforces:
-   * - Workspace-scoped legacy tokens (`allowedWorkspaces` array, including `[]` = deny all!).
+   * - Explicit device `allowedWorkspaces` narrowing (including `[]` = deny all) across BOTH owned and shared records.
    * - Strict multi-user ownership isolation (private records of User A are NEVER visible to User B,
-   *   and private records of User B are NEVER visible to User A/owner unless explicitly shared!).
+   *   and private records of User B are NEVER visible to User A/owner unless explicitly shared).
    * - Explicit record, calendar, collection, and workspace sharing with `read` vs `edit` permissions.
    */
   public getEffectiveRecordPermission(
@@ -1100,16 +1376,17 @@ export class ServerAuthStore {
   ): 'owner' | 'edit' | 'read' | null {
     if (!principal) return 'owner'; // Auth explicitly disabled (open local dev mode)
 
+    // Device-level workspace narrowing applies universally to BOTH owned and shared records.
+    if (Array.isArray(principal.allowedWorkspaces)) {
+      if (!record.workspaceId || !principal.allowedWorkspaces.includes(record.workspaceId)) {
+        return null;
+      }
+    }
+
     const recordOwner = record.ownerUserId || OWNER_USER_ID;
 
     // 1. Check ownership first
     if (recordOwner === principal.userId) {
-      // If this device token is workspace-scoped (including empty []!), enforce strict workspace boundary
-      if (Array.isArray(principal.allowedWorkspaces)) {
-        if (!principal.allowedWorkspaces.includes(record.workspaceId)) {
-          return null;
-        }
-      }
       return 'owner';
     }
 
@@ -1123,6 +1400,25 @@ export class ServerAuthStore {
       }
     }
     return best;
+  }
+
+  /**
+   * AUDIT-009: Separates read, edit, delete, and ownership capabilities cleanly so future
+   * granular collaboration permissions can plug in without conflating edit and delete.
+   */
+  public getRecordCapabilities(
+    principal: AuthenticatedPrincipal | null | undefined,
+    record: ServerLifeRecord,
+    cachedShares?: ResourceShareRecord[]
+  ): RecordCapabilities {
+    const perm = this.getEffectiveRecordPermission(principal, record, cachedShares);
+    return {
+      perm,
+      canRead: perm !== null,
+      canEdit: perm === 'owner' || perm === 'edit',
+      canDelete: perm === 'owner',
+      isOwner: perm === 'owner',
+    };
   }
 
   public recordShareActivity(
@@ -1182,9 +1478,17 @@ export class ServerAuthStore {
   }
 
   public recordBlobOwner(hash: string, ownerUserId: string, workspaceId: string | null): void {
+    const cleanHash = hash.toLowerCase();
+    const now = new Date().toISOString();
+    const effectiveWs = workspaceId && workspaceId.trim() ? workspaceId.trim() : 'ws_personal';
+    // Keep legacy blob_owners populated (INSERT OR IGNORE) for 5.0.10 rollback compatibility.
     this.db
       .prepare('INSERT OR IGNORE INTO blob_owners (hash, owner_user_id, workspace_id, created_at) VALUES (?, ?, ?, ?)')
-      .run(hash.toLowerCase(), ownerUserId, workspaceId, new Date().toISOString());
+      .run(cleanHash, ownerUserId, effectiveWs, now);
+    // Record per-user/workspace access independently so deduplication never leaks or steals ownership.
+    this.db
+      .prepare('INSERT OR IGNORE INTO blob_access (hash, user_id, workspace_id, created_at) VALUES (?, ?, ?, ?)')
+      .run(cleanHash, ownerUserId, effectiveWs, now);
   }
 
   public getBlobOwner(hash: string): { ownerUserId: string; workspaceId: string | null } | null {
@@ -1193,5 +1497,52 @@ export class ServerAuthStore {
       .get(hash.toLowerCase()) as { owner_user_id: string; workspace_id: string | null } | undefined;
     if (!row) return null;
     return { ownerUserId: row.owner_user_id, workspaceId: row.workspace_id };
+  }
+
+  /**
+   * AUDIT-004 & AUDIT-035 (prereq): Authoritative per-user/workspace blob read check.
+   * Grants access only when the caller:
+   * 1. Has a blob_access grant for a workspace they STILL have read access to (narrowed by device allowedWorkspaces), OR
+   * 2. Owns the workspace associated with a blob_access / legacy blob_owners record (narrowed by allowedWorkspaces), OR
+   * 3. Has read/edit/owner access to an active synced record referencing this blob hash.
+   */
+  public canAccessBlob(
+    principal: AuthenticatedPrincipal | null | undefined,
+    hash: string,
+    referencingRecords: ServerLifeRecord[],
+    cachedShares?: ResourceShareRecord[]
+  ): boolean {
+    if (!principal) return true;
+    const cleanHash = hash.toLowerCase();
+    const shares = cachedShares ?? this.getActiveSharesTargetingUser(principal.userId);
+
+    const grants = this.db
+      .prepare('SELECT user_id, workspace_id FROM blob_access WHERE hash = ?')
+      .all(cleanHash) as Array<{ user_id: string; workspace_id: string }>;
+
+    if (grants.length > 0) {
+      for (const g of grants) {
+        if (g.user_id === principal.userId && this.canUserReadWorkspace(principal, g.workspace_id, shares)) {
+          return true;
+        }
+        if (
+          this.resolveWorkspaceOwner(g.workspace_id) === principal.userId &&
+          (!Array.isArray(principal.allowedWorkspaces) || principal.allowedWorkspaces.includes(g.workspace_id))
+        ) {
+          return true;
+        }
+      }
+    } else {
+      // Legacy unrecorded blob (e.g., pre-multiuser file on disk without blob_owners/blob_access): owned by OWNER_USER_ID
+      const ownerInfo = this.getBlobOwner(cleanHash);
+      const ownerUserId = ownerInfo?.ownerUserId ?? OWNER_USER_ID;
+      const ws = ownerInfo?.workspaceId ?? null;
+      if (ownerUserId === principal.userId) {
+        if (!Array.isArray(principal.allowedWorkspaces)) return true;
+        if (!ws || principal.allowedWorkspaces.includes(ws)) return true;
+      }
+    }
+
+    return referencingRecords.some((rec) => this.getEffectiveRecordPermission(principal, rec, shares) !== null);
   }
 }

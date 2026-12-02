@@ -172,7 +172,7 @@ export async function removeChoreCompletion(recordId: string, entryId: string): 
   await batchApplyChanges('Removed chore completion', async () => {
     const target = await resolveChore(recordId);
     if (!target) return [];
-    const plan = planCompletionRemoval(target.payload as unknown as ChorePayload, entryId);
+    const plan = planCompletionRemoval(target.payload as unknown as ChorePayload, entryId, nowIso);
     if (!plan.ok) {
       result = plan;
       return [];

@@ -349,6 +349,8 @@ export interface ChoreCompletionEntry {
   /** ISO instant the completion was entered into Planaday (Prompt 1.3A). Older entries lack it. */
   recordedAt?: string;
   scheduledDueDate?: string; // YYYY-MM-DD occurrence this completion satisfied
+  /** Stable scheduled occurrence identifier (uses rescheduledFrom when moved) for offline conflict detection (Prompt 1.5). */
+  occurrenceKey?: string;
   /** True when the completion was older than the newest one when entered, so it fills history only. */
   historical?: boolean;
   wasOnTime?: boolean;
@@ -377,6 +379,13 @@ export interface ChoreSkipEntry {
   skippedAt: string; // ISO
   scheduledDueDate: string; // YYYY-MM-DD occurrence that was skipped
   nextDueDate: string; // YYYY-MM-DD due date after the skip
+}
+
+export interface ChoreDeletedCompletionEntry {
+  id: string;
+  completionId?: string;
+  completedDate?: string;
+  deletedAt: string; // ISO instant when removed/undone
 }
 
 export interface ChorePayload {
@@ -409,6 +418,8 @@ export interface ChorePayload {
   rescheduleLog?: ChoreRescheduleEntry[];
   /** Occurrences skipped on purpose. Never counted as completions. */
   skippedOccurrences?: ChoreSkipEntry[];
+  /** Bounded deletion tombstones for removed/undone completions so offline merges do not resurrect them (Prompt 1.5). */
+  deletedCompletions?: ChoreDeletedCompletionEntry[];
 }
 
 export interface EventBufferWings {

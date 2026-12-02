@@ -53,6 +53,161 @@ export interface PushResult {
   seq: number;
 }
 
+export interface SyncValidationResult {
+  ok: true;
+  operations: IncomingOp[];
+}
+
+export interface SyncValidationError {
+  ok: false;
+  code: string;
+  error: string;
+}
+
+const VALID_ID_RE = /^[^\u0000-\u001f\u007f]{1,200}$/;
+const VALID_WORKSPACE_ID_RE = /^[a-zA-Z0-9._:-]{1,120}$/;
+const VALID_RECORD_TYPE_RE = /^[a-z0-9_.-]{1,80}$/i;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isValidOptionalTimestamp(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 64 && Number.isFinite(Date.parse(trimmed));
+}
+
+/**
+ * Canonical server-side validation for incoming /api/sync/push payloads.
+ * Preserves backward compatibility with older-format records that omit optional newer fields
+ * (e.g. tags, links, deletedAt, fieldUpdatedAt, ownerProfileId, ownerUserId).
+ */
+export function validateIncomingSyncPayload(body: unknown): SyncValidationResult | SyncValidationError {
+  if (!isPlainObject(body)) {
+    return { ok: false, code: 'INVALID_SYNC_PAYLOAD', error: 'Sync push payload must be a JSON object.' };
+  }
+  const rawOps = body.operations;
+  if (!Array.isArray(rawOps)) {
+    return { ok: false, code: 'INVALID_SYNC_PAYLOAD', error: 'Sync push payload requires an operations array.' };
+  }
+  if (rawOps.length > 500) {
+    return { ok: false, code: 'INVALID_SYNC_PAYLOAD', error: 'Sync push batch exceeds maximum allowed size (500 operations).' };
+  }
+  if (body.deviceId !== undefined && (typeof body.deviceId !== 'string' || body.deviceId.length > 200)) {
+    return { ok: false, code: 'INVALID_SYNC_PAYLOAD', error: 'Invalid deviceId in sync push payload.' };
+  }
+
+  const normalized: IncomingOp[] = [];
+  for (let i = 0; i < rawOps.length; i++) {
+    const raw = rawOps[i];
+    if (!isPlainObject(raw)) {
+      return { ok: false, code: 'INVALID_OPERATION', error: `Operation at index ${i} must be an object.` };
+    }
+    const opId = typeof raw.opId === 'string' ? raw.opId.trim() : '';
+    const recordId = typeof raw.recordId === 'string' ? raw.recordId.trim() : '';
+    const operation = raw.operation;
+    const baseRev = raw.baseRev;
+
+    if (!opId || !VALID_ID_RE.test(opId)) {
+      return { ok: false, code: 'INVALID_OPERATION', error: `Operation at index ${i} is missing a valid opId.` };
+    }
+    if (!recordId || !VALID_ID_RE.test(recordId)) {
+      return { ok: false, code: 'INVALID_OPERATION', error: `Operation "${opId}" is missing a valid recordId.` };
+    }
+    if (operation !== 'upsert' && operation !== 'delete') {
+      return { ok: false, code: 'INVALID_OPERATION', error: `Operation "${opId}" has unsupported operation type.` };
+    }
+    if (typeof baseRev !== 'number' || !Number.isInteger(baseRev) || baseRev < 0) {
+      return { ok: false, code: 'INVALID_OPERATION', error: `Operation "${opId}" must include a non-negative integer baseRev.` };
+    }
+
+    if (operation === 'upsert' && raw.record === undefined) {
+      return { ok: false, code: 'INVALID_OPERATION', error: `Upsert operation "${opId}" requires a record object.` };
+    }
+
+    let validatedRecord: ServerLifeRecord | undefined;
+    if (raw.record !== undefined && raw.record !== null) {
+      if (!isPlainObject(raw.record)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Operation "${opId}" record must be an object.` };
+      }
+      const rec = raw.record;
+      const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+      if (!id || !VALID_ID_RE.test(id)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Operation "${opId}" record has an invalid id.` };
+      }
+      if (id !== recordId) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Operation "${opId}" recordId does not match record.id.` };
+      }
+      if (rec.workspaceId !== undefined && typeof rec.workspaceId !== 'string') {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" must have a valid workspaceId.` };
+      }
+      const workspaceId = typeof rec.workspaceId === 'string' ? rec.workspaceId.trim() : '';
+      if (workspaceId && !VALID_WORKSPACE_ID_RE.test(workspaceId)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" must have a valid workspaceId.` };
+      }
+      const type = typeof rec.type === 'string' ? rec.type.trim() : '';
+      if (!type || !VALID_RECORD_TYPE_RE.test(type)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" must have a valid type.` };
+      }
+      if (rec.title !== undefined && (typeof rec.title !== 'string' || rec.title.length > 20_000)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" has an invalid title.` };
+      }
+      if (rec.status !== undefined && (typeof rec.status !== 'string' || rec.status.trim().length === 0 || rec.status.length > 64)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" has an invalid status.` };
+      }
+      if (typeof rec.rev !== 'number' || !Number.isInteger(rec.rev) || rec.rev < 0) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" must have a non-negative integer rev.` };
+      }
+      if (!isValidOptionalTimestamp(rec.createdAt) || !isValidOptionalTimestamp(rec.updatedAt) || !isValidOptionalTimestamp(rec.deletedAt)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" contains an invalid timestamp.` };
+      }
+      if (rec.payload !== undefined && !isPlainObject(rec.payload)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" payload must be an object.` };
+      }
+      if (rec.tags !== undefined && !Array.isArray(rec.tags)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" tags must be an array.` };
+      }
+      if (rec.links !== undefined && !Array.isArray(rec.links)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" links must be an array.` };
+      }
+      if (rec.ownerUserId !== undefined && rec.ownerUserId !== null && (typeof rec.ownerUserId !== 'string' || rec.ownerUserId.length > 180)) {
+        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" has an invalid ownerUserId.` };
+      }
+      if (type === 'chore' && isPlainObject(rec.payload)) {
+        const chorePayload = rec.payload;
+        if (chorePayload.completions !== undefined && !Array.isArray(chorePayload.completions)) {
+          return { ok: false, code: 'INVALID_RECORD', error: `Chore "${id}" completions must be an array.` };
+        }
+        if (chorePayload.deletedCompletions !== undefined && !Array.isArray(chorePayload.deletedCompletions)) {
+          return { ok: false, code: 'INVALID_RECORD', error: `Chore "${id}" deletedCompletions must be an array.` };
+        }
+      }
+      validatedRecord = {
+        ...(rec as ServerLifeRecord),
+        id,
+        workspaceId,
+        type,
+        title: typeof rec.title === 'string' ? rec.title : '',
+        status: typeof rec.status === 'string' ? rec.status : 'active',
+        deletedAt: rec.deletedAt === undefined ? null : (rec.deletedAt as string | null),
+        payload: isPlainObject(rec.payload) ? rec.payload : {},
+      };
+    }
+
+    normalized.push({
+      opId,
+      recordId,
+      operation,
+      baseRev,
+      ...(validatedRecord ? { record: validatedRecord } : {}),
+    });
+  }
+
+  return { ok: true, operations: normalized };
+}
+
 export class SyncDatabase {
   private db: DatabaseSync;
   public readonly dataDir: string;
@@ -173,26 +328,29 @@ export class SyncDatabase {
     return this.nextSeq();
   }
 
-  public applyOperations(deviceId: string, operations: IncomingOp[]): PushResult {
+  public withTransaction<T>(fn: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // Ignore secondary rollback error when transaction already aborted
+      }
+      throw err;
+    }
+  }
+
+  public applyOperations(
+    deviceId: string,
+    operations: IncomingOp[],
+    onAfterApplyInTx?: (result: PushResult) => void
+  ): PushResult {
     const acceptedOpIds: string[] = [];
     const conflicts: Array<{ recordId: string; serverRecord: ServerLifeRecord }> = [];
-
-    // Coalesce duplicate ops targeting the same recordId within a single incoming batch
-    // so older clients sending uncoalesced keystroke queues never stall SQLite!
-    const coalesced: Array<{ op: IncomingOp; allOpIds: string[] }> = [];
-    const byRecordIdx = new Map<string, number>();
-    for (const op of operations) {
-      const key = op.record?.id ?? op.recordId;
-      const prevIdx = byRecordIdx.get(key);
-      if (prevIdx !== undefined) {
-        const entry = coalesced[prevIdx];
-        entry.allOpIds.push(op.opId);
-        entry.op = { ...op, baseRev: Math.min(entry.op.baseRev, op.baseRev) };
-      } else {
-        byRecordIdx.set(key, coalesced.length);
-        coalesced.push({ op, allOpIds: [op.opId] });
-      }
-    }
 
     const checkOp = this.db.prepare('SELECT 1 FROM applied_ops WHERE op_id = ?');
     const markOp = this.db.prepare('INSERT OR IGNORE INTO applied_ops (op_id, applied_at) VALUES (?, ?)');
@@ -218,15 +376,71 @@ export class SyncDatabase {
     `);
 
     const now = new Date().toISOString();
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      for (const { op, allOpIds } of coalesced) {
-        // Idempotent opId check
+    return this.withTransaction(() => {
+      // Check applied_ops BEFORE coalescing so an out-of-order replayed opId in the same batch
+      // can never swallow a newer unapplied mutation targeting the same record.
+      const coalesced: Array<{ op: IncomingOp; allOpIds: string[] }> = [];
+      const byRecordIdx = new Map<string, number>();
+      for (const op of operations) {
         if (checkOp.get(op.opId)) {
-          acceptedOpIds.push(...allOpIds);
+          acceptedOpIds.push(op.opId);
           continue;
         }
+        const key = op.record?.id ?? op.recordId;
+        const prevIdx = byRecordIdx.get(key);
+        if (prevIdx !== undefined) {
+          const entry = coalesced[prevIdx];
+          entry.allOpIds.push(op.opId);
+          entry.op = { ...op, baseRev: Math.min(entry.op.baseRev, op.baseRev) };
+        } else {
+          byRecordIdx.set(key, coalesced.length);
+          coalesced.push({ op, allOpIds: [op.opId] });
+        }
+      }
+
+      for (const { op, allOpIds } of coalesced) {
+        // Explicit delete without a record body: soft-delete existing record transactionally with conflict checks.
         if (!op.record) {
+          if (op.operation === 'delete') {
+            const existing = getRec.get(op.recordId) as
+              | { rev: number; device_id: string; json_data: string }
+              | undefined;
+            if (!existing) {
+              for (const oid of allOpIds) markOp.run(oid, now);
+              acceptedOpIds.push(...allOpIds);
+              continue;
+            }
+            const existingRec = JSON.parse(existing.json_data) as ServerLifeRecord;
+            if (existing.rev > op.baseRev && existing.device_id !== deviceId) {
+              conflicts.push({ recordId: op.recordId, serverRecord: existingRec });
+              for (const oid of allOpIds) markOp.run(oid, now);
+              acceptedOpIds.push(...allOpIds);
+              continue;
+            }
+            const seq = this.nextSeq();
+            const stored: ServerLifeRecord = {
+              ...existingRec,
+              deletedAt: existingRec.deletedAt || now,
+              updatedAt: now,
+              rev: existing.rev + 1,
+              deviceId,
+            };
+            const wsId = stored.workspaceId || 'ws_personal';
+            upsertRec.run(
+              stored.id,
+              wsId,
+              stored.ownerProfileId ?? null,
+              stored.ownerUserId ?? null,
+              null,
+              stored.type || 'note',
+              stored.rev,
+              seq,
+              stored.deviceId,
+              stored.updatedAt,
+              stored.deletedAt ?? now,
+              JSON.stringify(stored)
+            );
+          }
           for (const oid of allOpIds) markOp.run(oid, now);
           acceptedOpIds.push(...allOpIds);
           continue;
@@ -258,7 +472,9 @@ export class SyncDatabase {
         }
 
         const wsId = op.record.workspaceId || 'ws_personal';
-        const dedupeKey = computeServerDedupeKey(op.record);
+        const effectiveDeletedAt = op.operation === 'delete' ? (op.record.deletedAt || now) : (op.record.deletedAt ?? null);
+        const recordForDedupe: ServerLifeRecord = { ...op.record, deletedAt: effectiveDeletedAt };
+        const dedupeKey = computeServerDedupeKey(recordForDedupe);
         if (!existing && dedupeKey) {
           const dupRow = getByDedupe.get(wsId, op.record.type || 'note', dedupeKey, op.record.id) as
             | { id: string; device_id: string; json_data: string }
@@ -273,11 +489,16 @@ export class SyncDatabase {
         }
 
         const seq = this.nextSeq();
-        const nextRev = existing ? Math.max(existing.rev + 1, op.record.rev) : op.record.rev;
+        const nextRev = existing ? Math.max(existing.rev + 1, op.record.rev) : Math.max(1, op.record.rev);
+        // Always stamp authoritative server-verified deviceId (AUDIT-014 prerequisite).
         const stored: ServerLifeRecord = {
           ...op.record,
+          workspaceId: wsId,
+          deletedAt: effectiveDeletedAt,
+          createdAt: op.record.createdAt || now,
+          updatedAt: op.record.updatedAt || now,
           rev: nextRev,
-          deviceId: op.record.deviceId || deviceId,
+          deviceId,
         };
 
         upsertRec.run(
@@ -290,20 +511,20 @@ export class SyncDatabase {
           stored.rev,
           seq,
           stored.deviceId,
-          stored.updatedAt || now,
+          stored.updatedAt,
           stored.deletedAt ?? null,
           JSON.stringify(stored)
         );
         for (const oid of allOpIds) markOp.run(oid, now);
         acceptedOpIds.push(...allOpIds);
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
 
-    return { acceptedOpIds, conflicts, seq: this.getCurrentSeq() };
+      const result: PushResult = { acceptedOpIds, conflicts, seq: this.getCurrentSeq() };
+      if (onAfterApplyInTx) {
+        onAfterApplyInTx(result);
+      }
+      return result;
+    });
   }
 
   public pullSince(sinceSeq: number): { seq: number; records: ServerLifeRecord[] } {
@@ -338,6 +559,68 @@ export class SyncDatabase {
   public getAllRecords(): ServerLifeRecord[] {
     const rows = this.db.prepare('SELECT json_data FROM records').all() as Array<{ json_data: string }>;
     return rows.map((r) => JSON.parse(r.json_data) as ServerLifeRecord);
+  }
+
+  /**
+   * AUDIT-036: Targeted indexed lookup for share revocation tombstones.
+   * Queries ONLY the rows relevant to the specific share type/owner rather than loading the entire records table.
+   */
+  public getRecordIdsMatchingShare(
+    share: { resourceType: 'record' | 'workspace' | 'calendar' | 'collection'; resourceId: string; ownerUserId: string },
+    defaultOwnerUserId = 'usr_owner'
+  ): string[] {
+    const isDefaultOwner = share.ownerUserId === defaultOwnerUserId;
+    const ownerClause = isDefaultOwner ? '(owner_user_id = ? OR owner_user_id IS NULL)' : 'owner_user_id = ?';
+
+    if (share.resourceType === 'record') {
+      const row = this.db
+        .prepare(`SELECT id FROM records WHERE id = ? AND ${ownerClause}`)
+        .get(share.resourceId, share.ownerUserId) as { id: string } | undefined;
+      return row ? [row.id] : [];
+    }
+
+    if (share.resourceType === 'workspace') {
+      const rows = this.db
+        .prepare(`SELECT id FROM records WHERE workspace_id = ? AND ${ownerClause}`)
+        .all(share.resourceId, share.ownerUserId) as Array<{ id: string }>;
+      return rows.map((r) => r.id);
+    }
+
+    if (share.resourceType === 'calendar') {
+      const rows = this.db
+        .prepare(`SELECT id, json_data FROM records WHERE type IN ('event', 'timeblock') AND ${ownerClause}`)
+        .all(share.ownerUserId) as Array<{ id: string; json_data: string }>;
+      const matched: string[] = [];
+      for (const row of rows) {
+        try {
+          const rec = JSON.parse(row.json_data) as ServerLifeRecord;
+          const payload = (rec.payload ?? {}) as Record<string, unknown>;
+          const calId = typeof payload.calendarId === 'string' ? payload.calendarId : '';
+          if ((calId && calId === share.resourceId) || (share.resourceId === 'cal_family' && Boolean((rec as { sharedWithAll?: boolean }).sharedWithAll))) {
+            matched.push(row.id);
+          }
+        } catch {
+          // Ignore malformed row
+        }
+      }
+      return matched;
+    }
+
+    if (share.resourceType === 'collection') {
+      const target = share.resourceId.toLowerCase();
+      let types: string[];
+      if (target === 'shopping') types = ['grocery_item', 'shopping_session', 'shopping'];
+      else if (target === 'groceries') types = ['grocery_item', 'groceries'];
+      else if (target === 'calendar') types = ['event', 'timeblock', 'calendar'];
+      else types = [target];
+      const placeholders = types.map(() => '?').join(', ');
+      const rows = this.db
+        .prepare(`SELECT id FROM records WHERE type IN (${placeholders}) AND ${ownerClause}`)
+        .all(...types, share.ownerUserId) as Array<{ id: string }>;
+      return rows.map((r) => r.id);
+    }
+
+    return [];
   }
 
   public getRecordsReferencingBlob(hash: string): ServerLifeRecord[] {

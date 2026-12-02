@@ -11,8 +11,25 @@ import { detectRuntimePlatform } from './nativeAlarms';
 import { getBuildDistributionChannel, isFeatureEntitled } from './entitlements';
 import { blobUrlCache } from './blobCache';
 import { compactOutbox, runOrphanBlobGC, subscribeRepository } from './repository';
-import { mergeChoreCompletionLists, reanchorMergedChore } from './choreEngine';
-import type { AppSettings, ChoreCompletionEntry, ChorePayload, LifeRecord, OperatingMode, OutboxOp, SyncConflict, SyncFallbackEndpoint, SyncMode, SyncPolicyConfig } from './types';
+import {
+  latestCompletion,
+  mergeChoreCompletionListsDetailed,
+  mergeChoreDeletedCompletions,
+  reanchorMergedChore,
+} from './choreEngine';
+import type {
+  AppSettings,
+  ChoreCompletionEntry,
+  ChoreDeletedCompletionEntry,
+  ChorePayload,
+  LifeRecord,
+  OperatingMode,
+  OutboxOp,
+  SyncConflict,
+  SyncFallbackEndpoint,
+  SyncMode,
+  SyncPolicyConfig,
+} from './types';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error' | 'standalone' | 'deferred';
 
@@ -730,18 +747,41 @@ export function mergeRecordsSafely(
   merged.rev = Math.max(local.rev, remote.rev) + 1;
   merged.updatedAt = new Date().toISOString();
 
-  // Union chore completions so offline completions on two devices never double-count or drop history. The same entry
-  // corrected on one device keeps one version, and the schedule follows the newest completion (Prompt 1.3A).
+  // Merge chore completions with deletion tombstones (Problem A) and recurring occurrence conflict detection
+  // (Problem B) so offline edits never resurrect deleted completions or duplicate the same scheduled occurrence.
+  let choreOccurrenceConflict = false;
   if (local.type === 'chore' && Array.isArray(localPayload.completions) && Array.isArray(remotePayload.completions)) {
-    const combined = mergeChoreCompletionLists(
-      localPayload.completions as ChoreCompletionEntry[],
-      remotePayload.completions as ChoreCompletionEntry[],
-      remote.updatedAt > local.updatedAt
+    const localComps = localPayload.completions as ChoreCompletionEntry[];
+    const remoteComps = remotePayload.completions as ChoreCompletionEntry[];
+    const mergedDeleted = mergeChoreDeletedCompletions(
+      Array.isArray(localPayload.deletedCompletions) ? (localPayload.deletedCompletions as ChoreDeletedCompletionEntry[]) : undefined,
+      Array.isArray(remotePayload.deletedCompletions) ? (remotePayload.deletedCompletions as ChoreDeletedCompletionEntry[]) : undefined
     );
-    merged.payload = reanchorMergedChore({ ...(merged.payload as unknown as ChorePayload), completions: combined }) as unknown as LifeRecord['payload'];
+    const deletedIds = new Set(mergedDeleted.map(d => d.id));
+    const { completions: combined, occurrenceConflicts } = mergeChoreCompletionListsDetailed(
+      localComps,
+      remoteComps,
+      remote.updatedAt > local.updatedAt,
+      mergedDeleted
+    );
+    choreOccurrenceConflict = occurrenceConflicts.length > 0;
+    const mergedChoreBase = merged.payload as unknown as ChorePayload;
+    const preMergeLatest = latestCompletion([...localComps, ...remoteComps]);
+    const removedAnchorDueDate =
+      preMergeLatest && deletedIds.has(preMergeLatest.id)
+        ? (preMergeLatest.scheduledDueDate ?? null)
+        : null;
+    merged.payload = reanchorMergedChore(
+      {
+        ...mergedChoreBase,
+        completions: combined,
+        ...(mergedDeleted.length ? { deletedCompletions: mergedDeleted } : {}),
+      },
+      removedAnchorDueDate
+    ) as unknown as LifeRecord['payload'];
   }
 
-  return { merged, hasConflict: textConflict };
+  return { merged, hasConflict: textConflict || choreOccurrenceConflict };
 }
 
 interface SyncPassResult {

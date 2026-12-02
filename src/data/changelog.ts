@@ -14,6 +14,34 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.11',
+    date: '2026-12-02',
+    title: 'Server data integrity, access hardening and offline chore sync',
+    highlights: [
+      'Attachments are stored immutably by verified SHA-256 content address with per-account and workspace access checks, while preserving read access to existing legacy attachments.',
+      'Server-side workspace ownership, sharing permissions, record deletion rules, and device identity attribution are enforced consistently before database writes.',
+      'Offline chore completion deletions now carry synchronized tombstones so deleted completions no longer reappear after multi-device edits, and conflicting offline completions of the same recurring occurrence no longer create duplicate entries.',
+    ],
+    bugFixes: [
+      'Shared edit access permits content updates while reserving record deletion and restoration for owners.',
+      'Share removal checks caller authorization first, uses targeted indexed queries, and updates shares, tombstones and sync sequence atomically.',
+      'Sync batches validate payloads canonically, roll back cleanly on write errors without advancing sequence numbers, and handle out-of-order operation replays safely.',
+    ],
+    performanceAndSync: [
+      'Share revocation queries only affected records via indexed SQL lookups instead of loading all records into memory.',
+      'Invitation and pairing redemption, share changes, and sync writes execute within single SQLite transactions.',
+    ],
+    mobileAndUx: [
+      'Conflicting offline completions for the same recurring chore occurrence surface as a sync conflict rather than silently duplicating history.',
+    ],
+    storageAndData: [
+      'Additive SQLite tables (`workspaces`, `blob_access`) preserve existing accounts, sessions, records, and attachments with deterministic legacy workspace migration.',
+    ],
+    knownLimitations: [
+      'Broader distributed merge semantics for concurrent offline pantry stock quantity adjustments remain scheduled for Consolidated Prompt 10.',
+    ],
+  },
+  {
     version: '5.0.10',
     date: '2026-12-02',
     title: 'Server setup, readiness and notification reliability',

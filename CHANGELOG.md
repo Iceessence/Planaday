@@ -4,6 +4,15 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.11] — December 2, 2026 — Phase 01 prerelease, server data integrity and access hardening
+
+- Enforced immutable 64-character SHA-256 content-addressed attachment uploads with atomic concurrent write handling, per-account and workspace access isolation, and read-only preservation of existing legacy attachment identifiers.
+- Added authoritative server-side workspace ownership records (`workspaces`) and per-user/workspace attachment grants (`blob_access`) with deterministic legacy migration, ensuring device workspace restrictions strictly narrow user permissions across sync and attachment routes.
+- Separated read, edit, delete, and ownership capabilities on shared records so editors can update content without deleting, restoring, moving workspaces, or modifying ownership metadata.
+- Hardened share creation and revocation to authorize callers before querying records, replace full-table scans with targeted indexed queries, and execute share updates, revocation tombstones, and sync sequence advancement transactionally.
+- Derived authoritative sync and event-stream device identity from the authenticated server principal, enforced canonical backward-compatible sync payload validation, and closed transactional gaps across sync batches, share changes, pairing redemption, and family invitation redemption.
+- Added synchronized deletion tombstones (`deletedCompletions`) and occurrence-level conflict detection (`occurrenceKey`) for offline chore merges so deleted completions no longer resurrect and concurrent completions of the same recurring occurrence no longer duplicate, while preserving linked-supply consistency and legitimate separate history.
+
 ## [5.0.10] — December 2, 2026 — Phase 01 prerelease, server reliability
 
 - New servers require authentication by default. First-owner setup uses a one-time code from the authorized server console.
