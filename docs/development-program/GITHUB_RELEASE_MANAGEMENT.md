@@ -68,12 +68,12 @@ Updated December 1, 2026.
 | --- | --- |
 | Version tag reuse | The Docker workflow checks the registry and refuses an existing `X.Y.Z` or `sha-<short>` tag. Verified: a second publish of 5.0.4 failed at that step ([run](https://github.com/Iceessence/Planaday/actions/runs/46775057651)). |
 | Tested equals published | The image is built once from `git archive` of the release commit, tested, then pushed. The anonymous pull is compared with the tested image ID. |
-| `latest` | Never published by the workflow on this branch. On `main` the old workflow still publishes `latest` on every push until this branch is integrated. |
+| `latest` | Never published by the workflow. Verified on the first push to `main`. |
 | Releases | GitHub refuses a second release for an existing tag. Agents never edit or delete published release assets. |
 | Android | Signing secrets, certificate, minimum version and debuggable checks gate the signed build. |
 | Desktop | Windows packaging has no code-signing step. |
 | Hosting | The documented Dockge stack pins the image and does not consume `latest`. The owner's live stack was not inspected. The 5.0.3 notes describe a literal `image:` line, so the release notes cover both forms. |
-| Branch protection | None on `main`. Proposed below. |
+| Branch protection | `main` refuses deletion and force-pushes. Pull requests are not required. |
 
 ## Main branch transition
 
@@ -95,9 +95,10 @@ Checks completed for the transition: commits preserved (ancestry verified); test
 | Approval | Owner approved the proposal on December 1, 2026 |
 | Before | Local `main` `1ade095`, GitHub `main` `0345fd2`, both ancestors of the phase branch. Worktree clean. |
 | Tests | Both TypeScript projects, 358 tests in 47 files and the web build passed at the integration commit |
-| Integration | Fast-forward of local and GitHub `main` to the phase branch head. No merge commit, no rewritten history. |
-| Workflows | Results recorded in the handoff after the first push. |
-| Kept | `codex/planaday-prompt-01` and PR #2 |
+| Integration | Fast-forward of local and GitHub `main` from `0345fd2` to `8318d11`. No merge commit or rewritten history. `1ade095` and `0345fd2` are ancestors of `main`. |
+| Workflows | First push to `main`: [native packaging](https://github.com/Iceessence/Planaday/actions/runs/46779089639) and [Docker verification](https://github.com/Iceessence/Planaday/actions/runs/46779089664) passed. The image test reported 169 of 169, including upgrade from 5.0.4. Nothing was published: `latest` and `5.0.4` kept their digests and no commit tag was created. |
+| Kept | `codex/planaday-prompt-01` at `8318d11`, and PR #2, which GitHub marked merged |
+| Protection | Ruleset "Protect main" (`28527799`) refuses deletion and non-fast-forward pushes. Confirmed through the branch rules API, not by a test force-push. |
 
 ## Disclosure review
 

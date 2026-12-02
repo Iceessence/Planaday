@@ -17,14 +17,15 @@ Updated December 1, 2026 (Pacific time) after Prompt 1.1 acceptance and the 5.0.
 | Modified files | See the [Prompt 1.1 record](phases/01.md#prompt-11-record) |
 | Completed | Cancellation authority, durable native list, receiver checks, boot and update recovery, trash, restore, snooze, ringing, backup, sync and server guards, diagnostics, Enable switch repair |
 | Partial | Cross-device cancellation with live clients is carried to 1.14. Restricted permission states belong to 1.2. |
-| Outstanding | Owner approval of the [main transition](GITHUB_RELEASE_MANAGEMENT.md#main-branch-transition). Live two-client run of tests 9 and 10 in 1.14. |
+| Outstanding | Live two-client run of tests 9 and 10 in 1.14 |
 | Tests | 358 tests in 47 files. Emulator 30/30. [Details](TESTING_AND_VERIFICATION.md#prompt-11-verification) |
 | Builds | TypeScript, web and server passed. Debug Android built locally. |
+| Main transition | Completed with owner approval. All work continues on `main`. [Record](GITHUB_RELEASE_MANAGEMENT.md#transition-record) |
 | GitHub Actions | Passed at `5896a33c65c4905bcd97a1975cfbf2b88d3ee114`: [native packaging](https://github.com/Iceessence/Planaday/actions/runs/46766360861) (signed Android 5031, Windows portable) and [Docker build only](https://github.com/Iceessence/Planaday/actions/runs/46766365074) (nothing published). Artifacts expire March 1, 2027. |
 | Release | [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1). From now on every application change is released under the [unified procedure](GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure). |
 | Data preservation | No schema version change. In-place emulator update kept the fixture alarms. |
 | Blockers | None for 1.2 |
-| Owner actions | Update the server, Windows and Android from the release notes when ready. Approve or decline the main transition proposal. Authorize 1.2. |
+| Owner actions | Update the server, Windows and Android from the release notes when ready. Authorize 1.2. |
 
 Update this table after every task with the same fields, and record the exact next step. Keep security detail in the private folder.
 
