@@ -26,6 +26,8 @@ The owner confirmed full-screen delivery and controls on 5.0.6 and reported exce
 
 [Prompt 1.5](phases/01.md#prompt-15-server-data-integrity-and-access-hardening) verifies fixes for `AUDIT-004`, `AUDIT-009`, `AUDIT-010`, and `AUDIT-036`, completes the Prompt 1.5 prerequisites of `AUDIT-014` and `AUDIT-035` (preserving their full scope for Phase 10), hardens server transactions and canonical sync validation, and addresses offline Chores completion-delete resurrection and duplicate recurring-occurrence completion in 5.0.11. Live rollout and cross-device owner acceptance remain separate from fixture verification.
 
+[Prompt 1.6](phases/01.md#prompt-16-safe-restore-and-credential-protection) verifies `AUDIT-019` (safe, previewed restore by category) on fixtures. It implements `AUDIT-022` (protected credentials and Android backup rules), verified on fixtures, a packaged emulator and an emulator system backup and restore, with one follow-up open. It advances `S01.04` without closing it, because portable outbox, native state and combined server restore belong to Prompt 1.12. The 54 tracked entries are unchanged. Released in 5.0.12.
+
 ## Tracking work against the prompt
 
 - Use the authorized numbered prompt as the implementation scope. Walk every workstream and its completion gate alongside the phase record's source IDs. Create subentries for independently verifiable requirements or acceptance cases under the same ID. Track prompt-only criteria by their exact heading or numbered item.

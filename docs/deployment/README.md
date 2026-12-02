@@ -17,7 +17,7 @@ These instructions cover the clients for the existing port 3000 deployment. Thei
 
 ## Routine update from a published release
 
-Planaday releases from 5.0.4 onward provide a tested server image. Each release includes the commands, digest, checksums, Windows and Android steps, and rollback details. The current prerelease is [v5.0.10-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.10-rc.1).
+Planaday releases from 5.0.4 onward provide a tested server image. Each release includes the commands, digest, checksums, Windows and Android steps, and rollback details. The current prerelease is [v5.0.12-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.12-rc.1).
 
 1. Find the stack, its storage and the current health. Note `serverId` and `syncEpoch`.
 2. `docker pull ghcr.io/iceessence/planaday@<digest from the release>`. The stack uses `pull_policy: never`, so pull first.

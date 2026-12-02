@@ -1,5 +1,20 @@
 # Testing and verification
 
+## Prompt 1.6 verification
+
+December 2, 2026 (Pacific time). Application source `a2730f560dd387de4625de597647e718215127f8` on `main`. Fixtures ran on Windows (Node 24, JDK 21), a disposable API 36 emulator (`PlanadayR4_API36`), an isolated Windows profile and a disposable local server. Docker ran on GitHub Actions. All credentials were synthetic.
+
+| Gate | Result |
+| --- | --- |
+| Automated and JVM | **562 tests in 67 files passed**. Prompt 1.6 adds 40 tests in `safeRestore`, `credentialProtection`, `restoreRecoveryUi`, `desktopSecureVault` and `androidBackupRules`. Four credential tests reproduced defects in the first candidate before the fix in `a2730f5`. The alarm cancellation regression now restores with an explicit replace, because the default merge correctly keeps the newer local deletion. JVM: **3,425 gain checks** and **73 ledger checks** passed. |
+| Build | Client and server typechecks and the production build passed. The build shows the same five circular chunk notices as before. |
+| Signed Android | `Planaday-5.0.12-Android-5059.apk` (SHA-256 `8cf69a99035870e3070f35ccaad75618e5bf9f89ed55515e93be2c073e352a99`) checked with `apksigner` and `aapt2`: `com.dayplana.planner`, 5.0.12, code 5059, target SDK 36, not debuggable, one signer `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`. `allowBackup=true`. The packaged `fullBackupContent` and `dataExtractionRules` exclude the secret preferences file (cloud and transfer) and offline music (cloud). [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/46994268077) |
+| Android upgrade with sign-in | Published 5.0.11 (`5054`) was signed in to a disposable server with a synthetic token, which was stored in plaintext in the settings row, then updated in place to `5059`. Results: UID `10152` and first-install time kept; token and push topic moved to the Keystore vault (read-back identical) and absent from the settings table; still signed in; onboarding, title and the note kept. The upgraded app pulled a note pushed by another device during the upgrade. 0 crash lines. |
+| Android system backup and restore | `bmgr backupnow` through the emulator's local transport produced a 13.5 MB backup. It held IndexedDB, other preferences and the playback journal, and did not contain the secret preferences file. After uninstall and reinstall with automatic restore: records, settings and onboarding returned; the vault entry was absent; and the app showed "Sign in again to resume sync" instead of resetting. One follow-up is tracked in the local register. |
+| Windows portable | Published 5.0.11 → CI `Planaday-5.0.12-Windows-x64-Portable.exe` (SHA-256 `cc61039af8512090318d1058d9a219acf70a459ab866763d28830a69d216d787`) on an isolated `--user-data-dir` profile. 11/11 checks: same origin `http://127.0.0.1:41932`; token and topic moved to the DPAPI vault (291-byte file, no plaintext); still signed in; note kept; authenticated sync pulled a host note after the upgrade and again after a restart. The owner profile fingerprint did not change. |
+| Docker | Push runs passed 555/555 isolated checks (fresh install and all ten earlier images, including 5.0.11 upgrade, rollback and restore). [Push run](https://github.com/Iceessence/Planaday/actions/runs/46994269355). The publish run passed 555/555 and published `ghcr.io/iceessence/planaday@sha256:106f163028a939db4a3d76f06bc47526e8458d99ad19d86cd44e69e266bb4e3b` as `:5.0.12` and `:sha-a2730f5`, verified by anonymous pull. `latest` was not changed. [Publish run](https://github.com/Iceessence/Planaday/actions/runs/46996157343) |
+| Not verified | Physical phone, live Dockge rollout and live multi-device acceptance (owner). The restore panel on a packaged device (verified in automated tests only). |
+
 ## Prompt 1.5 verification
 
 December 2, 2026 (Pacific time). Application source for the 5.0.11 checks is `7c3fd7c0c0206e71e36629a7b4e30b0fcb8ea697` on `main`. Development fixtures ran on Windows (Node 24, JDK 21) and Docker workflows ran on an isolated GitHub Actions Linux host.
