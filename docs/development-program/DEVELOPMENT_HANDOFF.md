@@ -2,30 +2,30 @@
 
 ## Active handoff
 
-Updated December 1, 2026 (Pacific time) after Prompt 1.1 acceptance and the 5.0.4 release.
+Updated December 1, 2026 (Pacific time) after Prompt 1.2 implementation, verification, and the 5.0.5 unified release.
 
 | Field | Value |
 | --- | --- |
-| Active prompt | None. Prompt 1.1 is complete and released. |
-| Next prompt | **1.2, Exact alarm timing, full-screen delivery and Android permissions.** The owner authorizes it separately. |
-| Source prompt path | `docs/development-program/private/phase-01/Prompt_1.02_*.md` (local only). Prompt 1.1 used `Prompt_1.01_*.md`. |
-| Requirement IDs | Done here: ALARM-CANCEL-001. Next: ALARM-TIMING-001, S01.12 |
+| Active prompt | None. Prompt 1.2 is implemented, verified automatically and on an API 36 emulator, and released in [v5.0.5-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.5-rc.1). Physical-phone acceptance is pending the owner. |
+| Next prompt | **1.3, Windows storage identity and Android upgrade reliability.** The owner authorizes it separately. |
+| Source prompt path | `docs/development-program/private/phase-01/Prompt_1.03_*.md` (local only). Prompt 1.2 used `Prompt_1.02_*.md`. |
+| Requirement IDs | Implemented in 1.2 (awaiting owner physical-phone acceptance): ALARM-TIMING-001, S01.12. Next: AUDIT-018, S01.02, S01.03, S30.11, S24.08 |
 | Branch | `main`, upstream `origin/main`, the permanent branch since December 1, 2026. `codex/planaday-prompt-01` is kept as history. |
-| Starting commit | `f92af4c4f2bb11c0b009212ca50c5079edb71524` |
-| Implementation commit | `5896a33c65c4905bcd97a1975cfbf2b88d3ee114`. Later commits are documentation. |
-| Version | 5.0.4, published as [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1): Android 5031, Windows, Docker `sha256:fc101d4f45373b4130de8b6d2d5c507ead0637694b16023851d31f41ce7be0bb`. Next release 5.0.5. |
-| Modified files | See the [Prompt 1.1 record](phases/01.md#prompt-11-record) |
-| Completed | Cancellation authority, durable native list, receiver checks, boot and update recovery, trash, restore, snooze, ringing, backup, sync and server guards, diagnostics, Enable switch repair |
-| Partial | Cross-device cancellation with live clients is carried to 1.14. Restricted permission states belong to 1.2. |
-| Outstanding | Live two-client run of tests 9 and 10 in 1.14 |
-| Tests | 358 tests in 47 files. Emulator 30/30. [Details](TESTING_AND_VERIFICATION.md#prompt-11-verification) |
-| Builds | TypeScript, web and server passed. Debug Android built locally. |
+| Starting commit | `06e961bb9d03f5e0f40f08b904f887250bbab083` |
+| Implementation commit | `0845b5ccca088d92f87df7129ae9bb950f6dc1d9` (v5.0.5 release source for Android, Windows and Docker). |
+| Version | 5.0.5, published as [v5.0.5-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.5-rc.1): Android 5033, Windows portable, Docker `sha256:cd7a31db6642050ee017a5fb178aed35a52494ff5b5bf6ba9b093f53068402f9`. Next release 5.0.6. |
+| Modified files | See the [Prompt 1.2 record](phases/01.md#prompt-12-record) |
+| Completed | `USE_FULL_SCREEN_INTENT` + native `PlanadayAlarmActivity` lock-screen wake/controls, WakeLock handoff protection, ledger v2 (v1 backward-compatible) with signed receiver/notification/full-screen/audio timing telemetry & OS `getNextAlarmClock()` evidence, degraded inexact-fallback warnings & permission-change re-arming, offline custom alarm sound caching, monotonic `ELAPSED_REALTIME_WAKEUP` countdown timers + in-session monotonic tracking, DST fall-back overlap deduplication, 1s foreground alarm polling, full S01.12 Android permission diagnostics & Settings shortcuts, honest Windows/web alarm limits |
+| Partial | Physical-phone overnight Doze, lock-screen wake, custom-sound, and permission acceptance for ALARM-TIMING-001 and S01.12 remain for the owner's device (and repeat in 1.14). |
+| Outstanding | Owner physical-phone acceptance of Prompt 1.2 (v5.0.5 / Android 5033); live two-client 1.1 checks carried to 1.14. |
+| Tests | 365 tests in 48 files (including 58 JVM ledger checks). API 36 emulator real-time suite passed across foreground, locked+process-killed full-screen wake, Deep Doze+airplane mode, Battery Saver+custom WAV+15s ramp, restricted full-screen fallback, monotonic timer, suppressed late deleted callback, exact-alarm deny/restore, and real reboot recovery. [Details](TESTING_AND_VERIFICATION.md#prompt-12-verification) |
+| Builds | TypeScript client & server, Vite web & server build, local SDK 36 debug APK, hosted signed Android APK 5033, hosted Windows portable 5.0.5, hosted Docker `linux/amd64` 5.0.5 (169/169 isolated checks). |
 | Main transition | Completed with owner approval. All work continues on `main`. [Record](GITHUB_RELEASE_MANAGEMENT.md#transition-record) |
-| GitHub Actions | Passed at `5896a33c65c4905bcd97a1975cfbf2b88d3ee114`: [native packaging](https://github.com/Iceessence/Planaday/actions/runs/46766360861) (signed Android 5031, Windows portable) and [Docker build only](https://github.com/Iceessence/Planaday/actions/runs/46766365074) (nothing published). Artifacts expire March 1, 2027. |
-| Release | [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1). From now on every application change is released under the [unified procedure](GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure). |
-| Data preservation | No schema version change. In-place emulator update kept the fixture alarms. |
-| Blockers | None for 1.2 |
-| Owner actions | Update the server, Windows and Android from the release notes when ready. Authorize 1.2. |
+| GitHub Actions | Passed at `0845b5ccca088d92f87df7129ae9bb950f6dc1d9`: [native packaging](https://github.com/Iceessence/Planaday/actions/runs/46788221187) (signed Android 5033, Windows portable) and [Docker test & publish](https://github.com/Iceessence/Planaday/actions/runs/46788224832) (169/169 checks, anonymous pull verified). |
+| Release | [v5.0.5-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.5-rc.1). All 6 assets verified anonymously against `SHA256SUMS.txt`. |
+| Data preservation | No Dexie, SQLite, or sync protocol version change. Ledger format v2 reads 5.0.4 format v1 seamlessly. Permanent Android signer `b380fd46…28c9` and `com.dayplana.planner` preserved. |
+| Blockers | None for 1.3. Physical-phone acceptance of 1.2 requires the owner's Android phone. |
+| Owner actions | Update Docker, Windows, and Android from [v5.0.5-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.5-rc.1), run the Prompt 1.2 physical-phone timing/full-screen/permission checks, and authorize Prompt 1.3. |
 
 Update this table after every task with the same fields, and record the exact next step. Keep security detail in the private folder.
 

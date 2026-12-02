@@ -79,6 +79,25 @@ Isolated server image test, [workflow](https://github.com/Iceessence/Planaday/ac
 
 Windows portable package from the release, isolated profile on the development PC: started twice, kept a fixture, reported 5.0.4 at the established origin. The owner's profile was untouched.
 
+## Prompt 1.2 verification
+
+December 1, 2026 (Pacific time), 5.0.5 at `0845b5ccca088d92f87df7129ae9bb950f6dc1d9`, Windows, Node `24.17.0`, JDK `21.0.9`.
+
+| Check | Result |
+| --- | --- |
+| Client and server TypeScript, web and server production build | Passed |
+| Complete automated suite | Passed. **365 tests in 48 files**, including 7 new tests in [alarmTimingAndPermissions.test.tsx](../../tests/alarmTimingAndPermissions.test.tsx) and 58 JVM checks in [AlarmLedgerTest.java](../../tests/native/AlarmLedgerTest.java) (format v1→v2 compatibility, signed early/late latency, timing samples, DST gap/overlap, monotonic timer wall-clock immunity & reboot reconstruction) |
+| Local Android debug build (SDK 36, Gradle) | Passed in temporary directory; `aapt2` verified `USE_FULL_SCREEN_INTENT`, `SCHEDULE_EXACT_ALARM`, `PlanadayAlarmActivity` (`showWhenLocked`, `turnScreenOn`), and zero forbidden storage/background-location permissions |
+| Emulator, API 36 AOSP x86_64, headless, disposable profile | Real-time wall-clock measurements (not clock-faked): Foreground exact (`+2 ms` rx / `+17 ms` notif / `+41 ms` audio / `+44 ms` total); Screen-off + background process killed + full-screen launch (`+180 ms` rx / `+24 ms` notif / `+293 ms` full-screen launch / `+91 ms` audio / `+271 ms` total, `PlanadayAlarmActivity` launched over lock screen and woke display); Deep Doze (`force-idle`) + airplane mode offline (`+2 ms` rx / `+36 ms` audio / `+243 ms` FS / `+38 ms` total); Battery Saver + custom imported WAV + 15s ramp (`+2 ms` rx / `+20 ms` audio / `+22 ms` total, `soundSource=custom`); Restricted `USE_FULL_SCREEN_INTENT` fallback (`+2 ms` rx / `+18 ms` audio, `fullScreenAllowed=false`); Monotonic `ELAPSED_REALTIME_WAKEUP` countdown timer (`+45 ms` rx / `+24 ms` audio, `setExactAndAllowWhileIdle`); Suppressed late callback for deleted alarm (0 audio); Exact-alarm deny (`setAndAllowWhileIdle`) → restore → `SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` auto-upgrade to `setAlarmClock` (`window=0` in `dumpsys alarm`); Real `adb reboot` recovery (`PlanadayAlarmBootReceiver` re-armed active alarm with `window=0` and kept deleted alarm absent) |
+| Physical phone | Pending owner acceptance on signed 5.0.5 (code 5033): overnight Doze/idle, lock-screen full-screen wake, Dismiss/Snooze controls, custom sound, restricted permission states |
+| Windows portable live smoke | Built and hash-verified; live launch on port `41932` was skipped while the owner's active Planaday desktop app occupied `41932` |
+
+## Release 5.0.5 verification
+
+- **Native packaging ([46788221187](https://github.com/Iceessence/Planaday/actions/runs/46788221187)):** Passed at `0845b5ccca088d92f87df7129ae9bb950f6dc1d9`. Signed Android APK `5.0.5` (code `5033`, SHA-256 `11e35a6e8752ff4af8db4a97f5f9a45d1c94fbeaf377b0ffa8eb2a50953e14d3`) verified locally with `apksigner` and `aapt2` (single permanent signer `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`, non-debuggable, `USE_FULL_SCREEN_INTENT` & `SCHEDULE_EXACT_ALARM` present). Windows portable `5.0.5` SHA-256 `b3a24045f7c0746f47e19569ef6341555b0ce3c2651d2c2b43c2d40af4fc14ae`.
+- **Docker server image ([46788224832](https://github.com/Iceessence/Planaday/actions/runs/46788224832)):** Passed at `0845b5ccca088d92f87df7129ae9bb950f6dc1d9`. **169 of 169 isolated checks** covering new install plus upgrade, rollback, cold restore, and snapshot restore across 5.0.2, 5.0.3, and 5.0.4. Published `ghcr.io/iceessence/planaday@sha256:cd7a31db6642050ee017a5fb178aed35a52494ff5b5bf6ba9b093f53068402f9` (`:5.0.5`, `:sha-0845b5c`); anonymous pull verified in CI and independently from the development PC (`linux/amd64`, `5.0.5`, revision `0845b5c`); `latest` and `5.0.4` unchanged.
+- **Public prerelease ([v5.0.5-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.5-rc.1)):** Tag resolves to `0845b5ccca088d92f87df7129ae9bb950f6dc1d9`. All 6 assets downloaded anonymously and matched `SHA256SUMS.txt`.
+
 ## Record future evidence
 
 For every applicable verification, record date, commit, command, fixture size and origin, platform/runtime, result, and the artifact or sanitized evidence link. Label unit, integration, browser, emulator, physical-device, hosted build, and live-host checks individually. Record exit codes, exclusions, warnings, failures, recovery and remaining verification. Use fixtures and disposable profiles for destructive cases.

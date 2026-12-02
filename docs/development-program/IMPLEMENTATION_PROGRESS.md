@@ -7,7 +7,8 @@
 | Universal development initialization (Step 00B) | Complete, December 1, 2026. Documentation only. | 5.0.3 at `34613412dd91b39c6f6a36f2d22964e8da838fff` |
 | Phase 01 sub-prompt 1.1 | Complete December 1, 2026. Owner accepted on a physical phone. Live two-client run carried to 1.14. | [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1). [Record](phases/01.md#prompt-11-record) |
 | Main branch transition | Complete December 1, 2026. Fast-forward to `8318d11` with owner approval. | [Record](GITHUB_RELEASE_MANAGEMENT.md#transition-record) |
-| Phase 01 sub-prompts 1.2–1.14 | None complete. They replace executing Consolidated Prompt 01 as one task. [Index](PROMPT_INDEX.md) | [Reconciliation](phases/01.md#expanded-phase-01-reconciliation). Next: 1.2 |
+| Phase 01 sub-prompt 1.2 | Implemented, verified automatically and on API 36 emulator, and released December 1, 2026. Physical-phone acceptance pending owner. | [v5.0.5-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.5-rc.1) at `0845b5ccca088d92f87df7129ae9bb950f6dc1d9`. [Record](phases/01.md#prompt-12-record) |
+| Phase 01 sub-prompts 1.3–1.14 | None complete. They replace executing Consolidated Prompt 01 as one task. [Index](PROMPT_INDEX.md) | [Reconciliation](phases/01.md#expanded-phase-01-reconciliation). Next: 1.3 |
 | Consolidated Prompts 02–30 | Not started | Execute in the [prescribed sequence](DEVELOPMENT_ROADMAP.md). |
 | Consolidated Prompts 31–32 | Deferred infrastructure phases. Not started. | Separate owner authorization and verified readiness are required. |
 
