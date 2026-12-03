@@ -6,12 +6,53 @@
 // - Optionally syncs approximate 1..5 rating to Navidrome without losing local half-star precision.
 // - Emits immediate change events so rating-based smart playlists & stats update reactively.
 
-import { setTrackRating, type NavidromeTrack } from './navidrome';
+import { setTrackRating, toggleTrackStar, type NavidromeTrack } from './navidrome';
 import {
+  isAccountProfileScope,
+  isRatingSyncEligible,
   offlineMusicDb,
+  type DeviceTrackRatingRecord,
+  type MusicSyncState,
   type TrackRatingHistoryItem,
   type TrackRatingRecord,
 } from './offlineMusic';
+import { getCachedMusicInstallationId } from './musicDeviceIdentity';
+
+/** Prompt 1.8: shared account rating (default) or ratings kept separately per installation. */
+export type MusicRatingScope = 'shared' | 'device';
+
+export function makeDeviceRatingKey(profileScope: string, serverId: string, trackId: string, deviceId: string): string {
+  return `${profileScope}:${serverId}:${trackId}:${deviceId}`;
+}
+
+/** True when the record holds an exact Planaday rating rather than only a favorite or a provider import. */
+export function hasPlanadayRating(rec: Pick<TrackRatingRecord, 'ratingUnset' | 'history'> | null | undefined): boolean {
+  if (!rec || rec.ratingUnset) return false;
+  const history = rec.history ?? [];
+  return history.length === 0 || history.some((h) => h.source !== 'navidrome_import');
+}
+
+function notifyRatingSyncDirty(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent('planaday:music-sync-dirty'));
+  } catch {
+    // Non-fatal: the next scheduled sync uploads the change.
+  }
+}
+
+function localChangeStamp(profileScope: string, history: TrackRatingHistoryItem[]): {
+  changedAtMs: number;
+  changedByDeviceId?: string;
+  syncState: MusicSyncState;
+} {
+  const deviceId = getCachedMusicInstallationId() ?? undefined;
+  return {
+    changedAtMs: Date.now(),
+    changedByDeviceId: deviceId,
+    syncState: isRatingSyncEligible({ profileScope, history }) ? 0 : 2,
+  };
+}
 import type { AppSettings, NavidromeServerConfig } from './types';
 
 export function makeRatingKey(profileScope: string, serverId: string, trackId: string): string {
@@ -87,6 +128,8 @@ export interface RatingHistoryTimelineEntry {
   ratedAt: string;
   dateIso: string;
   source: TrackRatingHistoryItem['source'];
+  /** Prompt 1.8: installation that made the change (legacy entries: `legacy`). */
+  deviceId: string;
 }
 
 export interface RatingShiftItem {
@@ -114,6 +157,20 @@ export interface RatingTrendsReport {
 
 class MusicRatingsStore {
   private cacheByScope = new Map<string, Map<string, TrackRatingRecord>>();
+  private deviceCacheByScope = new Map<string, Map<string, DeviceTrackRatingRecord>>();
+  private ratingScope: MusicRatingScope = 'shared';
+
+  /** Device preference (musicConfig.ratingScope). Switching never merges or deletes either kind of rating. */
+  public setRatingScope(scope: MusicRatingScope | undefined | null): void {
+    const next: MusicRatingScope = scope === 'device' ? 'device' : 'shared';
+    if (next === this.ratingScope) return;
+    this.ratingScope = next;
+    this.emit();
+  }
+
+  public getRatingScope(): MusicRatingScope {
+    return this.ratingScope;
+  }
   private listeners = new Set<(ev?: RatingChangeEvent) => void>();
   private version = 0;
 
@@ -138,18 +195,73 @@ class MusicRatingsStore {
   public async ensureScopeLoaded(profileScope: string): Promise<Map<string, TrackRatingRecord>> {
     const existing = this.cacheByScope.get(profileScope);
     if (existing) return existing;
-    const rows = await offlineMusicDb.ratings.where('profileScope').equals(profileScope).toArray();
+    const [rows, deviceRows] = await Promise.all([
+      offlineMusicDb.ratings.where('profileScope').equals(profileScope).toArray(),
+      offlineMusicDb.deviceRatings.where('profileScope').equals(profileScope).toArray(),
+    ]);
     const map = new Map<string, TrackRatingRecord>();
     for (const row of rows) map.set(row.key, row);
+    const deviceMap = new Map<string, DeviceTrackRatingRecord>();
+    for (const row of deviceRows) deviceMap.set(row.key, row);
     this.cacheByScope.set(profileScope, map);
+    this.deviceCacheByScope.set(profileScope, deviceMap);
     this.emit();
     return map;
   }
 
+  /** Prompt 1.8: reloads a scope after synchronized ratings were written underneath the cache. */
+  public async reloadScope(profileScope: string): Promise<void> {
+    this.cacheByScope.delete(profileScope);
+    this.deviceCacheByScope.delete(profileScope);
+    await this.ensureScopeLoaded(profileScope);
+  }
+
+  /** This installation's device-specific rating, if one exists. */
+  public getCachedDeviceRating(profileScope: string, serverId: string, trackId: string, deviceId = getCachedMusicInstallationId()): DeviceTrackRatingRecord | null {
+    if (!deviceId) return null;
+    return this.deviceCacheByScope.get(profileScope)?.get(makeDeviceRatingKey(profileScope, serverId, trackId, deviceId)) ?? null;
+  }
+
+  /** Every installation's device-specific rating for one track (for the rating details view). */
+  public getCachedDeviceRatingsForTrack(profileScope: string, serverId: string, trackId: string): DeviceTrackRatingRecord[] {
+    const map = this.deviceCacheByScope.get(profileScope);
+    if (!map) return [];
+    return [...map.values()].filter((r) => r.serverId === serverId && r.trackId === trackId);
+  }
+
+  public getAllCachedDeviceRatingsForScope(profileScope: string): DeviceTrackRatingRecord[] {
+    const map = this.deviceCacheByScope.get(profileScope);
+    return map ? [...map.values()] : [];
+  }
+
+  /** Shared account rating only (never a device rating). */
+  public getSharedHalfStars(profileScope: string, serverId: string, trackId: string): number {
+    const rec = this.cacheByScope.get(profileScope)?.get(makeRatingKey(profileScope, serverId, trackId));
+    return rec && !rec.ratingUnset ? rec.halfStars : 0;
+  }
+
+  /**
+   * Displayed rating. Shared mode shows the shared account rating. Separate mode shows this installation's rating
+   * and falls back to the shared rating where this installation has not rated the track.
+   */
   public getCachedHalfStars(profileScope: string, serverId: string, trackId: string): number {
-    const map = this.cacheByScope.get(profileScope);
-    if (!map) return 0;
-    return map.get(makeRatingKey(profileScope, serverId, trackId))?.halfStars ?? 0;
+    if (this.ratingScope === 'device') {
+      const own = this.getCachedDeviceRating(profileScope, serverId, trackId);
+      if (own) return own.halfStars;
+    }
+    return this.getSharedHalfStars(profileScope, serverId, trackId);
+  }
+
+  /** Which rating getCachedHalfStars is showing, for labels in rating views. */
+  public describeDisplayedRating(profileScope: string, serverId: string, trackId: string): 'device' | 'shared' | 'none' {
+    if (this.ratingScope === 'device' && this.getCachedDeviceRating(profileScope, serverId, trackId)) return 'device';
+    return this.getSharedHalfStars(profileScope, serverId, trackId) > 0 ? 'shared' : 'none';
+  }
+
+  /** Planaday favorite state when it is newer than what the provider reported (null = use provider value). */
+  public getFavoriteOverride(profileScope: string, serverId: string, trackId: string): boolean | null {
+    const rec = this.cacheByScope.get(profileScope)?.get(makeRatingKey(profileScope, serverId, trackId));
+    return typeof rec?.favorite === 'boolean' ? rec.favorite : null;
   }
 
   public getCachedRecord(profileScope: string, serverId: string, trackId: string): TrackRatingRecord | null {
@@ -168,8 +280,12 @@ class MusicRatingsStore {
    * Authoritative Planaday rating ALWAYS wins over Navidrome metadata!
    */
   public resolveEffectiveHalfStars(profileScope: string, track: Pick<NavidromeTrack, 'serverId' | 'id' | 'userRating'>): number {
+    if (this.ratingScope === 'device') {
+      const own = this.getCachedDeviceRating(profileScope, track.serverId, track.id);
+      if (own) return own.halfStars;
+    }
     const rec = this.getCachedRecord(profileScope, track.serverId, track.id);
-    if (rec) return rec.halfStars; // Even explicit 0 (cleared) in Planaday stays authoritative!
+    if (rec && !rec.ratingUnset) return rec.halfStars; // Even explicit 0 (cleared) in Planaday stays authoritative!
     return 0;
   }
 
@@ -185,23 +301,29 @@ class MusicRatingsStore {
     if (five <= 0) return null;
     const map = await this.ensureScopeLoaded(profileScope);
     const key = makeRatingKey(profileScope, track.serverId, track.id);
-    if (map.has(key)) return map.get(key)!; // Authoritative Planaday record exists — NEVER overwrite!
+    const prior = map.get(key);
+    if (prior && !prior.ratingUnset) return prior; // Authoritative Planaday record exists — NEVER overwrite!
 
     const halfStars = navidromeFiveStarToHalfStars(five);
     const now = new Date().toISOString();
     const rec: TrackRatingRecord = {
+      ...(prior ?? {}),
       key,
       profileScope,
       serverId: track.serverId,
       trackId: track.id,
       halfStars,
+      ratingUnset: false,
       updatedAt: now,
       syncedNavidromeStars: five,
-      history: [{ halfStars, ratedAt: now, source: 'navidrome_import' }],
+      history: [...(prior?.history ?? []), { halfStars, ratedAt: now, source: 'navidrome_import' as const }],
       title: track.title,
       artist: track.artist,
       album: track.album,
       durationSec: track.durationSec,
+      // Provider imports stay on this installation: an approximate 1-5 value must never replace an exact
+      // rating made elsewhere. A pending favorite on the same record still uploads (without this rating).
+      syncState: prior?.syncState === 0 ? 0 : 2,
     };
     await offlineMusicDb.ratings.put(rec);
     map.set(key, rec);
@@ -225,12 +347,27 @@ class MusicRatingsStore {
       server?: NavidromeServerConfig | null;
       settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
       fetchImpl?: typeof fetch;
+      /** Overrides the device preference for this one change. */
+      ratingScope?: MusicRatingScope;
     } = {}
   ): Promise<{ record: TrackRatingRecord; navidromeSynced: boolean }> {
     const map = await this.ensureScopeLoaded(profileScope);
     const key = makeRatingKey(profileScope, track.serverId, track.id);
     const halfStars = clampHalfStars(halfStarsInput, opts.allowHalfStarMinimum ?? true);
     let navidromeSynced = false;
+    const deviceId = getCachedMusicInstallationId();
+    if ((opts.ratingScope ?? this.ratingScope) === 'device' && deviceId) {
+      const deviceRecord = await this.setDeviceRating(profileScope, track, halfStars, deviceId, opts);
+      // Separate mode never touches the shared rating; callers still receive the shared record for context.
+      const shared = map.get(key);
+      return {
+        record: shared ?? {
+          key, profileScope, serverId: track.serverId, trackId: track.id, halfStars: deviceRecord.halfStars,
+          updatedAt: deviceRecord.updatedAt, history: [], ratingUnset: true,
+        },
+        navidromeSynced: false,
+      };
+    }
     const { rec, change } = await offlineMusicDb.transaction('rw', offlineMusicDb.ratings, async () => {
       const existing = await offlineMusicDb.ratings.get(key);
       if (existing && opts.deliveryId && existing.history.some(entry => entry.deliveryId === opts.deliveryId)) {
@@ -238,14 +375,19 @@ class MusicRatingsStore {
       }
       const now = new Date().toISOString();
       const change: TrackRatingHistoryItem = {
-        previousHalfStars: existing?.halfStars ?? 0, halfStars, ratedAt: now,
+        previousHalfStars: existing && !existing.ratingUnset ? existing.halfStars : 0, halfStars, ratedAt: now,
         source: opts.source ?? 'planaday', deliveryId: opts.deliveryId,
+        ...(deviceId ? { deviceId } : {}),
       };
+      const history = [...(existing?.history ?? []), change].slice(-100);
       const rec: TrackRatingRecord = {
+        ...(existing ?? {}),
         key, profileScope, serverId: track.serverId, trackId: track.id, halfStars, updatedAt: now,
+        ratingUnset: false,
         syncedNavidromeStars: existing?.syncedNavidromeStars ?? null,
-        history: [...(existing?.history ?? []), change].slice(-100),
+        history,
         title: track.title, artist: track.artist, album: track.album, durationSec: track.durationSec,
+        ...localChangeStamp(profileScope, history),
       };
       await offlineMusicDb.ratings.put(rec);
       return { rec, change };
@@ -253,6 +395,7 @@ class MusicRatingsStore {
     if (!change) return { record: rec, navidromeSynced: rec.syncedNavidromeStars === halfStarsToNavidromeFiveStar(rec.halfStars) };
     map.set(key, rec);
     this.emit({ profileScope, serverId: track.serverId, trackId: track.id, previousHalfStars: change.previousHalfStars ?? 0, halfStars });
+    if (rec.syncState === 0) notifyRatingSyncDirty();
 
     if (opts.syncToNavidrome && opts.server && opts.server.id === track.serverId) {
       const approxFive = halfStarsToNavidromeFiveStar(halfStars);
@@ -304,28 +447,40 @@ class MusicRatingsStore {
     if (!tracks.length) return 0;
     const map = await this.ensureScopeLoaded(profileScope);
     const halfStars = clampHalfStars(halfStarsInput, opts.allowHalfStarMinimum ?? true);
+    const deviceId = getCachedMusicInstallationId();
+    if ((opts.ratingScope ?? this.ratingScope) === 'device' && deviceId) {
+      for (const track of tracks) await this.setDeviceRating(profileScope, track, halfStars, deviceId, { ...opts, source: 'bulk' });
+      return tracks.length;
+    }
     const now = new Date().toISOString();
     const toPut: TrackRatingRecord[] = [];
 
     for (const track of tracks) {
       const key = makeRatingKey(profileScope, track.serverId, track.id);
       const existing = map.get(key);
+      const history = [
+        ...(existing?.history ?? []),
+        {
+          previousHalfStars: existing && !existing.ratingUnset ? existing.halfStars : 0, halfStars, ratedAt: now, source: 'bulk' as const,
+          ...(deviceId ? { deviceId } : {}),
+        },
+      ].slice(-100);
       const rec: TrackRatingRecord = {
+        ...(existing ?? {}),
         key,
         profileScope,
         serverId: track.serverId,
         trackId: track.id,
         halfStars,
+        ratingUnset: false,
         updatedAt: now,
         syncedNavidromeStars: existing?.syncedNavidromeStars ?? null,
-        history: [
-          ...(existing?.history ?? []),
-          { previousHalfStars: existing?.halfStars ?? 0, halfStars, ratedAt: now, source: 'bulk' as const },
-        ].slice(-100),
+        history,
         title: track.title,
         artist: track.artist,
         album: track.album,
         durationSec: track.durationSec,
+        ...localChangeStamp(profileScope, history),
       };
       toPut.push(rec);
       map.set(key, rec);
@@ -333,6 +488,7 @@ class MusicRatingsStore {
 
     await offlineMusicDb.ratings.bulkPut(toPut);
     this.emit();
+    if (toPut.some((r) => r.syncState === 0)) notifyRatingSyncDirty();
 
     if (opts.syncToNavidrome && opts.server) {
       const approxFive = halfStarsToNavidromeFiveStar(halfStars);
@@ -374,7 +530,13 @@ class MusicRatingsStore {
         norm(candidate.album) === tAlbum &&
         Math.abs((candidate.durationSec ?? 0) - (track.durationSec ?? 0)) <= 2
       ) {
-        const migrated: TrackRatingRecord = { ...candidate, key: exactKey, trackId: track.id };
+        const migrated: TrackRatingRecord = {
+          ...candidate,
+          key: exactKey,
+          trackId: track.id,
+          syncState: isAccountProfileScope(profileScope) && hasPlanadayRating(candidate) ? 0 : candidate.syncState ?? 2,
+          syncRev: undefined,
+        };
         await offlineMusicDb.ratings.put(migrated);
         map.set(exactKey, migrated);
         this.emit();
@@ -390,7 +552,13 @@ class MusicRatingsStore {
    */
   public getRatingHistoryTimeline(
     profileScope: string,
-    opts?: { fromDateIso?: string; toDateIso?: string; direction?: 'all' | 'increased' | 'decreased' }
+    opts?: {
+      fromDateIso?: string;
+      toDateIso?: string;
+      direction?: 'all' | 'increased' | 'decreased';
+      /** Prompt 1.8: rating activity on these installations only (empty = all devices). */
+      deviceMatches?: (deviceId: string) => boolean;
+    }
   ): RatingHistoryTimelineEntry[] {
     const records = this.getAllCachedForScope(profileScope);
     const out: Array<RatingHistoryTimelineEntry & { _ord: number }> = [];
@@ -411,6 +579,8 @@ class MusicRatingsStore {
         if (opts?.toDateIso && dateIso > opts.toDateIso) continue;
         if (opts?.direction === 'increased' && delta <= 0) continue;
         if (opts?.direction === 'decreased' && delta >= 0) continue;
+        const deviceId = item.deviceId || 'legacy';
+        if (opts?.deviceMatches && !opts.deviceMatches(deviceId)) continue;
         out.push({
           id: `${rec.key}:${i}:${item.ratedAt}`,
           serverId: rec.serverId,
@@ -426,6 +596,7 @@ class MusicRatingsStore {
           ratedAt: item.ratedAt,
           dateIso,
           source: item.source,
+          deviceId,
           _ord: ord++,
         });
       }
@@ -550,8 +721,122 @@ class MusicRatingsStore {
     };
   }
 
+  /** Prompt 1.8: writes this installation's separate rating. The shared account rating is never changed. */
+  private async setDeviceRating(
+    profileScope: string,
+    track: Pick<NavidromeTrack, 'serverId' | 'id' | 'title' | 'artist' | 'album' | 'durationSec'>,
+    halfStars: number,
+    deviceId: string,
+    opts: { source?: TrackRatingHistoryItem['source']; deliveryId?: string } = {}
+  ): Promise<DeviceTrackRatingRecord> {
+    await this.ensureScopeLoaded(profileScope);
+    const key = makeDeviceRatingKey(profileScope, track.serverId, track.id, deviceId);
+    const rec = await offlineMusicDb.transaction('rw', offlineMusicDb.deviceRatings, async () => {
+      const existing = await offlineMusicDb.deviceRatings.get(key);
+      if (existing && opts.deliveryId && existing.history.some((entry) => entry.deliveryId === opts.deliveryId)) return existing;
+      const now = new Date();
+      const next: DeviceTrackRatingRecord = {
+        ...(existing ?? {}),
+        key,
+        profileScope,
+        serverId: track.serverId,
+        trackId: track.id,
+        deviceId,
+        halfStars,
+        changedAtMs: now.getTime(),
+        updatedAt: now.toISOString(),
+        history: [
+          ...(existing?.history ?? []),
+          { previousHalfStars: existing?.halfStars ?? 0, halfStars, ratedAt: now.toISOString(), source: opts.source ?? 'planaday', deliveryId: opts.deliveryId, deviceId },
+        ].slice(-100),
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        durationSec: track.durationSec,
+        syncState: isAccountProfileScope(profileScope) ? 0 : 2,
+      };
+      await offlineMusicDb.deviceRatings.put(next);
+      return next;
+    });
+    let deviceMap = this.deviceCacheByScope.get(profileScope);
+    if (!deviceMap) {
+      deviceMap = new Map();
+      this.deviceCacheByScope.set(profileScope, deviceMap);
+    }
+    const previous = deviceMap.get(key)?.halfStars ?? 0;
+    deviceMap.set(key, rec);
+    this.emit({ profileScope, serverId: track.serverId, trackId: track.id, previousHalfStars: previous, halfStars: rec.halfStars });
+    if (rec.syncState === 0) notifyRatingSyncDirty();
+    return rec;
+  }
+
+  /**
+   * Prompt 1.8: favorites. Navidrome stars stay the provider's favorite list; Planaday records the exact change
+   * time and installation so an offline change survives, reaches other devices and is replayed to Navidrome.
+   */
+  public async setFavorite(
+    profileScope: string,
+    track: Pick<NavidromeTrack, 'serverId' | 'id' | 'title' | 'artist' | 'album' | 'durationSec'>,
+    favorite: boolean,
+    opts: {
+      server?: NavidromeServerConfig | null;
+      settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
+      fetchImpl?: typeof fetch;
+    } = {}
+  ): Promise<{ record: TrackRatingRecord; providerSynced: boolean }> {
+    const map = await this.ensureScopeLoaded(profileScope);
+    const key = makeRatingKey(profileScope, track.serverId, track.id);
+    const deviceId = getCachedMusicInstallationId() ?? undefined;
+    const now = new Date();
+    const rec = await offlineMusicDb.transaction('rw', offlineMusicDb.ratings, async () => {
+      const existing = await offlineMusicDb.ratings.get(key);
+      const next: TrackRatingRecord = {
+        ...(existing ?? {
+          key, profileScope, serverId: track.serverId, trackId: track.id, halfStars: 0, ratingUnset: true, history: [],
+          syncedNavidromeStars: null,
+        }),
+        updatedAt: now.toISOString(),
+        title: track.title, artist: track.artist, album: track.album, durationSec: track.durationSec,
+        favorite,
+        favoriteChangedAtMs: now.getTime(),
+        favoriteChangedByDeviceId: deviceId,
+        favoritePendingProvider: true,
+        syncState: isAccountProfileScope(profileScope) ? 0 : 2,
+      };
+      await offlineMusicDb.ratings.put(next);
+      return next;
+    });
+    map.set(key, rec);
+    this.emit();
+    if (rec.syncState === 0) notifyRatingSyncDirty();
+    let providerSynced = false;
+    if (opts.server && opts.server.id === track.serverId) {
+      providerSynced = await toggleTrackStar(opts.server, track.id, favorite, { settings: opts.settings, fetchImpl: opts.fetchImpl }).catch(() => false);
+      if (providerSynced) await this.markFavoriteDelivered(profileScope, key, rec.favoriteChangedAtMs!);
+    }
+    return { record: map.get(key) ?? rec, providerSynced };
+  }
+
+  /** Clears the provider retry flag only if no newer favorite change happened meanwhile. */
+  public async markFavoriteDelivered(profileScope: string, key: string, changedAtMs: number): Promise<void> {
+    await offlineMusicDb.ratings.where(':id').equals(key)
+      .filter((row) => row.favoriteChangedAtMs === changedAtMs)
+      .modify({ favoritePendingProvider: false }).catch(() => 0);
+    const cached = this.cacheByScope.get(profileScope)?.get(key);
+    if (cached && cached.favoriteChangedAtMs === changedAtMs) cached.favoritePendingProvider = false;
+  }
+
+  /** Favorite changes made on this installation that Navidrome has not confirmed yet. */
+  public async listPendingProviderFavorites(profileScope: string): Promise<TrackRatingRecord[]> {
+    const rows = await offlineMusicDb.ratings.where('profileScope').equals(profileScope).toArray();
+    const local = getCachedMusicInstallationId();
+    return rows.filter((r) => r.favoritePendingProvider && typeof r.favorite === 'boolean' && (!r.favoriteChangedByDeviceId || r.favoriteChangedByDeviceId === local));
+  }
+
   public __resetForTests(): void {
     this.cacheByScope.clear();
+    this.deviceCacheByScope.clear();
+    this.ratingScope = 'shared';
     this.version = 0;
   }
 }

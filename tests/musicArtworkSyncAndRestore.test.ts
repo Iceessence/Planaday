@@ -242,6 +242,26 @@ describe('Prompt 1.7 (MUSIC-ARTWORK-001) — Cross-Device Sync, Conflict/Tombsto
       headers: { Authorization: `Bearer ${env.sarah.token}` },
     });
     expect(sarahBlobRes.status).toBe(403);
+    // Prompt 1.7 review: no browser or proxy cache may keep a denial, a miss, or an anonymous response, and
+    // a permitted response is private and keyed by the caller's credential and origin.
+    expect(sarahBlobRes.headers.get('cache-control')).toBe('no-store');
+    expect(sarahBlobRes.headers.get('vary') ?? '').toMatch(/Authorization/);
+    const anonBlobRes = await fetch(`${env.base}/api/blobs/${savedA.blobHash}`);
+    expect(anonBlobRes.status).toBe(401);
+    expect(anonBlobRes.headers.get('cache-control')).toBe('no-store');
+    const missingBlobRes = await fetch(`${env.base}/api/blobs/${'0'.repeat(64)}`, {
+      headers: { Authorization: `Bearer ${env.ownerA.token}` },
+    });
+    expect(missingBlobRes.status).toBe(404);
+    expect(missingBlobRes.headers.get('cache-control')).toBe('no-store');
+    const ownerBlobRes = await fetch(`${env.base}/api/blobs/${savedA.blobHash}`, {
+      headers: { Authorization: `Bearer ${env.ownerA.token}`, Origin: 'http://localhost' },
+    });
+    expect(ownerBlobRes.status).toBe(200);
+    expect(ownerBlobRes.headers.get('cache-control')).toMatch(/^private\b/);
+    expect(ownerBlobRes.headers.get('cache-control')).not.toMatch(/public/);
+    expect(ownerBlobRes.headers.get('vary') ?? '').toMatch(/Authorization/);
+    expect(ownerBlobRes.headers.get('vary') ?? '').toMatch(/Origin/);
     const sarahPull = (await (
       await fetch(`${env.base}/api/sync/pull?since=0`, { headers: { Authorization: `Bearer ${env.sarah.token}` } })
     ).json()) as { records: LifeRecord[] };

@@ -16,7 +16,10 @@ export type SettingsRestoreCategory =
 /** device: identity, sign-in, licence and sync cursor state of this installation. secret: credentials. */
 export type SettingsKeyClass = SettingsRestoreCategory | 'device' | 'secret';
 
-export type RestoreCategory = 'records' | 'attachments' | 'music_artwork' | SettingsRestoreCategory;
+export type RestoreCategory = 'records' | 'attachments' | 'music_artwork' | 'music_data' | SettingsRestoreCategory;
+
+/** Restore categories that carry data rather than settings keys. */
+export const DATA_RESTORE_CATEGORIES: ReadonlySet<RestoreCategory> = new Set<RestoreCategory>(['records', 'attachments', 'music_artwork', 'music_data']);
 
 export const SETTINGS_KEY_CLASS: Record<keyof AppSettings, SettingsKeyClass> = {
   id: 'device',
@@ -170,6 +173,7 @@ export const RESTORE_CATEGORIES: readonly RestoreCategoryInfo[] = [
   { id: 'records', label: 'Planner records', description: 'Tasks, events, notes, chores and every other planner item, with their revision history and time ledger.', defaultSelected: true, sensitive: false },
   { id: 'attachments', label: 'Attachments', description: 'Photos, documents and other files saved in the backup (ZIP backups only).', defaultSelected: true, sensitive: false },
   { id: 'music_artwork', label: 'Manual music covers', description: 'User-selected album and track cover overrides and their custom cover images. Regenerable provider caches are not backed up.', defaultSelected: true, sensitive: false },
+  { id: 'music_data', label: 'Music listening history and ratings', description: 'Listening history with device attribution, exact ratings and rating history, device-specific ratings, migration summaries and music changes still waiting to sync. Merged with this device: nothing here is replaced or deleted, and another account\'s music data is never restored.', defaultSelected: true, sensitive: false },
   { id: 'appearance', label: 'Appearance', description: 'Theme, paper, fonts, density and clock style.', defaultSelected: true, sensitive: false },
   { id: 'preferences', label: 'Planner preferences', description: 'Date, time, calendar, diary and planning preferences.', defaultSelected: true, sensitive: false },
   { id: 'modules', label: 'Modules and navigation', description: 'Enabled modules, tabs, widgets and navigation layout.', defaultSelected: true, sensitive: false },

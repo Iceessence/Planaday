@@ -47,7 +47,6 @@ import {
   createNavidromePlaylist,
   fetchTrackLyrics,
   getServersForActiveProfile,
-  toggleTrackStar,
   type NavidromeLyrics,
 } from '../../core/navidrome';
 import {
@@ -313,7 +312,10 @@ export const NowPlayingOverlay: React.FC = () => {
   const pos = Math.min(duration, Math.max(0, progressSnap.positionSec));
   const remaining = Math.max(0, duration - pos);
   const ratingRec = musicRatings.getCachedRecord(profileScope, track.serverId, track.id);
-  const halfStars = ratingRec?.halfStars ?? 0;
+  // Prompt 1.8: honours the per-device rating preference (shared rating unless this device has its own).
+  const halfStars = musicRatings.getCachedHalfStars(profileScope, track.serverId, track.id);
+  const ratingSource = musicRatings.describeDisplayedRating(profileScope, track.serverId, track.id);
+  const sharedHalfStars = musicRatings.getSharedHalfStars(profileScope, track.serverId, track.id);
   const rawTrackStats = musicAnalytics.getCachedStats(profileScope, track.serverId, track.id);
   const trackMetrics = rawTrackStats ? deriveTrackMetrics(rawTrackStats, halfStars) : null;
 
@@ -339,13 +341,15 @@ export const NowPlayingOverlay: React.FC = () => {
     if (!activeServer) return;
     const nextStar = !track.starred;
     musicPlayer.updateCurrentTrackMeta({ starred: nextStar });
-    const ok = await toggleTrackStar(activeServer, track.id, nextStar, { settings });
-    if (!ok) {
+    // Prompt 1.8: saved in Planaday first, so an offline change is kept, reaches other devices and is retried.
+    const result = await musicRatings.setFavorite(profileScope, track, nextStar, { server: activeServer, settings }).catch(() => null);
+    if (!result) {
       musicPlayer.updateCurrentTrackMeta({ starred: !nextStar });
-      pushToast('Could not update favorite on Navidrome.');
-    } else {
-      void musicPlayer.syncNativeCustomActions({ ...track, starred: nextStar });
+      pushToast('Could not save this favorite.');
+      return;
     }
+    if (!result.providerSynced) pushToast('Favorite saved. Navidrome will be updated when it is reachable.');
+    void musicPlayer.syncNativeCustomActions({ ...track, starred: nextStar });
   };
 
   const handleHalfStarRating = async (nextHalfStars: number) => {
@@ -592,6 +596,15 @@ export const NowPlayingOverlay: React.FC = () => {
                   showQuickButtons={false}
                   onChange={handleHalfStarRating}
                 />
+                {musicCfg?.ratingScope === 'device' && (
+                  <div className="dp-muted" style={{ fontSize: '0.74rem' }}>
+                    {ratingSource === 'device'
+                      ? `Rating on this device${sharedHalfStars > 0 ? ` · shared rating ${formatHalfStars(sharedHalfStars)}` : ''}`
+                      : ratingSource === 'shared'
+                        ? 'Shared rating from your devices · rate to set this device’s own rating'
+                        : 'Not rated'}
+                  </div>
+                )}
 
                 <div className="dp-row" style={{ gap: '0.45rem', flexWrap: 'wrap' }}>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleToggleFavorite()} aria-label="Favorite track">

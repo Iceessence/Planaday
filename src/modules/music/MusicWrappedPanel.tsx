@@ -16,6 +16,8 @@ import { formatHalfStars } from '../../core/musicRatings';
 interface MusicWrappedPanelProps {
   profileScope: string;
   serverId?: string;
+  /** Prompt 1.8: device scope selected in Music Statistics (empty = All My Devices). */
+  deviceIds?: string[];
   refreshKey: number;
   onPlayTrackById: (serverId: string, trackId: string) => void;
   onToast: (msg: string) => void;
@@ -33,6 +35,7 @@ function triggerBlobDownload(filename: string, blob: Blob) {
 export const MusicWrappedPanel: React.FC<MusicWrappedPanelProps> = ({
   profileScope,
   serverId,
+  deviceIds,
   refreshKey,
   onPlayTrackById,
   onToast,
@@ -52,6 +55,7 @@ export const MusicWrappedPanel: React.FC<MusicWrappedPanelProps> = ({
   const [cmpFromB, setCmpFromB] = useState(`${curYear}-01-01`);
   const [cmpToB, setCmpToB] = useState(`${curYear}-12-31`);
   const [comparison, setComparison] = useState<PeriodComparisonReport | null>(null);
+  const deviceKey = (deviceIds ?? []).join('|');
 
   useEffect(() => {
     let alive = true;
@@ -60,23 +64,24 @@ export const MusicWrappedPanel: React.FC<MusicWrappedPanelProps> = ({
       customFrom,
       customTo,
       serverId,
+      deviceIds,
     }).then((res) => {
       if (alive) setWrapped(res);
     });
     return () => { alive = false; };
-  }, [profileScope, preset, anchorDate, customFrom, customTo, serverId, refreshKey]);
+  }, [profileScope, preset, anchorDate, customFrom, customTo, serverId, deviceKey, refreshKey]);
 
   useEffect(() => {
     if (viewMode !== 'compare') return;
     let alive = true;
     void Promise.all([
-      buildListeningDashboardReport({ profileScope, fromDateIso: cmpFromA, toDateIso: cmpToA, serverId }),
-      buildListeningDashboardReport({ profileScope, fromDateIso: cmpFromB, toDateIso: cmpToB, serverId }),
+      buildListeningDashboardReport({ profileScope, fromDateIso: cmpFromA, toDateIso: cmpToA, serverId, deviceIds }),
+      buildListeningDashboardReport({ profileScope, fromDateIso: cmpFromB, toDateIso: cmpToB, serverId, deviceIds }),
     ]).then(([a, b]) => {
       if (alive) setComparison(compareListeningPeriods(a, b, `${cmpFromA}–${cmpToA}`, `${cmpFromB}–${cmpToB}`));
     });
     return () => { alive = false; };
-  }, [viewMode, profileScope, cmpFromA, cmpToA, cmpFromB, cmpToB, serverId, refreshKey]);
+  }, [viewMode, profileScope, cmpFromA, cmpToA, cmpFromB, cmpToB, serverId, deviceKey, refreshKey]);
 
   const handleExportPng = async () => {
     if (!wrapped) return;

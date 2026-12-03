@@ -20,6 +20,8 @@ import {
   buildEntityRankings,
   buildListeningDashboardReport,
   computeListeningDiversity,
+  describeMusicDeviceKey,
+  deviceKeyMatchesFilter,
   exportListeningHistoryCsv,
   exportListeningStatsJson,
   getListeningDigestForDate,
@@ -42,7 +44,9 @@ import {
 } from '../../core/musicPlaylistStats';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import type { NavidromeTrack } from '../../core/navidrome';
-import type { LibraryGrowthSnapshotRecord, OfflineTrackRecord } from '../../core/offlineMusic';
+import type { LibraryGrowthSnapshotRecord, MusicDeviceRecord, OfflineTrackRecord } from '../../core/offlineMusic';
+import { getLocalInstallationIds } from '../../core/musicDeviceIdentity';
+import { listKnownMusicDevices } from '../../core/musicSync';
 import type {
   GoalPayload,
   LifeRecord,
@@ -53,6 +57,9 @@ import type {
 } from '../../core/types';
 import { MusicHeatmapsPanel } from './MusicHeatmapsPanel';
 import { MusicWrappedPanel } from './MusicWrappedPanel';
+import { MusicSyncPanel } from './MusicSyncPanel';
+
+const DEVICE_BUCKET_TOKENS = new Set(['this_device', 'legacy', 'external', 'unverified']);
 
 interface MusicStatsViewProps {
   profileScope: string;
@@ -112,6 +119,13 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
   const [customTo, setCustomTo] = useState('');
   const [serverFilter, setServerFilter] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | 'offline' | 'streamed'>('all');
+  // Prompt 1.8: device filter (empty = All My Devices), persisted with the music settings.
+  const [deviceFilter, setDeviceFilterState] = useState<string[]>(() => musicCfg.statsDeviceFilter ?? []);
+  const [knownDevices, setKnownDevices] = useState<MusicDeviceRecord[]>([]);
+  const setDeviceFilter = (next: string[]) => {
+    setDeviceFilterState(next);
+    onPatchMusic({ statsDeviceFilter: next });
+  };
   const [report, setReport] = useState<ListeningDashboardReport | null>(null);
   const [allTimeReport, setAllTimeReport] = useState<ListeningDashboardReport | null>(null);
   const [growthSnaps, setGrowthSnaps] = useState<LibraryGrowthSnapshotRecord[]>([]);
@@ -163,27 +177,61 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
         toDateIso: dateBounds.toDateIso,
         serverId: serverFilter || undefined,
         playbackMode: modeFilter,
+        deviceIds: deviceFilter,
       }),
       buildListeningDashboardReport({ profileScope }),
       listLibraryGrowthSnapshots(profileScope, serverFilter || undefined),
-    ]).then(([r, allR, snaps]) => {
+      listKnownMusicDevices().catch(() => [] as MusicDeviceRecord[]),
+    ]).then(([r, allR, snaps, devices]) => {
       if (alive) {
         setReport(r);
         setAllTimeReport(allR);
         setGrowthSnaps(snaps);
+        setKnownDevices(devices);
       }
     });
     return () => { alive = false; };
-  }, [profileScope, dateBounds.fromDateIso, dateBounds.toDateIso, serverFilter, modeFilter, analyticsVer, ratingsVer]);
+  }, [profileScope, dateBounds.fromDateIso, dateBounds.toDateIso, serverFilter, modeFilter, deviceFilter, analyticsVer, ratingsVer]);
+
+  const localInstallationIds = getLocalInstallationIds();
+  const deviceLabelMap = useMemo(() => new Map(knownDevices.map((d) => [d.deviceId, d])), [knownDevices]);
+  const deviceOptions = useMemo(() => {
+    const opts: Array<{ value: string; label: string }> = [{ value: 'this_device', label: 'This Device' }];
+    const seen = new Set<string>();
+    const keys = [...knownDevices.map((d) => d.deviceId), ...(allTimeReport?.byDevice ?? []).map((row) => row.key)];
+    let hasLegacy = false;
+    let hasExternal = false;
+    let hasUnverified = false;
+    for (const key of keys) {
+      if (key.startsWith('legacy:')) { hasLegacy = true; continue; }
+      if (key.startsWith('external:')) { hasExternal = true; continue; }
+      if (key === 'unverified') { hasUnverified = true; continue; }
+      if (seen.has(key) || localInstallationIds.includes(key)) continue;
+      seen.add(key);
+      opts.push({ value: key, label: describeMusicDeviceKey(key, deviceLabelMap, localInstallationIds) });
+    }
+    if (hasLegacy) opts.push({ value: 'legacy', label: 'Earlier history without device attribution' });
+    if (hasExternal) opts.push({ value: 'external', label: 'Imported history' });
+    if (hasUnverified) opts.push({ value: 'unverified', label: 'Unverified devices' });
+    return opts;
+  }, [knownDevices, allTimeReport, deviceLabelMap, localInstallationIds.join('|')]);
+  const deviceFilterLabel = deviceFilter.length === 0
+    ? 'All My Devices'
+    : deviceFilter.length === 1
+      ? deviceOptions.find((o) => o.value === deviceFilter[0])?.label ?? (DEVICE_BUCKET_TOKENS.has(deviceFilter[0]) ? deviceFilter[0] : describeMusicDeviceKey(deviceFilter[0], deviceLabelMap, localInstallationIds))
+      : `${deviceFilter.length} devices`;
+  const toggleDeviceFilter = (value: string) => {
+    setDeviceFilter(deviceFilter.includes(value) ? deviceFilter.filter((v) => v !== value) : [...deviceFilter, value]);
+  };
 
   useEffect(() => {
     if (subTab !== 'sessions') return;
     let alive = true;
-    void getListeningDigestForDate(profileScope, selectedCalDate).then((d) => {
+    void getListeningDigestForDate(profileScope, selectedCalDate, deviceFilter).then((d) => {
       if (alive) setDayDigest(d);
     });
     return () => { alive = false; };
-  }, [subTab, profileScope, selectedCalDate, analyticsVer, ratingsVer]);
+  }, [subTab, profileScope, selectedCalDate, deviceFilter, analyticsVer, ratingsVer]);
 
   const trackById = useMemo(() => {
     const m = new Map<string, NavidromeTrack>();
@@ -214,8 +262,12 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
   const sessions = useMemo(() => (report ? groupEventsIntoSessions(report.events) : []), [report]);
 
   const ratingTimeline = useMemo(
-    () => musicRatings.getRatingHistoryTimeline(profileScope, { direction: rhDir }),
-    [profileScope, rhDir, ratingsVer]
+    () =>
+      musicRatings.getRatingHistoryTimeline(profileScope, {
+        direction: rhDir,
+        deviceMatches: deviceFilter.length ? (id) => deviceKeyMatchesFilter(id, deviceFilter, localInstallationIds) : undefined,
+      }),
+    [profileScope, rhDir, ratingsVer, deviceFilter, localInstallationIds.join('|')]
   );
   const ratingTrends = useMemo(() => musicRatings.getRatingTrends(profileScope), [profileScope, ratingsVer]);
 
@@ -384,6 +436,21 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
             <option value="offline">Offline Only</option>
             <option value="streamed">Streamed Only</option>
           </select>
+          <details className="dp-music-device-filter" style={{ position: 'relative' }}>
+            <summary className="dp-btn dp-btn-sm" aria-label="Filter by device">Devices: {deviceFilterLabel}</summary>
+            <div className="dp-card dp-stack" role="group" aria-label="Devices to include" style={{ position: 'absolute', zIndex: 20, gap: '0.3rem', minWidth: 240, marginTop: 4 }}>
+              <label className="dp-row" style={{ gap: '0.35rem', fontSize: '0.8rem' }}>
+                <input type="checkbox" checked={deviceFilter.length === 0} onChange={() => setDeviceFilter([])} />
+                All My Devices
+              </label>
+              {deviceOptions.map((o) => (
+                <label key={o.value} className="dp-row" style={{ gap: '0.35rem', fontSize: '0.8rem' }}>
+                  <input type="checkbox" checked={deviceFilter.includes(o.value)} onChange={() => toggleDeviceFilter(o.value)} />
+                  {o.label}
+                </label>
+              ))}
+            </div>
+          </details>
         </div>
 
         {showDefinitions && (
@@ -434,6 +501,40 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
             <div className="dp-music-kpi"><span>Current / Longest Streak</span><strong>{report.currentStreakDays}d / {report.longestStreakDays}d</strong></div>
             <div className="dp-music-kpi"><span>Artist / Genre Diversity</span><strong>{diversity?.artistDiversityPct.toFixed(0)}% / {diversity?.genreDiversityPct.toFixed(0)}%</strong></div>
           </div>
+
+          <MusicSyncPanel devices={knownDevices} notify={notify} />
+
+          {report.byDevice.length > 0 && (
+            <div className="dp-card dp-stack" style={{ gap: '0.45rem' }}>
+              <strong>Listening by Device</strong>
+              <div className="dp-music-table-scroll" role="region" aria-label="Listening by device" tabIndex={0}>
+                <table className="dp-music-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Device</th>
+                      <th scope="col">Time</th>
+                      <th scope="col">Plays</th>
+                      <th scope="col">Completed</th>
+                      <th scope="col">Unique Songs</th>
+                      <th scope="col">Skip %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.byDevice.map((row) => (
+                      <tr key={row.key}>
+                        <td>{describeMusicDeviceKey(row.key, deviceLabelMap, localInstallationIds)}</td>
+                        <td>{(row.totalListenedSec / 60).toFixed(1)}m</td>
+                        <td>{row.qualifiedPlays}</td>
+                        <td>{row.completedPlays}</td>
+                        <td>{row.uniqueTracks}</td>
+                        <td>{row.skipPct.toFixed(1)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Rating Distribution Chart (0.5★..10★) */}
           <div className="dp-card dp-stack" style={{ gap: '0.5rem' }}>
@@ -631,6 +732,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
         <MusicWrappedPanel
           profileScope={profileScope}
           serverId={serverFilter || undefined}
+          deviceIds={deviceFilter}
           refreshKey={analyticsVer + ratingsVer}
           onPlayTrackById={onPlayTrackById}
           onToast={notify}
@@ -966,7 +1068,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 600 }}>{entry.title}</div>
                       <div className="dp-muted" style={{ fontSize: '0.75rem' }}>
-                        {entry.artist} · {entry.album} · {entry.dateIso} {entry.ratedAt.slice(11, 16)} ({entry.source})
+                        {entry.artist} · {entry.album} · {entry.dateIso} {entry.ratedAt.slice(11, 16)} ({entry.source}) · {describeMusicDeviceKey(entry.deviceId ?? 'legacy', deviceLabelMap, localInstallationIds)}
                       </div>
                     </div>
                     <span className="dp-badge">

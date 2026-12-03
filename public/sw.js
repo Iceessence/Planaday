@@ -12,6 +12,18 @@ const CORE_ASSETS = [
 
 let activeBuildCacheName = FALLBACK_CACHE;
 
+// Live sync/API endpoints, local offline music streams, desktop loopback probes and device-local
+// artwork/audio files are never cached here. Windows serves offline artwork from /offline-artwork/ and
+// Android maps app-private files to /_capacitor_file_/; both already live on the device under
+// reference-aware deletion and bounded eviction, so a Cache Storage copy would outlive them.
+const UNCACHED_PATH_PREFIXES = ['/api/', '/offline-music/', '/offline-artwork/', '/_capacitor_file_/', '/_capacitor_content_/', '/__planaday_'];
+
+function isDeviceLocalOrLivePath(pathname) {
+  let decoded = pathname;
+  try { decoded = decodeURIComponent(pathname); } catch { /* keep the raw path */ }
+  return UNCACHED_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix) || decoded.startsWith(prefix));
+}
+
 async function resolveBuildManifest() {
   let cacheName = FALLBACK_CACHE;
   let assets = [...CORE_ASSETS];
@@ -63,6 +75,18 @@ async function cleanupOldBuildCaches() {
       .filter((k) => k !== keep && (k.startsWith(CACHE_PREFIX) || k.startsWith('planaday-shell-')))
       .map((k) => caches.delete(k))
   );
+  // Remove device-local or live entries that an earlier worker may have stored in the kept cache.
+  if (keys.includes(keep)) {
+    const cache = await caches.open(keep);
+    const entries = await cache.keys();
+    await Promise.all(
+      entries
+        .filter((entry) => {
+          try { return isDeviceLocalOrLivePath(new URL(entry.url).pathname); } catch { return false; }
+        })
+        .map((entry) => cache.delete(entry))
+    );
+  }
 }
 
 self.addEventListener('install', (event) => {
@@ -78,12 +102,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never cache live sync/API endpoints, local Electron offline music streams, or desktop loopback probes
-  if (
-    url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/offline-music/') ||
-    url.pathname.startsWith('/__planaday_')
-  ) {
+  if (isDeviceLocalOrLivePath(url.pathname)) {
     return;
   }
   if (url.origin !== self.location.origin) return;

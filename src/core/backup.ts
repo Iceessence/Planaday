@@ -16,6 +16,8 @@ export interface DayplanaBackupPayload {
   revisions: RevisionRecord[];
   timeLedger: TimeLedgerEntry[];
   blobsMeta: Array<{ hash: string; mimeType: string; name: string; size: number; createdAt: string }>;
+  /** Prompt 1.8: music listening history, ratings, attribution, migration state and pending music changes. */
+  musicData?: unknown;
 }
 
 export interface BackupIntegrityManifest {
@@ -26,6 +28,9 @@ export interface BackupIntegrityManifest {
   recordCount: number;
   revisionCount: number;
   blobCount: number;
+  /** Prompt 1.8: counts of the music section (absent in older backups). */
+  musicEventCount?: number;
+  musicRatingCount?: number;
   dataSha256: string;
   blobChecksums: Record<string, { size: number; mimeType: string; name: string }>;
 }
@@ -72,6 +77,14 @@ async function readBackupSnapshot() {
     })),
   };
 
+  // The music database is separate from the planner database; its module loads on demand.
+  try {
+    const { exportMusicBackupSection } = await import('./musicBackup');
+    payload.musicData = await exportMusicBackupSection();
+  } catch (err) {
+    console.warn('Music history could not be added to this backup', err);
+  }
+
   return { payload, blobs };
 }
 
@@ -114,6 +127,8 @@ export async function exportFullZipBackup(): Promise<Blob> {
     recordCount: parsed.records.length,
     revisionCount: parsed.revisions.length,
     blobCount: blobs.length,
+    musicEventCount: (parsed.musicData as { listeningEvents?: unknown[] } | undefined)?.listeningEvents?.length,
+    musicRatingCount: (parsed.musicData as { ratings?: unknown[] } | undefined)?.ratings?.length,
     dataSha256,
     blobChecksums,
   };

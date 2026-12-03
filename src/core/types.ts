@@ -215,7 +215,11 @@ export type RecordType =
   | 'product_catalog'
   | 'product_alias'
   | 'shopping_session'
-  | 'music_artwork_override';
+  | 'music_artwork_override'
+  // Prompt 1.8 (MUSIC-SYNC-001): logical library registry (planner pull) and account music data (music pull)
+  | 'music_library'
+  | 'music_listen'
+  | 'music_rating';
 
 export interface EntityLink {
   targetId: string;
@@ -1508,6 +1512,8 @@ export interface NavidromeServerConfig {
   authMode: 'token' | 'legacy';
   useServerProxy: boolean;
   logicalLibraryId?: string;
+  /** Prompt 1.8: earlier logical library IDs of this library on this device, kept as aliases after linking. */
+  legacyLogicalLibraryIds?: string[];
   profileId?: string; // isolates wife's & user's own Navidrome accounts cleanly!
   timeoutMs?: number;
   lastServerVersion?: string;
@@ -1689,6 +1695,10 @@ export interface MusicConfig {
   showListeningInCalendar?: boolean; // OFF by default: keeps listening separate from scheduled events unless opted-in
   ratingQueuePrefs?: MusicRatingQueuePrefs;
   recommendationWeights?: MusicRecommendationWeights;
+  /** Prompt 1.8: shared account ratings (default) or separate ratings on this device. */
+  ratingScope?: 'shared' | 'device';
+  /** Prompt 1.8: device selection for statistics, history and rating views (empty = All My Devices). */
+  statsDeviceFilter?: string[];
 }
 
 export interface SchedulingContextDef {

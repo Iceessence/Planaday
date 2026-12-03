@@ -4,6 +4,18 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.16] — December 2, 2026 — Phase 01 prerelease, cross-device listening history and ratings
+
+- **Listening history syncs across devices:** Every qualified listen is recorded once with the device that played it and uploads to your Planaday server. Statistics and Wrapped can show all your devices together or any combination of them, with a Listening by Device breakdown.
+- **Ratings sync across devices:** Half-star ratings (0.5–5 stars) now follow you to your other signed-in devices with a full change history. When two devices change the same rating while offline, the most recent change wins and both changes stay in the history. An optional per-device rating mode lets a device keep its own rating while still showing the shared one.
+- **Offline first:** Listens and ratings made without a connection are kept on the device and upload automatically later. Uploads are acknowledged and de-duplicated, so retries, interrupted uploads and server restarts never double-count a listen.
+- **Same library, different addresses:** Devices that reach the same Navidrome library through different addresses can be linked, so history, ratings and manual covers are shared between them.
+- **Existing history is kept:** Listens recorded before this version are kept and labelled as earlier history from this device or platform. Imported history stays marked as imported. Navidrome play counts are never turned into Planaday listening time. History recorded while signed out stays on the device until you choose to add it to your account.
+- **Backup & Restore:** Backups now include listening history and ratings, and restoring the same backup twice never duplicates listens.
+- **Production start-up check:** Every build is now opened in a real browser before release to confirm the app starts and every on-demand screen loads.
+- **Offline cache handling:** Device-local artwork and audio are kept out of the shared offline web cache.
+- **Server update required for music sync:** Listening history and rating sync need Planaday server 5.0.16 or later. With an older server everything stays on the device and nothing is lost.
+
 ## [5.0.15] — December 2, 2026 — Phase 01 prerelease, offline artwork and synchronized manual cover management
 
 - **Durable offline artwork:** Downloaded songs now persist validated album and track artwork locally alongside offline audio so covers continue displaying offline, in airplane mode, or when the music server is unavailable.

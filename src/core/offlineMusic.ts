@@ -129,8 +129,20 @@ export interface TrackRatingHistoryItem {
   previousHalfStars?: number; // 0..20 before this change
   halfStars: number; // 0..20 (0=unrated, 1=0.5★, 2=1.0★ .. 20=10.0★)
   ratedAt: string;
-  source: 'planaday' | 'navidrome_import' | 'media_notification' | 'bulk' | 'restore' | 'rating_queue';
+  source: 'planaday' | 'navidrome_import' | 'media_notification' | 'bulk' | 'restore' | 'rating_queue' | 'sync';
+  /** Prompt 1.8: installation that made this change (legacy entries have none). */
+  deviceId?: string;
 }
+
+/**
+ * Prompt 1.8 (MUSIC-SYNC-001) synchronization state for music events and ratings.
+ * 0 = waiting to upload, 1 = acknowledged by the server or received from it, 2 = not eligible
+ * (recorded while signed out, imported from a provider, or another installation's device rating).
+ */
+export type MusicSyncState = 0 | 1 | 2;
+
+/** Who played or recorded a listening event. */
+export type MusicEventAttribution = 'installation' | 'restored' | 'legacy_platform' | 'imported' | 'unverified';
 
 export interface TrackRatingRecord {
   key: string; // `${profileScope}:${serverId}:${trackId}`
@@ -146,6 +158,58 @@ export interface TrackRatingRecord {
   artist?: string;
   album?: string;
   durationSec?: number;
+  // Prompt 1.8 (MUSIC-SYNC-001) shared account rating synchronization
+  logicalLibraryId?: string;
+  changedAtMs?: number;
+  changedByDeviceId?: string;
+  /** True when this record only holds a favorite and the track has never been rated. */
+  ratingUnset?: boolean;
+  favorite?: boolean | null;
+  favoriteChangedAtMs?: number;
+  favoriteChangedByDeviceId?: string;
+  /** Favorite change made on this installation that still has to reach Navidrome. */
+  favoritePendingProvider?: boolean;
+  syncState?: MusicSyncState;
+  /** Server revision of the last acknowledged or received copy. */
+  syncRev?: number;
+}
+
+/** Prompt 1.8: optional per-installation rating that never overwrites the shared account rating. */
+export interface DeviceTrackRatingRecord {
+  key: string; // `${profileScope}:${serverId}:${trackId}:${deviceId}`
+  profileScope: string;
+  serverId: string;
+  trackId: string;
+  deviceId: string;
+  logicalLibraryId?: string;
+  halfStars: number;
+  changedAtMs: number;
+  updatedAt: string;
+  history: TrackRatingHistoryItem[];
+  title?: string;
+  artist?: string;
+  album?: string;
+  durationSec?: number;
+  syncState: MusicSyncState;
+  syncRev?: number;
+}
+
+/** Prompt 1.8: readable label for an installation that recorded music history (current or historical). */
+export interface MusicDeviceRecord {
+  deviceId: string;
+  label: string;
+  platform?: 'android' | 'windows' | 'web' | 'unknown';
+  revoked?: boolean;
+  removed?: boolean;
+  createdAt?: string;
+  lastUsedAt?: string | null;
+  updatedAt: string;
+}
+
+/** Prompt 1.8: per-account music sync cursors, migration counters and status. */
+export interface MusicSyncMetaRecord {
+  id: string;
+  [key: string]: unknown;
 }
 
 export interface TrackListeningStatsRecord {
@@ -226,6 +290,19 @@ export interface ListeningSessionEvent {
   dateIso: string; // YYYY-MM-DD local date
   hourOfDay: number; // 0..23 local hour
   source: 'planaday_web' | 'planaday_android_media3' | 'planaday_android_bg_checkpoint' | 'historical_import';
+  // Prompt 1.8 (MUSIC-SYNC-001) cross-device identity and attribution
+  logicalLibraryId?: string;
+  /** Installation that played this event, `legacy:<platform>`, `external:<source>` or `unverified`. */
+  originDeviceId?: string;
+  attribution?: MusicEventAttribution;
+  originPlatform?: 'android' | 'windows' | 'web' | 'unknown';
+  /** Installation that uploaded this event (stamped by the server). */
+  uploadedByDeviceId?: string;
+  /** Received from another installation through Planaday sync. */
+  remote?: boolean;
+  /** Rebuilt from the older lightweight history table during the 1.8 backfill. */
+  legacyBackfill?: boolean;
+  syncState?: MusicSyncState;
 }
 
 export interface ActiveSessionCheckpoint {
@@ -427,6 +504,9 @@ class OfflineMusicMetaDB extends Dexie {
   listeningSnapshots!: Table<LibraryGrowthSnapshotRecord, string>;
   artworkAssets!: Table<ArtworkAssetRecord, string>;
   artworkIndex!: Table<ArtworkIndexRecord, string>;
+  deviceRatings!: Table<DeviceTrackRatingRecord, string>;
+  musicDevices!: Table<MusicDeviceRecord, string>;
+  musicSyncMeta!: Table<MusicSyncMetaRecord, string>;
 
   constructor() {
     super('planaday-offline-music-meta-v1');
@@ -470,8 +550,82 @@ class OfflineMusicMetaDB extends Dexie {
       artworkAssets: 'hash, pinned, lastAccessedAt, sourceKind',
       artworkIndex: 'key, profileScope, logicalLibraryId, hash, status, updatedAt',
     });
+    // Prompt 1.8 (MUSIC-SYNC-001): additive sync state, installation attribution and device ratings.
+    // Existing events and ratings are kept as they are; only missing fields are filled. Platform-only device IDs
+    // become labelled legacy buckets instead of being attributed to an installation.
+    this.version(7)
+      .stores({
+        ratings: 'key, profileScope, serverId, trackId, halfStars, updatedAt, syncState',
+        listeningEvents: 'id, profileScope, serverId, trackId, dateIso, startedAt, outcome, playlistId, sessionGroupId, syncState, originDeviceId',
+        deviceRatings: 'key, profileScope, serverId, trackId, deviceId, syncState',
+        musicDevices: 'deviceId',
+        musicSyncMeta: 'id',
+      })
+      .upgrade(async (tx) => {
+        await tx.table('listeningEvents').toCollection().modify((ev: ListeningSessionEvent) => {
+          if (ev.syncState === undefined) Object.assign(ev, describeLegacyEventAttribution(ev));
+        });
+        await tx.table('ratings').toCollection().modify((rec: TrackRatingRecord) => {
+          if (rec.syncState !== undefined) return;
+          rec.syncState = isRatingSyncEligible(rec) ? 0 : 2;
+          if (rec.changedAtMs === undefined) {
+            const parsed = Date.parse(rec.updatedAt);
+            rec.changedAtMs = Number.isFinite(parsed) ? parsed : 0;
+          }
+        });
+      });
   }
 }
+
+/** Platform-only identifiers written before Prompt 1.8 (`android_android`, `windows_desktop`, `web_browser`). */
+export function isLegacyPlatformDeviceId(deviceId: string | undefined | null): boolean {
+  if (!deviceId) return true;
+  return /^(android_[a-z0-9_]*|windows_desktop|web_browser|node_test_device)$/i.test(deviceId);
+}
+
+export function legacyPlatformBucket(deviceId: string | undefined | null): string {
+  const clean = String(deviceId || 'unknown').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 40) || 'unknown';
+  return `legacy:${clean}`;
+}
+
+export function platformOfLegacyDeviceId(deviceId: string | undefined | null): 'android' | 'windows' | 'web' | 'unknown' {
+  const id = String(deviceId || '').toLowerCase();
+  if (id.startsWith('android_') || id.startsWith('legacy:android')) return 'android';
+  if (id.startsWith('windows_') || id.startsWith('legacy:windows')) return 'windows';
+  if (id.startsWith('web_') || id.startsWith('legacy:web')) return 'web';
+  return 'unknown';
+}
+
+/** Only signed-in account scopes synchronize; signed-out device history stays on the device. */
+export function isAccountProfileScope(profileScope: string | undefined | null): boolean {
+  return typeof profileScope === 'string' && profileScope.startsWith('u_');
+}
+
+function isRatingSyncEligible(rec: Pick<TrackRatingRecord, 'profileScope' | 'history'>): boolean {
+  if (!isAccountProfileScope(rec.profileScope)) return false;
+  // A rating that only came from a Navidrome refresh is provider data, not an exact Planaday rating.
+  const history = rec.history ?? [];
+  return history.length === 0 || history.some((h) => h.source !== 'navidrome_import');
+}
+
+/** Attribution for an event written before installation IDs existed. Never invents an installation. */
+export function describeLegacyEventAttribution(ev: Pick<ListeningSessionEvent, 'deviceId' | 'imported' | 'source' | 'profileScope'>): Pick<ListeningSessionEvent, 'originDeviceId' | 'attribution' | 'originPlatform' | 'syncState'> {
+  const eligible = isAccountProfileScope(ev.profileScope);
+  if (ev.imported || ev.source === 'historical_import') {
+    return { originDeviceId: 'external:historical_import', attribution: 'imported', originPlatform: 'unknown', syncState: eligible ? 0 : 2 };
+  }
+  if (isLegacyPlatformDeviceId(ev.deviceId)) {
+    return {
+      originDeviceId: legacyPlatformBucket(ev.deviceId),
+      attribution: 'legacy_platform',
+      originPlatform: platformOfLegacyDeviceId(ev.deviceId),
+      syncState: eligible ? 0 : 2,
+    };
+  }
+  return { originDeviceId: ev.deviceId, attribution: 'installation', originPlatform: 'unknown', syncState: eligible ? 0 : 2 };
+}
+
+export { isRatingSyncEligible };
 
 export const offlineMusicDb = new OfflineMusicMetaDB();
 

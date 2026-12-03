@@ -1,6 +1,6 @@
 {
   "name": "dayplana",
-  "version": "5.0.15",
+  "version": "5.0.16",
   "private": true,
   "type": "module",
   "description": "Planaday — Tactile All-in-One Customizable Life Planner, Laboratory & Creative Suite with Offline Storage & Self-Hosted Docker Sync",
@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build && tsc -p tsconfig.server.json",
     "build:client": "vite build",
     "build:server": "tsc -p tsconfig.server.json",
+    "verify:bundle": "node scripts/verify-production-bundle.mjs dist",
     "preview": "vite preview",
     "start": "node dist-server/index.js",
     "test": "vitest run",

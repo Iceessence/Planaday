@@ -91,7 +91,6 @@ import {
   saveNavidromePassword,
   searchNavidromeLibrary,
   testNavidromeConnection,
-  toggleTrackStar,
   updateNavidromePlaylist,
   type AlbumListCategory,
   type NavidromeAlbum,
@@ -1156,7 +1155,8 @@ export const MusicView: React.FC = () => {
                     type="button"
                     className="dp-btn dp-btn-sm"
                     aria-label={t.starred ? 'Remove favorite' : 'Favorite track'}
-                    onClick={() => void toggleTrackStar(activeServer, t.id, !t.starred, { settings }).then(() => pushToast(t.starred ? 'Removed favorite' : 'Favorited!'))}
+                    onClick={() => void musicRatings.setFavorite(profileScope, t, !t.starred, { server: activeServer, settings }).then((r) => pushToast(
+                      (t.starred ? 'Removed favorite' : 'Favorited!') + (r.providerSynced ? '' : ' Navidrome will be updated when it is reachable.')))}
                   >
                     <Heart size={13} fill={t.starred ? 'currentColor' : 'none'} aria-hidden="true" />
                   </button>
@@ -1812,7 +1812,8 @@ export const MusicView: React.FC = () => {
           onSaveFilterAsSmartPlaylist={handleSaveFilterAsSmartPlaylist}
           onStartTrackRadio={(t) => void handleStartRadio({ kind: 'track', label: `${t.title} Radio`, trackId: t.id, trackTitle: t.title, artistName: t.artist, genre: t.genre })}
           onDownloadTracks={(tracks, label) => void handleDownloadCollection(tracks, label)}
-          onToggleStar={(t) => activeServer && void toggleTrackStar(activeServer, t.id, !t.starred, { settings }).then(() => pushToast(t.starred ? 'Removed favorite' : 'Favorited!'))}
+          onToggleStar={(t) => activeServer && void musicRatings.setFavorite(profileScope, t, !t.starred, { server: activeServer, settings }).then((r) => pushToast(
+            (t.starred ? 'Removed favorite' : 'Favorited!') + (r.providerSynced ? '' : ' Navidrome will be updated when it is reachable.')))}
           onRateTrack={(t, h) => void handleRateTrack(t, h)}
           onBulkRateTracks={(tracks, h) => void handleBulkRateTracks(tracks, h)}
           onOpenAlbum={(alId) => void openAlbum(alId)}
@@ -3095,6 +3096,24 @@ export const MusicView: React.FC = () => {
                   }
                 />
               </label>
+            </div>
+
+            <div className="dp-stack" style={{ gap: '0.3rem' }}>
+              <label className="dp-field-inline">
+                <span>Ratings across devices</span>
+                <select
+                  className="dp-input"
+                  value={musicCfg.ratingScope === 'device' ? 'device' : 'shared'}
+                  onChange={(e) => patchMusic({ ratingScope: e.target.value === 'device' ? 'device' : 'shared' })}
+                  aria-label="Ratings across devices"
+                >
+                  <option value="shared">One rating per song on all my devices</option>
+                  <option value="device">A separate rating on this device</option>
+                </select>
+              </label>
+              <div className="dp-muted" style={{ fontSize: '0.76rem' }}>
+                Shared ratings sync to your other signed-in devices, and the most recent change wins. A separate rating applies only to this device; where this device has not rated a song, the shared rating is shown. Switching never deletes or merges either kind of rating.
+              </div>
             </div>
 
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.85rem' }}>

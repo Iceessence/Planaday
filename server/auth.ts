@@ -1000,6 +1000,62 @@ export class ServerAuthStore {
     return Boolean(active) && !this.getUserById(userId)?.disabledAt;
   }
 
+  /**
+   * Prompt 1.8 (MUSIC-SYNC-001): every installation that has ever signed in to this account, including
+   * revoked and removed ones, so historical music attribution stays readable after a rename or revocation.
+   * Grouped by stable installation ID, never by token or label.
+   */
+  public listInstallationsForUser(userId: string): Array<{
+    deviceId: string;
+    label: string;
+    createdAt: string;
+    lastUsedAt: string | null;
+    revoked: boolean;
+    removed: boolean;
+  }> {
+    const rows = this.db
+      .prepare(
+        `SELECT t.device_id, COALESCE(n.label, t.label) AS label, t.created_at, t.last_used_at, t.revoked_at, t.removed_at
+         FROM auth_device_tokens t LEFT JOIN auth_device_names n
+           ON n.user_id = COALESCE(NULLIF(t.user_id, ''), ?) AND n.device_id = t.device_id
+         WHERE COALESCE(NULLIF(t.user_id, ''), ?) = ? ORDER BY t.created_at ASC`
+      )
+      .all(OWNER_USER_ID, OWNER_USER_ID, userId) as Array<{
+      device_id: string;
+      label: string;
+      created_at: string;
+      last_used_at: string | null;
+      revoked_at: string | null;
+      removed_at: string | null;
+    }>;
+    const byDevice = new Map<string, { deviceId: string; label: string; createdAt: string; lastUsedAt: string | null; revoked: boolean; removed: boolean }>();
+    for (const r of rows) {
+      const prev = byDevice.get(r.device_id);
+      if (!prev) {
+        byDevice.set(r.device_id, {
+          deviceId: r.device_id,
+          label: r.label,
+          createdAt: r.created_at,
+          lastUsedAt: r.last_used_at,
+          revoked: Boolean(r.revoked_at),
+          removed: Boolean(r.removed_at),
+        });
+        continue;
+      }
+      // Later tokens carry the most recent label; any live token means the installation is still authorized.
+      prev.label = r.label || prev.label;
+      if (r.last_used_at && (!prev.lastUsedAt || r.last_used_at > prev.lastUsedAt)) prev.lastUsedAt = r.last_used_at;
+      prev.revoked = prev.revoked && Boolean(r.revoked_at);
+      prev.removed = prev.removed && Boolean(r.removed_at);
+    }
+    return [...byDevice.values()];
+  }
+
+  /** Stable installation IDs that belong to this account (current, revoked and removed). */
+  public getInstallationIdsForUser(userId: string): Set<string> {
+    return new Set(this.listInstallationsForUser(userId).map((d) => d.deviceId));
+  }
+
   public removeDeviceToken(tokenId: string, actorTokenId: string): boolean {
     const now = new Date().toISOString();
     this.db.exec('BEGIN IMMEDIATE');

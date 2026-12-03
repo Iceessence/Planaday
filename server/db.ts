@@ -291,6 +291,8 @@ export class SyncDatabase {
     }
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_records_dedupe ON records(workspace_id, type, dedupe_key, deleted_at)');
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_records_owner_user ON records(owner_user_id, workspace_id)');
+    // Prompt 1.8: additive index for the paged account-private music pull. Older servers ignore it.
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_records_ws_type_seq ON records(workspace_id, type, seq)');
     this.db.prepare("INSERT OR IGNORE INTO sync_meta (key, value) VALUES ('server_id', ?)")
       .run(`srv_${crypto.randomUUID()}`);
   }
@@ -533,13 +535,46 @@ export class SyncDatabase {
     });
   }
 
-  public pullSince(sinceSeq: number): { seq: number; records: ServerLifeRecord[] } {
+  public pullSince(sinceSeq: number, excludeTypes: string[] = []): { seq: number; records: ServerLifeRecord[] } {
+    const safeTypes = excludeTypes.filter((t) => /^[a-z0-9_.-]{1,80}$/i.test(t));
+    const filter = safeTypes.length ? ` AND type NOT IN (${safeTypes.map(() => '?').join(', ')})` : '';
     const rows = this.db
-      .prepare('SELECT json_data FROM records WHERE seq > ? ORDER BY seq ASC')
-      .all(sinceSeq) as Array<{ json_data: string }>;
+      .prepare(`SELECT json_data FROM records WHERE seq > ?${filter} ORDER BY seq ASC`)
+      .all(sinceSeq, ...safeTypes) as Array<{ json_data: string }>;
     return {
       seq: this.getCurrentSeq(),
       records: rows.map((r) => JSON.parse(r.json_data) as ServerLifeRecord),
+    };
+  }
+
+  /**
+   * Prompt 1.8 (MUSIC-SYNC-001): one bounded page of account-private music records after `sinceSeq`.
+   * `nextSince` is the last returned sequence while more rows remain, otherwise the current sequence.
+   */
+  public pullMusicSince(
+    workspaceId: string | null,
+    sinceSeq: number,
+    limit: number,
+    types: string[]
+  ): { records: ServerLifeRecord[]; nextSince: number; hasMore: boolean; seq: number } {
+    const safeTypes = types.filter((t) => /^[a-z0-9_.-]{1,80}$/i.test(t));
+    if (!safeTypes.length) return { records: [], nextSince: this.getCurrentSeq(), hasMore: false, seq: this.getCurrentSeq() };
+    const placeholders = safeTypes.map(() => '?').join(', ');
+    const currentSeq = this.getCurrentSeq();
+    const rows = (workspaceId
+      ? this.db
+          .prepare(`SELECT seq, json_data FROM records WHERE workspace_id = ? AND type IN (${placeholders}) AND seq > ? ORDER BY seq ASC LIMIT ?`)
+          .all(workspaceId, ...safeTypes, sinceSeq, limit + 1)
+      : this.db
+          .prepare(`SELECT seq, json_data FROM records WHERE type IN (${placeholders}) AND seq > ? ORDER BY seq ASC LIMIT ?`)
+          .all(...safeTypes, sinceSeq, limit + 1)) as Array<{ seq: number; json_data: string }>;
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    return {
+      records: page.map((r) => JSON.parse(r.json_data) as ServerLifeRecord),
+      nextSince: hasMore ? page[page.length - 1].seq : Math.max(sinceSeq, currentSeq),
+      hasMore,
+      seq: currentSeq,
     };
   }
 

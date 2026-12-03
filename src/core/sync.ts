@@ -1237,6 +1237,8 @@ async function syncAgainstBase(
   await db.transaction('rw', [db.records, db.outbox, db.syncConflicts, db.blobs, db.drafts, db.revisions,
     db.searchIndex, db.undoStack, db.redoStack], async () => {
   for (const remoteRec of pullJson.records ?? []) {
+    // Prompt 1.8: bulk music history never enters the planner database (an older server can still send it).
+    if (remoteRec.type === 'music_listen' || remoteRec.type === 'music_rating') continue;
     if (remoteRec.deviceId === settings.deviceId) continue;
     if (selectiveSet && remoteRec.workspaceId && !selectiveSet.has(remoteRec.workspaceId)) continue;
     if (remoteRec.type === 'music_artwork_override') pulledArtworkOverrides = true;
@@ -1381,6 +1383,19 @@ async function syncAgainstBase(
   // 6. PD-002: Download & SHA-256 verify every attachment referenced by pulled/local records!
   const dl = await downloadMissingReferencedBlobs(base, settings.syncAuthToken, fetchImpl, allowYieldOnActivity, settings.syncPolicy?.selectiveWorkspaceIds);
   verifiedReceipts.push(...dl.verified);
+
+  // 7. Prompt 1.8 (MUSIC-SYNC-001): library registry, ratings, favorites and listening history. Loaded on demand and
+  // isolated: a music-only failure is reported in the music status and never fails or blocks the planner sync.
+  try {
+    const { runMusicSyncPass } = await import('./musicSync');
+    await runMusicSyncPass(base, settings, fetchImpl, { serverChanged: reboundReplacementServer });
+    // Library registry entries written by this pass reach the server in the same cycle, so another installation can
+    // link the library on its next sync instead of one cycle later.
+    const registryOps = await db.outbox.filter((op) => op.record?.type === 'music_library').toArray();
+    if (registryOps.length) await pushPendingOperations(base, settings, registryOps, fetchImpl);
+  } catch {
+    // Reported by the music sync status.
+  }
 
   if (pulledArtworkOverrides || dl.verified.length > 0) {
     try {
@@ -1861,6 +1876,24 @@ export async function startSyncDaemon(): Promise<void> {
       window.removeEventListener('touchstart', onActive);
       window.removeEventListener('wheel', onActive);
       window.removeEventListener('pointermove', onPointerMove);
+    };
+  }
+
+  // Prompt 1.8 (MUSIC-SYNC-001): listening events, ratings and favorites live in the music database. Their changes
+  // wake the same policy-controlled scheduler (continuous ~1 s, smart after the inactivity delay, never in manual).
+  if (typeof window !== 'undefined') {
+    const onMusicDirty = () => {
+      if (generation !== daemonGeneration || policy.mode === 'manual') return;
+      const delayMs = policy.mode === 'continuous' ? 1200 : Math.max(1000, (policy.inactivityDelaySec ?? 10) * 1000);
+      // Never postpone a sync that is already due sooner.
+      if (debouncedSyncTimer !== null && nextAutoSyncAtMs !== null && nextAutoSyncAtMs <= Date.now() + delayMs) return;
+      scheduleDebouncedSync(delayMs);
+    };
+    window.addEventListener('planaday:music-sync-dirty', onMusicDirty);
+    const previousCleanup = activityCleanup;
+    activityCleanup = () => {
+      previousCleanup?.();
+      window.removeEventListener('planaday:music-sync-dirty', onMusicDirty);
     };
   }
 

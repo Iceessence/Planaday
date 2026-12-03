@@ -148,6 +148,55 @@ async function verifyManualArtwork(label, token, unauthorizedToken = null) {
   }
 }
 
+// Prompt 1.8 (MUSIC-SYNC-001): account music history and exact ratings on the server.
+async function musicIdentity(token) {
+  const info = await api('GET', '/api/music/sync/info', { token });
+  const status = await api('GET', '/api/auth/status', { token });
+  const userId = status.data?.principal?.userId;
+  if (info.status !== 200 || !userId) return null;
+  const scope = `u_${info.data.serverId}_${userId}_primary`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return { userId, scope, workspaceId: info.data.privateWorkspaceId, protocol: info.data.musicSyncProtocol };
+}
+
+async function seedMusicHistory(label, token) {
+  const who = await musicIdentity(token);
+  check(`${label}: music sync endpoint available`, who?.protocol === 1, JSON.stringify(who?.protocol));
+  if (!who) return null;
+  const now = new Date().toISOString();
+  const common = { workspaceId: who.workspaceId, status: 'active', createdAt: now, updatedAt: now, deletedAt: null, tags: [], links: [], rev: 1, deviceId, ownerUserId: who.userId };
+  const listen = { ...common, id: `mlis_${who.userId}_verifylisten0001`, type: 'music_listen', title: 'Fixture Song', payload: {
+    schema: 1, eventId: 'verify_event_1', profileScope: who.scope, logicalLibraryId: 'lib_verify_fixture', trackId: 'tr_verify_1', title: 'Fixture Song',
+    artist: 'Fixture Artist', album: 'Synthetic Fixture Album', durationSec: 240, listenedSec: 200, uniqueCoveredSec: 200, uniqueCoveragePct: 83.3,
+    outcome: 'completed', qualifiedPlay: true, completedPlay: true, skipped: false, earlySkip: false, lateSkip: false, isRepeat: false, offline: true,
+    startedAt: now, endedAt: now, source: 'planaday_web', originDeviceId: deviceId, attribution: 'installation', originPlatform: 'web' } };
+  const rating = { ...common, id: `mrat_${who.userId}_verifyrating0001`, type: 'music_rating', title: 'Fixture Song', payload: {
+    schema: 1, scope: 'shared', profileScope: who.scope, logicalLibraryId: 'lib_verify_fixture', trackId: 'tr_verify_1', halfStars: 17,
+    changedAtMs: Date.now(), changedByDeviceId: deviceId, history: [{ halfStars: 17, ratedAt: now, source: 'planaday', deviceId }] } };
+  const res = await push(token, listen, rating);
+  check(`${label}: music history and rating accepted`, res.status === 200, `HTTP ${res.status}`);
+  return who;
+}
+
+async function verifyMusicHistory(label, token, unauthorizedToken = null) {
+  const who = await musicIdentity(token);
+  if (!who) {
+    check(`${label}: music sync endpoint available`, false);
+    return;
+  }
+  const { data } = await api('GET', '/api/music/sync/pull?since=0&limit=500', { token });
+  const records = new Map((data.records ?? []).map(item => [item.id, item]));
+  const listen = records.get(`mlis_${who.userId}_verifylisten0001`);
+  const rating = records.get(`mrat_${who.userId}_verifyrating0001`);
+  check(`${label}: music listen kept with attribution`, listen?.payload?.originDeviceId === deviceId && listen?.payload?.attribution === 'installation');
+  check(`${label}: exact 8.5/10 rating kept`, rating?.payload?.halfStars === 17);
+  const general = await pull(token);
+  check(`${label}: planner pull excludes music history`, ![...general.values()].some(item => item.type === 'music_listen' || item.type === 'music_rating'));
+  if (unauthorizedToken) {
+    const other = await api('GET', '/api/music/sync/pull?since=0&limit=500', { token: unauthorizedToken });
+    check(`${label}: other account receives no music history`, other.status === 200 && (other.data.records ?? []).length === 0);
+  }
+}
+
 async function seed(image, storage) {
   up(image, storage);
   const state = await health();
@@ -211,6 +260,8 @@ const signOther = await api('POST', '/api/users/signin', {
 const otherToken = regOther.status === 200 && signOther.status === 200 ? signOther.data.token : null;
 check('new install: second user created for artwork ACL check', Boolean(otherToken));
 await verifyManualArtwork('new install', freshSeed.token, otherToken);
+await seedMusicHistory('new install', freshSeed.token);
+await verifyMusicHistory('new install', freshSeed.token, otherToken);
 
 const stream = await fetch(`${base}/api/sync/events?deviceId=fixture-observer`, {
   headers: { Authorization: `Bearer ${freshSeed.token}`, Origin: 'http://127.0.0.1:41932' },
@@ -297,6 +348,8 @@ for (const image of previous) {
   check(`${from} upgraded: new write`, (await pull(token)).has('verify_after'));
   check(`${from} upgraded: manual artwork override write`, await seedManualArtwork(token));
   await verifyManualArtwork(`${from} upgraded`, token);
+  await seedMusicHistory(`${from} upgraded`, token);
+  await verifyMusicHistory(`${from} upgraded`, token);
   const made = await api('POST', '/api/storage/backup', { token });
   check(`${from} upgraded: built-in backup`, made.status === 200 && made.data.ok === true);
   const snapshot = docker('exec', 'dayplana', 'sh', '-c', 'ls -1t /data/blobs/db-backups/*.sqlite | head -1').trim();
@@ -312,6 +365,7 @@ for (const image of previous) {
   up(candidate, storage);
   await verifyData(`${from} upgraded again`, token, state);
   await verifyManualArtwork(`${from} upgraded again`, token);
+  await verifyMusicHistory(`${from} upgraded again (music history survives a rollback)`, token);
 
   // Cold backup and restore from the deployment guide, into separate storage.
   docker('stop', 'dayplana');
@@ -328,6 +382,7 @@ for (const image of previous) {
   await verifyData(`${from} cold restore`, token, state);
   check(`${from} cold restore: later write kept`, (await pull(token)).has('verify_after'));
   await verifyManualArtwork(`${from} cold restore`, token);
+  await verifyMusicHistory(`${from} cold restore`, token);
   down();
 
   // The built-in snapshot alone, with the attachments, also opens as a server database.
@@ -336,6 +391,7 @@ for (const image of previous) {
   up(candidate, fromSnapshot);
   await verifyData(`${from} snapshot restore`, token, state);
   await verifyManualArtwork(`${from} snapshot restore`, token);
+  await verifyMusicHistory(`${from} snapshot restore`, token);
   down();
 }
 

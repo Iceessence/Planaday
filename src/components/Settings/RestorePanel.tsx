@@ -132,6 +132,12 @@ export function RestorePanel({ disabled }: { disabled?: boolean }) {
                 <dd>{preview.musicArtwork.activeOverrides} active override(s){preview.musicArtwork.removedOverrides ? `, ${preview.musicArtwork.removedOverrides} removed` : ''} · {preview.musicArtwork.assetsIncluded} cover image(s) ({formatByteSize(preview.musicArtwork.assetsBytes)})</dd>
               </>
             )}
+            {preview.musicData && (
+              <>
+                <dt>Music history</dt>
+                <dd>{preview.musicData.events} listen(s) ({preview.musicData.newEvents} new here) · {preview.musicData.ratings} rating(s) · {preview.musicData.deviceRatings} device rating(s){preview.musicData.pendingOperations ? ` · ${preview.musicData.pendingOperations} change(s) that had not synced yet` : ''}{preview.musicData.otherAccountRows ? ` · ${preview.musicData.otherAccountRows} from another account (not restored)` : ''}</dd>
+              </>
+            )}
             <dt>Estimated size</dt><dd>{formatByteSize(preview.estimatedBytes)}{preview.storage.availableBytes !== null ? ` · ${formatByteSize(preview.storage.availableBytes)} free` : ''}</dd>
             <dt>Credentials</dt><dd>{preview.credentials.includedInBackup ? `Found ${preview.credentials.fieldsFound.join(', ')} from an older release. They will not be restored.` : 'None in this backup. This device keeps its own sign-in.'}</dd>
             {preview.records.alarmsKeptOff > 0 && <><dt>Alarms</dt><dd>{preview.records.alarmsKeptOff} restored alarm(s) stay off until you turn them on.</dd></>}
@@ -198,6 +204,11 @@ export function RestorePanel({ disabled }: { disabled?: boolean }) {
             {report.records.alarmsKeptOff ? ` ${report.records.alarmsKeptOff} alarm(s) left off.` : ''}
           </p>
           <p style={{ margin: 0 }}>History: {report.revisionsAdded} revision(s), {report.timeLedgerAdded} time entries added. Attachments: {report.attachments.added} added, {report.attachments.alreadyPresent} already here{report.attachments.invalid ? `, ${report.attachments.invalid} damaged and skipped` : ''}{report.attachments.missing ? `, ${report.attachments.missing} missing from the backup` : ''}.</p>
+          {report.musicData && (
+            <p style={{ margin: 0 }}>
+              Music: {report.musicData.eventsAdded} listen(s) added, {report.musicData.eventsAlreadyPresent} already here · {report.musicData.ratingsAdded} rating(s) added, {report.musicData.ratingsUpdated} updated, {report.musicData.ratingsKeptOnDevice} kept as on this device · {report.musicData.deviceRatingsAdded + report.musicData.deviceRatingsUpdated} device rating(s) · {report.musicData.queuedForSync} queued for music sync.
+            </p>
+          )}
           <p style={{ margin: 0 }}>Settings changed: {report.settingsKeysChanged.length ? report.settingsKeysChanged.join(', ') : 'none'}.</p>
           <p style={{ margin: 0 }}>{report.credentials} {report.connection}</p>
           {report.categoriesSkipped.length > 0 && (

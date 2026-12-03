@@ -19,6 +19,7 @@ import {
   resolveCanonicalAlbumKey,
   resolveCanonicalTrackKey,
 } from './musicLibraryIdentity';
+import { getLibraryAliases } from './musicLibraryRegistry';
 import type { AppSettings, LifeRecord, MusicArtworkOverridePayload } from './types';
 
 export type ManualArtworkOverrideRecord = LifeRecord<MusicArtworkOverridePayload>;
@@ -48,7 +49,7 @@ function isOverrideAuthorizedForAccountAndScope(
   record: LifeRecord,
   settings: ArtworkOverrideSettingsLike | null | undefined,
   profileScope: string,
-  logicalLibraryId?: string
+  logicalLibraryIds?: ReadonlySet<string>
 ): record is ManualArtworkOverrideRecord {
   if (record.type !== 'music_artwork_override' || record.deletedAt) return false;
   // Manual covers belong strictly to the owning account/profile and never leak via third-party shares
@@ -64,8 +65,22 @@ function isOverrideAuthorizedForAccountAndScope(
   const payload = record.payload as Partial<MusicArtworkOverridePayload> | undefined;
   if (!payload || typeof payload.logicalLibraryId !== 'string' || typeof payload.targetId !== 'string') return false;
   if (payload.profileScope !== profileScope) return false;
-  if (logicalLibraryId && payload.logicalLibraryId !== logicalLibraryId) return false;
+  if (logicalLibraryIds && !logicalLibraryIds.has(payload.logicalLibraryId)) return false;
   return true;
+}
+
+/**
+ * Prompt 1.7 review (F2): the same library can carry a different logicalLibraryId on another device until the
+ * registry links them, so lookups accept every alias of the library and the newest change wins.
+ */
+async function libraryIdSet(logicalLibraryId: string | undefined, settings: ArtworkOverrideSettingsLike | null): Promise<Set<string> | undefined> {
+  if (!logicalLibraryId) return undefined;
+  const aliases = await getLibraryAliases(logicalLibraryId, settings as Parameters<typeof getLibraryAliases>[1]).catch(() => [logicalLibraryId]);
+  return new Set([logicalLibraryId, ...aliases]);
+}
+
+function overrideChangedAt(rec: ManualArtworkOverrideRecord): number {
+  return rec.payload.overrideChangedAtMs || Date.parse(rec.updatedAt) || 0;
 }
 
 /**
@@ -78,10 +93,18 @@ export async function listActiveManualArtworkOverrides(
   settingsInput?: ArtworkOverrideSettingsLike | null
 ): Promise<ManualArtworkOverrideRecord[]> {
   const settings = settingsInput ?? (await getOrInitSettings());
+  const libraryIds = await libraryIdSet(logicalLibraryId, settings);
   const all = await db.records.where('type').equals('music_artwork_override').toArray();
-  const out: ManualArtworkOverrideRecord[] = [];
+  // Per target, only the newest change across library aliases counts (a newer removal hides an older cover).
+  const newest = new Map<string, ManualArtworkOverrideRecord>();
   for (const rec of all) {
-    if (!isOverrideAuthorizedForAccountAndScope(rec, settings, profileScope, logicalLibraryId)) continue;
+    if (!isOverrideAuthorizedForAccountAndScope(rec, settings, profileScope, libraryIds)) continue;
+    const key = `${rec.payload.targetScope}|${rec.payload.targetId}`;
+    const prev = newest.get(key);
+    if (!prev || overrideChangedAt(rec) > overrideChangedAt(prev)) newest.set(key, rec);
+  }
+  const out: ManualArtworkOverrideRecord[] = [];
+  for (const rec of newest.values()) {
     if (rec.payload.state !== 'active' || !rec.payload.blobHash) continue;
     out.push(rec);
   }
@@ -130,18 +153,19 @@ export async function resolveManualArtworkOverride(input: {
 
   if (!candidates.length) return null;
 
-  const ids = candidates.map((c) =>
-    makeManualOverrideRecordId(input.profileScope, input.logicalLibraryId, c.scope, c.targetId)
-  );
-  const directMatches = await db.records.bulkGet(ids);
+  const libraryIds = (await libraryIdSet(input.logicalLibraryId, settings)) ?? new Set([input.logicalLibraryId]);
+  // Check deterministic IDs in strict precedence order (track before album). Within one candidate the newest
+  // change across library aliases decides, so a removal on another device is respected.
 
-  // Check deterministic IDs in strict precedence order (track before album)
-  for (let i = 0; i < directMatches.length; i++) {
-    const rec = directMatches[i];
-    if (!rec) continue;
-    if (!isOverrideAuthorizedForAccountAndScope(rec, settings, input.profileScope, input.logicalLibraryId)) continue;
-    if (rec.payload.state !== 'active' || !rec.payload.blobHash) continue;
-    return toResolvedOverride(rec);
+  for (const c of candidates) {
+    const ids = [...libraryIds].map((lib) => makeManualOverrideRecordId(input.profileScope, lib, c.scope, c.targetId));
+    const found = (await db.records.bulkGet(ids)).filter(
+      (rec): rec is ManualArtworkOverrideRecord => Boolean(rec) && isOverrideAuthorizedForAccountAndScope(rec!, settings, input.profileScope, libraryIds)
+    );
+    if (!found.length) continue;
+
+    const newest = found.reduce((a, b) => (overrideChangedAt(b) > overrideChangedAt(a) ? b : a));
+    if (newest.payload.state === 'active' && newest.payload.blobHash) return toResolvedOverride(newest);
   }
 
   // Fallback scan by payload targetId (covers synced/restored records with non-deterministic historical IDs)
@@ -443,6 +467,31 @@ export async function removeManualArtworkOverride(input: {
       ? (rawTarget.startsWith('track_id:') ? rawTarget : `track_id:${rawTarget}`)
       : (rawTarget.startsWith('album_id:') || rawTarget.startsWith('album_meta:') ? rawTarget : `album_id:${rawTarget}`);
 
+  // Prompt 1.7 review (F2): remove the cover under every alias of the library so it cannot reappear from a
+  // record another device wrote before the libraries were linked.
+  const settingsForAliases = input.settings ?? (await getOrInitSettings());
+  const libraryIds = (await libraryIdSet(input.logicalLibraryId, settingsForAliases)) ?? new Set([input.logicalLibraryId]);
+  let primary: { ok: boolean; removedBlobHash?: string | null; record?: ManualArtworkOverrideRecord } = { ok: true, removedBlobHash: null };
+  for (const lib of [input.logicalLibraryId, ...[...libraryIds].filter((id) => id !== input.logicalLibraryId)]) {
+    const result = await removeOverrideRecord({ ...input, logicalLibraryId: lib }, canonicalTargetId);
+    if (lib === input.logicalLibraryId || (!primary.record && result.record)) {
+      primary = { ok: primary.ok && result.ok, removedBlobHash: result.removedBlobHash ?? primary.removedBlobHash, record: result.record ?? primary.record };
+    } else if (!result.ok) {
+      primary = { ...primary, ok: false };
+    }
+  }
+  return primary;
+}
+
+async function removeOverrideRecord(
+  input: {
+    profileScope: string;
+    logicalLibraryId: string;
+    targetScope: 'album' | 'track';
+    settings?: ArtworkOverrideSettingsLike | null;
+  },
+  canonicalTargetId: string
+): Promise<{ ok: boolean; removedBlobHash?: string | null; record?: ManualArtworkOverrideRecord }> {
   const recordId = makeManualOverrideRecordId(
     input.profileScope,
     input.logicalLibraryId,
@@ -450,7 +499,7 @@ export async function removeManualArtworkOverride(input: {
     canonicalTargetId
   );
   const existing = (await db.records.get(recordId)) as ManualArtworkOverrideRecord | undefined;
-  if (!existing || existing.type !== 'music_artwork_override') {
+  if (!existing || existing.type !== 'music_artwork_override' || existing.payload?.state === 'removed') {
     return { ok: true, removedBlobHash: null };
   }
 

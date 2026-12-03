@@ -119,6 +119,7 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+          npm run verify:bundle
 
       - name: Build the image once
         env:

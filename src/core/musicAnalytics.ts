@@ -14,7 +14,11 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { NavidromeTrack } from './navidrome';
 import {
+  describeLegacyEventAttribution,
+  isAccountProfileScope,
+  isLegacyPlatformDeviceId,
   offlineMusicDb,
+  platformOfLegacyDeviceId,
   type ActiveSessionCheckpoint,
   type LibraryGrowthSnapshotRecord,
   type ListeningHistoryEntry,
@@ -23,6 +27,7 @@ import {
   type TrackListeningStatsRecord,
 } from './offlineMusic';
 import { musicRatings, type RatingHistoryTimelineEntry } from './musicRatings';
+import { getCachedMusicInstallationId, getCurrentMusicPlatform, getLocalInstallationIds, resolveMusicInstallationId } from './musicDeviceIdentity';
 import type { MusicStatsThresholds } from './types';
 
 export const DEFAULT_STATS_THRESHOLDS: MusicStatsThresholds = {
@@ -37,11 +42,66 @@ export function makeStatsKey(profileScope: string, serverId: string, trackId: st
   return `${profileScope}:${serverId}:${trackId}`;
 }
 
+/**
+ * Prompt 1.8 (MUSIC-SYNC-001): adds exactly one finalized event to a track's derived totals. Used for events received
+ * from other installations and for the one-time history backfill; callers insert the event and update the totals in
+ * the same transaction only when the event ID was absent, so no event is ever counted twice.
+ */
+export function accumulateTrackStats(
+  key: string,
+  prev: TrackListeningStatsRecord | undefined,
+  ev: ListeningSessionEvent
+): TrackListeningStatsRecord {
+  return {
+    key,
+    profileScope: ev.profileScope,
+    serverId: ev.serverId,
+    trackId: ev.trackId,
+    title: ev.title || prev?.title || '',
+    artist: ev.artist || prev?.artist || '',
+    albumArtist: ev.albumArtist || ev.artist || prev?.albumArtist,
+    album: ev.album || prev?.album || '',
+    albumId: ev.albumId ?? prev?.albumId,
+    artistId: ev.artistId ?? prev?.artistId,
+    genre: ev.genre ?? prev?.genre,
+    year: ev.year ?? prev?.year,
+    durationSec: ev.durationSec || prev?.durationSec || 0,
+    totalStarts: (prev?.totalStarts ?? 0) + 1,
+    qualifiedPlays: (prev?.qualifiedPlays ?? 0) + (ev.qualifiedPlay ? 1 : 0),
+    completedPlays: (prev?.completedPlays ?? 0) + (ev.completedPlay ? 1 : 0),
+    partialPlays: (prev?.partialPlays ?? 0) + (!ev.completedPlay ? 1 : 0),
+    totalListenedSec: Math.round(((prev?.totalListenedSec ?? 0) + ev.listenedSec) * 10) / 10,
+    skipCount: (prev?.skipCount ?? 0) + (ev.skipped ? 1 : 0),
+    earlySkipCount: (prev?.earlySkipCount ?? 0) + (ev.earlySkip ? 1 : 0),
+    lateSkipCount: (prev?.lateSkipCount ?? 0) + (ev.lateSkip ? 1 : 0),
+    sumCoveragePct: Math.round(((prev?.sumCoveragePct ?? 0) + ev.uniqueCoveragePct) * 10) / 10,
+    repeatCount: (prev?.repeatCount ?? 0) + (ev.isRepeat ? 1 : 0),
+    uniqueSessions: (prev?.uniqueSessions ?? 0) + 1,
+    firstPlayedAt: prev?.firstPlayedAt && prev.firstPlayedAt < ev.startedAt ? prev.firstPlayedAt : ev.startedAt,
+    lastPlayedAt: prev?.lastPlayedAt && prev.lastPlayedAt > ev.endedAt ? prev.lastPlayedAt : ev.endedAt,
+    offlinePlays: (prev?.offlinePlays ?? 0) + (ev.offline ? 1 : 0),
+    streamedPlays: (prev?.streamedPlays ?? 0) + (!ev.offline ? 1 : 0),
+    // Provider play counts stay a separate, labelled baseline and are never added to measured plays.
+    importedNavidromePlayCount: prev?.importedNavidromePlayCount ?? 0,
+    updatedAt: prev?.updatedAt && prev.updatedAt > ev.endedAt ? prev.updatedAt : ev.endedAt,
+  };
+}
+
 export function getLocalDateIso(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * Prompt 1.8 (MUSIC-SYNC-001): the stable installation ID once known. The platform-only identifiers below are
+ * only a fallback before settings load; such events are re-attributed to the installation when committed.
+ */
 export function getCurrentDeviceId(): string {
+  const installation = getCachedMusicInstallationId();
+  if (installation) return installation;
+  return getLegacyPlatformDeviceId();
+}
+
+export function getLegacyPlatformDeviceId(): string {
   if (typeof window === 'undefined') return 'node_test_device';
   const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
   if (cap?.isNativePlatform?.()) return `android_${cap.getPlatform?.() || 'device'}`;
@@ -618,7 +678,7 @@ class MusicAnalyticsTracker {
     });
   }
 
-  private async commitFinalizedEvent(args: {
+  private async commitFinalizedEvent(argsIn: {
     sessionId: string;
     profileScope: string;
     track: NavidromeTrack;
@@ -638,8 +698,13 @@ class MusicAnalyticsTracker {
     source: ListeningSessionEvent['source'];
   }): Promise<ListeningSessionEvent | null> {
     // Deduplication check: never double-count the same sessionId!
-    const existingEv = await offlineMusicDb.listeningEvents.get(args.sessionId);
+    const existingEv = await offlineMusicDb.listeningEvents.get(argsIn.sessionId);
     if (existingEv) return existingEv;
+    // Prompt 1.8: a session that started before settings loaded still belongs to this installation.
+    const installationId = isLegacyPlatformDeviceId(argsIn.deviceId) && !argsIn.imported
+      ? await resolveMusicInstallationId()
+      : null;
+    const args = installationId ? { ...argsIn, deviceId: installationId } : argsIn;
 
     const dur = Math.max(0, args.track.durationSec || 0);
     const merged = mergeCoverageSegments(args.segments, dur);
@@ -708,6 +773,14 @@ class MusicAnalyticsTracker {
       dateIso: getLocalDateIso(endDate),
       hourOfDay: endDate.getHours(),
       source: args.source,
+      ...(args.imported || args.source === 'historical_import' || isLegacyPlatformDeviceId(args.deviceId)
+        ? describeLegacyEventAttribution({ deviceId: args.deviceId, imported: args.imported, source: args.source, profileScope: args.profileScope })
+        : {
+            originDeviceId: args.deviceId,
+            attribution: 'installation' as const,
+            originPlatform: getCurrentMusicPlatform(),
+            syncState: isAccountProfileScope(args.profileScope) ? (0 as const) : (2 as const),
+          }),
     };
 
     // Also keep lightweight legacy `history` table in sync for Today/Home spread widgets
@@ -780,8 +853,15 @@ class MusicAnalyticsTracker {
     if (result.next) {
       map.set(key, result.next);
       this.emit();
+      if (result.event.syncState === 0) notifyMusicSyncDirty();
     }
     return result.event;
+  }
+
+  /** Prompt 1.8: lets synchronized remote events refresh cached per-track aggregates. */
+  public invalidateScope(profileScope: string): void {
+    this.statsCacheByScope.delete(profileScope);
+    this.emit();
   }
 
   private async recordImportedNavidromeCount(profileScope: string, track: NavidromeTrack): Promise<void> {
@@ -850,6 +930,84 @@ export interface AnalyticsQueryFilter {
   toDateIso?: string;
   serverId?: string;
   playbackMode?: 'all' | 'offline' | 'streamed';
+  /**
+   * Prompt 1.8 (MUSIC-SYNC-001): originating installations to include. Undefined or empty = All My Devices.
+   * Use `this_device` for the current installation, `legacy` for platform-only history, `external` for imports
+   * and `unverified` for history whose installation could not be confirmed.
+   */
+  deviceIds?: string[];
+}
+
+/** Event wake-up for the existing debounced sync scheduler, without importing it into this chunk. */
+export function notifyMusicSyncDirty(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent('planaday:music-sync-dirty'));
+  } catch {
+    // Non-fatal: the next scheduled sync uploads the change.
+  }
+}
+
+/** Device bucket used for attribution, filtering and per-device totals. */
+export function eventOriginDeviceKey(ev: Pick<ListeningSessionEvent, 'originDeviceId' | 'deviceId' | 'imported' | 'source' | 'profileScope'>): string {
+  if (ev.originDeviceId) return ev.originDeviceId;
+  return describeLegacyEventAttribution(ev).originDeviceId ?? 'unverified';
+}
+
+export function eventMatchesDeviceFilter(
+  ev: Pick<ListeningSessionEvent, 'originDeviceId' | 'deviceId' | 'imported' | 'source' | 'profileScope'>,
+  deviceIds: string[] | undefined,
+  localInstallationIds: string[] = getLocalInstallationIds()
+): boolean {
+  if (!deviceIds || deviceIds.length === 0) return true;
+  return deviceKeyMatchesFilter(eventOriginDeviceKey(ev), deviceIds, localInstallationIds);
+}
+
+/** Shared device-filter rule for listening events and rating history (`legacy` covers platform-only history). */
+export function deviceKeyMatchesFilter(
+  key: string,
+  deviceIds: string[] | undefined,
+  localInstallationIds: string[] = getLocalInstallationIds()
+): boolean {
+  if (!deviceIds || deviceIds.length === 0) return true;
+  for (const wanted of deviceIds) {
+    if (wanted === key) return true;
+    if (wanted === 'this_device' && localInstallationIds.includes(key)) return true;
+    if (wanted === 'legacy' && (key === 'legacy' || key.startsWith('legacy:'))) return true;
+    if (wanted === 'external' && key.startsWith('external:')) return true;
+    if (wanted === 'unverified' && key === 'unverified') return true;
+  }
+  return false;
+}
+
+const LEGACY_PLATFORM_LABELS: Record<'android' | 'windows' | 'web' | 'unknown', string> = {
+  android: 'Android',
+  windows: 'Windows',
+  web: 'browser',
+  unknown: 'unattributed',
+};
+
+/** Human label for a device bucket, using server-provided installation labels when known. */
+export function describeMusicDeviceKey(
+  key: string,
+  labels: ReadonlyMap<string, { label: string; revoked?: boolean; removed?: boolean }>,
+  localInstallationIds: string[] = getLocalInstallationIds()
+): string {
+  const known = labels.get(key);
+  const base = known?.label || (key.startsWith('legacy:')
+    ? `Earlier ${LEGACY_PLATFORM_LABELS[platformOfLegacyDeviceId(key)]} history (before device attribution)`
+    : key.startsWith('external:')
+      ? `Imported (${key.slice(9) || 'external'})`
+      : key === 'unverified'
+        ? 'Unverified device'
+        : key === 'legacy'
+          ? 'Earlier history'
+          : `Device ${key.slice(0, 8)}`);
+  const tags: string[] = [];
+  if (localInstallationIds.includes(key)) tags.push('this device');
+  if (known?.removed) tags.push('removed');
+  else if (known?.revoked) tags.push('signed out');
+  return tags.length ? `${base} (${tags.join(', ')})` : base;
 }
 
 export interface GroupStatRow {
@@ -955,12 +1113,14 @@ export async function buildListeningDashboardReport(filter: AnalyticsQueryFilter
   await musicRatings.ensureScopeLoaded(filter.profileScope);
   const allEvents = await offlineMusicDb.listeningEvents.where('profileScope').equals(filter.profileScope).toArray();
 
+  const localIds = getLocalInstallationIds();
   const events = allEvents.filter((ev) => {
     if (filter.fromDateIso && ev.dateIso < filter.fromDateIso) return false;
     if (filter.toDateIso && ev.dateIso > filter.toDateIso) return false;
     if (filter.serverId && ev.serverId !== filter.serverId) return false;
     if (filter.playbackMode === 'offline' && !ev.offline) return false;
     if (filter.playbackMode === 'streamed' && ev.offline) return false;
+    if (!eventMatchesDeviceFilter(ev, filter.deviceIds, localIds)) return false;
     return true;
   });
 
@@ -1080,7 +1240,8 @@ export async function buildListeningDashboardReport(filter: AnalyticsQueryFilter
       aggregateGroup(decadeMap, dec, dec, ev);
       aggregateGroup(yearMap, String(ev.year), String(ev.year), ev);
     }
-    aggregateGroup(deviceMap, ev.deviceId || 'unknown', ev.deviceId || 'Unknown Device', ev);
+    const deviceKey = eventOriginDeviceKey(ev);
+    aggregateGroup(deviceMap, deviceKey, deviceKey, ev);
     aggregateGroup(serverMap, ev.serverId, ev.serverId, ev);
     if (ev.playlistId) aggregateGroup(playlistMap, ev.playlistId, ev.playlistId, ev);
 
@@ -2035,7 +2196,7 @@ export function compareListeningPeriods(
 export async function buildMusicWrapped(
   profileScope: string,
   preset: WrappedPreset,
-  opts: { anchorDateIso?: string; customFrom?: string; customTo?: string; serverId?: string } = {}
+  opts: { anchorDateIso?: string; customFrom?: string; customTo?: string; serverId?: string; deviceIds?: string[] } = {}
 ): Promise<MusicWrappedReport> {
   const bounds = resolveWrappedBounds(preset, opts.anchorDateIso, opts.customFrom, opts.customTo);
   const [report, prevReport] = await Promise.all([
@@ -2044,6 +2205,7 @@ export async function buildMusicWrapped(
       fromDateIso: bounds.fromDateIso,
       toDateIso: bounds.toDateIso,
       serverId: opts.serverId,
+      deviceIds: opts.deviceIds,
     }),
     bounds.prevFrom && bounds.prevTo
       ? buildListeningDashboardReport({
@@ -2051,6 +2213,7 @@ export async function buildMusicWrapped(
           fromDateIso: bounds.prevFrom,
           toDateIso: bounds.prevTo,
           serverId: opts.serverId,
+          deviceIds: opts.deviceIds,
         })
       : Promise.resolve(null),
   ]);
@@ -2489,7 +2652,10 @@ export async function importHistoricalListeningData(
   }
 
   if (fresh.length) {
-    await offlineMusicDb.listeningEvents.bulkPut(fresh);
+    // Prompt 1.8: imported history is labelled external, never attributed to an installation, and syncs with the account.
+    const labelled = fresh.map((ev) => ({ ...ev, imported: true, ...describeLegacyEventAttribution({ ...ev, imported: true }) }));
+    await offlineMusicDb.listeningEvents.bulkPut(labelled);
+    if (labelled.some((ev) => ev.syncState === 0)) notifyMusicSyncDirty();
     importedCount = fresh.length;
     // Notify subscribers cleanly
     await musicAnalytics.ensureScopeLoaded(profileScope);
@@ -2516,10 +2682,13 @@ export interface DateListeningDigest {
 
 export async function getListeningDigestForDate(
   profileScope: string,
-  dateIso: string
+  dateIso: string,
+  deviceIds?: string[]
 ): Promise<DateListeningDigest> {
   await musicRatings.ensureScopeLoaded(profileScope);
-  const allEvents = await offlineMusicDb.listeningEvents.where('profileScope').equals(profileScope).toArray();
+  const localIds = getLocalInstallationIds();
+  const allEvents = (await offlineMusicDb.listeningEvents.where('profileScope').equals(profileScope).toArray())
+    .filter((ev) => eventMatchesDeviceFilter(ev, deviceIds, localIds));
   const dayEvents = allEvents
     .filter((e) => e.dateIso === dateIso)
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt));

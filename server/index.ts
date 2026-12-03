@@ -23,6 +23,7 @@ import {
   type ShareResourceType,
 } from './auth.js';
 import { GpuServiceBridge } from './gpuBridge.js';
+import { MUSIC_ACCOUNT_RECORD_TYPES, MUSIC_PULL_MAX_LIMIT, MUSIC_PULL_RECORD_TYPES, MUSIC_SYNC_PROTOCOL, decideMusicOperation } from './musicSync.js';
 import { prepareServerStorage, watchStoragePath } from './runtimeStorage.js';
 import { haProxyRequest } from './homeAssistantProxy.js';
 import { openIntegrationResponse, requireIntegrationOrigin } from './localIntegrationHttp.js';
@@ -1013,6 +1014,36 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       }
     }
 
+    // Prompt 1.8 (MUSIC-SYNC-001): account-private music records, immutable listening events and
+    // server-verified installation attribution. A retried listening event is acknowledged without a write.
+    const musicAcknowledgedOpIds: string[] = [];
+    if (sanitizedOps.some((op) => MUSIC_ACCOUNT_RECORD_TYPES.has(op.record?.type ?? '') || MUSIC_ACCOUNT_RECORD_TYPES.has(syncDb.getRecordById(op.recordId)?.type ?? ''))) {
+      const serverIdentity = syncDb.getServerIdentity();
+      let installations: Set<string> | null = null;
+      const accountInstallations = () => (installations ??= principal ? authStore.getInstallationIdsForUser(principal.userId) : new Set<string>());
+      for (let i = 0; i < sanitizedOps.length; i++) {
+        const op = sanitizedOps[i];
+        const decision = decideMusicOperation({
+          op,
+          existing: syncDb.getRecordById(op.record?.id ?? op.recordId),
+          principal: principal ? { userId: principal.userId, privateWorkspaceId: principal.privateWorkspaceId } : null,
+          effectiveDeviceId,
+          serverId: serverIdentity.serverId,
+          accountInstallations,
+        });
+        if (decision.action === 'reject') {
+          return reply.code(decision.status).send({ ok: false, code: decision.code, error: decision.error, recordId: op.recordId });
+        }
+        if (decision.action === 'acknowledge') {
+          musicAcknowledgedOpIds.push(op.opId);
+          sanitizedOps.splice(i, 1);
+          i--;
+          continue;
+        }
+        sanitizedOps[i] = decision.op;
+      }
+    }
+
     // Prompt 1.6 review (AUDIT-004/035): bind attachments to a record only when the person writing the
     // record can already reach those bytes. A digest typed into a record never becomes an access grant.
     const pendingBindings: Array<{ opId: string; hash: string; recordId: string }> = [];
@@ -1050,14 +1081,73 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     if (result.acceptedOpIds.length > 0) {
       broadcastSyncUpdate(effectiveDeviceId, result.seq);
     }
-    return reply.send({ ...result, serverId: identity.serverId, syncEpoch: identity.syncEpoch });
+    return reply.send({
+      ...result,
+      acceptedOpIds: [...result.acceptedOpIds, ...musicAcknowledgedOpIds],
+      serverId: identity.serverId,
+      syncEpoch: identity.syncEpoch,
+    });
+  });
+
+  // Prompt 1.8 (MUSIC-SYNC-001): capability probe. A client syncs music only when the server supports it, so
+  // older servers never receive music records that older clients would treat as planner records.
+  app.get('/api/music/sync/info', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    reply.header('Cache-Control', 'no-store');
+    const identity = syncDb.getServerIdentity();
+    return reply.send({
+      ok: true,
+      musicSyncProtocol: MUSIC_SYNC_PROTOCOL,
+      maxPullLimit: MUSIC_PULL_MAX_LIMIT,
+      serverId: identity.serverId,
+      syncEpoch: identity.syncEpoch,
+      privateWorkspaceId: req.principal?.privateWorkspaceId ?? null,
+      deviceId: req.principal?.deviceId ?? null,
+    });
+  });
+
+  // Paged, account-private music pull (listening events and ratings). Only the caller's private workspace is read.
+  app.get<{ Querystring: { since?: string; limit?: string } }>('/api/music/sync/pull', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    reply.header('Cache-Control', 'no-store');
+    const since = Number(req.query?.since ?? 0);
+    const sinceSafe = Number.isFinite(since) && since > 0 ? Math.floor(since) : 0;
+    const limitRaw = Number(req.query?.limit ?? 500);
+    const limit = Number.isFinite(limitRaw) ? Math.min(MUSIC_PULL_MAX_LIMIT, Math.max(1, Math.floor(limitRaw))) : 500;
+    const principal = req.principal ?? null;
+    const page = syncDb.pullMusicSince(principal ? principal.privateWorkspaceId : null, sinceSafe, limit, [...MUSIC_PULL_RECORD_TYPES]);
+    const records = principal
+      ? page.records.filter((r) => (r.ownerUserId || OWNER_USER_ID) === principal.userId)
+      : page.records;
+    const identity = syncDb.getServerIdentity();
+    return reply.send({
+      ok: true,
+      records,
+      nextSince: page.nextSince,
+      hasMore: page.hasMore,
+      seq: page.seq,
+      serverId: identity.serverId,
+      syncEpoch: identity.syncEpoch,
+    });
+  });
+
+  // Installations of the signed-in account, including renamed, revoked and removed ones, for readable history.
+  app.get('/api/music/devices', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, false))) return;
+    reply.header('Cache-Control', 'no-store');
+    const principal = req.principal ?? null;
+    const devices = principal
+      ? authStore.listInstallationsForUser(principal.userId)
+      : authStore.listInstallationsForUser(OWNER_USER_ID);
+    return reply.send({ ok: true, currentDeviceId: principal?.deviceId ?? null, devices });
   });
 
   app.get<{ Querystring: { since?: string } }>('/api/sync/pull', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
     const since = Number(req.query?.since ?? 0);
     const sinceSafe = Number.isFinite(since) ? since : 0;
-    const pulled = syncDb.pullSince(sinceSafe);
+    // Bulk music history is served by the paged music pull, so older clients never store it as planner records.
+    const pulled = syncDb.pullSince(sinceSafe, [...MUSIC_PULL_RECORD_TYPES]);
     const principal = req.principal ?? null;
 
     let records = pulled.records;
@@ -1221,6 +1311,10 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
   });
 
   app.get<{ Params: { hash: string } }>('/api/blobs/:hash', async (req, reply) => {
+    // Prompt 1.7 review: denials and misses must never be stored by a browser or proxy cache, and the
+    // cache key always includes both the caller's credential and the requesting origin.
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Vary', 'Origin, Authorization');
     if (!(await requireAuthGuard(req, reply, false))) return;
     try {
       const found = blobStore.getBlob(req.params.hash);
@@ -1242,7 +1336,6 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       reply.header('Content-Type', found.meta.mimeType);
       reply.header('X-Content-Type-Options', 'nosniff');
       reply.header('Cache-Control', 'private, max-age=31536000, immutable');
-      reply.header('Vary', 'Authorization');
       if (found.meta.mimeType.includes('svg')) {
         reply.header('Content-Security-Policy', "default-src 'none'; sandbox");
       }

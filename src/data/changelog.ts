@@ -14,6 +14,37 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.16',
+    date: '2026-12-02',
+    title: 'Cross-device listening history and ratings',
+    highlights: [
+      'Listening history now syncs across your signed-in devices, and Statistics and Wrapped can show all devices together or any combination of them.',
+      'Half-star ratings sync across your devices with a full change history, and an optional per-device rating mode keeps a separate rating on one device.',
+      'Devices that reach the same Navidrome library through different addresses can be linked so they share history, ratings and manual covers.',
+    ],
+    bugFixes: [
+      'Listens recorded before this version keep their history and are labelled as earlier history from this device or platform instead of being lost or double-counted.',
+      'Device-local artwork and audio are kept out of the shared offline web cache.',
+    ],
+    performanceAndSync: [
+      'Listens and ratings made offline upload automatically later; acknowledged, de-duplicated uploads mean retries and interrupted uploads never double-count a listen.',
+      'Conflicting offline rating changes resolve to the most recent change, and both changes remain in the rating history.',
+    ],
+    mobileAndUx: [
+      'A Cross-Device Listening History & Ratings panel shows sync status, pending uploads, conflicts resolved and the devices on your account.',
+      'Now Playing shows whether a rating is this device’s own rating or the shared rating from your devices.',
+    ],
+    storageAndData: [
+      'Backups include listening history and ratings, and restoring the same backup twice never duplicates listens.',
+      'Navidrome play counts are never turned into Planaday listening time, and history recorded while signed out stays on the device until you add it to your account.',
+    ],
+    knownLimitations: [
+      'Listening history and rating sync require Planaday server 5.0.16 or later; with an older server everything stays on this device.',
+      'Deleting a listen is not synchronized to other devices, and undoing a restore does not remove merged music history.',
+      'The most-recent-change rule depends on each device’s clock.',
+    ],
+  },
+  {
     version: '5.0.15',
     date: '2026-12-02',
     title: 'Offline album artwork and synchronized manual covers',

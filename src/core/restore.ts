@@ -24,6 +24,7 @@ import {
 import {
   CREDENTIAL_FIELD_LABELS,
   NEVER_RESTORED,
+  DATA_RESTORE_CATEGORIES,
   RESTORE_CATEGORIES,
   SETTINGS_KEY_CLASS,
   isKnownSettingsKey,
@@ -31,6 +32,7 @@ import {
   type SettingsRestoreCategory,
 } from './restorePolicy';
 import type { AppSettings, BlobRecord, LifeRecord, RecordType, RevisionRecord, TimeLedgerEntry } from './types';
+import type { MusicBackupPreview, MusicRestoreResult, ValidatedMusicBackup } from './musicBackup';
 
 export type { RestoreCategory } from './restorePolicy';
 export type RestoreMergeMode = 'merge' | 'skip-existing' | 'replace';
@@ -84,7 +86,9 @@ const KNOWN_RECORD_TYPES: Record<RecordType, true> = {
   custom_entity: true, game_project: true, game_entity: true, book_project: true, book_chapter: true,
   book_entity: true, kanban_board: true, kanban_card: true, whiteboard: true, code_project: true, code_snippet: true,
   photo_asset: true, pdf_doc: true, scanned_doc: true, file_folder: true, receipt: true, product_catalog: true,
-  product_alias: true, shopping_session: true, music_artwork_override: true,
+  product_alias: true, shopping_session: true, music_artwork_override: true, music_library: true,
+  // Listening events and ratings live in the music database and restore through the music_data category.
+  music_listen: true, music_rating: true,
 };
 
 export class RestoreError extends Error {
@@ -153,6 +157,8 @@ export interface BackupPreview {
     assetsIncluded: number;
     assetsBytes: number;
   };
+  /** Prompt 1.8: music history and ratings in the backup (null when the backup has none). */
+  musicData: MusicBackupPreview | null;
   settings: Array<{ id: SettingsRestoreCategory; keysInBackup: number; keysDiffering: number }>;
   categories: Array<{ id: RestoreCategory; label: string; description: string; defaultSelected: boolean; sensitive: boolean; available: boolean }>;
   neverRestored: typeof NEVER_RESTORED;
@@ -185,6 +191,7 @@ interface StagedBackup {
   settings: Partial<AppSettings>;
   attachments: StagedAttachment[];
   dataBytes: number;
+  music: ValidatedMusicBackup | null;
   targetServerId?: string;
   targetUserId?: string;
 }
@@ -214,6 +221,8 @@ export interface RestoreReport {
   revisionsAdded: number;
   timeLedgerAdded: number;
   attachments: { added: number; alreadyPresent: number; missing: number; invalid: number; inertContent: number };
+  /** Prompt 1.8: music history and ratings merged by this restore (null when not restored). */
+  musicData: MusicRestoreResult | null;
   settingsKeysChanged: string[];
   credentials: string;
   connection: string;
@@ -397,6 +406,8 @@ function validateRecord(raw: unknown): { record?: LifeRecord; reason?: string; u
   const type = typeof raw.type === 'string' ? raw.type : '';
   if (!VALID_TYPE_RE.test(type)) return { reason: 'Invalid record type' };
   if (!Object.prototype.hasOwnProperty.call(KNOWN_RECORD_TYPES, type)) return { unsupported: type };
+  // Music history and ratings never enter the planner database; they restore through the music_data category.
+  if (type === 'music_listen' || type === 'music_rating') return { unsupported: type };
   if (typeof raw.workspaceId !== 'string' || !VALID_WORKSPACE_ID_RE.test(raw.workspaceId)) return { reason: 'Invalid workspace' };
   if (typeof raw.title !== 'string' || raw.title.length > 20_000) return { reason: 'Invalid title' };
   if (typeof raw.status !== 'string' || !raw.status.trim() || raw.status.length > 64) return { reason: 'Invalid status' };
@@ -716,7 +727,22 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
   );
   if (accountMismatch) warnings.push('This backup was made by a different account. Sign in to that account to restore its records; settings can still be restored.');
 
-  const settingsSummary = RESTORE_CATEGORIES.filter(c => c.id !== 'records' && c.id !== 'attachments' && c.id !== 'music_artwork').map(category => {
+  // Prompt 1.8: music history, ratings and pending music changes (separate music database).
+  let music: ValidatedMusicBackup | null = null;
+  let musicPreview: MusicBackupPreview | null = null;
+  if (payload.musicData !== undefined && payload.musicData !== null) {
+    try {
+      const musicBackup = await import('./musicBackup');
+      music = musicBackup.validateMusicBackupSection(payload.musicData);
+      if (music) musicPreview = await musicBackup.previewMusicBackupSection(music, current ?? {});
+    } catch (err) {
+      throw new RestoreError(err instanceof Error ? err.message : 'The music history in this backup could not be read.', 'INVALID_MUSIC_DATA');
+    }
+    if (music?.invalid) warnings.push(`${music.invalid} music history entr${music.invalid === 1 ? 'y is' : 'ies are'} incomplete and will be skipped.`);
+    if (musicPreview?.otherAccountRows) warnings.push(`${musicPreview.otherAccountRows} music history entr${musicPreview.otherAccountRows === 1 ? 'y belongs' : 'ies belong'} to another account and will not be restored.`);
+  }
+
+  const settingsSummary = RESTORE_CATEGORIES.filter(c => !DATA_RESTORE_CATEGORIES.has(c.id)).map(category => {
     const keys = (Object.keys(settings) as Array<keyof AppSettings>).filter(key => SETTINGS_KEY_CLASS[key] === category.id);
     const differing = keys.filter(key => JSON.stringify(settings[key]) !== JSON.stringify(current?.[key])).length;
     return { id: category.id as SettingsRestoreCategory, keysInBackup: keys.length, keysDiffering: differing };
@@ -759,6 +785,7 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
     if (id === 'records') return plannerRecords.length > 0 || revisions.length > 0 || timeLedger.length > 0;
     if (id === 'attachments') return plannerAttachments.length > 0;
     if (id === 'music_artwork') return artworkOverrideRecords.length > 0;
+    if (id === 'music_data') return Boolean(musicPreview && musicPreview.events + musicPreview.ratings + musicPreview.deviceRatings > 0);
     return settingsSummary.some(entry => entry.id === id && entry.keysInBackup > 0);
   };
   const preview: BackupPreview = {
@@ -793,6 +820,7 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
       assetsIncluded: artworkAssets.length,
       assetsBytes: artworkAssets.reduce((sum, blob) => sum + blob.size, 0),
     },
+    musicData: musicPreview,
     settings: settingsSummary,
     categories: RESTORE_CATEGORIES.map(category => ({ ...category, available: available(category.id) })),
     neverRestored: NEVER_RESTORED,
@@ -808,13 +836,14 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
     canRestore: true,
     blockingReason: null,
   };
-  if (!records.length && !Object.keys(settings).length && !attachments.length && !revisions.length && !timeLedger.length) {
+  const hasMusic = Boolean(musicPreview && musicPreview.events + musicPreview.ratings + musicPreview.deviceRatings > 0);
+  if (!records.length && !Object.keys(settings).length && !attachments.length && !revisions.length && !timeLedger.length && !hasMusic) {
     preview.canRestore = false;
     preview.blockingReason = 'The backup contains nothing this version can restore.';
   }
   return {
     preview,
-    staged: { records, revisions, timeLedger, settings, attachments, dataBytes: archive.dataBytes,
+    staged: { records, revisions, timeLedger, settings, attachments, dataBytes: archive.dataBytes, music,
       targetServerId: current?.signedInServerId ?? undefined, targetUserId: current?.signedInUserId ?? undefined },
   };
 }
@@ -926,7 +955,7 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
   });
 
   const availableBytes = await storageAvailableBytes();
-  const needed = Math.ceil((((requested.has('records') || requested.has('music_artwork')) ? staged.dataBytes : 0) +
+  const needed = Math.ceil((((requested.has('records') || requested.has('music_artwork') || requested.has('music_data')) ? staged.dataBytes : 0) +
     selectedAttachments.reduce((sum, blob) => sum + blob.size, 0)) * 1.2);
   if (availableBytes !== null && needed > availableBytes) {
     throw new RestoreError('There is not enough free storage on this device to restore this backup. Nothing was changed.', 'INSUFFICIENT_STORAGE');
@@ -1103,7 +1132,7 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
 
   for (const category of requested) {
     if (skipped.some(entry => entry.id === category)) continue;
-    if (category === 'records' || category === 'attachments' || category === 'music_artwork' || category === 'connections') continue;
+    if (DATA_RESTORE_CATEGORIES.has(category) || category === 'connections') continue;
     if (!preview.settings.some(entry => entry.id === category && entry.keysInBackup > 0)) {
       skipped.push({ id: category, reason: 'The backup has no settings in this category.' });
     }
@@ -1114,8 +1143,26 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     skipped.push({ id: 'workspaces', reason: 'Workspace assignments are managed by the signed-in server.' });
   }
 
-  // Verify by reading back what was written.
+  // Prompt 1.8: music history and ratings live in the music database and merge after the planner transaction.
+  let musicData: MusicRestoreResult | null = null;
   const verificationProblems: string[] = [];
+  if (requested.has('music_data')) {
+    const section = staged.music;
+    if (!section || !(section.section.listeningEvents.length + section.section.ratings.length + section.section.deviceRatings.length)) {
+      skipped.push({ id: 'music_data', reason: 'The backup contains no music listening history or ratings.' });
+    } else {
+      const musicBackup = await import('./musicBackup');
+      const settingsNow = await getOrInitSettings();
+      musicData = await musicBackup.applyMusicBackupSection(section, settingsNow);
+      if (musicData.skippedOtherAccount) warnings.push(`${musicData.skippedOtherAccount} music entr${musicData.skippedOtherAccount === 1 ? 'y' : 'ies'} from another account were not restored.`);
+      warnings.push('Music history and ratings were merged with this device. Undo restore does not remove them; earlier ratings stay in each song\'s rating history.');
+      if (musicData.missingAfterRestore) {
+        verificationProblems.push(`${musicData.missingAfterRestore} restored music entr${musicData.missingAfterRestore === 1 ? 'y' : 'ies'} did not read back from the music database.`);
+      }
+    }
+  }
+
+  // Verify by reading back what was written.
   if (written.length) {
     const stored = await db.records.bulkGet(written.map(record => record.id));
     const wrong = stored.filter((record, index) => !record || !sameRecord(record, written[index])).length;
@@ -1148,6 +1195,7 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     revisionsAdded,
     timeLedgerAdded,
     attachments,
+    musicData,
     settingsKeysChanged,
     credentials: preview.credentials.includedInBackup
       ? 'The backup contained credential fields from an older release. They were ignored; this device kept its own sign-in.'

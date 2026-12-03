@@ -19,13 +19,13 @@ import {
   resolveNavidromeMediaUrl,
   scrobbleNavidromeTrack,
   submitListenBrainzScrobble,
-  toggleTrackStar,
   type NavidromeTrack,
 } from './navidrome';
 import { offlineMusicDb, offlineMusicManager, type ArtworkSourceKind, type ListeningSessionEvent, type OfflineArtworkStatus } from './offlineMusic';
 import { musicArtworkManager, trackToArtworkTarget, type ResolvedArtwork } from './musicArtwork';
 import { musicRatings } from './musicRatings';
 import { musicAnalytics } from './musicAnalytics';
+import { musicAccountKey, resolveMusicInstallationId, setMusicInstallationIdentity } from './musicDeviceIdentity';
 import { buildShuffledTracks, markTrackPlayedInNoRepeatDeck } from './musicShuffle';
 import { generateRadioTracks, type RadioSeed } from './musicRadio';
 import { PlaybackQueueStore } from './musicQueueStore';
@@ -438,6 +438,13 @@ class PlanadayMusicPlayerStore {
     this.profileScope = profileScope;
     this.state.activeServerId = server?.id ?? this.state.activeServerId;
     this.ensureCoordinatorHooks();
+    if (settings) {
+      // Prompt 1.8: stable installation attribution and the device's rating-scope preference.
+      const installationDeviceId = (settings as Partial<AppSettings>).deviceId;
+      if (installationDeviceId) setMusicInstallationIdentity(installationDeviceId, musicAccountKey(settings));
+      void resolveMusicInstallationId();
+      musicRatings.setRatingScope(settings.musicConfig?.ratingScope);
+    }
     if (settings?.musicConfig) {
       this.applyEqualizerConfig(settings.musicConfig.eqEnabled, settings.musicConfig.eqBandsDb);
       musicAnalytics.setThresholds(settings.musicConfig.statsThresholds);
@@ -732,7 +739,8 @@ class PlanadayMusicPlayerStore {
     if (action === 'toggle_favorite' && srv) {
       const nextStar = !track.starred;
       this.updateCurrentTrackMeta({ starred: nextStar });
-      await toggleTrackStar(srv, track.id, nextStar, { settings: this.activeSettings }).catch(() => false);
+      // Prompt 1.8: recorded durably first; music sync retries Navidrome when it is unreachable right now.
+      await musicRatings.setFavorite(this.profileScope, track, nextStar, { server: srv, settings: this.activeSettings }).catch(() => null);
       void this.syncNativeCustomActions({ ...track, starred: nextStar });
     } else if (action === 'rate_up' || action === 'rate_down') {
       const delta = action === 'rate_up' ? 1 : -1;
@@ -811,7 +819,6 @@ class PlanadayMusicPlayerStore {
     while (profileScope === this.profileScope) {
       const { events } = await native.readPlaybackJournal!({ profileScope });
       const ids: string[] = [];
-      const failedFavorites = new Set<string>();
       for (const event of events) {
         if (profileScope !== this.profileScope) break;
         if (!event.id || !event.serverId || !event.trackId) continue;
@@ -842,12 +849,9 @@ class PlanadayMusicPlayerStore {
               server, settings: this.activeSettings,
             });
           } else if (event.kind === 'favorite') {
-            const key = `${track.serverId}:${track.id}`;
-            if (failedFavorites.has(key)) continue;
-            if (!server || !await toggleTrackStar(server, track.id, Boolean(event.starred), { settings: this.activeSettings })) {
-              failedFavorites.add(key);
-              continue;
-            }
+            // Prompt 1.8: the journal entry is consumed once Planaday has recorded the change durably (in order).
+            // Music sync replays it to Navidrome and to other devices if Navidrome is unreachable right now.
+            await musicRatings.setFavorite(profileScope, track, Boolean(event.starred), { server, settings: this.activeSettings });
             if (profileScope === this.profileScope && this.state.currentTrack?.serverId === track.serverId &&
                 this.state.currentTrack.id === track.id) this.updateCurrentTrackMeta({ starred: event.starred });
           } else if (event.kind === 'quick_rate') {

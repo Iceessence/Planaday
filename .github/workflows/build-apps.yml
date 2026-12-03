@@ -61,6 +61,7 @@ jobs:
           npm run typecheck
           npm test
           npm run build:client
+          npm run verify:bundle
 
       - name: Generate and configure Planaday Android (Monotonic Version Code)
         env:
@@ -218,6 +219,7 @@ jobs:
           npm run typecheck
           npm test
           npm run build:client
+          npm run verify:bundle
 
       - name: Copy built web bundle into desktop wrapper
         shell: pwsh
