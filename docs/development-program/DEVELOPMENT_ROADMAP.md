@@ -8,6 +8,8 @@ Prompts 01–30 use existing authorized hosting and Home Assistant Green. ATLAS 
 
 Phase 01 is executed as prompts 1.1–1.14, with corrective batch 1.3A (Chores) inserted between 1.3 and 1.4, followed by 02–32. The [prompt index](PROMPT_INDEX.md) lists all 46 batches. Prompt 1.3A repairs Chores defects early; Prompt 03 still owns the full Chores redesign and its requirements.
 
+Owner supplements 1.10A (5.0.20, playback reliability and queue identity) and 1.10B (5.0.22, high-fidelity audio, Pure Audio, equalizer, loudness, dynamics, crossfade and Role-Weighted Credit) were inserted after the Prompt 1.10 review. They deliver music work early but do not close Phase 04 or Phases 13–15, which extend the same playback engines and the [audio processing decision](ARCHITECTURE_DECISIONS.md#high-fidelity-audio-processing). Prompt 1.11 is next and needs separate authorization.
+
 ## 01–06 Critical reliability and performance
 
 Establish evidence for safe upgrades, shared inputs, responsive layouts, playback, timekeeping, and performance.

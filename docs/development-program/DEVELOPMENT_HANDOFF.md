@@ -2,7 +2,19 @@
 
 ## Active handoff
 
-**Prompt 1.10B** is in progress on `main` under the owner's combined 1.10A completion and 1.10B prompt. It starts from the published 1.10A checkpoint below. Stop after 1.10B; Prompt 1.11 needs separate authorization. Keep `S01.04` open for Prompt 1.12.
+**Prompt 1.10B** is complete and published as [v5.0.22-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.22-rc.1) on `main`. Stop here: **Prompt 1.11** (Smart Home visibility and live integration acceptance) is the next eligible batch and requires separate owner authorization. Do not begin Prompt 1.11, 1.12–1.14, or Prompt 02+. Keep `S01.04` open for Prompt 1.12. Do not reuse or publish the superseded `5.0.21` candidate tag.
+
+## Prompt 1.10B checkpoint
+
+**Prompt 1.10B** (High-Fidelity Audio, Pure Audio, Advanced Equalizer/DSP, Crossfade, Quality Information, Diagnostics, and Role-Weighted Credit 2:1) is complete and published as [v5.0.22-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.22-rc.1) from `2e3b24a2f6c74a54ac27a7579049e77641cd8d9f`. [Phase record](phases/01.md#prompt-110b-high-fidelity-audio-and-role-weighted-credit) · [Verification](TESTING_AND_VERIFICATION.md#prompt-110b-verification)
+
+| Field | Value |
+| --- | --- |
+| Version | 5.0.22, signed Android **5098**, Windows x64 portable. Previous published release 5.0.20, Android 5094. Earlier unpublished `5.0.21` candidate (`98abe05`, Android 5097, GHCR `:5.0.21`) was superseded before GitHub publication after final audit caught and fixed replace-mode/undo Role-Weighted Credit wire encoding, live Android audio diagnostics updates, crossfade/ReplayGain formatting, and strict Windows CI exit-code gating. |
+| Image | `ghcr.io/iceessence/planaday@sha256:a520eab64c33448582b548578fff9dc0ed8ed9b70ed87de3eb8f431f8ec68dd8`, tagged `:5.0.22` and `:sha-2e3b24a` (`linux/amd64`). Release Docker CI (`47219032046`) passed **1,486/1,486** across 18 prior images including `5.0.19` and `5.0.20`, with anonymous pull verified. `:5.0.19`, `:5.0.20`, `:5.0.21` and `:latest` unchanged. All six GitHub release assets downloaded anonymously (HTTP 200) and matched `SHA256SUMS.txt`. |
+| Verification | **680/680** tests across 78 files (including all 17 Prompt 1.10 review regressions, replace-mode/undo restore wire encoding, and 0.5/2/8/24h simulated crossfade endurance), both TypeScript projects, builds and 35-chunk bundle gate passed locally and in ALL THREE CI jobs (`android-apk`, `desktop-windows` with strict `$LASTEXITCODE`, `docker`). Real Chromium `OfflineAudioContext` DSP passed (`maxPureDiff=0`, EQ `6.000/5.000 dB`, `-9 dB` clipping headroom peak `0.9500`, `0.000 dB` quiet makeup cancellation, `9.93 ms/s`). Signed Android `5098` passed direct **5.0.19 (5083) → 5098**, **5.0.20 (5094) → 5098**, and **5097 → 5098** in-place upgrades plus 210s live Media3 playback with Pure↔Custom `DynamicsProcessing` toggle, live `Decoder` format, and screen-off continuity. Isolated Windows passed direct **5.0.19 → 5.0.22** and **5.0.20 → 5.0.22 → rollback → re-upgrade** plus 137s + 60s crossfaded playback with zero exceptions/console errors. |
+| Compatibility | Zero Dexie (`dayplana-v2` v30, `planaday-offline-music-meta-v1` v70, `planaday-connection-diagnostics` v10), SQLite or sync protocol schema changes. Direct upgrade from `5.0.19` (skipping `5.0.20`) or from `5.0.20` is verified on Docker, Windows and Android. Five-band EQ mirror preserves rollback edits; Role-Weighted Credit syncs and restores as Equal Split + `role_2_1`. |
+| Limits & owner acceptance | Android crossfade is classified as not supported in 1.10B (single ExoPlayer authority; carried to Phase 04/15). Browser/Windows gapless is preloaded (not sample-accurate); no platform claims bit-perfect output; browser/Windows do not report output devices; normalization uses ReplayGain tags. Owner acceptance remains for Dockge deployment (update server first), physical headphones, Bluetooth codecs, external DACs, real battery drain, live Navidrome libraries and optional physical endurance runs. |
 
 ## Prompt 1.10A checkpoint
 

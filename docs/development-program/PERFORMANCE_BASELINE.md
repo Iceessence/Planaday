@@ -1,5 +1,24 @@
 # Performance baseline
 
+## Prompt 1.10B audio processing and role-weighted attribution (5.0.22)
+
+Measured December 3, 2026 on Windows (Node `24.17.0`, Vitest `3.2.7`, Chrome `OfflineAudioContext` stereo 48 kHz) and in GitHub Actions (`47216456857`). These are host-side and Chromium DSP measurements, not mobile hardware or battery measurements.
+
+| Fixture / measurement | Observed | Notes |
+| --- | ---: | --- |
+| 100,000-event artist rankings — Full / Equal / Role-Weighted (local focused) | `443.9 / 434.7 / 443.0 ms` | Unrounded floating-point accumulation; totals match wall clock (`18,000,000 s`) |
+| 100,000-event artist rankings — Full / Equal / Role-Weighted (local concurrent 78 files) | `1,104.5 / 1,068.8 / 1,045.4 ms` | Budget `< 8,000 ms` per policy |
+| 100,000-event artist rankings — Full / Equal / Role-Weighted (Windows CI `47216456857`) | `1,252.6 / 1,895.1 / 1,574.7 ms` | All 680/680 tests passed under strict `$LASTEXITCODE` gating |
+| Real Chromium `OfflineAudioContext` — Pure Audio pass-through sample delta | `0` (exact float32) | Dry path bypasses all wet nodes; wet chain disconnected when idle |
+| Real Chromium `OfflineAudioContext` — 10-band EQ (`1 kHz +6 dB`, `62 Hz +5 dB`) | `+6.000 dB`, `+5.000 dB` | Peaking filters, `Q = 1.41`, 30 ms smoothed gain ramps |
+| Real Chromium `OfflineAudioContext` — Clipping protection (`+6 dB` EQ + `+3 dB` preamp on 0.95 sine) | `-9 dB` headroom, peak `0.9500` | Peak strictly below `1.0` full scale |
+| Real Chromium `OfflineAudioContext` — Compressor + limiter makeup cancellation (`-30 dBFS` / `0.95` sine) | `0.000 dB` quiet gain, `0.2016` hot peak | Zero unintended boost on quiet signals; peaks strictly bounded |
+| Real Chromium `OfflineAudioContext` — Full chain CPU (10 s stereo 48 kHz) | `99.3 ms` (`9.93 ms / audio s`) | `< 1%` single-core real-time overhead |
+| Level 2 accelerated crossfade endurance (`0.5 / 2 / 8 / 24` simulated hours) | `425 ms` for 24 h | Listening total matches wall clock; simulation only, no continuous decoding or battery measurement |
+| Packaged Windows `5.0.22` (`137 s` playback + crossfade + Pure↔Custom) | JS heap `9.9 → 11.4 MB` | `132.6 s` recorded across 8 completed listens; `0` exceptions |
+| Packaged Android API 36 `5.0.22` (`212 s` playback + Pure↔Custom + screen-off) | Process PSS `105,713 → 118,780 KiB` | `200 s` recorded across 10 completed listens; `0` exceptions; no battery claim from emulator |
+| Production bundle start-up gate (`verify:bundle`, `5.0.22`) | `2,631 ms` (35 chunks) | `0` exceptions, `0` console errors |
+
 ## Prompt 1.10A music playback
 
 Native lead-source resolution has no preceding artwork work or dependency on an upcoming track. The browser uses one audio element and drops the unused network preload. Native artwork decoding runs away from the playback thread. Foreground progress polling pauses when the document is hidden. The focused regression exercises album-art deferral, queue-tail deferral, and repeated playback-journal delivery over synthetic durations. See [the verification record](TESTING_AND_VERIFICATION.md#prompt-110a-verification) for measured and pending checks.

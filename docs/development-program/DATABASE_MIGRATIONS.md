@@ -1,5 +1,14 @@
 # Database migrations
 
+## Prompt 1.10B audio settings compatibility (5.0.22)
+
+Planaday 5.0.22 changes no schema: the IndexedDB databases stay at `dayplana-v2` v30, `planaday-offline-music-meta-v1` v70 and `planaday-connection-diagnostics` v10, and the server SQLite schema and sync protocol are unchanged. New sound settings are optional fields on the existing `musicConfig`: `audioMode`, `eqBands10Db`, `eqLegacyMirror`, `eqPreampDb`, `eqCustomPresets`, `clippingProtection`, `normalizationTargetLufs`, `compressorEnabled`, `compressorStrength`, `limiterEnabled`, `streamQualityByRoute` and `originalFallback`. The existing `gaplessEnabled`, `crossfadeSec`, `replayGainMode`, `normalizeVolume`, `streamQuality` and `downloadQuality` keep their meaning. Missing fields resolve to the earlier behavior.
+
+- **Equalizer.** Five-band settings map to ten bands when read. Every save also writes the five-band `eqBandsDb` and a copy of it (`eqLegacyMirror`). If 5.0.20 or earlier later edits the five bands, the copy no longer matches and the next 5.0.22 launch uses that edit. Rolling back keeps the new fields; 5.0.20 ignores them.
+- **Role-Weighted Credit.** Synced artist credit preferences store `allocation: 'equal'` with `weighting: 'role_2_1'` across live edits, replace-mode backup restores and restore undo. The 5.0.22 server accepts the marker; 5.0.20 and 5.0.19 clients read the preference as Equal Split without losing it during unrelated syncs or settings edits.
+
+Verified on isolated Windows profiles (direct 5.0.19 → 5.0.22 and 5.0.20 → 5.0.22 → 5.0.20 → 5.0.22) and in-place API 36 Android upgrades directly from published 5.0.19 (5083) and 5.0.20 (5094) to 5.0.22 (5098) with seeded five-band settings. [Verification](TESTING_AND_VERIFICATION.md#prompt-110b-verification)
+
 ## Prompt 1.10A playback compatibility
 
 Queue entries gain an optional occurrence ID in the existing player queue chunks when saved. Old queues receive IDs on restore. Queue cursor restoration checks the Android session first and can recover a newer local cursor for a matching stored queue entry. The native cursor stores only scope, entry identity, position and timestamp. Existing music sync metadata stores bounded provider submission receipts. No Dexie version, SQLite schema, Android application ID or storage origin changes are needed.

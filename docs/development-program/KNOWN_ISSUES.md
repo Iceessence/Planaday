@@ -1,5 +1,14 @@
 # Known issues and verification gaps
 
+Prompt 1.10B (5.0.22) limits:
+- Android has no crossfade (classified as not supported in 1.10B to preserve single-ExoPlayer session/focus/journal authority; carried to Phase 04/15 for a Media3 `AudioProcessor` mixer). Media3 plays songs back to back with gapless playback.
+- Browser and Windows gapless playback preloads the next song, which shortens the gap but is not sample-accurate.
+- No platform claims bit-perfect output. The operating-system mixer and the output device are outside Planaday's control.
+- Windows and the browser do not report the output device. Android 13 and later report the device type (for example phone speaker or Bluetooth audio), not its format or codec.
+- Normalization uses ReplayGain tags and does not measure audio while it plays. Tracks without tags keep their level.
+- Android devices without `DynamicsProcessing` fall back to the device equalizer, which cannot add positive gain.
+- Owner acceptance remains for physical headphones, Bluetooth codecs, external DACs, listening comparison, actual battery use and the owner's library. [Prompt 1.10B verification](TESTING_AND_VERIFICATION.md#prompt-110b-verification)
+
 Prompt 1.10A is published in [v5.0.20-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.20-rc.1) after the in-place signed Android upgrade on an emulator, the portable Windows upgrade and rollback, and predecessor Docker compatibility passed. Physical headset and Bluetooth disconnect, vehicle controls, Android Auto presentation, OS interruption handling, genuine mobile route transitions and owner library behavior require hardware or environment access. Simulated endurance does not measure battery drain. [Prompt 1.10A verification](TESTING_AND_VERIFICATION.md#prompt-110a-verification)
 
 Chores offline completion deletion tombstones (`deletedCompletions`) and recurring occurrence conflict detection (`occurrenceKey`) were added in 5.0.11 (Prompt 1.5), preventing deleted-completion resurrection and duplicate completion entries for the same scheduled occurrence. Broader distributed merge semantics (including operation-level inventory delta merges for concurrent offline pantry stock adjustments) remain assigned to Consolidated Prompt 10. Original intended due dates that cannot be inferred still require manual correction.

@@ -2,7 +2,7 @@
 
 Phase dependencies guide incremental design. Use the applicable numbered source files from the [roadmap](DEVELOPMENT_ROADMAP.md) for the full requirements and gates.
 
-Prompt 1.10B follows Prompt 1.10A with separate authorization. It owns advanced EQ and DSP, Pure Audio, advanced gapless and crossfade, and role-weighted attribution. Reuse 1.10A playback ownership and queue identity. Apply the same short actual playback, accelerated endurance, and optional owner hardware testing policy. [Prompt index](PROMPT_INDEX.md) · [Testing](TESTING_AND_VERIFICATION.md#prompt-110a-verification)
+Prompt 1.10B (5.0.22) added Pure and Custom Audio, the ten-band equalizer, loudness, dynamics, route quality, crossfade and Role-Weighted Credit on top of the 1.10A playback ownership and queue identity. Later music work (Phase 04 and 13–15) must resolve processing, loudness, quality and quality information through `musicAudioProcessing.ts`, keep the documented [processing order and overlap policy](ARCHITECTURE_DECISIONS.md#high-fidelity-audio-processing), keep writing the five-band equalizer mirror while a profile or backup may still be opened by 5.0.20 or earlier, and keep the `role_2_1` marker wire-encoded across sync, backup restore and undo so older clients read it as Equal Split. Android crossfade (which requires a Media3 custom `AudioProcessor` mixer rather than a competing second player instance) and browser/Windows output-device reporting are carried to those phases. [Phase record](phases/01.md#prompt-110b-high-fidelity-audio-and-role-weighted-credit) · [Testing](TESTING_AND_VERIFICATION.md#prompt-110b-verification)
 
 | Producer | Consumers and compatibility boundary |
 | --- | --- |
