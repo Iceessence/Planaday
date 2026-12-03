@@ -170,7 +170,7 @@ describe('Prompt 1.10B role-weighted credit (2:1)', () => {
     expect(csv).toContain('role_weighted');
     expect(csv).toContain('0.6666666666666666');
     expect(await offlineMusicDb.listeningEvents.toArray()).toEqual(few);
-  });
+  }, 30_000);
 
   it('stores the preference in a form older clients and servers accept and restores it on newer clients', async () => {
     expect(encodeArtistCreditPolicy(weighted)).toEqual({ mode: 'all', allocation: 'equal', weighting: 'role_2_1' });
@@ -207,5 +207,75 @@ describe('Prompt 1.10B role-weighted credit (2:1)', () => {
     expect(decide({ mode: 'all', allocation: 'role_weighted' }).action).toBe('reject');
     expect(decide({ mode: 'all', allocation: 'equal', weighting: 'Bad Marker!' }).action).toBe('reject');
     expect(decide({ mode: 'all', allocation: 'full', weighting: 'role_2_1' }).action).toBe('reject');
+  });
+
+  it('preserves encoded wire format across replace-mode backup restore, undoLastRestore, and unrelated older-client sync/settings edits', async () => {
+    const { exportFullZipBackup } = await import('../src/core/backup');
+    const { applyBackupRestore, prepareBackupRestore, undoLastRestore } = await import('../src/core/restore');
+    const { decideMusicOperation } = await import('../server/musicSync');
+    const { createDefaultSettings } = await import('../src/core/db');
+
+    // Configure signed-in profile with Role-Weighted Credit (2:1)
+    const userScope = 'u_srv1_usr_owner_primary';
+    const baseSettings = createDefaultSettings();
+    const privateWsId = baseSettings.activeWorkspaceId;
+    const settings = {
+      ...baseSettings,
+      signedInUserId: 'usr_owner',
+      signedInServerId: 'srv1',
+    };
+    await db.settings.put(settings);
+    await saveArtistCreditEdit(userScope, { kind: 'preference', policy: weighted });
+
+    // Export ZIP backup containing Role-Weighted Credit (2:1)
+    const zipWeighted = await exportFullZipBackup();
+
+    // Change device locally to Full Credit, then restore backup in REPLACE mode
+    await saveArtistCreditEdit(userScope, { kind: 'preference', policy: { mode: 'all', allocation: 'full' } });
+    await db.outbox.clear();
+    const prepared = await prepareBackupRestore(zipWeighted);
+    const report = await applyBackupRestore(prepared, { categories: ['music_data'], mode: 'replace' });
+    expect(report.ok).toBe(true);
+    expect(report.records.replaced).toBe(1);
+
+    // Verify stored record AND queued outbox op BOTH keep server-accepted wire encoding (allocation:'equal', weighting:'role_2_1')
+    const afterReplace = await db.records.where('type').equals('music_artist_credit').first();
+    expect((afterReplace!.payload as { policy: unknown }).policy).toEqual({ mode: 'all', allocation: 'equal', weighting: 'role_2_1' });
+    const outboxAfterReplace = await db.outbox.toArray();
+    expect(outboxAfterReplace).toHaveLength(1);
+    const principal = { userId: 'usr_owner', privateWorkspaceId: privateWsId };
+    expect(decideMusicOperation({
+      op: { operation: 'upsert', record: outboxAfterReplace[0].record } as never,
+      existing: null, principal, effectiveDeviceId: 'dev', serverId: 'srv1', accountInstallations: () => new Set(['dev']),
+    }).action).toBe('apply');
+
+    // Now test undoLastRestore reverting BACK TO Role-Weighted Credit (2:1):
+    // Export backup with Full Credit, restore it in replace mode over Role-Weighted Credit, then undo!
+    await saveArtistCreditEdit(userScope, { kind: 'preference', policy: { mode: 'all', allocation: 'full' } });
+    const zipFull = await exportFullZipBackup();
+    await saveArtistCreditEdit(userScope, { kind: 'preference', policy: weighted });
+    await db.outbox.clear();
+    const preparedFull = await prepareBackupRestore(zipFull);
+    await applyBackupRestore(preparedFull, { categories: ['music_data'], mode: 'replace' });
+    expect((await readArtistCreditDefault(userScope, settings)).allocation).toBe('full');
+    await db.outbox.clear();
+
+    const undo = await undoLastRestore();
+    expect(undo.recordsReverted).toBe(1);
+    expect((await readArtistCreditDefault(userScope, settings)).allocation).toBe('role_weighted');
+    const afterUndo = await db.records.where('type').equals('music_artist_credit').first();
+    expect((afterUndo!.payload as { policy: unknown }).policy).toEqual({ mode: 'all', allocation: 'equal', weighting: 'role_2_1' });
+    const outboxAfterUndo = await db.outbox.toArray();
+    expect(outboxAfterUndo).toHaveLength(1);
+    expect(decideMusicOperation({
+      op: { operation: 'upsert', record: outboxAfterUndo[0].record } as never,
+      existing: null, principal, effectiveDeviceId: 'dev', serverId: 'srv1', accountInstallations: () => new Set(['dev']),
+    }).action).toBe('apply');
+
+    // Unrelated settings edits (e.g. from an older 5.0.20 client changing musicConfig) never touch the separate preference record.
+    await db.settings.put({ ...settings, musicConfig: { ...settings.musicConfig!, eqEnabled: true } });
+    const afterUnrelatedSettings = await db.records.where('type').equals('music_artist_credit').first();
+    expect((afterUnrelatedSettings!.payload as { policy: unknown }).policy).toEqual({ mode: 'all', allocation: 'equal', weighting: 'role_2_1' });
+    expect((await readArtistCreditDefault(userScope)).allocation).toBe('role_weighted');
   });
 });

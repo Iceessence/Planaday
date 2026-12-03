@@ -4,7 +4,7 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
-## [5.0.21] — December 3, 2026 — Phase 01 prerelease, sound settings and role-weighted credit
+## [5.0.22] — December 3, 2026 — Phase 01 prerelease, sound settings and role-weighted credit
 
 - **Pure Audio and Custom Audio:** Pure Audio requests the original file and plays it at 1x without equalizer, ReplayGain, normalization, preamp, compressor, limiter or crossfade, while keeping gapless playback. Custom Audio keeps its settings and restores them without reloading the song. Planaday makes no bit-perfect claim.
 - **Equalizer:** Ten bands from 31 Hz to 16 kHz with preamp, ten built-in presets and saved, renamed, updated and deleted custom presets. Clipping protection lowers the level by the largest boost, and changes are smoothed.

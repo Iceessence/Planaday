@@ -11,7 +11,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import Dexie from 'dexie';
 import { quietRestoredAlarm } from './alarmSchedule';
 import { PLANADAY_RELEASE } from './releaseInfo';
-import { compareArtistCreditChanges, LEGACY_ARTIST_POLICY, readArtistCreditRecord } from './musicArtistCredits';
+import { compareArtistCreditChanges, encodeArtistCreditPolicy, LEGACY_ARTIST_POLICY, readArtistCreditRecord } from './musicArtistCredits';
 import {
   blobToArrayBuffer,
   createDefaultSettings,
@@ -1043,11 +1043,14 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
           records.unauthorized++;
           return;
         }
+        const normalizedBackupRecord = artistCredit && artistCredit.kind === 'preference'
+          ? { ...backupRecord, payload: { ...artistCredit, policy: encodeArtistCreditPolicy(artistCredit.policy) } }
+          : backupRecord;
         let next: LifeRecord | null = null;
         if (!local) {
-          next = backupRecord;
+          next = normalizedBackupRecord;
           records.added++;
-        } else if (sameRecord(local, backupRecord)) {
+        } else if (sameRecord(local, normalizedBackupRecord)) {
           records.unchanged++;
         } else if (mode === 'skip-existing') {
           records.keptNewerOnDevice++;
@@ -1056,14 +1059,22 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
         } else if (mode === 'replace') {
           // Explicit replace: the backup copy becomes the newest revision so sync keeps it.
           const prior = artistCredit && readArtistCreditRecord(local.payload);
-          next = { ...backupRecord, rev: Math.max(backupRecord.rev, local.rev) + 1, updatedAt: now,
-            ...(artistCredit ? { payload: { ...artistCredit, changeId: createId('credit'), changedAt: Math.max(Date.parse(now), (prior?.changedAt ?? 0) + 1) } } : {}) };
+          const replacedArtistPayload = artistCredit
+            ? {
+                ...artistCredit,
+                ...(artistCredit.kind === 'preference' ? { policy: encodeArtistCreditPolicy(artistCredit.policy) } : {}),
+                changeId: createId('credit'),
+                changedAt: Math.max(Date.parse(now), (prior?.changedAt ?? 0) + 1),
+              }
+            : undefined;
+          next = { ...normalizedBackupRecord, rev: Math.max(backupRecord.rev, local.rev) + 1, updatedAt: now,
+            ...(replacedArtistPayload ? { payload: replacedArtistPayload } : {}) };
           records.replaced++;
         } else {
           const prior = artistCredit && readArtistCreditRecord(local.payload);
           const order = artistCredit && prior ? compareArtistCreditChanges(artistCredit, prior) : recordOrder(backupRecord, local);
           if (order > 0) {
-            next = backupRecord;
+            next = normalizedBackupRecord;
             records.updated++;
           } else if (order < 0) {
             records.keptNewerOnDevice++;
@@ -1279,7 +1290,11 @@ export async function undoLastRestore(): Promise<{ recordsReverted: number; reco
         const stamp = { changedAt: Math.max(Date.now(), active.changedAt + 1), changeId: createId('credit') };
         const reset = active.kind === 'preference' ? { ...active, policy: LEGACY_ARTIST_POLICY } :
           { ...active, credits: null, previousCredits: active.credits };
-        return { ...latest, payload: { ...(before ?? reset), ...stamp } };
+        const reverted = before ?? reset;
+        const encoded = reverted.kind === 'preference'
+          ? { ...reverted, policy: encodeArtistCreditPolicy(reverted.policy) }
+          : reverted;
+        return { ...latest, payload: { ...encoded, ...stamp } };
       }
       return previous ? { ...previous, rev: latest.rev, deviceId: latest.deviceId }
         : { ...latest, deletedAt: new Date().toISOString() };

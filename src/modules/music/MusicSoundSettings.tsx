@@ -385,7 +385,7 @@ export function AudioDiagnosticsDetails() {
         Preamp {signedDb(d.preampDb)} · Headroom {signedDb(d.headroomDb)}
       </p>
       <p>
-        Loudness {d.loudness ? `${signedDb(d.loudness.gainDb)}${d.loudness.peakLimited ? ' (peak limited)' : ''} · track gain ${d.loudness.trackGainDb ?? 'none'} dB · album gain ${d.loudness.albumGainDb ?? 'none'} dB · peaks ${d.loudness.trackPeak ?? 'none'} / ${d.loudness.albumPeak ?? 'none'}` : 'no track'}
+        Loudness {d.loudness ? `${signedDb(d.loudness.gainDb)}${d.loudness.peakLimited ? ' (peak limited)' : ''} · track gain ${d.loudness.trackGainDb != null ? signedDb(d.loudness.trackGainDb) : 'none'} · album gain ${d.loudness.albumGainDb != null ? signedDb(d.loudness.albumGainDb) : 'none'} · peaks ${d.loudness.trackPeak ?? 'none'} / ${d.loudness.albumPeak ?? 'none'}` : 'no track'}
       </p>
       <p>
         Gapless {d.gapless.enabled ? 'on' : 'off'} ({d.gapless.kind === 'sample_accurate' ? 'Media3' : 'preloaded'}{d.gapless.nextPreloaded ? ', next track ready' : ''}) ·

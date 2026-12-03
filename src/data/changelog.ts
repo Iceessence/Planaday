@@ -14,7 +14,7 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
-    version: '5.0.21',
+    version: '5.0.22',
     date: '2026-12-03',
     title: 'Sound settings, Pure Audio and role-weighted artist credit',
     highlights: [

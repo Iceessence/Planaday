@@ -311,6 +311,49 @@ describe('Prompt 1.10B crossfade overlap accounting', () => {
     expect(artistTotals[1]).toBeCloseTo(total, 0);
     expect(artistTotals[2]).toBeCloseTo(total, 0);
   });
+
+  // Level 2 accelerated endurance: simulated clock and progress ticks, not continuous decoding or battery measurement.
+  it.each([0.5, 2, 8, 24])('keeps crossfaded listening time within the wall clock over %s simulated hours', async (hours) => {
+    const scope = 'local_primary';
+    const trackSec = 240;
+    const fade = 8;
+    const tick = 8;
+    const credits: Array<NonNullable<NavidromeTrack['artistCredits']>> = [
+      [{ name: 'Lead', role: 'lead' }, { name: 'Guest', role: 'featured' }],
+      [{ name: 'Solo', role: 'lead' }],
+      [{ name: 'Lead', role: 'lead' }, { name: 'Partner', role: 'lead' }, { name: 'Guest', role: 'featured' }],
+    ];
+    const t0 = Date.UTC(2026, 10, 21, 0);
+    const tracks = Math.ceil((hours * 3600 - fade) / (trackSec - fade));
+    let now = t0;
+    for (let i = 0; i < tracks; i++) {
+      const c = credits[i % credits.length];
+      const track = { id: `xf-${i % 11}`, serverId: 'xf', title: `Tone ${i % 11}`, album: 'A', artist: c[0].name, artistCredits: c, durationSec: trackSec } as NavidromeTrack;
+      const last = i === tracks - 1;
+      await musicAnalytics.startTrackSession({ profileScope: scope, track, offline: i % 2 === 0, startPositionSec: 0, playing: true, source: 'planaday_web',
+        previousEndReason: i === 0 ? undefined : 'auto_ended', nowMs: now });
+      const end = last ? trackSec : trackSec - fade;
+      for (let s = tick; s <= end; s += tick) musicAnalytics.onProgressTick(s, trackSec, now + s * 1000);
+      now += end * 1000;
+      await musicAnalytics.finalizeActiveSession('auto_ended', now, end);
+    }
+    const events = await offlineMusicDb.listeningEvents.where('profileScope').equals(scope).toArray();
+    expect(events).toHaveLength(tracks);
+    const wallSec = (now - t0) / 1000;
+    const total = events.reduce((sum, e) => sum + e.listenedSec, 0);
+    expect(total).toBeLessThanOrEqual(wallSec + 0.5);
+    expect(total).toBeCloseTo(wallSec, 0);
+    expect(events.every((e) => e.completedPlay && !e.skipped)).toBe(true);
+    const totals: number[] = [];
+    for (const artistPolicy of [{ mode: 'all', allocation: 'full' }, { mode: 'all', allocation: 'equal' }, { mode: 'all', allocation: 'role_weighted' }] as ArtistCreditPolicy[]) {
+      const report = await buildListeningDashboardReport({ profileScope: scope, artistPolicy });
+      expect(report.totalListenedSec).toBeCloseTo(total, 0);
+      totals.push(report.topArtists.reduce((sum, r) => sum + r.totalListenedSec, 0));
+    }
+    expect(totals[0]).toBeGreaterThan(total);
+    expect(totals[1]).toBeCloseTo(total, 0);
+    expect(totals[2]).toBeCloseTo(total, 0);
+  }, 180_000);
 });
 
 // Minimal Web Audio stand-in that records topology and parameter values.
@@ -442,5 +485,94 @@ describe('Prompt 1.10B original files this browser cannot decode', () => {
     const { resolveUrl } = await startUndecodable('stop');
     expect(resolveUrl).toHaveBeenCalledTimes(1);
     expect(musicPlayer.getSnapshot()).toMatchObject({ playing: false, error: expect.stringMatching(/cannot be decoded on this device/) });
+  });
+});
+
+describe('Prompt 1.10B diagnostics accuracy regressions (5.0.22)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    musicPlayer.__resetForTests();
+  });
+
+  it('clears crossfade inProgress and notifies subscribers when a crossfade tail ends', () => {
+    vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    vi.spyOn(window.HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined);
+    const el = document.createElement('audio');
+    const timer = setTimeout(() => undefined, 60_000);
+    (musicPlayer as unknown as { crossfadeTail: { el: HTMLAudioElement; timer: ReturnType<typeof setTimeout>; objectUrl: string | null } | null }).crossfadeTail = {
+      el, timer, objectUrl: null,
+    };
+    expect(musicPlayer.getAudioDiagnostics().crossfade.inProgress).toBe(true);
+    let notified = 0;
+    const unsub = musicPlayer.subscribe(() => { notified++; });
+    try {
+      (musicPlayer as unknown as { cancelCrossfadeTail: (fadeSec?: number) => void }).cancelCrossfadeTail(0);
+      expect(musicPlayer.getAudioDiagnostics().crossfade.inProgress).toBe(false);
+      expect(notified).toBeGreaterThan(0);
+    } finally {
+      unsub();
+    }
+  });
+
+  it('refreshes Android native processingActive on Pure/Custom toggle and records native stream quality', async () => {
+    let pureState = false;
+    const nativeMock = {
+      setQueue: vi.fn(async () => ({ ok: true, count: 1 })),
+      appendQueueItems: vi.fn(async () => ({ ok: true, count: 0 })),
+      getState: vi.fn(async () => ({ playing: true, buffering: false, ended: false, playWhenReady: true, positionMs: 0, durationMs: 60000 })),
+      pause: vi.fn(async () => ({ ok: true })),
+      setVolume: vi.fn(async () => ({ ok: true })),
+      setPlaybackSpeed: vi.fn(async () => ({ ok: true })),
+      setRepeatMode: vi.fn(async () => ({ ok: true })),
+      updateTrackActions: vi.fn(async () => ({ ok: true })),
+      updateTrackArtwork: vi.fn(async () => ({ ok: true, updated: true })),
+      readPlaybackJournal: vi.fn(async () => ({ events: [] })),
+      acknowledgePlaybackJournal: vi.fn(async () => ({ ok: true })),
+      setAudioProcessing: vi.fn(async (opts: { mode: string }) => {
+        pureState = opts.mode === 'pure';
+        return { ok: true };
+      }),
+      getAudioOutputInfo: vi.fn(async () => ({
+        sdk: 36,
+        dynamicsProcessing: true,
+        processingActive: !pureState,
+        deviceEqualizerBands: 0,
+        loudnessDb: 0,
+        pureAudio: pureState,
+        decoderFormat: 'audio/raw · 44100 Hz · 2ch',
+        outputDevice: 'Phone speaker',
+      })),
+    };
+    const cap = (window as unknown as { Capacitor?: Record<string, unknown> });
+    const prevCap = cap.Capacitor;
+    cap.Capacitor = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: { PlanadayMedia: nativeMock },
+    };
+    try {
+      const server = { id: 'and-fixture', name: 'Fixture', localUrl: 'http://127.0.0.1:1', remoteUrl: '', username: 'fixture', authMode: 'token' as const, useServerProxy: false };
+      const track = { id: 't1', serverId: server.id, title: 'Tone A', artist: 'Test', album: '', durationSec: 60, suffix: 'wav' };
+      vi.spyOn(offlineMusicManager, 'resolveOfflinePlayableUrl').mockResolvedValue('');
+      vi.spyOn(navidrome, 'resolveNavidromeMediaUrl').mockResolvedValue('http://127.0.0.1:1/rest/stream.view?id=t1&format=raw');
+      const settings = createDefaultSettings();
+      musicPlayer.setContext(server, { ...settings, musicConfig: { ...settings.musicConfig!, audioMode: 'custom', eqEnabled: true, eqBands10Db: [4, 3, 1, -1, -1, 0, 2, 3, 3, 3] } }, 'local_primary');
+      await musicPlayer.playQueue([track], 0, true);
+      await vi.waitFor(() => expect(musicPlayer.getAudioDiagnostics().native?.processingActive).toBe(true));
+      expect(musicPlayer.getAudioDiagnostics().quality).toMatchObject({ requested: 'original', fallback: false });
+      expect(musicPlayer.getAudioDiagnostics().native?.decoderFormat).toBe('audio/raw · 44100 Hz · 2ch');
+
+      // Switch to Pure Audio: diagnostics must refresh processingActive -> false and path -> Android direct
+      musicPlayer.setContext(server, { ...settings, musicConfig: { ...settings.musicConfig!, audioMode: 'pure', eqEnabled: true, eqBands10Db: [4, 3, 1, -1, -1, 0, 2, 3, 3, 3] } }, 'local_primary');
+      await vi.waitFor(() => expect(musicPlayer.getAudioDiagnostics().native?.processingActive).toBe(false));
+      expect(musicPlayer.getAudioDiagnostics().path).toBe('Android direct');
+
+      // Switch back to Custom Audio: diagnostics must refresh processingActive -> true
+      musicPlayer.setContext(server, { ...settings, musicConfig: { ...settings.musicConfig!, audioMode: 'custom', eqEnabled: true, eqBands10Db: [4, 3, 1, -1, -1, 0, 2, 3, 3, 3] } }, 'local_primary');
+      await vi.waitFor(() => expect(musicPlayer.getAudioDiagnostics().native?.processingActive).toBe(true));
+      expect(musicPlayer.getAudioDiagnostics().path).toBe('Android DynamicsProcessing');
+    } finally {
+      cap.Capacitor = prevCap;
+    }
   });
 });

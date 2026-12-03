@@ -214,23 +214,37 @@ jobs:
           node-version: "24"
 
       - name: Run verification gate & build Planaday web bundle
+        shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run build:client
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run verify:bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Copy built web bundle into desktop wrapper
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           Copy-Item -Recurse -Force dist desktop/web
 
       - name: Install desktop dependencies & package portable Windows .exe
+        shell: pwsh
         working-directory: desktop
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           npm install
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run dist:win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Downloadable Windows Desktop App (.exe)
         uses: actions/upload-artifact@v4

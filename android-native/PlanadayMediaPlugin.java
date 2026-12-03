@@ -593,7 +593,7 @@ public class PlanadayMediaPlugin extends Plugin {
                     loudness != null && loudness.optBoolean("normalize", false),
                     loudness == null ? -18f : (float) loudness.optDouble("targetLufs", -18.0));
         }
-        call.resolve(new JSObject().put("ok", svc != null));
+        mainHandler.post(() -> call.resolve(new JSObject().put("ok", svc != null)));
     }
 
     /**
