@@ -11,11 +11,13 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { access, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 const dist = path.resolve(process.argv[2] || 'dist');
 const BOOT_TIMEOUT_MS = 30_000;
+const BROWSER_START_TIMEOUT_MS = 45_000;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -138,7 +140,8 @@ class Cdp {
   }
 }
 
-async function launch(browserPath, profileDir) {
+async function launch(browserPath) {
+  const profileDir = await mkdtemp(path.join(os.tmpdir(), 'planaday-bundle-gate-'));
   const args = [
     '--headless=new',
     `--user-data-dir=${profileDir}`,
@@ -151,27 +154,51 @@ async function launch(browserPath, profileDir) {
     '--no-proxy-server',
     '--disable-gpu',
     '--window-size=1280,860',
-    'about:blank',
   ];
-  if (process.platform === 'linux') args.push('--no-sandbox');
-  const proc = spawn(browserPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  if (process.platform === 'linux') args.push('--no-sandbox', '--disable-dev-shm-usage');
+  args.push('about:blank');
+  const proc = spawn(browserPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   let stderr = '';
-  const wsUrl = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`The browser did not open DevTools.\n${stderr}`)), 20_000);
-    proc.stderr.on('data', (chunk) => {
-      stderr += chunk.toString('utf8');
-      const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) {
-        clearTimeout(timer);
-        resolve(match[1]);
-      }
-    });
-    proc.once('exit', (code) => {
-      clearTimeout(timer);
-      reject(new Error(`The browser exited early (${code}).\n${stderr}`));
-    });
+  let spawnError;
+  proc.once('error', (error) => { spawnError = error; });
+  proc.stderr.on('data', (chunk) => {
+    stderr = (stderr + chunk.toString('utf8')).slice(-8_192);
   });
-  return { proc, httpOrigin: `http://${new URL(wsUrl).host}` };
+
+  const portFile = path.join(profileDir, 'DevToolsActivePort');
+  const deadline = Date.now() + BROWSER_START_TIMEOUT_MS;
+  try {
+    while (Date.now() < deadline) {
+      if (spawnError) throw spawnError;
+      if (proc.exitCode !== null || proc.signalCode !== null) {
+        throw new Error(`Browser exited during startup (${proc.exitCode ?? proc.signalCode}).`);
+      }
+      const portFileContents = await readFile(portFile, 'utf8').catch(() => '');
+      const port = Number(portFileContents.split('\n', 1)[0]);
+      if (Number.isInteger(port) && port > 0 && port <= 65_535) {
+        const httpOrigin = `http://127.0.0.1:${port}`;
+        const version = await fetch(`${httpOrigin}/json/version`, { signal: AbortSignal.timeout(1_000) })
+          .then((res) => res.ok ? res.json() : null)
+          .catch(() => null);
+        if (version?.webSocketDebuggerUrl) return { proc, httpOrigin, profileDir };
+      }
+      await delay(250);
+    }
+    throw new Error(`DevTools was not ready after ${BROWSER_START_TIMEOUT_MS / 1_000} seconds.`);
+  } catch (error) {
+    proc.kill();
+    await rm(profileDir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+    throw new Error(`${browserPath}: ${error.message}\n${stderr}`);
+  }
+}
+
+async function startBrowser(browserPath) {
+  try {
+    return await launch(browserPath);
+  } catch (error) {
+    console.warn(`Browser startup failed. Retrying with a fresh profile.\n${error.message}`);
+  }
+  return launch(browserPath);
 }
 
 const failures = [];
@@ -185,13 +212,14 @@ await access(path.join(dist, 'index.html')).catch(() => {
   throw new Error(`No production build at ${dist}. Run the Vite build first.`);
 });
 const chunks = (await readdir(path.join(dist, 'assets'))).filter((name) => /\.m?js$/.test(name)).sort();
+const browserPath = await findBrowser();
 const server = await serveDist();
 const appOrigin = `http://127.0.0.1:${server.address().port}`;
-const profileDir = await mkdtemp(path.join(os.tmpdir(), 'planaday-bundle-gate-'));
-const browserPath = await findBrowser();
-const { proc, httpOrigin } = await launch(browserPath, profileDir);
+let browser;
 
 try {
+  browser = await startBrowser(browserPath);
+  const { httpOrigin } = browser;
   const target = await (await fetch(`${httpOrigin}/json/new?about:blank`, { method: 'PUT' })).json();
   const cdp = new Cdp(target.webSocketDebuggerUrl);
   await cdp.connect();
@@ -264,9 +292,11 @@ try {
   else fail('application stopped rendering after loading chunks');
   await cdp.send('Browser.close').catch(() => undefined);
 } finally {
-  proc.kill();
   server.close();
-  await rm(profileDir, { recursive: true, force: true }).catch(() => undefined);
+  if (browser) {
+    browser.proc.kill();
+    await rm(browser.profileDir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+  }
 }
 
 console.log(`RESULT ${failures.length === 0 ? 'PASS' : 'FAIL'} (${chunks.length} chunks, ${path.relative(process.cwd(), dist) || dist})`);
