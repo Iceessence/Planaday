@@ -1,5 +1,18 @@
 # Performance baseline
 
+## Prompt 1.10 review timings (5.0.19)
+
+Measured December 3, 2026 on Windows (Node `24.22.3`, Vitest `3.2.7`) against loopback servers in [connectionManagerReview110.test.tsx](../../tests/connectionManagerReview110.test.tsx). These are network-path timings on one computer, not mobile measurements.
+
+| Scenario | Observed | Notes |
+| --- | ---: | --- |
+| Navidrome request while the home address accepts connections and never answers, fallback cached (R110-11) | `1,342 ms` | Check timeout `1,200 ms`; the request timeout is `9,000 ms`. Before 5.0.19 the request waited for the request timeout. |
+| Home Assistant command whose response never arrives (R110-05) | `2,020 ms` | Ends at the `2,000 ms` request timeout with an unknown outcome; no second endpoint is tried. |
+| Navidrome playlist change whose response never arrives (R110-14) | `2,018 ms` | Same rule as Home Assistant. |
+| Sync after a network change with an impersonating device on the old address (R110-02) | `97 ms` | Includes the proof exchange with the real server through a proxy. |
+
+The 5.0.18 figures below labelled "failover" (`0.2–0.5 ms`) measure in-memory endpoint selection with instant mock checks. They are not network failover times. Real failover time is bounded by the check timeout (default `1,200 ms` in these fixtures) when the preferred address does not answer. On a new network, the first Navidrome or Home Assistant request can still wait for its request timeout once.
+
 ## Prompt 1.10 connection manager and failover benchmark (5.0.18)
 
 Measured December 3, 2026 on Windows (Node `24.17.0`, Vitest `3.2.7`, synthetic multi-endpoint fixtures in `tests/connectionManagerPrompt110.test.tsx`, `[BENCH-P110-CONN]`):

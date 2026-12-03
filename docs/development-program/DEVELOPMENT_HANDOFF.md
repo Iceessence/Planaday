@@ -2,6 +2,20 @@
 
 ## Active handoff
 
+**Prompt 1.10 independent review** is complete. Its corrections are released from `f381fb7b93d013efeab77cc4255383dc1c5c612e` on `main` as the unified [5.0.19 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.19-rc.1). [Review record](phases/01.md#prompt-110-independent-review-and-5019-corrections) · [Verification](TESTING_AND_VERIFICATION.md#prompt-110-independent-review-verification-5019)
+
+| Field | Value |
+| --- | --- |
+| Version | 5.0.19, signed Android 5083, Windows x64 portable. Previous publication 5.0.18, Android 5079. |
+| Image | `ghcr.io/iceessence/planaday@sha256:76e34e06832fc2af3af83d76ff6991f7ea32bf9afbed5d238f85a2a523634736`, tagged `:5.0.19` and `:sha-f381fb7`. Docker CI passed 1,330/1,330 across 16 prior images, with `:5.0.18` and `:latest` unchanged. All six release assets downloaded anonymously and matched `SHA256SUMS.txt`. |
+| Verification | 640 tests in 76 files (17 new adversarial regressions), both TypeScript projects, builds and the 35-chunk start-up gate. APK checked locally for package, code, target, debuggable flag and its single permanent signer. Isolated Windows portable `5.0.18` → `5.0.19` → `5.0.18` → `5.0.19` kept data with zero exceptions. No packaged Android install in this review (no emulator on the review computer). |
+| What changed | Planaday addresses prove they hold the device sign-in before receiving the token; checks repeat after network changes; state-changing Home Assistant and Navidrome requests go to one address; manual tests never move traffic; short check timeouts for failback; per-account diagnostics with structural redaction. [ADR-026](ARCHITECTURE_DECISIONS.md) |
+| Compatibility | No Dexie, SQLite or sync protocol change. New device-only setting `syncEndpointProofServerIds`. Servers before 5.0.19 keep the earlier server ID rule. Rolling a server back after a device saw its proof blocks that server on the device until it is upgraded or re-approved. [Migrations](DATABASE_MIGRATIONS.md#prompt-110-review-compatibility-5019) |
+| Owner acceptance | Update Dockge to the 5.0.19 digest first, then Windows, then Android in place. Then run genuine off-LAN cellular/Tailscale failover and the return to home Wi-Fi on the phone and laptop, and confirm live Navidrome, Home Assistant and AI route switching. |
+| Next step | Stop. Prompt 1.10A, 1.10B, 1.11 and later batches need separate owner authorization. 1.10A starts from `main` at the records commit after `f381fb7` with 5.0.19 as the published baseline. Keep `S01.04` open for Prompt 1.12. |
+
+## Prompt 1.10 checkpoint
+
 **Prompt 1.10 — Unified Connection Manager, Secure Endpoint Management and Automatic Failover** (`S01.05`, `S01.06`, Navidrome end-to-end acceptance) is implemented at `37fd8eec04892dc61fa7423c50e93a7952ebbb30` on `main`, verified on automated, packaged Android/Windows, and Docker fixtures, and published as the unified [5.0.18 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.18-rc.1). [Phase record](phases/01.md#prompt-110-unified-connection-manager-secure-endpoint-management-and-automatic-failover) · [Verification](TESTING_AND_VERIFICATION.md#prompt-110-verification)
 
 | Field | Value |
@@ -11,7 +25,7 @@
 | Verification | 623 automated tests across 75 files, both TypeScript projects, client/server production builds, and `npm run verify:bundle` (35/35 chunks, zero exceptions) passed locally and in CI. Signed Android API 36 `5074` → `5079` upgraded in place preserving `firstInstallTime`, `http://localhost` IndexedDB, and byte-identical offline audio, passed offline cold relaunch with zero crashes, and rendered **Settings → Connections & Failover** cleanly on 320px portrait. Packaged Windows portable `5.0.17` → `5.0.18` → `5.0.17` rollback → `5.0.18` re-upgrade preserved data, DPAPI sync token, and `http://127.0.0.1:41932` origin with zero page/console errors and passed live LAN → Tailscale → LAN failover and rogue-server mismatch verification. |
 | Stable identities | Android `com.dayplana.planner` (signer `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`) and `http://localhost`, Windows `http://127.0.0.1:41932`, `dayplana-v2` (Dexie v3), `planaday-offline-music-meta-v1` (Dexie v7), server SQLite schema, and sync protocol 2 are unchanged. Redacted connection diagnostics persist in dedicated local IndexedDB `planaday-connection-diagnostics` (never `window.localStorage` or `db.settings`). |
 | Owner acceptance | Run genuine off-LAN cellular/Tailscale failover and return-to-home Wi-Fi failback on the physical Android phone and Windows laptop; confirm live Navidrome, Home Assistant, and AI route switching; deploy Dockge update by updating only `PLANADAY_IMAGE` when ready. |
-| Next step | Stop here and wait for GPT independent review and separate owner authorization before starting Prompt 1.10A, 1.11–1.14, or Consolidated Prompts 02+. Keep `S01.04` open for Prompt 1.12. |
+| Review | Superseded by the independent review above. 5.0.18 trusted the public server ID alone and could repeat commands; use 5.0.19. |
 
 ## Prompt 1.9 checkpoint
 
