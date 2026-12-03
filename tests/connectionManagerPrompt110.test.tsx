@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 
-import { createDefaultSettings, db, getOrInitSettings, updateSettings } from '../src/core/db';
+import { createDefaultSettings, db, getOrInitSettings, readPersistedConnectionDiagnostics, updateSettings } from '../src/core/db';
 import { createRecord, updateRecord } from '../src/core/repository';
 import { initCredentialStore, resetCredentialStoreForTests } from '../src/core/credentialStore';
 import {
@@ -860,10 +860,10 @@ describe('Prompt 1.10 — Unified Connection Manager, Secure Endpoint Management
     expect(ocrRes.engineUsed).toBe('gpu-paddleocr');
     expect(ocrRes.text).toBe('GPU OCR VIA TAILSCALE');
 
-    // Verify redaction across ALL diagnostics & IndexedDB persistence (ZERO localStorage usage!)
+    // Verify redaction across ALL diagnostics & dedicated IndexedDB persistence (ZERO localStorage & ZERO db.settings pollution!)
     const persisted = await connectionManager.persistDiagnosticsNow();
-    const persistedRow = (await db.settings.get(CONNECTION_DIAGNOSTICS_STORAGE_KEY)) as unknown as { serialized?: string } | undefined;
-    expect(persistedRow?.serialized).toBe(persisted);
+    expect(await readPersistedConnectionDiagnostics()).toBe(persisted);
+    expect(await db.settings.get(CONNECTION_DIAGNOSTICS_STORAGE_KEY)).toBeUndefined();
     expect(window.localStorage.length).toBe(0);
     const exported = connectionManager.exportRedactedDiagnosticsReport(gpuSettings);
     for (const secret of ['ha-super-secret-llat-token', 'sk-super-secret-ai-key-1234567890']) {

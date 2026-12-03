@@ -122,26 +122,33 @@ export function getActiveDatabaseName(): string {
 
 export const db = new DayplanaDB(getActiveDatabaseName());
 
-// Persist redacted Connection Manager diagnostics in IndexedDB (never window.localStorage).
+// Persist redacted Connection Manager diagnostics in a dedicated IndexedDB database
+// (never window.localStorage and never db.settings, so backup/restore snapshots stay pristine).
+const connectionDiagnosticsDb = new Dexie('planaday-connection-diagnostics');
+connectionDiagnosticsDb.version(1).stores({ kv: 'id' });
+const connectionDiagnosticsTable = connectionDiagnosticsDb.table<{ id: string; serialized: string }, string>('kv');
+
+export async function readPersistedConnectionDiagnostics(): Promise<string | null> {
+  try {
+    const row = await connectionDiagnosticsTable.get(CONNECTION_DIAGNOSTICS_STORAGE_KEY);
+    return typeof row?.serialized === 'string' ? row.serialized : null;
+  } catch {
+    return null;
+  }
+}
+
 connectionManager.registerDiagnosticsStore({
-  load: async () => {
-    try {
-      const row = (await db.settings.get(CONNECTION_DIAGNOSTICS_STORAGE_KEY)) as unknown as { serialized?: string } | undefined;
-      return typeof row?.serialized === 'string' ? row.serialized : null;
-    } catch {
-      return null;
-    }
-  },
+  load: readPersistedConnectionDiagnostics,
   save: async (serialized: string) => {
     try {
-      await db.settings.put({ id: CONNECTION_DIAGNOSTICS_STORAGE_KEY, serialized } as unknown as AppSettings);
+      await connectionDiagnosticsTable.put({ id: CONNECTION_DIAGNOSTICS_STORAGE_KEY, serialized });
     } catch {
       // ignore
     }
   },
   clear: async () => {
     try {
-      await db.settings.delete(CONNECTION_DIAGNOSTICS_STORAGE_KEY);
+      await connectionDiagnosticsTable.delete(CONNECTION_DIAGNOSTICS_STORAGE_KEY);
     } catch {
       // ignore
     }
