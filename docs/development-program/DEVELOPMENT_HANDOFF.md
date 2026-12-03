@@ -2,7 +2,20 @@
 
 ## Active handoff
 
-**Prompt 1.8 — Cross-Device Music Ratings, History and Device Statistics** (`MUSIC-SYNC-001`), with the independent Prompt 1.7 review corrections, is implemented, verified on automated, packaged Android API 36, packaged Windows portable and isolated Docker suites, and published as the unified prerelease [v5.0.16-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.16-rc.1). Prompt 1.9 requires separate owner authorization.
+**Prompt 1.9 — Collaboration Artist Statistics and Native Media Preservation** (`MUSIC-ARTIST-001`) is implemented at `7afead872fed07fbc94b6fadd002ee2c029470ee` on `main`, tested on fixtures and published as the unified [5.0.17 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.17-rc.1). [Phase record](phases/01.md#prompt-19-collaboration-artist-statistics-and-native-media-preservation) · [Verification](TESTING_AND_VERIFICATION.md#prompt-19-verification)
+
+| Field | Value |
+| --- | --- |
+| Version | 5.0.17, signed Android 5074, Windows x64 portable. Previous publication 5.0.16, Android 5071. |
+| Image | `ghcr.io/iceessence/planaday@sha256:2205f097886218304849ade45ed7168d3b410bbb733a063827de9f980623f4de`, tagged `:5.0.17` and `:sha-7afead8`. Docker CI passed 1,174/1,174 on 14 previous images. All six public release assets downloaded anonymously and matched their local SHA-256 checks. |
+| Stable identities | Android `com.dayplana.planner` and `http://localhost`, Windows `http://127.0.0.1:41932`, exact event and installation IDs, logical Navidrome library IDs, Dexie v3/v7, and sync protocol 2. |
+| Owner acceptance | Verify the actual library on web, Windows and physical Android. Test offline playback, cover and rating preservation, background/lock-screen/Bluetooth/car controls, scrobble uniqueness and server route failover. |
+| Prompt 1.10 | Wait for separate authorization. Exercise server connection and failover across authorized LAN, remote and offline routes. Preserve `resolveLogicalLibraryId`, registry-confirmed aliases, profile isolation, raw provider credits and optional structured credits. Keep Media3 journal IDs and offline artwork delivery stable. Repeat live route acceptance for statistics and run `npm run verify:bundle` after builds. |
+| Other work | Keep `S01.04` open for 1.12. Prompt 1.10A and subsequent prompts require separate authorization. |
+
+## Prompt 1.8 checkpoint
+
+**Prompt 1.8 — Cross-Device Music Ratings, History and Device Statistics** (`MUSIC-SYNC-001`), with the independent Prompt 1.7 review corrections, shipped as [v5.0.16-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.16-rc.1).
 
 | Field | Value |
 | --- | --- |
@@ -12,13 +25,9 @@
 | Verification | 606 automated tests (73 files), both typechecks and builds, and the production start-up gate (`npm run verify:bundle`, now in all CI builds). Signed Android 5067 → 5071 in-place upgrade with the v7 music stores, byte-identical offline audio and an offline cold start. Windows portable 5.0.15 → 5.0.16 with labelled legacy listens, an exact rating kept and the Stats sync panel. Docker 1,096/1,096 across 13 earlier images. Anonymous downloads and checksums verified. [Verification record](TESTING_AND_VERIFICATION.md#prompt-18-verification) |
 | Compatibility | Package `com.dayplana.planner`, signer `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`, origins `http://localhost` and `http://127.0.0.1:41932`, `dayplana-v2` Dexie v3, server ID, sync epoch and sync protocol v2 are unchanged. `planaday-offline-music-meta-v1` moves additively from v6 to v7. The server adds one index and no configuration. Music sync requires the 5.0.16 server. Older servers return 404 and clients keep data queued. |
 | Release | [v5.0.16-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.16-rc.1) includes Android 5071, the Windows portable and metadata. Docker `ghcr.io/iceessence/planaday@sha256:fca1265deee88adc6381beaa4298e230358245d044bd89e11b3bddf44d015051` (`:5.0.16`, `:sha-c04c647`) is appended to `PREVIOUS_IMAGES`. `latest` keeps `sha256:efd94429…`. The owner's live server still runs 5.0.13; rollout is the owner's. |
-| Owner actions | Update Dockge by changing only `PLANADAY_IMAGE` to the 5.0.16 digest, then Windows, then Android (in place). On each device press Sync Now in Music > Stats & Wrapped, review **Add to This Account** and **Link Libraries** prompts, and confirm ratings and listens appear on the other devices. Test physical Bluetooth, lock-screen and car playback counting each play once. Prompt 1.9 awaits separate authorization. |
+| Owner actions | Update Dockge by changing only `PLANADAY_IMAGE` to the 5.0.16 digest, then Windows, then Android (in place). On each device press Sync Now in Music > Stats & Wrapped, review **Add to This Account** and **Link Libraries** prompts, and confirm ratings and listens appear on the other devices. Test physical Bluetooth, lock-screen and car playback counting each play once. These were the owner checks for the 5.0.16 checkpoint. |
 
-The post-release bundle-gate correction `f10d50d6` passed Android, Windows and verification-only Docker CI, including 1,174/1,174 Docker checks. The 5.0.16 prerelease remains the release to install. [Verification record](TESTING_AND_VERIFICATION.md#prompt-18-verification)
-
-### Next batch: Prompt 1.9 (not started)
-
-`MUSIC-ARTIST-001` collaboration artist statistics and native media preservation. Build artist attribution on the 1.8 event model: use `buildListeningDashboardReport` with `AnalyticsQueryFilter.deviceIds`, keep the `legacy:`, `external:` and `unverified` buckets separate, never re-derive device totals from aggregates, and backfill from stored events. Native Media3 changes must keep deterministic session IDs so replayed events de-duplicate, and must not regress artwork delivery from 1.7. Run `npm run verify:bundle` after every build. Detailed review notes for 1.7 and the 1.8 acceptance matrix are in the ignored local folder.
+The post-release bundle-gate correction `f10d50d6` passed Android, Windows and verification-only Docker CI, including 1,174/1,174 Docker checks. [Verification record](TESTING_AND_VERIFICATION.md#prompt-18-verification)
 
 Update this table after every task. Keep detailed audit evidence and security findings in the ignored local directory.
 
@@ -41,7 +50,3 @@ Follow [AGENTS.md](../../AGENTS.md) and find the authorized batch in the [prompt
 If a session stops mid-phase, record the exact last verified commit, worktree state, unfinished source IDs, tests, and next action in its phase record and in the progress ledger. Repository files, source, Git history, and linked evidence support recovery without the original chat.
 
 Historical baseline material lives in the [prior product specification](../../PLANADAY_MASTER.md), [earlier roadmap](../../PLANADAY_DEVELOPMENT_ROADMAP.md), [legacy feature matrix](../../PLANADAY_FEATURE_MATRIX.csv), and [audit directory](../audits). Use the present program sequence for new phase tracking. Keep historical issue IDs and evidence intact when reconciling results.
-
-## Prompt 1.9 checkpoint
-
-5.0.17 implements the four artist attribution modes and non-destructive media metadata handling. Follow the [phase record](phases/01.md#prompt-19-collaboration-artist-statistics-and-native-media-preservation), [verification evidence](TESTING_AND_VERIFICATION.md#prompt-19-verification), and [migration record](DATABASE_MIGRATIONS.md#prompt-19-artist-credit-compatibility). Keep the original display credits, stable installation and library identities, and session IDs during subsequent work. Prompt 1.10 awaits separate authorization.
