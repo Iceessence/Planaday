@@ -2,7 +2,18 @@
 
 ## Active handoff
 
-**Prompt 1.10A** is in verification on `main`. The candidate is 5.0.20 and the published baseline remains [5.0.19](https://github.com/Iceessence/Planaday/releases/tag/v5.0.19-rc.1). See the [phase record](phases/01.md#prompt-110a-music-playback-and-queue) and [verification](TESTING_AND_VERIFICATION.md#prompt-110a-verification). The next separately authorized batch is 1.10B. Keep `S01.04` open for Prompt 1.12.
+**Prompt 1.10B** is in progress on `main` under the owner's combined 1.10A completion and 1.10B prompt. It starts from the published 1.10A checkpoint below. Stop after 1.10B; Prompt 1.11 needs separate authorization. Keep `S01.04` open for Prompt 1.12.
+
+## Prompt 1.10A checkpoint
+
+**Prompt 1.10A** is complete and published as [v5.0.20-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.20-rc.1) from `591b2d0fd5f2942702563bf4490a3437be2aec20`. [Phase record](phases/01.md#prompt-110a-music-playback-and-queue) · [Verification](TESTING_AND_VERIFICATION.md#5020-release-gates)
+
+| Field | Value |
+| --- | --- |
+| Version | 5.0.20, signed Android 5094, Windows x64 portable. Previous publication 5.0.19, Android 5083. |
+| Image | `ghcr.io/iceessence/planaday@sha256:3ae5fcd05764d61e61deabd293492cfea17f11fc5c9c7e8776907094acef3560`, tagged `:5.0.20` and `:sha-591b2d0`. Docker CI passed 1,408/1,408 across 17 prior images. `:5.0.19` and `:latest` unchanged. |
+| Verification | 648 tests in 76 files, both TypeScript projects, builds and the 35-chunk gate. Signed 5094 on the isolated emulator kept audio bytes, artwork, rating, favorite, pending history and duplicate queue entries, played and paused, and kept the 640 × 320 layout clear. Isolated Windows 5.0.19 → 5.0.20 → 5.0.19 → 5.0.20 kept data with zero exceptions. |
+| Owner acceptance | Update Dockge first, then Windows, then Android in place. Physical accessories, audio focus with real calls and navigation, Android Auto, live libraries, mobile and Tailscale transitions, and optional 30-minute, two-hour and eight-hour playback. |
 
 ## Prompt 1.10 independent review handoff
 
