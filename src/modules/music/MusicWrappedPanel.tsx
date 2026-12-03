@@ -252,7 +252,7 @@ export const MusicWrappedPanel: React.FC<MusicWrappedPanelProps> = ({
                   {wrapped.topArtists.slice(0, 5).map((a, idx) => (
                     <div key={a.key} className="dp-row-between" style={{ fontSize: '0.82rem' }}>
                       <span><strong>#{idx + 1} {a.label}</strong></span>
-                      <span className="dp-muted">{(a.totalListenedSec / 60).toFixed(1)}m · {Number(a.qualifiedPlays.toFixed(2))} {wrapped.artistCredit.allocation === 'equal' ? 'play credits' : 'plays'}</span>
+                      <span className="dp-muted">{(a.totalListenedSec / 60).toFixed(1)}m · {Number(a.qualifiedPlays.toFixed(2))} {wrapped.artistCredit.allocation !== 'full' ? 'play credits' : 'plays'}</span>
                     </div>
                   ))}
                   <hr style={{ border: 0, borderTop: '1px solid var(--dp-border)', margin: '0.3rem 0' }} />

@@ -376,9 +376,13 @@ export const MobileNav: React.FC = () => {
         const ratio = vv.height / window.innerHeight;
         const activeTag = document.activeElement?.tagName;
         const focusedInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || (document.activeElement as HTMLElement | null)?.isContentEditable;
-        setKeyboardOpen(ratio < 0.74 && Boolean(focusedInput));
+        const open = ratio < 0.74 && Boolean(focusedInput);
+        setKeyboardOpen(open);
+        // Prompt 1.10A: the bottom mini-player steps aside for the on-screen keyboard. Playback is unaffected.
+        document.documentElement.dataset.keyboardOpen = open ? 'true' : 'false';
       } else {
         setKeyboardOpen(false);
+        document.documentElement.dataset.keyboardOpen = 'false';
       }
     };
     window.addEventListener('resize', updateViewport);

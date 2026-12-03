@@ -509,6 +509,13 @@
   padding: 0.65rem;
 }
 
+/* Prompt 1.10A: while the on-screen keyboard is open, the bottom mini-player steps aside so it never covers the field
+   being typed in. It stays mounted, so playback and its state are untouched. */
+@media (max-width: 860px) {
+  :root[data-keyboard-open='true'] .dp-music-miniplayer.pos-bottom { display: none; }
+  :root[data-keyboard-open='true']:not([data-mobile-layout='desktop_zoom']) .dp-main-col:has(> .pos-bottom) { padding-bottom: 0; }
+}
+
 /* CRITICAL FIX: Hide mobile nav, FAB & mini-player whenever fullscreen Now Playing is open */
 :root[data-now-playing-open='true'] .dp-mobile-nav,
 :root[data-now-playing-open='true'] .dp-mobile-fab,

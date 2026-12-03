@@ -127,8 +127,10 @@ export function decideMusicOperation(input: {
   if (type === 'music_artist_credit') {
     const previous = existing?.payload as Record<string, unknown> | undefined;
     const policy = payload.policy as Record<string, unknown> | undefined;
+    // Role-Weighted Credit (5.0.21) is stored as Equal Split plus an optional weighting marker for older clients.
     const preference = payload.kind === 'preference' && policy &&
-      ['legacy', 'all', 'main', 'separate'].includes(String(policy.mode)) && ['full', 'equal'].includes(String(policy.allocation));
+      ['legacy', 'all', 'main', 'separate'].includes(String(policy.mode)) && ['full', 'equal'].includes(String(policy.allocation)) &&
+      (policy.weighting === undefined || (policy.allocation === 'equal' && typeof policy.weighting === 'string' && /^[a-z0-9_]{1,40}$/.test(policy.weighting)));
     const creditList = (value: unknown) => value === null || (Array.isArray(value) && value.length > 0 && value.length <= 64 &&
       value.every((c) => c && typeof c.name === 'string' && c.name.trim() && c.name.length <= 300 &&
         ['lead', 'co_primary', 'featured', 'unknown'].includes(c.role)));

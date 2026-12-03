@@ -1,9 +1,26 @@
 export type ArtistCreditRole = 'lead' | 'co_primary' | 'featured' | 'unknown';
 export type ArtistRoleView = 'combined' | 'primary' | 'featured' | 'unknown';
 export type ArtistAttributionMode = 'all' | 'main' | 'separate' | 'legacy';
+/**
+ * Full Credit gives every credited performer one whole credit. Equal Split and Role-Weighted Credit distribute one
+ * event's credit across its performers. Role-Weighted Credit (Prompt 1.10B) weights each primary performer 2 and each
+ * featured performer 1; unresolved performers carry a neutral weight of 1.
+ */
+export type ArtistCreditAllocation = 'full' | 'equal' | 'role_weighted';
 export interface ArtistCreditPolicy {
   mode: ArtistAttributionMode;
-  allocation: 'full' | 'equal';
+  allocation: ArtistCreditAllocation;
+}
+/** Relative weights per role. Kept as data so other ratios can be offered later without changing the engine. */
+export interface ArtistRoleWeights { primary: number; featured: number; unknown: number }
+export const ROLE_WEIGHTED_2_1: Readonly<ArtistRoleWeights> = Object.freeze({ primary: 2, featured: 1, unknown: 1 });
+/**
+ * Stored form of the 2:1 preset. Clients before 5.0.21 accept only `full` and `equal`, so the preset is stored as
+ * Equal Split plus this marker: older clients read it as Equal Split with the same mode instead of discarding it.
+ */
+export const ROLE_WEIGHTED_MARKER = 'role_2_1';
+export function isSplitAllocation(allocation: ArtistCreditAllocation): boolean {
+  return allocation === 'equal' || allocation === 'role_weighted';
 }
 export interface ArtistCredit {
   name: string;
@@ -51,10 +68,19 @@ function boundedText(value: unknown, max: number): string | undefined {
 }
 
 export function readArtistCreditPolicy(value: unknown): ArtistCreditPolicy | undefined {
-  const { mode, allocation } = object(value);
+  const { mode, allocation, weighting } = object(value);
   if (mode !== 'all' && mode !== 'main' && mode !== 'separate' && mode !== 'legacy') return;
+  if (allocation === 'role_weighted') return { mode, allocation };
   if (allocation !== 'full' && allocation !== 'equal') return;
-  return { mode, allocation };
+  // An unknown future weighting stays a split: Equal Split is the safe, normalized fallback.
+  return { mode, allocation: allocation === 'equal' && weighting === ROLE_WEIGHTED_MARKER ? 'role_weighted' : allocation };
+}
+
+/** The synchronized form of a policy, readable by clients that predate Role-Weighted Credit. */
+export function encodeArtistCreditPolicy(policy: ArtistCreditPolicy): Record<string, string> {
+  return policy.allocation === 'role_weighted'
+    ? { mode: policy.mode, allocation: 'equal', weighting: ROLE_WEIGHTED_MARKER }
+    : { mode: policy.mode, allocation: policy.allocation };
 }
 
 export function readArtistCredits(value: unknown): ArtistCredit[] | undefined {
@@ -272,10 +298,29 @@ export function allocateArtistCredit(
     return [{ key, artistKey: key, label, role: 'unknown', weight: 1 }];
   }
   const eligible = policy.mode === 'main' ? [main ?? (list.length === 1 ? unknown : undefined)].filter((entry) => entry !== undefined) : list;
-  const weight = policy.allocation === 'equal' && eligible.length ? 1 / eligible.length : 1;
-  return eligible.flatMap(([artistKey, c]) => {
+  const weights = shareWeights(eligible.map(([, c]) => c.role), policy.allocation);
+  // The denominator always covers every eligible performer, so a role view never re-normalizes its subset.
+  return eligible.flatMap(([artistKey, c], index) => {
     const role = c.role === 'lead' || c.role === 'co_primary' ? 'primary' : c.role;
     if (policy.mode === 'separate' && roleView !== 'combined' && roleView !== role) return [];
-    return [{ key: artistKey, artistKey, label: c.name, entityId: c.providerId, role, weight }];
+    return [{ key: artistKey, artistKey, label: c.name, entityId: c.providerId, role, weight: weights[index] }];
   });
+}
+
+/**
+ * Per-performer credit for one event. Full Credit returns 1 each. Split allocations return non-negative fractions
+ * that sum to 1 for any non-empty list; values are never rounded here.
+ */
+export function shareWeights(
+  roles: readonly ArtistCreditRole[],
+  allocation: ArtistCreditAllocation,
+  ratio: Readonly<ArtistRoleWeights> = ROLE_WEIGHTED_2_1,
+): number[] {
+  if (allocation === 'full' || !roles.length) return roles.map(() => 1);
+  if (allocation === 'equal') return roles.map(() => 1 / roles.length);
+  const raw = roles.map((role) => role === 'lead' || role === 'co_primary' ? ratio.primary : role === 'featured' ? ratio.featured : ratio.unknown);
+  const usable = raw.map((w) => Number.isFinite(w) && w > 0 ? w : 0);
+  const total = usable.reduce((sum, w) => sum + w, 0);
+  // A ratio with no usable weight cannot divide credit; fall back to an equal split rather than NaN.
+  return total > 0 ? usable.map((w) => w / total) : roles.map(() => 1 / roles.length);
 }

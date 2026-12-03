@@ -8,7 +8,7 @@ import type { AppSettings } from './types';
 import type { NavidromeTrack } from './navidrome';
 import {
   addKnownArtist, allocateArtistCredit, artistNameKey, ARTIST_CREDIT_VERSION, compareArtistCreditChanges,
-  LEGACY_ARTIST_POLICY, readArtistCreditRecord, resolveArtistCredit,
+  encodeArtistCreditPolicy, LEGACY_ARTIST_POLICY, readArtistCreditRecord, resolveArtistCredit,
   type ArtistCredit, type ArtistCreditPolicy, type ArtistCreditRecordPayload, type ArtistCreditSource,
   type ArtistRoleView, type ArtistShare, type ResolvedArtistCredit,
 } from './musicArtistCredits';
@@ -77,8 +77,11 @@ export async function saveArtistCreditEdit(profileScope: string, edit: Edit): Pr
     change = { ...stamp, kind: 'correction', libraryId: storageLibrary, trackId, credits,
       previousCredits: prior?.credits ?? null, changedAt: Math.max(stamp.changedAt, (prior?.changedAt ?? 0) + 1) };
   }
-  const payload = readArtistCreditRecord(change);
-  if (!payload) throw new Error('Enter valid artist names and roles.');
+  const parsed = readArtistCreditRecord(change);
+  if (!parsed) throw new Error('Enter valid artist names and roles.');
+  // Store preferences in the form older clients can read (Role-Weighted Credit appears to them as Equal Split).
+  const payload = (parsed.kind === 'preference'
+    ? { ...parsed, policy: encodeArtistCreditPolicy(parsed.policy) } : parsed) as ArtistCreditRecordPayload;
   const id = `mac_${settings.signedInUserId ?? 'local'}_${stableShortHash(JSON.stringify([profileScope, target]))}`;
   const existing = await db.records.get(id);
   const opts = { skipUndo: true, skipRevision: true, skipOutbox: !settings.signedInUserId };
