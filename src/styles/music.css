@@ -480,7 +480,19 @@
 }
 
 @media (max-height: 480px) {
+  .dp-music-miniplayer {
+    max-height: 35dvh;
+    overflow-y: auto;
+  }
   .dp-music-miniplayer.layout-compact .dp-mini-options { display: none; }
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-main-col:has(> .pos-bottom) > .dp-content {
+    padding-block-end: 0.5rem;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 500px) {
+  .dp-music-miniplayer.layout-compact { grid-template-columns: minmax(0, 1fr) auto minmax(5rem, 1fr); }
+  .dp-music-miniplayer.layout-compact .dp-mini-progress { grid-column: auto; }
 }
 
 .dp-music-miniplayer.pos-topbar {
