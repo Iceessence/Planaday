@@ -17,7 +17,7 @@ These instructions cover the clients for the existing port 3000 deployment. Thei
 
 ## Routine update from a published release
 
-Planaday releases from 5.0.4 onward provide a tested server image. Each release includes the commands, digest, checksums, Windows and Android steps, and rollback details. The current prerelease is [v5.0.13-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.13-rc.1).
+Planaday releases from 5.0.4 onward provide a tested server image. Each release includes the commands, digest, checksums, Windows and Android steps, and rollback details. The current prerelease is [v5.0.16-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.16-rc.1).
 
 1. Find the stack, its storage and the current health. Note `serverId` and `syncEpoch`.
 2. `docker pull ghcr.io/iceessence/planaday@<digest from the release>`. The stack uses `pull_policy: never`, so pull first.
@@ -25,6 +25,8 @@ Planaday releases from 5.0.4 onward provide a tested server image. Each release 
 4. Change only the image. Set `PLANADAY_IMAGE=ghcr.io/iceessence/planaday@<digest>` in the stack `.env`, or replace the literal `image:` line if your stack has one. Keep everything else. Deploy.
 5. Check that health reports the new version, the same `serverId` and `syncEpoch`, `authEnabled: true` and a healthy container. Sync one device.
 6. To roll back, put the previous image back and deploy. The release notes say whether the data changed and what was tested.
+
+5.0.16 adds cross-device music listening history and ratings. It needs no new settings, volumes, keys or network changes: change only `PLANADAY_IMAGE`. Update the server before or together with the apps. Older apps keep working, and 5.0.16 apps keep music changes queued until the server is updated. Music records written under 5.0.16 survive a rollback and return after re-upgrading. An older server can send them through its general sync, where 5.0.16 apps skip them and older apps keep them as inactive records, so avoid running an older server for long after music sync has been used.
 
 Use digests, not `latest`. The sections below describe the earlier build-from-source procedure and remain for reference.
 

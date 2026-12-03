@@ -33,3 +33,17 @@ Measured December 2, 2026 on Windows (Node `24.17.0`, Vitest `3.2.7`, synthetic 
 - **1,000 tracks across 100 albums concurrent artwork resolution:** **384 ms** total wall time, coalesced to bounded unique album/coverArt fetches with maximum in-flight provider concurrency `<= 3` (verified via `AsyncSemaphore(3)` and `inFlightProviderFetch`).
 - **Memory & disk bounds:** Bounded lazy ObjectURL cache capped at `96` entries with automatic `URL.revokeObjectURL` eviction; unpinned disk cache capped at `96 MiB` / `1,200` entries with LRU eviction strictly sparing pinned offline covers and manual overrides.
 - **Production bundle verification (`5.0.15`):** `dist/` built cleanly (`2,011` modules in `5.44 s`) and mounted `#root` (`77,794` bytes) in headless Edge/Chromium with `0` uncaught runtime exceptions.
+
+## Prompt 1.8 music sync benchmark (5.0.16)
+
+Measured December 2, 2026 with the synthetic fixtures in `tests/musicSyncPrompt18.test.ts` against a disposable local server (Windows, Node `24.17.0`), and again in GitHub Actions:
+
+| Measure | Local | CI |
+| --- | --- | --- |
+| Record one listen (local write, no network) | ≈0.29 ms | 0.33 ms |
+| Upload 1,250 listens (bounded batches) | ≈630 ms, 7 pushes | 601 ms, 7 pushes |
+| Upload size | ≈1,210 bytes per listen | 1,210 bytes per listen |
+| Paged pull of 1,250 listens on a new device | ≈205 ms | 136 ms |
+| Device-filtered listening report | ≈12 ms | 19 ms |
+
+Uploads are batched and acknowledged, pulls are paged by sequence number using `idx_records_ws_type_seq`, and analytics run on demand rather than per listen. Sync runs within the existing cadence and Sync Now. There is no extra polling.
