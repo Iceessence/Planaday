@@ -113,9 +113,9 @@ describe('Upgrades — Seconds Timers, Post-Now Free Time, Chore Punctuality, Ev
     expect(evAfter.payload.retrospective?.rating).toBe(5);
   });
 
-  it('persists background Docker server push configuration (/api/push-config) cleanly in SQLite', async () => {
+  it('persists non-sensitive push preferences and keeps an unprotected relay destination temporary', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dayplana-push-test-'));
-    const { app } = await buildDayplanaServer({ dataDir: tmpDir, requireAuth: false });
+    const { app, syncDb } = await buildDayplanaServer({ dataDir: tmpDir, requireAuth: false });
     const address = await app.listen({ port: 0, host: '127.0.0.1' });
 
     try {
@@ -134,12 +134,16 @@ describe('Upgrades — Seconds Timers, Post-Now Free Time, Chore Punctuality, Ev
       expect(postRes.ok).toBe(true);
       const getRes = await fetch(`${address}/api/push-config`);
       const cfg = (await getRes.json()) as {
-        ntfyPushUrl: string;
+        destinationConfigured: boolean;
+        credentialStorage: string;
         timeZone: string;
         eventLeadMinutes: number;
         choreReminderTime: string;
       };
-      expect(cfg.ntfyPushUrl).toBe('https://ntfy.sh/dayplana-demo-topic');
+      expect(cfg).not.toHaveProperty('ntfyPushUrl');
+      expect(cfg).toMatchObject({ destinationConfigured: true, credentialStorage: 'temporary' });
+      expect(syncDb.getMeta('ntfy_push_url')).toBeNull();
+      expect(syncDb.getMeta('push_event_lead_min')).toBe('30');
       expect(cfg.timeZone).toBe('America/Los_Angeles');
       expect(cfg.eventLeadMinutes).toBe(30);
       expect(cfg.choreReminderTime).toBe('08:30');

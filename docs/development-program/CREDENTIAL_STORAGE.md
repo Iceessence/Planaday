@@ -1,5 +1,13 @@
 # Credential storage
 
+## Device sign-in replacement and active storage
+
+Planaday 5.0.13 writes a new device sign-in or relay address to the appropriate vault and reads it back before changing the settings reference. The settings write boundary strips populated credential fields regardless of initialization. The Android vault uses the original Keystore alias and stores its encrypted entries in Android's no-backup directory. Windows uses the existing DPAPI vault. A browser uses a nonextractable WebCrypto key and encrypted entries in a separate browser database. Browser vault protection is browser-local. Open a supported HTTPS origin or the installed app when the browser cannot protect a new credential. Earlier browser-encrypted integration entries can be read for migration. App launch, vault failure and reauthentication preserve planner storage.
+
+In **Settings → 3-Mode Sync & Storage → Server Authentication & Device Pairing**, choose **Replace sign-in** while using a saved HTTPS address. The server issues an expiring replacement for the current device. The client can use **Resume replacement** after interruption. Only the replaced device authorization changes, and its existing permissions, account and sync position carry forward. In the Authorized Devices list, review any other obsolete sign-ins that might appear in older backups.
+
+Android still backs up planner data. Historical WebView database journals and backups can retain older bytes, and there is no supported, lossless per-value compaction operation exposed to the app. Replacing or revoking the affected authorization invalidates those old bytes at the server. Restoring a raw server backup from before replacement can restore the old authorization, so recover under the procedure below before exposing the restored server to clients. A notification provider controls access to its own topics and tokens. Update the destination and subscribers and retire the old access at the provider.
+
 Prompt 1.6 (`AUDIT-022`) inventory of where Planaday keeps sign-in material, and how 5.0.12 moves it into protected device storage without signing anyone out. All examples in tests use synthetic values.
 
 ## Inventory

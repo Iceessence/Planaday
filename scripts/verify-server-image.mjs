@@ -165,6 +165,51 @@ docker('kill', '--signal', 'KILL', 'dayplana');
 check('simulated process failure exits with SIGKILL', docker('inspect', 'dayplana', '--format', '{{.State.ExitCode}}').trim() === '137');
 docker('start', 'dayplana');
 await verifyData('restart after process failure', freshSeed.token, freshSeed.state);
+
+async function rotationStep(step, token, rotationId) {
+  const script = `
+    import { readFileSync } from 'node:fs';
+    const { token, rotationId, step } = JSON.parse(readFileSync(0, 'utf8'));
+    const response = await fetch('http://127.0.0.1:3000/api/auth/rotation/' + step, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rotationId }), signal: AbortSignal.timeout(4000),
+    });
+    process.stdout.write(JSON.stringify({ status: response.status, data: await response.json() }));
+  `;
+  return JSON.parse(run('docker', ['exec', '-i', 'dayplana', 'node', '--input-type=module', '-e', script], {
+    input: JSON.stringify({ token, rotationId, step }), stdio: ['pipe', 'pipe', 'inherit'],
+  }));
+}
+
+const firstRotationId = crypto.randomBytes(24).toString('hex');
+const pending = await rotationStep('start', freshSeed.token, firstRotationId);
+check('rotation: start returns a replacement', pending.status === 200 && typeof pending.data.token === 'string');
+if (!pending.data.token) throw new Error('Rotation could not proceed.');
+check('rotation: pending credential has no data access', (await api('GET', '/api/sync/pull', { token: pending.data.token })).status === 401);
+check('rotation: previous credential stays active until confirmation', (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 200);
+docker('restart', 'dayplana');
+await health();
+const resumed = await rotationStep('start', freshSeed.token, firstRotationId);
+check('rotation: interrupted issuance resumes after restart', resumed.status === 200 && resumed.data.token === pending.data.token);
+const confirmed = await rotationStep('confirm', pending.data.token, firstRotationId);
+check('rotation: confirms the stored replacement', confirmed.status === 200);
+const repeated = await rotationStep('confirm', pending.data.token, firstRotationId);
+check('rotation: a lost confirmation can be retried', repeated.status === 200);
+check('rotation: previous credential refused at once', (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 401);
+await verifyData('rotation: new credential', pending.data.token, freshSeed.state);
+docker('restart', 'dayplana');
+await health();
+check('rotation: previous credential still refused after restart', (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 401);
+await verifyData('rotation: new credential after restart', pending.data.token, freshSeed.state);
+if (previous.length) {
+  up(previous.at(-1), fresh);
+  await health();
+  check('rotation: rollback with current data does not resurrect the previous credential',
+    (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 401);
+  await verifyData('rotation: rollback retains replacement', pending.data.token, freshSeed.state);
+  up(candidate, fresh);
+  await verifyData('rotation: re-upgrade keeps the same authorization', pending.data.token, freshSeed.state);
+}
 down();
 
 for (const image of previous) {

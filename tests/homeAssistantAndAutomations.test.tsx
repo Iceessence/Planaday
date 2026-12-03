@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import Dexie from 'dexie';
 import { createDefaultSettings, db, getOrInitSettings } from '../src/core/db';
 import { createRecord } from '../src/core/repository';
 import { deleteVaultSecret, loadVaultSecret, saveVaultSecret } from '../src/core/secureVault';
@@ -26,8 +27,17 @@ describe('Encrypted Secret Vault & Home Assistant Security Guards', () => {
     await saveVaultSecret('test_ha_token', secret);
 
     // Raw stored IndexedDB vault object must NOT contain plaintext secret!
-    const rawVault = await db.settings.get('device-vault-secrets-v1');
-    expect(JSON.stringify(rawVault)).not.toContain(secret);
+    const rawVault = new Dexie('planaday-browser-credential-vault');
+    try {
+      await rawVault.open();
+      const entries = await rawVault.table('entries').toArray();
+      const key = await rawVault.table('keys').get('device');
+      const entry = entries.find(item => item.id.includes('test_ha_token'));
+      expect(Object.prototype.toString.call(entry?.data)).toBe('[object ArrayBuffer]');
+      expect(new TextDecoder().decode(entry.data)).not.toContain(secret);
+      expect(key.key.extractable).toBe(false);
+      expect(JSON.stringify(await db.settings.toArray())).not.toContain(secret);
+    } finally { rawVault.close(); }
 
     const decrypted = await loadVaultSecret('test_ha_token');
     expect(decrypted).toBe(secret);

@@ -45,6 +45,9 @@ export interface MigrationDiagnostics {
     migratedAt: string | null;
     lastError: string | null;
     legacyEntriesRemaining: number;
+    legacySignInMayBeExposed: boolean;
+    legacyNotificationMayBeExposed: boolean;
+    rotatedAt: string | null;
   };
   restoreCheckpointAt: string | null;
   boundServer: string | null;
@@ -164,7 +167,9 @@ async function collectMigrationDiagnostics(settings: AppSettings): Promise<Migra
   }
   const recoveryOptions: string[] = [];
   if (credentials.fields.syncAuthToken === 'unreadable') recoveryOptions.push('Sign in again to resume sync. Planner data and settings on this device are kept.');
-  if (credentials.status === 'fallback') recoveryOptions.push('Credentials are kept unprotected until the secure vault is available again; restart Planaday to retry.');
+  if (credentials.status === 'fallback') recoveryOptions.push('An older credential could not migrate. Reopen Planaday to retry protected storage.');
+  if (credentials.legacySignInMayBeExposed) recoveryOptions.push('Replace this device’s sign-in from Sync settings. Existing system backups may still contain the old value.');
+  if (credentials.legacyNotificationMayBeExposed) recoveryOptions.push('Review the previous notification destination with your relay provider.');
   if (checkpoint) recoveryOptions.push('Undo the most recent restore from Backup & Export.');
   recoveryOptions.push('Restore selected categories from a backup ZIP with preview (connections and sign-in are kept).');
   if (settings.syncServerUrl) recoveryOptions.push('Server SQLite backups can be restored by the server owner without touching this device.');
@@ -180,6 +185,9 @@ async function collectMigrationDiagnostics(settings: AppSettings): Promise<Migra
       migratedAt: credentials.migratedAt,
       lastError: credentials.lastError ? credentials.lastError.slice(0, 160) : null,
       legacyEntriesRemaining: credentials.legacyEntriesRemaining,
+      legacySignInMayBeExposed: credentials.legacySignInMayBeExposed,
+      legacyNotificationMayBeExposed: credentials.legacyNotificationMayBeExposed,
+      rotatedAt: settings.credentialRotatedAt ?? null,
     },
     restoreCheckpointAt: checkpoint?.createdAt ?? null,
     boundServer: shortServerId(settings.signedInServerId ?? settings.lastSyncServerId),
@@ -603,6 +611,7 @@ export function formatSanitizedDiagnosticsReport(snapshot: StorageDiagnosticsSna
       `Previous release on this device: ${m.previousReleaseVersion ? `v${m.previousReleaseVersion} (schema v${m.previousSchemaVersion ?? '?'})` : 'Unknown (first run or not recorded)'}${m.currentReleaseSince ? ` | Current since ${m.currentReleaseSince}` : ''}`,
       `Credential storage: ${m.credentialStorage.status} via ${m.credentialStorage.backend} | Sync sign-in: ${m.credentialStorage.syncToken} | Push topic: ${m.credentialStorage.pushTopic}${m.credentialStorage.legacyEntriesRemaining > 0 ? ` | Older vault entries pending: ${m.credentialStorage.legacyEntriesRemaining}` : ''}`,
       `Credential migration: ${m.credentialStorage.migratedAt ?? 'No migration needed this session'}${m.credentialStorage.lastError ? ` | Last error: ${m.credentialStorage.lastError}` : ''}`,
+      `Previous backup exposure: ${m.credentialStorage.legacySignInMayBeExposed ? 'Replace this device’s sign-in' : 'Review older authorizations as needed'} | Relay review: ${m.credentialStorage.legacyNotificationMayBeExposed ? 'Recommended' : 'No legacy topic detected'}`,
       `Bound sync server: ${m.boundServer ?? 'None'}${m.syncEpoch !== null ? ` (epoch ${m.syncEpoch})` : ''}`,
       `Alarm scheduling: ${m.alarmScheduling.enabledAlarms} enabled alarm(s) | Native scheduler: ${m.alarmScheduling.nativeAvailable ? 'Available' : 'Not available on this platform'}${m.alarmScheduling.notificationsEnabled === null ? '' : ` | Notifications: ${m.alarmScheduling.notificationsEnabled ? 'Allowed' : 'Blocked'}`}${m.alarmScheduling.exactAlarmsAllowed === null ? '' : ` | Exact alarms: ${m.alarmScheduling.exactAlarmsAllowed ? 'Allowed' : 'Not allowed'}`}`,
       `Last restore checkpoint: ${m.restoreCheckpointAt ?? 'None'}`,

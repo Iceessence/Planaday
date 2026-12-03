@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.13',
+    date: '2026-12-02',
+    title: 'Device sign-in replacement and backup protection',
+    highlights: ['Replace this device’s sign-in from Sync settings while keeping your account and other devices connected.'],
+    bugFixes: ['Restoring a backup keeps your approved server addresses and workspace permissions.'],
+    performanceAndSync: ['The sync notification stream uses an authorization header.'],
+    mobileAndUx: ['Storage diagnostics distinguish protected sign-ins from older backup exposure.'],
+    storageAndData: ['Android’s encrypted vault stays in device-only storage. Restore checks for newer edits before undo.'],
+    knownLimitations: ['Older backups still contain the bytes they captured. Replace the affected sign-in and review any previous relay credentials with their provider.'],
+  },
+  {
     version: '5.0.12',
     date: '2026-12-02',
     title: 'Safe restore and protected credentials',

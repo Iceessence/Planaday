@@ -512,9 +512,10 @@ export async function syncPushConfigToServer(
   ntfyPushUrl: string,
   timeZone: string,
   prefs?: Partial<NotificationPreferences>
-): Promise<boolean> {
+): Promise<'saved' | 'temporary' | 'local-only'> {
   try {
-    const base = serverBase.trim().replace(/\/+$/, '');
+    const { isProtectedSyncAddress } = await import('./credentialRotation');
+    const { resolveSyncAuthenticationBase, getCandidateServerBases, testServerConnection } = await import('./sync');
     const body: ServerPushConfigPayload = {
       ntfyPushUrl: ntfyPushUrl.trim(),
       timeZone,
@@ -527,8 +528,19 @@ export async function syncPushConfigToServer(
     };
     const settings = await getOrInitSettings();
     const configured = (settings.syncServerUrl || '').trim().replace(/\/+$/, '');
+    if (serverBase.trim().replace(/\/+$/, '') !== configured) return 'local-only';
+    let base = await resolveSyncAuthenticationBase(settings);
+    if (body.ntfyPushUrl && !isProtectedSyncAddress(base)) {
+      const expected = settings.signedInServerId ?? settings.lastSyncServerId;
+      if (!expected) return 'local-only';
+      const candidates = getCandidateServerBases(settings).filter(isProtectedSyncAddress);
+      const checks = await Promise.all(candidates.map(candidate => testServerConnection(candidate)));
+      const chosen = candidates[checks.findIndex(result => result.ok && result.serverId === expected)];
+      if (chosen === undefined) return 'local-only';
+      base = chosen;
+    }
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (base === configured && settings.syncAuthToken) headers.Authorization = `Bearer ${settings.syncAuthToken}`;
+    if (settings.syncAuthToken) headers.Authorization = `Bearer ${settings.syncAuthToken}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
@@ -536,14 +548,17 @@ export async function syncPushConfigToServer(
         method: 'POST',
         headers,
         signal: controller.signal,
+        credentials: 'omit', cache: 'no-store', redirect: 'error',
         body: JSON.stringify(body),
       });
-      return res.ok;
+      if (!res.ok) return 'local-only';
+      const result = await res.json().catch(() => null) as { config?: { credentialStorage?: string } } | null;
+      return result?.config?.credentialStorage === 'temporary' ? 'temporary' : 'saved';
     } finally {
       clearTimeout(timeout);
     }
   } catch {
-    return false;
+    return 'local-only';
   }
 }
 

@@ -1,6 +1,7 @@
 import { ACCOUNT_DATABASE_KEY, DayplanaDB, LOCAL_DATABASE_NAME, createDefaultSettings, db, getOrInitSettings, mergeSettingsObject } from './db';
 import { resolveSyncAuthenticationBase, selectStoredSyncEndpoint } from './sync';
 import type { AppSettings } from './types';
+import { saveCredentialSettings } from './credentialStore';
 
 interface ServerSession {
   serverId: string;
@@ -19,9 +20,14 @@ function checkServerSession(data: ServerSession): boolean {
     Boolean(data.principal.privateWorkspaceId && ['owner', 'member'].includes(data.principal.role));
 }
 
-async function saveAccountSettings(name: string, makePatch: (previous: AppSettings) => Partial<AppSettings>) {
+async function saveAccountSettings(name: string, makePatch: (previous: AppSettings) => Partial<AppSettings>, token?: string) {
   const destination = name === db.name ? db : new DayplanaDB(name);
   try {
+    if (token !== undefined) {
+      await saveCredentialSettings(destination, { syncAuthToken: token },
+        current => mergeSettingsObject(current ?? createDefaultSettings(), makePatch(current ?? createDefaultSettings())));
+      return;
+    }
     await destination.transaction('rw', destination.settings, async () => {
       const previous = await destination.settings.get('app-settings') ?? createDefaultSettings();
       await destination.settings.put(mergeSettingsObject(previous, makePatch(previous)));
@@ -32,8 +38,6 @@ async function saveAccountSettings(name: string, makePatch: (previous: AppSettin
 }
 
 async function reloadForAccount(name: string) {
-  const { flushCredentialWrites } = await import('./credentialStore');
-  await flushCredentialWrites().catch(() => undefined);
   const { musicPlayer } = await import('./musicPlayer');
   await musicPlayer.stopForAccountChange().catch(() => undefined);
   localStorage.setItem(ACCOUNT_DATABASE_KEY, name);
@@ -76,7 +80,6 @@ export async function activateAccount(base: string, token: string, expectedUserI
       extra.push({ url: base, enabled: true });
     }
     return {
-      syncAuthToken: token,
       operatingMode: 'docker-sync',
       syncServerUrl: keepsAddresses ? previous.syncServerUrl : base,
       syncFallbackUrl: keepsAddresses ? alternate : '',
@@ -92,7 +95,7 @@ export async function activateAccount(base: string, token: string, expectedUserI
         workspaces: [{ id: principal.privateWorkspaceId, name: 'Personal', emoji: '🌿', color: '#4f7a65' }],
       } : {}),
     };
-  });
+  }, token);
   if (name === db.name) return { reloading: false };
   await reloadForAccount(name);
   return { reloading: true };
@@ -117,7 +120,7 @@ export async function signOutAccount(): Promise<void> {
       signal: AbortSignal.timeout(2500), redirect: 'error',
     })).catch(() => undefined);
   }
-  await saveAccountSettings(db.name, () => ({ syncAuthToken: '' }));
+  await saveAccountSettings(db.name, () => ({}), '');
   if (db.name !== guest) await reloadForAccount(guest);
 }
 

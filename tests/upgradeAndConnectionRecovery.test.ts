@@ -1,3 +1,4 @@
+import { seedProtectedSettings } from './credentialFixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateAccount, checkAccountAtStartup } from '../src/core/accountSession';
 import { exportFullJsonBackup, exportFullZipBackup, importZipBackup } from '../src/core/backup';
@@ -27,7 +28,7 @@ describe('Upgrade and connection recovery', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('saves a verified alternate while LAN is unavailable without resetting a session or sync state', async () => {
-    await db.settings.put({ ...signedIn(), syncFallbackUrl: '', lastSyncSeq: 42 });
+    await seedProtectedSettings({ ...signedIn(), syncFallbackUrl: '', lastSyncSeq: 42 });
     const saved = await getOrInitSettings();
     const request = vi.fn<typeof fetch>(async (input, options) => {
       expect(new Headers(options?.headers).has('Authorization')).toBe(false);
@@ -49,7 +50,7 @@ describe('Upgrade and connection recovery', () => {
   });
 
   it('promotes a verified alternate while retaining the original port, session and cursor', async () => {
-    await db.settings.put({ ...signedIn(), lastSyncSeq: 42 });
+    await seedProtectedSettings({ ...signedIn(), lastSyncSeq: 42 });
     const request = vi.fn<typeof fetch>(async (input, options) => {
       expect(new Headers(options?.headers).has('Authorization')).toBe(false);
       expect(String(input)).toMatch(/\/api\/health$/);
@@ -67,7 +68,7 @@ describe('Upgrade and connection recovery', () => {
   });
 
   it('rejects a different primary server before writing the new address in a bound account', async () => {
-    await db.settings.put(signedIn());
+    await seedProtectedSettings(signedIn());
     const request = vi.fn<typeof fetch>(async () => health('srv_other'));
     vi.stubGlobal('fetch', request);
     await expect(updateSettings({ syncServerUrl: remote })).rejects.toThrow(/must verify as your signed-in Planaday server/);
@@ -95,7 +96,7 @@ describe('Upgrade and connection recovery', () => {
   });
 
   it('sends no authenticated storage request to a fallback with a different server identity', async () => {
-    await db.settings.put(signedIn());
+    await seedProtectedSettings(signedIn());
     const request = vi.fn<typeof fetch>(async (input) => {
       if (String(input).startsWith(primary)) throw new TypeError('LAN unavailable');
       return health('srv_other');
@@ -120,7 +121,7 @@ describe('Upgrade and connection recovery', () => {
   });
 
   it('keeps settings on the bound account when signing in through a second address', async () => {
-    await db.settings.put({ ...signedIn(), onboardingCompleted: true, lastSyncSeq: 25 });
+    await seedProtectedSettings({ ...signedIn(), onboardingCompleted: true, lastSyncSeq: 25 });
     const request = vi.fn<typeof fetch>(async () => Response.json({
       serverId: server,
       principal: { userId: 'usr_owner', username: 'owner', displayName: 'Owner', role: 'owner', privateWorkspaceId: 'ws_personal' },
@@ -134,14 +135,14 @@ describe('Upgrade and connection recovery', () => {
 
   it('retains legacy settings and credentials when startup cannot verify the server', async () => {
     const prior = { ...signedIn(), activeWorkspaceId: 'ws_user_legacy', onboardingCompleted: true };
-    await db.settings.put(prior);
+    await seedProtectedSettings(prior);
     const request = vi.fn<typeof fetch>(async () => { throw new TypeError('offline'); });
     await expect(checkAccountAtStartup(request)).rejects.toThrow(/legacy account can be verified/);
-    expect(await db.settings.get('app-settings')).toEqual(prior);
+    expect(await getOrInitSettings()).toMatchObject(prior);
   });
 
   it('excludes legacy plaintext secrets from ordinary exports and restores preferences without rolling back records', async () => {
-    await db.settings.put({ ...signedIn(), plannerTitle: 'Original title', aiApiKey: 'legacy-fixture-key',
+    await seedProtectedSettings({ ...signedIn(), plannerTitle: 'Original title', aiApiKey: 'legacy-fixture-key',
       ntfyPushUrl: 'https://notify.example.test/private-fixture-topic' });
     const note = await createRecord('note', 'Original note', { content: 'Original' });
     const exported = JSON.parse(await exportFullJsonBackup());
@@ -155,7 +156,7 @@ describe('Upgrade and connection recovery', () => {
     expect(await db.outbox.toArray()).toEqual(queue);
     expect(await db.records.get(note.id)).toMatchObject({ title: 'Newer note' });
     expect(await getOrInitSettings()).toMatchObject({
-      plannerTitle: 'Original title', syncAuthToken: 'fixture-device-token', aiApiKey: 'legacy-fixture-key',
+      plannerTitle: 'Original title', syncAuthToken: 'fixture-device-token',
     });
   });
 

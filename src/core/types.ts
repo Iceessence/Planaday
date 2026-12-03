@@ -1785,6 +1785,9 @@ export interface AppSettings {
   syncFallbackEndpoints?: SyncFallbackEndpoint[]; // Extra addresses for this logical Planaday server, ordered by preference.
   /** Random markers for credentials held in the secure vault (Prompt 1.6). Not secret. */
   credentialRefs?: Partial<Record<'syncAuthToken' | 'ntfyPushUrl', string>>;
+  legacySignInMayBeExposed?: boolean;
+  legacyNotificationMayBeExposed?: boolean;
+  credentialRotatedAt?: string;
   syncAuthToken?: string; // Paired device Bearer token stored in IndexedDB (never localStorage) (PD-004 / PF-04)
   lastSyncSeq: number;
   /** Workspace selection fingerprint associated with the pull cursor; absent on older installs. */

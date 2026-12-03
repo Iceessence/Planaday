@@ -4,6 +4,12 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.13] — December 2, 2026 — Phase 01 prerelease, device credential and backup protection
+
+- Device sign-ins are saved to protected storage before settings are committed. Sync keeps the credential out of new live event URLs.
+- Sync settings can replace one device’s sign-in while keeping its account, device identity and workspace permissions.
+- Android uses no-backup storage for the encrypted vault. Restore keeps approved sync addresses and checks for changes before undo.
+
 ## [5.0.12] — December 2, 2026 — Phase 01 prerelease, safe restore and protected credentials
 
 - **Restore from backup** now opens a preview first. It shows what the file contains, what is new, newer or older than this device, what failed validation and how much space is needed, and changes nothing until you choose.

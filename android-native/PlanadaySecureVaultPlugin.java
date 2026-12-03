@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
+import android.util.AtomicFile;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -12,8 +13,14 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.util.Map;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -32,8 +39,34 @@ public class PlanadaySecureVaultPlugin extends Plugin {
         return scope + ":" + name;
     }
 
-    private SharedPreferences storage() {
-        return getContext().getSharedPreferences("planaday_device_secrets_v1", Context.MODE_PRIVATE);
+    private AtomicFile vaultFile() {
+        return new AtomicFile(new File(getContext().getNoBackupFilesDir(), "planaday_device_secrets_v1.json"));
+    }
+
+    private JSONObject readStorage() throws Exception {
+        try {
+            return new JSONObject(new String(vaultFile().readFully(), StandardCharsets.UTF_8));
+        } catch (FileNotFoundException missing) {
+            SharedPreferences legacy = getContext().getSharedPreferences("planaday_device_secrets_v1", Context.MODE_PRIVATE);
+            JSONObject entries = new JSONObject();
+            for (Map.Entry<String, ?> entry : legacy.getAll().entrySet()) {
+                if (entry.getValue() instanceof String) entries.put(entry.getKey(), entry.getValue());
+            }
+            if (entries.length() > 0) saveStorage(entries);
+            return entries;
+        }
+    }
+
+    private void saveStorage(JSONObject entries) throws Exception {
+        AtomicFile file = vaultFile();
+        FileOutputStream stream = file.startWrite();
+        try {
+            stream.write(entries.toString().getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(stream);
+        } catch (Exception error) {
+            file.failWrite(stream);
+            throw error;
+        }
     }
 
     private SecretKey key() throws Exception {
@@ -60,7 +93,7 @@ public class PlanadaySecureVaultPlugin extends Plugin {
     public synchronized void readSecret(PluginCall call) {
         try {
             String entry = entryKey(call);
-            String saved = storage().getString(entry, null);
+            String saved = readStorage().optString(entry, null);
             call.resolve(new JSObject().put("found", saved != null).put("value", saved == null ? "" : decrypt(entry, saved)));
         } catch (Exception error) {
             call.reject("Couldn't read the Android vault");
@@ -71,8 +104,9 @@ public class PlanadaySecureVaultPlugin extends Plugin {
     public synchronized void deleteSecret(PluginCall call) {
         try {
             String entry = entryKey(call);
-            boolean existed = storage().contains(entry);
-            if (existed && !storage().edit().remove(entry).commit()) throw new IllegalStateException("Could not remove vault entry");
+            JSONObject storage = readStorage();
+            boolean existed = storage.remove(entry) != null;
+            if (existed) saveStorage(storage);
             call.resolve(new JSObject().put("deleted", existed));
         } catch (Exception error) {
             call.reject("Couldn't update the Android vault");
@@ -84,7 +118,8 @@ public class PlanadaySecureVaultPlugin extends Plugin {
         try {
             String entry = entryKey(call);
             String value = call.getString("value", "");
-            String saved = storage().getString(entry, null);
+            JSONObject storage = readStorage();
+            String saved = storage.optString(entry, null);
             if (Boolean.TRUE.equals(call.getBoolean("ifMissing", false)) && saved != null) {
                 call.resolve(new JSObject().put("value", decrypt(entry, saved)));
                 return;
@@ -95,7 +130,8 @@ public class PlanadaySecureVaultPlugin extends Plugin {
             cipher.updateAAD(entry.getBytes(StandardCharsets.UTF_8));
             String stored = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":"
                     + Base64.encodeToString(cipher.doFinal(value.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
-            if (!storage().edit().putString(entry, stored).commit()) throw new IllegalStateException("Could not save vault entry");
+            storage.put(entry, stored);
+            saveStorage(storage);
             call.resolve(new JSObject().put("value", value));
         } catch (Exception error) {
             call.reject("Couldn't write the Android vault");

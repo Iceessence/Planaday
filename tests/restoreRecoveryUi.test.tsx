@@ -1,3 +1,4 @@
+import { seedProtectedSettings } from './credentialFixtures';
 // Prompt 1.6: restore preview UI, credential-free diagnostics and the sign-in recovery path.
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -88,7 +89,7 @@ describe('Restore UI and recovery diagnostics', () => {
     const history = recordReleaseHistory();
     expect(history).toMatchObject({ previousVersion: '5.0.10', previousSchema: 3 });
     expect(readReleaseHistory()?.currentVersion).not.toBe('5.0.10');
-    await db.settings.put({ ...createDefaultSettings(), syncServerUrl: 'http://planner.local:3005', syncAuthToken: TOKEN,
+    await seedProtectedSettings({ ...createDefaultSettings(), syncServerUrl: 'http://planner.local:3005', syncAuthToken: TOKEN,
       ntfyPushUrl: 'https://ntfy.example.test/fixture-secret-topic', signedInServerId: 'srv_fixture_identity_0001', signedInUserId: 'usr_owner', lastSyncEpoch: 4 });
     await initCredentialStore(db);
     const settings = await getOrInitSettings();

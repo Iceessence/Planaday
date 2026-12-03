@@ -1,3 +1,4 @@
+import { seedProtectedSettings } from './credentialFixtures';
 // Prompt 1.6 (AUDIT-019 / S01.04): restore previews, validation, granular categories, merge rules, staged
 // failure safety and undo. All credentials below are synthetic fixtures.
 import { strToU8, zipSync } from 'fflate';
@@ -108,7 +109,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('never shows secret values in the preview or the report', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     const file = asFile(backupJson({ records: [rec('rec_a')] }));
     const preview = await previewBackup(file);
     const { report } = await restoreBackupFile(file);
@@ -126,7 +127,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('preserves connections, integrations, notifications, sign-in and device identity by default', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     const { report } = await restoreBackupFile(asFile(backupJson({ records: [rec('rec_a')] })));
     const after = await getOrInitSettings();
     const before = current();
@@ -145,7 +146,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('merges by revision: adds missing, updates older, keeps newer local records', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     await db.records.bulkPut([rec('rec_old', { title: 'Local old', rev: 1 }), rec('rec_new', { title: 'Local newer', rev: 5 })]);
     const file = asFile(backupJson({ records: [
       rec('rec_old', { title: 'Backup newer', rev: 3 }), rec('rec_new', { title: 'Backup older', rev: 2 }), rec('rec_missing'),
@@ -160,7 +161,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('offers skip and explicit replace modes; replace never deletes records missing from the backup', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     await db.records.bulkPut([rec('rec_x', { title: 'Local', rev: 4 }), rec('rec_only_local')]);
     const file = asFile(backupJson({ records: [rec('rec_x', { title: 'Backup', rev: 2 })] }));
     await restoreBackupFile(file, { categories: ['records'], mode: 'skip-existing' });
@@ -171,8 +172,8 @@ describe('Safe restore (AUDIT-019)', () => {
     expect(await db.records.get('rec_only_local')).toBeTruthy();
   });
 
-  it('applies restored sync addresses only after they verify as the current server, never sending the token elsewhere', async () => {
-    await db.settings.put(current());
+  it('keeps manually approved addresses even when a restored address claims the same public server identity', async () => {
+    await seedProtectedSettings(current());
     const file = asFile(backupJson({}, { syncServerUrl: 'http://new-lan.local:3005', syncFallbackUrl: '' }));
     const foreign = vi.fn<typeof fetch>(async (_input, init) => {
       expect(new Headers(init?.headers).has('Authorization')).toBe(false);
@@ -182,13 +183,37 @@ describe('Safe restore (AUDIT-019)', () => {
     expect(refused.report.categoriesSkipped.map(s => s.id)).toContain('connections');
     expect(await getOrInitSettings()).toMatchObject({ syncServerUrl: 'http://planner.local:3005', syncAuthToken: 'fixture-current-token' });
     const same = vi.fn<typeof fetch>(async () => Response.json({ app: 'planaday', ok: true, serverId: 'srv_current' }));
-    const accepted = await restoreBackupFile(file, { categories: ['connections'], fetchImpl: same });
-    expect(accepted.report.categoriesRestored).toContain('connections');
-    expect(await getOrInitSettings()).toMatchObject({ syncServerUrl: 'http://new-lan.local:3005', syncAuthToken: 'fixture-current-token', signedInServerId: 'srv_current' });
+    const refusedLookalike = await restoreBackupFile(file, { categories: ['connections'], fetchImpl: same });
+    expect(refusedLookalike.report.categoriesSkipped.map(s => s.id)).toContain('connections');
+    expect(foreign).not.toHaveBeenCalled();
+    expect(same).not.toHaveBeenCalled();
+    expect(await getOrInitSettings()).toMatchObject({ syncServerUrl: 'http://planner.local:3005', syncAuthToken: 'fixture-current-token', signedInServerId: 'srv_current' });
+  });
+
+  it('keeps local tombstones and skips unapproved workspace or shared-record assignments', async () => {
+    await seedProtectedSettings(current());
+    const deletedAt = '2026-02-02T12:00:00.000Z';
+    await db.records.put(rec('rec_trash', { deletedAt, rev: 1 }));
+    const restore = await restoreBackupFile(asFile(backupJson({
+      records: [rec('rec_trash', { rev: 30 }), rec('rec_foreign', { workspaceId: 'ws_user_other' }),
+        rec('rec_shared', { ownerUserId: 'usr_other', sharePermission: 'edit' })],
+    })));
+    expect(restore.report.records).toMatchObject({ conflictsKeptLocal: 1, unauthorized: 2 });
+    expect(await db.records.get('rec_trash')).toMatchObject({ deletedAt });
+    expect(await db.records.get('rec_foreign')).toBeUndefined();
+    expect(await db.records.get('rec_shared')).toBeUndefined();
+  });
+
+  it('does not undo a same-revision replacement delivered by sync after the restore', async () => {
+    await restoreBackupFile(asFile(backupJson({ records: [rec('rec_arrived')] })));
+    const restored = (await db.records.get('rec_arrived'))!;
+    await db.records.put({ ...restored, title: 'Synced change with the same revision' });
+    expect(await undoLastRestore()).toMatchObject({ recordsTrashed: 0, skippedChangedSince: 1 });
+    expect(await db.records.get('rec_arrived')).toMatchObject({ title: 'Synced change with the same revision', deletedAt: null });
   });
 
   it('validates records: ids, types, fields, sizes, duplicates, unknown types and prototype keys', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     const polluted = '{"__proto__":{"polluted":"yes"},"constructor":{"prototype":{"polluted":"yes"}}}';
     const records = [
       rec('rec_good'),
@@ -223,7 +248,7 @@ describe('Safe restore (AUDIT-019)', () => {
     await expect(previewBackup(asFile(badDigest))).rejects.toMatchObject({ code: 'DATA_DIGEST_MISMATCH' });
     const newer = await previewBackup(asFile(backupJson({ appVersion: '9.0.0', schemaVersion: 9, records: [rec('rec_a', { futureField: { kept: true } } as Partial<LifeRecord>)] })));
     expect(newer.newerThanThisApp).toBe(true);
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     await restoreBackupFile(asFile(backupJson({ appVersion: '9.0.0', records: [rec('rec_a', { futureField: { kept: true } } as Partial<LifeRecord>)] })));
     expect(await db.records.get('rec_a')).toMatchObject({ futureField: { kept: true } });
   });
@@ -241,7 +266,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('verifies attachment checksums, skips damaged files, and stores executable content as inert downloads', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     const good = strToU8('fixture photo bytes');
     const goodHash = await sha256Hex(good.slice().buffer);
     const exe = strToU8('MZ fixture');
@@ -273,7 +298,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('leaves the device unchanged when the restore fails part-way', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     await db.records.put(rec('rec_existing', { title: 'Untouched' }));
     const bytes = strToU8('attachment');
     const hash = await sha256Hex(bytes.slice().buffer);
@@ -288,7 +313,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('refuses before writing when storage is insufficient', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     vi.stubGlobal('navigator', { ...globalThis.navigator, storage: { estimate: async () => ({ quota: 1000, usage: 990 }) } });
     const before = await snapshotDb();
     await expect(restoreBackupFile(asFile(backupJson({ records: [rec('rec_a')] })))).rejects.toMatchObject({ code: 'INSUFFICIENT_STORAGE' });
@@ -296,7 +321,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('refuses records from another account but still allows settings-only restore', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     const file = asFile(backupJson({ records: [rec('rec_a')] }, { signedInUserId: 'usr_someone', signedInServerId: 'srv_current' }));
     const prepared = await prepareBackupRestore(file);
     expect(prepared.preview.accountMismatch).toBe(true);
@@ -307,7 +332,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('keeps restored alarms off and keeps local deletions', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     const alarm = rec('alm_1', { type: 'alarm', payload: { time: '07:00', enabled: true, repeatDays: [1] } });
     await db.records.put({ ...alarm, deletedAt: '2026-07-01T00:00:00.000Z', rev: 3 });
     const { report } = await restoreBackupFile(asFile(backupJson({ records: [alarm, rec('alm_2', { type: 'alarm', payload: { time: '08:00', enabled: true } })] })));
@@ -317,7 +342,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('round-trips a real ZIP export and can undo the restore without hard-deleting anything', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     const kept = await createRecord('note', 'Original', { content: 'v1' });
     const photo = await storeBlob(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }), 'p.png');
     await updateSettings({ themePresetId: 'theme-at-backup' });
@@ -338,7 +363,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('undo leaves records alone that changed after the restore', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     await db.records.put(rec('rec_y', { title: 'Before', rev: 1 }));
     await restoreBackupFile(asFile(backupJson({ records: [rec('rec_y', { title: 'Restored', rev: 4 })] })), { categories: ['records'] });
     await updateRecord('rec_y', { title: 'Edited after restore' });
@@ -366,7 +391,7 @@ describe('Safe restore (AUDIT-019)', () => {
   });
 
   it('restores an older 5.0.x JSON backup without the new metadata', async () => {
-    await db.settings.put(current());
+    await seedProtectedSettings(current());
     const legacy = JSON.parse(backupJson({ records: [rec('rec_legacy')] }));
     delete legacy.appVersion;
     delete legacy.schemaVersion;

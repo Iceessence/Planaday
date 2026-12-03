@@ -1,67 +1,23 @@
-// Prompt 1.6 (AUDIT-022): keep device credentials out of the plaintext settings row.
-//
-// The sync sign-in token and the push topic address used to live in the IndexedDB settings row, beside planner
-// data and inside Android WebView backups. They now live in the existing secure vault (Android Keystore, Windows
-// DPAPI, or the browser's non-extractable WebCrypto key) and are joined back onto the settings row in memory.
-//
-// Rules for the settings row field of each protected credential:
-//   absent      -> the vault holds the value (or there is none)
-//   ''          -> explicitly no credential
-//   non-empty   -> plaintext that is not yet verified in the vault (new value, or the vault is unavailable)
-// A plaintext value is removed only after the vault copy reads back identically. A vault that cannot be read
-// never resets anything: the app keeps its data and settings and asks the person to sign in again.
-import Dexie, { type DBCore, type DBCoreMutateRequest, type DBCoreTable, type Middleware } from 'dexie';
+import Dexie, { type DBCore, type DBCoreTable, type Middleware } from 'dexie';
 import type { AppSettings } from './types';
 
 export const PROTECTED_SETTINGS_FIELDS = ['syncAuthToken', 'ntfyPushUrl'] as const;
 export type ProtectedSettingsField = typeof PROTECTED_SETTINGS_FIELDS[number];
+type Credentials = Partial<Record<ProtectedSettingsField, string>>;
+type References = Partial<Record<ProtectedSettingsField, string>>;
 
-/** Vault entry names (scoped by account database). Never change these: existing devices depend on them. */
+/** Preserve the native vault namespace and these names for reading 5.0.12 and earlier. */
 export const CREDENTIAL_VAULT_NAMES: Record<ProtectedSettingsField, string> = {
   syncAuthToken: 'sync_auth_token_v1',
   ntfyPushUrl: 'ntfy_push_url_v1',
 };
-const AI_KEY_VAULT_NAME = 'planaday_ai_api_key_v1';
-const SETTINGS_ROW_ID = 'app-settings';
-const CHANNEL_NAME = 'planaday-credentials-v1';
 
-export type CredentialFieldState = 'none' | 'protected' | 'plaintext-pending' | 'plaintext-fallback' | 'unreadable';
-export type CredentialStoreStatus =
-  | 'not-started'
-  | 'protected'
-  | 'reauthentication-required'
-  | 'fallback'
-  | 'unavailable';
-
-/** The vault operations this module uses; tests may inject failing or unreadable vaults. */
 export interface CredentialVaultOps {
   backend(): Promise<string>;
   read(scope: string, name: string): Promise<{ status: 'found' | 'missing' | 'unreadable'; value: string }>;
   write(scope: string, name: string, value: string): Promise<void>;
 }
 
-async function defaultVaultOps(): Promise<CredentialVaultOps> {
-  const vault = await import('./secureVault');
-  return { backend: vault.getVaultBackend, read: vault.readVaultEntry, write: vault.writeVaultEntry };
-}
-
-interface ScopeState {
-  status: CredentialStoreStatus;
-  backend: string;
-  fields: Record<ProtectedSettingsField, CredentialFieldState>;
-  /** Values verified in the vault; '' = verified none. Never logged or reported. */
-  secured: Partial<Record<ProtectedSettingsField, string>>;
-  /** Random markers stored in the row; a different marker means another window changed the credential. */
-  refs: Partial<Record<ProtectedSettingsField, string>>;
-  migratedAt: string | null;
-  lastError: string | null;
-  queue: Promise<void>;
-  database: VaultDatabase | null;
-  vault: CredentialVaultOps | null;
-  legacyEntriesRemaining: number;
-}
-
-/** The slice of DayplanaDB this module needs (kept structural to avoid an import cycle with db.ts). */
 export interface VaultDatabase {
   name: string;
   settings: {
@@ -71,197 +27,109 @@ export interface VaultDatabase {
   transaction<T>(mode: 'rw', table: unknown, scope: () => Promise<T>): Promise<T>;
 }
 
+export type CredentialFieldState = 'none' | 'protected' | 'plaintext-fallback' | 'unreadable';
+export type CredentialStoreStatus = 'not-started' | 'protected' | 'reauthentication-required' | 'fallback' | 'unavailable';
+
 export interface CredentialStorageSnapshot {
   status: CredentialStoreStatus;
   backend: string;
-  /** Integration secrets still in the older browser vault (-1: could not check). */
   legacyEntriesRemaining: number;
   fields: Record<ProtectedSettingsField, CredentialFieldState>;
   migratedAt: string | null;
   lastError: string | null;
+  legacySignInMayBeExposed: boolean;
+  legacyNotificationMayBeExposed: boolean;
+}
+
+interface ScopeState extends CredentialStorageSnapshot {
+  values: Credentials;
+  refs: References;
+  database: VaultDatabase;
+  vault: CredentialVaultOps;
+  queue: Promise<unknown>;
+  hydration: Promise<void>;
+  hydrating: boolean;
 }
 
 const scopes = new Map<string, ScopeState>();
-let channel: BroadcastChannel | null = null;
+const listeners = new Set<() => void>();
+let channel: BroadcastChannel | undefined;
 
-function newScopeState(): ScopeState {
+export function subscribeCredentialStorage(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function notify() {
+  for (const listener of listeners) listener();
+}
+
+export function randomCredentialId(): string {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(24));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function credentialVaultEntryName(field: ProtectedSettingsField, ref?: string): string {
+  return ref?.startsWith('v2_') ? CREDENTIAL_VAULT_NAMES[field] + '_' + ref : CREDENTIAL_VAULT_NAMES[field];
+}
+
+function initialSnapshot(): CredentialStorageSnapshot {
   return {
-    status: 'not-started',
-    backend: 'unknown',
-    fields: { syncAuthToken: 'none', ntfyPushUrl: 'none' },
-    secured: {},
-    refs: {},
-    migratedAt: null,
-    lastError: null,
-    queue: Promise.resolve(),
-    database: null,
-    vault: null,
-    legacyEntriesRemaining: 0,
+    status: 'not-started', backend: 'unknown', legacyEntriesRemaining: 0,
+    fields: { syncAuthToken: 'none', ntfyPushUrl: 'none' }, migratedAt: null, lastError: null,
+    legacySignInMayBeExposed: false, legacyNotificationMayBeExposed: false,
   };
 }
 
-function active(state: ScopeState | undefined): state is ScopeState {
-  return Boolean(state && state.status !== 'not-started');
+function updateStatus(state: ScopeState) {
+  const fields = Object.values(state.fields);
+  state.status = fields.includes('unreadable') ? 'reauthentication-required'
+    : fields.includes('plaintext-fallback') ? 'fallback'
+    : state.backend === 'unknown' ? 'unavailable' : 'protected';
 }
 
-function randomRef(): string {
-  const bytes = new Uint8Array(9);
-  globalThis.crypto?.getRandomValues?.(bytes);
-  return `cr_${Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')}`;
+function stripCredentials(row: AppSettings): AppSettings {
+  const { syncAuthToken: _token, ntfyPushUrl: _push, aiApiKey: _ai, ...metadata } = row;
+  if (metadata.entitlement?.purchaseToken) {
+    const { purchaseToken: _purchase, ...entitlement } = metadata.entitlement;
+    metadata.entitlement = entitlement;
+  }
+  return metadata as AppSettings;
 }
 
-function isSettingsRow(value: unknown): value is AppSettings & Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && (value as { id?: unknown }).id === SETTINGS_ROW_ID;
+function isSettingsRow(value: unknown): value is AppSettings {
+  return Boolean(value && typeof value === 'object' && (value as AppSettings).id === 'app-settings');
 }
 
-function refreshStatus(state: ScopeState) {
-  const values = Object.values(state.fields);
-  state.status = values.includes('unreadable')
-    ? 'reauthentication-required'
-    : values.includes('plaintext-fallback') ? 'fallback' : 'protected';
-}
-
-/** Called synchronously for every settings row written through Dexie. */
-function onWrite(scope: string, row: AppSettings & Record<string, unknown>): AppSettings {
-  const state = scopes.get(scope);
-  if (!active(state)) return row;
-  const out: Record<string, unknown> = { ...row };
+function project(state: ScopeState | undefined, row: AppSettings): AppSettings {
+  if (state?.hydrating) return row;
+  const result = stripCredentials(row);
+  if (!state) return result;
   for (const field of PROTECTED_SETTINGS_FIELDS) {
-    if (!(field in row)) continue;
-    const value = row[field];
-    if (value === undefined || value === null || value === '') {
-      // A lost device key is not a reason to delete the entry: a new value overwrites it later.
-      if (state.fields[field] === 'unreadable') {
-        delete out[field];
-        continue;
-      }
-      out[field] = '';
-      if (state.secured[field] !== '') {
-        state.secured[field] = '';
-        state.fields[field] = 'none';
-        schedule(scope, field, '');
-      }
+    const ref = row.credentialRefs?.[field];
+    if (ref !== state.refs[field]) {
+      void Dexie.ignoreTransaction(() => refreshScope(state, row));
       continue;
     }
-    if (typeof value !== 'string') continue;
-    if (state.secured[field] === value && state.fields[field] === 'protected') {
-      delete out[field];
-      continue;
-    }
-    state.fields[field] = 'plaintext-pending';
-    schedule(scope, field, value);
+    const value = state.values[field];
+    if (value !== undefined) result[field] = value;
   }
-  const refs = row.credentialRefs as Record<string, string> | undefined;
-  if (refs === undefined && Object.keys(state.refs).length) out.credentialRefs = { ...state.refs };
-  return out as unknown as AppSettings;
+  return result;
 }
 
-/** Called for every settings row read through Dexie. */
-function onRead(scope: string, row: AppSettings & Record<string, unknown>): AppSettings {
-  const state = scopes.get(scope);
-  if (!active(state)) return row;
-  let out: Record<string, unknown> | null = null;
-  const refs = (row.credentialRefs ?? {}) as Partial<Record<ProtectedSettingsField, string>>;
+function sanitizeWrite(state: ScopeState | undefined, row: AppSettings): AppSettings {
+  const clean = stripCredentials(row);
   for (const field of PROTECTED_SETTINGS_FIELDS) {
-    if (field in row && row[field] !== undefined) continue;
-    const secured = state.secured[field];
-    if (!secured) continue;
-    if (refs[field] && state.refs[field] && refs[field] !== state.refs[field]) {
-      // Another window stored a newer credential. Do not hand out the stale one; refresh in the background.
-      void refreshFromVault(scope, field);
-      continue;
+    // A failed legacy migration can keep using the old value in this session. Subsequent writes
+    // cannot create another plaintext copy. Leave a recovery marker if the vault is still unavailable.
+    if (!clean.credentialRefs?.[field] && state?.fields[field] === 'plaintext-fallback' && row[field]) {
+      clean.credentialRefs = { ...clean.credentialRefs, [field]: 'recover' };
     }
-    out ??= { ...row };
-    out[field] = secured;
   }
-  return (out ?? row) as unknown as AppSettings;
+  return clean;
 }
 
-function schedule(scope: string, field: ProtectedSettingsField, value: string) {
-  const state = scopes.get(scope);
-  if (!state) return;
-  // Run outside the caller's transaction: the vault write must not join (or outlive) the settings write.
-  state.queue = state.queue.then(() => Dexie.ignoreTransaction(() => persist(scope, field, value))).catch(() => undefined);
-}
-
-async function persist(scope: string, field: ProtectedSettingsField, value: string): Promise<void> {
-  const state = scopes.get(scope);
-  if (!state || !state.database) return;
-  let vault: CredentialVaultOps;
-  try {
-    vault = state.vault ?? await defaultVaultOps();
-    await vault.write(scope, CREDENTIAL_VAULT_NAMES[field], value);
-    const check = await vault.read(scope, CREDENTIAL_VAULT_NAMES[field]);
-    const ok = value ? check.status === 'found' && check.value === value : check.status === 'missing';
-    if (!ok) throw new Error('The protected copy did not read back correctly.');
-  } catch (error) {
-    if (value) state.fields[field] = 'plaintext-fallback';
-    state.lastError = error instanceof Error ? error.message : 'The secure vault refused the credential.';
-    refreshStatus(state);
-    return;
-  }
-  if (!value) {
-    state.secured[field] = '';
-    state.fields[field] = 'none';
-    refreshStatus(state);
-    return;
-  }
-  // Verified: drop the plaintext copy, but only if the row still holds exactly this value.
-  const ref = randomRef();
-  const database = state.database;
-  const outcome = await database.transaction('rw', (database as unknown as { settings: unknown }).settings, async () => {
-    const row = await database.settings.get(SETTINGS_ROW_ID) as (AppSettings & Record<string, unknown>) | undefined;
-    if (!row) return 'gone' as const;
-    if (row[field] !== value) return field in row && row[field] !== undefined ? 'superseded' as const : 'not-written' as const;
-    const next: Record<string, unknown> = { ...row, credentialRefs: { ...(row.credentialRefs as object ?? {}), [field]: ref } };
-    delete next[field];
-    state.secured[field] = value;
-    state.fields[field] = 'protected';
-    state.refs[field] = ref;
-    await database.settings.put(next as unknown as AppSettings);
-    return 'stripped' as const;
-  }).catch(() => 'failed' as const);
-  if (outcome === 'not-written') {
-    // The settings write that carried this value never committed: put the vault back to the verified value.
-    await vault.write(scope, CREDENTIAL_VAULT_NAMES[field], state.secured[field] ?? '').catch(() => undefined);
-    state.fields[field] = state.secured[field] ? 'protected' : 'none';
-  }
-  if (outcome === 'stripped') {
-    state.migratedAt = new Date().toISOString();
-    state.lastError = null;
-    channel?.postMessage({ scope, field });
-  } else if (state.fields[field] === 'plaintext-pending') {
-    state.fields[field] = 'plaintext-fallback';
-  }
-  refreshStatus(state);
-}
-
-async function refreshFromVault(scope: string, field: ProtectedSettingsField): Promise<void> {
-  const state = scopes.get(scope);
-  if (!state?.database) return;
-  const vault = state.vault ?? await defaultVaultOps();
-  const entry = await vault.read(scope, CREDENTIAL_VAULT_NAMES[field]).catch(() => ({ status: 'unreadable' as const, value: '' }));
-  const row = await state.database.settings.get(SETTINGS_ROW_ID).catch(() => undefined) as (AppSettings & Record<string, unknown>) | undefined;
-  const ref = (row?.credentialRefs as Partial<Record<ProtectedSettingsField, string>> | undefined)?.[field];
-  if (entry.status === 'found') {
-    state.secured[field] = entry.value;
-    state.fields[field] = 'protected';
-    if (ref) state.refs[field] = ref;
-  } else if (entry.status === 'missing' && !(ref && row && !(field in row && row[field] !== undefined))) {
-    state.secured[field] = '';
-    state.fields[field] = 'none';
-    if (ref) state.refs[field] = ref;
-  } else {
-    // The newer credential cannot be read here. Never fall back to the superseded one; adopt the marker so reads
-    // stop re-triggering this refresh, and ask for sign-in again.
-    state.secured[field] = '';
-    state.fields[field] = 'unreadable';
-    if (ref) state.refs[field] = ref;
-  }
-  refreshStatus(state);
-}
-
-/** Dexie middleware registered on every DayplanaDB instance. Inactive until initCredentialStore runs. */
+/** Final write boundary. It applies before initialization and to direct mutations, bulk writes and updates. */
 export function createCredentialMiddleware(scopeName: string): Middleware<DBCore> {
   return {
     stack: 'dbcore',
@@ -269,29 +137,28 @@ export function createCredentialMiddleware(scopeName: string): Middleware<DBCore
     create(down) {
       return {
         ...down,
-        table(tableName: string): DBCoreTable {
-          const table = down.table(tableName);
-          if (tableName !== 'settings') return table;
+        table(name: string): DBCoreTable {
+          const table = down.table(name);
+          if (name !== 'settings') return table;
+          const read = (value: unknown) => isSettingsRow(value) ? project(scopes.get(scopeName), value) : value;
           return {
             ...table,
-            mutate(req: DBCoreMutateRequest) {
-              if ((req.type === 'put' || req.type === 'add') && active(scopes.get(scopeName))) {
-                const values = req.values.map(value => isSettingsRow(value) ? onWrite(scopeName, value) : value);
-                return table.mutate({ ...req, values } as DBCoreMutateRequest);
+            mutate(request) {
+              if (request.type !== 'put' && request.type !== 'add') return table.mutate(request);
+              // Dexie can forward partial updates to a lower middleware. Never forward secret changes there either.
+              const safe = { ...request, values: request.values.map(value =>
+                isSettingsRow(value) ? sanitizeWrite(scopes.get(scopeName), value) : value) };
+              if ('changeSpec' in safe && safe.changeSpec) {
+                safe.changeSpec = Object.fromEntries(Object.entries(safe.changeSpec).filter(([name]) =>
+                  !['syncAuthToken', 'ntfyPushUrl', 'aiApiKey'].includes(name.split('.')[0]) &&
+                  name !== 'entitlement.purchaseToken'));
               }
-              return table.mutate(req);
+              return table.mutate(safe);
             },
-            get(req) {
-              return table.get(req).then(value => isSettingsRow(value) ? onRead(scopeName, value) : value);
-            },
-            getMany(req) {
-              return table.getMany(req).then(values => values.map(value => isSettingsRow(value) ? onRead(scopeName, value) : value));
-            },
-            query(req) {
-              return table.query(req).then(result => req.values
-                ? { ...result, result: result.result.map(value => isSettingsRow(value) ? onRead(scopeName, value) : value) }
-                : result);
-            },
+            get: request => table.get(request).then(read),
+            getMany: request => table.getMany(request).then(values => values.map(read)),
+            query: request => table.query(request).then(result =>
+              request.values ? { ...result, result: result.result.map(read) } : result),
           };
         },
       };
@@ -299,132 +166,237 @@ export function createCredentialMiddleware(scopeName: string): Middleware<DBCore
   };
 }
 
-/**
- * Hydrate the credential cache for the active database and finish any pending migration. Must run before the
- * first settings read of a session. Safe to repeat; never deletes a working credential.
- */
-export async function initCredentialStore(database: VaultDatabase, options: { vault?: CredentialVaultOps } = {}): Promise<CredentialStorageSnapshot> {
-  const scope = database.name;
-  const state = newScopeState();
-  state.database = database;
-  scopes.set(scope, state);
-  let row: (AppSettings & Record<string, unknown>) | undefined;
-  let hydrated = false;
-  try {
-    row = await database.settings.get(SETTINGS_ROW_ID) as (AppSettings & Record<string, unknown>) | undefined;
-    const vault = options.vault ?? await defaultVaultOps();
-    state.vault = vault;
-    const readVaultEntry = vault.read;
-    const writeVaultEntry = vault.write;
-    state.backend = await vault.backend();
-    const pending: Array<[ProtectedSettingsField, string]> = [];
-    for (const field of PROTECTED_SETTINGS_FIELDS) {
-      const stored = row?.[field];
-      if (typeof stored === 'string' && stored) {
-        pending.push([field, stored]);
-        state.fields[field] = 'plaintext-pending';
-        continue;
-      }
-      if (stored === '') {
-        state.secured[field] = '';
-        state.fields[field] = 'none';
-        continue;
-      }
-      const entry = await readVaultEntry(scope, CREDENTIAL_VAULT_NAMES[field]);
-      const marked = Boolean((row?.credentialRefs as Partial<Record<ProtectedSettingsField, string>> | undefined)?.[field]);
-      if (entry.status === 'found') {
-        state.secured[field] = entry.value;
-        state.fields[field] = 'protected';
-      } else if (entry.status === 'missing' && !marked) {
-        state.secured[field] = '';
-        state.fields[field] = 'none';
-      } else {
-        // Unreadable, or missing although this row recorded a verified vault copy (for example after an Android
-        // system restore, which deliberately leaves device-bound secrets behind): ask to sign in again.
-        state.fields[field] = 'unreadable';
-      }
-      const ref = (row?.credentialRefs as Partial<Record<ProtectedSettingsField, string>> | undefined)?.[field];
-      if (ref) state.refs[field] = ref;
-    }
-    refreshStatus(state);
-    hydrated = true;
-    // One-time move of the pre-vault AI key left in old settings rows (the app already reads it from the vault).
-    // Optional: a failure here is reported but never undoes the hydrated credentials above.
-    const aiRow = row;
-    if (aiRow && typeof aiRow.aiApiKey === 'string' && aiRow.aiApiKey.trim()) {
-      try {
-        const legacyKey = aiRow.aiApiKey.trim();
-        const existing = await readVaultEntry(scope, AI_KEY_VAULT_NAME);
-        if (existing.status === 'missing') await writeVaultEntry(scope, AI_KEY_VAULT_NAME, legacyKey);
-        const check = await readVaultEntry(scope, AI_KEY_VAULT_NAME);
-        if (check.status === 'found' && check.value === legacyKey) {
-          await database.transaction('rw', (database as unknown as { settings: unknown }).settings, async () => {
-            const current = await database.settings.get(SETTINGS_ROW_ID);
-            if (current && current.aiApiKey?.trim() === legacyKey) await database.settings.put({ ...current, aiApiKey: '' });
-          });
-        }
-      } catch (error) {
-        state.lastError = error instanceof Error ? error.message : 'The AI key could not be protected yet.';
-      }
-    }
-    for (const [field, value] of pending) await persist(scope, field, value);
-    if (!options.vault && state.backend !== 'webcrypto-indexeddb') {
-      const { migrateLegacyVaultEntries } = await import('./secureVault');
-      const legacy = await migrateLegacyVaultEntries().catch(() => ({ migrated: 0, remaining: -1 }));
-      state.legacyEntriesRemaining = legacy.remaining;
-    }
-  } catch (error) {
-    state.lastError = error instanceof Error ? error.message : 'The secure vault is unavailable.';
-    if (!hydrated) {
-      // The vault could not be reached. Plaintext keeps working, a credential the row says is in the vault is
-      // reported as unreadable (sign in again), and routine saves cannot overwrite it while protection is down.
-      for (const field of PROTECTED_SETTINGS_FIELDS) {
-        const stored = row?.[field];
-        const marked = Boolean((row?.credentialRefs as Partial<Record<ProtectedSettingsField, string>> | undefined)?.[field]);
-        state.secured[field] = '';
-        if (typeof stored === 'string' && stored) state.fields[field] = 'plaintext-fallback';
-        else if (stored === undefined && marked) state.fields[field] = 'unreadable';
-        else state.fields[field] = 'none';
-      }
-      refreshStatus(state);
-      if (state.status === 'protected') state.status = 'unavailable';
-    }
-  }
-  if (!channel && typeof BroadcastChannel !== 'undefined') {
-    channel = new BroadcastChannel(CHANNEL_NAME);
-    channel.onmessage = event => {
-      const data = event.data as { scope?: string; field?: ProtectedSettingsField } | undefined;
-      if (data?.scope && data.field && PROTECTED_SETTINGS_FIELDS.includes(data.field)) void refreshFromVault(data.scope, data.field);
-    };
-  }
-  return getCredentialStorageSnapshot(scope);
+async function protectedRead(state: ScopeState, field: ProtectedSettingsField, ref?: string) {
+  if (ref === 'none') return { value: '', kind: 'none' as const };
+  if (ref === 'recover') return { value: undefined, kind: 'unreadable' as const };
+  const entry = await state.vault.read(state.database.name, credentialVaultEntryName(field, ref))
+    .catch(() => ({ status: 'unreadable' as const, value: '' }));
+  if (entry.status === 'found') return { value: entry.value, kind: 'protected' as const };
+  return !ref ? { value: '', kind: 'none' as const }
+    : { value: undefined, kind: 'unreadable' as const };
 }
 
-/** Wait for queued vault writes (call before reloading the page after a sign-in). */
+async function refreshScope(state: ScopeState, row: AppSettings) {
+  const incoming = row.credentialRefs ?? {};
+  const prior = state.refs;
+  const changes = await Promise.all(PROTECTED_SETTINGS_FIELDS
+    .filter(field => incoming[field] !== prior[field])
+    .map(async field => ({ field, ...(await protectedRead(state, field, incoming[field])) })));
+  if (!changes.length || prior !== state.refs) return;
+  state.refs = { ...incoming };
+  for (const { field, kind, value } of changes) {
+    state.fields[field] = kind;
+    state.values[field] = value;
+  }
+  state.legacySignInMayBeExposed = row.legacySignInMayBeExposed ?? state.legacySignInMayBeExposed;
+  state.legacyNotificationMayBeExposed = row.legacyNotificationMayBeExposed ?? state.legacyNotificationMayBeExposed;
+  updateStatus(state);
+  notify();
+}
+
+async function validateVaultWrite(state: ScopeState, name: string, value: string) {
+  await state.vault.write(state.database.name, name, value);
+  const check = await state.vault.read(state.database.name, name);
+  if (value ? check.status !== 'found' || check.value !== value : check.status !== 'missing') {
+    throw new Error('Credential storage could not read back the saved value.');
+  }
+}
+
+async function commitCredentials(
+  state: ScopeState, values: Credentials, nextRow: (current: AppSettings | undefined) => AppSettings | null,
+): Promise<AppSettings | null> {
+  const { database } = state;
+  const staged: References = {};
+  let retired: References = {};
+  let row: AppSettings | null;
+  try {
+    for (const field of PROTECTED_SETTINGS_FIELDS) {
+      const value = values[field];
+      if (value === undefined) continue;
+      const ref = value ? 'v2_' + randomCredentialId() : 'none';
+      staged[field] = ref;
+      if (value) await validateVaultWrite(state, credentialVaultEntryName(field, ref), value);
+    }
+    row = await database.transaction('rw', database.settings, async () => {
+      const current = await database.settings.get('app-settings');
+      const next = nextRow(current);
+      if (!next) return null;
+      retired = { ...current?.credentialRefs };
+      const metadata = {
+        ...stripCredentials(next),
+        credentialRefs: { ...current?.credentialRefs, ...staged },
+      };
+      await database.settings.put(metadata);
+      return metadata;
+    });
+  } catch {
+    state.lastError = 'Could not safely save the credential. Your existing sign-in and planner data were kept.';
+    notify();
+    row = null;
+  }
+  if (!row) {
+    for (const field of PROTECTED_SETTINGS_FIELDS) {
+      const ref = staged[field];
+      if (ref?.startsWith('v2_')) await state.vault.write(database.name, credentialVaultEntryName(field, ref), '').catch(() => undefined);
+    }
+    return null;
+  }
+  state.refs = { ...state.refs, ...staged };
+  for (const field of PROTECTED_SETTINGS_FIELDS) {
+    if (values[field] === undefined) continue;
+    state.values[field] = values[field];
+    state.fields[field] = values[field] ? 'protected' : 'none';
+  }
+  state.lastError = null;
+  state.legacySignInMayBeExposed = Boolean(row.legacySignInMayBeExposed);
+  state.legacyNotificationMayBeExposed = Boolean(row.legacyNotificationMayBeExposed);
+  updateStatus(state);
+  await refreshScope(state, row);
+  channel?.postMessage({ scope: database.name });
+  notify();
+  for (const field of PROTECTED_SETTINGS_FIELDS) {
+    if (staged[field] && retired[field] !== 'none' && retired[field] !== 'recover') {
+      const previous = credentialVaultEntryName(field, retired[field]);
+      await state.vault.write(database.name, previous, '').catch(() => undefined);
+    }
+  }
+  return project(state, row);
+}
+
+function watchOtherWindows() {
+  if (channel || typeof BroadcastChannel === 'undefined') return;
+  channel = new BroadcastChannel('planaday-credentials-v2');
+  channel.onmessage = event => {
+    const state = scopes.get(event.data?.scope);
+    if (state) void state.database.settings.get('app-settings').catch(() => undefined);
+  };
+}
+
+async function hydrate(state: ScopeState, customVault: boolean) {
+  const { database, vault } = state;
+  try {
+    const row = await database.settings.get('app-settings');
+    state.refs = { ...row?.credentialRefs };
+    state.backend = await vault.backend().catch(() => 'unknown');
+    const migration: Credentials = {};
+    for (const field of PROTECTED_SETTINGS_FIELDS) {
+      const ref = state.refs[field];
+      const raw = row?.[field];
+      if (raw) {
+        migration[field] = raw;
+        state.values[field] = raw;
+        state.fields[field] = 'plaintext-fallback';
+      } else if (raw !== '' || ref) {
+        const entry = await protectedRead(state, field, ref);
+        state.fields[field] = entry.kind;
+        state.values[field] = entry.value;
+      }
+    }
+    state.legacySignInMayBeExposed = Boolean(row?.legacySignInMayBeExposed || migration.syncAuthToken ||
+      (state.refs.syncAuthToken && !/^(v2_|none)/.test(state.refs.syncAuthToken)) ||
+      (state.values.syncAuthToken && !state.refs.syncAuthToken));
+    state.legacyNotificationMayBeExposed = Boolean(row?.legacyNotificationMayBeExposed || migration.ntfyPushUrl ||
+      (state.refs.ntfyPushUrl && !/^(v2_|none)/.test(state.refs.ntfyPushUrl)) ||
+      (state.values.ntfyPushUrl && !state.refs.ntfyPushUrl));
+    const changedRisk = row && (state.legacySignInMayBeExposed !== Boolean(row.legacySignInMayBeExposed) ||
+      state.legacyNotificationMayBeExposed !== Boolean(row.legacyNotificationMayBeExposed));
+    if (row && (Object.keys(migration).length || changedRisk || row.aiApiKey)) {
+      let aiSaved = !row.aiApiKey;
+      if (row.aiApiKey) {
+        try {
+          const name = 'planaday_ai_api_key_v1';
+          const existing = await vault.read(database.name, name);
+          if (existing.status === 'missing') await validateVaultWrite(state, name, row.aiApiKey.trim());
+          aiSaved = existing.status !== 'unreadable';
+        } catch { /* Preserve the prior row until the legacy AI credential can be verified. */ }
+      }
+      if (aiSaved) {
+        const saved = await commitCredentials(state, migration, current => {
+          if (!current || PROTECTED_SETTINGS_FIELDS.some(field => migration[field] && migration[field] !== current[field])) return null;
+          return { ...current, legacySignInMayBeExposed: state.legacySignInMayBeExposed,
+            legacyNotificationMayBeExposed: state.legacyNotificationMayBeExposed };
+        });
+        if (saved && Object.keys(migration).length) state.migratedAt = new Date().toISOString();
+      }
+    }
+    if (!customVault && state.backend !== 'webcrypto-indexeddb' && state.backend !== 'unknown') {
+      const { migrateLegacyVaultEntries } = await import('./secureVault');
+      state.legacyEntriesRemaining = (await migrateLegacyVaultEntries().catch(() => ({ remaining: -1 }))).remaining;
+    }
+  } catch {
+    state.lastError = 'Credential storage is unavailable. Your planner data is intact.';
+  } finally {
+    state.hydrating = false;
+    updateStatus(state);
+    notify();
+  }
+}
+
+async function stateFor(database: VaultDatabase, customVault?: CredentialVaultOps): Promise<ScopeState> {
+  const existing = scopes.get(database.name);
+  if (existing) {
+    await existing.hydration;
+    return existing;
+  }
+  const store = await import('./secureVault');
+  const raced = scopes.get(database.name);
+  if (raced) {
+    await raced.hydration;
+    return raced;
+  }
+  const vault = customVault ?? { backend: store.getVaultBackend, read: store.readVaultEntry, write: store.writeVaultEntry };
+  const state: ScopeState = {
+    ...initialSnapshot(), values: {}, refs: {}, database, vault, queue: Promise.resolve(),
+    hydration: Promise.resolve(), hydrating: true,
+  };
+  scopes.set(database.name, state);
+  watchOtherWindows();
+  state.hydration = hydrate(state, Boolean(customVault));
+  await state.hydration;
+  return state;
+}
+
+export async function initCredentialStore(database: VaultDatabase, options: { vault?: CredentialVaultOps } = {}): Promise<CredentialStorageSnapshot> {
+  await stateFor(database, options.vault);
+  return getCredentialStorageSnapshot(database.name);
+}
+
+export async function saveCredentialSettings(
+  database: VaultDatabase, values: Credentials,
+  nextRow: (current: AppSettings | undefined) => AppSettings | null,
+): Promise<AppSettings> {
+  const state = await stateFor(database);
+  const saved = state.queue.then(() => commitCredentials(state, values, nextRow));
+  state.queue = saved.catch(() => undefined);
+  const result = await saved;
+  if (!result) throw new Error(state.lastError ?? 'The sign-in changed on another window. Reload Planaday and try again.');
+  return result;
+}
+
+export async function protectedCredentialVault(database: VaultDatabase): Promise<CredentialVaultOps> {
+  return (await stateFor(database)).vault;
+}
+
 export async function flushCredentialWrites(scope?: string): Promise<void> {
   const targets = scope ? [scopes.get(scope)] : [...scopes.values()];
   await Promise.all(targets.map(state => state?.queue));
 }
 
 export function getCredentialStorageSnapshot(scope: string): CredentialStorageSnapshot {
-  const state = scopes.get(scope) ?? newScopeState();
-  return {
-    status: state.status,
-    backend: state.backend,
-    legacyEntriesRemaining: state.legacyEntriesRemaining,
-    fields: { ...state.fields },
-    migratedAt: state.migratedAt,
-    lastError: state.lastError,
-  };
+  const state = scopes.get(scope);
+  if (!state) return initialSnapshot();
+  const { status, backend, legacyEntriesRemaining, fields, migratedAt, lastError, legacySignInMayBeExposed,
+    legacyNotificationMayBeExposed } = state;
+  return { status, backend, legacyEntriesRemaining, fields: { ...fields }, migratedAt, lastError,
+    legacySignInMayBeExposed, legacyNotificationMayBeExposed };
 }
 
 export function needsReauthentication(scope: string): boolean {
   return scopes.get(scope)?.fields.syncAuthToken === 'unreadable';
 }
 
-/** Test helper: forget hydrated state so a fresh initCredentialStore runs. */
 export function resetCredentialStoreForTests(): void {
   scopes.clear();
   channel?.close();
-  channel = null;
+  channel = undefined;
 }

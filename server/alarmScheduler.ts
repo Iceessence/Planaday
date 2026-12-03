@@ -1,5 +1,6 @@
 import type { SyncDatabase } from './db.js';
 import { PushDelivery, type PushPriority } from './pushDelivery.js';
+import { PushCredential } from './pushCredential.js';
 
 export interface PushConfig {
   ntfyPushUrl: string;
@@ -30,11 +31,13 @@ export class ServerAlarmScheduler {
   private timer: NodeJS.Timeout | null = null;
   private activeTick: Promise<void> | undefined;
   private readonly delivery: PushDelivery;
+  private readonly credential: PushCredential;
   private invalidTimeZoneReported = false;
   private stopping = false;
 
   constructor(private readonly syncDb: SyncDatabase, private readonly log: (event: string, details?: Record<string, unknown>) => void) {
     this.delivery = new PushDelivery(syncDb, log);
+    this.credential = new PushCredential(syncDb, log);
   }
 
   public getConfig(): PushConfig {
@@ -46,7 +49,7 @@ export class ServerAlarmScheduler {
     const savedLead = this.syncDb.getMeta('push_event_lead_min');
     const leadRaw = savedLead === null || savedLead === undefined ? 15 : Number(savedLead);
     return {
-      ntfyPushUrl: this.syncDb.getMeta('ntfy_push_url') ?? process.env.NTFY_PUSH_URL ?? '',
+      ntfyPushUrl: this.credential.value,
       timeZone: this.syncDb.getMeta('push_tz') ?? process.env.TZ ?? 'America/Los_Angeles',
       notifyTimers: boolMeta('push_notify_timers', true),
       notifyAlarms: boolMeta('push_notify_alarms', true),
@@ -58,7 +61,7 @@ export class ServerAlarmScheduler {
   }
 
   public setConfig(cfg: Partial<PushConfig>): PushConfig {
-    if (cfg.ntfyPushUrl !== undefined) this.syncDb.setMeta('ntfy_push_url', cfg.ntfyPushUrl.trim());
+    if (typeof cfg.ntfyPushUrl === 'string') this.credential.save(cfg.ntfyPushUrl.trim());
     if (cfg.timeZone !== undefined && cfg.timeZone.trim()) this.syncDb.setMeta('push_tz', cfg.timeZone.trim());
     if (cfg.notifyTimers !== undefined) this.syncDb.setMeta('push_notify_timers', String(Boolean(cfg.notifyTimers)));
     if (cfg.notifyAlarms !== undefined) this.syncDb.setMeta('push_notify_alarms', String(Boolean(cfg.notifyAlarms)));
@@ -89,7 +92,12 @@ export class ServerAlarmScheduler {
   }
 
   public diagnostics() {
-    return this.delivery.diagnostics(this.getConfig().ntfyPushUrl);
+    return { ...this.delivery.diagnostics(this.credential.value), credentialStorage: this.credential.storage };
+  }
+
+  public publicConfig() {
+    const { ntfyPushUrl, ...config } = this.getConfig();
+    return { ...config, destinationConfigured: Boolean(ntfyPushUrl), credentialStorage: this.credential.storage };
   }
 
   public testDelivery() {

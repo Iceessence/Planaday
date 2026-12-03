@@ -23,6 +23,7 @@ import {
   type DeviceLocalPrefs,
   type StorageHealth,
 } from './db';
+import { subscribeCredentialStorage } from './credentialStore';
 import { filterRecordsByViewScope, isRecordVisibleForProfile } from './recordVisibility';
 import { evaluateAutomations, registerAutomationRuntime } from './automations';
 import { applyStopwatchCommand } from './stopwatchService';
@@ -402,7 +403,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const choreRemindersSeededRef = React.useRef<{ day: string; ids: Set<string> }>({ day: '', ids: new Set() });
   const lastMinuteCheckedRef = React.useRef<string>('');
 
-  const liveSettings = useLiveQuery(() => db.settings.get('app-settings'), []);
+  const [credentialRefresh, setCredentialRefresh] = useState(0);
+  useEffect(() => subscribeCredentialStorage(() => setCredentialRefresh(value => value + 1)), []);
+  const liveSettings = useLiveQuery(() => db.settings.get('app-settings'), [credentialRefresh]);
   const [bootSettings, setBootSettings] = useState<AppSettings | null>(null);
   const [inFlightSettingsPatches, setInFlightSettingsPatches] = useState<Array<{ id: number; patch: Partial<AppSettings> }>>([]);
   const settingsPatchSeqRef = React.useRef(0);
@@ -953,7 +956,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     // without reverting while IndexedDB commits asynchronously (R-0005 / CAL-002).
     const opId = ++settingsPatchSeqRef.current;
     // A new address must be saved and verified before authenticated integrations can see it.
-    if (patch.syncServerUrl === undefined && patch.syncFallbackUrl === undefined && patch.syncFallbackEndpoints === undefined) {
+    if (patch.syncServerUrl === undefined && patch.syncFallbackUrl === undefined && patch.syncFallbackEndpoints === undefined &&
+        patch.syncAuthToken === undefined && patch.ntfyPushUrl === undefined) {
       setInFlightSettingsPatches((prev) => [...prev, { id: opId, patch }]);
     }
     try {

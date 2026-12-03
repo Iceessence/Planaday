@@ -106,7 +106,7 @@ let currentState: SyncStateSnapshot = {
   compactedOpsTotal: 0,
 };
 
-let eventSource: EventSource | null = null;
+let eventStream: AbortController | null = null;
 let syncTimer: number | null = null;
 let debouncedSyncTimer: number | null = null;
 let unsubRepo: (() => void) | null = null;
@@ -602,7 +602,7 @@ export async function triggerServerSqliteBackup(
 export type SyncConnectionSettings = Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' |
   'syncFallbackEndpoints' | 'syncAuthToken' | 'signedInServerId' | 'lastSyncServerId'>;
 
-function getCandidateServerBases(settings: Pick<SyncConnectionSettings, 'syncServerUrl' | 'syncFallbackUrl' | 'syncFallbackEndpoints'>): string[] {
+export function getCandidateServerBases(settings: Pick<SyncConnectionSettings, 'syncServerUrl' | 'syncFallbackUrl' | 'syncFallbackEndpoints'>): string[] {
   const runtime = detectRuntimePlatform();
   const primary = normalizeServerUrl(settings.syncServerUrl);
   const list: string[] = [];
@@ -659,6 +659,40 @@ export async function resolvePlanadayProxyConnection(settings: SyncConnectionSet
   if (settings?.operatingMode !== 'docker-sync') return null;
   const base = await selectStoredSyncEndpoint(settings, fetchImpl);
   return base === null ? null : { base, headers: buildAuthHeaders(settings.syncAuthToken, { 'Content-Type': 'application/json' }) };
+}
+
+async function listenForSyncChanges(base: string, settings: AppSettings, signal: AbortSignal, onUpdate: () => void) {
+  while (!signal.aborted) {
+    try {
+      const response = await fetch(`${base}/api/sync/events?deviceId=${encodeURIComponent(settings.deviceId)}`, {
+        headers: buildAuthHeaders(settings.syncAuthToken, { Accept: 'text/event-stream' }),
+        credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
+      });
+      if (response.status === 401 || response.status === 403) return;
+      if (response.ok && response.body) {
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = '';
+        try {
+          while (!signal.aborted) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += value;
+            let end: number;
+            while ((end = buffer.indexOf('\n\n')) !== -1) {
+              const event = buffer.slice(0, end);
+              buffer = buffer.slice(end + 2);
+              if (event.startsWith('event: sync-update\n')) onUpdate();
+            }
+            if (buffer.length > 8192) break;
+          }
+        } finally {
+          await reader.cancel().catch(() => undefined);
+          reader.releaseLock();
+        }
+      }
+    } catch { /* Connection losses are retried. Polling continues independently. */ }
+    if (!signal.aborted) await new Promise(resolve => setTimeout(resolve, 4000));
+  }
 }
 
 /**
@@ -1831,23 +1865,13 @@ export async function startSyncDaemon(): Promise<void> {
   if (generation !== daemonGeneration) return;
 
   if (typeof window !== 'undefined') {
-    const activeBase =
-      result.activeServerUrl && result.activeServerUrl !== 'Same-Origin Docker'
-        ? result.activeServerUrl
-        : normalizeServerUrl(settings.syncServerUrl);
-    if (result.serverReachable && policy.mode !== 'manual' && typeof EventSource !== 'undefined') {
-      try {
-        const tokenParam = settings.syncAuthToken ? `&token=${encodeURIComponent(settings.syncAuthToken)}` : '';
-        eventSource = new EventSource(
-          `${activeBase}/api/sync/events?deviceId=${encodeURIComponent(settings.deviceId)}${tokenParam}`
-        );
-        eventSource.addEventListener('sync-update', () => {
-          const delay = policy.mode === 'continuous' ? 350 : Math.max(2000, (policy.inactivityDelaySec ?? 10) * 1000);
-          scheduleDebouncedSync(delay);
-        });
-      } catch {
-        // SSE optional fallback to polling
-      }
+    const activeBase = result.activeServerUrl === 'Same-Origin Docker' ? '' : result.activeServerUrl ?? normalizeServerUrl(settings.syncServerUrl);
+    if (result.serverReachable && policy.mode !== 'manual' && typeof TextDecoderStream !== 'undefined') {
+      eventStream = new AbortController();
+      void listenForSyncChanges(activeBase, settings, eventStream.signal, () => {
+        const delay = policy.mode === 'continuous' ? 350 : Math.max(2000, (policy.inactivityDelaySec ?? 10) * 1000);
+        scheduleDebouncedSync(delay);
+      });
     }
 
     visibilityHandler = () => {
@@ -1880,9 +1904,9 @@ export function stopSyncDaemon(): void {
   daemonGeneration++;
   if (pendingCountTimer !== null) { window.clearTimeout(pendingCountTimer); pendingCountTimer = null; }
   nextAutoSyncAtMs = null;
-  if (eventSource) {
-    eventSource.close();
-    eventSource = null;
+  if (eventStream) {
+    eventStream.abort();
+    eventStream = null;
   }
   if (syncTimer !== null) {
     window.clearInterval(syncTimer);

@@ -57,6 +57,8 @@ async function readBackupSnapshot() {
     exportedAt: new Date().toISOString(),
     exportedFrom: { platform: currentPlatform() },
     settings: { ...mergeSettingsObject(initialized, settings), syncAuthToken: undefined, aiApiKey: '', ntfyPushUrl: '',
+      credentialRefs: undefined, credentialRotatedAt: undefined, legacySignInMayBeExposed: undefined,
+      legacyNotificationMayBeExposed: undefined,
       entitlement: settings.entitlement ? { ...settings.entitlement, purchaseToken: undefined } : undefined },
     records,
     revisions,

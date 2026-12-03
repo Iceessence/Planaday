@@ -1,12 +1,7 @@
-// On-device encrypted secret vault backed by IndexedDB (db.settings non-synced keys)
-// Stores Navidrome passwords, Home Assistant Long-Lived Access Tokens & BYOK AI API keys encrypted at rest
-// so they NEVER live in plaintext synced settings, records, backups, or localStorage!
-// - Uses Web Crypto AES-256-GCM (preferring non-extractable CryptoKey) in Secure Contexts
-//   (HTTPS, localhost, Electron desktop, Android Capacitor WebView).
-// - Automatically falls back to pure-JS RFC 8439 ChaCha20 + HMAC-SHA256 (Encrypt-then-MAC)
-//   on plain LAN HTTP origins (e.g. http://192.168.x.x:3005) where browsers hide crypto.subtle.
-
+// Native builds use their OS vault. The browser vault stores encrypted entries under a non-extractable key.
+// Legacy browser envelopes remain readable for migration.
 import { db } from './db';
+import { readBrowserCredential, writeBrowserCredential } from './browserCredentialVault';
 
 const VAULT_KEY_ID = 'device-vault-key-v1';
 const VAULT_STORE_ID = 'device-vault-secrets-v1';
@@ -68,6 +63,7 @@ function getDesktopVault(): Promise<DesktopSecureVault | undefined> {
   const bridge = (window as unknown as { dayplanaDesktop?: { vault?: DesktopSecureVault } }).dayplanaDesktop?.vault;
   if (!bridge) return Promise.resolve(undefined);
   desktopVaultProbe ??= bridge.status().then(state => state.available ? bridge : undefined, () => undefined);
+  void desktopVaultProbe.then(result => { if (!result) desktopVaultProbe = null; });
   return desktopVaultProbe;
 }
 
@@ -84,6 +80,9 @@ async function getNativeVault(): Promise<NativeVault | undefined> {
       },
     };
   }
+  if (typeof window !== 'undefined' && (window as unknown as { Capacitor?: { getPlatform?(): string } }).Capacitor?.getPlatform?.() === 'android') {
+    throw new Error('Android credential storage is unavailable.');
+  }
   const desktop = await getDesktopVault();
   if (desktop) {
     return {
@@ -93,6 +92,7 @@ async function getNativeVault(): Promise<NativeVault | undefined> {
       remove: async (scope, name) => { await desktop.remove({ scope, name }); },
     };
   }
+  if (typeof window !== 'undefined' && 'dayplanaDesktop' in window) throw new Error('Windows credential storage is unavailable.');
   return undefined;
 }
 
@@ -109,28 +109,11 @@ async function removeLegacySecret(name: string): Promise<void> {
   });
 }
 
-function bytesToB64(bytes: Uint8Array): string {
-  if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
-  let out = '';
-  for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]);
-  return btoa(out);
-}
-
 function b64ToBytes(b64: string): Uint8Array {
   if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(b64, 'base64'));
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-function randomBytes(length: number): Uint8Array {
-  const out = new Uint8Array(length);
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(out);
-  } else {
-    for (let i = 0; i < length; i++) out[i] = Math.floor(Math.random() * 256);
-  }
   return out;
 }
 
@@ -326,129 +309,34 @@ function deriveFallbackSubkeys(masterKey: Uint8Array): { encKey: Uint8Array; mac
   };
 }
 
-async function getOrCreateRawMasterKey(): Promise<Uint8Array> {
-  const existing = (await db.settings.get(VAULT_KEY_ID)) as unknown as VaultKeyEntry | undefined;
-  if (existing?.rawKeyB64) {
-    try {
-      const decoded = b64ToBytes(existing.rawKeyB64);
-      if (decoded.length === 32) return decoded;
-    } catch {
-      // regenerate below
-    }
-  }
-  const raw = randomBytes(32);
-  await db.settings.put({
-    ...(existing ?? {}),
-    id: VAULT_KEY_ID,
-    rawKeyB64: bytesToB64(raw),
-  } as never);
-  return raw;
-}
-
-async function getOrCreateAesKey(): Promise<CryptoKey | null> {
-  const subtle = globalThis.crypto?.subtle;
-  if (!subtle) return null;
-
-  const existing = (await db.settings.get(VAULT_KEY_ID)) as unknown as VaultKeyEntry | undefined;
-  if (existing?.cryptoKey) return existing.cryptoKey;
-  if (existing?.rawKeyB64) {
-    try {
-      const raw = b64ToBytes(existing.rawKeyB64);
-      return await subtle.importKey('raw', raw as unknown as BufferSource, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
-    } catch {
-      // fall through to recreate
-    }
-  }
-
-  // Try non-extractable CryptoKey in IndexedDB first (ideal in real Chromium/WebView),
-  // falling back to generated raw bytes when structured-clone CryptoKey is unsupported (e.g., fake-indexeddb in tests).
-  try {
-    const nonExtractable = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-    await db.settings.put({ id: VAULT_KEY_ID, cryptoKey: nonExtractable } as never);
-    return nonExtractable;
-  } catch {
-    const raw = randomBytes(32);
-    const key = await subtle.importKey('raw', raw as unknown as BufferSource, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
-    await db.settings.put({ id: VAULT_KEY_ID, rawKeyB64: bytesToB64(raw) } as never);
-    return key;
-  }
+async function getLegacyVaultKey(): Promise<VaultKeyEntry | undefined> {
+  return (await db.settings.get(VAULT_KEY_ID)) as unknown as VaultKeyEntry | undefined;
 }
 
 export async function saveVaultSecret(secretName: string, plaintext: string): Promise<void> {
-  const cleanName = secretName.trim();
-  if (!cleanName) return;
-  const trimmed = plaintext.trim();
-  const native = await getNativeVault();
-  if (native) {
-    if (trimmed) await native.write(db.name, cleanName, trimmed);
-    else await native.remove(db.name, cleanName);
-    await removeLegacySecret(cleanName).catch(() => undefined);
-    return;
+  const name = secretName.trim();
+  if (!name) return;
+  const value = plaintext.trim();
+  await writeVaultEntry(db.name, name, value);
+  const stored = await readCurrentVaultEntry(db.name, name);
+  if (value ? stored.status !== 'found' || stored.value !== value : stored.status !== 'missing') {
+    throw new Error('Credential storage could not verify the saved value.');
   }
-  const store = ((await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined) ?? {
-    id: VAULT_STORE_ID,
-    secrets: {},
-  };
-
-  if (!trimmed) {
-    delete store.secrets[cleanName];
-    await db.settings.put(store as never);
-    return;
-  }
-
-  const plaintextBytes = new TextEncoder().encode(trimmed);
-  const key = await getOrCreateAesKey();
-  if (key && globalThis.crypto?.subtle) {
-    const iv = randomBytes(12);
-    const cipher = await globalThis.crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv: iv as unknown as BufferSource },
-      key,
-      plaintextBytes as unknown as BufferSource
-    );
-    store.secrets[cleanName] = {
-      alg: 'aes-gcm',
-      ivB64: bytesToB64(iv),
-      ctB64: bytesToB64(new Uint8Array(cipher)),
-      updatedAt: new Date().toISOString(),
-    };
-    await db.settings.put(store as never);
-    return;
-  }
-
-  // Fallback for non-HTTPS LAN origins (e.g. http://192.168.x.x:3005) where browsers disable crypto.subtle
-  const masterKey = await getOrCreateRawMasterKey();
-  const { encKey, macKey } = deriveFallbackSubkeys(masterKey);
-  const nonce = randomBytes(12);
-  const ct = chacha20Xor(encKey, nonce, 1, plaintextBytes);
-  const mac = hmacSha256(macKey, concatBytes(nonce, ct));
-  store.secrets[cleanName] = {
-    alg: 'chacha20-hmac-sha256',
-    ivB64: bytesToB64(nonce),
-    ctB64: bytesToB64(ct),
-    macB64: bytesToB64(mac),
-    updatedAt: new Date().toISOString(),
-  };
-  await db.settings.put(store as never);
+  await removeLegacySecret(name).catch(() => undefined);
 }
 
 export async function loadVaultSecret(secretName: string): Promise<string> {
   const name = secretName.trim();
-  const native = await getNativeVault();
-  if (!native) return loadLegacySecret(name);
   if (!name) return '';
   try {
-    const existing = await native.read(db.name, name);
-    if (existing.found) return existing.value;
+    const current = await readCurrentVaultEntry(db.name, name);
+    if (current.status === 'found') return current.value;
+    if (current.status === 'unreadable') return '';
     const legacy = await loadLegacySecret(name);
-    if (!legacy) return '';
-    // Prompt 1.6: the legacy copy is removed only after the protected copy reads back identically.
-    const installed = await native.write(db.name, name, legacy, true);
-    const check = await native.read(db.name, name);
-    if (check.found && check.value === installed.value) await removeLegacySecret(name).catch(() => undefined);
-    return installed.value;
+    if (legacy) await saveVaultSecret(name, legacy).catch(() => undefined);
+    return legacy;
   } catch {
-    // An unreadable protected entry falls back to a legacy copy if one still exists.
-    return loadLegacySecret(name).catch(() => '');
+    return '';
   }
 }
 
@@ -460,7 +348,10 @@ async function loadLegacySecret(name: string): Promise<string> {
   if (env.alg === 'chacha20-hmac-sha256') {
     try {
       if (!env.macB64) return '';
-      const masterKey = await getOrCreateRawMasterKey();
+      const saved = await getLegacyVaultKey();
+      if (!saved?.rawKeyB64) return '';
+      const masterKey = b64ToBytes(saved.rawKeyB64);
+      if (masterKey.length !== 32) return '';
       const { encKey, macKey } = deriveFallbackSubkeys(masterKey);
       const nonce = b64ToBytes(env.ivB64);
       const ct = b64ToBytes(env.ctB64);
@@ -475,9 +366,13 @@ async function loadLegacySecret(name: string): Promise<string> {
     }
   }
 
-  const key = await getOrCreateAesKey();
-  if (!key || !globalThis.crypto?.subtle) return '';
+  if (!globalThis.crypto?.subtle) return '';
   try {
+    const saved = await getLegacyVaultKey();
+    const key = saved?.cryptoKey ?? (saved?.rawKeyB64 ? await crypto.subtle.importKey(
+      'raw', b64ToBytes(saved.rawKeyB64) as Uint8Array<ArrayBuffer>, 'AES-GCM', false, ['decrypt'],
+    ) : undefined);
+    if (!key) return '';
     const iv = b64ToBytes(env.ivB64);
     const ct = b64ToBytes(env.ctB64);
     const plainBuf = await globalThis.crypto.subtle.decrypt(
@@ -492,9 +387,7 @@ async function loadLegacySecret(name: string): Promise<string> {
 }
 
 export async function hasVaultSecret(secretName: string): Promise<boolean> {
-  if (await getNativeVault()) return Boolean(await loadVaultSecret(secretName));
-  const store = (await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined;
-  return Boolean(store?.secrets?.[secretName.trim()]);
+  return Boolean(await loadVaultSecret(secretName));
 }
 
 export async function deleteVaultSecret(secretName: string): Promise<void> {
@@ -514,36 +407,30 @@ export async function migrateLegacyVaultEntries(): Promise<{ migrated: number; r
 
 export type VaultEntryStatus = 'found' | 'missing' | 'unreadable';
 
-/**
- * Prompt 1.6 credential store primitives. `scope` is the account database name; the browser vault can only
- * serve the active database. Unlike loadVaultSecret, these report a damaged or undecryptable entry as
- * "unreadable" instead of "missing", so callers never mistake a lost device key for "no credential".
- */
-export async function readVaultEntry(scope: string, name: string): Promise<{ status: VaultEntryStatus; value: string }> {
-  const native = await getNativeVault();
-  if (native) {
-    try {
-      const entry = await native.read(scope, name);
-      return entry.found && entry.value ? { status: 'found', value: entry.value } : { status: 'missing', value: '' };
-    } catch {
-      return { status: 'unreadable', value: '' };
-    }
+async function readCurrentVaultEntry(scope: string, name: string): Promise<{ status: VaultEntryStatus; value: string }> {
+  try {
+    const native = await getNativeVault();
+    if (!native) return readBrowserCredential(scope, name);
+    const entry = await native.read(scope, name);
+    return entry.found && entry.value ? { status: 'found', value: entry.value } : { status: 'missing', value: '' };
+  } catch {
+    return { status: 'unreadable', value: '' };
   }
-  if (scope !== db.name) throw new Error('The browser vault can only read the active account database.');
+}
+
+/** Legacy browser envelopes are readable by their original scope during migration. */
+export async function readVaultEntry(scope: string, name: string): Promise<{ status: VaultEntryStatus; value: string }> {
+  const current = await readCurrentVaultEntry(scope, name);
+  if (current.status !== 'missing' || scope !== db.name || await getNativeVault()) return current;
   const store = (await db.settings.get(VAULT_STORE_ID)) as unknown as VaultStoreEntry | undefined;
-  if (!store?.secrets?.[name]) return { status: 'missing', value: '' };
+  if (!store?.secrets?.[name]) return current;
   const value = await loadLegacySecret(name);
   return value ? { status: 'found', value } : { status: 'unreadable', value: '' };
 }
 
-/** Writes (or, for an empty value, removes) a protected entry. Throws if the vault refuses. */
 export async function writeVaultEntry(scope: string, name: string, value: string): Promise<void> {
   const native = await getNativeVault();
-  if (native) {
-    if (value) await native.write(scope, name, value);
-    else await native.remove(scope, name);
-    return;
-  }
-  if (scope !== db.name) throw new Error('The browser vault can only write the active account database.');
-  await saveVaultSecret(name, value);
+  if (!native) return writeBrowserCredential(scope, name, value);
+  if (value) await native.write(scope, name, value);
+  else await native.remove(scope, name);
 }

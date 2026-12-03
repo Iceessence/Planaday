@@ -184,6 +184,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
   const [clockStyle, setClockStyle] = useState<'analog' | 'digital' | 'flip'>('analog');
   const [now, setNow] = useState(() => new Date());
   const [nightstandOpen, setNightstandOpen] = useState(false);
+  const [relayDraft, setRelayDraft] = useState<string | null>(null);
   const [burnInShift, setBurnInShift] = useState({ x: 0, y: 0 });
   const [pinnedZones, setPinnedZones] = useState<string[]>(() =>
     persistedTimeState.pinnedZones ?? [
@@ -1113,21 +1114,27 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
               <input
                 className="dp-input"
                 style={{ flex: 2 }}
+                type="password"
+                aria-label="Notification relay address"
+                autoComplete="off"
                 placeholder="Optional ntfy push URL (e.g., https://ntfy.sh/my-private-planaday-alarms)"
-                value={settings.ntfyPushUrl || ''}
-                onChange={(e) => void patchSettings({ ntfyPushUrl: e.target.value })}
+                value={relayDraft ?? settings.ntfyPushUrl ?? ''}
+                onChange={(e) => setRelayDraft(e.target.value)}
               />
               <button
                 type="button"
                 className="dp-btn dp-btn-primary dp-btn-sm"
                 onClick={async () => {
-                  const saved = await syncPushConfigToServer(
-                    settings.syncServerUrl,
-                    settings.ntfyPushUrl || '',
-                    settings.defaultTimeZone,
-                    settings.notificationPrefs
-                  );
-                  pushToast(saved ? 'Synced background push URL & alert preferences to Docker server!' : 'Saved locally (connect Docker server to activate background push).');
+                  const destination = (relayDraft ?? settings.ntfyPushUrl ?? '').trim();
+                  try {
+                    if (relayDraft !== null) await patchSettings({ ntfyPushUrl: destination });
+                    const result = await syncPushConfigToServer(settings.syncServerUrl, destination,
+                      settings.defaultTimeZone, settings.notificationPrefs);
+                    setRelayDraft(null);
+                    pushToast(result === 'saved' ? 'Notification preferences saved on the relay.' : result === 'temporary'
+                      ? 'The relay will use this address until it restarts. Configure its server key to keep it.'
+                      : 'Saved on this device. Check the relay’s HTTPS connection and server key.');
+                  } catch { pushToast('Protected storage could not save the notification address.', { tone: 'warn' }); }
                 }}
               >
                 Save Push Relay
@@ -1137,9 +1144,11 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                 className="dp-btn dp-btn-sm"
                 onClick={async () => {
                   try {
-                    const base = settings.syncServerUrl.trim().replace(/\/+$/, '');
-                    await syncPushConfigToServer(base, settings.ntfyPushUrl || '', settings.defaultTimeZone);
-                    const r = await fetch(`${base}/api/push-config/test`, { method: 'POST' });
+                    const { resolveSyncAuthenticationBase } = await import('../../core/sync');
+                    const base = await resolveSyncAuthenticationBase(settings);
+                    const r = await fetch(`${base}/api/push-config/test`, { method: 'POST',
+                      credentials: 'omit', cache: 'no-store', redirect: 'error',
+                      headers: settings.syncAuthToken ? { Authorization: 'Bearer ' + settings.syncAuthToken } : {} });
                     const j = (await r.json()) as { ok?: boolean; error?: string };
                     pushToast(j.ok ? 'Test push sent to your phone!' : j.error || 'Push test failed');
                   } catch {

@@ -8,6 +8,7 @@
 // Connections, integrations, notifications, credentials, device identity and sync state are preserved by default.
 // Reports contain counts, category names, record ids and settings key names only, never settings values.
 import { strFromU8, unzipSync } from 'fflate';
+import Dexie from 'dexie';
 import { quietRestoredAlarm } from './alarmSchedule';
 import { PLANADAY_RELEASE } from './releaseInfo';
 import {
@@ -177,6 +178,8 @@ interface StagedBackup {
   settings: Partial<AppSettings>;
   attachments: StagedAttachment[];
   dataBytes: number;
+  targetServerId?: string;
+  targetUserId?: string;
 }
 
 export interface PreparedRestore {
@@ -200,7 +203,7 @@ export interface RestoreReport {
   finishedAt: string;
   categoriesRestored: RestoreCategory[];
   categoriesSkipped: Array<{ id: RestoreCategory; reason: string }>;
-  records: { added: number; updated: number; replaced: number; keptNewerOnDevice: number; unchanged: number; conflictsKeptLocal: number; alarmsKeptOff: number };
+  records: { added: number; updated: number; replaced: number; keptNewerOnDevice: number; unchanged: number; conflictsKeptLocal: number; alarmsKeptOff: number; unauthorized: number };
   revisionsAdded: number;
   timeLedgerAdded: number;
   attachments: { added: number; alreadyPresent: number; missing: number; invalid: number; inertContent: number };
@@ -220,9 +223,9 @@ interface RestoreCheckpoint {
   createdAt: string;
   appVersion: string;
   /** Previous versions of records the restore overwrote, with the revision the restore wrote. */
-  replacedRecords: Array<{ previous: LifeRecord; restoredRev: number }>;
+  replacedRecords: Array<{ previous: LifeRecord; restoredRev: number; expectedStamp?: string }>;
   /** Ids and restored revisions of records the restore added. */
-  addedRecords: Array<{ id: string; rev: number }>;
+  addedRecords: Array<{ id: string; rev: number; expectedStamp?: string }>;
   /** Previous values of non-secret settings keys the restore changed. */
   previousSettings: Partial<AppSettings>;
   restoredSettings: Partial<AppSettings>;
@@ -450,6 +453,11 @@ function recordOrder(a: LifeRecord, b: LifeRecord): number {
 
 function sameRecord(a: LifeRecord, b: LifeRecord): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function recordStamp(record: LifeRecord): Promise<string> {
+  // Server sync can replace a local revision without incrementing its revision number.
+  return sha256Hex(new TextEncoder().encode(JSON.stringify(record)).buffer);
 }
 
 function detectPlatform(manifest: Record<string, unknown> | null, payload: Record<string, unknown>): string | null {
@@ -763,7 +771,8 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
   }
   return {
     preview,
-    staged: { records, revisions, timeLedger, settings, attachments, dataBytes: archive.dataBytes },
+    staged: { records, revisions, timeLedger, settings, attachments, dataBytes: archive.dataBytes,
+      targetServerId: current?.signedInServerId ?? undefined, targetUserId: current?.signedInUserId ?? undefined },
   };
 }
 
@@ -793,7 +802,8 @@ function buildSettingsPatch(staged: Partial<AppSettings>, current: AppSettings, 
   const patch: Partial<AppSettings> = {};
   for (const key of Object.keys(staged) as Array<keyof AppSettings>) {
     const keyClass = SETTINGS_KEY_CLASS[key];
-    if (keyClass === 'device' || keyClass === 'secret' || keyClass === 'connections') continue;
+    if (keyClass === 'device' || keyClass === 'secret' || keyClass === 'connections' ||
+        (current.signedInUserId && keyClass === 'workspaces')) continue;
     if (!categories.has(keyClass)) continue;
     (patch as Record<string, unknown>)[key] = staged[key];
   }
@@ -818,31 +828,15 @@ function buildSettingsPatch(staged: Partial<AppSettings>, current: AppSettings, 
   return patch;
 }
 
-async function verifyConnectionChange(staged: Partial<AppSettings>, current: AppSettings, fetchImpl?: typeof fetch): Promise<{ patch: Partial<AppSettings> | null; outcome: string }> {
-  const primary = typeof staged.syncServerUrl === 'string' ? staged.syncServerUrl : current.syncServerUrl;
-  const fallback = typeof staged.syncFallbackUrl === 'string' ? staged.syncFallbackUrl : current.syncFallbackUrl;
-  const extra = Array.isArray(staged.syncFallbackEndpoints) ? staged.syncFallbackEndpoints : undefined;
-  const unchanged = primary === current.syncServerUrl && fallback === current.syncFallbackUrl &&
-    JSON.stringify(extra ?? current.syncFallbackEndpoints ?? []) === JSON.stringify(current.syncFallbackEndpoints ?? []);
-  const policyPatch: Partial<AppSettings> = isPlainObject(staged.syncPolicy) &&
-    JSON.stringify(staged.syncPolicy) !== JSON.stringify(current.syncPolicy) ? { syncPolicy: staged.syncPolicy } : {};
-  if (unchanged) return { patch: policyPatch, outcome: 'Sync addresses already match this device.' };
-  const { prepareSyncAddressChange } = await import('./sync');
-  let prepared: Awaited<ReturnType<typeof prepareSyncAddressChange>>;
-  try {
-    prepared = await prepareSyncAddressChange(current, primary, fallback, { extra, fetchImpl });
-  } catch (error) {
-    return { patch: null, outcome: `Kept this device's sync addresses: ${error instanceof Error ? error.message : 'the restored addresses could not be verified.'}` };
+function safeRestoredConnectionPreferences(staged: Partial<AppSettings>, current: AppSettings): {
+  patch: Partial<AppSettings> | null; outcome: string;
+} {
+  const keys = ['syncServerUrl', 'syncFallbackUrl', 'syncFallbackEndpoints'] as const;
+  if (keys.some(key => staged[key] !== undefined && JSON.stringify(staged[key]) !== JSON.stringify(current[key]))) {
+    return { patch: null, outcome: 'Kept your current sync addresses. Add any address you recognize directly in Sync settings before using it.' };
   }
-  const signedIn = Boolean(current.syncAuthToken || current.signedInUserId);
-  const reachable = prepared.checks.some(check => check.ok && check.serverId);
-  const boundId = current.signedInServerId ?? current.lastSyncServerId;
-  const verifiedSameServer = prepared.checks.some(check => check.ok && check.serverId && (!boundId || check.serverId === boundId));
-  if ('syncAuthToken' in prepared.patch || (signedIn && !verifiedSameServer) || (!reachable && Boolean(boundId))) {
-    return { patch: null, outcome: 'Kept this device\'s sync addresses: the restored addresses did not verify as your current Planaday server, so your sign-in was not sent to them.' };
-  }
-  const { syncAuthToken: _ignored, ...safePatch } = prepared.patch;
-  return { patch: { ...safePatch, ...policyPatch }, outcome: 'Restored sync addresses after verifying they reach your current Planaday server.' };
+  return { patch: isPlainObject(staged.syncPolicy) ? { syncPolicy: staged.syncPolicy } : {},
+    outcome: 'Kept the sync addresses and sign-in already saved on this device.' };
 }
 
 /**
@@ -878,19 +872,21 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
       connectionOutcome = 'The backup has no sync addresses.';
       skipped.push({ id: 'connections', reason: connectionOutcome });
     } else {
-      const verified = await verifyConnectionChange(staged.settings, currentBefore, selection.fetchImpl);
+      const verified = safeRestoredConnectionPreferences(staged.settings, currentBefore);
       connectionOutcome = verified.outcome;
       if (verified.patch) connectionPatch = verified.patch;
       else skipped.push({ id: 'connections', reason: verified.outcome });
     }
   }
 
-  const records = { added: 0, updated: 0, replaced: 0, keptNewerOnDevice: 0, unchanged: 0, conflictsKeptLocal: 0, alarmsKeptOff: 0 };
+  const records: RestoreReport['records'] = { added: 0, updated: 0, replaced: 0, keptNewerOnDevice: 0,
+    unchanged: 0, conflictsKeptLocal: 0, alarmsKeptOff: 0, unauthorized: 0 };
   const attachments = { added: 0, alreadyPresent: 0, missing: preview.attachments.missing, invalid: preview.attachments.invalid, inertContent: 0 };
   let revisionsAdded = 0;
   let timeLedgerAdded = 0;
   const written: LifeRecord[] = [];
   let settingsKeysChanged: string[] = [];
+  let expectedSettings: Partial<AppSettings> = {};
   let checkpointCreatedAt: string | null = null;
   const restoreRecords = requested.has('records') && staged.records.length + staged.revisions.length + staged.timeLedger.length > 0;
   const restoreAttachments = requested.has('attachments') && staged.attachments.length > 0;
@@ -899,6 +895,12 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
   await db.transaction('rw', [db.records, db.revisions, db.timeLedger, db.settings, db.outbox, db.blobs], async () => {
     const now = new Date().toISOString();
     const current = await getOrInitSettings();
+    if ((current.signedInServerId ?? undefined) !== staged.targetServerId || (current.signedInUserId ?? undefined) !== staged.targetUserId) {
+      throw new RestoreError('The signed-in account changed. Preview the backup again in the current account.', 'ACCOUNT_MISMATCH');
+    }
+    if (requested.has('connections') && safeRestoredConnectionPreferences(staged.settings, current).patch === null) {
+      connectionPatch = {};
+    }
     const checkpoint: RestoreCheckpoint = {
       id: RESTORE_CHECKPOINT_ID, createdAt: now, appVersion: PLANADAY_RELEASE.version,
       replacedRecords: [], addedRecords: [], previousSettings: {}, restoredSettings: {},
@@ -907,8 +909,21 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     if (restoreRecords) {
       const existing = staged.records.length ? await db.records.bulkGet(staged.records.map(record => record.id)) : [];
       const toWrite: LifeRecord[] = [];
+      const priorRecords = new Map(existing.filter(record => record !== undefined).map(record => [record.id, record]));
+      const allowedWorkspaces = new Set(current.workspaces.map(workspace => workspace.id));
+      allowedWorkspaces.add(current.activeWorkspaceId);
+      const unauthorized = new Set<string>();
       staged.records.forEach((backupRecord, index) => {
         const local = existing[index];
+        if (current.signedInUserId && (!allowedWorkspaces.has(backupRecord.workspaceId) ||
+            backupRecord.sharePermission || local?.sharePermission ||
+            (backupRecord.ownerUserId && backupRecord.ownerUserId !== current.signedInUserId) ||
+            (local?.ownerUserId && local.ownerUserId !== current.signedInUserId) ||
+            (local && local.workspaceId !== backupRecord.workspaceId))) {
+          unauthorized.add(backupRecord.id);
+          records.unauthorized++;
+          return;
+        }
         let next: LifeRecord | null = null;
         if (!local) {
           next = backupRecord;
@@ -917,6 +932,8 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
           records.unchanged++;
         } else if (mode === 'skip-existing') {
           records.keptNewerOnDevice++;
+        } else if (mode === 'merge' && Boolean(local.deletedAt) !== Boolean(backupRecord.deletedAt)) {
+          records.conflictsKeptLocal++;
         } else if (mode === 'replace') {
           // Explicit replace: the backup copy becomes the newest revision so sync keeps it.
           next = { ...backupRecord, rev: Math.max(backupRecord.rev, local.rev) + 1, updatedAt: now };
@@ -936,21 +953,28 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
         const quiet = quietRestoredAlarm(next, local);
         if (quiet !== next) records.alarmsKeptOff++;
         toWrite.push(quiet);
-        if (local) checkpoint.replacedRecords.push({ previous: local, restoredRev: quiet.rev });
-        else checkpoint.addedRecords.push({ id: quiet.id, rev: quiet.rev });
       });
+      for (let i = 0; i < toWrite.length; i += 128) {
+        const batch = toWrite.slice(i, i + 128);
+        const stamps = await Dexie.waitFor(Promise.all(batch.map(recordStamp)));
+        batch.forEach((record, index) => {
+          const previous = priorRecords.get(record.id);
+          if (previous) checkpoint.replacedRecords.push({ previous, restoredRev: record.rev, expectedStamp: stamps[index] });
+          else checkpoint.addedRecords.push({ id: record.id, rev: record.rev, expectedStamp: stamps[index] });
+        });
+      }
       if (toWrite.length) await db.records.bulkPut(toWrite);
       written.push(...toWrite);
 
       if (staged.revisions.length) {
         const present = await db.revisions.bulkGet(staged.revisions.map(revision => revision.id));
-        const missingRevisions = staged.revisions.filter((_, index) => !present[index]);
+        const missingRevisions = staged.revisions.filter((revision, index) => !present[index] && !unauthorized.has(revision.recordId));
         if (missingRevisions.length) await db.revisions.bulkPut(missingRevisions);
         revisionsAdded = missingRevisions.length;
       }
       if (staged.timeLedger.length) {
         const present = await db.timeLedger.bulkGet(staged.timeLedger.map(entry => entry.id));
-        const entries = mode === 'replace' ? staged.timeLedger : staged.timeLedger.filter((_, index) => !present[index]);
+        const entries = staged.timeLedger.filter((_, index) => !present[index]);
         if (entries.length) await db.timeLedger.bulkPut(entries);
         timeLedgerAdded = staged.timeLedger.filter((_, index) => !present[index]).length;
       }
@@ -987,11 +1011,13 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     checkpoint.restoredSettings = patch;
     const dataChanged = written.length > 0 || attachments.added > 0;
     if (settingsKeysChanged.length || dataChanged) {
-      await db.settings.put(mergeSettingsObject(current, {
+      const next = mergeSettingsObject(current, {
         ...patch,
         // Restored records and attachments are reconciled with the server at the next sync (PD-003).
         ...(dataChanged ? { restoredFromBackupAt: now, onboardingCompleted: true } : {}),
-      }));
+      });
+      expectedSettings = Object.fromEntries(settingsKeysChanged.map(key => [key, next[key as keyof AppSettings]]));
+      await db.settings.put(next);
     }
     if (written.length || settingsKeysChanged.length) {
       await db.settings.put(checkpoint as unknown as AppSettings);
@@ -1007,12 +1033,16 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     }
   }
   if (requested.has('records') && !restoreRecords) skipped.push({ id: 'records', reason: 'The backup contains no records.' });
+  if (records.unauthorized) warnings.push(`${records.unauthorized} records were skipped because their account, ownership, or workspace could not be verified.`);
+  if (requested.has('workspaces') && staged.targetUserId) {
+    skipped.push({ id: 'workspaces', reason: 'Workspace assignments are managed by the signed-in server.' });
+  }
 
   // Verify by reading back what was written.
   const verificationProblems: string[] = [];
   if (written.length) {
     const stored = await db.records.bulkGet(written.map(record => record.id));
-    const wrong = stored.filter((record, index) => !record || record.rev !== written[index].rev).length;
+    const wrong = stored.filter((record, index) => !record || !sameRecord(record, written[index])).length;
     if (wrong) verificationProblems.push(`${wrong} restored record(s) did not read back as written.`);
   }
   if (attachments.added) {
@@ -1022,10 +1052,8 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
   }
   if (settingsKeysChanged.length) {
     const after = await db.settings.get('app-settings');
-    const restoredSettings = { ...buildSettingsPatch(staged.settings, currentBefore, requested), ...connectionPatch } as Record<string, unknown>;
-    const differs = settingsKeysChanged.filter(key => key in restoredSettings &&
-      JSON.stringify((after as unknown as Record<string, unknown>)?.[key]) !== JSON.stringify(restoredSettings[key]) &&
-      !isPlainObject(restoredSettings[key]));
+    const differs = settingsKeysChanged.filter(key =>
+      JSON.stringify(after?.[key as keyof AppSettings]) !== JSON.stringify(expectedSettings[key as keyof AppSettings]));
     if (differs.length) verificationProblems.push(`${differs.length} restored setting(s) did not read back as written.`);
   }
 
@@ -1081,43 +1109,52 @@ export async function getRestoreCheckpointSummary(): Promise<{ createdAt: string
 export async function undoLastRestore(): Promise<{ recordsReverted: number; recordsTrashed: number; settingsReverted: string[]; skippedChangedSince: number }> {
   const checkpoint = await db.settings.get(RESTORE_CHECKPOINT_ID) as unknown as RestoreCheckpoint | undefined;
   if (!checkpoint) throw new RestoreError('There is no restore to undo on this device.', 'NO_CHECKPOINT');
-  const { updateRecord, softDeleteRecord } = await import('./repository');
-  const { updateSettings } = await import('./db');
+  const { updateRecord } = await import('./repository');
   let recordsReverted = 0;
   let recordsTrashed = 0;
   let skippedChangedSince = 0;
-  for (const { previous, restoredRev } of checkpoint.replacedRecords) {
-    const current = await db.records.get(previous.id);
-    if (!current) continue;
-    if (current.rev !== restoredRev) {
+  const changes = [
+    ...checkpoint.replacedRecords.map(entry => ({ id: entry.previous.id, expected: entry.expectedStamp, previous: entry.previous })),
+    ...checkpoint.addedRecords.map(entry => ({ id: entry.id, expected: entry.expectedStamp, previous: undefined })),
+  ];
+  for (const { id, expected, previous } of changes) {
+    const current = await db.records.get(id);
+    if (!expected || !current || await recordStamp(current) !== expected) {
       skippedChangedSince++;
       continue;
     }
-    const result = await updateRecord(previous.id, latest => ({ ...previous, rev: latest.rev, deviceId: latest.deviceId }));
-    if (result) recordsReverted++;
+    let matched = false;
+    const updated = await updateRecord(id, latest => {
+      if (!sameRecord(latest, current)) return latest;
+      matched = true;
+      return previous ? { ...previous, rev: latest.rev, deviceId: latest.deviceId }
+        : { ...latest, deletedAt: new Date().toISOString() };
+    });
+    if (!matched || !updated) skippedChangedSince++;
+    else if (previous) recordsReverted++;
+    else recordsTrashed++;
   }
-  for (const added of checkpoint.addedRecords) {
-    const current = await db.records.get(added.id);
-    if (!current || current.deletedAt) continue;
-    if (current.rev !== added.rev) {
-      skippedChangedSince++;
-      continue;
-    }
-    const { trashed } = await softDeleteRecord(added.id);
-    if (trashed) recordsTrashed++;
-  }
-  const currentSettings = await getOrInitSettings();
   const revert: Partial<AppSettings> = {};
-  for (const key of Object.keys(checkpoint.previousSettings) as Array<keyof AppSettings>) {
-    if (SETTINGS_KEY_CLASS[key] === 'secret' || SETTINGS_KEY_CLASS[key] === 'device') continue;
-    if (JSON.stringify(currentSettings[key]) !== JSON.stringify(checkpoint.restoredSettings[key])) {
-      skippedChangedSince++;
-      continue;
+  await db.transaction('rw', db.settings, async () => {
+    const latest = await db.settings.get(RESTORE_CHECKPOINT_ID) as unknown as RestoreCheckpoint | undefined;
+    if (latest?.createdAt !== checkpoint.createdAt) return;
+    const current = await getOrInitSettings();
+    for (const key of Object.keys(checkpoint.previousSettings) as Array<keyof AppSettings>) {
+      const category = SETTINGS_KEY_CLASS[key];
+      if (category === 'secret' || category === 'device' ||
+          (category === 'connections' && key !== 'syncPolicy') || (category === 'workspaces' && current.signedInUserId)) {
+        skippedChangedSince++;
+        continue;
+      }
+      if (JSON.stringify(current[key]) !== JSON.stringify(checkpoint.restoredSettings[key])) {
+        skippedChangedSince++;
+        continue;
+      }
+      (revert as Record<string, unknown>)[key] = checkpoint.previousSettings[key];
     }
-    (revert as Record<string, unknown>)[key] = checkpoint.previousSettings[key];
-  }
-  if (Object.keys(revert).length) await updateSettings(revert);
-  await db.settings.delete(RESTORE_CHECKPOINT_ID);
+    if (Object.keys(revert).length) await db.settings.put(mergeSettingsObject(current, revert));
+    await db.settings.delete(RESTORE_CHECKPOINT_ID);
+  });
   return { recordsReverted, recordsTrashed, settingsReverted: Object.keys(revert).sort(), skippedChangedSince };
 }
 

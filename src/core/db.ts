@@ -26,7 +26,7 @@ import type {
 import { THEME_PRESETS } from '../data/themes';
 import { getSystemTimeZone } from './temporal';
 import { blobUrlCache, type BlobUrlLease } from './blobCache';
-import { createCredentialMiddleware } from './credentialStore';
+import { createCredentialMiddleware, saveCredentialSettings } from './credentialStore';
 
 export interface SearchIndexEntry {
   recordId: string;
@@ -896,8 +896,7 @@ export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSe
       patch = { ...patch, syncServerUrl: address };
     }
   }
-  return db.transaction('rw', db.settings, async () => {
-    const current = await getOrInitSettings();
+  const merge = (current: AppSettings) => {
     if (patch.workspaces?.some(workspace => !current.workspaces.some(existing => existing.id === workspace.id))) {
       requireCommercialFeature(current, 'multiple_workspaces');
     }
@@ -905,7 +904,15 @@ export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSe
         current.signedInServerId !== verifiedPrimaryId) {
       throw new Error('The signed-in server changed during verification. Try saving the address again.');
     }
-    const merged = mergeSettingsObject(current, patch);
+    return mergeSettingsObject(current, patch);
+  };
+  if (patch.syncAuthToken !== undefined || patch.ntfyPushUrl !== undefined) {
+    await getOrInitSettings();
+    return saveCredentialSettings(db, { syncAuthToken: patch.syncAuthToken, ntfyPushUrl: patch.ntfyPushUrl },
+      current => merge(current ?? createDefaultSettings()));
+  }
+  return db.transaction('rw', db.settings, async () => {
+    const merged = merge(await getOrInitSettings());
     await db.settings.put(merged);
     return merged;
   });

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createCipheriv, createHash, createHmac } from 'node:crypto';
 import { exportFullJsonBackup } from '../src/core/backup';
 import { db } from '../src/core/db';
 import {
@@ -197,7 +198,7 @@ describe('Navidrome Subsonic/OpenSubsonic API, Security & Mandatory Phase 1 Offl
     expect(filterSmartPlaylistFromPool('workout', pool, now).map((t) => t.id)).toEqual(['1', '3']);
   });
 
-  it('encrypts, decrypts, and authenticates Navidrome passwords on plain LAN HTTP when crypto.subtle is unavailable', async () => {
+  it('reads existing HTTP-LAN Navidrome secrets and rejects new durable secrets without WebCrypto', async () => {
     const origCrypto = globalThis.crypto;
     // Simulate a non-HTTPS LAN browser origin (e.g. http://192.168.88.31:3005) where crypto.subtle is undefined
     Object.defineProperty(globalThis, 'crypto', {
@@ -208,7 +209,19 @@ describe('Navidrome Subsonic/OpenSubsonic API, Security & Mandatory Phase 1 Offl
       },
     });
     try {
-      await saveNavidromePassword('srv_lan_http', 'LanHttpSecret!2026');
+      await expect(saveNavidromePassword('srv_lan_http', 'not-written-on-http')).rejects.toThrow(/HTTPS/);
+      const master = Buffer.alloc(32, 12);
+      const nonce = Buffer.alloc(12, 17);
+      const encKey = createHash('sha256').update(master).update('planaday-vault-enc-v1').digest();
+      const macKey = createHash('sha256').update(master).update('planaday-vault-mac-v1').digest();
+      const cipher = createCipheriv('chacha20', encKey, Buffer.concat([Buffer.from([1, 0, 0, 0]), nonce]));
+      const ciphertext = Buffer.concat([cipher.update('LanHttpSecret!2026'), cipher.final()]);
+      await db.settings.put({ id: 'device-vault-key-v1', rawKeyB64: master.toString('base64') } as never);
+      await db.settings.put({ id: 'device-vault-secrets-v1', secrets: {
+        navidrome_pwd_srv_lan_http: { alg: 'chacha20-hmac-sha256', ivB64: nonce.toString('base64'),
+          ctB64: ciphertext.toString('base64'), macB64: createHmac('sha256', macKey).update(nonce).update(ciphertext).digest('base64'),
+          updatedAt: '2026-12-02T00:00:00.000Z' },
+      } } as never);
       const loaded = await loadNavidromePassword('srv_lan_http');
       expect(loaded).toBe('LanHttpSecret!2026');
 

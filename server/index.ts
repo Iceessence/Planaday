@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
@@ -62,6 +63,15 @@ function logServerEvent(event: string, details: Record<string, unknown> = {}): v
   console.warn(JSON.stringify({ service: 'planaday', event, ...details }));
 }
 
+function allowCredentialRotationTransport(req: FastifyRequest, trustedProxyIp: string): boolean {
+  if (req.protocol === 'https') return true;
+  const peer = req.raw.socket.remoteAddress?.replace(/^::ffff:/, '');
+  if (trustedProxyIp && peer === trustedProxyIp && req.headers['x-forwarded-proto'] === 'https') return true;
+  const host = parseOrigin('http://' + (req.headers.host ?? ''));
+  return Boolean(host && (peer === '127.0.0.1' || peer === '::1') &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(new URL(host).hostname));
+}
+
 const ALLOWED_BLOB_MIME_RE =
   /^(application\/(octet-stream|pdf|json|zip)|image\/(png|jpeg|jpg|webp|gif|avif|svg\+xml)|audio\/(wav|x-wav|wave|webm|mpeg|mp3|ogg|mp4|aac|flac)|text\/(plain|csv|markdown))(\s*;.*)?$/i;
 
@@ -88,6 +98,8 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
   const dataDir = options.dataDir ?? process.env.DATA_DIR ?? path.resolve(process.cwd(), 'dayplana-data');
   const enforceAuth = options.requireAuth ?? configuredBoolean('PLANADAY_AUTH_REQUIRED', true);
   const requireExisting = options.requireExistingDatabase ?? configuredBoolean('PLANADAY_REQUIRE_EXISTING_DB', false);
+  const rotationProxy = (process.env.PLANADAY_ROTATION_TLS_PROXY_IP ?? '').trim().replace(/^::ffff:/, '');
+  if (rotationProxy && !isIP(rotationProxy)) throw new Error('PLANADAY_ROTATION_TLS_PROXY_IP must be a proxy IP address.');
   if (!dataDir.trim()) throw new Error('DATA_DIR must identify the server storage directory.');
   const allowedOrigins = new Set(nativeOrigins);
   for (const entry of (options.allowedOrigins ?? process.env.PLANADAY_ALLOWED_ORIGINS ?? '').split(',')) {
@@ -105,7 +117,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
     bodyLimit: 64 * 1024 * 1024,
   });
   try {
-    return await configureServer(app, syncDb, storage, allowedOrigins, enforceAuth, options);
+    return await configureServer(app, syncDb, storage, allowedOrigins, enforceAuth, options, rotationProxy);
   } catch (error) {
     await app.close();
     throw error;
@@ -113,7 +125,7 @@ export async function buildDayplanaServer(options: BuildServerOptions = {}) {
 }
 
 async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, storage: ReturnType<typeof prepareServerStorage>,
-  allowedOrigins: Set<string>, enforceAuth: boolean, options: BuildServerOptions) {
+  allowedOrigins: Set<string>, enforceAuth: boolean, options: BuildServerOptions, rotationProxy: string) {
   const dataDir = syncDb.dataDir;
   const staticDir = options.staticDir ?? path.resolve(__dirname, '../dist');
   const navidromeOrigins = options.navidromeOrigins ?? process.env.PLANADAY_NAVIDROME_ORIGINS ?? '';
@@ -465,16 +477,48 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
   app.post('/api/auth/signout', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
     if (req.principal) {
-      authStore.revokeToken(req.principal.tokenId);
+      authStore.revokeToken(req.principal.tokenId, req.principal.userId);
       disconnectSseForToken(req.principal.tokenId);
     }
     return reply.send({ ok: true });
   });
 
+  for (const step of ['start', 'confirm'] as const) {
+    app.post<{ Body: { rotationId?: string } }>(`/api/auth/rotation/${step}`, async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      if (!allowCredentialRotationTransport(req, rotationProxy)) {
+        return reply.code(403).send({ ok: false, code: 'PROTECTED_TRANSPORT_REQUIRED' });
+      }
+      if (!checkAuthRateLimit(req, reply, `rotation-${step}`, 30)) return;
+      const rotationId = req.body?.rotationId;
+      const token = extractToken(req);
+      if (typeof rotationId !== 'string' || !/^[a-f0-9]{48}$/.test(rotationId)) {
+        return reply.code(400).send({ ok: false, code: 'INVALID_ROTATION_ID' });
+      }
+      if (!token || token.length < 12 || token.length > 1024) {
+        return reply.code(401).send({ ok: false, code: 'AUTH_REQUIRED' });
+      }
+      if (step === 'start') {
+        const result = authStore.startTokenRotation(token, rotationId);
+        if (result === 'unauthorized') return reply.code(401).send({ ok: false, code: 'AUTH_REQUIRED' });
+        if (result === 'pending') return reply.code(409).send({ ok: false, code: 'ROTATION_PENDING' });
+        if (result === 'externally-managed') return reply.code(409).send({ ok: false, code: 'EXTERNAL_CREDENTIAL' });
+        return reply.send({ ok: true, ...result });
+      }
+      const confirmed = authStore.confirmTokenRotation(token, rotationId);
+      if (!confirmed) return reply.code(401).send({ ok: false, code: 'ROTATION_UNAVAILABLE' });
+      if (confirmed.changed) disconnectSseForToken(confirmed.tokenId);
+      return reply.send({ ok: true });
+    });
+  }
+
   app.post<{ Body: { tokenId: string } }>('/api/auth/revoke', async (req, reply) => {
-    if (!(await requireAuthGuard(req, reply, true))) return;
+    const actor = authStore.verifyBearerToken(extractToken(req));
+    if (!actor) return reply.code(401).send({ ok: false, code: 'AUTH_REQUIRED' });
+    if (actor.role !== 'owner') return reply.code(403).send({ ok: false, code: 'FORBIDDEN_OWNER_ONLY' });
     const tokenId = req.body?.tokenId ?? '';
-    const res = authStore.revokeToken(tokenId);
+    if (typeof tokenId !== 'string' || tokenId.length > 200) return reply.code(400).send({ ok: false });
+    const res = authStore.revokeToken(tokenId, actor.userId);
     if (res.ok) disconnectSseForToken(tokenId);
     return reply.send({ ok: res.ok });
   });
@@ -1389,7 +1433,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
 
   app.get('/api/push-config', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;
-    return reply.send(alarmScheduler.getConfig());
+    return reply.header('Cache-Control', 'no-store').send(alarmScheduler.publicConfig());
   });
   app.get('/api/push-config/diagnostics', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;
@@ -1411,8 +1455,13 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     };
   }>('/api/push-config', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, true))) return;
-    const updated = alarmScheduler.setConfig(req.body ?? {});
-    return reply.send({ ok: true, config: updated });
+    reply.header('Cache-Control', 'no-store');
+    try {
+      alarmScheduler.setConfig(req.body ?? {});
+      return { ok: true, config: alarmScheduler.publicConfig() };
+    } catch {
+      return reply.code(409).send({ ok: false, error: 'Configure the server relay key or update the destination on the Docker host first.' });
+    }
   });
 
   app.post('/api/push-config/test', async (req, reply) => {

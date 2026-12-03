@@ -1,3 +1,4 @@
+import { seedProtectedSettings } from './credentialFixtures';
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
@@ -66,7 +67,7 @@ describe('Storage Diagnostics and Android/Windows Upgrade Preservation (Prompt 1
   });
 
   it('collects accurate read-only desktop diagnostics, distinguishes loopback origin from Docker sync server, and redacts private paths and secrets', async () => {
-    await db.settings.put({
+    await seedProtectedSettings({
       ...createDefaultSettings(),
       onboardingCompleted: true,
       operatingMode: 'docker-sync',
@@ -206,7 +207,7 @@ describe('Storage Diagnostics and Android/Windows Upgrade Preservation (Prompt 1
   });
 
   it('reports Android package identity and truthful Unavailable labels when metrics are unavailable', async () => {
-    await db.settings.put({ ...createDefaultSettings(), onboardingCompleted: true });
+    await seedProtectedSettings({ ...createDefaultSettings(), onboardingCompleted: true });
     (window as unknown as { Capacitor?: unknown }).Capacitor = {
       isNativePlatform: () => true,
       getPlatform: () => 'android',
@@ -338,7 +339,7 @@ describe('Storage Diagnostics and Android/Windows Upgrade Preservation (Prompt 1
       },
     };
     delete (legacySettings as { onboardingCompleted?: boolean }).onboardingCompleted;
-    await db.settings.put(legacySettings);
+    await seedProtectedSettings(legacySettings);
 
     const note = await createRecord('note', 'Persisted Note', { content: 'Markdown body' });
     const task = await createRecord('task', 'Persisted Task', { priority: 'high', completed: false });

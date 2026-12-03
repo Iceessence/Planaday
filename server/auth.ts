@@ -191,6 +191,13 @@ export class ServerAuthStore {
         label TEXT NOT NULL,
         PRIMARY KEY (user_id, device_id)
       );
+      CREATE TABLE IF NOT EXISTS auth_token_rotations (
+        token_id TEXT PRIMARY KEY,
+        rotation_id TEXT UNIQUE NOT NULL,
+        challenge TEXT,
+        replacement_hash TEXT UNIQUE NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS auth_pairing_codes (
         code_hash TEXT PRIMARY KEY,
         user_id TEXT,
@@ -307,6 +314,7 @@ export class ServerAuthStore {
     this.migrateWorkspaceOwnershipAndBlobAccess();
     // Prompt 1.6 review: bind existing records to the attachments their authors could already reach.
     this.migrateBlobRecordBindings();
+    this.db.prepare('DELETE FROM auth_token_rotations WHERE expires_at <= ?').run(Date.now());
 
     // Optional deterministic bootstrap via env var PLANADAY_OWNER_TOKEN for headless Docker deployments
     const envToken = process.env.PLANADAY_OWNER_TOKEN?.trim();
@@ -906,7 +914,72 @@ export class ServerAuthStore {
     };
   }
 
-  public revokeToken(tokenId: string): { ok: boolean; userId: string | null } {
+  public startTokenRotation(token: string, rotationId: string, now = Date.now()):
+    { token: string; expiresAt: number } | 'unauthorized' | 'pending' | 'externally-managed' {
+    return this.withTokenRotationTransaction(() => {
+      const principal = this.verifyBearerToken(token);
+      if (!principal) return 'unauthorized';
+      if (principal.tokenId.startsWith('tok_env_')) return 'externally-managed';
+      this.db.prepare('DELETE FROM auth_token_rotations WHERE expires_at <= ?').run(now);
+      const pending = this.db.prepare(`
+        SELECT rotation_id, challenge, expires_at FROM auth_token_rotations WHERE token_id = ?
+      `).get(principal.tokenId) as { rotation_id: string; challenge: string | null; expires_at: number } | undefined;
+      // A completed receipt only authorizes confirmation with the replacement, never issuance again.
+      if (pending?.rotation_id === rotationId && !pending.challenge) return 'pending';
+      if (pending?.challenge && pending.rotation_id !== rotationId) return 'pending';
+      const challenge = pending?.challenge ?? crypto.randomBytes(32).toString('base64url');
+      // Derive the same replacement on a retry without keeping a recoverable bearer in SQLite.
+      const replacement = 'pld_' + crypto.createHmac('sha256', token.trim())
+        .update('planaday-device-rotation-v1:').update(challenge).update(':').update(rotationId).digest('base64url');
+      const expiresAt = pending?.challenge ? pending.expires_at : now + 10 * 60_000;
+      if (!pending?.challenge) {
+        if (this.db.prepare('SELECT 1 FROM auth_token_rotations WHERE rotation_id = ?').get(rotationId)) return 'pending';
+        this.db.prepare(`
+          INSERT INTO auth_token_rotations (token_id, rotation_id, challenge, replacement_hash, expires_at)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(token_id) DO UPDATE SET rotation_id = excluded.rotation_id, challenge = excluded.challenge,
+            replacement_hash = excluded.replacement_hash, expires_at = excluded.expires_at
+        `).run(principal.tokenId, rotationId, challenge, hashToken(replacement), expiresAt);
+      }
+      return { token: replacement, expiresAt };
+    });
+  }
+
+  public confirmTokenRotation(replacement: string, rotationId: string, now = Date.now()):
+    { tokenId: string; changed: boolean } | null {
+    return this.withTokenRotationTransaction(() => {
+      const hash = hashToken(replacement.trim());
+      const pending = this.db.prepare(`
+        SELECT token_id, challenge FROM auth_token_rotations
+        WHERE rotation_id = ? AND replacement_hash = ? AND expires_at > ?
+      `).get(rotationId, hash, now) as { token_id: string; challenge: string | null } | undefined;
+      if (!pending) return null;
+      const device = this.db.prepare(`
+        SELECT user_id, token_hash FROM auth_device_tokens WHERE token_id = ? AND revoked_at IS NULL
+      `).get(pending.token_id) as { user_id: string | null; token_hash: string } | undefined;
+      if (!device || this.getUserById(device.user_id || OWNER_USER_ID)?.disabledAt) return null;
+      if (!pending.challenge) return device.token_hash === hash ? { tokenId: pending.token_id, changed: false } : null;
+      this.db.prepare('UPDATE auth_device_tokens SET token_hash = ? WHERE token_id = ?').run(hash, pending.token_id);
+      this.db.prepare('UPDATE auth_token_rotations SET challenge = NULL, expires_at = ? WHERE token_id = ?')
+        .run(now + 24 * 60 * 60_000, pending.token_id);
+      this.logAudit('device_token_rotated', device.user_id || OWNER_USER_ID, pending.token_id);
+      return { tokenId: pending.token_id, changed: true };
+    });
+  }
+
+  private withTokenRotationTransaction<T>(operation: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = operation();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  public revokeToken(tokenId: string, actorUserId = OWNER_USER_ID): { ok: boolean; userId: string | null } {
     const existing = this.db.prepare('SELECT user_id FROM auth_device_tokens WHERE token_id = ?').get(tokenId) as
       | { user_id: string | null }
       | undefined;
@@ -914,7 +987,7 @@ export class ServerAuthStore {
       .prepare('UPDATE auth_device_tokens SET revoked_at = ? WHERE token_id = ? AND revoked_at IS NULL')
       .run(new Date().toISOString(), tokenId);
     if (res.changes > 0) {
-      this.logAudit('device_revoked', OWNER_USER_ID, tokenId);
+      this.logAudit('device_revoked', actorUserId, tokenId);
       return { ok: true, userId: existing?.user_id || OWNER_USER_ID };
     }
     return { ok: false, userId: null };

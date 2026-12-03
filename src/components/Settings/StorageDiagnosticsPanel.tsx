@@ -321,6 +321,9 @@ export const StorageDiagnosticsPanel: React.FC<StorageDiagnosticsPanelProps> = (
                 {snapshot.migration.credentialStorage.status} ({snapshot.migration.credentialStorage.backend}) · Sync sign-in:{' '}
                 {snapshot.migration.credentialStorage.syncToken} · Push topic: {snapshot.migration.credentialStorage.pushTopic}
                 {snapshot.migration.credentialStorage.lastError ? ` · Last error: ${snapshot.migration.credentialStorage.lastError}` : ''}
+                {snapshot.migration.credentialStorage.rotatedAt && <span> · This device’s sign-in has been replaced</span>}
+                {snapshot.migration.credentialStorage.legacySignInMayBeExposed && <p role="status">An older system backup may contain this sign-in. Replace it in Sync settings.</p>}
+                {snapshot.migration.credentialStorage.legacyNotificationMayBeExposed && <p>Review your previous notification relay address in Notifications &amp; Sound.</p>}
               </div>
               <div>
                 <span className="dp-muted">Bound sync server: </span>

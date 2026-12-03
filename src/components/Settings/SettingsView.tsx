@@ -39,7 +39,7 @@ import {
   type NativeAudioDiagnostics,
   type PlanadayAudioCategory,
 } from '../../core/audioCoordinator';
-import { DEFAULT_AUDIO_ROUTING_PREFS } from '../../core/db';
+import { db, getOrInitSettings, DEFAULT_AUDIO_ROUTING_PREFS } from '../../core/db';
 import { activateAccount, signOutAccount } from '../../core/accountSession';
 import {
   checkNativeExactAlarmStatus,
@@ -50,6 +50,7 @@ import {
   syncPushConfigToServer,
 } from '../../core/nativeAlarms';
 import { PLANADAY_RELEASE } from '../../core/releaseInfo';
+import { hasPendingCredentialRotation, rotateDeviceCredential } from '../../core/credentialRotation';
 import { DAILY_NOTES_MODES } from '../../core/dailyNotes';
 import { ADVANCED_FEATURE_CATALOG, enableSmartHomeNavigation, isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
 import {
@@ -234,6 +235,34 @@ export const SettingsView: React.FC = () => {
     authToken: AppSettings['syncAuthToken'];
   } | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [rotationPending, setRotationPending] = useState(false);
+  const [rotationMessage, setRotationMessage] = useState('');
+  const [relayDraft, setRelayDraft] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void hasPendingCredentialRotation(db).then(value => { if (active) setRotationPending(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [settings.syncAuthToken, authBusy]);
+
+  async function replaceDeviceSignIn() {
+    if (authLock.current || syncLock.current) return;
+    authLock.current = true;
+    setAuthBusy(true);
+    setRotationMessage('');
+    try {
+      await rotateDeviceCredential(db);
+      const saved = await getOrInitSettings();
+      setRotationMessage('This device’s old sign-in can no longer connect. Your planner data and other devices were kept.');
+      await refreshAuthStatus(saved.syncAuthToken);
+      await triggerSyncNow();
+    } catch (error) {
+      setRotationMessage(error instanceof Error && error.name !== 'TypeError' && error.name !== 'TimeoutError' && error.name !== 'SyntaxError'
+        ? error.message : 'The connection was interrupted. Retry to resume the replacement from protected storage.');
+    } finally {
+      authLock.current = false;
+      setAuthBusy(false);
+    }
+  }
 
   // Auth requests must use the saved server, never an untested address draft.
   const savedBase = normalizeServerUrl(settings.syncServerUrl || '');
@@ -1135,21 +1164,34 @@ export const SettingsView: React.FC = () => {
               <input
                 className="dp-input"
                 style={{ flex: 2 }}
+                type="password"
+                aria-label="Notification relay address"
+                autoComplete="off"
                 placeholder="https://ntfy.sh/your-private-topic"
-                value={settings.ntfyPushUrl || ''}
-                onChange={(e) => void patchSettings({ ntfyPushUrl: e.target.value })}
+                value={relayDraft ?? settings.ntfyPushUrl ?? ''}
+                onChange={(e) => setRelayDraft(e.target.value)}
               />
               <button
                 type="button"
                 className="dp-btn dp-btn-primary dp-btn-sm"
                 onClick={async () => {
-                  const ok = await syncPushConfigToServer(settings.syncServerUrl, settings.ntfyPushUrl || '', settings.defaultTimeZone, np);
-                  pushToast(ok ? 'Synced notification preferences & push URL to Docker server!' : 'Saved locally (connect Docker server to push when Chrome is closed).');
+                  const destination = (relayDraft ?? settings.ntfyPushUrl ?? '').trim();
+                  try {
+                    if (relayDraft !== null) await patchSettings({ ntfyPushUrl: destination });
+                    const result = await syncPushConfigToServer(settings.syncServerUrl, destination, settings.defaultTimeZone, np);
+                    setRelayDraft(null);
+                    pushToast(result === 'saved' ? 'Notification preferences saved on the relay.' : result === 'temporary'
+                      ? 'The relay will use this address until it restarts. Configure its server key to keep it.'
+                      : 'Saved on this device. Check the relay’s HTTPS connection and server key to enable background delivery.');
+                  } catch { pushToast('Protected storage could not save the notification address.', { tone: 'warn' }); }
                 }}
               >
                 Sync Rules to Docker Server
               </button>
             </div>
+            {settings.legacyNotificationMayBeExposed && (
+              <p className="dp-muted">An older backup may contain your previous relay address. Create a new private topic or access token with your provider, update subscribers, save it here, and verify delivery before retiring the old access.</p>
+            )}
             <div className="dp-row" style={{ flexWrap: 'wrap' }}>
               <button type="button" className="dp-btn dp-btn-sm" disabled={pushCheckBusy} onClick={() => void checkPushDelivery(false)}>Delivery diagnostics</button>
               <button type="button" className="dp-btn dp-btn-sm" disabled={pushCheckBusy} onClick={() => void checkPushDelivery(true)}>Send test notification</button>
@@ -2533,6 +2575,11 @@ export const SettingsView: React.FC = () => {
                   syncLock.current = true; setSyncTesting(true); setSyncTestOutput('');
                   try {
                     const { patch, checks } = await prepareSyncAddressChange(settings, syncPrimaryDraft, syncFallbackDraft, { extra: syncExtraDrafts });
+                    const savedAddressesChanged = patch.syncServerUrl !== settings.syncServerUrl ||
+                      JSON.stringify(patch.syncFallbackUrl) !== JSON.stringify(settings.syncFallbackUrl) ||
+                      JSON.stringify(patch.syncFallbackEndpoints ?? settings.syncFallbackEndpoints) !== JSON.stringify(settings.syncFallbackEndpoints);
+                    if (settings.syncAuthToken && savedAddressesChanged &&
+                        !window.confirm('Only approve addresses you control. Planaday will use your saved sign-in with these manually approved addresses. Prefer HTTPS, especially away from your trusted LAN. Approve these addresses?')) return;
                     await patchSettings(patch);
                     setSyncTestOutput([...checks.map(formatServerTestResult), 'Addresses saved. Unavailable endpoints will be checked again before use.'].join('\n'));
                     if (patch.syncAuthToken === '' && settings.syncAuthToken) pushToast('Primary server changed. Pair this device again if required.');
@@ -3104,6 +3151,17 @@ export const SettingsView: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {(settings.syncAuthToken || rotationPending || settings.legacySignInMayBeExposed) && (
+              <div className="dp-stack">
+                <strong>Replace this device’s sign-in</strong>
+                {settings.legacySignInMayBeExposed && <p className="dp-muted">An older backup may contain a usable copy of this sign-in. Replacing it makes that copy unusable. Review and revoke any other unused authorizations in Authorized Devices.</p>}
+                <p className="dp-muted">Use your saved HTTPS server address. Your account, planner data, and other devices stay connected. If the update is interrupted, select Resume replacement to continue.</p>
+                <button type="button" className="dp-btn dp-btn-sm" disabled={authBusy || syncTesting}
+                  onClick={() => void replaceDeviceSignIn()}>{rotationPending ? 'Resume replacement' : 'Replace sign-in'}</button>
+                {rotationMessage && <p role="status">{rotationMessage}</p>}
+              </div>
+            )}
 
             {deviceList && deviceList.savedBase === savedBase && deviceList.authToken === settings.syncAuthToken &&
               deviceList.ownerTokenId === authStatus?.principal?.tokenId && deviceList.devices.length > 0 && (
