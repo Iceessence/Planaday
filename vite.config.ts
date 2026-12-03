@@ -75,6 +75,7 @@ export default defineConfig({
           // Isolate heavy on-demand studios FIRST before shared core matching
           if (
             norm.includes('/src/components/Settings/SettingsView.tsx') ||
+            norm.includes('/src/components/Settings/ConnectionManagerPanel.tsx') ||
             norm.includes('/src/components/Settings/StorageDiagnosticsPanel.tsx') ||
             norm.includes('/src/components/Settings/TrashView.tsx') ||
             norm.includes('/src/core/backup.ts') ||
@@ -119,6 +120,7 @@ export default defineConfig({
             norm.includes('/src/core/recordVisibility.ts') ||
             norm.includes('/src/core/db.ts') ||
             norm.includes('/src/core/repository.ts') ||
+            norm.includes('/src/core/connectionManager.ts') ||
             norm.includes('/src/core/sync.ts') ||
             norm.includes('/src/core/blobCache.ts') ||
             norm.includes('/src/core/searchIndex.ts') ||

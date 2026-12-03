@@ -112,7 +112,8 @@ export const SmartHomeView: React.FC = () => {
     void (async () => {
       await refreshStates();
       const token = await loadHomeAssistantToken();
-      const url = getCandidateHaUrls(cfg)[0];
+      const { connectionManager } = await import('../../core/connectionManager');
+      const url = connectionManager.getActiveEndpointUrl('home_assistant') || getCandidateHaUrls(cfg, settings)[0];
       if (!cancelled && url && token) {
         unsubWs = subscribeHomeAssistantWebSocket(
           url,

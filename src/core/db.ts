@@ -5,6 +5,7 @@ import type {
   AppSettings,
   AudioRoutingPreferences,
   BlobRecord,
+  ConnectionManagerConfig,
   EntitlementState,
   EventCategoryDef,
   FamilyProfile,
@@ -26,6 +27,7 @@ import type {
 import { THEME_PRESETS } from '../data/themes';
 import { getSystemTimeZone } from './temporal';
 import { blobUrlCache, type BlobUrlLease } from './blobCache';
+import { CONNECTION_DIAGNOSTICS_STORAGE_KEY, connectionManager } from './connectionManager';
 import { createCredentialMiddleware, saveCredentialSettings } from './credentialStore';
 
 export interface SearchIndexEntry {
@@ -119,6 +121,32 @@ export function getActiveDatabaseName(): string {
 }
 
 export const db = new DayplanaDB(getActiveDatabaseName());
+
+// Persist redacted Connection Manager diagnostics in IndexedDB (never window.localStorage).
+connectionManager.registerDiagnosticsStore({
+  load: async () => {
+    try {
+      const row = (await db.settings.get(CONNECTION_DIAGNOSTICS_STORAGE_KEY)) as unknown as { serialized?: string } | undefined;
+      return typeof row?.serialized === 'string' ? row.serialized : null;
+    } catch {
+      return null;
+    }
+  },
+  save: async (serialized: string) => {
+    try {
+      await db.settings.put({ id: CONNECTION_DIAGNOSTICS_STORAGE_KEY, serialized } as unknown as AppSettings);
+    } catch {
+      // ignore
+    }
+  },
+  clear: async () => {
+    try {
+      await db.settings.delete(CONNECTION_DIAGNOSTICS_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  },
+});
 
 export function createId(prefix = 'rec'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -397,6 +425,25 @@ export const DEFAULT_AI_CONFIG: AiConfig = {
   useServerProxy: false,
 };
 
+export const DEFAULT_CONNECTION_MANAGER_CONFIG: ConnectionManagerConfig = {
+  schemaVersion: 1,
+  defaultPriorityOrder: [
+    'lan_ip',
+    'lan_host',
+    'tailscale_ip',
+    'tailscale_magicdns',
+    'remote_https',
+    'reverse_proxy',
+    'custom',
+  ],
+  defaultProbeTimeoutMs: 2500,
+  defaultRequestTimeoutMs: 8000,
+  defaultCooldownMs: 30_000,
+  defaultFailbackCooldownMs: 45_000,
+  allowAutoFailback: true,
+  services: {},
+};
+
 export const DEFAULT_MODULE_PREFS: ModuleCustomizationPrefs = {
   taskTitleClickAction: 'edit_title',
   choreTitleClickAction: 'edit_title',
@@ -654,6 +701,7 @@ export function createDefaultSettings(): AppSettings {
     homeAssistantConfig: { ...DEFAULT_HOME_ASSISTANT_CONFIG },
     aiConfig: { ...DEFAULT_AI_CONFIG },
     musicConfig: { ...DEFAULT_MUSIC_CONFIG },
+    connectionManagerConfig: { ...DEFAULT_CONNECTION_MANAGER_CONFIG, services: {} },
   };
 }
 
@@ -791,6 +839,16 @@ export async function getOrInitSettings(): Promise<AppSettings> {
           ? existing.musicConfig!.autoDownloadPlaylistIds
           : [],
       },
+      connectionManagerConfig: existing.connectionManagerConfig
+        ? {
+            ...DEFAULT_CONNECTION_MANAGER_CONFIG,
+            ...existing.connectionManagerConfig,
+            defaultPriorityOrder: Array.isArray(existing.connectionManagerConfig.defaultPriorityOrder) && existing.connectionManagerConfig.defaultPriorityOrder.length
+              ? existing.connectionManagerConfig.defaultPriorityOrder
+              : [...DEFAULT_CONNECTION_MANAGER_CONFIG.defaultPriorityOrder],
+            services: { ...(existing.connectionManagerConfig.services ?? {}) },
+          }
+        : { ...DEFAULT_CONNECTION_MANAGER_CONFIG, services: {} },
     };
     return merged;
   }
@@ -879,6 +937,17 @@ export function mergeSettingsObject(base: AppSettings, patch: Partial<AppSetting
       patch.aiConfig && base.aiConfig
         ? { ...base.aiConfig, ...patch.aiConfig }
         : patch.aiConfig ?? base.aiConfig,
+    connectionManagerConfig:
+      patch.connectionManagerConfig && base.connectionManagerConfig
+        ? {
+            ...base.connectionManagerConfig,
+            ...patch.connectionManagerConfig,
+            services: {
+              ...(base.connectionManagerConfig.services ?? {}),
+              ...(patch.connectionManagerConfig.services ?? {}),
+            },
+          }
+        : patch.connectionManagerConfig ?? base.connectionManagerConfig,
   };
 }
 

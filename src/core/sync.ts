@@ -19,11 +19,21 @@ import {
   mergeChoreDeletedCompletions,
   reanchorMergedChore,
 } from './choreEngine';
+import {
+  classifyEndpointType,
+  connectionManager,
+  endpointTypeToIndicator,
+  getServiceProfile,
+  sortServiceEndpoints,
+} from './connectionManager';
 import type {
   AppSettings,
   ChoreCompletionEntry,
   ChoreDeletedCompletionEntry,
   ChorePayload,
+  ConnectionManagerConfig,
+  ConnectionStatusIndicator,
+  EndpointNetworkType,
   LifeRecord,
   OperatingMode,
   OutboxOp,
@@ -55,6 +65,8 @@ export interface SyncStateSnapshot {
   errorMessage?: string;
   serverReachable: boolean;
   activeServerUrl?: string;
+  activeEndpointType?: EndpointNetworkType | null;
+  connectionIndicator?: ConnectionStatusIndicator;
   serverId?: string;
   syncEpoch?: number;
   lastSyncDurationMs?: number;
@@ -115,6 +127,8 @@ let currentState: SyncStateSnapshot = {
 };
 
 let eventStream: AbortController | null = null;
+let activeSseBase: string | null = null;
+let daemonRunning = false;
 let syncTimer: number | null = null;
 let debouncedSyncTimer: number | null = null;
 let unsubRepo: (() => void) | null = null;
@@ -412,11 +426,16 @@ export function formatServerTestResult(result: ServerTestResult): string {
   return `✓ ${address} — Connected (${details.join(' · ')})`;
 }
 
-export async function testServerConnection(rawUrl: string, fetchImpl: typeof fetch = fetch): Promise<ServerTestResult> {
+export async function testServerConnection(
+  rawUrl: string,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 5500
+): Promise<ServerTestResult> {
   const normalizedUrl = normalizeServerUrl(rawUrl);
   const started = Date.now();
   const controller = new AbortController();
   let timerId: ReturnType<typeof setTimeout> | null = null;
+  const boundedTimeoutMs = Math.max(400, Math.min(15_000, timeoutMs));
   try {
     const fetchWithSignalFallback = async (): Promise<Response> => {
       try {
@@ -435,7 +454,7 @@ export async function testServerConnection(rawUrl: string, fetchImpl: typeof fet
         err.name = 'TimeoutError';
         reject(err);
         controller.abort();
-      }, 5500);
+      }, boundedTimeoutMs);
     });
     const res = await Promise.race([fetchWithSignalFallback(), timeout]);
     const contentType = res.headers?.get?.('content-type') ?? 'application/json';
@@ -570,17 +589,35 @@ export async function prepareSyncAddressChange(
 
 export async function fetchServerStorageInfo(fetchImpl: typeof fetch = fetch): Promise<ServerStorageInfo | null> {
   const settings = await getOrInitSettings();
+  const storageProfile = getServiceProfile(settings, 'planaday_storage');
   const candidates = getCandidateServerBases(settings);
   const headers = buildAuthHeaders(settings.syncAuthToken);
   for await (const base of authorizedSyncBases(settings, candidates, fetchImpl)) {
+    const started = Date.now();
     try {
       const res = await fetchImpl(`${base}/api/storage/info`, { headers, redirect: 'error' });
       if (res.ok) {
         const json = (await res.json()) as ServerStorageInfo;
-        if (json.ok) return json;
+        if (json.ok) {
+          if (storageProfile) {
+            connectionManager.recordRequestSuccess(storageProfile, base, {
+              latencyMs: Date.now() - started,
+              authVerified: Boolean(settings.syncAuthToken),
+              identity: json.serverId,
+            });
+          }
+          return json;
+        }
       }
-    } catch {
-      // try next candidate
+      if (storageProfile && (res.status === 401 || res.status === 403)) {
+        connectionManager.recordRequestFailure(storageProfile, base, { reason: `HTTP ${res.status}`, authRequired: true });
+      }
+    } catch (err) {
+      if (storageProfile) {
+        connectionManager.recordRequestFailure(storageProfile, base, {
+          reason: err instanceof Error ? err.message : 'Storage info request failed',
+        });
+      }
     }
   }
   return null;
@@ -590,27 +627,52 @@ export async function triggerServerSqliteBackup(
   fetchImpl: typeof fetch = fetch
 ): Promise<{ ok: boolean; filePath?: string; sizeBytes?: number; error?: string }> {
   const settings = await getOrInitSettings();
+  const storageProfile = getServiceProfile(settings, 'planaday_storage');
   const candidates = getCandidateServerBases(settings);
   const headers = buildAuthHeaders(settings.syncAuthToken);
   for await (const base of authorizedSyncBases(settings, candidates, fetchImpl)) {
+    const started = Date.now();
     try {
       const res = await fetchImpl(`${base}/api/storage/backup`, { method: 'POST', headers, redirect: 'error' });
       const json = (await res.json()) as { ok?: boolean; filePath?: string; sizeBytes?: number; error?: string };
       if (res.ok && json.ok) {
+        if (storageProfile) {
+          connectionManager.recordRequestSuccess(storageProfile, base, {
+            latencyMs: Date.now() - started,
+            authVerified: Boolean(settings.syncAuthToken),
+          });
+        }
         return { ok: true, filePath: json.filePath, sizeBytes: json.sizeBytes };
       }
+      if (storageProfile && (res.status === 401 || res.status === 403)) {
+        connectionManager.recordRequestFailure(storageProfile, base, { reason: json.error || `HTTP ${res.status}`, authRequired: true });
+      }
       return { ok: false, error: json.error || `HTTP ${res.status}` };
-    } catch {
-      // try next candidate
+    } catch (err) {
+      if (storageProfile) {
+        connectionManager.recordRequestFailure(storageProfile, base, {
+          reason: err instanceof Error ? err.message : 'Server backup request failed',
+        });
+      }
     }
   }
   return { ok: false, error: 'Could not reach Planaday sync server.' };
 }
 
 export type SyncConnectionSettings = Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' |
-  'syncFallbackEndpoints' | 'syncAuthToken' | 'signedInServerId' | 'lastSyncServerId'>;
+  'syncFallbackEndpoints' | 'syncAuthToken' | 'signedInServerId' | 'lastSyncServerId'> & {
+  connectionManagerConfig?: ConnectionManagerConfig;
+};
 
-export function getCandidateServerBases(settings: Pick<SyncConnectionSettings, 'syncServerUrl' | 'syncFallbackUrl' | 'syncFallbackEndpoints'>): string[] {
+export function getCandidateServerBases(
+  settings: Pick<SyncConnectionSettings, 'syncServerUrl' | 'syncFallbackUrl' | 'syncFallbackEndpoints' | 'connectionManagerConfig'>
+): string[] {
+  const profile = getServiceProfile(settings, 'planaday_sync');
+  if (profile && profile.endpoints.length > 0) {
+    const sorted = sortServiceEndpoints(profile, { includeDisabled: false, includeQuarantined: false });
+    const urls = sorted.map((ep) => ep.url);
+    if (urls.length > 0) return [...new Set(urls)];
+  }
   const runtime = detectRuntimePlatform();
   const primary = normalizeServerUrl(settings.syncServerUrl);
   const list: string[] = [];
@@ -626,13 +688,58 @@ export function getCandidateServerBases(settings: Pick<SyncConnectionSettings, '
 async function* authorizedSyncBases(settings: SyncConnectionSettings, candidates: string[], fetchImpl: typeof fetch) {
   const primary = normalizeServerUrl(settings.syncServerUrl);
   const expected = settings.signedInServerId ?? settings.lastSyncServerId;
-  const probes = candidates.map(async base => {
+  const syncProfile = getServiceProfile(settings, 'planaday_sync');
+  if (syncProfile) {
+    connectionManager.syncFetchContext('planaday_sync', syncProfile, fetchImpl);
+  }
+  const eligibleCandidates = candidates.filter((base) => !connectionManager.isEndpointQuarantined('planaday_sync', base));
+  if (!eligibleCandidates.length) return;
+
+  // Fast-path cached healthy route when still valid and within failback cooldown (zero flapping or LAN stall).
+  const cached = syncProfile ? connectionManager.getCachedRouteForService(syncProfile, { fetchIdentity: fetchImpl }) : null;
+  if (cached && eligibleCandidates.includes(cached.url) && !cached.shouldCheckHigherPriority) {
+    yield cached.url;
+  }
+
+  const remainingCandidates =
+    cached && eligibleCandidates.includes(cached.url) && !cached.shouldCheckHigherPriority
+      ? eligibleCandidates.filter((b) => b !== cached.url)
+      : eligibleCandidates;
+
+  if (!remainingCandidates.length) return;
+
+  const probeTimeoutMs = syncProfile?.probeTimeoutMs ?? 2500;
+  const probes = remainingCandidates.map(async base => {
     if (!settings.signedInServerId && base === primary) return base;
     if (!expected && settings.syncAuthToken) return null;
-    const health = await testServerConnection(base, fetchImpl);
-    return health.ok && (expected ? health.serverId === expected : Boolean(health.serverId)) ? base : null;
+    const health = await testServerConnection(base, fetchImpl, probeTimeoutMs);
+    if (health.ok && expected && health.serverId && health.serverId !== expected) {
+      connectionManager.quarantineRuntimeEndpoint(
+        'planaday_sync',
+        base,
+        'Endpoint responded with a different Planaday server identity. Credentials were not sent.',
+        'planaday_sync'
+      );
+      return null;
+    }
+    if (health.ok && (expected ? health.serverId === expected : Boolean(health.serverId))) {
+      if (syncProfile) {
+        connectionManager.recordRequestSuccess(syncProfile, base, {
+          latencyMs: health.latencyMs,
+          identity: health.serverId,
+        });
+      }
+      return base;
+    }
+    if (syncProfile) {
+      connectionManager.recordRequestFailure(syncProfile, base, {
+        reason: health.error || 'Health check failed',
+        serverUnavailable: Boolean(health.reachable && !health.ok),
+      });
+    }
+    return null;
   });
-  // Start fallback verification immediately. Prefer the primary when it responds promptly.
+  // Start fallback verification immediately. Prefer the top-priority endpoint when it responds promptly.
   let preferenceTimer: ReturnType<typeof setTimeout> | undefined;
   const first = await Promise.race([
     probes[0] ?? Promise.resolve(null),
@@ -667,6 +774,23 @@ export async function resolvePlanadayProxyConnection(settings: SyncConnectionSet
   if (settings?.operatingMode !== 'docker-sync') return null;
   const base = await selectStoredSyncEndpoint(settings, fetchImpl);
   return base === null ? null : { base, headers: buildAuthHeaders(settings.syncAuthToken, { 'Content-Type': 'application/json' }) };
+}
+
+function restartSseStreamForActiveBase(base: string, settings: AppSettings, policy: SyncPolicyConfig): void {
+  if (!daemonRunning || typeof window === 'undefined' || policy.mode === 'manual' || typeof TextDecoderStream === 'undefined') {
+    return;
+  }
+  if (eventStream && activeSseBase === base) return;
+  if (eventStream) {
+    eventStream.abort();
+    eventStream = null;
+  }
+  activeSseBase = base;
+  eventStream = new AbortController();
+  void listenForSyncChanges(base, settings, eventStream.signal, () => {
+    const delay = policy.mode === 'continuous' ? 350 : Math.max(2000, (policy.inactivityDelaySec ?? 10) * 1000);
+    scheduleDebouncedSync(delay);
+  });
 }
 
 async function listenForSyncChanges(base: string, settings: AppSettings, signal: AbortSignal, onUpdate: () => void) {
@@ -1574,11 +1698,23 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
   });
 
   let lastErr: unknown = new Error('No saved endpoint could be verified for this Planaday server.');
+  const syncProfile = getServiceProfile(settings, 'planaday_sync');
   const request: typeof fetch = (input, init) => fetchImpl(input, { ...init, redirect: 'error' });
   for await (const base of authorizedSyncBases(settings, candidates, fetchImpl)) {
+    const attemptStarted = Date.now();
     try {
       const res = await syncAgainstBase(base, settings, pendingOps, request, !manual && policy.mode === 'smart');
       const now = new Date().toISOString();
+      const epType = syncProfile?.endpoints.find((e) => e.url === base)?.type ?? classifyEndpointType(base);
+      const connIndicator = endpointTypeToIndicator(epType);
+      if (syncProfile) {
+        connectionManager.recordRequestSuccess(syncProfile, base, {
+          latencyMs: Date.now() - attemptStarted,
+          authVerified: Boolean(settings.syncAuthToken),
+          identity: res.serverId,
+        });
+      }
+      restartSseStreamForActiveBase(base, settings, policy);
       const remPendingOps = await db.outbox.toArray();
       const remUnsyncedBlobs = await db.blobs.filter((b) => !b.synced && (!scopedHashes || scopedHashes.has(b.hash.toLowerCase()))).count();
       const remConflicts = await db.syncConflicts.filter((c) => !c.resolved).count();
@@ -1620,6 +1756,8 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
           lastSyncAt: now,
           serverReachable: true,
           activeServerUrl: base || 'Same-Origin Docker',
+          activeEndpointType: epType,
+          connectionIndicator: connIndicator,
           serverId: res.serverId,
           syncEpoch: res.syncEpoch,
           lastSyncDurationMs: Date.now() - started,
@@ -1647,6 +1785,8 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
           lastSyncAt: settings.lastSyncAt,
           serverReachable: true,
           activeServerUrl: base || 'Same-Origin Docker',
+          activeEndpointType: epType,
+          connectionIndicator: connIndicator,
           serverId: res.serverId,
           syncEpoch: res.syncEpoch,
           errorMessage: `Attachment transfer incomplete (${res.failedUploads.length} upload failed, ${res.failedDownloads.length} download failed): ${firstErr}`,
@@ -1675,6 +1815,8 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
         lastSyncAt: now,
         serverReachable: true,
         activeServerUrl: base || 'Same-Origin Docker',
+        activeEndpointType: epType,
+        connectionIndicator: connIndicator,
         serverId: res.serverId,
         syncEpoch: res.syncEpoch,
         errorMessage: undefined,
@@ -1686,6 +1828,17 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
       return currentState;
     } catch (err) {
       lastErr = err;
+      const errMsg = err instanceof Error ? err.message : String(err);
+      const isAuthErr = /\b(401|403)\b|sign in|paired|unauthorized|forbidden|token/i.test(errMsg);
+      const isUnavailable = /\b50[0234]\b|unavailable|database is unavailable|storage is unavailable/i.test(errMsg);
+      if (syncProfile) {
+        connectionManager.recordRequestFailure(syncProfile, base, {
+          reason: errMsg,
+          authRequired: isAuthErr,
+          serverUnavailable: isUnavailable,
+        });
+      }
+      if (isAuthErr) break;
     }
   }
 
@@ -1693,14 +1846,23 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
   const remUnsyncedBlobs = await db.blobs.filter((b) => !b.synced && (!scopedHashes || scopedHashes.has(b.hash.toLowerCase()))).count();
   const remConflicts = await db.syncConflicts.filter((c) => !c.resolved).count();
   const isOfflineErr = lastErr instanceof TypeError;
+  const diag = syncProfile ? connectionManager.getServiceDiagnostics(syncProfile) : null;
+  const derivedIndicator: ConnectionStatusIndicator =
+    diag && ['identity_mismatch', 'auth_required', 'server_unavailable', 'offline'].includes(diag.indicator)
+      ? diag.indicator
+      : isOfflineErr
+        ? 'offline'
+        : 'connection_error';
   emitSyncState({
-    status: isOfflineErr ? 'offline' : 'error',
+    status: derivedIndicator === 'offline' ? 'offline' : 'error',
     syncMode: policy.mode,
     pendingCount: remPendingOps.length + remUnsyncedBlobs,
     pendingBlobUploads: remUnsyncedBlobs,
     conflictCount: remConflicts,
     lastSyncAt: settings.lastSyncAt,
     serverReachable: false,
+    activeEndpointType: null,
+    connectionIndicator: derivedIndicator,
     lastSyncDurationMs: Date.now() - started,
     queueBytesEstimate: estimateOpsBytes(remPendingOps),
     compactedOpsTotal: totalCompactedOps,
@@ -1950,26 +2112,28 @@ export async function startSyncDaemon(): Promise<void> {
   });
 
   // Initial startup sync respects manual/offline policies
+  daemonRunning = true;
+  connectionManager.installNetworkListeners();
   const result = await runSyncCycle(fetch, { manual: false });
   if (generation !== daemonGeneration) return;
 
   if (typeof window !== 'undefined') {
     const activeBase = result.activeServerUrl === 'Same-Origin Docker' ? '' : result.activeServerUrl ?? normalizeServerUrl(settings.syncServerUrl);
     if (result.serverReachable && policy.mode !== 'manual' && typeof TextDecoderStream !== 'undefined') {
-      eventStream = new AbortController();
-      void listenForSyncChanges(activeBase, settings, eventStream.signal, () => {
-        const delay = policy.mode === 'continuous' ? 350 : Math.max(2000, (policy.inactivityDelaySec ?? 10) * 1000);
-        scheduleDebouncedSync(delay);
-      });
+      restartSseStreamForActiveBase(activeBase, settings, policy);
     }
 
     visibilityHandler = () => {
       if (document.visibilityState === 'visible') {
+        connectionManager.markNetworkChanged('foreground_resume');
         void runSyncCycle(fetch, { manual: false });
       }
     };
     document.addEventListener('visibilitychange', visibilityHandler);
-    networkChangeHandler = () => { void runSyncCycle(fetch, { manual: false }).catch(() => undefined); };
+    networkChangeHandler = () => {
+      connectionManager.markNetworkChanged(navigator.onLine === false ? 'offline' : 'network_change');
+      void runSyncCycle(fetch, { manual: false }).catch(() => undefined);
+    };
     window.addEventListener('online', networkChangeHandler);
     window.addEventListener('offline', networkChangeHandler);
     (navigator as Navigator & { connection?: EventTarget }).connection?.addEventListener?.('change', networkChangeHandler);
@@ -1991,6 +2155,8 @@ export async function startSyncDaemon(): Promise<void> {
 
 export function stopSyncDaemon(): void {
   daemonGeneration++;
+  daemonRunning = false;
+  activeSseBase = null;
   if (pendingCountTimer !== null) { window.clearTimeout(pendingCountTimer); pendingCountTimer = null; }
   nextAutoSyncAtMs = null;
   if (eventStream) {

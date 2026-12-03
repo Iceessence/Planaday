@@ -527,8 +527,11 @@ export async function syncPushConfigToServer(
       choreReminderTime: prefs?.choreReminderTime ?? '09:00',
     };
     const settings = await getOrInitSettings();
+    const { connectionManager, getServiceProfile } = await import('./connectionManager');
     const configured = (settings.syncServerUrl || '').trim().replace(/\/+$/, '');
-    if (serverBase.trim().replace(/\/+$/, '') !== configured) return 'local-only';
+    const normalizedInput = serverBase.trim().replace(/\/+$/, '');
+    const knownBases = new Set([configured, ...getCandidateServerBases(settings)]);
+    if (normalizedInput && !knownBases.has(normalizedInput)) return 'local-only';
     let base = await resolveSyncAuthenticationBase(settings);
     if (body.ntfyPushUrl && !isProtectedSyncAddress(base)) {
       const expected = settings.signedInServerId ?? settings.lastSyncServerId;
@@ -539,10 +542,12 @@ export async function syncPushConfigToServer(
       if (chosen === undefined) return 'local-only';
       base = chosen;
     }
+    const notifProfile = getServiceProfile(settings, 'notifications_ntfy');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (settings.syncAuthToken) headers.Authorization = `Bearer ${settings.syncAuthToken}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
+    const started = Date.now();
     try {
       const res = await fetch(`${base}/api/push-config`, {
         method: 'POST',
@@ -551,7 +556,22 @@ export async function syncPushConfigToServer(
         credentials: 'omit', cache: 'no-store', redirect: 'error',
         body: JSON.stringify(body),
       });
-      if (!res.ok) return 'local-only';
+      if (!res.ok) {
+        if (notifProfile) {
+          connectionManager.recordRequestFailure(notifProfile, base, {
+            reason: `Push relay HTTP ${res.status}`,
+            authRequired: res.status === 401 || res.status === 403,
+            serverUnavailable: res.status >= 500,
+          });
+        }
+        return 'local-only';
+      }
+      if (notifProfile) {
+        connectionManager.recordRequestSuccess(notifProfile, base, {
+          latencyMs: Date.now() - started,
+          authVerified: Boolean(settings.syncAuthToken),
+        });
+      }
       const result = await res.json().catch(() => null) as { config?: { credentialStorage?: string } } | null;
       return result?.config?.credentialStorage === 'temporary' ? 'temporary' : 'saved';
     } finally {

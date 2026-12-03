@@ -4,6 +4,13 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.18] — December 3, 2026 — Phase 01 prerelease, unified connection manager and automatic failover
+
+- **Centralized Connection Manager:** Manage multiple endpoints (LAN IP, LAN hostname, Tailscale IP, MagicDNS, remote HTTPS, and reverse proxy) per logical service from **Settings → Connections & Failover** across Planaday Sync, Planaday Storage/Backup, Navidrome, Home Assistant, Ollama/Local AI, GPU OCR, Image Processing, Notifications/ntfy relay, Metadata & Fingerprinting, and custom services.
+- **Automatic failover and safe failback:** Prefer fast local LAN at home, switch automatically to verified Tailscale or HTTPS routes when away, and return safely to preferred local endpoints when they recover using bounded probe timeouts, exponential retry backoff, cooldowns, and network-transition listeners.
+- **Strict identity verification & quarantine:** Verify service identity before sending credentials, block redirects on authenticated probes, quarantine mismatched endpoints with clear alerts, and keep all tokens, passwords, API keys, and private notification URLs strictly out of plaintext settings and redacted diagnostics.
+- **Media & integration continuity:** Streamed music playback recovers across route changes without duplicating listening sessions or interrupting offline playback; all endpoints of a Navidrome server resolve to one unified logical library; live sync SSE, Home Assistant WebSocket, Ollama AI, and GPU OCR all follow the active verified route.
+
 ## [5.0.17] — December 3, 2026 — Phase 01 prerelease, collaboration artist statistics
 
 - Choose full-credit or equal-split artist statistics, lead-only credit, separate primary and featured roles, or the familiar combined credit.

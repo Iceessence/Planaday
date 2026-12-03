@@ -1477,10 +1477,97 @@ export interface MobileNavLayoutConfig {
   secondaryRowCollapsed: boolean;
 }
 
+export type ConnectionServiceKind =
+  | 'planaday_sync'
+  | 'planaday_storage'
+  | 'navidrome'
+  | 'home_assistant'
+  | 'ollama'
+  | 'local_ai'
+  | 'gpu_ocr'
+  | 'image_processing'
+  | 'notifications_ntfy'
+  | 'metadata_fingerprinting'
+  | 'custom';
+
+export type EndpointNetworkType =
+  | 'lan_ip'
+  | 'lan_host'
+  | 'tailscale_ip'
+  | 'tailscale_magicdns'
+  | 'remote_https'
+  | 'reverse_proxy'
+  | 'custom';
+
+export type EndpointTrustStatus = 'verified' | 'user_approved' | 'unverified' | 'quarantined';
+
+export type ConnectionStatusIndicator =
+  | 'connected_local'
+  | 'connected_tailscale'
+  | 'connected_remote'
+  | 'connecting'
+  | 'offline'
+  | 'auth_required'
+  | 'server_unavailable'
+  | 'identity_mismatch'
+  | 'connection_error'
+  | 'unconfigured';
+
+export interface ConnectionEndpoint {
+  id: string;
+  name: string;
+  url: string;
+  type: EndpointNetworkType;
+  enabled: boolean;
+  priority: number;
+  trustStatus?: EndpointTrustStatus;
+  quarantineReason?: string;
+  expectedIdentity?: string;
+  lastVerifiedIdentity?: string;
+  lastVerifiedAt?: string;
+  addedAt?: string;
+  updatedAt?: string;
+}
+
+export interface ConnectionServiceProfile {
+  serviceId: string;
+  serviceKind: ConnectionServiceKind;
+  logicalServerId: string;
+  name: string;
+  endpoints: ConnectionEndpoint[];
+  priorityOrder: EndpointNetworkType[];
+  preferredEndpointId?: string | null;
+  timeoutMs?: number;
+  probeTimeoutMs?: number;
+  retryBackoffBaseMs?: number;
+  cooldownMs?: number;
+  failbackCooldownMs?: number;
+  allowAutoFailback?: boolean;
+  useServerProxy?: boolean;
+  profileScope?: string;
+  boundAccountKey?: string;
+  boundWorkspaceId?: string;
+  expectedIdentity?: string;
+}
+
+export interface ConnectionManagerConfig {
+  schemaVersion: 1;
+  defaultPriorityOrder: EndpointNetworkType[];
+  defaultProbeTimeoutMs: number;
+  defaultRequestTimeoutMs: number;
+  defaultCooldownMs: number;
+  defaultFailbackCooldownMs: number;
+  allowAutoFailback: boolean;
+  services: Record<string, Partial<ConnectionServiceProfile>>;
+}
+
 export interface HomeAssistantConfig {
   enabled: boolean;
   localUrl: string;
   remoteUrl: string;
+  endpoints?: ConnectionEndpoint[];
+  timeoutMs?: number;
+  expectedLocationName?: string;
   useServerProxy: boolean;
   dashboardPath: string;
   pinnedEntityIds: string[];
@@ -1494,6 +1581,8 @@ export interface AiConfig {
   enabled?: boolean;
   provider: 'ollama' | 'openai_compatible' | 'anthropic' | 'gemini';
   endpoint: string;
+  endpoints?: ConnectionEndpoint[];
+  timeoutMs?: number;
   defaultModel: string;
   fastModel?: string;
   planningModel?: string;
@@ -1509,6 +1598,7 @@ export interface NavidromeServerConfig {
   name: string;
   localUrl: string; // e.g., http://192.168.88.31:4533
   remoteUrl: string; // e.g., http://100.96.52.82:4533 or https://music.example.com
+  endpoints?: ConnectionEndpoint[];
   username: string;
   authMode: 'token' | 'legacy';
   useServerProxy: boolean;
@@ -1518,6 +1608,7 @@ export interface NavidromeServerConfig {
   profileId?: string; // isolates wife's & user's own Navidrome accounts cleanly!
   timeoutMs?: number;
   lastServerVersion?: string;
+  expectedServerType?: string;
   openSubsonicExtensions?: string[];
   // Password is NEVER stored here — encrypted in secureVault under `navidrome_pwd_<id>`
 }
@@ -1787,11 +1878,19 @@ export interface GpuConfig {
   preferredModel: 'paddleocr' | 'vlm_handwriting' | 'auto';
   memoryLimitMb: number; // e.g. 6144 MB safe default for 8GB RTX 5050
   preferLocalFallback: boolean;
+  endpoints?: ConnectionEndpoint[];
+  imageEndpoints?: ConnectionEndpoint[];
+  timeoutMs?: number;
+  useSyncServerProxy?: boolean;
 }
 
 export interface SyncFallbackEndpoint {
   url: string;
   enabled: boolean;
+  id?: string;
+  name?: string;
+  type?: EndpointNetworkType;
+  trustStatus?: EndpointTrustStatus;
 }
 
 export interface AppSettings {
@@ -1965,4 +2064,6 @@ export interface AppSettings {
   aiConfig?: AiConfig;
   // Integrated Navidrome Music & Audio configuration (passwords encrypted via secureVault)
   musicConfig?: MusicConfig;
+  // Prompt 1.10: Unified Connection Manager endpoint profiles and failover policies
+  connectionManagerConfig?: ConnectionManagerConfig;
 }

@@ -16,6 +16,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useApp, useSyncState } from '../../core/AppContext';
+import { formatConnectionIndicator } from '../../core/connectionManager';
 import { formatServerTestResult, prepareSyncAddressChange } from '../../core/sync';
 import { ModalDialog } from '../Common/ModalDialog';
 import type { NavView } from '../../core/types';
@@ -120,20 +121,27 @@ export const TopBar: React.FC = React.memo(() => {
     setSyncModalOpen(true);
   };
 
+  const indicatorInfo = syncState.connectionIndicator ? formatConnectionIndicator(syncState.connectionIndicator) : null;
   const syncLabel =
-    syncState.status === 'synced'
-      ? 'Synced'
-      : syncState.status === 'deferred'
-        ? `Saved locally (${syncState.pendingCount})`
-      : syncState.status === 'syncing'
-        ? 'Syncing…'
-        : syncState.status === 'offline'
-          ? `Offline (${syncState.pendingCount})`
-          : syncState.status === 'error'
-            ? 'Sync Setup'
-            : settings.operatingMode === 'offline-phone'
-              ? 'Offline'
-              : 'Local Only';
+    syncState.connectionIndicator === 'identity_mismatch'
+      ? 'Identity Alert'
+      : syncState.connectionIndicator === 'auth_required'
+        ? 'Auth Required'
+        : syncState.status === 'synced'
+          ? indicatorInfo?.shortLabel && indicatorInfo.tone === 'ok'
+            ? `Synced (${indicatorInfo.shortLabel})`
+            : 'Synced'
+          : syncState.status === 'deferred'
+            ? `Saved locally (${syncState.pendingCount})`
+            : syncState.status === 'syncing'
+              ? 'Syncing…'
+              : syncState.status === 'offline'
+                ? `Offline (${syncState.pendingCount})`
+                : syncState.status === 'error'
+                  ? 'Sync Setup'
+                  : settings.operatingMode === 'offline-phone'
+                    ? 'Offline'
+                    : 'Local Only';
 
   const currentMobileTitle =
     activeView === 'custom_tab'
@@ -367,9 +375,9 @@ export const TopBar: React.FC = React.memo(() => {
       <ModalDialog open={syncModalOpen} dismissible={!testing} onClose={() => { if (!testingRef.current) setSyncModalOpen(false); }} title="Docker & Tailscale Sync Connection">
         <form className="dp-stack" onSubmit={handleSaveAndTest}>
           <div className="dp-card dp-stack" style={{ padding: 12, background: 'var(--dp-surface-2)', gap: 6 }}>
-            <div className="dp-between">
+            <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
               <strong className="dp-row">
-                <Wifi size={15} /> Current Status: {syncLabel}
+                <Wifi size={15} /> Current Status: {indicatorInfo ? indicatorInfo.label : syncLabel}
               </strong>
               {syncState.activeServerUrl && <span className="dp-pill highlight">Via {syncState.activeServerUrl}</span>}
             </div>
@@ -429,21 +437,36 @@ export const TopBar: React.FC = React.memo(() => {
             </pre>
           )}
 
-          <div className="dp-between">
-            <button
-              type="button"
-              className="dp-btn dp-btn-sm"
-              disabled={testing}
-              onClick={async () => {
-                if (testingRef.current) return;
-                testingRef.current = true; setTesting(true);
-                try { await patchSettings({ operatingMode: 'offline-phone' }); setSyncModalOpen(false); pushToast('Switched to Standalone Offline Mode'); }
-                catch { setTestMsg('Could not switch mode. Please retry.'); }
-                finally { testingRef.current = false; setTesting(false); }
-              }}
-            >
-              Use Offline Only
-            </button>
+          <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+            <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                disabled={testing}
+                onClick={async () => {
+                  if (testingRef.current) return;
+                  testingRef.current = true; setTesting(true);
+                  try { await patchSettings({ operatingMode: 'offline-phone' }); setSyncModalOpen(false); pushToast('Switched to Standalone Offline Mode'); }
+                  catch { setTestMsg('Could not switch mode. Please retry.'); }
+                  finally { testingRef.current = false; setTesting(false); }
+                }}
+              >
+                Use Offline Only
+              </button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                disabled={testing}
+                onClick={() => {
+                  try { window.sessionStorage?.setItem('planaday.pending-settings-tab', 'connections'); } catch { /* ignore */ }
+                  window.dispatchEvent(new CustomEvent('planaday:open-settings-tab', { detail: 'connections' }));
+                  setSyncModalOpen(false);
+                  setActiveView('settings');
+                }}
+              >
+                Connection Manager
+              </button>
+            </div>
             <div className="dp-row">
               <button
                 type="button"

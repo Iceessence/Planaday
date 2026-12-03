@@ -71,6 +71,7 @@ import { AlarmReliabilityPanel } from './AlarmReliabilityPanel';
 import { AndroidAlarmVolume } from '../Common/AndroidAlarmVolume';
 import { AndroidReliabilityPanel } from './AndroidReliabilityPanel';
 import { StorageDiagnosticsPanel } from './StorageDiagnosticsPanel';
+import { ConnectionManagerPanel } from './ConnectionManagerPanel';
 import { RestorePanel } from './RestorePanel';
 import { AuthorizedDevices, type DeviceAction, type DeviceSignIn } from './AuthorizedDevices';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
@@ -168,7 +169,31 @@ export const SettingsView: React.FC = () => {
     setActiveView,
   } = useApp();
 
-  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'integrations' | 'sync' | 'export' | 'schedule' | 'plan'>('theme');
+  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'integrations' | 'connections' | 'sync' | 'export' | 'schedule' | 'plan'>(() => {
+    try {
+      const pending = window.sessionStorage?.getItem('planaday.pending-settings-tab');
+      if (pending) {
+        window.sessionStorage.removeItem('planaday.pending-settings-tab');
+        if (['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan'].includes(pending)) {
+          return pending as 'connections';
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return 'theme';
+  });
+
+  useEffect(() => {
+    const onSwitchTab = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail && ['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan'].includes(detail)) {
+        setTab(detail as 'connections');
+      }
+    };
+    window.addEventListener('planaday:open-settings-tab', onSwitchTab);
+    return () => window.removeEventListener('planaday:open-settings-tab', onSwitchTab);
+  }, []);
   const [ownerLicenseInput, setOwnerLicenseInput] = useState('');
   const [licenseStatusMsg, setLicenseStatusMsg] = useState('');
   const [billingBusy, setBillingBusy] = useState(false);
@@ -504,6 +529,7 @@ export const SettingsView: React.FC = () => {
               ['profiles', 'Family Profiles'],
               ['modules', 'Tabs & Modules'],
               ['integrations', 'Integrations'],
+              ['connections', 'Connections & Failover'],
               ['sync', '3-Mode Sync & Storage'],
               ['schedule', 'Clock & Rollover'],
               ['plan', 'Plan & Licensing'],
@@ -524,8 +550,22 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* --- TAB: NOTIFICATIONS, VOLUME, LEAD TIMES & CHIME STYLES --- */}
+      {tab === 'connections' && <ConnectionManagerPanel />}
+
       {tab === 'integrations' && (
-        <div className="dp-card dp-stack">
+        <div className="dp-stack">
+          <div className="dp-card dp-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h3 style={{ margin: 0 }}>Unified Connection Manager &amp; Automatic Failover</h3>
+              <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.84rem' }}>
+                Manage LAN, Tailscale, MagicDNS, and HTTPS endpoints for Planaday Sync, Navidrome, Home Assistant, Ollama/AI, GPU OCR, and notifications from one place.
+              </p>
+            </div>
+            <button type="button" className="dp-btn dp-btn-primary" onClick={() => setTab('connections')}>
+              Open Connection Manager
+            </button>
+          </div>
+          <div className="dp-card dp-stack">
           <h3>Smart Home (Home Assistant)</h3>
           <p className="dp-muted">Open Smart Home to manage your connection, dashboards, and pinned devices.</p>
           <div className="dp-row">
@@ -537,6 +577,7 @@ export const SettingsView: React.FC = () => {
               onClick={() => void patchSettings(enableSmartHomeNavigation(settings)).catch(() => pushToast('Could not save Smart Home navigation.', { tone: 'warn' }))}>
               Show Smart Home in navigation
             </button>
+          </div>
           </div>
         </div>
       )}
@@ -2492,10 +2533,15 @@ export const SettingsView: React.FC = () => {
           <div className="dp-card dp-stack">
             <div className="dp-between">
               <h4>Sync Status &amp; LAN + Tailscale Failover</h4>
-              <span className="dp-pill">
-                Status: {syncState.status}
-                {syncState.activeServerUrl ? ` (${syncState.activeServerUrl})` : ''} · Queued ops: {syncState.pendingCount}
-              </span>
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <span className="dp-pill">
+                  Status: {syncState.status}
+                  {syncState.activeServerUrl ? ` (${syncState.activeServerUrl})` : ''} · Queued ops: {syncState.pendingCount}
+                </span>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => setTab('connections')}>
+                  Manage All Connections
+                </button>
+              </div>
             </div>
             <p className="dp-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
               For the <strong>Android APK</strong> or <strong>Windows Desktop App</strong>, enter your Docker server&apos;s LAN IP below

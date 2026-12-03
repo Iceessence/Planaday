@@ -1,5 +1,14 @@
+import {
+  buildGpuServiceProfile,
+  connectionManager,
+  getServiceProfile,
+  sortServiceEndpoints,
+} from './connectionManager';
+import { blobToArrayBuffer } from './db';
 import { createRecord, updateRecord } from './repository';
+import { selectStoredSyncEndpoint } from './sync';
 import type {
+  AppSettings,
   LifeRecord,
   NotePayload,
   RecordType,
@@ -455,6 +464,7 @@ export async function runHybridOcr(
     gpuPrivacyOptIn?: boolean;
     preferredGpuModel?: 'paddleocr' | 'vlm_handwriting' | 'auto';
     serverBase?: string;
+    settings?: AppSettings | null;
     authToken?: string;
     fetchImpl?: typeof fetch;
     onProgress?: (pct: number, status: string) => void;
@@ -475,53 +485,133 @@ export async function runHybridOcr(
     };
   }
 
-  // Optional Self-Hosted RTX 5050 GPU Acceleration path (§5 & §6)
+  // Optional Self-Hosted GPU Acceleration path (§5 & §6) with Prompt 1.10 Unified Connection Manager failover
+  const gpuConfig = opts.settings?.gpuConfig;
+  const effectiveGpuEnabled = opts.gpuEnabled ?? gpuConfig?.enabled;
+  const effectivePrivacyOptIn = opts.gpuPrivacyOptIn ?? gpuConfig?.privacyOptIn;
+  const effectiveAuthToken = opts.authToken ?? opts.settings?.syncAuthToken;
   const shouldTryGpu =
-    (mode === 'gpu' || (mode === 'auto' && opts.gpuEnabled)) &&
-    Boolean(opts.gpuPrivacyOptIn) &&
-    opts.serverBase !== undefined;
+    (mode === 'gpu' || (mode === 'auto' && effectiveGpuEnabled)) &&
+    Boolean(effectivePrivacyOptIn) &&
+    (opts.serverBase !== undefined || Boolean(opts.settings));
 
   if (shouldTryGpu) {
     try {
       opts.onProgress?.(15, 'Sending scan to self-hosted GPU OCR worker…');
-      const ab = await imageBlob.arrayBuffer();
+      const ab = await blobToArrayBuffer(imageBlob);
       const fetchFn = opts.fetchImpl ?? fetch;
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (opts.authToken) headers.Authorization = `Bearer ${opts.authToken}`;
-      const res = await fetchFn(`${opts.serverBase}/api/gpu/ocr`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          imageBase64: arrayBufferToBase64(ab),
-          mimeType: imageBlob.type || 'image/png',
-          language,
-          model: opts.preferredGpuModel || 'paddleocr',
-        }),
+      const bodyJson = JSON.stringify({
+        imageBase64: arrayBufferToBase64(ab),
+        mimeType: imageBlob.type || 'image/png',
+        language,
+        model: opts.preferredGpuModel || gpuConfig?.preferredModel || 'paddleocr',
       });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          ok?: boolean;
-          available?: boolean;
-          text?: string;
-          words?: Array<{ text: string; confidence: number }>;
-          engine?: 'gpu-paddleocr' | 'gpu-vlm';
-        };
-        if (data.ok && data.available !== false && typeof data.text === 'string') {
-          const report = analyzeOcrConfidence(data.words ?? []);
-          const words: ScannedOcrWord[] = (data.words ?? []).map((w) => ({
-            text: w.text,
-            confidence: Math.round(w.confidence),
-            uncertain: w.confidence < 70,
-          }));
-          opts.onProgress?.(100, 'GPU OCR complete');
-          return {
-            text: data.text,
-            confidence: report.avgConfidence || 90,
-            words,
-            engineUsed: data.engine ?? 'gpu-paddleocr',
-            requiresManualReview: report.requiresManualReview,
-            detectedTable: extractTableFromOcrText(data.text),
-          };
+      const candidateBases: Array<{ url: string; direct: boolean }> = [];
+      const syncProfile = opts.settings ? getServiceProfile(opts.settings, 'planaday_sync') : null;
+      const gpuProfile = opts.settings && syncProfile
+        ? buildGpuServiceProfile('gpu_ocr', opts.settings.gpuConfig, syncProfile, opts.settings)
+        : null;
+
+      if (opts.settings?.gpuConfig?.endpoints?.length && gpuProfile) {
+        connectionManager.syncFetchContext(gpuProfile.serviceId, gpuProfile, fetchFn);
+        const cached = connectionManager.getCachedRouteForService(gpuProfile, { fetchIdentity: fetchFn });
+        const sorted = sortServiceEndpoints(gpuProfile, { includeDisabled: false, includeQuarantined: false })
+          .map((e) => e.url)
+          .filter((u) => !connectionManager.isEndpointQuarantined(gpuProfile.serviceId, u));
+        const ordered = cached && !cached.shouldCheckHigherPriority && sorted.includes(cached.url)
+          ? [cached.url, ...sorted.filter((u) => u !== cached.url)]
+          : sorted;
+        for (const u of ordered) candidateBases.push({ url: u, direct: true });
+      }
+      if (opts.settings?.operatingMode === 'docker-sync') {
+        const verifiedSync = await selectStoredSyncEndpoint(opts.settings, fetchFn).catch(() => null);
+        if (verifiedSync !== null) {
+          candidateBases.push({ url: verifiedSync, direct: false });
+        }
+      }
+      if (!candidateBases.length && opts.serverBase !== undefined) {
+        candidateBases.push({ url: opts.serverBase, direct: false });
+      }
+
+      const timeoutMs = Math.max(3000, Math.min(30_000, gpuConfig?.timeoutMs ?? 15_000));
+      for (const candidate of candidateBases) {
+        const started = Date.now();
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (!candidate.direct && effectiveAuthToken) headers.Authorization = `Bearer ${effectiveAuthToken}`;
+          const endpointPath = candidate.direct ? `${candidate.url.replace(/\/+$/, '')}/ocr` : `${candidate.url}/api/gpu/ocr`;
+          let res: Response;
+          try {
+            res = await fetchFn(endpointPath, {
+              method: 'POST',
+              headers,
+              redirect: 'error',
+              signal: ctrl.signal,
+              body: bodyJson,
+            });
+          } catch (err) {
+            if (!ctrl.signal.aborted && err instanceof TypeError && /AbortSignal|signal/i.test(err.message)) {
+              const isLoopback = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(endpointPath);
+              if (isLoopback) {
+                res = await Promise.race([
+                  fetchFn(endpointPath, { method: 'POST', headers, redirect: 'error', body: bodyJson }),
+                  new Promise<never>((_, reject) => {
+                    ctrl.signal.addEventListener('abort', () => reject(new Error('GPU OCR timed out')), { once: true });
+                  }),
+                ]);
+              } else {
+                throw err;
+              }
+            } else {
+              throw err;
+            }
+          }
+          if (res.ok) {
+            const data = (await res.json()) as {
+              ok?: boolean;
+              available?: boolean;
+              text?: string;
+              words?: Array<{ text: string; confidence: number }>;
+              engine?: 'gpu-paddleocr' | 'gpu-vlm';
+            };
+            if (data.ok && data.available !== false && typeof data.text === 'string') {
+              if (gpuProfile) {
+                connectionManager.recordRequestSuccess(gpuProfile, candidate.url, { latencyMs: Date.now() - started });
+              }
+              const report = analyzeOcrConfidence(data.words ?? []);
+              const words: ScannedOcrWord[] = (data.words ?? []).map((w) => ({
+                text: w.text,
+                confidence: Math.round(w.confidence),
+                uncertain: w.confidence < 70,
+              }));
+              opts.onProgress?.(100, 'GPU OCR complete');
+              return {
+                text: data.text,
+                confidence: report.avgConfidence || 90,
+                words,
+                engineUsed: data.engine ?? 'gpu-paddleocr',
+                requiresManualReview: report.requiresManualReview,
+                detectedTable: extractTableFromOcrText(data.text),
+              };
+            }
+          }
+          if (gpuProfile) {
+            connectionManager.recordRequestFailure(gpuProfile, candidate.url, {
+              reason: `GPU OCR HTTP ${res.status}`,
+              authRequired: res.status === 401 || res.status === 403,
+              serverUnavailable: res.status >= 500,
+            });
+          }
+        } catch (err) {
+          if (gpuProfile) {
+            connectionManager.recordRequestFailure(gpuProfile, candidate.url, {
+              reason: err instanceof Error ? err.message : 'GPU OCR unreachable',
+            });
+          }
+        } finally {
+          clearTimeout(timer);
         }
       }
     } catch {

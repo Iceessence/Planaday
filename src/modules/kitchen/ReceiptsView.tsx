@@ -412,6 +412,7 @@ export const ReceiptsView: React.FC = () => {
             gpuPrivacyOptIn: settings.gpuConfig?.privacyOptIn,
             preferredGpuModel: settings.gpuConfig?.preferredModel,
             serverBase: normalizeServerUrl(settings.syncServerUrl),
+            settings,
             authToken: settings.syncAuthToken,
           });
           extractedPdfText = [extractedPdfText, pdfRes.text].filter(Boolean).join('\n');
@@ -704,6 +705,7 @@ export const ReceiptsView: React.FC = () => {
           gpuPrivacyOptIn: settings.gpuConfig?.privacyOptIn,
           preferredGpuModel: settings.gpuConfig?.preferredModel,
           serverBase: normalizeServerUrl(settings.syncServerUrl),
+          settings,
           authToken: settings.syncAuthToken,
           onProgress: (pct, status) => {
             const overall = Math.round(((i + pct / 100) / Math.max(1, updatedPages.length)) * 95);
@@ -750,6 +752,7 @@ export const ReceiptsView: React.FC = () => {
         gpuEnabled: settings.gpuConfig?.enabled,
         gpuPrivacyOptIn: settings.gpuConfig?.privacyOptIn,
         serverBase: normalizeServerUrl(settings.syncServerUrl),
+        settings,
         authToken: settings.syncAuthToken,
       });
       setPkgDateText(ocr.text);

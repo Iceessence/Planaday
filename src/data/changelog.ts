@@ -14,6 +14,33 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.18',
+    date: '2026-12-03',
+    title: 'Unified connection manager and automatic failover',
+    highlights: [
+      'Centralized Connection Manager in Settings → Connections & Failover supporting multiple endpoints (LAN IP, LAN host, Tailscale IP, MagicDNS, remote HTTPS, reverse proxy) per logical service.',
+      'Automatic LAN → Tailscale → Remote HTTPS failover and safe return-to-LAN failback across Planaday Sync, Backup/Storage, Navidrome, Home Assistant, Ollama/Local AI, GPU OCR, Image Processing, and Notification Relay.',
+    ],
+    bugFixes: [
+      'Live SSE sync stream and Home Assistant WebSocket automatically switch to the active verified failover endpoint instead of staying stuck on an unreachable LAN address.',
+      'Streamed music playback recovers across endpoint transitions from the last playback position without duplicating listening sessions or interrupting offline playback.',
+    ],
+    performanceAndSync: [
+      'Bounded probe timeouts, active healthy-route caching, exponential backoff cooldowns, and network-transition hooks prevent startup stalls and route flapping.',
+    ],
+    mobileAndUx: [
+      'Route-aware connection status indicators (Connected locally, Connected through Tailscale, Connected remotely, Offline, Authentication required, Identity verification failure) in the TopBar and Connection Manager.',
+      'Per-service endpoint CRUD (add, edit, enable/disable, reorder, promote, test, re-verify) and copyable redacted connection diagnostics.',
+    ],
+    storageAndData: [
+      'Strict server identity verification quarantines mismatched endpoints before sending credentials; redirects on authenticated probes remain blocked and all credentials stay in encrypted device vaults.',
+      'All endpoints of a Navidrome server contribute to one unified logical library fingerprint so switching between LAN and Tailscale never creates duplicate libraries.',
+    ],
+    knownLimitations: [
+      'Real off-LAN cellular and Tailscale phone verification remains an owner acceptance check on the physical handset.',
+    ],
+  },
+  {
     version: '5.0.17',
     date: '2026-12-03',
     title: 'Collaboration artist statistics',

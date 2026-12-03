@@ -905,7 +905,7 @@ function buildSettingsPatch(staged: Partial<AppSettings>, current: AppSettings, 
 function safeRestoredConnectionPreferences(staged: Partial<AppSettings>, current: AppSettings): {
   patch: Partial<AppSettings> | null; outcome: string;
 } {
-  const keys = ['syncServerUrl', 'syncFallbackUrl', 'syncFallbackEndpoints'] as const;
+  const keys = ['syncServerUrl', 'syncFallbackUrl', 'syncFallbackEndpoints', 'connectionManagerConfig'] as const;
   if (keys.some(key => staged[key] !== undefined && JSON.stringify(staged[key]) !== JSON.stringify(current[key]))) {
     return { patch: null, outcome: 'Kept your current sync addresses. Add any address you recognize directly in Sync settings before using it.' };
   }

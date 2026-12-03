@@ -307,6 +307,7 @@ export const DocumentScannerView: React.FC = () => {
       gpuPrivacyOptIn: Boolean(gpuCfg?.privacyOptIn),
       preferredGpuModel: gpuCfg?.preferredModel ?? 'auto',
       serverBase,
+      settings,
       authToken: settings.syncAuthToken,
       onProgress: (pct, label) => setOcrProgress({ pct, label }),
     });

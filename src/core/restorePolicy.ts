@@ -157,6 +157,7 @@ export const SETTINGS_KEY_CLASS: Record<keyof AppSettings, SettingsKeyClass> = {
   homeAssistantConfig: 'integrations',
   aiConfig: 'integrations',
   musicConfig: 'integrations',
+  connectionManagerConfig: 'connections',
 };
 
 export interface RestoreCategoryInfo {

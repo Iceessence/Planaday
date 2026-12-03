@@ -3,8 +3,14 @@
 // - Enforces explicit user privacy opt-in before transmitting personal planner data to external cloud APIs
 // - Supports per-workload model selection (fast, planning, vision) and graceful connection testing
 
+import {
+  buildAiServiceProfile,
+  connectionManager,
+  isLocalOrTailscaleEndpoint,
+  sortServiceEndpoints,
+} from './connectionManager';
 import { loadVaultSecret, saveVaultSecret } from './secureVault';
-import type { AiConfig } from './types';
+import type { AiConfig, AppSettings } from './types';
 
 export const AI_API_KEY_VAULT_KEY = 'planaday_ai_api_key_v1';
 
@@ -34,27 +40,48 @@ export async function loadAiApiKey(): Promise<string> {
 export function isLocalAiEndpoint(endpoint: string, provider: AiConfig['provider']): boolean {
   if (provider !== 'ollama' && provider !== 'openai_compatible') return false;
   try {
-    const host = new URL(endpoint).hostname.toLowerCase();
-    if (host === 'localhost' || host === '[::1]') return true;
-    if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
-    const [a, b] = host.split('.').map(Number);
-    return a === 127 || a === 10 || (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127) || (a === 172 && b >= 16 && b <= 31);
+    const url = new URL(endpoint);
+    if (!['http:', 'https:'].includes(url.protocol)) return false;
+    return isLocalOrTailscaleEndpoint(url.toString());
   } catch {
     return false;
   }
 }
 
-function aiBaseUrl(cfg: AiConfig): string | null {
-  try {
-    const url = new URL(cfg.endpoint?.trim() || getDefaultEndpointForProvider(cfg.provider));
-    const allowedProtocol = url.protocol === 'https:' ||
-      (url.protocol === 'http:' && isLocalAiEndpoint(url.toString(), cfg.provider));
-    if (!allowedProtocol || url.username || url.password || url.search || url.hash) return null;
-    return url.toString().replace(/\/+$/, '');
-  } catch {
-    return null;
+export function getCandidateAiEndpoints(
+  cfg: AiConfig,
+  settings?: Partial<AppSettings> | null,
+  fetchImpl: typeof fetch = fetch
+): string[] {
+  const profile = buildAiServiceProfile(cfg, settings ?? {});
+  connectionManager.syncFetchContext(profile.serviceId, profile, fetchImpl);
+  const rawList = sortServiceEndpoints(profile, { includeDisabled: false, includeQuarantined: false })
+    .map((ep) => ep.url)
+    .filter((u) => !connectionManager.isEndpointQuarantined(profile.serviceId, u));
+  const fallbackDefault = (cfg.endpoint?.trim() || getDefaultEndpointForProvider(cfg.provider)).replace(/\/+$/, '');
+  const merged = rawList.length ? rawList : [fallbackDefault];
+  const valid: string[] = [];
+  for (const candidate of merged) {
+    try {
+      const url = new URL(candidate);
+      const allowedProtocol = url.protocol === 'https:' ||
+        (url.protocol === 'http:' && isLocalAiEndpoint(url.toString(), cfg.provider));
+      if (!allowedProtocol || url.username || url.password || url.search || url.hash) continue;
+      const clean = url.toString().replace(/\/+$/, '');
+      if (!valid.includes(clean)) valid.push(clean);
+    } catch {
+      // skip invalid candidate
+    }
   }
+  const cached = connectionManager.getCachedRouteForService(profile, { fetchIdentity: fetchImpl });
+  if (cached && !cached.shouldCheckHigherPriority && valid.includes(cached.url)) {
+    return [cached.url, ...valid.filter((u) => u !== cached.url)];
+  }
+  return valid;
+}
+
+function aiBaseUrl(cfg: AiConfig): string | null {
+  return getCandidateAiEndpoints(cfg)[0] ?? null;
 }
 
 async function readAiJson(res: Response): Promise<unknown> {
@@ -104,54 +131,136 @@ export function getDefaultEndpointForProvider(provider: AiConfig['provider']): s
   }
 }
 
+function isLoopbackAiUrl(input: string): boolean {
+  try {
+    const h = new URL(input).hostname.toLowerCase();
+    return h === '127.0.0.1' || h === 'localhost' || h === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+async function aiFetchWithSignalFallback(
+  fetchImpl: typeof fetch,
+  input: string,
+  init: RequestInit,
+  ctrl: AbortController
+): Promise<Response> {
+  try {
+    return await fetchImpl(input, { ...init, redirect: 'error', signal: ctrl.signal });
+  } catch (err) {
+    if (!ctrl.signal.aborted && err instanceof TypeError && /AbortSignal|signal/i.test(err.message) && isLoopbackAiUrl(input)) {
+      return await new Promise<Response>((resolve, reject) => {
+        const onAbort = () => reject(new Error('Request timed out'));
+        ctrl.signal.addEventListener('abort', onAbort, { once: true });
+        fetchImpl(input, { ...init, redirect: 'error' }).then(
+          (res) => { ctrl.signal.removeEventListener('abort', onAbort); resolve(res); },
+          (e) => { ctrl.signal.removeEventListener('abort', onAbort); reject(e); }
+        );
+      });
+    }
+    throw err;
+  }
+}
+
 export async function testAiConnection(
   cfg: AiConfig,
-  opts: { apiKeyOverride?: string; fetchImpl?: typeof fetch } = {}
-): Promise<{ ok: boolean; models: string[]; message: string }> {
+  opts: { apiKeyOverride?: string; fetchImpl?: typeof fetch; settings?: Partial<AppSettings> | null } = {}
+): Promise<{ ok: boolean; models: string[]; activeUrl?: string; message: string }> {
   const fetchImpl = opts.fetchImpl ?? fetch;
-  const base = aiBaseUrl(cfg);
-  if (!base) return { ok: false, models: [], message: 'Use an HTTPS AI endpoint or a local Ollama or OpenAI-compatible address.' };
-  const requestOptions = { redirect: 'error', signal: AbortSignal.timeout(10_000) } as const;
+  const profile = buildAiServiceProfile(cfg, opts.settings ?? {});
+  const candidates = getCandidateAiEndpoints(cfg, opts.settings, fetchImpl);
+  if (!candidates.length) {
+    return { ok: false, models: [], message: 'Use an HTTPS AI endpoint or a local Ollama or OpenAI-compatible address.' };
+  }
+  const timeoutMs = Math.max(2000, Math.min(20_000, cfg.timeoutMs ?? profile.timeoutMs ?? 10_000));
   const apiKey = (opts.apiKeyOverride ?? (await loadAiApiKey())).trim();
 
   if (cfg.provider === 'ollama') {
-    try {
-      const res = await fetchImpl(`${base}/api/tags`, requestOptions);
-      if (!res.ok) return { ok: false, models: [], message: `Ollama HTTP ${res.status}` };
-      const json = (await readAiJson(res)) as { models?: Array<{ name: string }> };
-      const models = (json.models ?? []).map((m) => m.name);
-      return { ok: true, models, message: `Connected to local Ollama (${models.length} model(s) installed).` };
-    } catch (err) {
-      return { ok: false, models: [], message: err instanceof Error ? err.message : 'Could not reach Ollama endpoint.' };
+    let lastError = 'Could not reach Ollama endpoint.';
+    for (const base of candidates) {
+      const started = Date.now();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await aiFetchWithSignalFallback(fetchImpl, `${base}/api/tags`, {}, ctrl);
+        if (!res.ok) {
+          lastError = `Ollama HTTP ${res.status}`;
+          connectionManager.recordRequestFailure(profile, base, { reason: lastError, serverUnavailable: res.status >= 500 });
+          continue;
+        }
+        const ct = (res.headers?.get?.('content-type') || '').toLowerCase();
+        if (ct && ct.includes('text/html')) {
+          connectionManager.quarantineRuntimeEndpoint(profile.serviceId, base, 'Endpoint returned HTML instead of Ollama JSON API.', 'ollama');
+          lastError = 'Endpoint returned HTML instead of Ollama API.';
+          continue;
+        }
+        const json = (await readAiJson(res)) as { models?: Array<{ name: string }> };
+        if (!Array.isArray(json.models)) {
+          connectionManager.quarantineRuntimeEndpoint(profile.serviceId, base, 'Endpoint did not return a valid Ollama model list.', 'ollama');
+          lastError = 'Unexpected response from Ollama endpoint.';
+          continue;
+        }
+        const models = json.models.map((m) => m.name);
+        connectionManager.recordRequestSuccess(profile, base, { latencyMs: Date.now() - started, identity: `Ollama (${models.length} models)` });
+        return { ok: true, models, activeUrl: base, message: `Connected to local Ollama at ${base} (${models.length} model(s) installed).` };
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : 'Could not reach Ollama endpoint.';
+        connectionManager.recordRequestFailure(profile, base, { reason: lastError });
+      } finally {
+        clearTimeout(timer);
+      }
     }
+    return { ok: false, models: [], message: lastError };
   }
 
+  const base = candidates[0];
   if (!apiKey) {
     return { ok: false, models: [], message: `Enter your ${cfg.provider} API key first (stored encrypted on this device).` };
   }
 
   if (cfg.provider === 'openai_compatible') {
-    try {
-      const res = await fetchImpl(`${base}/models`, {
-        ...requestOptions,
-        headers: { Authorization: `Bearer ${apiKey}` },
-      });
-      if (!res.ok) return { ok: false, models: [], message: `OpenAI-compatible endpoint returned HTTP ${res.status}.` };
-      const json = (await readAiJson(res)) as { data?: Array<{ id: string }> };
-      const models = (json.data ?? []).map((m) => m.id).slice(0, 30);
-      return { ok: true, models, message: `Connected to OpenAI-compatible API (${models.length} models visible).` };
-    } catch (err) {
-      return { ok: false, models: [], message: err instanceof Error ? err.message : 'Connection failed.' };
+    let lastError = 'Connection failed.';
+    for (const candidate of candidates) {
+      const started = Date.now();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await aiFetchWithSignalFallback(fetchImpl, `${candidate}/models`, {
+          headers: { Authorization: `Bearer ${apiKey}` },
+        }, ctrl);
+        if (res.status === 401 || res.status === 403) {
+          lastError = `OpenAI-compatible endpoint authentication failed (HTTP ${res.status}).`;
+          connectionManager.recordRequestFailure(profile, candidate, { reason: lastError, authRequired: true });
+          break;
+        }
+        if (!res.ok) {
+          lastError = `OpenAI-compatible endpoint returned HTTP ${res.status}.`;
+          connectionManager.recordRequestFailure(profile, candidate, { reason: lastError, serverUnavailable: res.status >= 500 });
+          continue;
+        }
+        const json = (await readAiJson(res)) as { data?: Array<{ id: string }> };
+        const models = (json.data ?? []).map((m) => m.id).slice(0, 30);
+        connectionManager.recordRequestSuccess(profile, candidate, { latencyMs: Date.now() - started, authVerified: true });
+        return { ok: true, models, activeUrl: candidate, message: `Connected to OpenAI-compatible API (${models.length} models visible).` };
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : 'Connection failed.';
+        connectionManager.recordRequestFailure(profile, candidate, { reason: lastError });
+      } finally {
+        clearTimeout(timer);
+      }
     }
+    return { ok: false, models: [], message: lastError };
   }
 
+  const requestOptions = { redirect: 'error', signal: AbortSignal.timeout(timeoutMs) } as const;
   if (cfg.provider === 'gemini') {
     try {
       const res = await fetchImpl(`${base}/models`, { ...requestOptions, headers: { 'x-goog-api-key': apiKey } });
       if (!res.ok) return { ok: false, models: [], message: `Gemini API returned HTTP ${res.status}.` };
       const json = (await readAiJson(res)) as { models?: Array<{ name: string }> };
       const models = (json.models ?? []).map((m) => m.name.replace(/^models\//, '')).slice(0, 30);
-      return { ok: true, models, message: `Connected to Gemini API (${models.length} models visible).` };
+      return { ok: true, models, activeUrl: base, message: `Connected to Gemini API (${models.length} models visible).` };
     } catch (err) {
       return { ok: false, models: [], message: err instanceof Error ? err.message : 'Connection failed.' };
     }
@@ -161,6 +270,7 @@ export async function testAiConnection(
   return {
     ok: apiKey.startsWith('sk-ant-') || apiKey.length >= 20,
     models: ['claude-3-5-haiku-latest', 'claude-3-7-sonnet-latest'],
+    activeUrl: base,
     message: apiKey.length >= 20 ? 'Anthropic API key saved & ready.' : 'Anthropic API key appears too short.',
   };
 }
@@ -174,14 +284,20 @@ export async function runAiCompletion(
     apiKeyOverride?: string;
     fetchImpl?: typeof fetch;
     timeoutMs?: number;
+    settings?: Partial<AppSettings> | null;
   } = {}
 ): Promise<AiCompletionResult> {
   if (!cfg.enabled) {
     return { ok: false, text: '', error: 'AI Assistant is currently disabled. Enable it in the AI Assistant tab.' };
   }
 
-  const base = aiBaseUrl(cfg);
-  if (!base) return { ok: false, text: '', error: 'Use an HTTPS AI endpoint or a local Ollama or OpenAI-compatible address.' };
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const profile = buildAiServiceProfile(cfg, opts.settings ?? {});
+  const candidates = getCandidateAiEndpoints(cfg, opts.settings, fetchImpl);
+  if (!candidates.length) {
+    return { ok: false, text: '', error: 'Use an HTTPS AI endpoint or a local Ollama or OpenAI-compatible address.' };
+  }
+  const base = candidates[0];
   const isLocal = isLocalAiEndpoint(base, cfg.provider);
 
   // Strict privacy guard: NEVER send personal planner context to external cloud AI APIs unless user opted in!
@@ -195,45 +311,73 @@ export async function runAiCompletion(
   }
 
   const model = selectModelForWorkload(cfg, opts.workload ?? 'planning');
-  const fetchImpl = opts.fetchImpl ?? fetch;
   const apiKey = (opts.apiKeyOverride ?? (await loadAiApiKey())).trim();
 
   if (!isLocal && !apiKey && cfg.provider !== 'ollama') {
     return { ok: false, text: '', error: `Missing API key for ${cfg.provider}. Add your key in AI Setup.` };
   }
 
+  const perAttemptTimeoutMs = opts.timeoutMs ?? cfg.timeoutMs ?? 25_000;
+
+  if (cfg.provider === 'ollama' || cfg.provider === 'openai_compatible') {
+    let lastError = 'AI request failed.';
+    for (const candidate of candidates) {
+      if (opts.includesPersonalContext && !isLocalAiEndpoint(candidate, cfg.provider) && !cfg.allowExternalData) {
+        continue;
+      }
+      const started = Date.now();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), perAttemptTimeoutMs);
+      try {
+        if (cfg.provider === 'ollama') {
+          const res = await aiFetchWithSignalFallback(fetchImpl, `${candidate}/api/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model, messages, stream: false }),
+          }, ctrl);
+          if (!res.ok) {
+            lastError = `Ollama HTTP ${res.status}`;
+            connectionManager.recordRequestFailure(profile, candidate, { reason: lastError, serverUnavailable: res.status >= 500 });
+            continue;
+          }
+          const json = (await readAiJson(res)) as { message?: { content?: string }; response?: string };
+          connectionManager.recordRequestSuccess(profile, candidate, { latencyMs: Date.now() - started });
+          return { ok: true, text: json.message?.content ?? json.response ?? '', modelUsed: model, provider: 'ollama' };
+        }
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+        const res = await aiFetchWithSignalFallback(fetchImpl, `${candidate}/chat/completions`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ model, messages, temperature: 0.3 }),
+        }, ctrl);
+        if (res.status === 401 || res.status === 403) {
+          lastError = `OpenAI-compatible HTTP ${res.status}`;
+          connectionManager.recordRequestFailure(profile, candidate, { reason: lastError, authRequired: true });
+          break;
+        }
+        if (!res.ok) {
+          lastError = `OpenAI-compatible HTTP ${res.status}`;
+          connectionManager.recordRequestFailure(profile, candidate, { reason: lastError, serverUnavailable: res.status >= 500 });
+          continue;
+        }
+        const json = (await readAiJson(res)) as { choices?: Array<{ message?: { content?: string } }> };
+        connectionManager.recordRequestSuccess(profile, candidate, { latencyMs: Date.now() - started, authVerified: Boolean(apiKey) });
+        return { ok: true, text: json.choices?.[0]?.message?.content ?? '', modelUsed: model, provider: 'openai_compatible' };
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : 'AI request failed.';
+        connectionManager.recordRequestFailure(profile, candidate, { reason: lastError });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return { ok: false, text: '', error: lastError };
+  }
+
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 25_000);
+  const timeout = setTimeout(() => controller.abort(), perAttemptTimeoutMs);
 
   try {
-    if (cfg.provider === 'ollama') {
-      const res = await fetchImpl(`${base}/api/chat`, {
-        method: 'POST',
-        redirect: 'error',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, messages, stream: false }),
-        signal: controller.signal,
-      });
-      if (!res.ok) return { ok: false, text: '', error: `Ollama HTTP ${res.status}` };
-      const json = (await readAiJson(res)) as { message?: { content?: string }; response?: string };
-      return { ok: true, text: json.message?.content ?? json.response ?? '', modelUsed: model, provider: 'ollama' };
-    }
-
-    if (cfg.provider === 'openai_compatible') {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-      const res = await fetchImpl(`${base}/chat/completions`, {
-        method: 'POST',
-        redirect: 'error',
-        headers,
-        body: JSON.stringify({ model, messages, temperature: 0.3 }),
-        signal: controller.signal,
-      });
-      if (!res.ok) return { ok: false, text: '', error: `OpenAI-compatible HTTP ${res.status}` };
-      const json = (await readAiJson(res)) as { choices?: Array<{ message?: { content?: string } }> };
-      return { ok: true, text: json.choices?.[0]?.message?.content ?? '', modelUsed: model, provider: 'openai_compatible' };
-    }
-
     if (cfg.provider === 'anthropic') {
       const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
       const userMsgs = messages.filter((m) => m.role !== 'system');

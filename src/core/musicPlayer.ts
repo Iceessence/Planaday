@@ -13,8 +13,10 @@
 // - Shared accurate playback-event tracking via `musicAnalytics` across Web/Desktop & Native Android.
 
 import { audioCoordinator } from './audioCoordinator';
+import { buildNavidromeServiceProfile, connectionManager, makeServiceId } from './connectionManager';
 import {
   getStreamQualityParams,
+  invalidateNavidromeUrlCaches,
   navidromeCall,
   resolveNavidromeMediaUrl,
   scrobbleNavidromeTrack,
@@ -324,7 +326,7 @@ class PlanadayMusicPlayerStore {
 
   // Runtime context supplied without coupling React tree
   private activeServer: NavidromeServerConfig | null = null;
-  private activeSettings: Pick<
+  private activeSettings: (Pick<
     AppSettings,
     | 'operatingMode'
     | 'syncServerUrl'
@@ -336,12 +338,14 @@ class PlanadayMusicPlayerStore {
     | 'activeWorkspaceId'
     | 'activeProfileId'
     | 'workspaces'
-  > | null = null;
+  > & Partial<Pick<AppSettings, 'syncFallbackEndpoints' | 'lastSyncServerId' | 'connectionManagerConfig'>>) | null = null;
   private profileScope = 'local_primary';
   private coverRequestSeq = 0;
   private artworkUnsub: (() => void) | null = null;
   private drainingNativeJournal = new Map<string, Promise<void>>();
   private nativeRenewalAttempt: string | null = null;
+  private streamFailoverAttempt: string | null = null;
+  private networkUnsub: (() => void) | null = null;
   private nativeNeedsReload = false;
   private hydratedScope: string | null = null;
   private readyQueueScope: string | null = null;
@@ -407,7 +411,7 @@ class PlanadayMusicPlayerStore {
 
   public setContext(
     server: NavidromeServerConfig | null,
-    settings: Pick<
+    settings: (Pick<
       AppSettings,
       | 'operatingMode'
       | 'syncServerUrl'
@@ -419,7 +423,7 @@ class PlanadayMusicPlayerStore {
       | 'activeWorkspaceId'
       | 'activeProfileId'
       | 'workspaces'
-    > | null,
+    > & Partial<Pick<AppSettings, 'syncFallbackEndpoints' | 'lastSyncServerId' | 'connectionManagerConfig'>>) | null,
     profileScope: string
   ) {
     const changingProfile = this.profileScope !== profileScope &&
@@ -524,6 +528,17 @@ class PlanadayMusicPlayerStore {
       this.artworkUnsub = musicArtworkManager.subscribe(() => {
         if (this.state.currentTrack) {
           void this.refreshCoverArtForTrack(this.state.currentTrack, false);
+        }
+      });
+    }
+
+    if (!this.networkUnsub) {
+      this.networkUnsub = connectionManager.subscribeNetworkChanges((reason) => {
+        // Offline playback MUST continue completely uninterrupted across network changes!
+        if (this.state.playingOffline) return;
+        if (reason !== 'offline') {
+          this.streamFailoverAttempt = null;
+          this.nativeRenewalAttempt = null;
         }
       });
     }
@@ -666,6 +681,12 @@ class PlanadayMusicPlayerStore {
     if (retry) {
       this.nativeRenewalAttempt = attemptKey;
       const operation = this.queueOpSeq;
+      const profile = buildNavidromeServiceProfile(server, this.activeSettings ?? {});
+      const prevUrl = connectionManager.getActiveEndpointUrl(makeServiceId('navidrome', server.id));
+      if (prevUrl) {
+        connectionManager.recordRequestFailure(profile, prevUrl, { reason: String(event.error || event.code || 'Native media IO error') });
+      }
+      invalidateNavidromeUrlCaches(server.id);
       await navidromeCall(server, 'ping', {}, { settings: this.activeSettings }).catch(() => undefined);
       if (scope === this.profileScope && operation === this.queueOpSeq) await this.resumeNativeQueue();
     }
@@ -1082,9 +1103,15 @@ class PlanadayMusicPlayerStore {
       el.addEventListener('error', () => {
         const track = this.state.currentTrack;
         const key = track ? `${track.serverId}:${track.id}` : null;
-        if (key && this.failedProxyTrack !== key && /\/api\/navidrome\/media\//.test(el.currentSrc || el.src)) {
+        const currentSrc = el.currentSrc || el.src || '';
+        if (key && !this.state.playingOffline && this.failedProxyTrack !== key && /\/api\/navidrome\/media\//.test(currentSrc)) {
           this.failedProxyTrack = key;
-          void this.loadWebTrackAtIndex(this.state.currentIndex, this.state.playing || this.state.buffering, this.state.positionSec, true).catch(() => undefined);
+          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, this.state.playing || this.state.buffering);
+          return;
+        }
+        if (key && !this.state.playingOffline && this.streamFailoverAttempt !== key) {
+          this.streamFailoverAttempt = key;
+          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, this.state.playing || this.state.buffering);
           return;
         }
         this.state.error = 'Playback error — verify server reachability or download track for offline listening.';
@@ -1506,6 +1533,44 @@ class PlanadayMusicPlayerStore {
     }
   }
 
+  private async recoverStreamOnAlternateEndpoint(
+    track: NavidromeTrack,
+    attemptKey: string,
+    resumeSec: number,
+    shouldPlay: boolean
+  ): Promise<boolean> {
+    const server = this.getServerForTrack(track);
+    if (!server) return false;
+    const opSeq = this.queueOpSeq;
+    const scope = this.profileScope;
+    const profile = buildNavidromeServiceProfile(server, this.activeSettings ?? {});
+    const failingUrl = connectionManager.getActiveEndpointUrl(makeServiceId('navidrome', server.id));
+    if (failingUrl) {
+      connectionManager.recordRequestFailure(profile, failingUrl, {
+        reason: 'Audio stream interrupted — checking alternate verified endpoint',
+      });
+    }
+    invalidateNavidromeUrlCaches(server.id);
+    this.state.buffering = true;
+    this.state.error = null;
+    this.emit();
+
+    const ping = await navidromeCall(server, 'ping', {}, { settings: this.activeSettings }).catch(() => ({ ok: false }));
+    if (scope !== this.profileScope || opSeq !== this.queueOpSeq) return false;
+    if (!ping.ok) {
+      this.state.error = 'Server unreachable — playback paused at current position until connection recovers.';
+      this.state.playing = false;
+      this.state.buffering = false;
+      this.emit();
+      return false;
+    }
+    if (this.state.currentTrack && `${this.state.currentTrack.serverId}:${this.state.currentTrack.id}` === attemptKey) {
+      // `renewing = true` resumes from resumeSec while preserving the exact listening session (zero duplicate listens).
+      return this.loadWebTrackAtIndex(this.state.currentIndex, shouldPlay, resumeSec, true).catch(() => false);
+    }
+    return false;
+  }
+
   private async loadWebTrackAtIndex(
     index: number,
     autoPlay: boolean,
@@ -1516,7 +1581,10 @@ class PlanadayMusicPlayerStore {
     const track = this.state.queue[index];
     if (!track) return false;
     const sequence = ++this.webLoadSequence;
-    if (!renewing) this.failedProxyTrack = null;
+    if (!renewing) {
+      this.failedProxyTrack = null;
+      this.streamFailoverAttempt = null;
+    }
     this.state.currentIndex = index;
     this.state.currentTrack = track;
     this.state.positionSec = Math.max(0, resumeSec);

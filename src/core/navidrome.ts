@@ -8,6 +8,12 @@
 // - Includes Smart Playlists (clearly distinguishing metadata/history rules vs audio-similarity APIs)
 //   and optional Last.fm / ListenBrainz scrobbling hooks
 
+import {
+  buildNavidromeServiceProfile,
+  connectionManager,
+  makeServiceId,
+  sortServiceEndpoints,
+} from './connectionManager';
 import { loadVaultSecret, saveVaultSecret } from './secureVault';
 import { resolvePlanadayProxyConnection } from './sync';
 import type { AppSettings, MusicStreamQuality, NavidromeServerConfig } from './types';
@@ -298,11 +304,19 @@ function randomSalt(len = 12): string {
   return s;
 }
 
-export function getCandidateNavidromeUrls(server: NavidromeServerConfig): string[] {
+export function getCandidateNavidromeUrls(
+  server: NavidromeServerConfig,
+  settings?: Partial<AppSettings> | null
+): string[] {
+  const profile = buildNavidromeServiceProfile(server, settings ?? {});
+  const sorted = sortServiceEndpoints(profile, { includeDisabled: false, includeQuarantined: false })
+    .map((ep) => ep.url)
+    .filter((u) => Boolean(u) && /^https?:\/\//i.test(u) && !connectionManager.isEndpointQuarantined(profile.serviceId, u));
+  if (sorted.length > 0) return [...new Set(sorted)];
   const urls: string[] = [];
   for (const raw of [server.localUrl, server.remoteUrl]) {
     const clean = (raw || '').trim().replace(/\/+$/, '');
-    if (clean && /^https?:\/\//i.test(clean) && !urls.includes(clean)) {
+    if (clean && /^https?:\/\//i.test(clean) && !urls.includes(clean) && !connectionManager.isEndpointQuarantined(profile.serviceId, clean)) {
       urls.push(clean);
     }
   }
@@ -468,12 +482,44 @@ function mapRawAlbum(serverId: string, raw: Record<string, any>): NavidromeAlbum
   };
 }
 
+function isLoopbackUrl(input: string): boolean {
+  try {
+    const h = new URL(input).hostname.toLowerCase();
+    return h === '127.0.0.1' || h === 'localhost' || h === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+async function navFetchWithSignalFallback(
+  fetchImpl: typeof fetch,
+  input: string,
+  init: RequestInit,
+  ctrl: AbortController
+): Promise<Response> {
+  try {
+    return await fetchImpl(input, { ...init, redirect: 'error', signal: ctrl.signal });
+  } catch (err) {
+    if (!ctrl.signal.aborted && err instanceof TypeError && /AbortSignal|signal/i.test(err.message) && isLoopbackUrl(input)) {
+      return await new Promise<Response>((resolve, reject) => {
+        const onAbort = () => reject(new Error('Request timed out'));
+        ctrl.signal.addEventListener('abort', onAbort, { once: true });
+        fetchImpl(input, { ...init, redirect: 'error' }).then(
+          (res) => { ctrl.signal.removeEventListener('abort', onAbort); resolve(res); },
+          (e) => { ctrl.signal.removeEventListener('abort', onAbort); reject(e); }
+        );
+      });
+    }
+    throw err;
+  }
+}
+
 export async function navidromeCall<T = Record<string, unknown>>(
   server: NavidromeServerConfig,
   endpoint: string,
   params: Record<string, string | number | boolean | Array<string | number> | undefined> = {},
   opts: {
-    settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
+    settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncFallbackEndpoints' | 'syncAuthToken' | 'signedInServerId' | 'lastSyncServerId' | 'connectionManagerConfig'> | null;
     passwordOverride?: string;
     signal?: AbortSignal;
     fetchImpl?: typeof fetch;
@@ -481,7 +527,9 @@ export async function navidromeCall<T = Record<string, unknown>>(
 ): Promise<{ ok: boolean; data?: T; activeUrl?: string; viaProxy?: boolean; error?: string }> {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const password = (opts.passwordOverride ?? (await loadNavidromePassword(server.id))).trim();
-  const candidates = getCandidateNavidromeUrls(server);
+  const profile = buildNavidromeServiceProfile(server, opts.settings ?? {});
+  connectionManager.syncFetchContext(profile.serviceId, profile, fetchImpl);
+  const candidates = getCandidateNavidromeUrls(server, opts.settings);
   if (!candidates.length) {
     return { ok: false, error: 'Enter a Local or Remote Navidrome URL first.' };
   }
@@ -489,28 +537,33 @@ export async function navidromeCall<T = Record<string, unknown>>(
     return { ok: false, error: 'Missing Navidrome username or password (stored encrypted on-device).' };
   }
 
-  // Try last known healthy URL first for fast LAN/Tailscale switching
-  const preferred = healthyUrlCache.get(server.id);
+  // Consult Unified Connection Manager for active cached healthy route + safe failback to higher-priority LAN!
+  const cachedRoute = connectionManager.getCachedRouteForService(profile, { fetchIdentity: fetchImpl });
+  const preferred =
+    cachedRoute && !cachedRoute.shouldCheckHigherPriority && candidates.includes(cachedRoute.url)
+      ? cachedRoute.url
+      : cachedRoute?.shouldCheckHigherPriority
+        ? undefined
+        : healthyUrlCache.get(server.id);
   const ordered = preferred && candidates.includes(preferred)
     ? [preferred, ...candidates.filter((u) => u !== preferred)]
     : candidates;
 
   const proxy = server.useServerProxy ? await resolvePlanadayProxyConnection(opts.settings, fetchImpl) : null;
-  const timeoutMs = Math.max(3000, Math.min(30000, server.timeoutMs ?? 10000));
+  const timeoutMs = Math.max(2000, Math.min(30000, server.timeoutMs ?? profile.timeoutMs ?? 10000));
   let lastError = 'Could not reach Navidrome server.';
 
   for (const url of ordered) {
+    const attemptStart = Date.now();
     if (proxy) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);
       const onOuterAbort = () => ctrl.abort();
       opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
       try {
-        const res = await fetchImpl(`${proxy.base}/api/navidrome/rest`, {
+        const res = await navFetchWithSignalFallback(fetchImpl, `${proxy.base}/api/navidrome/rest`, {
           method: 'POST',
           headers: proxy.headers,
-          redirect: 'error',
-          signal: ctrl.signal,
           body: JSON.stringify({
             baseUrl: url,
             username: server.username,
@@ -520,16 +573,28 @@ export async function navidromeCall<T = Record<string, unknown>>(
             params,
             timeoutMs,
           }),
-        });
-        const json = (await res.json().catch(() => ({}))) as { ok?: boolean; data?: T; error?: string };
+        }, ctrl);
+        const json = (await res.json().catch(() => ({}))) as { ok?: boolean; data?: T & { type?: string; serverVersion?: string }; error?: string };
         if (res.ok && json.ok && json.data) {
+          const identity = json.data.type ? `${json.data.type}${json.data.serverVersion ? ` ${json.data.serverVersion}` : ''}` : undefined;
+          if (server.expectedServerType && json.data.type && json.data.type.toLowerCase() !== server.expectedServerType.toLowerCase()) {
+            connectionManager.quarantineRuntimeEndpoint(profile.serviceId, url, `Unexpected music server type "${json.data.type}"`, 'navidrome');
+            lastError = 'Navidrome endpoint identity verification failed.';
+            continue;
+          }
           healthyUrlCache.set(server.id, url);
+          connectionManager.recordRequestSuccess(profile, url, { latencyMs: Date.now() - attemptStart, authVerified: true, identity });
           return { ok: true, data: json.data, activeUrl: url, viaProxy: true };
         }
         lastError = json.error || `Proxy HTTP ${res.status}`;
-        if (res.status === 401) break; // Wrong credentials — don't hammer fallback URL
+        if (res.status === 401 || res.status === 403) {
+          connectionManager.recordRequestFailure(profile, url, { reason: lastError, authRequired: true });
+          break; // Wrong credentials — don't hammer fallback URL
+        }
+        connectionManager.recordRequestFailure(profile, url, { reason: lastError, serverUnavailable: res.status >= 500 });
       } catch (err) {
         lastError = err instanceof Error ? err.message : lastError;
+        connectionManager.recordRequestFailure(profile, url, { reason: lastError });
       } finally {
         clearTimeout(timer);
         opts.signal?.removeEventListener('abort', onOuterAbort);
@@ -542,21 +607,67 @@ export async function navidromeCall<T = Record<string, unknown>>(
     opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
     try {
       const directUrl = buildDirectSubsonicUrl(url, server.username, password, server.authMode || 'token', endpoint, params);
-      const res = await fetchImpl(directUrl, { method: 'GET', redirect: 'error', signal: ctrl.signal });
+      const res = await navFetchWithSignalFallback(fetchImpl, directUrl, { method: 'GET' }, ctrl);
       if (!res.ok) {
         lastError = `Navidrome HTTP ${res.status}`;
+        connectionManager.recordRequestFailure(profile, url, {
+          reason: lastError,
+          authRequired: res.status === 401 || res.status === 403,
+          serverUnavailable: res.status >= 500,
+        });
+        if (res.status === 401 || res.status === 403) break;
         continue;
       }
-      const json = (await res.json()) as { 'subsonic-response'?: { status?: string; error?: { message?: string; code?: number } } & T };
+      const ct = (res.headers?.get?.('content-type') || '').toLowerCase();
+      if (ct && ct.includes('text/html')) {
+        connectionManager.quarantineRuntimeEndpoint(
+          profile.serviceId,
+          url,
+          'Endpoint returned HTML instead of a Subsonic/Navidrome JSON API response.',
+          'navidrome'
+        );
+        lastError = 'Endpoint returned HTML instead of Navidrome API.';
+        continue;
+      }
+      const json = (await res.json()) as {
+        'subsonic-response'?: { status?: string; type?: string; serverVersion?: string; error?: { message?: string; code?: number } } & T;
+      };
       const sub = json?.['subsonic-response'];
-      if (sub?.status === 'ok') {
+      if (!sub) {
+        connectionManager.quarantineRuntimeEndpoint(
+          profile.serviceId,
+          url,
+          'Endpoint did not return a valid Subsonic/Navidrome envelope.',
+          'navidrome'
+        );
+        lastError = 'Invalid response from Navidrome endpoint.';
+        continue;
+      }
+      if (sub.status === 'ok') {
+        if (server.expectedServerType && sub.type && sub.type.toLowerCase() !== server.expectedServerType.toLowerCase()) {
+          connectionManager.quarantineRuntimeEndpoint(
+            profile.serviceId,
+            url,
+            `Unexpected music server type "${sub.type}".`,
+            'navidrome'
+          );
+          lastError = 'Navidrome endpoint identity verification failed.';
+          continue;
+        }
+        const identity = sub.type ? `${sub.type}${sub.serverVersion ? ` ${sub.serverVersion}` : ''}` : undefined;
         healthyUrlCache.set(server.id, url);
+        connectionManager.recordRequestSuccess(profile, url, { latencyMs: Date.now() - attemptStart, authVerified: true, identity });
         return { ok: true, data: sub as T, activeUrl: url, viaProxy: false };
       }
       lastError = sub?.error?.message || 'Navidrome returned an API error.';
-      if (sub?.error?.code === 40) break;
+      if (sub?.error?.code === 40) {
+        connectionManager.recordRequestFailure(profile, url, { reason: lastError, authRequired: true });
+        break;
+      }
+      connectionManager.recordRequestFailure(profile, url, { reason: lastError });
     } catch (err) {
       lastError = err instanceof Error ? err.message : lastError;
+      connectionManager.recordRequestFailure(profile, url, { reason: lastError });
     } finally {
       clearTimeout(timer);
       opts.signal?.removeEventListener('abort', onOuterAbort);
@@ -616,13 +727,14 @@ export async function resolveNavidromeMediaUrl(
   endpoint: 'stream' | 'download' | 'getCoverArt',
   params: Record<string, string | number | boolean | undefined>,
   opts: {
-    settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
+    settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncFallbackEndpoints' | 'syncAuthToken' | 'signedInServerId' | 'lastSyncServerId' | 'connectionManagerConfig'> | null;
     fetchImpl?: typeof fetch;
     bypassCache?: boolean;
   } = {}
 ): Promise<string> {
-  const candidates = getCandidateNavidromeUrls(server);
-  const preferred = healthyUrlCache.get(server.id);
+  const candidates = getCandidateNavidromeUrls(server, opts.settings);
+  const cmActive = connectionManager.getActiveEndpointUrl(makeServiceId('navidrome', server.id));
+  const preferred = (cmActive && candidates.includes(cmActive) ? cmActive : healthyUrlCache.get(server.id));
   const url = preferred && candidates.includes(preferred) ? preferred : candidates[0];
   const cacheKey = endpoint === 'getCoverArt' ? `${server.id}:${String(params.id || '')}:${String(params.size || '')}` : '';
   if (cacheKey && !opts.bypassCache) {
@@ -719,12 +831,13 @@ export async function fetchNavidromeCoverArtBytes(
     return { ok: false, reason: 'unavailable_from_source', error: 'No provider cover identifier.' };
   }
   const password = (await loadNavidromePassword(server.id)).trim();
-  const candidates = getCandidateNavidromeUrls(server);
+  const candidates = getCandidateNavidromeUrls(server, opts.settings);
   if (!candidates.length || !server.username?.trim() || !password) {
     return { ok: false, reason: 'unconfigured', error: 'Navidrome server credentials or endpoint unavailable.' };
   }
 
-  const preferred = healthyUrlCache.get(server.id);
+  const cmActive = connectionManager.getActiveEndpointUrl(makeServiceId('navidrome', server.id));
+  const preferred = (cmActive && candidates.includes(cmActive) ? cmActive : healthyUrlCache.get(server.id));
   const ordered = preferred && candidates.includes(preferred)
     ? [preferred, ...candidates.filter((u) => u !== preferred)]
     : candidates;
@@ -850,11 +963,9 @@ export async function fetchNavidromeCoverArtBytes(
       const onOuterAbort = () => ctrl.abort();
       opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
       try {
-        const ticketRes = await fetchImpl(`${proxy.base}/api/navidrome/ticket`, {
+        const ticketRes = await navFetchWithSignalFallback(fetchImpl, `${proxy.base}/api/navidrome/ticket`, {
           method: 'POST',
           headers: proxy.headers,
-          redirect: 'error',
-          signal: ctrl.signal,
           body: JSON.stringify({
             baseUrl,
             username: server.username,
@@ -863,17 +974,15 @@ export async function fetchNavidromeCoverArtBytes(
             endpoint: 'getCoverArt',
             params: { id: cleanCoverId, size },
           }),
-        });
+        }, ctrl);
         if (ticketRes.status === 401 || ticketRes.status === 403) {
           return { ok: false, reason: 'auth_error', status: ticketRes.status, error: 'Planaday proxy authentication expired.' };
         }
         const ticketJson = (await ticketRes.json().catch(() => ({}))) as { ok?: boolean; urlPath?: string };
         if (ticketRes.ok && ticketJson.ok && ticketJson.urlPath) {
-          const mediaRes = await fetchImpl(`${proxy.base}${ticketJson.urlPath}`, {
+          const mediaRes = await navFetchWithSignalFallback(fetchImpl, `${proxy.base}${ticketJson.urlPath}`, {
             method: 'GET',
-            redirect: 'error',
-            signal: ctrl.signal,
-          });
+          }, ctrl);
           const outcome = await readBoundedImageResponse(mediaRes, baseUrl, true);
           if (outcome) {
             if (outcome.ok || outcome.reason === 'unavailable_from_source' || outcome.reason === 'auth_error' || outcome.reason === 'untrusted_redirect') {
@@ -908,11 +1017,9 @@ export async function fetchNavidromeCoverArtBytes(
         'getCoverArt',
         { id: cleanCoverId, size }
       );
-      const res = await fetchImpl(directUrl, {
+      const res = await navFetchWithSignalFallback(fetchImpl, directUrl, {
         method: 'GET',
-        redirect: 'error',
-        signal: ctrl.signal,
-      });
+      }, ctrl);
       const outcome = await readBoundedImageResponse(res, baseUrl, false);
       if (outcome) {
         if (outcome.ok || outcome.reason === 'unavailable_from_source' || outcome.reason === 'auth_error' || outcome.reason === 'untrusted_redirect') {

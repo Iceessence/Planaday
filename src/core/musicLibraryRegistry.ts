@@ -85,14 +85,17 @@ export function normalizeLibraryOrigin(raw: string | undefined | null): string |
 }
 
 export async function computeLibraryFingerprint(
-  server: Pick<NavidromeServerConfig, 'username' | 'localUrl' | 'remoteUrl'>,
+  server: Pick<NavidromeServerConfig, 'username' | 'localUrl' | 'remoteUrl' | 'endpoints'>,
   settings: RegistrySettings
 ): Promise<{ usernameKey: string; originKeys: string[] }> {
   const account = accountKey(settings);
   const usernameKey = await sha256Text(`planaday-music-user|${account}|${String(server.username ?? '').trim().toLowerCase()}`);
-  const origins = [normalizeLibraryOrigin(server.localUrl), normalizeLibraryOrigin(server.remoteUrl)].filter(
-    (o): o is string => Boolean(o)
-  );
+  const rawUrls = [
+    server.localUrl,
+    server.remoteUrl,
+    ...(server.endpoints ?? []).map((ep) => ep.url),
+  ];
+  const origins = rawUrls.map((u) => normalizeLibraryOrigin(u)).filter((o): o is string => Boolean(o));
   const originKeys = await Promise.all([...new Set(origins)].map((o) => sha256Text(`planaday-music-origin|${account}|${o}`)));
   return { usernameKey, originKeys };
 }

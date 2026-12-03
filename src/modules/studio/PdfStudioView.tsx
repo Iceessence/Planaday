@@ -658,6 +658,7 @@ export const PdfStudioView: React.FC = () => {
         gpuPrivacyOptIn: Boolean(gpuCfg?.privacyOptIn),
         preferredGpuModel: gpuCfg?.preferredModel ?? 'auto',
         serverBase,
+        settings,
         authToken: settings.syncAuthToken,
       });
       await updateRecord<PdfDocPayload>(activeDoc.id, (cur) => ({
