@@ -30,6 +30,8 @@ The owner confirmed full-screen delivery and controls on 5.0.6 and reported exce
 
 [Corrective Prompt 1.6.1](phases/01.md#prompt-161-device-credential-replacement-and-backup-protection) verifies `AUDIT-022` with a vault-first write path, protected Android storage, actual system backup and restore, and server rejection of an older credential after replacement. Additional `AUDIT-019` restore hardening passed fixture and packaged Windows checks. `S01.04` stays in progress for the full portable outbox, native state and combined server restore. The 54 tracked entries are unchanged.
 
+[Prompt 1.7](phases/01.md#prompt-17-offline-artwork-and-synchronized-manual-cover-management) implements and fixture/packaged-verifies `MUSIC-ARTWORK-001` in 5.0.15: durable content-addressed offline artwork, non-destructive backfill/repair and read-only embedded audio cover extraction, validated and EXIF-stripped album/track manual cover overrides synced across devices via immutable SHA-256 blobs, unified UI/Media3/MediaSession artwork resolution, and granular `music_artwork` backup/restore support (excluding regenerable provider caches). `S01.04` remains in progress for Prompts 1.8 and 1.12; the 54 tracked Phase 01 entries are unchanged. Physical-phone, live Navidrome, and Bluetooth/car head-unit acceptance remain open with the owner.
+
 ## Tracking work against the prompt
 
 - Use the authorized numbered prompt as the implementation scope. Walk every workstream and its completion gate alongside the phase record's source IDs. Create subentries for independently verifiable requirements or acceptance cases under the same ID. Track prompt-only criteria by their exact heading or numbered item.

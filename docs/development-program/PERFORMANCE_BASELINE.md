@@ -25,3 +25,11 @@ These measurements cover synthetic operations and static build output. Browser s
 On November 30, 2026 (Pacific time), the application candidate at `979432b1f7ed3bb12f3f5549e9b6a23dcee9bea5` passed the same one-worker suite with **24 tests in 5 files**. Search over 100,000 records measured 16.19 ms p95 and local CRUD measured 1.33 ms p95. The 10,000-record planning fixture ran year aggregation in 12.38 ms and month aggregation in 4.74 ms. The covered 100,000-track filter/sort and shuffle took 3.7 ms and 126.3 ms respectively. These are single local runs with the existing fixtures. The preferred endpoint probe yields to a verified alternate after 250 ms when the preferred address stalls, as exercised in the fixture test.
 
 Keep historical metrics and their methodology available for comparison. The [prior performance audit](../../PLANADAY_PERFORMANCE_AUDIT.md) and [paired planning timings](../audits/planaday-final-music-reliability/evidence/planning-benchmark-paired.json) describe earlier revisions and fixtures.
+
+## Prompt 1.7 offline artwork scale benchmark (5.0.15)
+
+Measured December 2, 2026 on Windows (Node `24.17.0`, Vitest `3.2.7`, synthetic PNG fixtures in `tests/musicArtworkPrompt17.test.tsx`):
+
+- **1,000 tracks across 100 albums concurrent artwork resolution:** **384 ms** total wall time, coalesced to bounded unique album/coverArt fetches with maximum in-flight provider concurrency `<= 3` (verified via `AsyncSemaphore(3)` and `inFlightProviderFetch`).
+- **Memory & disk bounds:** Bounded lazy ObjectURL cache capped at `96` entries with automatic `URL.revokeObjectURL` eviction; unpinned disk cache capped at `96 MiB` / `1,200` entries with LRU eviction strictly sparing pinned offline covers and manual overrides.
+- **Production bundle verification (`5.0.15`):** `dist/` built cleanly (`2,011` modules in `5.44 s`) and mounted `#root` (`77,794` bytes) in headless Edge/Chromium with `0` uncaught runtime exceptions.
