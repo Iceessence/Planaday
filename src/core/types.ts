@@ -1511,7 +1511,17 @@ export type ConnectionStatusIndicator =
   | 'server_unavailable'
   | 'identity_mismatch'
   | 'connection_error'
-  | 'unconfigured';
+  | 'unconfigured'
+  // Independent Prompt 1.10 review: configured, but not contacted since start-up or since the last network change.
+  | 'not_checked';
+
+/**
+ * How a logical service card relates to real network traffic (independent Prompt 1.10 review).
+ * - `direct`: requests use this card's own endpoints.
+ * - `mirrors_sync`: requests use the Planaday Sync Server endpoints; this card only reports health.
+ * - `not_used`: no Planaday feature sends traffic to this service yet.
+ */
+export type ConnectionServiceRouting = 'direct' | 'mirrors_sync' | 'not_used';
 
 export interface ConnectionEndpoint {
   id: string;
@@ -1548,6 +1558,7 @@ export interface ConnectionServiceProfile {
   boundAccountKey?: string;
   boundWorkspaceId?: string;
   expectedIdentity?: string;
+  routing?: ConnectionServiceRouting;
 }
 
 export interface ConnectionManagerConfig {
@@ -2066,4 +2077,8 @@ export interface AppSettings {
   musicConfig?: MusicConfig;
   // Prompt 1.10: Unified Connection Manager endpoint profiles and failover policies
   connectionManagerConfig?: ConnectionManagerConfig;
+  // Independent Prompt 1.10 review: Planaday server IDs that have proved possession of this device's sign-in
+  // verifier. Once a server has proved it, every address for it must prove it again before the token is sent.
+  // Device-local: never restored from backups.
+  syncEndpointProofServerIds?: string[];
 }

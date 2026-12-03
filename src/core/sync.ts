@@ -22,10 +22,12 @@ import {
 import {
   classifyEndpointType,
   connectionManager,
+  DEFAULT_CONNECTION_TIMEOUTS,
   endpointTypeToIndicator,
   getServiceProfile,
   sortServiceEndpoints,
 } from './connectionManager';
+import { endpointProofTokenHash, requestEndpointProof } from './syncEndpointProof';
 import type {
   AppSettings,
   ChoreCompletionEntry,
@@ -412,6 +414,8 @@ export interface ServerTestResult {
   authEnabled?: boolean;
   setupRequired?: boolean;
   recordCount?: number;
+  /** 1 when the server answers POST /api/auth/endpoint-proof (5.0.19 and later). */
+  endpointProof?: number;
   error?: string;
 }
 
@@ -499,6 +503,7 @@ export async function testServerConnection(
       authEnabled?: boolean;
       setupRequired?: boolean;
       recordCount?: number;
+      endpointProof?: number;
     };
     const isPlanaday = json.app === 'planaday' || json.app === 'dayplana' || json.legacyApp === 'dayplana';
     if (!json.ok || !isPlanaday) {
@@ -522,6 +527,7 @@ export async function testServerConnection(
       authEnabled: json.authEnabled,
       setupRequired: json.setupRequired,
       recordCount: json.recordCount,
+      endpointProof: typeof json.endpointProof === 'number' ? json.endpointProof : undefined,
     };
   } catch (err) {
     return {
@@ -661,6 +667,7 @@ export async function triggerServerSqliteBackup(
 
 export type SyncConnectionSettings = Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' |
   'syncFallbackEndpoints' | 'syncAuthToken' | 'signedInServerId' | 'lastSyncServerId'> & {
+  syncEndpointProofServerIds?: string[];
   connectionManagerConfig?: ConnectionManagerConfig;
 };
 
@@ -685,65 +692,195 @@ export function getCandidateServerBases(
   return [...new Set([...list, ...alternates.map(normalizeServerUrl).filter(Boolean)])];
 }
 
+// ------------------------------------------------------------------ Endpoint verification (independent 1.10 review)
+
+export type SyncEndpointCheck =
+  | { ok: true; serverId: string; proven: boolean; latencyMs: number }
+  | { ok: false; error: string; identityMismatch?: boolean; authRequired?: boolean; serverUnavailable?: boolean };
+
+/** A successful check stands for one network epoch, and at most this long within it. */
+const SYNC_ENDPOINT_CHECK_TTL_MS = 10 * 60_000;
+const syncEndpointChecks = new Map<string, {
+  key: string; epoch: number; fetchImpl: typeof fetch; at: number; promise: Promise<SyncEndpointCheck>;
+}>();
+/** Server IDs proved during this session, before the settings write lands. */
+const sessionProvenServerIds = new Set<string>();
+
+export function forgetSyncEndpointCheck(base?: string): void {
+  if (base === undefined) syncEndpointChecks.clear();
+  else syncEndpointChecks.delete(base);
+}
+
+export function resetSyncEndpointVerificationForTests(): void {
+  syncEndpointChecks.clear();
+  sessionProvenServerIds.clear();
+}
+
+/** Strict: only an explicit HTTP 401/403 or a sign-in instruction is an authentication failure. */
+export function isSyncAuthError(message: string): boolean {
+  return /\bHTTP (401|403)\b/.test(message) || /^Sign in again\b/.test(message) || /\bdevice revoked\b/i.test(message);
+}
+
+async function rememberProvenServer(serverId: string): Promise<void> {
+  if (sessionProvenServerIds.has(serverId)) return;
+  sessionProvenServerIds.add(serverId);
+  try {
+    const latest = await getOrInitSettings();
+    const known = latest.syncEndpointProofServerIds ?? [];
+    if (!known.includes(serverId)) await updateSettings({ syncEndpointProofServerIds: [...known, serverId].slice(-20) });
+  } catch {
+    // The in-memory set still protects this session.
+  }
+}
+
+async function runSyncEndpointCheck(
+  base: string,
+  o: { token: string; expected?: string; isPrimary: boolean; stickyIds: readonly string[]; fetchImpl: typeof fetch; timeoutMs: number }
+): Promise<SyncEndpointCheck> {
+  const health = await testServerConnection(base, o.fetchImpl, o.timeoutMs);
+  if (!health.ok) {
+    return { ok: false, error: health.error || 'Health check failed', serverUnavailable: Boolean(health.reachable) };
+  }
+  const serverId = health.serverId;
+  if (!serverId) return { ok: false, error: 'The address answered without a Planaday server identity. Credentials were not sent.' };
+  if (o.expected && serverId !== o.expected) {
+    return { ok: false, identityMismatch: true, error: 'Endpoint responded with a different Planaday server identity. Credentials were not sent.' };
+  }
+  if (!o.token) return { ok: true, serverId, proven: false, latencyMs: health.latencyMs };
+  // Once a server has proved itself, or advertises the proof, a missing or wrong proof is impersonation.
+  const proofRequired = health.endpointProof === 1 || o.stickyIds.includes(serverId) || sessionProvenServerIds.has(serverId);
+  const outcome = await requestEndpointProof(base, o.token, serverId, o.fetchImpl, o.timeoutMs);
+  if (outcome === 'proven') {
+    void rememberProvenServer(serverId);
+    return { ok: true, serverId, proven: true, latencyMs: health.latencyMs };
+  }
+  if (outcome === 'unsupported' && !proofRequired) {
+    // Servers before 5.0.19 cannot prove possession. Keep the earlier rule for them: the signed-in server ID,
+    // or the primary address the owner entered.
+    if (o.expected || o.isPrimary) return { ok: true, serverId, proven: false, latencyMs: health.latencyMs };
+    return { ok: false, error: 'This address could not be verified as your Planaday server. Credentials were not sent.' };
+  }
+  if (outcome === 'unsupported' || outcome === 'invalid') {
+    return { ok: false, identityMismatch: true, error: 'This address did not prove it is your Planaday server. Credentials were not sent.' };
+  }
+  if (outcome === 'rejected') {
+    return { ok: false, authRequired: true, error: 'This server does not accept this device sign-in (HTTP 401). Sign in again.' };
+  }
+  return { ok: false, error: 'The identity check did not complete. Credentials were not sent.' };
+}
+
+/** Single-flight, per-epoch verification of one base. Concurrent callers share one probe. */
+function checkSyncEndpoint(
+  base: string,
+  settings: SyncConnectionSettings,
+  expected: string | undefined,
+  isPrimary: boolean,
+  fetchImpl: typeof fetch,
+  timeoutMs: number
+): Promise<SyncEndpointCheck> {
+  const token = (settings.syncAuthToken || '').trim();
+  const epoch = connectionManager.getNetworkEpoch();
+  const key = `${expected ?? ''}|${isPrimary ? 'p' : 'a'}|${token ? endpointProofTokenHash(token) : ''}`;
+  const existing = syncEndpointChecks.get(base);
+  if (existing && existing.epoch === epoch && existing.key === key && existing.fetchImpl === fetchImpl &&
+      Date.now() - existing.at < SYNC_ENDPOINT_CHECK_TTL_MS) {
+    return existing.promise;
+  }
+  const entry = {
+    key, epoch, fetchImpl, at: Date.now(),
+    promise: runSyncEndpointCheck(base, {
+      token, expected, isPrimary, fetchImpl, timeoutMs, stickyIds: settings.syncEndpointProofServerIds ?? [],
+    }).catch((err): SyncEndpointCheck => ({ ok: false, error: err instanceof Error ? err.message : 'Identity check failed' })),
+  };
+  syncEndpointChecks.set(base, entry);
+  void entry.promise.then((result) => {
+    // Failures are not cached beyond the in-flight probe, so the next attempt checks again.
+    if (!result.ok && syncEndpointChecks.get(base) === entry) syncEndpointChecks.delete(base);
+  });
+  return entry.promise;
+}
+
+function expectedServerFor(settings: SyncConnectionSettings, base: string): { expected?: string; isPrimary: boolean } {
+  const isPrimary = base === normalizeServerUrl(settings.syncServerUrl);
+  const token = (settings.syncAuthToken || '').trim();
+  // With a token, a device bound only by an earlier sync (not a sign-in) keeps the earlier rule for its entered
+  // primary address and needs a proof there instead of a server-ID match. Every other address must match the bound
+  // server, and with a token it must also prove possession (servers before 5.0.19: the server-ID match only).
+  const expected = token
+    ? settings.signedInServerId ?? (isPrimary ? undefined : settings.lastSyncServerId)
+    : settings.signedInServerId ?? settings.lastSyncServerId;
+  return { expected, isPrimary };
+}
+
+/**
+ * Runs the same identity check that sync uses, now, without the per-network cache. Used by the connection settings
+ * "Test" action. Sends no token; never changes the active route.
+ */
+export async function verifySyncEndpointNow(
+  settings: SyncConnectionSettings,
+  base: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<SyncEndpointCheck> {
+  const normalized = normalizeServerUrl(base);
+  forgetSyncEndpointCheck(normalized);
+  const { expected, isPrimary } = expectedServerFor(settings, normalized);
+  const profile = getServiceProfile(settings, 'planaday_sync');
+  return checkSyncEndpoint(normalized, settings, expected, isPrimary, fetchImpl,
+    profile?.probeTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.probeTimeoutMs);
+}
+
 async function* authorizedSyncBases(settings: SyncConnectionSettings, candidates: string[], fetchImpl: typeof fetch) {
   const primary = normalizeServerUrl(settings.syncServerUrl);
-  const expected = settings.signedInServerId ?? settings.lastSyncServerId;
+  const token = (settings.syncAuthToken || '').trim();
   const syncProfile = getServiceProfile(settings, 'planaday_sync');
   if (syncProfile) {
     connectionManager.syncFetchContext('planaday_sync', syncProfile, fetchImpl);
   }
   const eligibleCandidates = candidates.filter((base) => !connectionManager.isEndpointQuarantined('planaday_sync', base));
   if (!eligibleCandidates.length) return;
+  const probeTimeoutMs = syncProfile?.probeTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.probeTimeoutMs;
 
-  // Fast-path cached healthy route when still valid and within failback cooldown (zero flapping or LAN stall).
-  const cached = syncProfile ? connectionManager.getCachedRouteForService(syncProfile, { fetchIdentity: fetchImpl }) : null;
-  if (cached && eligibleCandidates.includes(cached.url) && !cached.shouldCheckHigherPriority) {
-    yield cached.url;
-  }
-
-  const remainingCandidates =
-    cached && eligibleCandidates.includes(cached.url) && !cached.shouldCheckHigherPriority
-      ? eligibleCandidates.filter((b) => b !== cached.url)
-      : eligibleCandidates;
-
-  if (!remainingCandidates.length) return;
-
-  const probeTimeoutMs = syncProfile?.probeTimeoutMs ?? 2500;
-  const probes = remainingCandidates.map(async base => {
-    if (!settings.signedInServerId && base === primary) return base;
-    if (!expected && settings.syncAuthToken) return null;
-    const health = await testServerConnection(base, fetchImpl, probeTimeoutMs);
-    if (health.ok && expected && health.serverId && health.serverId !== expected) {
-      connectionManager.quarantineRuntimeEndpoint(
-        'planaday_sync',
-        base,
-        'Endpoint responded with a different Planaday server identity. Credentials were not sent.',
-        'planaday_sync'
-      );
-      return null;
-    }
-    if (health.ok && (expected ? health.serverId === expected : Boolean(health.serverId))) {
-      if (syncProfile) {
-        connectionManager.recordRequestSuccess(syncProfile, base, {
-          latencyMs: health.latencyMs,
-          identity: health.serverId,
-        });
-      }
+  const verify = async (base: string): Promise<string | null> => {
+    // Without a token there is nothing to prove possession of. An unsigned device keeps the earlier behaviour and
+    // uses the primary address the owner entered (open servers and same-origin web installs).
+    if (!token && !settings.signedInServerId && base === primary) return base;
+    const { expected, isPrimary } = expectedServerFor(settings, base);
+    const check = await checkSyncEndpoint(base, settings, expected, isPrimary, fetchImpl, probeTimeoutMs);
+    if (check.ok) {
+      if (syncProfile) connectionManager.recordProbeHealth(syncProfile, base, { ok: true, latencyMs: check.latencyMs });
       return base;
+    }
+    if (check.identityMismatch) {
+      connectionManager.quarantineRuntimeEndpoint('planaday_sync', base, check.error, 'planaday_sync');
+      return null;
     }
     if (syncProfile) {
       connectionManager.recordRequestFailure(syncProfile, base, {
-        reason: health.error || 'Health check failed',
-        serverUnavailable: Boolean(health.reachable && !health.ok),
+        reason: check.error,
+        authRequired: check.authRequired,
+        serverUnavailable: check.serverUnavailable,
       });
     }
     return null;
-  });
+  };
+
+  // The cached route for this network goes first. It is still verified, which costs nothing when it was already
+  // verified in this network epoch.
+  const cached = syncProfile ? connectionManager.getCachedRouteForService(syncProfile, { fetchIdentity: fetchImpl }) : null;
+  const useCached = Boolean(cached && eligibleCandidates.includes(cached.url) && !cached.shouldCheckHigherPriority);
+  if (useCached && cached) {
+    const verified = await verify(cached.url);
+    if (verified !== null) yield verified;
+  }
+  const remainingCandidates = useCached && cached ? eligibleCandidates.filter((b) => b !== cached.url) : eligibleCandidates;
+  if (!remainingCandidates.length) return;
+
+  const probes = remainingCandidates.map((base) => verify(base));
   // Start fallback verification immediately. Prefer the top-priority endpoint when it responds promptly.
   let preferenceTimer: ReturnType<typeof setTimeout> | undefined;
   const first = await Promise.race([
     probes[0] ?? Promise.resolve(null),
-    new Promise<null>(resolve => { preferenceTimer = setTimeout(() => resolve(null), 250); }),
+    new Promise<null>(resolve => { preferenceTimer = setTimeout(() => resolve(null), DEFAULT_CONNECTION_TIMEOUTS.primaryPreferenceMs); }),
   ]);
   if (preferenceTimer) clearTimeout(preferenceTimer);
   if (first !== null) yield first;
@@ -764,8 +901,9 @@ export async function selectStoredSyncEndpoint(settings: SyncConnectionSettings,
 
 export async function resolveSyncAuthenticationBase(settings: SyncConnectionSettings, fetchImpl: typeof fetch = fetch): Promise<string> {
   const expected = settings.signedInServerId ?? settings.lastSyncServerId;
-  if (!expected) return normalizeServerUrl(settings.syncServerUrl);
-  const base = await selectStoredSyncEndpoint({ ...settings, signedInServerId: expected }, fetchImpl);
+  // No token and no known server: first sign-in or pairing goes to the address the owner entered.
+  if (!expected && !(settings.syncAuthToken || '').trim()) return normalizeServerUrl(settings.syncServerUrl);
+  const base = await selectStoredSyncEndpoint(expected ? { ...settings, signedInServerId: expected } : settings, fetchImpl);
   if (base === null) throw new Error('No saved address could be verified for this Planaday server.');
   return base;
 }
@@ -793,8 +931,29 @@ function restartSseStreamForActiveBase(base: string, settings: AppSettings, poli
   });
 }
 
+function stopSseStream(): void {
+  if (eventStream) {
+    eventStream.abort();
+    eventStream = null;
+  }
+  activeSseBase = null;
+}
+
+/** The event stream reconnects with the token, so every reconnect needs a base verified on the current network. */
+async function sseBaseStillTrusted(base: string, settings: AppSettings): Promise<boolean> {
+  const latest = await getOrInitSettings();
+  if (latest.operatingMode !== 'docker-sync' || (latest.syncAuthToken ?? '') !== (settings.syncAuthToken ?? '')) return false;
+  for await (const verified of authorizedSyncBases(latest, [base], fetch)) return verified === base;
+  return false;
+}
+
 async function listenForSyncChanges(base: string, settings: AppSettings, signal: AbortSignal, onUpdate: () => void) {
   while (!signal.aborted) {
+    if (!(await sseBaseStillTrusted(base, settings).catch(() => false))) {
+      if (!signal.aborted && activeSseBase === base) stopSseStream();
+      return;
+    }
+    if (signal.aborted) return;
     try {
       const response = await fetch(`${base}/api/sync/events?deviceId=${encodeURIComponent(settings.deviceId)}`, {
         headers: buildAuthHeaders(settings.syncAuthToken, { Accept: 'text/event-stream' }),
@@ -1829,7 +1988,9 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
     } catch (err) {
       lastErr = err;
       const errMsg = err instanceof Error ? err.message : String(err);
-      const isAuthErr = /\b(401|403)\b|sign in|paired|unauthorized|forbidden|token/i.test(errMsg);
+      const isAuthErr = isSyncAuthError(errMsg);
+      // A failed request on this base means its verification no longer stands for later reconnects.
+      forgetSyncEndpointCheck(base);
       const isUnavailable = /\b50[0234]\b|unavailable|database is unavailable|storage is unavailable/i.test(errMsg);
       if (syncProfile) {
         connectionManager.recordRequestFailure(syncProfile, base, {
@@ -1842,6 +2003,8 @@ async function executeSyncCycle(fetchImpl: typeof fetch, opts: RunSyncOptions = 
     }
   }
 
+  // No verified base completed a sync: never keep an event stream (and its token) on a base from an earlier check.
+  stopSseStream();
   const remPendingOps = await db.outbox.toArray();
   const remUnsyncedBlobs = await db.blobs.filter((b) => !b.synced && (!scopedHashes || scopedHashes.has(b.hash.toLowerCase()))).count();
   const remConflicts = await db.syncConflicts.filter((c) => !c.resolved).count();
@@ -2126,12 +2289,14 @@ export async function startSyncDaemon(): Promise<void> {
     visibilityHandler = () => {
       if (document.visibilityState === 'visible') {
         connectionManager.markNetworkChanged('foreground_resume');
+        stopSseStream();
         void runSyncCycle(fetch, { manual: false });
       }
     };
     document.addEventListener('visibilitychange', visibilityHandler);
     networkChangeHandler = () => {
       connectionManager.markNetworkChanged(navigator.onLine === false ? 'offline' : 'network_change');
+      stopSseStream();
       void runSyncCycle(fetch, { manual: false }).catch(() => undefined);
     };
     window.addEventListener('online', networkChangeHandler);

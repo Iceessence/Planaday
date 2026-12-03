@@ -93,6 +93,9 @@ export interface ShareActivityEntry {
 }
 
 export const OWNER_USER_ID = 'usr_owner';
+/** Domain separators for the endpoint identity proof. The client in src/core/syncEndpointProof.ts uses the same values. */
+export const ENDPOINT_PROOF_LOOKUP_PREFIX = 'planaday-endpoint-proof-lookup-v1:';
+export const ENDPOINT_PROOF_CONTEXT = 'planaday-endpoint-proof-v1';
 const DEFAULT_OWNER_WORKSPACES = ['ws_personal', 'ws_work', 'ws_lab', 'ws_family', 'ws_home'] as const;
 const VALID_WORKSPACE_ID_RE = /^[a-zA-Z0-9._:-]{1,120}$/;
 
@@ -912,6 +915,30 @@ export class ServerAuthStore {
       privateWorkspaceId: userRow?.privateWorkspaceId || 'ws_personal',
       allowedWorkspaces: row.allowed_workspaces !== null ? (JSON.parse(row.allowed_workspaces) as string[]) : null,
     };
+  }
+
+  /**
+   * Independent Prompt 1.10 review: lets a device check that an address is its own server before it sends its token.
+   * The device sends only `lookup = sha256(LOOKUP_PREFIX + sha256(token))` and a nonce. The proof is an HMAC keyed
+   * by the stored token hash, which only this server and the token holder know. Returns null for unknown, revoked or
+   * disabled tokens. Never updates last-used state, so a proof is not a sign-in.
+   */
+  public endpointProof(lookupHex: string, nonce: string, serverId: string): string | null {
+    if (!/^[0-9a-f]{64}$/.test(lookupHex)) return null;
+    const wanted = Buffer.from(lookupHex, 'hex');
+    const rows = this.db
+      .prepare('SELECT token_hash, user_id FROM auth_device_tokens WHERE revoked_at IS NULL')
+      .all() as Array<{ token_hash: string; user_id: string | null }>;
+    for (const row of rows) {
+      const candidate = crypto.createHash('sha256').update(`${ENDPOINT_PROOF_LOOKUP_PREFIX}${row.token_hash}`).digest();
+      if (!crypto.timingSafeEqual(candidate, wanted)) continue;
+      if (this.getUserById(row.user_id || OWNER_USER_ID)?.disabledAt) return null;
+      return crypto
+        .createHmac('sha256', row.token_hash)
+        .update(`${ENDPOINT_PROOF_CONTEXT}\n${serverId}\n${nonce}`)
+        .digest('hex');
+    }
+    return null;
   }
 
   public startTokenRotation(token: string, rotationId: string, now = Date.now()):

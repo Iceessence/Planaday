@@ -182,10 +182,14 @@ export const RecipesView: React.FC = () => {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     try {
-      const base = settings.syncServerUrl.replace(/\/+$/, '');
+      // Independent Prompt 1.10 review: the token goes only to an address verified as this account's server.
+      const { resolveSyncAuthenticationBase } = await import('../../core/sync');
+      const base = await resolveSyncAuthenticationBase(settings);
       const res = await fetch(`${base}/api/proxy/recipe`, {
         method: 'POST',
         signal: controller.signal,
+        redirect: 'error',
+        credentials: 'omit',
         headers: { 'Content-Type': 'application/json', ...(settings.syncAuthToken ? { Authorization: `Bearer ${settings.syncAuthToken}` } : {}) },
         body: JSON.stringify({ url: clipUrl.trim() }),
       });

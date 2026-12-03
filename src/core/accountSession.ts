@@ -2,6 +2,7 @@ import { ACCOUNT_DATABASE_KEY, DayplanaDB, LOCAL_DATABASE_NAME, createDefaultSet
 import { resolveSyncAuthenticationBase, selectStoredSyncEndpoint } from './sync';
 import type { AppSettings } from './types';
 import { saveCredentialSettings } from './credentialStore';
+import { connectionManager } from './connectionManager';
 
 interface ServerSession {
   serverId: string;
@@ -121,6 +122,8 @@ export async function signOutAccount(): Promise<void> {
     })).catch(() => undefined);
   }
   await saveAccountSettings(db.name, () => ({}), '');
+  // Independent Prompt 1.10 review: the signed-out account's connection history leaves the device with its sign-in.
+  await connectionManager.clearDiagnostics();
   if (db.name !== guest) await reloadForAccount(guest);
 }
 

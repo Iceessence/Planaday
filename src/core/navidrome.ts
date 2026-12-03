@@ -11,6 +11,7 @@
 import {
   buildNavidromeServiceProfile,
   connectionManager,
+  DEFAULT_CONNECTION_TIMEOUTS,
   makeServiceId,
   sortServiceEndpoints,
 } from './connectionManager';
@@ -379,8 +380,30 @@ function buildDirectSubsonicUrl(
   return `${baseUrl.replace(/\/+$/, '')}/rest/${cleanEp}.view?${qs.toString()}`;
 }
 
-// Remember the last healthy URL per serverId so failover doesn't stall subsequent requests
-const healthyUrlCache = new Map<string, string>();
+// Remember the last healthy URL per serverId so failover doesn't stall subsequent requests. An entry is valid only
+// in the network epoch it was recorded in, so a route from another network is never preferred.
+const healthyUrlEntries = new Map<string, { url: string; epoch: number }>();
+const healthyUrlCache = {
+  get(serverId: string): string | undefined {
+    const entry = healthyUrlEntries.get(serverId);
+    return entry && entry.epoch === connectionManager.getNetworkEpoch() ? entry.url : undefined;
+  },
+  set(serverId: string, url: string): void {
+    healthyUrlEntries.set(serverId, { url, epoch: connectionManager.getNetworkEpoch() });
+  },
+  delete(serverId: string): void {
+    healthyUrlEntries.delete(serverId);
+  },
+  clear(): void {
+    healthyUrlEntries.clear();
+  },
+};
+
+/**
+ * Subsonic writes whose effect accumulates. Repeating one after a lost response would add songs twice, create a second
+ * playlist or count a play twice, so these go to one selected endpoint only. Star, rating and delete are idempotent.
+ */
+const NON_REPEATABLE_SUBSONIC_ENDPOINTS = new Set(['createPlaylist', 'updatePlaylist', 'scrobble']);
 interface CachedCoverUrlEntry {
   url: string;
   expiresAtMs: number;
@@ -524,7 +547,7 @@ export async function navidromeCall<T = Record<string, unknown>>(
     signal?: AbortSignal;
     fetchImpl?: typeof fetch;
   } = {}
-): Promise<{ ok: boolean; data?: T; activeUrl?: string; viaProxy?: boolean; error?: string }> {
+): Promise<{ ok: boolean; data?: T; activeUrl?: string; viaProxy?: boolean; error?: string; outcomeUnknown?: boolean }> {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const password = (opts.passwordOverride ?? (await loadNavidromePassword(server.id))).trim();
   const profile = buildNavidromeServiceProfile(server, opts.settings ?? {});
@@ -537,24 +560,45 @@ export async function navidromeCall<T = Record<string, unknown>>(
     return { ok: false, error: 'Missing Navidrome username or password (stored encrypted on-device).' };
   }
 
-  // Consult Unified Connection Manager for active cached healthy route + safe failback to higher-priority LAN!
-  const cachedRoute = connectionManager.getCachedRouteForService(profile, { fetchIdentity: fetchImpl });
-  const preferred =
-    cachedRoute && !cachedRoute.shouldCheckHigherPriority && candidates.includes(cachedRoute.url)
-      ? cachedRoute.url
-      : cachedRoute?.shouldCheckHigherPriority
-        ? undefined
-        : healthyUrlCache.get(server.id);
-  const ordered = preferred && candidates.includes(preferred)
-    ? [preferred, ...candidates.filter((u) => u !== preferred)]
-    : candidates;
+  // Consult the connection manager: the cached route for this network first; a higher-priority address re-tried
+  // while a fallback works gets the short probe timeout, so a missing LAN does not stall every request.
+  const route = connectionManager.orderCandidates(profile, candidates, { fetchIdentity: fetchImpl });
+  let ordered = route.ordered;
+  if (!route.cachedUrl) {
+    const remembered = healthyUrlCache.get(server.id);
+    if (remembered && ordered.includes(remembered)) ordered = [remembered, ...ordered.filter((u) => u !== remembered)];
+  }
+  if (!ordered.length) {
+    return { ok: false, error: 'Every Navidrome address is quarantined. Review the addresses in Settings.' };
+  }
+
+  const singleAttempt = NON_REPEATABLE_SUBSONIC_ENDPOINTS.has(endpoint);
+  if (singleAttempt) {
+    // Choose the endpoint with a harmless ping unless a healthy route for this network is already known.
+    let target = route.cachedUrl && route.failbackProbeUrls.size === 0 ? route.cachedUrl : null;
+    if (!target) {
+      const ping = await navidromeCall(server, 'ping', {}, opts);
+      if (!ping.ok || !ping.activeUrl) return { ok: false, error: ping.error || 'Navidrome is unreachable. Nothing was sent.' };
+      target = ping.activeUrl;
+    }
+    ordered = [target];
+  }
 
   const proxy = server.useServerProxy ? await resolvePlanadayProxyConnection(opts.settings, fetchImpl) : null;
-  const timeoutMs = Math.max(2000, Math.min(30000, server.timeoutMs ?? profile.timeoutMs ?? 10000));
+  const fullTimeoutMs = Math.max(2000, Math.min(30000, server.timeoutMs ?? profile.timeoutMs ?? 10000));
+  const probeTimeoutMs = Math.max(400, profile.probeTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.probeTimeoutMs);
   let lastError = 'Could not reach Navidrome server.';
+  const unknownOutcome = (url: string, viaProxy: boolean) => ({
+    ok: false as const,
+    activeUrl: url,
+    viaProxy,
+    outcomeUnknown: true,
+    error: 'Navidrome did not confirm the change. It may have been applied, so it was not sent again.',
+  });
 
   for (const url of ordered) {
     const attemptStart = Date.now();
+    const timeoutMs = route.failbackProbeUrls.has(url) ? probeTimeoutMs : fullTimeoutMs;
     if (proxy) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -592,9 +636,12 @@ export async function navidromeCall<T = Record<string, unknown>>(
           break; // Wrong credentials — don't hammer fallback URL
         }
         connectionManager.recordRequestFailure(profile, url, { reason: lastError, serverUnavailable: res.status >= 500 });
+        if (singleAttempt) return { ok: false, activeUrl: url, viaProxy: true, error: lastError };
       } catch (err) {
         lastError = err instanceof Error ? err.message : lastError;
         connectionManager.recordRequestFailure(profile, url, { reason: lastError });
+        // Never fall through from the proxy to a direct request for a write whose response was lost.
+        if (singleAttempt) return unknownOutcome(url, true);
       } finally {
         clearTimeout(timer);
         opts.signal?.removeEventListener('abort', onOuterAbort);
@@ -668,6 +715,7 @@ export async function navidromeCall<T = Record<string, unknown>>(
     } catch (err) {
       lastError = err instanceof Error ? err.message : lastError;
       connectionManager.recordRequestFailure(profile, url, { reason: lastError });
+      if (singleAttempt) return unknownOutcome(url, false);
     } finally {
       clearTimeout(timer);
       opts.signal?.removeEventListener('abort', onOuterAbort);

@@ -1104,14 +1104,16 @@ class PlanadayMusicPlayerStore {
         const track = this.state.currentTrack;
         const key = track ? `${track.serverId}:${track.id}` : null;
         const currentSrc = el.currentSrc || el.src || '';
+        // A decode error is a problem with the file, not with the server address, so it never counts against the route.
+        const endpointSuspect = el.error?.code !== 3;
         if (key && !this.state.playingOffline && this.failedProxyTrack !== key && /\/api\/navidrome\/media\//.test(currentSrc)) {
           this.failedProxyTrack = key;
-          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, this.state.playing || this.state.buffering);
+          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, this.state.playing || this.state.buffering, endpointSuspect);
           return;
         }
         if (key && !this.state.playingOffline && this.streamFailoverAttempt !== key) {
           this.streamFailoverAttempt = key;
-          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, this.state.playing || this.state.buffering);
+          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, this.state.playing || this.state.buffering, endpointSuspect);
           return;
         }
         this.state.error = 'Playback error — verify server reachability or download track for offline listening.';
@@ -1537,15 +1539,18 @@ class PlanadayMusicPlayerStore {
     track: NavidromeTrack,
     attemptKey: string,
     resumeSec: number,
-    shouldPlay: boolean
+    shouldPlay: boolean,
+    endpointSuspect = true
   ): Promise<boolean> {
     const server = this.getServerForTrack(track);
     if (!server) return false;
     const opSeq = this.queueOpSeq;
+    // next(), previous() and a new selection load another track through loadWebTrackAtIndex, which bumps this.
+    const loadSeq = this.webLoadSequence;
     const scope = this.profileScope;
     const profile = buildNavidromeServiceProfile(server, this.activeSettings ?? {});
     const failingUrl = connectionManager.getActiveEndpointUrl(makeServiceId('navidrome', server.id));
-    if (failingUrl) {
+    if (failingUrl && endpointSuspect) {
       connectionManager.recordRequestFailure(profile, failingUrl, {
         reason: 'Audio stream interrupted — checking alternate verified endpoint',
       });
@@ -1557,6 +1562,11 @@ class PlanadayMusicPlayerStore {
 
     const ping = await navidromeCall(server, 'ping', {}, { settings: this.activeSettings }).catch(() => ({ ok: false }));
     if (scope !== this.profileScope || opSeq !== this.queueOpSeq) return false;
+    // Independent Prompt 1.10 review: the person may have moved to another track while the ping ran. Leave that
+    // playback alone rather than pausing it or reloading the failed track over it.
+    const stillCurrent = loadSeq === this.webLoadSequence && this.state.currentTrack &&
+      `${this.state.currentTrack.serverId}:${this.state.currentTrack.id}` === attemptKey;
+    if (!stillCurrent) return false;
     if (!ping.ok) {
       this.state.error = 'Server unreachable — playback paused at current position until connection recovers.';
       this.state.playing = false;
@@ -1564,11 +1574,10 @@ class PlanadayMusicPlayerStore {
       this.emit();
       return false;
     }
-    if (this.state.currentTrack && `${this.state.currentTrack.serverId}:${this.state.currentTrack.id}` === attemptKey) {
-      // `renewing = true` resumes from resumeSec while preserving the exact listening session (zero duplicate listens).
-      return this.loadWebTrackAtIndex(this.state.currentIndex, shouldPlay, resumeSec, true).catch(() => false);
-    }
-    return false;
+    // `renewing = true` keeps the listening session (no duplicate listen). Resume from the latest position, so a seek
+    // made while recovery ran is kept; resumeSec is the position when the error happened.
+    const latestSec = Number.isFinite(this.state.positionSec) ? this.state.positionSec : resumeSec;
+    return this.loadWebTrackAtIndex(this.state.currentIndex, shouldPlay, Math.max(0, latestSec), true).catch(() => false);
   }
 
   private async loadWebTrackAtIndex(

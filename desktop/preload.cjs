@@ -6,7 +6,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('dayplanaDesktop', {
   isDesktop: true,
   platform: process.platform,
-  version: '5.0.18',
+  version: '5.0.19',
   getStorageIdentity: () => ipcRenderer.invoke('planaday:get-storage-identity'),
   vault: {
     status: () => ipcRenderer.invoke('planaday:vault-status'),

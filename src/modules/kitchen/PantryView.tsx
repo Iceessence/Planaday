@@ -88,8 +88,13 @@ export const PantryView: React.FC = () => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const base = settings.syncServerUrl.replace(/\/+$/, '');
-      const res = await fetch(`${base}/api/proxy/barcode/${encodeURIComponent(query)}`, { signal: controller.signal, headers: settings.syncAuthToken ? { Authorization: `Bearer ${settings.syncAuthToken}` } : {} });
+      // Independent Prompt 1.10 review: the token goes only to an address verified as this account's server.
+      const { resolveSyncAuthenticationBase } = await import('../../core/sync');
+      const base = await resolveSyncAuthenticationBase(settings);
+      const res = await fetch(`${base}/api/proxy/barcode/${encodeURIComponent(query)}`, {
+        signal: controller.signal, redirect: 'error', credentials: 'omit',
+        headers: settings.syncAuthToken ? { Authorization: `Bearer ${settings.syncAuthToken}` } : {},
+      });
       if (!res.ok) throw new Error(`Barcode lookup failed (${res.status})`);
       const data = (await res.json()) as { found?: boolean; name?: string };
       if (request !== barcodeRequest.current || query !== barcodeValue.current.trim()) return;

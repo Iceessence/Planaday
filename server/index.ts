@@ -350,10 +350,31 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       ...identity,
       authEnabled,
       setupRequired,
+      // Independent Prompt 1.10 review: this server answers POST /api/auth/endpoint-proof.
+      endpointProof: 1,
       recordCount: stats?.recordCount,
       seq: stats?.seq,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Independent Prompt 1.10 review: lets a signed-in device confirm that a saved address is this server before it
+  // sends its token there. The request carries no credential, only a one-way lookup value and a nonce.
+  app.post('/api/auth/endpoint-proof', async (req, reply) => {
+    if (!checkAuthRateLimit(req, reply, 'endpoint_proof', 120, 60_000)) return;
+    reply.header('Cache-Control', 'no-store');
+    const body = (req.body ?? {}) as { lookup?: unknown; nonce?: unknown };
+    const lookup = typeof body.lookup === 'string' ? body.lookup.toLowerCase() : '';
+    const nonce = typeof body.nonce === 'string' ? body.nonce : '';
+    if (!/^[0-9a-f]{64}$/.test(lookup) || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce)) {
+      return reply.code(400).send({ ok: false, code: 'INVALID_PROOF_REQUEST', error: 'Invalid identity proof request.' });
+    }
+    const { serverId } = syncDb.getServerIdentity();
+    const proof = authStore.endpointProof(lookup, nonce, serverId);
+    if (!proof) {
+      return reply.code(401).send({ ok: false, code: 'PROOF_UNAVAILABLE', error: 'This device is not signed in to this server.' });
+    }
+    return reply.send({ ok: true, serverId, proof });
   });
 
   // --- Authentication & Device Pairing Routes (PD-004 / PF-04) ---

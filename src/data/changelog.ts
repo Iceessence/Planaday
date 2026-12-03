@@ -14,6 +14,40 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.19',
+    date: '2026-12-03',
+    title: 'Connection manager review fixes',
+    highlights: [
+      'A signed-in device now asks each Planaday server address to prove it holds this device sign-in before the address receives the token. Once a server has proved itself, an address that cannot prove it is blocked.',
+      'Changing networks, or returning to the app, checks the server address again before sync, live updates or other Planaday requests use it.',
+    ],
+    bugFixes: [
+      'A Home Assistant command, and a Navidrome playlist change or scrobble, is sent to one address only. If its response is lost, Planaday reports that it may have been applied instead of sending it again elsewhere.',
+      'Testing an address in Connections & Failover no longer moves live traffic to it. A Planaday address that answers as a different server is quarantined.',
+      'GPU tests through the Planaday server send the sign-in token only to an address verified as that server.',
+      'Recipes, pantry, sharing and account checks now use the verified server address.',
+      'Copy Redacted Diagnostics always returns the full report, and removes passwords, tokens and keys saved on this device as well as known credential patterns.',
+      'Public addresses whose names begin with fc or fd are no longer treated as private.',
+      'Music playback recovery after a route change keeps a seek made during recovery, leaves a newly chosen track playing, and no longer counts a damaged file against the server address.',
+    ],
+    performanceAndSync: [
+      'While a fallback address works, an unreachable home address is retried with the short check timeout, so requests do not stall on it.',
+      'Checks that lose to a faster address are cancelled without being counted as failures. Test All checks three addresses at a time.',
+    ],
+    mobileAndUx: [
+      'Restored connection history is shown as not checked until the service is checked again.',
+      'Connections & Failover explains which services follow the Planaday server, which are not used yet, and when an address sends credentials without encryption.',
+    ],
+    storageAndData: [
+      'Connection history is kept per account on this device and is removed when that account signs out. The single shared history from 5.0.18 is discarded.',
+      'No database, sync protocol or server schema change. Servers from 5.0.18 and earlier keep working with the earlier server ID check.',
+    ],
+    knownLimitations: [
+      'Navidrome and Home Assistant cannot prove their identity, so their credentials go to the addresses you approved. Prefer Tailscale or HTTPS away from home.',
+      'Real off-LAN cellular and Tailscale phone verification remains an owner acceptance check on the physical handset.',
+    ],
+  },
+  {
     version: '5.0.18',
     date: '2026-12-03',
     title: 'Unified connection manager and automatic failover',

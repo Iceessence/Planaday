@@ -205,8 +205,11 @@ export function classifyEndpointType(rawUrl: string): EndpointNetworkType {
       }
       return parsed.protocol === 'https:' ? 'remote_https' : 'custom';
     }
-    if (host === '::1' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) {
-      return 'lan_ip';
+    // IPv6 literals only: loopback, unique-local fc00::/7 and link-local fe80::/10. A hostname such as
+    // "fdroid.example.org" is not an address and must never be treated as private.
+    if (host.includes(':')) {
+      if (host === '::1' || /^f[cd][0-9a-f]{0,2}:/.test(host) || /^fe[89ab][0-9a-f]?:/.test(host)) return 'lan_ip';
+      return parsed.protocol === 'https:' ? 'remote_https' : 'custom';
     }
     if (
       host === 'localhost' ||
@@ -285,20 +288,53 @@ export function formatConnectionIndicator(indicator: ConnectionStatusIndicator):
       return { label: 'Identity verification failure', shortLabel: 'Identity alert', tone: 'danger' };
     case 'connection_error':
       return { label: 'Connection error', shortLabel: 'Error', tone: 'danger' };
+    case 'not_checked':
+      return { label: 'Not checked yet', shortLabel: 'Not checked', tone: 'neutral' };
     case 'unconfigured':
     default:
       return { label: 'Not configured', shortLabel: 'Not set', tone: 'neutral' };
   }
 }
 
-export function redactSensitiveConnectionText(input: string): string {
+const SECRET_KEY_NAMES =
+  'access_token|refresh_token|id_token|token|auth_token|password|passwd|pass|passphrase|secret|client_secret|api_?key|apikey|x-api-key|x-goog-api-key|authorization|auth|cookie|set-cookie|session|sessionid|sid|salt|signature|sig';
+
+/**
+ * Removes credentials from free text without truncating it. Structural rules come first: every URL loses its
+ * query string, fragment and user-info, whatever the parameter names are. Keyword and token-shape rules then catch
+ * credentials outside URLs. Literal known secrets are removed when the caller supplies them.
+ */
+export function scrubSensitiveText(input: string, knownSecrets: readonly string[] = []): string {
   if (!input) return '';
-  return input
-    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, '$1[REDACTED]')
-    .replace(/([?&](?:p|t|s|password|token|api_?key|auth|secret|key)=)[^&\s]+/gi, '$1[REDACTED]')
-    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[REDACTED]@')
-    .replace(/(https?:\/\/[^/\s]*ntfy[^/\s]*\/)([^\s?#]+)/gi, '$1[REDACTED-TOPIC]')
-    .slice(0, MAX_DIAGNOSTIC_REASON_LEN);
+  let out = input;
+  for (const secret of knownSecrets) {
+    const s = (secret || '').trim();
+    if (s.length >= 6) out = out.split(s).join('[REDACTED]');
+  }
+  return out
+    // Structural: URL user-info, query strings and fragments are never needed for connection troubleshooting.
+    .replace(/\b((?:https?|wss?):\/\/)[^\s/@"'<>]+@/gi, '$1[REDACTED]@')
+    .replace(/\b((?:https?|wss?):\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi, '$1?[REDACTED-QUERY]')
+    // Query fragments outside a full URL (for example "?u=x&t=y&s=z" in an error message): every value, any name.
+    .replace(/([?&][A-Za-z0-9_.\-[\]]+=)[^&\s"'#<>]*/g, '$1[REDACTED]')
+    // Authorization schemes and cookie headers wherever they appear.
+    .replace(/\b(Bearer|Basic|Digest|Token)(\s+)[A-Za-z0-9._~+/=:-]{4,}/gi, '$1$2[REDACTED]')
+    .replace(/\b((?:set-)?cookie)(["']?\s*[:=]\s*)[^\n\r]*/gi, '$1$2[REDACTED]')
+    // key=value, key: value and "key":"value" forms for credential-like names.
+    .replace(new RegExp(`(["']?)\\b(${SECRET_KEY_NAMES})\\1(\\s*[:=]\\s*)(["']?)[^"'&,;\\s}\\]]+`, 'gi'), '$1$2$1$3$4[REDACTED]')
+    // Token shapes that are credentials regardless of context.
+    .replace(/\bpld_[A-Za-z0-9_-]{8,}/g, '[REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, '[REDACTED]')
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g, '[REDACTED]')
+    .replace(/\b[A-Za-z0-9_-]{40,}\b/g, (m) => (/^(?:ep|srv|svc|nav|ha|custom)_[a-z0-9_]+$/.test(m) ? m : '[REDACTED]'))
+    // ntfy topic paths act as shared secrets.
+    .replace(/(https?:\/\/[^/\s"']*ntfy[^/\s"']*\/)([^\s?#"']+)/gi, '$1[REDACTED-TOPIC]');
+}
+
+/** Bounded, single-line reason text for UI and event fields. */
+export function redactSensitiveConnectionText(input: string, maxLen = MAX_DIAGNOSTIC_REASON_LEN): string {
+  if (!input) return '';
+  return scrubSensitiveText(input).slice(0, maxLen);
 }
 
 export function redactEndpointForDiagnostics(url: string, serviceKind?: ConnectionServiceKind): string {
@@ -493,12 +529,15 @@ function buildPlanadayStorageProfile(
 ): ConnectionServiceProfile {
   const serviceId = 'planaday_storage';
   const override = globalCfg.services[serviceId];
-  const endpoints = override?.endpoints?.length ? dedupeEndpoints(override.endpoints) : syncProfile.endpoints.map((ep) => ({ ...ep }));
+  // Backup and storage requests always travel through the verified Planaday Sync endpoints. Earlier 5.0.18
+  // builds let this card store its own endpoint list, which no request ever used; it is ignored here.
+  const endpoints = syncProfile.endpoints.map((ep) => ({ ...ep }));
   return {
     serviceId,
     serviceKind: 'planaday_storage',
     logicalServerId: syncProfile.logicalServerId,
     name: override?.name || 'Planaday Backup & Storage',
+    routing: 'mirrors_sync',
     endpoints,
     priorityOrder: override?.priorityOrder?.length ? [...override.priorityOrder] : [...syncProfile.priorityOrder],
     preferredEndpointId: override?.preferredEndpointId ?? syncProfile.preferredEndpointId ?? null,
@@ -710,6 +749,8 @@ export function buildGpuServiceProfile(
     allowAutoFailback: override?.allowAutoFailback ?? globalCfg.allowAutoFailback,
     useServerProxy: gpuCfg?.useSyncServerProxy ?? !explicitEndpoints?.length,
     expectedIdentity: !explicitEndpoints?.length ? syncProfile.expectedIdentity : override?.expectedIdentity,
+    // Only GPU OCR sends traffic today. No Planaday feature calls a separate image-processing service yet.
+    routing: kind === 'image_processing' ? 'not_used' : explicitEndpoints?.length ? 'direct' : 'mirrors_sync',
   };
 }
 
@@ -720,14 +761,14 @@ function buildNotificationsProfile(
 ): ConnectionServiceProfile {
   const serviceId = 'notifications_ntfy';
   const override = globalCfg.services[serviceId];
-  const endpoints = override?.endpoints?.length
-    ? dedupeEndpoints(override.endpoints)
-    : syncProfile.endpoints.map((ep) => ({ ...ep }));
+  // Push configuration is delivered through the verified Planaday Sync endpoints (see nativeAlarms.ts).
+  const endpoints = syncProfile.endpoints.map((ep) => ({ ...ep }));
   return {
     serviceId,
     serviceKind: 'notifications_ntfy',
     logicalServerId: syncProfile.logicalServerId,
     name: override?.name || 'Notifications & ntfy Relay',
+    routing: 'mirrors_sync',
     endpoints,
     priorityOrder: override?.priorityOrder?.length ? [...override.priorityOrder] : [...syncProfile.priorityOrder],
     preferredEndpointId: override?.preferredEndpointId ?? syncProfile.preferredEndpointId ?? null,
@@ -750,6 +791,8 @@ function buildMetadataProfile(globalCfg: ConnectionManagerConfig): ConnectionSer
     serviceKind: 'metadata_fingerprinting',
     logicalServerId: 'metadata-fingerprinting-default',
     name: override?.name || 'Metadata & Fingerprinting',
+    // Reserved for the Music Metadata Studio (Prompt 14). No current feature sends traffic here.
+    routing: 'not_used',
     endpoints: dedupeEndpoints(override?.endpoints ?? []),
     priorityOrder: override?.priorityOrder?.length ? [...override.priorityOrder] : [...globalCfg.defaultPriorityOrder],
     preferredEndpointId: override?.preferredEndpointId ?? null,
@@ -789,6 +832,8 @@ export function buildServiceProfilesFromSettings(settings: Partial<AppSettings>)
       serviceKind: 'custom',
       logicalServerId: partial.logicalServerId || serviceId,
       name: partial.name || 'Custom Service',
+      // Custom services are monitored and tested only. No Planaday feature routes traffic through them.
+      routing: 'not_used',
       endpoints: dedupeEndpoints(partial.endpoints ?? []),
       priorityOrder: partial.priorityOrder?.length ? [...partial.priorityOrder] : [...globalCfg.defaultPriorityOrder],
       preferredEndpointId: partial.preferredEndpointId ?? null,
@@ -1120,8 +1165,47 @@ interface InternalServiceState {
   lastError?: string;
   lastFetchIdentity?: unknown;
   networkChangedSinceCheck: boolean;
+  /** Consecutive failed attempts to return to a higher-priority endpoint; widens the failback interval. */
+  failbackFailures: number;
+  /** The route that was active before a failure cleared it, so the next success is recorded as a failover. */
+  previousActiveUrl?: string | null;
+  previousActiveType?: EndpointNetworkType | null;
   endpoints: Map<string, InternalEndpointState>;
   recentFailovers: ConnectionFailoverEvent[];
+}
+
+const FAILOVER_EVENT_KINDS: ReadonlySet<ConnectionFailoverEvent['kind']> = new Set([
+  'selected', 'failover', 'failback', 'quarantine', 'auth_required', 'offline', 'recovered',
+]);
+const MAX_FAILBACK_BACKOFF_STEPS = 4; // 45 s default window grows to at most 12 minutes while the preferred route stays down
+
+function sanitizeHydratedEvent(serviceId: string, raw: unknown): ConnectionFailoverEvent | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const ev = raw as Record<string, unknown>;
+  const kind = ev.kind as ConnectionFailoverEvent['kind'];
+  if (typeof kind !== 'string' || !FAILOVER_EVENT_KINDS.has(kind)) return null;
+  const at = typeof ev.at === 'string' && !Number.isNaN(Date.parse(ev.at)) ? ev.at : null;
+  if (!at) return null;
+  const str = (v: unknown) => (typeof v === 'string' && v ? redactSensitiveConnectionText(v) : undefined);
+  return {
+    at,
+    serviceId,
+    kind,
+    fromUrl: str(ev.fromUrl),
+    toUrl: str(ev.toUrl),
+    fromType: typeof ev.fromType === 'string' ? (ev.fromType as EndpointNetworkType) : undefined,
+    toType: typeof ev.toType === 'string' ? (ev.toType as EndpointNetworkType) : undefined,
+    reason: str(ev.reason) ?? '',
+  };
+}
+
+export interface OrderedServiceRoute {
+  /** Candidate URLs in the order to try. */
+  ordered: string[];
+  /** Higher-priority URLs being re-tried while a healthy fallback is cached. Use the short probe timeout for these. */
+  failbackProbeUrls: Set<string>;
+  /** The healthy cached route, when one exists for the current network. */
+  cachedUrl: string | null;
 }
 
 type PersistedDiagnosticsPayload = {
@@ -1155,6 +1239,8 @@ class UnifiedConnectionManager {
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private diagnosticsStore: ConnectionDiagnosticsStore | null = null;
   private lastPersistedSerialized: string | null = null;
+  /** Increments on every network or foreground change. Identity checks are valid only within one epoch. */
+  private networkEpoch = 0;
 
   public registerDiagnosticsStore(store: ConnectionDiagnosticsStore | null): void {
     this.diagnosticsStore = store;
@@ -1167,40 +1253,68 @@ class UnifiedConnectionManager {
     return this.lastPersistedSerialized;
   }
 
+  public getNetworkEpoch(): number {
+    return this.networkEpoch;
+  }
+
   private async hydrateDiagnostics(): Promise<void> {
     try {
       const raw = await this.diagnosticsStore?.load();
       if (!raw) return;
-      this.lastPersistedSerialized = raw;
       const parsed = JSON.parse(raw) as PersistedDiagnosticsPayload;
       if (parsed?.version !== 1 || !parsed.services || typeof parsed.services !== 'object') return;
-      for (const [serviceId, snap] of Object.entries(parsed.services)) {
-        if (this.services.has(serviceId)) continue;
+      this.lastPersistedSerialized = raw;
+      for (const [serviceId, rawSnap] of Object.entries(parsed.services)) {
+        if (this.services.has(serviceId) || !rawSnap || typeof rawSnap !== 'object') continue;
+        const snap = rawSnap as Partial<PersistedDiagnosticsPayload['services'][string]>;
+        const iso = (v: unknown) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : undefined);
+        const lastFailoverAt = iso(snap.lastFailoverAt);
         this.services.set(serviceId, {
           serviceId,
-          serviceKind: snap.serviceKind || 'custom',
-          logicalServerId: snap.logicalServerId || serviceId,
-          name: snap.name || serviceId,
-          indicator: snap.indicator || 'unconfigured',
+          serviceKind: typeof snap.serviceKind === 'string' ? snap.serviceKind : 'custom',
+          logicalServerId: typeof snap.logicalServerId === 'string' ? snap.logicalServerId : serviceId,
+          name: typeof snap.name === 'string' ? snap.name : serviceId,
+          // History only. A status from an earlier session is never shown as the current state.
+          indicator: 'not_checked',
           activeEndpointId: null,
-          activeUrl: null, // Never assume reachability across cold restarts without verifying!
-          activeType: snap.activeType ?? null,
-          lastCheckedAt: snap.lastCheckedAt,
-          lastSuccessAt: snap.lastSuccessAt,
-          lastAuthSuccessAt: snap.lastAuthSuccessAt,
-          lastFailoverAt: snap.lastFailoverAt,
-          lastFailoverAtMs: snap.lastFailoverAt ? Date.parse(snap.lastFailoverAt) || 0 : 0,
-          lastError: snap.lastError ? redactSensitiveConnectionText(snap.lastError) : undefined,
+          activeUrl: null,
+          activeType: null,
+          lastCheckedAt: iso(snap.lastCheckedAt),
+          lastSuccessAt: iso(snap.lastSuccessAt),
+          lastAuthSuccessAt: iso(snap.lastAuthSuccessAt),
+          lastFailoverAt,
+          lastFailoverAtMs: lastFailoverAt ? Date.parse(lastFailoverAt) || 0 : 0,
+          lastError: typeof snap.lastError === 'string' ? redactSensitiveConnectionText(snap.lastError) : undefined,
           networkChangedSinceCheck: true,
+          failbackFailures: 0,
           endpoints: new Map(),
           recentFailovers: Array.isArray(snap.recentFailovers)
-            ? snap.recentFailovers.slice(-MAX_FAILOVER_EVENTS_PER_SERVICE)
+            ? snap.recentFailovers
+                .map((ev) => sanitizeHydratedEvent(serviceId, ev))
+                .filter((ev): ev is ConnectionFailoverEvent => ev !== null)
+                .slice(-MAX_FAILOVER_EVENTS_PER_SERVICE)
             : [],
         });
       }
     } catch {
       // Ignore corrupt or unavailable diagnostics store
     }
+  }
+
+  /** Clears runtime state and the persisted history for this installation's active account. */
+  public async clearDiagnostics(): Promise<void> {
+    if (this.persistTimer !== null) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
+    this.services.clear();
+    this.lastPersistedSerialized = null;
+    try {
+      await this.diagnosticsStore?.clear?.();
+    } catch {
+      // Best effort
+    }
+    this.emit();
   }
 
   private schedulePersistDiagnostics(): void {
@@ -1239,7 +1353,9 @@ class UnifiedConnectionManager {
         })),
       };
     }
-    const serialized = redactSensitiveConnectionText(JSON.stringify(payload));
+    // Fields are redacted individually above; this pass removes anything credential-shaped that slipped into
+    // free text. It never truncates, so the stored document stays valid JSON.
+    const serialized = scrubSensitiveText(JSON.stringify(payload));
     this.lastPersistedSerialized = serialized;
     try {
       await this.diagnosticsStore?.save(serialized);
@@ -1301,8 +1417,10 @@ class UnifiedConnectionManager {
   }
 
   public markNetworkChanged(reason = 'network_change'): void {
+    this.networkEpoch += 1;
     for (const st of this.services.values()) {
       st.networkChangedSinceCheck = true;
+      st.failbackFailures = 0;
       for (const ep of st.endpoints.values()) {
         if (!ep.quarantined) {
           ep.cooldownUntilMs = undefined;
@@ -1310,6 +1428,10 @@ class UnifiedConnectionManager {
         }
       }
       if (reason === 'offline') {
+        if (st.activeUrl !== null) {
+          st.previousActiveUrl = st.activeUrl;
+          st.previousActiveType = st.activeType;
+        }
         st.indicator = 'offline';
         st.activeEndpointId = null;
         st.activeUrl = null;
@@ -1334,12 +1456,13 @@ class UnifiedConnectionManager {
         serviceKind: profile.serviceKind,
         logicalServerId: profile.logicalServerId,
         name: profile.name,
-        indicator: profile.endpoints.length ? 'connecting' : 'unconfigured',
+        indicator: profile.endpoints.length ? 'not_checked' : 'unconfigured',
         activeEndpointId: null,
         activeUrl: null,
         activeType: null,
         lastFailoverAtMs: 0,
         networkChangedSinceCheck: false,
+        failbackFailures: 0,
         endpoints: new Map(),
         recentFailovers: [],
       };
@@ -1436,6 +1559,7 @@ class UnifiedConnectionManager {
         activeType: null,
         lastFailoverAtMs: 0,
         networkChangedSinceCheck: false,
+        failbackFailures: 0,
         endpoints: new Map(),
         recentFailovers: [],
       };
@@ -1465,6 +1589,10 @@ class UnifiedConnectionManager {
     existing.lastFailureAt = nowIso;
     st.endpoints.set(norm, existing);
     if (st.activeUrl === norm || st.activeUrl === null) {
+      if (st.activeUrl === norm) {
+        st.previousActiveUrl = st.activeUrl;
+        st.previousActiveType = st.activeType;
+      }
       st.activeEndpointId = null;
       st.activeUrl = null;
       st.activeType = null;
@@ -1502,9 +1630,14 @@ class UnifiedConnectionManager {
     const norm = url ? normalizeEndpointUrl(url) : '';
     const epDef = profile.endpoints.find((e) => e.url === norm);
     const epState = st.endpoints.get(norm);
-    const epType = epDef?.type ?? epState?.type ?? classifyEndpointType(norm);
-    const prevUrl = st.activeUrl;
-    const prevType = st.activeType;
+    // A late success from an endpoint that was removed, disabled or quarantined while the request was in flight
+    // must never become the active route.
+    if (!epDef || epDef.enabled === false || epDef.trustStatus === 'quarantined' || epState?.quarantined) return;
+    const epType = epDef.type ?? epState?.type ?? classifyEndpointType(norm);
+    const prevUrl = st.activeUrl ?? st.previousActiveUrl ?? null;
+    const prevType = st.activeUrl !== null ? st.activeType : (st.previousActiveType ?? null);
+    st.previousActiveUrl = null;
+    st.previousActiveType = null;
 
     if (epState) {
       epState.status = 'healthy';
@@ -1523,7 +1656,7 @@ class UnifiedConnectionManager {
       }
     }
 
-    st.activeEndpointId = epDef?.id ?? epState?.endpointId ?? null;
+    st.activeEndpointId = epDef.id ?? epState?.endpointId ?? null;
     st.activeUrl = norm;
     st.activeType = epType;
     st.indicator = endpointTypeToIndicator(epType);
@@ -1538,6 +1671,7 @@ class UnifiedConnectionManager {
       const prevIdx = sorted.findIndex((e) => e.url === prevUrl);
       const nextIdx = sorted.findIndex((e) => e.url === norm);
       const isFailback = prevIdx >= 0 && nextIdx >= 0 && nextIdx < prevIdx;
+      if (isFailback) st.failbackFailures = 0;
       st.lastFailoverAt = nowIso;
       st.lastFailoverAtMs = nowMs;
       this.pushEvent(
@@ -1611,10 +1745,27 @@ class UnifiedConnectionManager {
     st.lastCheckedAt = nowIso;
     st.lastError = safeReason;
 
+    // A higher-priority endpoint failed while a lower-priority route is still active: that was a failback attempt.
+    // Restart the failback window (and widen it) so later requests go straight to the working route instead of
+    // waiting for the preferred endpoint's timeout on every call.
+    if (!opts.authRequired && st.activeUrl !== null && st.activeUrl !== norm) {
+      const sorted = sortServiceEndpoints(profile);
+      const failedIdx = sorted.findIndex((e) => e.url === norm);
+      const activeIdx = sorted.findIndex((e) => e.url === st.activeUrl);
+      if (failedIdx >= 0 && activeIdx > failedIdx) {
+        if (!st.networkChangedSinceCheck) {
+          st.failbackFailures = Math.min(st.failbackFailures + 1, MAX_FAILBACK_BACKOFF_STEPS);
+        }
+        st.lastFailoverAtMs = nowMs;
+      }
+    }
+
     if (opts.authRequired) {
       st.indicator = 'auth_required';
       this.pushEvent(st, { kind: 'auth_required', fromUrl: norm, reason: safeReason }, nowIso);
     } else if (st.activeUrl === norm) {
+      st.previousActiveUrl = st.activeUrl;
+      st.previousActiveType = st.activeType;
       st.activeEndpointId = null;
       st.activeUrl = null;
       st.activeType = null;
@@ -1655,6 +1806,8 @@ class UnifiedConnectionManager {
       this.syncFetchContext(profile.serviceId, profile, opts.fetchIdentity);
     }
     if (st.activeUrl === null) return null;
+    // A route checked on another network is not trusted on this one, whatever its priority.
+    if (st.networkChangedSinceCheck) return null;
     const nowMs = opts.nowMs ?? Date.now();
     const eligible = sortServiceEndpoints(profile, { includeDisabled: false, includeQuarantined: false })
       .filter((ep) => !st.endpoints.get(ep.url)?.quarantined);
@@ -1663,13 +1816,83 @@ class UnifiedConnectionManager {
     const rt = st.endpoints.get(st.activeUrl);
     if (!rt || rt.status !== 'healthy' || rt.quarantined) return null;
     if (rt.cooldownUntilMs && rt.cooldownUntilMs > nowMs) return null;
-    const failbackCooldownMs = profile.failbackCooldownMs ?? DEFAULT_CONNECTION_TIMEOUTS.failbackCooldownMs;
     const allowAutoFailback = profile.allowAutoFailback ?? true;
     const shouldCheckHigherPriority =
-      allowAutoFailback &&
-      activeIdx > 0 &&
-      (st.networkChangedSinceCheck || nowMs - st.lastFailoverAtMs >= failbackCooldownMs);
+      allowAutoFailback && activeIdx > 0 && nowMs - st.lastFailoverAtMs >= this.failbackWindowMs(profile, st);
     return { url: st.activeUrl, shouldCheckHigherPriority };
+  }
+
+  private failbackWindowMs(profile: ConnectionServiceProfile, st: InternalServiceState): number {
+    const base = profile.failbackCooldownMs ?? DEFAULT_CONNECTION_TIMEOUTS.failbackCooldownMs;
+    return base * Math.pow(2, Math.min(st.failbackFailures, MAX_FAILBACK_BACKOFF_STEPS));
+  }
+
+  /**
+   * Orders an integration's candidate URLs for one request. The healthy cached route for this network comes first.
+   * When the failback window has elapsed, higher-priority endpoints come before it and are listed in
+   * `failbackProbeUrls`, so the caller gives them the short probe timeout instead of the full request timeout.
+   * Quarantined endpoints are dropped and endpoints in cooldown go last.
+   */
+  public orderCandidates(
+    profile: ConnectionServiceProfile,
+    candidates: readonly string[],
+    opts: { fetchIdentity?: unknown; nowMs?: number } = {}
+  ): OrderedServiceRoute {
+    const nowMs = opts.nowMs ?? Date.now();
+    const st = this.ensureService(profile);
+    const route = this.getCachedRouteForService(profile, opts);
+    const unique = [...new Set(candidates.map((c) => normalizeEndpointUrl(c)).filter(Boolean))].filter(
+      (u) => !st.endpoints.get(u)?.quarantined && !profile.endpoints.some((e) => e.url === u && e.trustStatus === 'quarantined')
+    );
+    const cooling = (u: string) => {
+      const until = st.endpoints.get(u)?.cooldownUntilMs;
+      return Boolean(until && until > nowMs);
+    };
+    const failbackProbeUrls = new Set<string>();
+    if (route && unique.includes(route.url)) {
+      const idx = unique.indexOf(route.url);
+      const higher = route.shouldCheckHigherPriority ? unique.slice(0, idx) : [];
+      for (const u of higher) failbackProbeUrls.add(u);
+      const rest = unique.filter((u) => u !== route.url && !failbackProbeUrls.has(u));
+      return {
+        ordered: [...higher, route.url, ...rest.filter((u) => !cooling(u)), ...rest.filter(cooling)],
+        failbackProbeUrls,
+        cachedUrl: route.url,
+      };
+    }
+    return {
+      ordered: [...unique.filter((u) => !cooling(u)), ...unique.filter(cooling)],
+      failbackProbeUrls,
+      cachedUrl: null,
+    };
+  }
+
+  /**
+   * Records the result of a manual or background health check without changing the active route.
+   * Used by the settings tests so that "Test" never redirects live traffic to an endpoint.
+   */
+  public recordProbeHealth(
+    profile: ConnectionServiceProfile,
+    url: string,
+    result: { ok: boolean; latencyMs?: number; error?: string; authRequired?: boolean; nowMs?: number }
+  ): void {
+    const st = this.ensureService(profile);
+    const norm = url ? normalizeEndpointUrl(url) : '';
+    const ep = st.endpoints.get(norm);
+    if (!ep) return;
+    const nowIso = new Date(result.nowMs ?? Date.now()).toISOString();
+    ep.lastCheckedAt = nowIso;
+    if (typeof result.latencyMs === 'number') ep.latencyMs = Math.max(0, Math.round(result.latencyMs));
+    if (result.ok) {
+      ep.lastSuccessAt = nowIso;
+      ep.failureReason = undefined;
+      if (!ep.quarantined) ep.status = 'healthy';
+    } else {
+      ep.lastFailureAt = nowIso;
+      ep.failureReason = redactSensitiveConnectionText(result.error || 'Endpoint unreachable');
+      if (!ep.quarantined) ep.status = result.authRequired ? 'auth_required' : 'unhealthy';
+    }
+    this.emit(profile.serviceId);
   }
 
   public async selectEndpoint<TMeta = unknown>(
@@ -1716,7 +1939,6 @@ class UnifiedConnectionManager {
       };
     }
 
-    const failbackCooldownMs = profile.failbackCooldownMs ?? DEFAULT_CONNECTION_TIMEOUTS.failbackCooldownMs;
     const allowAutoFailback = profile.allowAutoFailback ?? true;
 
     // Fast path: reuse healthy active endpoint when it is top-priority OR within failback cooldown (zero flapping!).
@@ -1734,7 +1956,7 @@ class UnifiedConnectionManager {
         const shouldCheckHigherPriority =
           allowAutoFailback &&
           activeIdx > 0 &&
-          nowMs - st.lastFailoverAtMs >= failbackCooldownMs;
+          nowMs - st.lastFailoverAtMs >= this.failbackWindowMs(profile, st);
 
         if (!shouldCheckHigherPriority) {
           return {
@@ -1889,12 +2111,16 @@ class UnifiedConnectionManager {
     let sawAuthRequired = false;
     let sawServerUnavailable = false;
     let lastError: string | undefined;
+    // Set once a winner is chosen (or every probe has settled). Probes that settle afterwards were aborted by the
+    // winner or are stale, and must not be recorded as endpoint failures.
+    let decided = false;
 
     const runOne = async (ep: ConnectionEndpoint, idx: number): Promise<{ index: number; endpoint: ConnectionEndpoint; result: EndpointProbeResult<TMeta> }> => {
       const controller = controllers[idx];
       const started = Date.now();
       let timer: ReturnType<typeof setTimeout> | null = null;
       const rt = st.endpoints.get(ep.url);
+      const prevStatus = rt?.status ?? 'unknown';
       if (rt) rt.status = 'probing';
       try {
         const timeoutPromise = new Promise<EndpointProbeResult<TMeta>>((resolve) => {
@@ -1911,6 +2137,10 @@ class UnifiedConnectionManager {
           })),
           timeoutPromise,
         ]);
+        if (decided && !result.identityMismatch) {
+          if (rt && rt.status === 'probing') rt.status = prevStatus;
+          return { index: idx, endpoint: ep, result: { ...result, ok: false } };
+        }
         if (result.identityMismatch) {
           sawIdentityMismatch = true;
           this.quarantineRuntimeEndpoint(
@@ -1971,6 +2201,7 @@ class UnifiedConnectionManager {
       ]);
       if (prefTimer) clearTimeout(prefTimer);
       if (firstOutcome && firstOutcome.result.ok) {
+        decided = true;
         abortOthers(0);
         return {
           winner: { endpoint: firstOutcome.endpoint, result: firstOutcome.result },
@@ -1988,6 +2219,7 @@ class UnifiedConnectionManager {
       const settled = await Promise.race(pending.values());
       pending.delete(settled.index);
       if (settled.result.ok) {
+        decided = true;
         abortOthers(settled.index);
         return {
           winner: { endpoint: settled.endpoint, result: settled.result },
@@ -2072,14 +2304,15 @@ class UnifiedConnectionManager {
     return buildServiceProfilesFromSettings(settings).map((p) => this.getServiceDiagnostics(p));
   }
 
-  public exportRedactedDiagnosticsReport(settings: Partial<AppSettings>): string {
+  public exportRedactedDiagnosticsReport(settings: Partial<AppSettings>, knownSecrets: readonly string[] = []): string {
     const report = {
       generatedAt: new Date().toISOString(),
       operatingMode: settings.operatingMode ?? 'unknown',
       online: typeof navigator !== 'undefined' ? navigator.onLine : true,
       services: this.getAllDiagnostics(settings),
     };
-    return redactSensitiveConnectionText(JSON.stringify(report, null, 2));
+    // Whole-document scrub without truncation, so the copied report stays complete, valid JSON.
+    return scrubSensitiveText(JSON.stringify(report, null, 2), knownSecrets);
   }
 
   public resetForTests(): void {
@@ -2093,6 +2326,8 @@ class UnifiedConnectionManager {
     this.listeners.clear();
     this.networkListeners.clear();
     this.lastPersistedSerialized = null;
+    // Advance rather than reset, so verification cached against an earlier epoch can never match again.
+    this.networkEpoch += 1;
     void this.diagnosticsStore?.clear?.().catch(() => undefined);
   }
 }

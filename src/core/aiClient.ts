@@ -5,9 +5,11 @@
 
 import {
   buildAiServiceProfile,
+  DEFAULT_CONNECTION_TIMEOUTS,
   connectionManager,
   isLocalOrTailscaleEndpoint,
   sortServiceEndpoints,
+  type OrderedServiceRoute,
 } from './connectionManager';
 import { loadVaultSecret, saveVaultSecret } from './secureVault';
 import type { AiConfig, AppSettings } from './types';
@@ -53,6 +55,14 @@ export function getCandidateAiEndpoints(
   settings?: Partial<AppSettings> | null,
   fetchImpl: typeof fetch = fetch
 ): string[] {
+  return orderAiCandidates(cfg, settings, fetchImpl).ordered;
+}
+
+function orderAiCandidates(
+  cfg: AiConfig,
+  settings: Partial<AppSettings> | null | undefined,
+  fetchImpl: typeof fetch
+): OrderedServiceRoute {
   const profile = buildAiServiceProfile(cfg, settings ?? {});
   connectionManager.syncFetchContext(profile.serviceId, profile, fetchImpl);
   const rawList = sortServiceEndpoints(profile, { includeDisabled: false, includeQuarantined: false })
@@ -73,11 +83,37 @@ export function getCandidateAiEndpoints(
       // skip invalid candidate
     }
   }
-  const cached = connectionManager.getCachedRouteForService(profile, { fetchIdentity: fetchImpl });
-  if (cached && !cached.shouldCheckHigherPriority && valid.includes(cached.url)) {
-    return [cached.url, ...valid.filter((u) => u !== cached.url)];
+  return connectionManager.orderCandidates(profile, valid, { fetchIdentity: fetchImpl });
+}
+
+async function probeAiEndpoint(
+  cfg: AiConfig,
+  candidate: string,
+  apiKey: string,
+  profile: ReturnType<typeof buildAiServiceProfile>,
+  fetchImpl: typeof fetch
+): Promise<boolean> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), Math.max(400, profile.probeTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.probeTimeoutMs));
+  const started = Date.now();
+  try {
+    const res = cfg.provider === 'ollama'
+      ? await aiFetchWithSignalFallback(fetchImpl, `${candidate}/api/tags`, {}, ctrl)
+      : await aiFetchWithSignalFallback(fetchImpl, `${candidate}/models`, apiKey ? { headers: { Authorization: `Bearer ${apiKey}` } } : {}, ctrl);
+    if (res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      return true;
+    }
+    connectionManager.recordRequestFailure(profile, candidate, { reason: `AI endpoint HTTP ${res.status}`, serverUnavailable: res.status >= 500 });
+    return false;
+  } catch (err) {
+    connectionManager.recordRequestFailure(profile, candidate, {
+      reason: err instanceof Error ? err.message : `AI endpoint did not answer within ${Date.now() - started}ms`,
+    });
+    return false;
+  } finally {
+    clearTimeout(timer);
   }
-  return valid;
 }
 
 function aiBaseUrl(cfg: AiConfig): string | null {
@@ -293,7 +329,8 @@ export async function runAiCompletion(
 
   const fetchImpl = opts.fetchImpl ?? fetch;
   const profile = buildAiServiceProfile(cfg, opts.settings ?? {});
-  const candidates = getCandidateAiEndpoints(cfg, opts.settings, fetchImpl);
+  const route = orderAiCandidates(cfg, opts.settings, fetchImpl);
+  const candidates = route.ordered;
   if (!candidates.length) {
     return { ok: false, text: '', error: 'Use an HTTPS AI endpoint or a local Ollama or OpenAI-compatible address.' };
   }
@@ -323,6 +360,11 @@ export async function runAiCompletion(
     let lastError = 'AI request failed.';
     for (const candidate of candidates) {
       if (opts.includesPersonalContext && !isLocalAiEndpoint(candidate, cfg.provider) && !cfg.allowExternalData) {
+        continue;
+      }
+      // Independent Prompt 1.10 review: a higher-priority endpoint re-tried while a fallback works gets a short
+      // health probe first, so a missing LAN costs the probe timeout rather than the full completion timeout.
+      if (route.failbackProbeUrls.has(candidate) && !(await probeAiEndpoint(cfg, candidate, apiKey, profile, fetchImpl))) {
         continue;
       }
       const started = Date.now();

@@ -2,7 +2,7 @@
 
 import { getOrInitSettings } from './db';
 import { activateAccount } from './accountSession';
-import { normalizeServerUrl } from './sync';
+import { resolveSyncAuthenticationBase } from './sync';
 
 export interface FamilyUserSummary {
   userId: string;
@@ -57,7 +57,9 @@ export interface ServerShareActivity {
 
 async function resolveApiContext() {
   const s = await getOrInitSettings();
-  const base = normalizeServerUrl(s.syncServerUrl || s.syncFallbackUrl || '');
+  // Independent Prompt 1.10 review: with a token, only an address that proves it holds this sign-in; without one,
+  // the verified or entered address as for any sign-in.
+  const base = await resolveSyncAuthenticationBase(s);
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (s.syncAuthToken?.trim()) {
     headers.Authorization = `Bearer ${s.syncAuthToken.trim()}`;

@@ -1,6 +1,7 @@
 import {
   buildGpuServiceProfile,
   connectionManager,
+  DEFAULT_CONNECTION_TIMEOUTS,
   getServiceProfile,
   sortServiceEndpoints,
 } from './connectionManager';
@@ -506,7 +507,7 @@ export async function runHybridOcr(
         language,
         model: opts.preferredGpuModel || gpuConfig?.preferredModel || 'paddleocr',
       });
-      const candidateBases: Array<{ url: string; direct: boolean }> = [];
+      const candidateBases: Array<{ url: string; direct: boolean; failbackProbe?: boolean }> = [];
       const syncProfile = opts.settings ? getServiceProfile(opts.settings, 'planaday_sync') : null;
       const gpuProfile = opts.settings && syncProfile
         ? buildGpuServiceProfile('gpu_ocr', opts.settings.gpuConfig, syncProfile, opts.settings)
@@ -514,14 +515,11 @@ export async function runHybridOcr(
 
       if (opts.settings?.gpuConfig?.endpoints?.length && gpuProfile) {
         connectionManager.syncFetchContext(gpuProfile.serviceId, gpuProfile, fetchFn);
-        const cached = connectionManager.getCachedRouteForService(gpuProfile, { fetchIdentity: fetchFn });
         const sorted = sortServiceEndpoints(gpuProfile, { includeDisabled: false, includeQuarantined: false })
           .map((e) => e.url)
           .filter((u) => !connectionManager.isEndpointQuarantined(gpuProfile.serviceId, u));
-        const ordered = cached && !cached.shouldCheckHigherPriority && sorted.includes(cached.url)
-          ? [cached.url, ...sorted.filter((u) => u !== cached.url)]
-          : sorted;
-        for (const u of ordered) candidateBases.push({ url: u, direct: true });
+        const route = connectionManager.orderCandidates(gpuProfile, sorted, { fetchIdentity: fetchFn });
+        for (const u of route.ordered) candidateBases.push({ url: u, direct: true, failbackProbe: route.failbackProbeUrls.has(u) });
       }
       if (opts.settings?.operatingMode === 'docker-sync') {
         const verifiedSync = await selectStoredSyncEndpoint(opts.settings, fetchFn).catch(() => null);
@@ -529,12 +527,26 @@ export async function runHybridOcr(
           candidateBases.push({ url: verifiedSync, direct: false });
         }
       }
-      if (!candidateBases.length && opts.serverBase !== undefined) {
+      // Independent Prompt 1.10 review: with settings, the server is used only when it verified above. An unverified
+      // address never receives the sign-in token or a scan.
+      if (!candidateBases.length && opts.serverBase !== undefined && !opts.settings) {
         candidateBases.push({ url: opts.serverBase, direct: false });
       }
 
       const timeoutMs = Math.max(3000, Math.min(30_000, gpuConfig?.timeoutMs ?? 15_000));
       for (const candidate of candidateBases) {
+        // A preferred GPU endpoint re-tried while a fallback works gets a short health probe before the scan is sent.
+        if (candidate.failbackProbe && gpuProfile) {
+          const probeCtrl = new AbortController();
+          const probeTimer = setTimeout(() => probeCtrl.abort(), Math.max(400, gpuProfile.probeTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.probeTimeoutMs));
+          const healthy = await fetchFn(`${candidate.url.replace(/\/+$/, '')}/health`, { redirect: 'error', credentials: 'omit', signal: probeCtrl.signal })
+            .then((r) => r.ok, () => false)
+            .finally(() => clearTimeout(probeTimer));
+          if (!healthy) {
+            connectionManager.recordRequestFailure(gpuProfile, candidate.url, { reason: 'GPU OCR health probe failed' });
+            continue;
+          }
+        }
         const started = Date.now();
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);

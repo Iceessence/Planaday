@@ -338,12 +338,20 @@ export const SettingsView: React.FC = () => {
     const scope = authScope.current;
     const token = tokenOverride ?? scope.settings.syncAuthToken;
     const headers: Record<string, string> = {};
-    if (token) headers.Authorization = `Bearer ${token}`;
     const timeout = window.setTimeout(() => controller.abort(), 8000);
     const current = () => authRequest.current === controller && authScope.current.base === scope.base &&
       authScope.current.settings.signedInServerId === scope.settings.signedInServerId;
     try {
-      const base = await resolveSyncAuthenticationBase(scope.settings);
+      // Independent Prompt 1.10 review: the token goes only to an address that proved it holds this sign-in. When no
+      // address accepts the token (revoked or replaced), read the status without it so the sign-in form still appears.
+      let base: string;
+      try {
+        base = await resolveSyncAuthenticationBase({ ...scope.settings, syncAuthToken: token ?? '' });
+        if (token) headers.Authorization = `Bearer ${token}`;
+      } catch (err) {
+        if (!token) throw err;
+        base = await resolveSyncAuthenticationBase({ ...scope.settings, syncAuthToken: '' });
+      }
       if (!current()) return;
       const res = await fetch(`${base}/api/auth/status`, { headers, signal: controller.signal, redirect: 'error' });
       if (!res.ok) throw new Error('Auth status unavailable');
@@ -3052,7 +3060,8 @@ export const SettingsView: React.FC = () => {
                       authLock.current = true; setAuthBusy(true);
                       try {
                         const endpoint = authStatus?.ownerInitialized ? '/api/auth/signin' : '/api/auth/setup';
-                        const base = await activeSyncBase();
+                        // The passphrase request carries no token, so a stale or revoked token must not block it.
+                        const base = await resolveSyncAuthenticationBase({ ...settings, syncAuthToken: '' });
                         const res = await fetch(`${base}${endpoint}`, {
                           method: 'POST',
                           redirect: 'error',
@@ -3124,7 +3133,8 @@ export const SettingsView: React.FC = () => {
                       if (authLock.current || syncLock.current) return;
                       authLock.current = true; setAuthBusy(true);
                       try {
-                        const base = await activeSyncBase();
+                        // Pairing sends a pairing code, not the token, so a stale or revoked token must not block it.
+                        const base = await resolveSyncAuthenticationBase({ ...settings, syncAuthToken: '' });
                         const res = await fetch(`${base}/api/auth/pair`, {
                           method: 'POST',
                           redirect: 'error',
@@ -3678,11 +3688,12 @@ export const SettingsView: React.FC = () => {
                 type="button"
                 className="dp-btn dp-btn-sm"
                 onClick={async () => {
-                  const base = normalizeServerUrl(settings.syncServerUrl || settings.syncFallbackUrl || '');
                   const headers: Record<string, string> = {};
                   if (settings.syncAuthToken?.trim()) headers.Authorization = `Bearer ${settings.syncAuthToken.trim()}`;
                   try {
-                    const res = await fetch(`${base}/api/auth/status`, { headers });
+                    // Independent Prompt 1.10 review: verified address only; the request carries the sign-in token.
+                    const base = await resolveSyncAuthenticationBase(settings);
+                    const res = await fetch(`${base}/api/auth/status`, { headers, redirect: 'error', credentials: 'omit' });
                     const data = (await res.json()) as { ok?: boolean; ownerEntitlement?: boolean; principal?: { displayName?: string } };
                     if (res.ok && data.ok && data.ownerEntitlement) {
                       await patchSettings({

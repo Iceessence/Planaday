@@ -4,6 +4,15 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.19] — December 3, 2026 — Phase 01 prerelease, connection manager review fixes
+
+- **Server identity proof:** A signed-in device asks each Planaday server address to prove that it holds this device sign-in before the address receives the token. Once a server has proved itself, an address that cannot prove it is blocked. Servers from 5.0.18 and earlier keep the earlier server ID check.
+- **Network changes:** Changing networks or returning to the app checks the server address again before sync, live updates, recipes, pantry, sharing or account checks use it.
+- **Commands are not repeated:** Home Assistant commands and Navidrome playlist changes and scrobbles go to one address. If the response is lost, Planaday reports that the change may have been applied instead of sending it again.
+- **Connections & Failover:** Testing an address no longer moves live traffic to it, a Planaday address that answers as a different server is quarantined, GPU tests never send the token to an unverified address, and Test All checks three addresses at a time.
+- **Diagnostics:** Copy Redacted Diagnostics always returns the full report and removes credentials saved on this device. Connection history is kept per account and removed at sign-out.
+- **Failover timing:** While a fallback works, an unreachable home address is retried with the short check timeout. Cancelled checks are not counted as failures. Music recovery keeps a seek made during recovery, leaves a newly chosen track playing, and does not count a damaged file against the server address.
+
 ## [5.0.18] — December 3, 2026 — Phase 01 prerelease, unified connection manager and automatic failover
 
 - **Centralized Connection Manager:** Manage multiple endpoints (LAN IP, LAN hostname, Tailscale IP, MagicDNS, remote HTTPS, and reverse proxy) per logical service from **Settings → Connections & Failover** across Planaday Sync, Planaday Storage/Backup, Navidrome, Home Assistant, Ollama/Local AI, GPU OCR, Image Processing, Notifications/ntfy relay, Metadata & Fingerprinting, and custom services.

@@ -91,7 +91,11 @@ describe('Encrypted Secret Vault & Home Assistant Security Guards', () => {
       { confirmedSensitive: true, fetchImpl: mockFetch }
     );
     expect(allowed.ok).toBe(true);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    // Independent Prompt 1.10 review: a safe read selects one endpoint, then the command is sent exactly once.
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    const posts = mockFetch.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(String(posts[0][0])).toBe('http://192.168.88.50:8123/api/services/lock/unlock');
   });
 });
 

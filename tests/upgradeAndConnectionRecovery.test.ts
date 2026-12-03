@@ -83,6 +83,10 @@ describe('Upgrade and connection recovery', () => {
           options?.signal?.addEventListener('abort', () => reject(new Error('probe timed out')), { once: true });
         });
       }
+      // A server before 5.0.19 has no identity-proof route.
+      if (String(input).endsWith('/api/auth/endpoint-proof')) {
+        return Promise.resolve(Response.json({ error: 'API route not found' }, { status: 404 }));
+      }
       return Promise.resolve(health());
     });
     const result = await selectStoredSyncEndpoint({
@@ -90,9 +94,11 @@ describe('Upgrade and connection recovery', () => {
       syncFallbackEndpoints: [{ url: remote, enabled: false }],
     }, request);
     expect(result).toBe(fallback);
+    // Independent Prompt 1.10 review: the device asks for an identity proof (without its token) before using the address.
     expect(request.mock.calls.map(([path]) => path)).toEqual([
-      `${primary}/api/health`, `${fallback}/api/health`,
+      `${primary}/api/health`, `${fallback}/api/health`, `${fallback}/api/auth/endpoint-proof`,
     ]);
+    for (const [, opts] of request.mock.calls) expect(new Headers(opts?.headers).has('Authorization')).toBe(false);
   });
 
   it('sends no authenticated storage request to a fallback with a different server identity', async () => {

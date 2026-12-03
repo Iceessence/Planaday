@@ -7,7 +7,10 @@
 import {
   buildHomeAssistantServiceProfile,
   connectionManager,
+  DEFAULT_CONNECTION_TIMEOUTS,
   sortServiceEndpoints,
+  type EndpointProbeResult,
+  type OrderedServiceRoute,
 } from './connectionManager';
 import { loadVaultSecret, saveVaultSecret } from './secureVault';
 import { resolvePlanadayProxyConnection, type SyncConnectionSettings } from './sync';
@@ -129,25 +132,29 @@ export function getCandidateHaUrls(
   return urls;
 }
 
-function getOrderedHaUrls(cfg: HomeAssistantConfig, settings: Partial<AppSettings> | null | undefined, fetchImpl: typeof fetch): string[] {
+function getOrderedHaUrls(cfg: HomeAssistantConfig, settings: Partial<AppSettings> | null | undefined, fetchImpl: typeof fetch): OrderedServiceRoute {
   const profile = buildHomeAssistantServiceProfile(cfg, settings ?? {});
   connectionManager.syncFetchContext(profile.serviceId, profile, fetchImpl);
-  const candidates = getCandidateHaUrls(cfg, settings);
-  const cached = connectionManager.getCachedRouteForService(profile, { fetchIdentity: fetchImpl });
-  if (cached && !cached.shouldCheckHigherPriority && candidates.includes(cached.url)) {
-    return [cached.url, ...candidates.filter((u) => u !== cached.url)];
-  }
-  return candidates;
+  return connectionManager.orderCandidates(profile, getCandidateHaUrls(cfg, settings), { fetchIdentity: fetchImpl });
+}
+
+function haProbeTimeoutMs(profile: { probeTimeoutMs?: number }): number {
+  return Math.max(400, profile.probeTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.probeTimeoutMs);
 }
 
 async function fetchWithBoundedTimeout(
   fetchImpl: typeof fetch,
   input: string,
   init: RequestInit,
-  timeoutMs: number
+  timeoutMs: number,
+  externalSignal?: AbortSignal
 ): Promise<Response> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  if (externalSignal) {
+    if (externalSignal.aborted) ctrl.abort();
+    else externalSignal.addEventListener('abort', () => ctrl.abort(), { once: true });
+  }
   try {
     try {
       return await fetchImpl(input, { ...init, redirect: 'error', signal: ctrl.signal });
@@ -178,7 +185,8 @@ export async function testHomeAssistantConnection(
 ): Promise<{ ok: boolean; activeUrl?: string; viaProxy?: boolean; locationName?: string; version?: string; message: string }> {
   const token = (tokenOverride ?? (await loadHomeAssistantToken())).trim();
   const profile = buildHomeAssistantServiceProfile(cfg, settings);
-  const candidates = getOrderedHaUrls(cfg, settings, fetchImpl);
+  const route = getOrderedHaUrls(cfg, settings, fetchImpl);
+  const candidates = route.ordered;
   if (candidates.length === 0) {
     return { ok: false, message: 'Enter your Home Assistant Local URL or Remote/Tailscale URL first.' };
   }
@@ -187,11 +195,13 @@ export async function testHomeAssistantConnection(
   }
 
   const proxy = cfg.useServerProxy ? await resolvePlanadayProxyConnection(settings, fetchImpl) : null;
-  const timeoutMs = Math.max(2000, Math.min(20000, cfg.timeoutMs ?? profile.timeoutMs ?? 8000));
+  const fullTimeoutMs = Math.max(2000, Math.min(20000, cfg.timeoutMs ?? profile.timeoutMs ?? 8000));
   let lastError = 'Could not connect to Home Assistant.';
 
   for (const url of candidates) {
     const started = Date.now();
+    // A higher-priority address re-tried while a fallback works gets the short probe timeout.
+    const timeoutMs = route.failbackProbeUrls.has(url) ? haProbeTimeoutMs(profile) : fullTimeoutMs;
     if (proxy) {
       try {
         const res = await fetchWithBoundedTimeout(fetchImpl, `${proxy.base}/api/ha/test`, {
@@ -206,11 +216,9 @@ export async function testHomeAssistantConnection(
             lastError = 'Home Assistant identity verification failed.';
             continue;
           }
-          connectionManager.recordRequestSuccess(profile, url, {
-            latencyMs: Date.now() - started,
-            authVerified: true,
-            identity: json.locationName || json.version,
-          });
+          // The location name is a consistency check on an owner-approved address, not proof of identity: it is
+          // read after the token was sent and any instance can report the same name.
+          connectionManager.recordRequestSuccess(profile, url, { latencyMs: Date.now() - started, authVerified: true });
           return {
             ok: true,
             activeUrl: url,
@@ -267,11 +275,8 @@ export async function testHomeAssistantConnection(
             }
           }
         }
-        connectionManager.recordRequestSuccess(profile, url, {
-          latencyMs: Date.now() - started,
-          authVerified: true,
-          identity: locationName || version || 'Home Assistant',
-        });
+        // Consistency check only (see above); the address stays owner-approved rather than verified.
+        connectionManager.recordRequestSuccess(profile, url, { latencyMs: Date.now() - started, authVerified: true });
         return { ok: true, activeUrl: url, viaProxy: false, locationName, version, message: json.message || `Connected directly to ${url}` };
       }
       lastError = `Home Assistant HTTP ${res.status}`;
@@ -292,17 +297,19 @@ export async function fetchHomeAssistantStates(
 ): Promise<{ ok: boolean; states: HaEntityState[]; activeUrl?: string; error?: string }> {
   const token = (await loadHomeAssistantToken()).trim();
   const profile = buildHomeAssistantServiceProfile(cfg, settings);
-  const candidates = getOrderedHaUrls(cfg, settings, fetchImpl);
+  const route = getOrderedHaUrls(cfg, settings, fetchImpl);
+  const candidates = route.ordered;
   if (!candidates.length || !token) {
     return { ok: false, states: [], error: 'Home Assistant URL or token not configured.' };
   }
 
   const proxy = cfg.useServerProxy ? await resolvePlanadayProxyConnection(settings, fetchImpl) : null;
-  const timeoutMs = Math.max(2000, Math.min(20000, cfg.timeoutMs ?? profile.timeoutMs ?? 8000));
+  const fullTimeoutMs = Math.max(2000, Math.min(20000, cfg.timeoutMs ?? profile.timeoutMs ?? 8000));
   let lastError = 'Could not load Home Assistant states.';
 
   for (const url of candidates) {
     const started = Date.now();
+    const timeoutMs = route.failbackProbeUrls.has(url) ? haProbeTimeoutMs(profile) : fullTimeoutMs;
     if (proxy) {
       try {
         const res = await fetchWithBoundedTimeout(fetchImpl, `${proxy.base}/api/ha/states`, {
@@ -364,7 +371,7 @@ export async function callHomeAssistantService(
   service: string,
   serviceData: Record<string, unknown> = {},
   opts: { confirmedSensitive?: boolean; entity?: HaEntityState | null; fetchImpl?: typeof fetch } = {}
-): Promise<{ ok: boolean; activeUrl?: string; error?: string }> {
+): Promise<{ ok: boolean; activeUrl?: string; error?: string; outcomeUnknown?: boolean }> {
   if (isSensitiveHomeAssistantAction(domain, service, opts.entity) && !opts.confirmedSensitive) {
     return {
       ok: false,
@@ -374,67 +381,89 @@ export async function callHomeAssistantService(
   const fetchImpl = opts.fetchImpl ?? fetch;
   const token = (await loadHomeAssistantToken()).trim();
   const profile = buildHomeAssistantServiceProfile(cfg, settings);
-  const candidates = getOrderedHaUrls(cfg, settings, fetchImpl);
-  if (!candidates.length || !token) {
+  connectionManager.syncFetchContext(profile.serviceId, profile, fetchImpl);
+  if (!getCandidateHaUrls(cfg, settings).length || !token) {
     return { ok: false, error: 'Home Assistant is not configured.' };
   }
 
+  // When no verified proxy is available nothing has been sent yet, so the direct route is still a single attempt.
   const proxy = cfg.useServerProxy ? await resolvePlanadayProxyConnection(settings, fetchImpl) : null;
   const timeoutMs = Math.max(2000, Math.min(20000, cfg.timeoutMs ?? profile.timeoutMs ?? 8000));
-  let lastError = 'Service call failed.';
 
-  for (const url of candidates) {
+  // Independent Prompt 1.10 review: a service call is not idempotent. Choose exactly one endpoint with a safe read
+  // (or the healthy cached route), then send the command once. Never repeat it on another endpoint, and never fall
+  // from the proxy to a direct call: a lost response does not mean the command did not run.
+  const probeHa = async (url: string, signal: AbortSignal): Promise<EndpointProbeResult> => {
     const started = Date.now();
-    if (proxy) {
-      try {
-        const res = await fetchWithBoundedTimeout(fetchImpl, `${proxy.base}/api/ha/call-service`, {
+    try {
+      const res = proxy
+        ? await fetchWithBoundedTimeout(fetchImpl, `${proxy.base}/api/ha/test`, {
+            method: 'POST', headers: proxy.headers, body: JSON.stringify({ baseUrl: url, token }),
+          }, haProbeTimeoutMs(profile), signal)
+        : await fetchWithBoundedTimeout(fetchImpl, `${url}/api/`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }, haProbeTimeoutMs(profile), signal);
+      const latencyMs = Date.now() - started;
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false, latencyMs, authRequired: true, error: `Home Assistant authentication failed (HTTP ${res.status}).` };
+      }
+      const ct = (res.headers?.get?.('content-type') || '').toLowerCase();
+      if (res.ok && ct.includes('text/html')) {
+        return { ok: false, latencyMs, identityMismatch: true, error: 'Endpoint returned HTML instead of Home Assistant API.' };
+      }
+      if (proxy) {
+        const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        return res.ok && json.ok ? { ok: true, latencyMs } : { ok: false, latencyMs, serverUnavailable: res.status >= 500, error: json.error || `Proxy HTTP ${res.status}` };
+      }
+      return res.ok ? { ok: true, latencyMs } : { ok: false, latencyMs, serverUnavailable: res.status >= 500, error: `Home Assistant HTTP ${res.status}` };
+    } catch (err) {
+      return { ok: false, latencyMs: Date.now() - started, error: err instanceof Error ? err.message : 'Home Assistant unreachable' };
+    }
+  };
+  const selection = await connectionManager.selectEndpoint(profile, (ep, signal) => probeHa(ep.url, signal), { fetchIdentity: fetchImpl });
+  if (!selection.ok || !selection.endpoint) {
+    return { ok: false, error: selection.error || 'Home Assistant is unreachable. The command was not sent.' };
+  }
+  const url = selection.endpoint.url;
+  const started = Date.now();
+  try {
+    const res = proxy
+      ? await fetchWithBoundedTimeout(fetchImpl, `${proxy.base}/api/ha/call-service`, {
           method: 'POST',
           headers: proxy.headers,
           body: JSON.stringify({ baseUrl: url, token, domain, service, serviceData }),
+        }, timeoutMs)
+      : await fetchWithBoundedTimeout(fetchImpl, `${url}/api/services/${encodeURIComponent(domain)}/${encodeURIComponent(service)}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(serviceData),
         }, timeoutMs);
-        const json = (await res.json()) as { ok?: boolean; error?: string };
-        if (res.ok && json.ok) {
-          connectionManager.recordRequestSuccess(profile, url, { latencyMs: Date.now() - started, authVerified: true });
-          return { ok: true, activeUrl: url };
-        }
-        lastError = json.error || `Proxy HTTP ${res.status}`;
-        if (res.status === 401 || res.status === 403) {
-          connectionManager.recordRequestFailure(profile, url, { reason: lastError, authRequired: true });
-          break;
-        }
-        connectionManager.recordRequestFailure(profile, url, { reason: lastError, serverUnavailable: res.status >= 500 });
-        continue;
-      } catch (err) {
-        lastError = err instanceof Error ? err.message : lastError;
-        connectionManager.recordRequestFailure(profile, url, { reason: lastError });
-      }
+    if (res.status === 401 || res.status === 403) {
+      const error = `Home Assistant authentication failed (HTTP ${res.status}).`;
+      connectionManager.recordRequestFailure(profile, url, { reason: error, authRequired: true });
+      return { ok: false, activeUrl: url, error };
     }
-    try {
-      const res = await fetchWithBoundedTimeout(fetchImpl, `${url}/api/services/${encodeURIComponent(domain)}/${encodeURIComponent(service)}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(serviceData),
-      }, timeoutMs);
-      if (res.status === 401 || res.status === 403) {
-        lastError = `Home Assistant authentication failed (HTTP ${res.status}).`;
-        connectionManager.recordRequestFailure(profile, url, { reason: lastError, authRequired: true });
-        break;
-      }
-      if (res.ok) {
-        connectionManager.recordRequestSuccess(profile, url, { latencyMs: Date.now() - started, authVerified: true });
-        return { ok: true, activeUrl: url };
-      }
-      lastError = `Home Assistant HTTP ${res.status}`;
-      connectionManager.recordRequestFailure(profile, url, { reason: lastError, serverUnavailable: res.status >= 500 });
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : lastError;
-      connectionManager.recordRequestFailure(profile, url, { reason: lastError });
+    const json = proxy ? ((await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }) : null;
+    if (res.ok && (!proxy || json?.ok)) {
+      connectionManager.recordRequestSuccess(profile, url, { latencyMs: Date.now() - started, authVerified: true });
+      return { ok: true, activeUrl: url };
     }
+    const error = json?.error || `${proxy ? 'Proxy' : 'Home Assistant'} HTTP ${res.status}`;
+    connectionManager.recordRequestFailure(profile, url, { reason: error, serverUnavailable: res.status >= 500 });
+    return { ok: false, activeUrl: url, error };
+  } catch (err) {
+    // The request may have reached Home Assistant before the connection failed or timed out.
+    connectionManager.recordRequestFailure(profile, url, { reason: err instanceof Error ? err.message : 'Service call failed' });
+    return {
+      ok: false,
+      activeUrl: url,
+      outcomeUnknown: true,
+      error: 'Home Assistant did not confirm the command. It may have run, so it was not sent again. Check the device before trying again.',
+    };
   }
-  return { ok: false, error: lastError };
 }
 
 /**

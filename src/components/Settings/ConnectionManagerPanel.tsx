@@ -43,7 +43,8 @@ import {
   validateEndpointUrl,
   type ServiceRuntimeDiagnostics,
 } from '../../core/connectionManager';
-import { prepareSyncAddressChange, testServerConnection } from '../../core/sync';
+import { prepareSyncAddressChange } from '../../core/sync';
+import { collectKnownConnectionSecrets, mapWithConcurrency, testConnectionEndpoint } from '../../core/connectionEndpointTest';
 import type {
   ConnectionEndpoint,
   ConnectionServiceKind,
@@ -197,114 +198,14 @@ export const ConnectionManagerPanel: React.FC = () => {
       const key = `${profile.serviceId}:${ep.id}`;
       setTestingKey(key);
       setErrorMessage('');
-      const started = Date.now();
       try {
-        if (profile.serviceKind === 'planaday_sync' || profile.serviceKind === 'planaday_storage' || profile.serviceKind === 'notifications_ntfy') {
-          const res = await testServerConnection(ep.url);
-          const expected = settings.signedInServerId ?? settings.lastSyncServerId;
-          if (res.ok && expected && res.serverId && res.serverId !== expected) {
-            const reason = 'Endpoint answered as a different Planaday server. Quarantined to protect your sign-in.';
-            connectionManager.quarantineRuntimeEndpoint(profile.serviceId, ep.url, reason, profile.serviceKind);
-            const quarantinedProfile = updateServiceEndpoint(profile, ep.id, {
-              trustStatus: 'quarantined',
-              quarantineReason: reason,
-            });
-            await persistProfile(quarantinedProfile);
-            return { ok: false, message: reason };
-          }
-          if (res.ok) {
-            connectionManager.recordRequestSuccess(profile, ep.url, {
-              latencyMs: res.latencyMs,
-              identity: res.serverId || `Planaday ${res.version || ''}`.trim(),
-            });
-            connectionManager.clearRuntimeQuarantine(profile.serviceId, ep.url);
-            return { ok: true, message: `Verified ${ep.name} (${res.latencyMs}ms${res.version ? ` · v${res.version}` : ''}).` };
-          }
-          const msg = res.error || 'Planaday endpoint unreachable.';
-          connectionManager.recordRequestFailure(profile, ep.url, {
-            reason: msg,
-            serverUnavailable: Boolean(res.reachable && !res.ok),
-          });
-          return { ok: false, message: msg };
+        // Independent Prompt 1.10 review: the core check proves Planaday identity, never sends the sync token to an
+        // unverified endpoint, and never makes the tested endpoint the active route.
+        const res = await testConnectionEndpoint(profile, ep, settings);
+        if (res.quarantineReason) {
+          await persistProfile(updateServiceEndpoint(profile, ep.id, { trustStatus: 'quarantined', quarantineReason: res.quarantineReason }));
         }
-
-        if (profile.serviceKind === 'navidrome') {
-          const { testNavidromeConnection } = await import('../../core/navidrome');
-          const serverId = profile.serviceId.startsWith('navidrome:') ? profile.serviceId.slice('navidrome:'.length) : profile.logicalServerId;
-          const srv = settings.musicConfig?.servers.find((s) => s.id === serverId);
-          if (!srv) return { ok: false, message: 'Navidrome server profile not found.' };
-          const singleServer = { ...srv, localUrl: ep.url, remoteUrl: '', endpoints: [{ ...ep, enabled: true }] };
-          const res = await testNavidromeConnection(singleServer, { settings });
-          if (res.ok) {
-            return {
-              ok: true,
-              message: `Connected to ${ep.name} (${Date.now() - started}ms · ${res.capabilities?.type || 'Navidrome'} ${res.capabilities?.serverVersion || ''}).`,
-            };
-          }
-          return { ok: false, message: res.error || 'Navidrome endpoint test failed.' };
-        }
-
-        if (profile.serviceKind === 'home_assistant') {
-          const { testHomeAssistantConnection } = await import('../../core/homeAssistant');
-          const haCfg = settings.homeAssistantConfig;
-          if (!haCfg) return { ok: false, message: 'Home Assistant is not configured.' };
-          const singleHa = { ...haCfg, localUrl: ep.url, remoteUrl: '', endpoints: [{ ...ep, enabled: true }] };
-          const res = await testHomeAssistantConnection(singleHa, settings);
-          return { ok: res.ok, message: res.message };
-        }
-
-        if (profile.serviceKind === 'ollama' || profile.serviceKind === 'local_ai') {
-          const { testAiConnection } = await import('../../core/aiClient');
-          const aiCfg = settings.aiConfig;
-          if (!aiCfg) return { ok: false, message: 'AI provider is not configured.' };
-          const singleAi = { ...aiCfg, endpoint: ep.url, endpoints: [{ ...ep, enabled: true }] };
-          const res = await testAiConnection(singleAi, { settings });
-          return { ok: res.ok, message: res.message };
-        }
-
-        // GPU OCR / Image Processing / Metadata / Custom generic bounded HTTP(S) probe (never follows redirects!)
-        const probePath =
-          profile.serviceKind === 'gpu_ocr' || profile.serviceKind === 'image_processing'
-            ? profile.useServerProxy
-              ? `${ep.url}/api/gpu/status`
-              : `${ep.url}/health`
-            : ep.url;
-        const ctrl = new AbortController();
-        const timeoutMs = Math.max(1500, profile.probeTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.probeTimeoutMs);
-        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-        try {
-          const headers: Record<string, string> = {};
-          if ((profile.serviceKind === 'gpu_ocr' || profile.serviceKind === 'image_processing') && profile.useServerProxy && settings.syncAuthToken) {
-            headers.Authorization = `Bearer ${settings.syncAuthToken}`;
-          }
-          const res = await fetch(probePath, {
-            method: 'GET',
-            headers,
-            credentials: 'omit',
-            redirect: 'error',
-            signal: ctrl.signal,
-          });
-          const latencyMs = Date.now() - started;
-          if (res.status === 401 || res.status === 403) {
-            connectionManager.recordRequestFailure(profile, ep.url, { reason: `HTTP ${res.status}`, authRequired: true });
-            return { ok: false, message: `Authentication required (HTTP ${res.status}).` };
-          }
-          if (res.ok) {
-            connectionManager.recordRequestSuccess(profile, ep.url, { latencyMs });
-            return { ok: true, message: `Reached ${ep.name} (${latencyMs}ms · HTTP ${res.status}).` };
-          }
-          connectionManager.recordRequestFailure(profile, ep.url, {
-            reason: `HTTP ${res.status}`,
-            serverUnavailable: res.status >= 500,
-          });
-          return { ok: false, message: `Endpoint responded with HTTP ${res.status}.` };
-        } finally {
-          clearTimeout(timer);
-        }
-      } catch (err) {
-        const msg = redactSensitiveConnectionText(err instanceof Error ? err.message : 'Endpoint unreachable.');
-        connectionManager.recordRequestFailure(profile, ep.url, { reason: msg });
-        return { ok: false, message: msg };
+        return { ok: res.ok, message: res.message };
       } finally {
         setTestingKey(null);
       }
@@ -316,17 +217,14 @@ export const ConnectionManagerPanel: React.FC = () => {
     setTestingAll(true);
     setStatusMessage('');
     setErrorMessage('');
-    let passed = 0;
-    let total = 0;
     try {
-      for (const profile of profiles) {
-        const eligible = sortServiceEndpoints(profile);
-        if (!eligible.length) continue;
-        total += 1;
-        const first = eligible[0];
-        const res = await testSingleEndpoint(profile, first);
-        if (res.ok) passed += 1;
-      }
+      const targets = profiles
+        .map((profile) => ({ profile, first: sortServiceEndpoints(profile)[0] }))
+        .filter((t): t is { profile: ConnectionServiceProfile; first: ConnectionEndpoint } => Boolean(t.first));
+      // At most three tests at a time, so one slow address does not hold up the rest.
+      const results = await mapWithConcurrency(targets, 3, (t) => testSingleEndpoint(t.profile, t.first));
+      const total = results.length;
+      const passed = results.filter((r) => r.ok).length;
       const summary = total
         ? `Tested ${total} configured service(s): ${passed} reachable, ${total - passed} unavailable.`
         : 'No endpoints configured to test yet.';
@@ -387,7 +285,9 @@ export const ConnectionManagerPanel: React.FC = () => {
   };
 
   const handleCopyRedactedDiagnostics = async () => {
-    const report = connectionManager.exportRedactedDiagnosticsReport(settings);
+    // Literal secrets from this device are removed too, in addition to the structural and pattern redaction.
+    const knownSecrets = await collectKnownConnectionSecrets(settings).catch(() => [] as string[]);
+    const report = connectionManager.exportRedactedDiagnosticsReport(settings, knownSecrets);
     try {
       await navigator.clipboard?.writeText(report);
       setStatusMessage('Copied redacted connection diagnostics to clipboard (all tokens, passwords, and private topic URLs removed).');
@@ -631,6 +531,28 @@ export const ConnectionManagerPanel: React.FC = () => {
             )}
           </div>
         </div>
+
+        {activeProfile.routing === 'mirrors_sync' && (
+          <div role="note" className="dp-card" style={{ padding: 10, background: 'var(--dp-surface-2)', fontSize: '0.82rem' }}>
+            This service uses the Planaday Sync Server addresses and their verified route. Change addresses on the Planaday Sync Server card.
+          </div>
+        )}
+        {activeProfile.routing === 'not_used' && (
+          <div role="note" className="dp-card" style={{ padding: 10, background: 'var(--dp-surface-2)', fontSize: '0.82rem' }}>
+            Planaday does not send traffic to this service yet. Addresses saved here are kept for a later release, and tests only check that they answer.
+          </div>
+        )}
+        {orderedEndpoints.some((e) => /^http:\/\//i.test(e.url) && e.type !== 'lan_ip' && e.type !== 'tailscale_ip' && e.type !== 'tailscale_magicdns') && (
+          <div role="note" className="dp-card" style={{ padding: 10, borderColor: 'var(--dp-warn, #b47438)', fontSize: '0.82rem' }}>
+            <strong>Unencrypted address:</strong> an <code>http://</code> address outside your home network or Tailscale sends credentials without encryption. Use HTTPS or Tailscale for access away from home.
+          </div>
+        )}
+        {(activeProfile.serviceKind === 'navidrome' || activeProfile.serviceKind === 'home_assistant') &&
+          orderedEndpoints.some((e) => /^http:\/\//i.test(e.url)) && (
+          <div role="note" className="dp-card" style={{ padding: 10, background: 'var(--dp-surface-2)', fontSize: '0.82rem' }}>
+            {activeProfile.serviceKind === 'navidrome' ? 'Navidrome' : 'Home Assistant'} cannot prove its identity before it receives your credentials. Planaday sends them only to the addresses you approved here, so on another network a private address may belong to a different device. Prefer Tailscale or HTTPS when away from home.
+          </div>
+        )}
 
         {activeProfile.serviceKind === 'notifications_ntfy' && (
           <div className="dp-card" style={{ padding: 10, background: 'var(--dp-surface-2)', fontSize: '0.82rem' }}>
@@ -901,7 +823,8 @@ export const ConnectionManagerPanel: React.FC = () => {
           )}
         </div>
 
-        {/* Add Endpoint Form */}
+        {/* Add Endpoint Form (hidden where the addresses come from the Planaday Sync Server card) */}
+        {activeProfile.routing !== 'mirrors_sync' && (
         <form className="dp-card dp-stack" style={{ padding: 12, gap: 10, background: 'var(--dp-surface-2)' }} onSubmit={handleAddEndpoint} noValidate>
           <fieldset style={{ border: 'none', padding: 0, margin: 0 }} className="dp-stack">
             <legend style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 6 }}>
@@ -1001,6 +924,7 @@ export const ConnectionManagerPanel: React.FC = () => {
             </div>
           </fieldset>
         </form>
+        )}
 
         {/* Failover Priority Order & Timing Policy */}
         <details className="dp-details">

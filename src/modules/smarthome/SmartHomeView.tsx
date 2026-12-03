@@ -107,13 +107,25 @@ export const SmartHomeView: React.FC = () => {
   useEffect(() => {
     if (!cfg.enabled) return;
     let unsubWs: (() => void) | null = null;
+    let unsubNetwork: (() => void) | null = null;
     let cancelled = false;
+    let connectSeq = 0;
 
-    void (async () => {
+    const connect = async () => {
+      const seq = ++connectSeq;
+      unsubWs?.();
+      unsubWs = null;
       await refreshStates();
       const token = await loadHomeAssistantToken();
       const { connectionManager } = await import('../../core/connectionManager');
-      const url = connectionManager.getActiveEndpointUrl('home_assistant') || getCandidateHaUrls(cfg, settings)[0];
+      if (cancelled || seq !== connectSeq) return;
+      unsubNetwork ??= connectionManager.subscribeNetworkChanges(() => {
+        // The socket authenticates with the token: re-select the route on the new network before reconnecting.
+        if (!cancelled) void connect();
+      });
+      // Independent Prompt 1.10 review: only the route just checked, and only while it is still configured.
+      const active = connectionManager.getActiveEndpointUrl('home_assistant');
+      const url = active && getCandidateHaUrls(cfg, settings).includes(active) ? active : null;
       if (!cancelled && url && token) {
         unsubWs = subscribeHomeAssistantWebSocket(
           url,
@@ -135,12 +147,16 @@ export const SmartHomeView: React.FC = () => {
           },
           setWsConnected
         );
+      } else {
+        setWsConnected(false);
       }
-    })();
+    };
+    void connect();
 
     return () => {
       cancelled = true;
       unsubWs?.();
+      unsubNetwork?.();
     };
   }, [cfg.enabled, cfg.localUrl, cfg.remoteUrl, refreshStates]);
 

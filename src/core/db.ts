@@ -124,36 +124,45 @@ export const db = new DayplanaDB(getActiveDatabaseName());
 
 // Persist redacted Connection Manager diagnostics in a dedicated IndexedDB database
 // (never window.localStorage and never db.settings, so backup/restore snapshots stay pristine).
+// Independent Prompt 1.10 review: history is kept per account database, so one account on a shared
+// device never sees another account's endpoint names, failovers or errors.
 const connectionDiagnosticsDb = new Dexie('planaday-connection-diagnostics');
 connectionDiagnosticsDb.version(1).stores({ kv: 'id' });
 const connectionDiagnosticsTable = connectionDiagnosticsDb.table<{ id: string; serialized: string }, string>('kv');
 
+export function connectionDiagnosticsKey(databaseName = getActiveDatabaseName()): string {
+  return `${CONNECTION_DIAGNOSTICS_STORAGE_KEY}:${databaseName}`;
+}
+
 export async function readPersistedConnectionDiagnostics(): Promise<string | null> {
   try {
-    const row = await connectionDiagnosticsTable.get(CONNECTION_DIAGNOSTICS_STORAGE_KEY);
+    const row = await connectionDiagnosticsTable.get(connectionDiagnosticsKey());
+    // 5.0.18 kept one unscoped history for every account. It cannot be attributed to an account, so discard it.
+    await connectionDiagnosticsTable.delete(CONNECTION_DIAGNOSTICS_STORAGE_KEY).catch(() => undefined);
     return typeof row?.serialized === 'string' ? row.serialized : null;
   } catch {
     return null;
   }
 }
 
-connectionManager.registerDiagnosticsStore({
+export const connectionDiagnosticsStore = {
   load: readPersistedConnectionDiagnostics,
   save: async (serialized: string) => {
     try {
-      await connectionDiagnosticsTable.put({ id: CONNECTION_DIAGNOSTICS_STORAGE_KEY, serialized });
+      await connectionDiagnosticsTable.put({ id: connectionDiagnosticsKey(), serialized });
     } catch {
       // ignore
     }
   },
   clear: async () => {
     try {
-      await connectionDiagnosticsTable.delete(CONNECTION_DIAGNOSTICS_STORAGE_KEY);
+      await connectionDiagnosticsTable.delete(connectionDiagnosticsKey());
     } catch {
       // ignore
     }
   },
-});
+};
+connectionManager.registerDiagnosticsStore(connectionDiagnosticsStore);
 
 export function createId(prefix = 'rec'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {

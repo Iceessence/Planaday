@@ -158,6 +158,7 @@ export const SETTINGS_KEY_CLASS: Record<keyof AppSettings, SettingsKeyClass> = {
   aiConfig: 'integrations',
   musicConfig: 'integrations',
   connectionManagerConfig: 'connections',
+  syncEndpointProofServerIds: 'device',
 };
 
 export interface RestoreCategoryInfo {
