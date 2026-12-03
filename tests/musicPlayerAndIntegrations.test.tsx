@@ -11,7 +11,8 @@ import {
 import { parseProposedAiActions } from '../src/core/aiActions';
 import { evaluateAutomations } from '../src/core/automations';
 import { createRecord } from '../src/core/repository';
-import { db } from '../src/core/db';
+import { createDefaultSettings, db } from '../src/core/db';
+import * as navidrome from '../src/core/navidrome';
 import type { NavidromeTrack } from '../src/core/navidrome';
 import { offlineMusicDb, offlineMusicManager } from '../src/core/offlineMusic';
 import { musicAnalytics } from '../src/core/musicAnalytics';
@@ -97,6 +98,37 @@ describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player &
     expect(musicPlayer.getSnapshot().positionSec).toBe(60);
     await musicPlayer.play();
     expect(musicPlayer.getSnapshot()).toMatchObject({ playing: true, positionSec: 0, currentTrack: track });
+  });
+
+  it('imports pre-upgrade native listens without replaying their provider scrobbles', async () => {
+    const server = {
+      id: 'provider-fixture', name: 'Fixture', localUrl: 'http://127.0.0.1:1', remoteUrl: '',
+      username: 'fixture', authMode: 'token' as const, useServerProxy: false,
+    };
+    const listen = {
+      kind: 'listening', trackId: 'song', serverId: server.id, durationSec: 90, listenedSec: 60,
+      title: 'Test song', artist: 'Test', album: 'Fixture', startedAtMs: Date.now() - 60000, endedAtMs: Date.now(),
+    };
+    const read = vi.fn().mockResolvedValue({
+      events: [{ ...listen, id: 'legacy-native-fixture' }, { ...listen, id: 'new-native-fixture', providerScrobbleReceipt: true }],
+    });
+    const receipt = vi.fn().mockResolvedValue({ ok: true });
+    const submit = vi.spyOn(navidrome, 'scrobbleNavidromeTrack').mockResolvedValue(true);
+    (window as unknown as { Capacitor: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: { PlanadayMedia: {
+        readPlaybackJournal: read, acknowledgePlaybackJournal: receipt,
+        getState: vi.fn().mockResolvedValue({}), setEqualizer: vi.fn().mockResolvedValue({ ok: true }),
+      } },
+    };
+    const settings = createDefaultSettings();
+    musicPlayer.setContext(server, { ...settings, musicConfig: { ...settings.musicConfig!, scrobbleNavidrome: true } }, 'local_primary');
+    await musicPlayer.syncFromLiveNativeSession();
+    await vi.waitFor(() => expect(receipt).toHaveBeenCalledWith({
+      profileScope: 'local_primary', ids: ['legacy-native-fixture', 'new-native-fixture'],
+    }));
+    expect(await offlineMusicDb.listeningEvents.get('legacy-native-fixture')).toBeTruthy();
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
   });
 
   it.each([0.5, 2, 8, 24])('preserves listening totals and duplicate journal receipts over %s simulated hours', async hours => {

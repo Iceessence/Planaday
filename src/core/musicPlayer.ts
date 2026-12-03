@@ -152,6 +152,7 @@ type NativeJournalEvent = {
   segments?: Array<[number, number]>;
   completed?: boolean;
   manualSkip?: boolean;
+  providerScrobbleReceipt?: boolean;
   offline?: boolean;
   isRepeat?: boolean;
   interrupted?: boolean;
@@ -1024,7 +1025,8 @@ class PlanadayMusicPlayerStore {
               playlistName: event.playlistName || undefined, playlistId: event.playlistId || undefined,
               queueSource: event.queueSource || undefined,
             });
-            if (profileScope === this.profileScope) {
+            // Pre-upgrade journals may already have been scrobbled by the old in-memory sender.
+            if (profileScope === this.profileScope && event.providerScrobbleReceipt === true) {
               this.scrobbleSession(profileScope, track, event.id, event.listenedSec ?? 0, track.durationSec);
             }
           } else if (event.kind === 'rating' && typeof event.halfStars === 'number') {

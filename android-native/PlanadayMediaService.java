@@ -482,6 +482,7 @@ public class PlanadayMediaService extends MediaSessionService {
             JSONObject row = new JSONObject();
             row.put("kind", "listening");
             row.put("id", activeSessionId);
+            row.put("providerScrobbleReceipt", true);
             row.put("trackId", activeTrack.mediaId);
             row.put("serverId", meta.getString("serverId"));
             row.put("title", activeTrack.mediaMetadata.title);
