@@ -13,6 +13,9 @@ import { evaluateAutomations } from '../src/core/automations';
 import { createRecord } from '../src/core/repository';
 import { db } from '../src/core/db';
 import type { NavidromeTrack } from '../src/core/navidrome';
+import { offlineMusicDb, offlineMusicManager } from '../src/core/offlineMusic';
+import { musicAnalytics } from '../src/core/musicAnalytics';
+import { PlaybackQueueStore } from '../src/core/musicQueueStore';
 
 describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player & Planaday Integrations', () => {
   beforeEach(async () => {
@@ -21,6 +24,86 @@ describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player &
     await db.records.clear();
     delete (window as unknown as { Capacitor?: unknown }).Capacitor;
   });
+
+  it('loads only the selected native entry before the queue tail and honors pause and seek during source lookup', async () => {
+    let deliverFirst!: (uri: string) => void;
+    let deliverTail!: (uri: string) => void;
+    const firstSource = new Promise<string>(resolve => { deliverFirst = resolve; });
+    const tailSource = new Promise<string>(resolve => { deliverTail = resolve; });
+    const resolve = vi.spyOn(offlineMusicManager, 'resolveOfflinePlayableUrl')
+      .mockImplementation((_scope, _server, id) => id === 'first' ? firstSource : tailSource);
+    const setQueue = vi.fn().mockResolvedValue({ ok: true });
+    const appendQueueItems = vi.fn().mockResolvedValue({ ok: true });
+    const getState = vi.fn().mockResolvedValue({ playing: false, playWhenReady: false });
+    const seekTo = vi.fn().mockResolvedValue({ ok: true });
+    (window as unknown as { Capacitor: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: {
+        PlanadayMedia: {
+          setQueue, appendQueueItems, getState, seekTo, pause: vi.fn().mockResolvedValue({ ok: true }),
+          setVolume: vi.fn().mockResolvedValue({ ok: true }),
+        },
+      },
+    };
+    const lead = { id: 'first', serverId: 'test', title: 'First song', artist: 'Test', album: '', durationSec: 60 };
+    const start = musicPlayer.playQueue([lead, { ...lead, id: 'tail' }]);
+    await musicPlayer.pause();
+    await musicPlayer.seekTo(23);
+    expect(seekTo).not.toHaveBeenCalled();
+    deliverFirst('file:///music/first.wav');
+    await start;
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(setQueue).toHaveBeenCalledWith(expect.objectContaining({
+      autoPlay: false, startPositionMs: 23000, items: [expect.objectContaining({ id: 'first' })],
+    }));
+    expect(appendQueueItems).not.toHaveBeenCalled();
+    deliverTail('file:///music/tail.wav');
+    await vi.waitFor(() => expect(appendQueueItems).toHaveBeenCalledWith(expect.objectContaining({
+      items: [expect.objectContaining({ id: 'tail' })],
+    })));
+  });
+
+  it('assigns stable IDs to legacy duplicates and preserves each copy through reordering, removal and reload', async () => {
+    const scope = 'local_primary';
+    const track = { id: 'repeat', serverId: 'test', title: 'Repeated song', artist: 'Test', album: '', durationSec: 120 };
+    await offlineMusicDb.playerState.put({
+      id: `player_state_${scope}`, queue: [track, track, { ...track, id: 'other' }],
+      currentIndex: 1, positionSec: 31, volume: 0.63, speed: 1.2, shuffle: false,
+      repeatMode: 'all', wasPlaying: false, updatedAt: new Date().toISOString(),
+    });
+    await musicPlayer.hydratePersistedState(scope);
+    const [first, second, other] = musicPlayer.getSnapshot().queue;
+    expect(first.queueEntryId).toBeTruthy();
+    expect(second.queueEntryId).not.toBe(first.queueEntryId);
+    musicPlayer.moveQueueItem(1, 2);
+    musicPlayer.removeQueueItem(0);
+    expect(musicPlayer.getSnapshot()).toMatchObject({ currentIndex: 1, currentTrack: second, positionSec: 31 });
+    const store = new PlaybackQueueStore();
+    await vi.waitFor(async () => {
+      const saved = await store.load(`player_state_${scope}`);
+      expect(saved?.queue.map(entry => entry.queueEntryId)).toEqual([other.queueEntryId, second.queueEntryId]);
+    });
+  });
+
+  it.each([0.5, 2, 8, 24])('preserves listening totals and duplicate journal receipts over %s simulated hours', async hours => {
+    const profileScope = `playback_endurance_${hours}`;
+    const count = hours * 12;
+    const start = Date.UTC(2026, 5, 1);
+    for (let index = 0; index < count; index++) {
+      const track = { id: `track-${index % 7}`, serverId: 'fixture', title: 'Synthetic audio', artist: 'Fixture', album: '', durationSec: 300 };
+      const startedAt = start + 300_000 * index;
+      const listen = {
+        sessionId: `${profileScope}-${index}`, profileScope, track, listenedSec: 300,
+        segments: [[0, 300]] as Array<[number, number]>, completed: true, manualSkip: false,
+        offline: index % 2 === 0, startedAtIso: new Date(startedAt).toISOString(), endedAtIso: new Date(startedAt + 300_000).toISOString(),
+      };
+      await musicAnalytics.ingestNativeBackgroundEvent(listen);
+      if (index % 5 === 0) await musicAnalytics.ingestNativeBackgroundEvent(listen);
+    }
+    const events = await offlineMusicDb.listeningEvents.where('profileScope').equals(profileScope).toArray();
+    expect(events).toHaveLength(count);
+    expect(events.reduce((total, event) => total + event.listenedSec, 0)).toBe(hours * 3600);
+  }, 20_000);
 
   it('uses native Android Media3 plugin as the single authoritative playback session without spinning up web audio', async () => {
     const setQueue = vi.fn().mockResolvedValue({ ok: true });

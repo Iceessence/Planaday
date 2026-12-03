@@ -14,6 +14,32 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.20',
+    date: '2026-12-03',
+    title: 'Music playback and queue controls',
+    highlights: [
+      'The mini-player reserves space in the application and offers selectable controls, a compact layout, and a hidden mode with a Now Playing shortcut.',
+      'Choose where tapping the Android music notification opens Planaday.',
+    ],
+    bugFixes: [
+      'Dragging a player control leaves the current song selected. Optional swipe-to-skip is limited to the artwork.',
+      'Pause and seek remain effective while a track source is loading. Queue operations distinguish repeated copies of a song.',
+    ],
+    performanceAndSync: [
+      'Android starts loading the selected track before upcoming tracks and artwork. Artist Radio can start from available recommendations as it builds the rest of its queue.',
+      'The browser no longer opens an unused next-track download. Playback diagnostics record a bounded account-local history.',
+    ],
+    mobileAndUx: [
+      'The mini-player supports favorite, exact song rating, shuffle, repeat, progress, and direct queue access.',
+    ],
+    storageAndData: [
+      'Existing queues gain entry identities when restored. Downloads, covers, ratings, listening history, and pending sync use the existing stores.',
+    ],
+    knownLimitations: [
+      'Physical headphone, car, Android Auto and real mobile-network acceptance depend on the device and provider.',
+    ],
+  },
+  {
     version: '5.0.19',
     date: '2026-12-03',
     title: 'Connection manager review fixes',

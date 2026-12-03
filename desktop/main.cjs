@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog, safeStorage, session } = require('electron');
 const { createDesktopVault } = require('./secureVault.cjs');
 const {
   LOCAL_HOST,
@@ -566,6 +566,21 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(async () => {
+    // Cover direct Chromium media requests before the service worker controls a window.
+    const protectedRedirects = new Set();
+    const webRequest = session.defaultSession.webRequest;
+    webRequest.onBeforeRedirect(({ id, url }) => {
+      const target = new URL(url);
+      if (/\/api\/navidrome\/media\//i.test(target.pathname) ||
+          (/\/rest\/(?:stream|getCoverArt)\.view$/i.test(target.pathname) &&
+           (target.searchParams.has('t') || target.searchParams.has('p')))) {
+        protectedRedirects.add(id);
+      }
+    });
+    webRequest.onBeforeRequest(({ id }, callback) => callback({ cancel: protectedRedirects.delete(id) }));
+    webRequest.onErrorOccurred(({ id }) => { protectedRedirects.delete(id); });
+    webRequest.onCompleted(({ id }) => { protectedRedirects.delete(id); });
+
     // AUDIT-018: Establish the strict local storage origin BEFORE creating any tray or window.
     // Never fall back to a random port that would hide existing IndexedDB data behind an empty origin.
     const verifiedOrigin = await ensureLocalStaticServer({ interactive: true });

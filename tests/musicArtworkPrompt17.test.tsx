@@ -435,14 +435,16 @@ describe('Prompt 1.7 (MUSIC-ARTWORK-001) — Offline Artwork, Backfill, Security
     // ZERO network calls when verified local offline artwork exists!
     expect(offlineFetchFail).not.toHaveBeenCalled();
 
-    // 3. Play offline track via Media3 and confirm local artworkFileUri is handed to Media3 (never blob:)
+    // 3. Start Media3 first, then publish the verified artwork in place.
     musicPlayer.setContext(srv, settings, profileScope);
     await musicPlayer.playQueue([track], 0, true);
     expect(setQueueSpy).toHaveBeenCalled();
     const firstItem = setQueueSpy.mock.calls[0]?.[0]?.items[0];
     expect(firstItem?.offline).toBe(true);
-    expect(firstItem?.artworkFileUri).toMatch(/^file:\/\/.*planaday_artwork\/pinned\//);
-    expect(firstItem?.artworkUrl ?? '').not.toContain('blob:');
+    expect(firstItem?.artworkFileUri).toBeUndefined();
+    await vi.waitFor(() => expect(updateTrackArtworkSpy).toHaveBeenCalledWith(expect.objectContaining({
+      trackId: track.id, artworkFileUri: expect.stringMatching(/^file:\/\/.*planaday_artwork\/pinned\//),
+    })));
 
     // 4. Online streaming track (not downloaded) also resolves and caches artwork cleanly
     const onlineTrack = makeTrack('tr_online_only', { albumId: 'al_online_2', album: 'Online LP', coverArt: 'cv_online_2' });

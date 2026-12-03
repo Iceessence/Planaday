@@ -13,7 +13,7 @@
 // - Shared accurate playback-event tracking via `musicAnalytics` across Web/Desktop & Native Android.
 
 import { audioCoordinator } from './audioCoordinator';
-import { buildNavidromeServiceProfile, connectionManager, makeServiceId } from './connectionManager';
+import { buildNavidromeServiceProfile, connectionManager, makeServiceId, redactSensitiveConnectionText } from './connectionManager';
 import {
   getStreamQualityParams,
   invalidateNavidromeUrlCaches,
@@ -75,6 +75,7 @@ export interface MusicPlayerSnapshot {
   error: string | null;
   nowPlayingOpen: boolean;
   queueDrawerOpen: boolean;
+  nowPlayingDetails?: boolean;
   quickRateOpen: boolean;
   activeRadioSeed: RadioSeed | null;
   activePlaylistId: string | null;
@@ -85,6 +86,7 @@ export interface MusicPlayerSnapshot {
 
 interface NativeMediaItemPayload {
   id: string;
+  queueEntryId?: string;
   profileScope: string;
   serverId: string;
   queueIndex: number;
@@ -96,6 +98,7 @@ interface NativeMediaItemPayload {
   artworkFileUri?: string;
   durationSec: number;
   offline: boolean;
+  gainScale?: number;
   starred?: boolean;
   ratingHalfStars: number;
   albumArtist?: string;
@@ -110,7 +113,25 @@ interface NativeMediaItemPayload {
   queueSource?: ListeningSessionEvent['queueSource'];
 }
 
-type NativeTrackIdentity = { profileScope?: string; serverId?: string; trackId?: string; queueIndex?: number; currentIndex?: number };
+type NativeTrackIdentity = { profileScope?: string; serverId?: string; trackId?: string; queueEntryId?: string; queueIndex?: number; currentIndex?: number };
+type PlaybackDiagnostic = { time: string; event: string };
+
+function newQueueEntry(track: NavidromeTrack): NavidromeTrack {
+  return { ...track, queueEntryId: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}` };
+}
+
+function matchQueueEntries(original: NavidromeTrack[], queue: NavidromeTrack[]): NavidromeTrack[] {
+  const byTrack = new Map<string, NavidromeTrack[]>();
+  for (const item of queue) {
+    const key = JSON.stringify([item.serverId, item.id]);
+    const matches = byTrack.get(key) ?? [];
+    matches.push(item);
+    byTrack.set(key, matches);
+  }
+  return original.map(item => item.queueEntryId
+    ? item
+    : byTrack.get(JSON.stringify([item.serverId, item.id]))?.shift() ?? newQueueEntry(item));
+}
 type NativeJournalEvent = {
   id: string;
   kind: 'listening' | 'rating' | 'favorite' | 'quick_rate';
@@ -149,11 +170,19 @@ interface NativeMediaPlugin {
     startIndex: number;
     startPositionMs: number;
     autoPlay: boolean;
+    volume?: number;
+    playbackSpeed?: number;
+    repeatMode?: 'off' | 'all' | 'one';
+    shuffle?: boolean;
+    revision?: number;
+    order?: string[];
   }): Promise<{ ok: boolean; count?: number }>;
-  appendQueueItems?(opts: { items: NativeMediaItemPayload[]; insertAt?: number }): Promise<{ ok: boolean }>;
-  moveQueueItem?(opts: { fromIndex: number; toIndex: number }): Promise<{ ok: boolean }>;
-  removeQueueItem?(opts: { index: number }): Promise<{ ok: boolean }>;
+  appendQueueItems?(opts: { items: NativeMediaItemPayload[]; insertAt?: number; revision?: number; order?: string[] }): Promise<{ ok: boolean }>;
+  moveQueueItem?(opts: { fromIndex: number; toIndex: number; revision?: number; order?: string[] }): Promise<{ ok: boolean }>;
+  removeQueueItem?(opts: { index: number; entryId?: string; revision?: number }): Promise<{ ok: boolean }>;
   keepCurrentQueueItem?(): Promise<{ ok: boolean }>;
+  replaceCurrentSource?(opts: { entryId: string; uri: string; offline: boolean; positionMs: number; play: boolean }): Promise<{ ok: boolean }>;
+  consumeNotificationNavigation?(): Promise<{ pending: boolean }>;
   updateTrackArtwork?(opts: {
     profileScope: string;
     serverId: string;
@@ -164,6 +193,7 @@ interface NativeMediaPlugin {
   }): Promise<{ ok: boolean; updated?: boolean }>;
   updateTrackActions?(opts: { profileScope: string; serverId: string; trackId: string; starred: boolean; ratingHalfStars: number; actions?: string[] }): Promise<{ ok: boolean }>;
   readPlaybackJournal?(opts: { profileScope: string }): Promise<{ events: NativeJournalEvent[] }>;
+  readPlaybackCursor?(opts: { profileScope: string }): Promise<{ entryId?: string; positionMs?: number; savedAtMs?: number }>;
   acknowledgePlaybackJournal?(opts: { profileScope: string; ids: string[] }): Promise<{ ok: boolean }>;
   consumeBackgroundTelemetry?(): Promise<{
     events?: Array<{
@@ -180,8 +210,8 @@ interface NativeMediaPlugin {
   play(): Promise<{ ok: boolean; playing?: boolean; mediaItemCount?: number }>;
   pause(): Promise<{ ok: boolean }>;
   stop(): Promise<{ ok: boolean }>;
-  next(): Promise<{ ok: boolean }>;
-  previous(): Promise<{ ok: boolean }>;
+  next(opts?: { entryId?: string }): Promise<{ ok: boolean }>;
+  previous(opts?: { entryId?: string }): Promise<{ ok: boolean }>;
   seekTo(opts: { positionMs: number }): Promise<{ ok: boolean }>;
   setVolume(opts: { volume: number; replayGainScale?: number }): Promise<{ ok: boolean }>;
   setPlaybackSpeed(opts: { speed: number }): Promise<{ ok: boolean }>;
@@ -356,7 +386,6 @@ class PlanadayMusicPlayerStore {
 
   // Web Audio / HTMLAudioElement resources (strictly unused when Native Media3 is active!)
   private htmlAudio: HTMLAudioElement | null = null;
-  private preloadAudio: HTMLAudioElement | null = null;
   private audioCtx: AudioContext | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
@@ -374,9 +403,24 @@ class PlanadayMusicPlayerStore {
   private queueOpSeq = 0;
   private failedProxyTrack: string | null = null;
   private webLoadSequence = 0;
+  private transportIntent = 0;
+  private wantsPlayback = false;
+  private seekIntent = 0;
+  private webTrackEntry: string | undefined;
+  private webLoadInFlight = false;
+  private pendingNativeLoad: number | null = null;
+  private lastProgressEmission = 0;
   private pendingNativeTrackReason: 'manual_skip' | 'replaced' | null = null;
+  private alertResumeIntent: number | null = null;
+  private playbackDiagnostics: PlaybackDiagnostic[] = [];
+  private lastNativeTransportReason = '';
 
   private emit(progressOnly = false) {
+    if (progressOnly) {
+      const now = Date.now();
+      if (now - this.lastProgressEmission < 200) return;
+      this.lastProgressEmission = now;
+    }
     this.state = { ...this.state };
     if (progressOnly) {
       for (const l of this.progressListeners) {
@@ -405,6 +449,52 @@ class PlanadayMusicPlayerStore {
 
   public getSnapshot = (): MusicPlayerSnapshot => this.state;
 
+  public getQueueRevision(): number {
+    return this.queueOpSeq;
+  }
+
+  private recordDiagnostic(event: string) {
+    this.playbackDiagnostics.push({ time: new Date().toISOString(), event: redactSensitiveConnectionText(event, 120) });
+    if (this.playbackDiagnostics.length > 40) this.playbackDiagnostics.shift();
+  }
+
+  public getPlaybackDiagnostics() {
+    const current = this.state;
+    const config = this.activeSettings?.musicConfig;
+    const server = this.getServerForTrack(current.currentTrack);
+    const route = server && connectionManager.getServiceDiagnostics(buildNavidromeServiceProfile(server, this.activeSettings ?? {}));
+    return {
+      engine: current.backend,
+      state: current.buffering ? 'Buffering' : current.playing ? 'Playing' : current.currentTrack ? 'Paused' : 'Idle',
+      source: current.currentTrack ? current.playingOffline ? 'Download' : 'Stream' : 'None',
+      format: redactSensitiveConnectionText(current.pipelineInfo, 160),
+      route: current.playingOffline ? 'Local file' : route?.activeType ?? 'No route selected',
+      queue: current.queue.length,
+      volume: Math.round(current.volume * 100),
+      equalizer: Boolean(config?.eqEnabled),
+      replayGain: config?.replayGainMode ?? 'track',
+      normalization: Boolean(config?.normalizeVolume),
+      backgroundJournal: Boolean(getNativeMediaPlugin()?.readPlaybackJournal),
+      listeningSession: Boolean(musicAnalytics.getActiveSessionSnapshot()),
+      events: [...this.playbackDiagnostics],
+    };
+  }
+
+  public async consumeNotificationNavigation(): Promise<boolean> {
+    if (!this.state.currentTrack || this.pendingNativeLoad !== null) return false;
+    const native = getNativeMediaPlugin();
+    const scope = this.profileScope;
+    const result = await native?.consumeNotificationNavigation?.().catch(() => null);
+    return scope === this.profileScope && Boolean(result?.pending);
+  }
+
+  private clearDisplayedArtwork() {
+    this.state.currentCoverUrl = '';
+    this.state.currentArtwork = null;
+    this.state.currentArtworkStatus = 'missing';
+    this.state.currentArtworkSource = 'placeholder';
+  }
+
   public getAnalyserNode(): AnalyserNode | null {
     return this.analyser;
   }
@@ -426,12 +516,20 @@ class PlanadayMusicPlayerStore {
     > & Partial<Pick<AppSettings, 'syncFallbackEndpoints' | 'lastSyncServerId' | 'connectionManagerConfig'>>) | null,
     profileScope: string
   ) {
+    const previousConfig = this.activeSettings?.musicConfig;
     const changingProfile = this.profileScope !== profileScope &&
       (this.hydratedScope !== null || this.readyQueueScope !== null);
     if (changingProfile) {
+      musicAnalytics.cancelPendingSessionStart();
       this.persistStateNow();
       this.queueOpSeq++;
       this.webLoadSequence++;
+      this.transportIntent++;
+      this.wantsPlayback = false;
+      this.pendingNativeLoad = null;
+      this.webLoadInFlight = false;
+      this.webTrackEntry = undefined;
+      this.playbackDiagnostics = [];
       this.coverRequestSeq++;
       this.state = { ...this.state, queue: [], currentTrack: null, currentIndex: -1, currentCoverUrl: '',
         currentArtwork: null, currentArtworkStatus: 'missing', currentArtworkSource: 'placeholder',
@@ -455,7 +553,10 @@ class PlanadayMusicPlayerStore {
       musicRatings.setRatingScope(settings.musicConfig?.ratingScope);
     }
     if (settings?.musicConfig) {
-      this.applyEqualizerConfig(settings.musicConfig.eqEnabled, settings.musicConfig.eqBandsDb);
+      if (!previousConfig || previousConfig.eqEnabled !== settings.musicConfig.eqEnabled ||
+          previousConfig.eqBandsDb.join(',') !== settings.musicConfig.eqBandsDb.join(',')) {
+        this.applyEqualizerConfig(settings.musicConfig.eqEnabled, settings.musicConfig.eqBandsDb);
+      }
       musicAnalytics.setThresholds(settings.musicConfig.statsThresholds);
       if (settings.musicConfig.shuffleMode) {
         this.state.shuffleMode = settings.musicConfig.shuffleMode;
@@ -534,6 +635,7 @@ class PlanadayMusicPlayerStore {
 
     if (!this.networkUnsub) {
       this.networkUnsub = connectionManager.subscribeNetworkChanges((reason) => {
+        this.recordDiagnostic(reason === 'offline' ? 'Network went offline' : 'Network route changed');
         // Offline playback MUST continue completely uninterrupted across network changes!
         if (this.state.playingOffline) return;
         if (reason !== 'offline') {
@@ -548,14 +650,18 @@ class PlanadayMusicPlayerStore {
       audioCoordinator.registerMusicHooks({
         isPlaying: () => this.state.playing,
         pauseForAlert: () => {
+          if (getNativeMediaPlugin()) return;
           void this.pause();
+          this.alertResumeIntent = this.transportIntent;
         },
         setDuckFactor: (factor: number) => {
+          if (getNativeMediaPlugin()) return;
           this.state.duckFactor = Math.max(0.05, Math.min(1, factor));
           this.applyVolumeToBackend();
           this.emit();
         },
         fadeOutForAlert: (durationMs = 1400) => {
+          if (getNativeMediaPlugin()) return;
           if (this.fadeTimerId !== null && typeof window !== 'undefined') {
             window.clearInterval(this.fadeTimerId);
             this.fadeTimerId = null;
@@ -571,6 +677,7 @@ class PlanadayMusicPlayerStore {
                 if (this.fadeTimerId !== null) window.clearInterval(this.fadeTimerId);
                 this.fadeTimerId = null;
                 void this.pause();
+                this.alertResumeIntent = this.transportIntent;
               }
             }, 80);
           } else {
@@ -578,13 +685,15 @@ class PlanadayMusicPlayerStore {
           }
         },
         resumeAfterAlert: () => {
+          if (getNativeMediaPlugin()) return;
           if (this.fadeTimerId !== null && typeof window !== 'undefined') {
             window.clearInterval(this.fadeTimerId);
             this.fadeTimerId = null;
           }
           this.state.duckFactor = 1.0;
           this.applyVolumeToBackend();
-          void this.play();
+          if (this.alertResumeIntent === this.transportIntent) void this.play();
+          this.alertResumeIntent = null;
         },
       });
     }
@@ -601,18 +710,27 @@ class PlanadayMusicPlayerStore {
           void this.handleNativePlaybackError(ev);
         });
         void native.addListener('mediaAction', (ev) => {
+          if (ev.action === 'open_notification') {
+            window.dispatchEvent(new Event('planaday:open-music-notification'));
+            return;
+          }
           if (native.readPlaybackJournal) void this.ingestNativeBackgroundTelemetry();
           else void this.handleNativeCustomAction(String(ev.action || ''));
         });
       }
       if (typeof window !== 'undefined' && this.nativePollTimer === null) {
         this.nativePollTimer = window.setInterval(() => {
+          if (document.hidden) return;
           if (native.readPlaybackJournal && Date.now() - this.lastNativeJournalPoll >= 15_000) {
             void this.ingestNativeBackgroundTelemetry();
           }
           if (!this.state.playing) return;
+          const operation = this.queueOpSeq;
+          const seek = this.seekIntent;
           void native.getState().then((st) => {
+            if (operation !== this.queueOpSeq || seek !== this.seekIntent || this.pendingNativeLoad !== null) return;
             if (st.profileScope && st.profileScope !== this.profileScope) return;
+            if (st.trackId && this.nativeQueueIndex(st) !== this.state.currentIndex) return;
             if (typeof st.positionMs === 'number') {
               this.state.positionSec = st.positionMs / 1000;
               if (typeof st.durationMs === 'number' && st.durationMs > 0) {
@@ -631,6 +749,7 @@ class PlanadayMusicPlayerStore {
 
   private nativeQueueIndex(ev: NativeTrackIdentity): number {
     const queue = this.state.queue;
+    if (ev.queueEntryId) return queue.findIndex((track) => track.queueEntryId === ev.queueEntryId);
     const matches = (track: NavidromeTrack | undefined) => Boolean(track && (!ev.trackId || track.id === ev.trackId) &&
       (!ev.serverId || track.serverId === ev.serverId));
     for (const index of [ev.queueIndex, ev.currentIndex, this.state.currentIndex]) {
@@ -664,49 +783,80 @@ class PlanadayMusicPlayerStore {
 
   private async handleNativePlaybackError(event: Record<string, unknown>) {
     const scope = this.profileScope;
-    if (event.profileScope && event.profileScope !== scope) return;
+    if (this.pendingNativeLoad !== null || (event.profileScope && event.profileScope !== scope)) return;
     const position = typeof event.positionMs === 'number' ? event.positionMs / 1000 : this.state.positionSec;
     const track = this.state.currentTrack;
+    if (event.queueEntryId && event.queueEntryId !== track?.queueEntryId) return;
     if (event.trackId && (event.trackId !== track?.id || (event.serverId && event.serverId !== track?.serverId))) return;
     this.state.positionSec = position;
     this.state.playing = false;
     this.nativeNeedsReload = true;
     const server = this.getServerForTrack(track);
-    const attemptKey = track ? `${scope}:${track.serverId}:${track.id}` : '';
-    const retry = typeof event.code === 'string' && event.code.startsWith('ERROR_CODE_IO_') && event.playWhenReady &&
-      !event.offline && server && attemptKey !== this.nativeRenewalAttempt;
+    const attemptKey = track ? `${scope}:${track.queueEntryId ?? track.id}` : '';
+    const ioFailure = typeof event.code === 'string' && event.code.startsWith('ERROR_CODE_IO_');
+    this.recordDiagnostic(ioFailure ? 'Native stream or file I/O error' : 'Native playback or decoder error');
+    const retry = (ioFailure || event.offline) && event.playWhenReady && server && track &&
+      attemptKey !== this.nativeRenewalAttempt;
     this.state.buffering = Boolean(retry);
-    this.state.error = retry ? null : String(event.error || 'Native media playback error');
+    this.state.error = retry ? null : 'Audio could not continue. Playback position was kept.';
     this.emit();
     if (retry) {
       this.nativeRenewalAttempt = attemptKey;
       const operation = this.queueOpSeq;
+      const intent = this.transportIntent;
       const profile = buildNavidromeServiceProfile(server, this.activeSettings ?? {});
       const prevUrl = connectionManager.getActiveEndpointUrl(makeServiceId('navidrome', server.id));
-      if (prevUrl) {
-        connectionManager.recordRequestFailure(profile, prevUrl, { reason: String(event.error || event.code || 'Native media IO error') });
+      if (prevUrl && ioFailure && !event.offline) {
+        connectionManager.recordRequestFailure(profile, prevUrl, { reason: 'Native audio connection interrupted' });
       }
       invalidateNavidromeUrlCaches(server.id);
-      await navidromeCall(server, 'ping', {}, { settings: this.activeSettings }).catch(() => undefined);
-      if (scope === this.profileScope && operation === this.queueOpSeq) await this.resumeNativeQueue();
+      if (!event.offline) await navidromeCall(server, 'ping', {}, { settings: this.activeSettings }).catch(() => undefined);
+      const resolved = await this.resolvePlayableUriForTrack(track, Boolean(event.offline)).catch(() => ({ uri: '', offline: false }));
+      if (scope !== this.profileScope || operation !== this.queueOpSeq ||
+          track.queueEntryId !== this.state.currentTrack?.queueEntryId) return;
+      const native = getNativeMediaPlugin();
+      if (resolved.uri && track.queueEntryId && native?.replaceCurrentSource) {
+        const result = await native.replaceCurrentSource({
+          entryId: track.queueEntryId, uri: resolved.uri, offline: resolved.offline,
+          positionMs: Math.round(this.state.positionSec * 1000),
+          play: intent === this.transportIntent && Boolean(event.playWhenReady),
+        }).catch(() => null);
+        if (scope !== this.profileScope || operation !== this.queueOpSeq) return;
+        if (result?.ok) {
+          this.nativeNeedsReload = false;
+          return;
+        }
+      }
+      this.state.buffering = false;
+      this.state.error = event.offline ? 'The downloaded file could not be played. Check the download or retry online.'
+        : 'The stream could not reconnect. Tap Play to retry from this position.';
+      this.emit();
     }
   }
 
   private handleNativeStateEvent(ev: Record<string, unknown>): void {
     if (ev.profileScope && ev.profileScope !== this.profileScope) return;
+    if (this.pendingNativeLoad !== null) return;
     const idx = this.nativeQueueIndex(ev as NativeTrackIdentity);
     if (ev.trackId && idx < 0) return;
     const track = idx >= 0 && idx < this.state.queue.length ? this.state.queue[idx] : this.state.currentTrack;
     const previous = this.state.currentTrack;
-    const previousIndex = this.state.currentIndex;
     const playing = Boolean(ev.playing);
     const buffering = Boolean(ev.buffering);
     const ended = Boolean(ev.ended);
     const transitionReason = typeof ev.transitionReason === 'string' ? ev.transitionReason : '';
+    if (typeof ev.transportReason === 'string' && ev.transportReason !== this.lastNativeTransportReason) {
+      this.lastNativeTransportReason = ev.transportReason;
+      if (ev.transportReason === 'audio_focus') this.recordDiagnostic('Android audio focus interrupted playback');
+      if (ev.transportReason === 'output_disconnected') this.recordDiagnostic('Android audio output disconnected');
+    }
 
+    if (buffering && !this.state.buffering && ev.playWhenReady) this.recordDiagnostic('Native player buffering');
     this.state.playing = playing;
-    this.state.buffering = buffering;
+    this.state.buffering = buffering && Boolean(ev.playWhenReady);
+    if (typeof ev.playWhenReady === 'boolean') this.wantsPlayback = ev.playWhenReady;
     this.state.currentIndex = idx;
+    if (previous?.queueEntryId !== track?.queueEntryId) this.clearDisplayedArtwork();
     this.state.currentTrack = track;
     if (typeof ev.offline === 'boolean') this.state.playingOffline = ev.offline;
     if (typeof ev.positionMs === 'number') this.state.positionSec = ev.positionMs / 1000;
@@ -716,7 +866,7 @@ class PlanadayMusicPlayerStore {
     }
 
     const legacyAnalytics = !getNativeMediaPlugin()?.readPlaybackJournal;
-    if (track && (idx !== previousIndex || previous?.id !== track.id || previous.serverId !== track.serverId)) {
+    if (track && (previous?.queueEntryId !== track.queueEntryId || previous?.id !== track.id || previous.serverId !== track.serverId)) {
       const endReason: 'auto_ended' | 'manual_skip' | 'replaced' =
         transitionReason === 'auto' || transitionReason === 'repeat'
           ? 'auto_ended'
@@ -787,7 +937,7 @@ class PlanadayMusicPlayerStore {
 
   public async syncNativeCustomActions(track: NavidromeTrack | null = this.state.currentTrack): Promise<void> {
     const native = getNativeMediaPlugin();
-    if (!native?.updateTrackActions || !track) return;
+    if (!native?.updateTrackActions || !track || track.queueEntryId !== this.state.currentTrack?.queueEntryId) return;
     const halfStars = musicRatings.getCachedHalfStars(this.profileScope, track.serverId, track.id);
     await native
       .updateTrackActions({
@@ -872,6 +1022,9 @@ class PlanadayMusicPlayerStore {
               playlistName: event.playlistName || undefined, playlistId: event.playlistId || undefined,
               queueSource: event.queueSource || undefined,
             });
+            if (profileScope === this.profileScope) {
+              this.scrobbleSession(profileScope, track, event.id, event.listenedSec ?? 0, track.durationSec);
+            }
           } else if (event.kind === 'rating' && typeof event.halfStars === 'number') {
             await musicRatings.setRating(profileScope, track, event.halfStars, {
               source: 'media_notification', deliveryId: event.id,
@@ -909,10 +1062,12 @@ class PlanadayMusicPlayerStore {
     const native = getNativeMediaPlugin();
     if (!native) return false;
     const scope = this.profileScope;
+    const operation = this.queueOpSeq;
     void this.ingestNativeBackgroundTelemetry();
     try {
       const st = await native.getState();
-      if (scope !== this.profileScope || (st.profileScope && st.profileScope !== scope)) return false;
+      if (scope !== this.profileScope || operation !== this.queueOpSeq || this.pendingNativeLoad !== null ||
+          (st.profileScope && st.profileScope !== scope)) return false;
       const hasItems = (st.mediaItemCount ?? 0) > 0 || Boolean(st.trackId);
       if (!hasItems) {
         // Service has no active media items — ensure UI NEVER claims `playing: true`!
@@ -935,7 +1090,7 @@ class PlanadayMusicPlayerStore {
       if (typeof st.offline === 'boolean') this.state.playingOffline = st.offline;
       if (typeof st.positionMs === 'number') this.state.positionSec = st.positionMs / 1000;
       if (typeof st.durationMs === 'number' && st.durationMs > 0) this.state.durationSec = st.durationMs / 1000;
-      if (typeof st.shuffle === 'boolean') this.state.shuffle = st.shuffle;
+      this.wantsPlayback = Boolean(st.playWhenReady);
       if (st.repeatMode) this.state.repeatMode = st.repeatMode;
       if (typeof st.speed === 'number' && st.speed > 0) this.state.speed = st.speed;
       if (this.state.currentTrack) {
@@ -957,18 +1112,26 @@ class PlanadayMusicPlayerStore {
   public async hydratePersistedState(profileScope: string): Promise<void> {
     const operation = this.queueOpSeq;
     try {
-      const saved = await this.queueStore.load(`player_state_${profileScope}`);
+      const [saved, cursor] = await Promise.all([
+        this.queueStore.load(`player_state_${profileScope}`),
+        getNativeMediaPlugin()?.readPlaybackCursor?.({ profileScope }).catch(() => null),
+      ]);
       if (profileScope !== this.profileScope || operation !== this.queueOpSeq) return;
       this.readyQueueScope = profileScope;
       if (saved) {
-        this.state.queue = saved.queue || [];
-        this.unshuffledQueue = saved.unshuffledQueue?.length ? saved.unshuffledQueue : [...this.state.queue];
+        const legacy = saved.queue || [];
+        this.state.queue = legacy.map(track => track.queueEntryId ? track : newQueueEntry(track));
+        this.unshuffledQueue = saved.unshuffledQueue?.length
+          ? matchQueueEntries(saved.unshuffledQueue, this.state.queue) : this.state.queue;
         this.state.currentIndex = saved.currentIndex ?? -1;
+        const nativeIndex = cursor?.entryId && (cursor.savedAtMs ?? 0) > Date.parse(saved.updatedAt)
+          ? this.state.queue.findIndex(track => track.queueEntryId === cursor.entryId) : -1;
+        if (nativeIndex >= 0) this.state.currentIndex = nativeIndex;
         this.state.currentTrack =
           this.state.currentIndex >= 0 && this.state.currentIndex < this.state.queue.length
             ? this.state.queue[this.state.currentIndex]
             : null;
-        this.state.positionSec = Math.max(0, saved.positionSec || 0);
+        this.state.positionSec = Math.max(0, nativeIndex >= 0 ? (cursor?.positionMs ?? 0) / 1000 : saved.positionSec || 0);
         this.state.durationSec = this.state.currentTrack?.durationSec || 0;
         this.state.shuffle = Boolean(saved.shuffle);
         if (saved.shuffleMode) this.state.shuffleMode = saved.shuffleMode;
@@ -1053,17 +1216,21 @@ class PlanadayMusicPlayerStore {
       el.crossOrigin = 'anonymous';
       el.preload = 'auto';
       el.addEventListener('timeupdate', () => {
+        if (!this.webTrackEntry || this.webTrackEntry !== this.state.currentTrack?.queueEntryId || el.seeking) return;
         this.state.positionSec = el.currentTime || 0;
         if (Number.isFinite(el.duration) && el.duration > 0) {
           this.state.durationSec = el.duration;
         }
         musicAnalytics.onProgressTick(this.state.positionSec, this.state.durationSec);
         this.maybeScrobbleCurrentTrack();
-        this.maybeCrossfadeOrPreloadNext();
         this.persistStateThrottled();
         this.emit(true);
       });
       el.addEventListener('playing', () => {
+        if (!this.wantsPlayback || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) {
+          el.pause();
+          return;
+        }
         this.state.playing = true;
         this.state.buffering = false;
         this.state.error = null;
@@ -1077,6 +1244,8 @@ class PlanadayMusicPlayerStore {
         this.emit();
       });
       el.addEventListener('waiting', () => {
+        if (!this.wantsPlayback || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
+        if (!this.state.buffering) this.recordDiagnostic('Browser player buffering');
         this.state.buffering = true;
         musicAnalytics.onPlaybackStateChange({
           playing: this.state.playing,
@@ -1087,6 +1256,7 @@ class PlanadayMusicPlayerStore {
         this.emit();
       });
       el.addEventListener('pause', () => {
+        if (!el.paused || !this.webTrackEntry || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
         this.state.playing = false;
         musicAnalytics.onPlaybackStateChange({
           playing: false,
@@ -1098,22 +1268,39 @@ class PlanadayMusicPlayerStore {
         this.persistStateNow();
       });
       el.addEventListener('ended', () => {
+        if (!el.ended || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
         void this.handleTrackEnded();
       });
       el.addEventListener('error', () => {
+        if (!this.webTrackEntry || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
         const track = this.state.currentTrack;
         const key = track ? `${track.serverId}:${track.id}` : null;
         const currentSrc = el.currentSrc || el.src || '';
         // A decode error is a problem with the file, not with the server address, so it never counts against the route.
-        const endpointSuspect = el.error?.code !== 3;
+        const endpointSuspect = el.error?.code === 2;
+        this.recordDiagnostic(endpointSuspect ? 'Browser network read error' : 'Browser audio source or decoder error');
+        if (this.state.playingOffline && track && this.failedProxyTrack !== key && this.getServerForTrack(track) &&
+            navigator.onLine) {
+          this.failedProxyTrack = key;
+          void this.loadWebTrackAtIndex(this.state.currentIndex, this.wantsPlayback, this.state.positionSec, true, 'replaced', true);
+          return;
+        }
+        if (!endpointSuspect && !/\/api\/navidrome\/media\//.test(currentSrc)) {
+          this.state.error = this.state.playingOffline
+            ? 'The downloaded file could not be played. Retry online or check this download.'
+            : 'This stream could not be decoded. Try another format or an available download.';
+          this.state.playing = this.state.buffering = false;
+          this.emit();
+          return;
+        }
         if (key && !this.state.playingOffline && this.failedProxyTrack !== key && /\/api\/navidrome\/media\//.test(currentSrc)) {
           this.failedProxyTrack = key;
-          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, this.state.playing || this.state.buffering, endpointSuspect);
+          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, endpointSuspect);
           return;
         }
         if (key && !this.state.playingOffline && this.streamFailoverAttempt !== key) {
           this.streamFailoverAttempt = key;
-          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, this.state.playing || this.state.buffering, endpointSuspect);
+          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, endpointSuspect);
           return;
         }
         this.state.error = 'Playback error — verify server reachability or download track for offline listening.';
@@ -1194,10 +1381,13 @@ class PlanadayMusicPlayerStore {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
     try {
       // Prefer durable loopback URL on Windows/Electron when available for reliable SMTC artwork display
-      const sessionSrc =
+      const candidate =
         resolved?.nativeFileUri && /^https?:\/\//i.test(resolved.nativeFileUri)
           ? resolved.nativeFileUri
           : coverUrl;
+      const url = candidate ? new URL(candidate, window.location.href) : null;
+      const sessionSrc = url && (url.protocol === 'blob:' || url.protocol === 'data:' ||
+        (url.origin === window.location.origin && url.pathname.startsWith('/offline-artwork/'))) ? candidate : '';
       const mimeType = resolved?.mimeType || 'image/jpeg';
       const sizes = resolved && resolved.width > 0 && resolved.height > 0 ? `${resolved.width}x${resolved.height}` : '512x512';
       navigator.mediaSession.metadata = new MediaMetadata({
@@ -1211,24 +1401,27 @@ class PlanadayMusicPlayerStore {
     }
   }
 
-  private async resolvePlayableUriForTrack(track: NavidromeTrack): Promise<{ uri: string; offline: boolean }> {
-    const offlineUri = await offlineMusicManager.resolveOfflinePlayableUrl(this.profileScope, track.serverId, track.id);
-    if (offlineUri) {
+  private async resolvePlayableUriForTrack(track: NavidromeTrack, skipOffline = false): Promise<{ uri: string; offline: boolean }> {
+    const profileScope = this.profileScope;
+    const srv = this.getServerForTrack(track);
+    const settings = this.activeSettings;
+    const offlineUri = skipOffline ? '' : await offlineMusicManager.resolveOfflinePlayableUrl(profileScope, track.serverId, track.id);
+    if (offlineUri && (this.activeSettings?.musicConfig?.playbackSource !== 'prefer_stream' || (typeof navigator !== 'undefined' && !navigator.onLine))) {
       return { uri: offlineUri, offline: true };
     }
-    const srv = this.getServerForTrack(track);
     if (!srv) {
-      return { uri: '', offline: false };
+      return { uri: offlineUri || '', offline: Boolean(offlineUri) };
     }
-    const quality = this.activeSettings?.musicConfig?.streamQuality ?? 'original';
+    const quality = settings?.musicConfig?.streamQuality ?? 'original';
     const q = getStreamQualityParams(quality);
     const url = await resolveNavidromeMediaUrl(
       srv,
       'stream',
       quality === 'original' ? { id: track.id, format: 'raw' } : { id: track.id, maxBitRate: q.maxBitRate, format: q.format },
-      { settings: this.activeSettings }
+      { settings }
     );
-    return { uri: url, offline: false };
+    if (url && offlineUri?.startsWith('blob:')) URL.revokeObjectURL(offlineUri);
+    return url ? { uri: url, offline: false } : { uri: offlineUri || '', offline: Boolean(offlineUri) };
   }
 
   private async resolveNativePayload(track: NavidromeTrack, queueIndex = -1): Promise<{ payload: NativeMediaItemPayload | null; offline: boolean }> {
@@ -1238,39 +1431,11 @@ class PlanadayMusicPlayerStore {
     const queueSource = this.state.activeQueueSource ?? undefined;
     const resolved = await this.resolvePlayableUriForTrack(track);
     if (profileScope !== this.profileScope || !resolved.uri) return { payload: null, offline: resolved.offline };
-    const srv = this.getServerForTrack(track);
-
-    // Unified artwork resolution (manual override > pinned local > cached > embedded > trusted provider).
-    // Native Media3 NEVER receives an inaccessible WebView blob: URL!
-    const artResolved = await musicArtworkManager
-      .resolveArtwork(
-        trackToArtworkTarget(track, {
-          profileScope,
-          server: srv,
-          variant: 'full',
-          settings: this.activeSettings,
-          allowRemoteFetch: !resolved.offline,
-        })
-      )
-      .catch(() => null);
-    if (profileScope !== this.profileScope) return { payload: null, offline: false };
-
-    const artworkFileUri =
-      artResolved?.nativeFileUri && artResolved.nativeFileUri.startsWith('file://')
-        ? artResolved.nativeFileUri
-        : '';
-    const safeRemoteArtworkUrl =
-      !artworkFileUri && artResolved?.webUrl && /^https?:\/\//i.test(artResolved.webUrl)
-        ? artResolved.webUrl
-        : !artworkFileUri && !resolved.offline && track.coverArt && srv
-          ? await resolveNavidromeMediaUrl(srv, 'getCoverArt', { id: track.coverArt, size: 512 }, { settings: this.activeSettings }).catch(() => '')
-          : '';
-    if (profileScope !== this.profileScope) return { payload: null, offline: false };
-
     return {
       offline: resolved.offline,
       payload: {
         id: track.id,
+        queueEntryId: track.queueEntryId,
         profileScope,
         serverId: track.serverId,
         queueIndex,
@@ -1278,9 +1443,9 @@ class PlanadayMusicPlayerStore {
         title: track.title,
         artist: track.artist,
         album: track.album,
-        artworkUrl: safeRemoteArtworkUrl,
-        artworkFileUri,
         offline: resolved.offline,
+        gainScale: computeReplayGainLinear(track, this.activeSettings?.musicConfig?.replayGainMode ?? 'track',
+          Boolean(this.activeSettings?.musicConfig?.normalizeVolume)),
         durationSec: track.durationSec || 0,
         starred: track.starred,
         ratingHalfStars: musicRatings.getCachedHalfStars(profileScope, track.serverId, track.id),
@@ -1309,14 +1474,6 @@ class PlanadayMusicPlayerStore {
     const srv = this.getServerForTrack(track);
 
     // Prevent displaying a previous track's cover while resolving a newly selected track
-    const prevKey = this.state.currentArtwork ? `${this.state.currentTrack?.serverId}:${this.state.currentTrack?.id}` : '';
-    const nextKey = `${track.serverId}:${track.id}`;
-    if (prevKey && prevKey !== nextKey && this.state.currentCoverUrl) {
-      this.state.currentCoverUrl = '';
-      this.state.currentArtwork = null;
-      this.emit();
-    }
-
     const resolved = await musicArtworkManager
       .resolveArtwork(
         trackToArtworkTarget(track, {
@@ -1358,8 +1515,7 @@ class PlanadayMusicPlayerStore {
     const native = getNativeMediaPlugin();
     if (native?.updateTrackArtwork && resolved) {
       const nativeFileUri = resolved.nativeFileUri?.startsWith('file://') ? resolved.nativeFileUri : '';
-      const safeRemoteUrl = !nativeFileUri && /^https?:\/\//i.test(resolved.webUrl) ? resolved.webUrl : '';
-      if (nativeFileUri || safeRemoteUrl || resolved.source === 'placeholder') {
+      if (nativeFileUri || resolved.source === 'placeholder') {
         void native
           .updateTrackArtwork({
             profileScope: scope,
@@ -1367,7 +1523,6 @@ class PlanadayMusicPlayerStore {
             trackId: track.id,
             albumId: track.albumId,
             artworkFileUri: nativeFileUri,
-            artworkUrl: safeRemoteUrl,
           })
           .catch(() => undefined);
       }
@@ -1378,8 +1533,7 @@ class PlanadayMusicPlayerStore {
   }
 
   /**
-   * Starts playback of a queue with fast parallel lead-window resolution on Native Media3
-   * (eliminating slow sequential ticket loops!) and progressive background queue hydration.
+   * Resolves the selected track first and fills the native queue in the background.
    */
   public async playQueue(
     tracks: NavidromeTrack[],
@@ -1400,17 +1554,24 @@ class PlanadayMusicPlayerStore {
     if (!tracks.length) return;
     this.ensureCoordinatorHooks();
     const opSeq = ++this.queueOpSeq;
+    this.transportIntent++;
+    this.wantsPlayback = autoPlay;
     if (!opts.preserveRenewalAttempt) this.nativeRenewalAttempt = null;
     this.nativeNeedsReload = false;
     const safeIdx = Math.max(0, Math.min(tracks.length - 1, startIndex));
-    const leadTrack = tracks[safeIdx];
     const startPositionSec = Math.max(0, opts.startPositionSec ?? 0);
 
-    if (tracks !== this.state.queue) this.state.queue = [...tracks];
+    if (tracks !== this.state.queue) this.state.queue = tracks.map(newQueueEntry);
+    tracks = this.state.queue;
     if (!opts.unshuffledSource) this.unshuffledQueue = this.state.queue;
-    else if (opts.unshuffledSource !== this.unshuffledQueue) this.unshuffledQueue = [...opts.unshuffledSource];
+    else if (opts.unshuffledSource !== this.unshuffledQueue) {
+      this.unshuffledQueue = matchQueueEntries(opts.unshuffledSource.map(item => ({ ...item, queueEntryId: undefined })), tracks);
+    }
+    const leadTrack = tracks[safeIdx];
     this.state.currentIndex = safeIdx;
+    if (this.state.currentTrack?.queueEntryId !== leadTrack.queueEntryId) this.clearDisplayedArtwork();
     this.state.currentTrack = leadTrack;
+    this.state.playing = false;
     this.state.positionSec = startPositionSec;
     this.state.durationSec = leadTrack.durationSec || 0;
     this.state.error = null;
@@ -1427,24 +1588,17 @@ class PlanadayMusicPlayerStore {
 
     const native = getNativeMediaPlugin();
     if (native) {
+      this.pendingNativeLoad = opSeq;
+      void native.pause().catch(() => undefined);
       if (this.htmlAudio) {
         try { this.htmlAudio.pause(); } catch { /* ignore */ }
       }
 
-      // Resolve lead track + immediate 12-track window in parallel so playback starts in ~150ms!
-      const immediateEnd = Math.min(tracks.length, safeIdx + 12);
-      const immediateSlice = tracks.slice(safeIdx, immediateEnd);
-      const immediateResolved = await mapWithConcurrency(immediateSlice, 6, (t, i) => this.resolveNativePayload(t, safeIdx + i));
-      if (opSeq !== this.queueOpSeq) return; // Superseded by newer play intent!
-
-      const immediateItems: NativeMediaItemPayload[] = [];
-      let leadOffline = false;
-      for (let i = 0; i < immediateResolved.length; i++) {
-        if (i === 0) leadOffline = immediateResolved[i].offline;
-        if (immediateResolved[i].payload) immediateItems.push(immediateResolved[i].payload!);
-      }
-
-      if (!immediateResolved[0]?.payload) {
+      const { payload, offline: leadOffline } = await this.resolveNativePayload(leadTrack, safeIdx)
+        .catch(() => ({ payload: null, offline: false }));
+      if (opSeq !== this.queueOpSeq) return;
+      if (!payload) {
+        this.pendingNativeLoad = null;
         this.state.error = 'No playable online or offline source is available for the selected track.';
         this.state.playing = false;
         this.state.buffering = false;
@@ -1455,21 +1609,35 @@ class PlanadayMusicPlayerStore {
       this.state.playingOffline = leadOffline;
       this.state.pipelineInfo = formatTrackPipelineInfo(leadTrack, leadOffline, this.activeSettings?.musicConfig);
       try {
+        const appliedSeek = this.seekIntent;
+        const appliedIntent = this.transportIntent;
         const result = await native.setQueue({
-          items: immediateItems,
+          items: [payload],
           startIndex: 0,
-          startPositionMs: Math.round(startPositionSec * 1000),
-          autoPlay,
+          startPositionMs: Math.round(this.state.positionSec * 1000),
+          autoPlay: this.wantsPlayback,
+          volume: this.state.volume * this.state.duckFactor,
+          playbackSpeed: this.state.speed,
+          repeatMode: this.state.repeatMode,
+          revision: opSeq,
+          order: this.getQueueEntryOrder(),
         });
         if (opSeq !== this.queueOpSeq) return;
         if (!result.ok) throw new Error('Native Android Media3 did not load the playback queue.');
+        if (appliedSeek !== this.seekIntent) {
+          await native.seekTo({ positionMs: Math.round(this.state.positionSec * 1000) });
+        }
+        if (opSeq !== this.queueOpSeq) return;
+        if (appliedIntent !== this.transportIntent && this.wantsPlayback) await native.play();
         const nativeState = await native.getState().catch(() => null);
         if (opSeq !== this.queueOpSeq) return;
+        this.pendingNativeLoad = null;
+        this.syncNativeQueueOrder();
         this.applyVolumeToBackend();
         if (this.state.speed !== 1.0) void native.setPlaybackSpeed({ speed: this.state.speed }).catch(() => undefined);
         if (this.state.repeatMode !== 'off') void native.setRepeatMode({ mode: this.state.repeatMode }).catch(() => undefined);
-        this.state.playing = Boolean(nativeState?.playing);
-        this.state.buffering = Boolean(!nativeState?.ended && !this.state.playing && (nativeState?.playWhenReady ?? autoPlay));
+        this.state.playing = this.wantsPlayback && Boolean(nativeState?.playing);
+        this.state.buffering = this.wantsPlayback && Boolean(!nativeState?.ended && !this.state.playing && (nativeState?.playWhenReady ?? autoPlay));
         void this.refreshCoverArtForTrack(leadTrack);
         void this.syncNativeCustomActions(leadTrack);
         if (!native.readPlaybackJournal) void musicAnalytics.startTrackSession({
@@ -1489,11 +1657,14 @@ class PlanadayMusicPlayerStore {
         this.emit();
 
         // Progressively hydrate remaining tracks in background without blocking initial audio start!
-        if (native.appendQueueItems && (immediateEnd < tracks.length || safeIdx > 0)) {
-          void this.hydrateRemainingNativeQueue(opSeq, tracks, safeIdx, immediateEnd);
+        if (native.appendQueueItems && this.state.queue.length > 1) {
+          const index = this.state.queue.findIndex(track => track.queueEntryId === leadTrack.queueEntryId);
+          if (index >= 0) void this.hydrateRemainingNativeQueue(opSeq, this.state.queue, index, index + 1).catch(() => undefined);
         }
-      } catch (err) {
-        this.state.error = err instanceof Error ? err.message : 'Native Android Media3 failed to start playback.';
+      } catch {
+        if (opSeq !== this.queueOpSeq) return;
+        this.pendingNativeLoad = null;
+        this.state.error = 'Native Android Media3 failed to start playback.';
         this.state.playing = false;
         this.state.buffering = false;
         this.emit();
@@ -1516,9 +1687,7 @@ class PlanadayMusicPlayerStore {
       const resolved = await mapWithConcurrency(chunk, 6, (t, i) => this.resolveNativePayload(t, cursor + i));
       if (opSeq !== this.queueOpSeq) return;
       const items = resolved.map((r) => r.payload).filter((p): p is NativeMediaItemPayload => Boolean(p));
-      if (items.length) {
-        await native.appendQueueItems({ items }).catch(() => undefined);
-      }
+      await this.appendNativeQueueItems(opSeq, items);
     }
 
     // 2. Prepend tracks before safeIdx so Previous button works seamlessly too
@@ -1529,17 +1698,23 @@ class PlanadayMusicPlayerStore {
       const resolved = await mapWithConcurrency(beforeSlice, 6, (t, i) => this.resolveNativePayload(t, start + i));
       if (opSeq !== this.queueOpSeq) return;
       const items = resolved.map((r) => r.payload).filter((p): p is NativeMediaItemPayload => Boolean(p));
-      if (items.length) {
-        await native.appendQueueItems({ items, insertAt: 0 }).catch(() => undefined);
-      }
+      await this.appendNativeQueueItems(opSeq, items);
     }
+  }
+
+  private getQueueEntryOrder(): string[] {
+    return this.state.queue.flatMap(item => item.queueEntryId ? [item.queueEntryId] : []);
+  }
+
+  private async appendNativeQueueItems(revision: number, items: NativeMediaItemPayload[]) {
+    if (revision !== this.queueOpSeq || !items.length) return;
+    await getNativeMediaPlugin()?.appendQueueItems?.({ items, revision }).catch(() => undefined);
   }
 
   private async recoverStreamOnAlternateEndpoint(
     track: NavidromeTrack,
     attemptKey: string,
     resumeSec: number,
-    shouldPlay: boolean,
     endpointSuspect = true
   ): Promise<boolean> {
     const server = this.getServerForTrack(track);
@@ -1556,7 +1731,7 @@ class PlanadayMusicPlayerStore {
       });
     }
     invalidateNavidromeUrlCaches(server.id);
-    this.state.buffering = true;
+    this.state.buffering = this.wantsPlayback;
     this.state.error = null;
     this.emit();
 
@@ -1577,7 +1752,7 @@ class PlanadayMusicPlayerStore {
     // `renewing = true` keeps the listening session (no duplicate listen). Resume from the latest position, so a seek
     // made while recovery ran is kept; resumeSec is the position when the error happened.
     const latestSec = Number.isFinite(this.state.positionSec) ? this.state.positionSec : resumeSec;
-    return this.loadWebTrackAtIndex(this.state.currentIndex, shouldPlay, Math.max(0, latestSec), true).catch(() => false);
+    return this.loadWebTrackAtIndex(this.state.currentIndex, this.wantsPlayback, Math.max(0, latestSec), true).catch(() => false);
   }
 
   private async loadWebTrackAtIndex(
@@ -1585,17 +1760,25 @@ class PlanadayMusicPlayerStore {
     autoPlay: boolean,
     resumeSec = 0,
     renewing = false,
-    previousEndReason: 'auto_ended' | 'manual_skip' | 'replaced' = 'replaced'
+    previousEndReason: 'auto_ended' | 'manual_skip' | 'replaced' = 'replaced',
+    skipOffline = false
   ): Promise<boolean> {
     const track = this.state.queue[index];
     if (!track) return false;
     const sequence = ++this.webLoadSequence;
+    this.wantsPlayback = autoPlay;
+    this.webLoadInFlight = true;
+    this.webTrackEntry = undefined;
+    this.htmlAudio?.pause();
     if (!renewing) {
+      musicAnalytics.cancelPendingSessionStart();
       this.failedProxyTrack = null;
       this.streamFailoverAttempt = null;
     }
     this.state.currentIndex = index;
+    if (this.state.currentTrack?.queueEntryId !== track.queueEntryId) this.clearDisplayedArtwork();
     this.state.currentTrack = track;
+    this.state.playing = false;
     this.state.positionSec = Math.max(0, resumeSec);
     this.state.durationSec = track.durationSec || 0;
     this.state.error = null;
@@ -1607,13 +1790,15 @@ class PlanadayMusicPlayerStore {
       this.activeObjectUrl = null;
     }
 
-    const resolved = await this.resolvePlayableUriForTrack(track);
+    const resolved = await this.resolvePlayableUriForTrack(track, skipOffline).catch(() => ({ uri: '', offline: false }));
     if (sequence !== this.webLoadSequence) {
       if (resolved.uri.startsWith('blob:')) URL.revokeObjectURL(resolved.uri);
       return false;
     }
     if (!resolved.uri) {
-      this.state.error = 'Server unreachable and track is not downloaded for offline playback.';
+      this.webLoadInFlight = false;
+      this.state.error = skipOffline ? 'The downloaded file could not be played and an online stream was unavailable.'
+        : 'Server unreachable and track is not downloaded for offline playback.';
       this.state.playing = false;
       this.state.buffering = false;
       this.emit();
@@ -1629,51 +1814,58 @@ class PlanadayMusicPlayerStore {
 
     const el = this.ensureWebAudioElement();
     if (!el) {
+      this.webLoadInFlight = false;
       this.state.playing = false;
       this.state.buffering = false;
       this.emit();
       return false;
     }
 
-    if (resumeSec > 0) {
-      const seekResume = () => {
-        if (sequence === this.webLoadSequence) {
-          try {
-            el.currentTime = Math.min(resumeSec, Number.isFinite(el.duration) && el.duration > 0 ? el.duration : resumeSec);
-          } catch {
-            // ignore
-          }
-        }
-      };
-      el.addEventListener('loadedmetadata', seekResume, { once: true });
-    }
+    el.addEventListener('loadedmetadata', () => {
+      if (sequence !== this.webLoadSequence) return;
+      const position = this.state.positionSec;
+      if (position > 0) el.currentTime = Math.min(position, Number.isFinite(el.duration) ? el.duration : position);
+    }, { once: true });
     el.src = resolved.uri;
+    this.webTrackEntry = track.queueEntryId;
     el.playbackRate = this.state.speed;
     this.applyVolumeToBackend();
 
-    if (autoPlay) {
+    if (!renewing) {
+      void musicAnalytics.startTrackSession({
+        profileScope: this.profileScope,
+        track,
+        offline: resolved.offline,
+        startPositionSec: this.state.positionSec,
+        playing: false,
+        speed: this.state.speed,
+        playlistId: this.state.activePlaylistId ?? undefined,
+        playlistName: this.state.activePlaylistName ?? undefined,
+        queueSource: this.state.activeQueueSource ?? undefined,
+        source: 'planaday_web',
+        previousEndReason,
+      }).then(() => {
+        if (sequence !== this.webLoadSequence || el.paused) return;
+        musicAnalytics.onPlaybackStateChange({
+          playing: this.state.playing,
+          buffering: this.state.buffering,
+          positionSec: this.state.positionSec,
+          durationSec: this.state.durationSec,
+          speed: this.state.speed,
+        });
+      });
+    }
+    this.webLoadInFlight = false;
+    if (this.wantsPlayback) {
       if (this.audioCtx?.state === 'suspended') {
         void this.audioCtx.resume().catch(() => undefined);
       }
       try {
         await el.play();
-        if (sequence !== this.webLoadSequence) return false;
+        if (sequence !== this.webLoadSequence || !this.wantsPlayback) return false;
         this.state.playing = true;
         this.state.buffering = false;
         if (!renewing) {
-          void musicAnalytics.startTrackSession({
-            profileScope: this.profileScope,
-            track,
-            offline: resolved.offline,
-            startPositionSec: resumeSec,
-            playing: true,
-            speed: this.state.speed,
-            playlistId: this.state.activePlaylistId ?? undefined,
-            playlistName: this.state.activePlaylistName ?? undefined,
-            queueSource: this.state.activeQueueSource ?? undefined,
-            source: 'planaday_web',
-            previousEndReason,
-          });
           if (this.activeShuffleScopeKey) {
             void markTrackPlayedInNoRepeatDeck(this.profileScope, this.activeShuffleScopeKey, track.id);
           }
@@ -1681,8 +1873,9 @@ class PlanadayMusicPlayerStore {
         }
         this.emit();
         return true;
-      } catch (err) {
-        this.state.error = err instanceof Error ? err.message : 'Browser blocked audio playback — tap Play again.';
+      } catch {
+        if (sequence !== this.webLoadSequence || !this.wantsPlayback) return false;
+        this.state.error = 'Audio playback could not start. Tap Play to retry.';
         this.state.playing = false;
         this.state.buffering = false;
         this.emit();
@@ -1702,16 +1895,18 @@ class PlanadayMusicPlayerStore {
     if (remaining > 3) return;
     const srv = this.getServerForTrack(this.state.currentTrack);
     if (!srv) return;
+    const queueRevision = this.queueOpSeq;
+    const seed = this.state.activeRadioSeed;
     this.extendingRadio = true;
     try {
       const existingIds = new Set(this.state.queue.map((t) => t.id));
-      const res = await generateRadioTracks(srv, this.state.activeRadioSeed, {
+      const res = await generateRadioTracks(srv, seed, {
         profileScope: this.profileScope,
         prefs: { ...(this.activeSettings?.musicConfig?.radioPrefs ?? {}), size: 20 },
         excludeTrackIds: existingIds,
         settings: this.activeSettings,
       });
-      if (res.tracks.length > 0) {
+      if (this.queueOpSeq === queueRevision && this.state.activeRadioSeed === seed && res.tracks.length > 0) {
         this.addToQueue(res.tracks);
       }
     } catch {
@@ -1721,36 +1916,19 @@ class PlanadayMusicPlayerStore {
     }
   }
 
-  private maybeCrossfadeOrPreloadNext() {
-    const nextIdx = this.getNextTrackIndex();
-    if (nextIdx < 0 || !this.activeSettings?.musicConfig?.gaplessEnabled) return;
-    const rem = this.state.durationSec - this.state.positionSec;
-    if (rem > 0 && rem <= 12 && !this.preloadAudio) {
-      const nextTrack = this.state.queue[nextIdx];
-      if (!nextTrack) return;
-      void this.resolvePlayableUriForTrack(nextTrack).then((res) => {
-        if (!res.uri || typeof Audio === 'undefined') return;
-        const pre = new Audio();
-        pre.preload = 'auto';
-        pre.src = res.uri;
-        this.preloadAudio = pre;
-      });
-    }
-  }
-
-  private getNextTrackIndex(): number {
+  private getNextTrackIndex(automatic = true): number {
     if (!this.state.queue.length) return -1;
-    if (this.state.repeatMode === 'one') return this.state.currentIndex;
+    if (automatic && this.state.repeatMode === 'one') return this.state.currentIndex;
     const next = this.state.currentIndex + 1;
     if (next < this.state.queue.length) return next;
     return this.state.repeatMode === 'all' ? 0 : -1;
   }
 
   private async handleTrackEnded() {
-    this.preloadAudio = null;
     const nextIdx = this.getNextTrackIndex();
     if (nextIdx < 0) {
-      await musicAnalytics.finalizeActiveSession('auto_ended', Date.now(), this.state.durationSec);
+      void musicAnalytics.finalizeActiveSession('auto_ended', Date.now(), this.state.durationSec);
+      this.wantsPlayback = false;
       this.state.playing = false;
       this.emit();
       this.persistStateNow();
@@ -1768,12 +1946,19 @@ class PlanadayMusicPlayerStore {
    */
   public async play(): Promise<void> {
     this.ensureCoordinatorHooks();
+    const intent = ++this.transportIntent;
+    this.wantsPlayback = true;
+    if (this.pendingNativeLoad !== null || this.webLoadInFlight) {
+      this.state.buffering = true;
+      this.emit();
+      return;
+    }
     const native = getNativeMediaPlugin();
     if (native) {
       try {
         const scope = this.profileScope;
         const st = await native.getState().catch(() => null);
-        if (scope !== this.profileScope) return;
+        if (scope !== this.profileScope || intent !== this.transportIntent) return;
         const hasLoadedNativeQueue = !this.nativeNeedsReload && (!st?.profileScope || st.profileScope === scope) &&
           ((st?.mediaItemCount ?? 0) > 0 || Boolean(st?.trackId));
         if (!hasLoadedNativeQueue) {
@@ -1781,6 +1966,7 @@ class PlanadayMusicPlayerStore {
           if (!this.state.queue.length || !this.state.currentTrack) {
             await this.hydratePersistedState(this.profileScope);
           }
+          if (intent !== this.transportIntent) return;
           if (!this.state.queue.length || !this.state.currentTrack) {
             this.state.playing = false;
             this.state.error = 'Queue is empty — select a song, album, or playlist to play.';
@@ -1794,14 +1980,15 @@ class PlanadayMusicPlayerStore {
         const res = await native.play();
         if (!res.ok) throw new Error('Native Android Media3 could not start playback.');
         const post = await native.getState().catch(() => null);
-        if (scope !== this.profileScope || (post?.profileScope && post.profileScope !== scope)) return;
+        if (intent !== this.transportIntent || scope !== this.profileScope || (post?.profileScope && post.profileScope !== scope)) return;
         this.state.playing = Boolean(post?.playing ?? res.playing);
         this.state.buffering = Boolean(!this.state.playing && !post?.ended && (post?.buffering || post?.playWhenReady));
         this.state.error = null;
         this.emit();
-      } catch (err) {
+      } catch {
+        if (intent !== this.transportIntent) return;
         this.state.playing = false;
-        this.state.error = err instanceof Error ? err.message : 'Unable to resume native audio playback.';
+        this.state.error = 'Unable to resume native audio playback.';
         this.emit();
       }
       return;
@@ -1811,6 +1998,7 @@ class PlanadayMusicPlayerStore {
     if (!this.state.currentTrack && this.state.queue.length === 0) {
       await this.hydratePersistedState(this.profileScope);
     }
+    if (intent !== this.transportIntent) return;
     if (!this.state.currentTrack) {
       this.state.playing = false;
       this.emit();
@@ -1818,24 +2006,29 @@ class PlanadayMusicPlayerStore {
     }
     const needsReload =
       !this.htmlAudio ||
+      this.webTrackEntry !== this.state.currentTrack.queueEntryId ||
       !this.htmlAudio.src ||
+      this.htmlAudio.ended ||
       Boolean(this.htmlAudio.error) ||
       this.htmlAudio.networkState === 3; // NETWORK_NO_SOURCE (expired ticket!)
 
     if (needsReload) {
-      await this.loadWebTrackAtIndex(Math.max(0, this.state.currentIndex), true, this.state.positionSec);
+      await this.loadWebTrackAtIndex(Math.max(0, this.state.currentIndex), true, this.htmlAudio?.ended ? 0 : this.state.positionSec);
       return;
     }
 
     if (this.audioCtx?.state === 'suspended') {
       await this.audioCtx.resume().catch(() => undefined);
     }
+    if (intent !== this.transportIntent) return;
     try {
       await this.htmlAudio!.play();
+      if (intent !== this.transportIntent) return;
       this.state.playing = true;
       this.state.error = null;
       this.emit();
     } catch {
+      if (intent !== this.transportIntent) return;
       // Ticket may have expired while paused — transparently renew media URL once at current position!
       const ok = await this.loadWebTrackAtIndex(Math.max(0, this.state.currentIndex), true, this.state.positionSec, true);
       if (!ok) {
@@ -1846,13 +2039,12 @@ class PlanadayMusicPlayerStore {
   }
 
   public async pause(): Promise<void> {
+    this.transportIntent++;
+    this.wantsPlayback = false;
     const native = getNativeMediaPlugin();
-    if (native) {
-      await native.pause().catch(() => undefined);
-    } else {
-      this.htmlAudio?.pause();
-    }
+    const paused = native ? native.pause().catch(() => undefined) : this.htmlAudio?.pause();
     this.state.playing = false;
+    this.state.buffering = false;
     musicAnalytics.onPlaybackStateChange({
       playing: false,
       buffering: false,
@@ -1861,12 +2053,20 @@ class PlanadayMusicPlayerStore {
     });
     this.emit();
     this.persistStateNow();
+    await paused;
   }
 
   public async stopForAccountChange(): Promise<void> {
     this.persistStateNow();
     this.webLoadSequence++;
     this.queueOpSeq++;
+    this.transportIntent++;
+    this.wantsPlayback = false;
+    this.pendingNativeLoad = null;
+    this.webLoadInFlight = false;
+    this.webTrackEntry = undefined;
+    musicAnalytics.cancelPendingSessionStart();
+    this.playbackDiagnostics = [];
     await musicAnalytics.finalizeActiveSession('stopped');
     const track = this.state.currentTrack;
     this.failedProxyTrack = track ? `${track.serverId}:${track.id}` : null;
@@ -1893,18 +2093,28 @@ class PlanadayMusicPlayerStore {
   }
 
   public async togglePlayPause(): Promise<void> {
-    if (this.state.playing) await this.pause();
+    if (this.state.playing || (this.state.buffering && this.wantsPlayback)) await this.pause();
     else await this.play();
   }
 
   public async next(): Promise<void> {
     const native = getNativeMediaPlugin();
     if (native) {
+      const index = this.getNextTrackIndex(false);
+      if (index < 0) return;
+      if (this.pendingNativeLoad !== null) {
+        await this.replayQueue(index, this.wantsPlayback, 0);
+        return;
+      }
       this.pendingNativeTrackReason = 'manual_skip';
-      await native.next().catch(() => undefined);
+      const operation = this.queueOpSeq;
+      const result = await native.next({ entryId: this.state.queue[index]?.queueEntryId }).catch(() => null);
+      if (operation === this.queueOpSeq && result && !result.ok && this.state.queue[index]) {
+        await this.replayQueue(index, this.wantsPlayback || this.state.playing, 0);
+      }
       return;
     }
-    const idx = this.getNextTrackIndex();
+    const idx = this.getNextTrackIndex(false);
     if (idx >= 0) {
       await this.loadWebTrackAtIndex(idx, true, 0, false, 'manual_skip');
       this.persistStateNow();
@@ -1912,26 +2122,35 @@ class PlanadayMusicPlayerStore {
   }
 
   public async previous(): Promise<void> {
-    const native = getNativeMediaPlugin();
-    if (native) {
-      if (this.state.positionSec > 3.5) {
-        musicAnalytics.onExplicitSeek(this.state.positionSec, 0);
-      } else {
-        this.pendingNativeTrackReason = 'manual_skip';
-      }
-      await native.previous().catch(() => undefined);
-      return;
-    }
     if (this.state.positionSec > 3.5) {
       await this.seekTo(0);
       return;
     }
-    const prevIdx =
-      this.state.currentIndex > 0
-        ? this.state.currentIndex - 1
-        : this.state.repeatMode === 'all'
-          ? this.state.queue.length - 1
-          : 0;
+    const prevIdx = this.state.currentIndex > 0
+      ? this.state.currentIndex - 1
+      : this.state.repeatMode === 'all' ? this.state.queue.length - 1 : this.state.currentIndex;
+    const native = getNativeMediaPlugin();
+    if (native) {
+      if (prevIdx < 0 || prevIdx === this.state.currentIndex) {
+        await this.seekTo(0);
+        return;
+      }
+      if (this.pendingNativeLoad !== null) {
+        await this.replayQueue(prevIdx, this.wantsPlayback, 0);
+        return;
+      }
+      this.pendingNativeTrackReason = 'manual_skip';
+      const operation = this.queueOpSeq;
+      const result = await native.previous({ entryId: this.state.queue[prevIdx]?.queueEntryId }).catch(() => null);
+      if (operation === this.queueOpSeq && result && !result.ok && this.state.queue[prevIdx]) {
+        await this.replayQueue(prevIdx, this.wantsPlayback || this.state.playing, 0);
+      }
+      return;
+    }
+    if (prevIdx === this.state.currentIndex) {
+      await this.seekTo(0);
+      return;
+    }
     if (prevIdx >= 0 && prevIdx < this.state.queue.length) {
       await this.loadWebTrackAtIndex(prevIdx, true, 0, false, 'manual_skip');
       this.persistStateNow();
@@ -1939,16 +2158,19 @@ class PlanadayMusicPlayerStore {
   }
 
   public async seekTo(positionSec: number): Promise<void> {
+    if (!Number.isFinite(positionSec)) return;
+    this.seekIntent++;
     const fromSec = this.state.positionSec;
     const clamped = Math.max(0, Math.min(this.state.durationSec || 99999, positionSec));
     musicAnalytics.onExplicitSeek(fromSec, clamped);
     this.state.positionSec = clamped;
     const native = getNativeMediaPlugin();
-    if (native) {
+    if (native && this.pendingNativeLoad === null) {
       await native.seekTo({ positionMs: Math.round(clamped * 1000) }).catch(() => undefined);
-    } else if (this.htmlAudio) {
+    } else if (this.htmlAudio && this.webTrackEntry === this.state.currentTrack?.queueEntryId && this.htmlAudio.readyState > 0) {
       this.htmlAudio.currentTime = clamped;
     }
+    this.lastProgressEmission = 0;
     this.emit(true);
     this.persistStateThrottled();
   }
@@ -2008,6 +2230,8 @@ class PlanadayMusicPlayerStore {
     const nextEnabled = !this.state.shuffle;
     this.state.shuffle = nextEnabled;
     const current = this.state.currentTrack;
+    const operation = this.queueOpSeq;
+    const source = this.state.queue;
 
     if (nextEnabled && this.state.queue.length > 1) {
       if (!this.unshuffledQueue.length) this.unshuffledQueue = [...this.state.queue];
@@ -2020,19 +2244,23 @@ class PlanadayMusicPlayerStore {
         weights: this.activeSettings?.musicConfig?.shuffleWeights,
         anchorFirstTrackId: current?.id,
       }).then((res) => {
-        if (!this.state.shuffle || !res.tracks.length) return;
-        this.state.queue = res.tracks;
-        this.state.currentIndex = current ? Math.max(0, res.tracks.findIndex((t) => t.id === current.id)) : 0;
+        if (!this.state.shuffle || this.queueOpSeq !== operation || this.state.queue !== source || !res.tracks.length) return;
+        const playing = this.state.currentTrack;
+        const shuffledIds = new Set(res.tracks.map(track => track.queueEntryId));
+        const allEntries = [...res.tracks, ...source.filter(track => !shuffledIds.has(track.queueEntryId))];
+        const queue = playing ? [playing, ...allEntries.filter(track => track.queueEntryId !== playing.queueEntryId)] : allEntries;
+        this.state.queue = queue;
+        this.state.currentIndex = playing ? queue.findIndex(t => t.queueEntryId === playing.queueEntryId) : 0;
+        this.syncNativeQueueOrder();
         this.emit();
         this.persistStateNow();
       });
     } else if (!nextEnabled && this.unshuffledQueue.length > 0) {
       this.state.queue = [...this.unshuffledQueue];
-      this.state.currentIndex = current ? Math.max(0, this.state.queue.findIndex((t) => t.id === current.id)) : 0;
+      this.state.currentIndex = current ? this.state.queue.findIndex(t => t.queueEntryId === current.queueEntryId) : 0;
+      this.syncNativeQueueOrder();
     }
 
-    const native = getNativeMediaPlugin();
-    if (native) void native.setShuffle({ enabled: nextEnabled }).catch(() => undefined);
     this.emit();
     this.persistStateNow();
   }
@@ -2062,31 +2290,32 @@ class PlanadayMusicPlayerStore {
       void this.playQueue([track], 0, true);
       return;
     }
+    track = newQueueEntry(track);
     const insertAt = Math.min(this.state.queue.length, this.state.currentIndex + 1);
     const nextQ = [...this.state.queue];
     nextQ.splice(insertAt, 0, track);
     if (this.state.shuffle) {
       const original = [...this.unshuffledQueue];
       const current = this.state.currentTrack;
-      const after = current ? original.findIndex(item => item === current ||
-        (item.id === current.id && item.serverId === current.serverId)) : -1;
+      const after = current ? original.findIndex(item => item.queueEntryId === current.queueEntryId) : -1;
       original.splice(after < 0 ? original.length : after + 1, 0, track);
       this.unshuffledQueue = original;
     } else this.unshuffledQueue = nextQ;
     this.state.queue = nextQ;
+    this.syncNativeQueueOrder();
     this.emit();
     this.persistStateNow();
     const native = getNativeMediaPlugin();
     if (native?.appendQueueItems) {
       const operation = this.queueOpSeq;
       void this.resolveNativePayload(track, insertAt).then(({ payload }) => {
-        if (payload && operation === this.queueOpSeq) void native.appendQueueItems!({ items: [payload], insertAt }).catch(() => undefined);
-      });
+        if (payload) void this.appendNativeQueueItems(operation, [payload]);
+      }).catch(() => undefined);
     }
   }
 
   public addToQueue(tracks: NavidromeTrack | NavidromeTrack[]): void {
-    const list = Array.isArray(tracks) ? tracks : [tracks];
+    const list = (Array.isArray(tracks) ? tracks : [tracks]).map(newQueueEntry);
     if (!list.length) return;
     if (this.state.queue.length === 0) {
       void this.playQueue(list, 0, true);
@@ -2095,6 +2324,7 @@ class PlanadayMusicPlayerStore {
     const firstNewIndex = this.state.queue.length;
     this.state.queue = [...this.state.queue, ...list];
     this.unshuffledQueue = this.state.shuffle ? [...this.unshuffledQueue, ...list] : this.state.queue;
+    this.syncNativeQueueOrder();
     this.emit();
     this.persistStateNow();
     const native = getNativeMediaPlugin();
@@ -2102,8 +2332,8 @@ class PlanadayMusicPlayerStore {
       const operation = this.queueOpSeq;
       void mapWithConcurrency(list, 6, (t, index) => this.resolveNativePayload(t, firstNewIndex + index)).then((resolved) => {
         const items = resolved.map((r) => r.payload).filter((p): p is NativeMediaItemPayload => Boolean(p));
-        if (items.length && operation === this.queueOpSeq) void native.appendQueueItems!({ items }).catch(() => undefined);
-      });
+        void this.appendNativeQueueItems(operation, items);
+      }).catch(() => undefined);
     }
   }
 
@@ -2121,10 +2351,15 @@ class PlanadayMusicPlayerStore {
     this.state.queue = nextQ;
     this.state.currentIndex = cur;
     if (!this.state.shuffle) this.unshuffledQueue = nextQ;
-    const native = getNativeMediaPlugin();
-    if (native?.moveQueueItem) void native.moveQueueItem({ fromIndex: fromIdx, toIndex: toIdx }).catch(() => undefined);
+    this.syncNativeQueueOrder(fromIdx, toIdx);
     this.emit();
     this.persistStateNow();
+  }
+
+  private syncNativeQueueOrder(fromIndex = -1, toIndex = -1) {
+    void getNativeMediaPlugin()?.moveQueueItem?.({
+      fromIndex, toIndex, revision: this.queueOpSeq, order: this.getQueueEntryOrder(),
+    }).catch(() => undefined);
   }
 
   public removeQueueItem(index: number): void {
@@ -2132,28 +2367,42 @@ class PlanadayMusicPlayerStore {
     const removed = this.state.queue[index];
     const nextQ = this.state.queue.filter((_, i) => i !== index);
     if (this.state.shuffle) {
-      const originalIndex = this.unshuffledQueue.indexOf(removed);
-      const match = originalIndex >= 0 ? originalIndex : this.unshuffledQueue.findIndex(item =>
-        item.id === removed.id && item.serverId === removed.serverId);
-      if (match >= 0) this.unshuffledQueue = this.unshuffledQueue.filter((_, i) => i !== match);
+      this.unshuffledQueue = this.unshuffledQueue.filter(item => item.queueEntryId !== removed.queueEntryId);
     } else this.unshuffledQueue = nextQ;
     let cur = this.state.currentIndex;
     if (index < cur) cur--;
     else if (index === cur) cur = Math.min(cur, nextQ.length - 1);
     this.state.queue = nextQ;
     this.state.currentIndex = cur;
-    this.state.currentTrack = cur >= 0 ? nextQ[cur] : null;
     const native = getNativeMediaPlugin();
-    if (native?.removeQueueItem) void native.removeQueueItem({ index }).catch(() => undefined);
+    if (this.state.currentTrack?.queueEntryId === removed.queueEntryId) {
+      if (cur >= 0) {
+        void this.replayQueue(cur, this.wantsPlayback || this.state.playing, 0);
+        return;
+      }
+      this.queueOpSeq++;
+      this.pendingNativeLoad = null;
+      this.webLoadSequence++;
+      this.webLoadInFlight = false;
+      this.webTrackEntry = undefined;
+      void this.pause();
+      void native?.stop().catch(() => undefined);
+      void musicAnalytics.finalizeActiveSession('stopped');
+      this.state.currentTrack = null;
+      this.state.positionSec = this.state.durationSec = 0;
+      this.clearDisplayedArtwork();
+    } else if (native?.removeQueueItem) {
+      void native.removeQueueItem({ index, entryId: removed.queueEntryId, revision: this.queueOpSeq }).catch(() => undefined);
+    }
     this.emit();
     this.persistStateNow();
   }
 
   public clearQueue(): void {
-    this.queueOpSeq++;
     this.state.queue = this.state.currentTrack ? [this.state.currentTrack] : [];
     this.state.currentIndex = this.state.currentTrack ? 0 : -1;
     this.unshuffledQueue = [...this.state.queue];
+    this.syncNativeQueueOrder();
     void getNativeMediaPlugin()?.keepCurrentQueueItem?.().catch(() => undefined);
     this.emit();
     this.persistStateNow();
@@ -2180,8 +2429,10 @@ class PlanadayMusicPlayerStore {
     this.emit();
   }
 
-  public setNowPlayingOpen(open: boolean): void {
+  public setNowPlayingOpen(open: boolean, tab: 'player' | 'details' | 'queue' = 'player'): void {
     this.state.nowPlayingOpen = open;
+    this.state.queueDrawerOpen = open && tab === 'queue';
+    this.state.nowPlayingDetails = open && tab === 'details';
     if (typeof document !== 'undefined') {
       if (open) document.documentElement.setAttribute('data-now-playing-open', 'true');
       else document.documentElement.removeAttribute('data-now-playing-open');
@@ -2212,19 +2463,48 @@ class PlanadayMusicPlayerStore {
 
   private maybeScrobbleCurrentTrack(sessionId?: string, listenedSec?: number) {
     const track = this.state.currentTrack;
+    if (!track) return;
+    if (!sessionId) {
+      const active = musicAnalytics.getActiveSessionSnapshot();
+      if (!active || active.trackId !== track.id) return;
+      sessionId = active.sessionId;
+      listenedSec = active.listenedSec;
+    }
+    if (listenedSec === undefined) return;
+    this.scrobbleSession(this.profileScope, track, sessionId, listenedSec, this.state.durationSec);
+  }
+
+  private scrobbleSession(scope: string, track: NavidromeTrack, sessionId: string, listenedSec: number, durationSec: number) {
     const srv = this.getServerForTrack(track);
-    if (!track || !srv) return;
-    const key = sessionId || `${track.serverId}:${track.id}:${Math.floor(Date.now() / 600_000)}`;
+    const settings = this.activeSettings;
+    if (!srv || (settings?.musicConfig?.scrobbleNavidrome === false && !settings.musicConfig.scrobbleListenBrainz)) return;
+    const key = `${scope}:${sessionId}`;
     if (this.scrobbledTrackKeys.has(key)) return;
-    const threshold = Math.min(240, Math.max(20, (this.state.durationSec || track.durationSec || 60) * 0.5));
-    if ((listenedSec ?? this.state.positionSec) >= threshold) {
+    const threshold = Math.min(240, Math.max(20, (durationSec || track.durationSec || 60) * 0.5));
+    if (listenedSec >= threshold) {
       this.scrobbledTrackKeys.add(key);
-      if (this.activeSettings?.musicConfig?.scrobbleNavidrome !== false) {
-        void scrobbleNavidromeTrack(srv, track.id, true, { settings: this.activeSettings }).catch(() => undefined);
+      if (this.scrobbledTrackKeys.size > 256) {
+        const oldest = this.scrobbledTrackKeys.values().next().value;
+        if (oldest) this.scrobbledTrackKeys.delete(oldest);
       }
-      if (this.activeSettings?.musicConfig?.scrobbleListenBrainz) {
-        void submitListenBrainzScrobble(track).catch(() => undefined);
-      }
+      const receipts = offlineMusicDb.musicSyncMeta;
+      const receiptId = `player_scrobble:${scope}`;
+      // Claim before a non-repeatable write. A lost response is ambiguous and must never cause a replay.
+      void offlineMusicDb.transaction('rw', receipts, async () => {
+        const existing = await receipts.get(receiptId);
+        const values = Array.isArray(existing?.value) ? existing.value : [];
+        if (values.includes(sessionId)) return false;
+        await receipts.put({ id: receiptId, value: [...values.slice(-1023), sessionId] });
+        return true;
+      }).then(claimed => {
+        if (!claimed || scope !== this.profileScope) return;
+        if (settings?.musicConfig?.scrobbleNavidrome !== false) {
+          void scrobbleNavidromeTrack(srv, track.id, true, { settings }).catch(() => undefined);
+        }
+        if (settings?.musicConfig?.scrobbleListenBrainz) {
+          void submitListenBrainzScrobble(track).catch(() => undefined);
+        }
+      }).catch(() => undefined);
     }
   }
 

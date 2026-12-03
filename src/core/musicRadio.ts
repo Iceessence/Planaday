@@ -165,13 +165,14 @@ export async function generateRadioTracks(
     settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
     signal?: AbortSignal;
     onProgress?: (text: string) => void;
+    onArtistStarter?: (tracks: NavidromeTrack[]) => void;
     fetchImpl?: typeof fetch;
   }
 ): Promise<RadioGenerationResult> {
   const prefs: MusicRadioPreferences = { ...DEFAULT_RADIO_PREFS, ...(opts.prefs ?? {}) };
   const targetSize = Math.max(10, Math.min(200, prefs.size || 40));
-  const catalog = await musicCatalog.loadCatalog(opts.profileScope, server.id);
-
+  const catalogLoad = musicCatalog.loadCatalog(opts.profileScope, server.id);
+  const catalog = seed.kind === 'artist' && seed.artistId ? [] : await catalogLoad;
   let serverRecs: NavidromeTrack[] = [];
   let metadataPool: NavidromeTrack[] = [];
   let seedGenre = seed.genre;
@@ -185,6 +186,14 @@ export async function generateRadioTracks(
     opts.onProgress?.(`Querying Navidrome recommendations for ${seed.artistName || 'artist'}…`);
     serverRecs = await fetchSimilarSongs(server, seed.artistId, Math.max(30, targetSize), opts).catch(() => []);
     if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (serverRecs.length && opts.onArtistStarter) {
+      const artistAttribution = await loadArtistAttribution(opts.profileScope, { catalog: serverRecs });
+      if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      const starter = diversifyAndRankRadioPool(serverRecs, {
+        profileScope: opts.profileScope, prefs, excludeTrackIds: opts.excludeTrackIds, seedArtist, seedGenre, artistAttribution,
+      }).slice(0, 3);
+      if (starter.length) opts.onArtistStarter(starter);
+    }
     if (serverRecs.length < targetSize) {
       // Supplement transparently with artist's own albums + same-genre library tracks
       const artistDetail = await fetchArtistDetail(server, seed.artistId, opts).catch(() => null);
@@ -202,9 +211,10 @@ export async function generateRadioTracks(
         const genrePool = await fetchRandomSongs(server, { size: targetSize, genre: seedGenre, ...opts }).catch(() => []);
         metadataPool.push(...genrePool);
       }
-      if (catalog.length) {
+      const artistCatalog = await catalogLoad;
+      if (artistCatalog.length) {
         metadataPool.push(
-          ...catalog.filter(
+          ...artistCatalog.filter(
             (t) =>
               t.artistId === seed.artistId ||
               (seedArtist && t.artist.toLowerCase() === seedArtist.toLowerCase()) ||

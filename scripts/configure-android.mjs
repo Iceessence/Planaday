@@ -194,6 +194,9 @@ if (!gradle.includes('androidx.media3:media3-exoplayer')) {
 if (!gradle.includes('androidx.media3:media3-session')) {
   depsToInject.push("    implementation 'androidx.media3:media3-session:1.5.1'");
 }
+if (!gradle.includes('androidx.media3:media3-datasource-okhttp')) {
+  depsToInject.push("    implementation 'androidx.media3:media3-datasource-okhttp:1.5.1'");
+}
 if (depsToInject.length) {
   gradle = gradle.replace(/dependencies\s*\{/, `dependencies {\n${depsToInject.join('\n')}`);
 }
@@ -393,6 +396,10 @@ public class MainActivity extends BridgeActivity {
     private void dispatchPlanadayIntent(Intent intent) {
         if (intent == null) return;
         String action = intent.getStringExtra("planaday_action");
+        if ("open_music_notification".equals(action)) {
+            intent.removeExtra("planaday_action");
+            PlanadayMediaPlugin.openMediaNotification();
+        }
         if ("quick_rate_music".equals(action)) {
             PlanadayMediaPlugin.emitCustomAction("journal");
             if (getBridge() != null && getBridge().getWebView() != null) {

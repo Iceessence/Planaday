@@ -3,6 +3,7 @@ package com.dayplana.planner;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.audiofx.Equalizer;
@@ -26,6 +27,9 @@ import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.session.CommandButton;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
@@ -43,8 +47,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import okhttp3.OkHttpClient;
 
 /**
  * Native Android Jetpack Media3 / ExoPlayer MediaSessionService for Planaday Music.
@@ -75,6 +84,10 @@ public class PlanadayMediaService extends MediaSessionService {
     private Runnable fadeRunnable = null;
     private volatile String lastTransitionReason = "";
     private boolean updatingArtworkInPlace = false;
+    private boolean replacingCurrentSource = false;
+    private int queueRevision = -1;
+    private final Map<String, Integer> queueOrder = new HashMap<>();
+    private final Set<String> loadedEntries = new HashSet<>();
 
     // Custom notification/lock-screen action state
     private boolean currentTrackStarred = false;
@@ -96,6 +109,7 @@ public class PlanadayMediaService extends MediaSessionService {
             if (player != null && player.isPlaying()) {
                 capturePlayback(player.getCurrentPosition());
                 writePlaybackEvent(false, false, false);
+                checkpointCursor();
             }
             mainHandler.postDelayed(this, 5000);
         }
@@ -125,7 +139,12 @@ public class PlanadayMediaService extends MediaSessionService {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .build();
 
-        player = new ExoPlayer.Builder(this)
+        OkHttpClient streamClient = new OkHttpClient.Builder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build();
+        DefaultDataSource.Factory sourceFactory = new DefaultDataSource.Factory(this, new OkHttpDataSource.Factory(streamClient));
+        player = new ExoPlayer.Builder(this, new DefaultMediaSourceFactory(sourceFactory))
                 .setAudioAttributes(mediaAttrs, /* handleAudioFocus= */ true)
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -141,7 +160,16 @@ public class PlanadayMediaService extends MediaSessionService {
                     capturePlayback(player.getCurrentPosition());
                     anchorWallMs = -1;
                     writePlaybackEvent(false, false, false);
+                    checkpointCursor();
                 }
+                PlanadayMediaPlugin.emitStateSnapshot();
+            }
+
+            @Override
+            public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+                lastTransportReason = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ? "audio_focus"
+                        : reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ? "output_disconnected" : "";
+                if (!lastTransportReason.isEmpty()) cancelAlertResume();
                 PlanadayMediaPlugin.emitStateSnapshot();
             }
 
@@ -154,6 +182,7 @@ public class PlanadayMediaService extends MediaSessionService {
                     anchorPlayback(newPosition.positionMs);
                 }
                 writePlaybackEvent(false, false, false);
+                checkpointCursor();
             }
 
             @Override
@@ -173,11 +202,10 @@ public class PlanadayMediaService extends MediaSessionService {
 
             @Override
             public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
-                if (updatingArtworkInPlace
+                if ((updatingArtworkInPlace || replacingCurrentSource)
                         && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
                         && mediaItem != null
-                        && activeTrack != null
-                        && mediaItem.mediaId.equals(activeTrack.mediaId)) {
+                        && sameQueueItem(mediaItem, activeTrack)) {
                     activeTrack = mediaItem;
                     PlanadayMediaPlugin.emitStateSnapshot();
                     return;
@@ -193,6 +221,8 @@ public class PlanadayMediaService extends MediaSessionService {
                 if (player.isPlaying()) anchorPlayback(player.getCurrentPosition());
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                     Bundle meta = identity(mediaItem);
+                    replayGainScale = meta.getFloat("gainScale", 1f);
+                    applyEffectiveVolume();
                     currentTrackStarred = meta.getBoolean("starred");
                     currentTrackHalfStars = meta.getInt("ratingHalfStars");
                     refreshCustomLayout();
@@ -205,7 +235,7 @@ public class PlanadayMediaService extends MediaSessionService {
                 capturePlayback(player.getCurrentPosition());
                 anchorWallMs = -1;
                 writePlaybackEvent(false, false, false);
-                PlanadayMediaPlugin.emitError(error.getMessage() != null ? error.getMessage() : "Playback error", error.getErrorCodeName());
+                PlanadayMediaPlugin.emitError("Audio could not continue. Playback position was kept.", error.getErrorCodeName());
             }
         });
         mainHandler.postDelayed(playbackCheckpoint, 5000);
@@ -215,6 +245,7 @@ public class PlanadayMediaService extends MediaSessionService {
             launchIntent = new Intent(this, MainActivity.class);
         }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        launchIntent.putExtra("planaday_action", "open_music_notification");
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent sessionActivityPi = PendingIntent.getActivity(this, 950001, launchIntent, piFlags);
 
@@ -373,7 +404,38 @@ public class PlanadayMediaService extends MediaSessionService {
     }
 
     private static boolean sameQueueItem(@Nullable MediaItem a, @Nullable MediaItem b) {
-        return a != null && b != null && (a == b || a.equals(b));
+        if (a == null || b == null) return false;
+        String entry = queueEntryId(a);
+        return a == b || a.equals(b) || (!entry.isEmpty() && entry.equals(queueEntryId(b)));
+    }
+
+    private static String queueEntryId(MediaItem item) {
+        return identity(item).getString("queueEntryId", "");
+    }
+
+    private String lastTransportReason = "";
+    public String getLastTransportReason() { return lastTransportReason; }
+
+    static SharedPreferences playbackCursor(Context context) {
+        return context.getSharedPreferences("planaday_media_cursor", MODE_PRIVATE);
+    }
+
+    private void checkpointCursor() {
+        if (player == null || replacingCurrentSource) return;
+        MediaItem item = player.getCurrentMediaItem();
+        String entryId = queueEntryId(item);
+        String scope = identity(item).getString("profileScope", "");
+        if (scope.isEmpty() || entryId.isEmpty()) return;
+        playbackCursor(this).edit()
+                .putString("scope", scope)
+                .putString("entryId", entryId)
+                .putLong("positionMs", Math.max(0, player.getCurrentPosition()))
+                .putLong("savedAtMs", System.currentTimeMillis())
+                .apply();
+    }
+
+    public void clearAccountCursor() {
+        playbackCursor(this).edit().clear().apply();
     }
 
     private void anchorPlayback(long positionMs) {
@@ -512,15 +574,151 @@ public class PlanadayMediaService extends MediaSessionService {
         return player;
     }
 
-    public void setQueueItems(List<MediaItem> items, int startIndex, long startPositionMs, boolean autoPlay) {
-        mainHandler.post(() -> {
-            if (player == null) return;
-            player.setMediaItems(items, Math.max(0, Math.min(startIndex, Math.max(0, items.size() - 1))), Math.max(0L, startPositionMs));
-            player.prepare();
-            player.setPlayWhenReady(autoPlay);
-            applyEffectiveVolume();
-            PlanadayMediaPlugin.emitStateSnapshot();
-        });
+    public void setQueueItems(List<MediaItem> items, int startIndex, long startPositionMs, boolean autoPlay,
+            float volume, float speed, String repeat, int revision, @Nullable List<String> order) {
+        if (player == null || items.isEmpty()) return;
+        int index = Math.max(0, Math.min(startIndex, items.size() - 1));
+        queueRevision = revision;
+        updateQueueOrder(order);
+        loadedEntries.clear();
+        for (MediaItem item : items) loadedEntries.add(queueEntryId(item));
+        cancelAlertResume();
+        player.pause();
+        userVolume = Math.max(0f, Math.min(1f, volume));
+        replayGainScale = identity(items.get(index)).getFloat("gainScale", 1f);
+        player.setShuffleModeEnabled(false);
+        player.setRepeatMode("one".equals(repeat) ? Player.REPEAT_MODE_ONE
+                : "all".equals(repeat) ? Player.REPEAT_MODE_ALL : Player.REPEAT_MODE_OFF);
+        player.setPlaybackParameters(new PlaybackParameters(Math.max(0.5f, Math.min(2f, speed))));
+        applyEffectiveVolume();
+        player.setMediaItems(items, index, Math.max(0L, startPositionMs));
+        player.prepare();
+        player.setPlayWhenReady(autoPlay);
+        checkpointCursor();
+        PlanadayMediaPlugin.emitStateSnapshot();
+    }
+
+    public void cancelAlertResume() {
+        wasPlayingBeforeAlert = false;
+        if (fadeRunnable != null) {
+            mainHandler.removeCallbacks(fadeRunnable);
+            fadeRunnable = null;
+        }
+    }
+
+    private int findQueueEntry(String entryId) {
+        if (player == null || entryId.isEmpty()) return -1;
+        for (int i = 0; i < player.getMediaItemCount(); i++) {
+            if (entryId.equals(queueEntryId(player.getMediaItemAt(i)))) return i;
+        }
+        return -1;
+    }
+
+    public boolean seekToQueueEntry(String entryId) {
+        int index = findQueueEntry(entryId);
+        if (index < 0) return false;
+        player.seekTo(index, 0);
+        return true;
+    }
+
+    public void removeQueueEntry(int revision, String entryId) {
+        if (revision != queueRevision) return;
+        int index = findQueueEntry(entryId);
+        queueOrder.remove(entryId);
+        loadedEntries.remove(entryId);
+        if (index >= 0) player.removeMediaItem(index);
+    }
+
+    private void updateQueueOrder(@Nullable List<String> order) {
+        queueOrder.clear();
+        if (order != null) for (int i = 0; i < order.size(); i++) queueOrder.put(order.get(i), i);
+    }
+
+    public void appendQueueEntries(int revision, List<MediaItem> items) {
+        if (player == null || revision != queueRevision) return;
+        List<MediaItem> additions = new ArrayList<>();
+        for (MediaItem item : items) {
+            String id = queueEntryId(item);
+            if (queueOrder.containsKey(id) && loadedEntries.add(id)) additions.add(item);
+        }
+        additions.sort((a, b) -> Integer.compare(queueOrder.get(queueEntryId(a)), queueOrder.get(queueEntryId(b))));
+        int cursor = 0;
+        while (cursor < additions.size()) {
+            int low = 0;
+            int high = player.getMediaItemCount();
+            int rank = queueOrder.get(queueEntryId(additions.get(cursor)));
+            while (low < high) {
+                int middle = (low + high) / 2;
+                String id = queueEntryId(player.getMediaItemAt(middle));
+                if (queueOrder.getOrDefault(id, Integer.MAX_VALUE) < rank) low = middle + 1;
+                else high = middle;
+            }
+            int bound = low == player.getMediaItemCount() ? Integer.MAX_VALUE
+                    : queueOrder.getOrDefault(queueEntryId(player.getMediaItemAt(low)), Integer.MAX_VALUE);
+            int end = cursor + 1;
+            while (end < additions.size() && queueOrder.get(queueEntryId(additions.get(end))) < bound) end++;
+            player.addMediaItems(low, additions.subList(cursor, end));
+            cursor = end;
+        }
+    }
+
+    public void applyQueueOrder(int revision, List<String> order, @Nullable List<MediaItem> additions) {
+        if (player == null || revision != queueRevision) return;
+        updateQueueOrder(order);
+        Set<String> present = new HashSet<>();
+        for (int i = 0; i < player.getMediaItemCount(); i++) present.add(queueEntryId(player.getMediaItemAt(i)));
+        Map<String, MediaItem> pending = new HashMap<>();
+        if (additions != null) {
+            for (MediaItem item : additions) {
+                String id = queueEntryId(item);
+                if (!present.contains(id)) pending.put(id, item);
+            }
+        }
+        int target = 0;
+        List<MediaItem> consecutive = new ArrayList<>();
+        for (String id : order) {
+            MediaItem incoming = pending.remove(id);
+            if (incoming != null) {
+                consecutive.add(incoming);
+                continue;
+            }
+            if (!present.contains(id)) continue;
+            if (!consecutive.isEmpty()) {
+                player.addMediaItems(target, consecutive);
+                target += consecutive.size();
+                consecutive = new ArrayList<>();
+            }
+            if (!id.equals(queueEntryId(player.getMediaItemAt(target)))) {
+                int source = findQueueEntry(id);
+                if (source >= 0) player.moveMediaItem(source, target);
+            }
+            target++;
+        }
+        if (!consecutive.isEmpty()) player.addMediaItems(target, consecutive);
+        PlanadayMediaPlugin.emitStateSnapshot();
+    }
+
+    public boolean replaceCurrentSource(String entryId, String uri, boolean offline, long positionMs, boolean play) {
+        if (player == null || uri.isEmpty() || !entryId.equals(queueEntryId(player.getCurrentMediaItem()))) return false;
+        MediaItem current = player.getCurrentMediaItem();
+        if (current == null) return false;
+        Bundle extras = new Bundle(identity(current));
+        extras.putBoolean("offline", offline);
+        MediaItem replacement = current.buildUpon().setUri(uri)
+                .setMediaMetadata(current.mediaMetadata.buildUpon().setExtras(extras).build()).build();
+        int index = player.getCurrentMediaItemIndex();
+        player.pause();
+        replacingCurrentSource = true;
+        try {
+            if (sameQueueItem(activeTrack, current)) activeTrack = replacement;
+            player.replaceMediaItem(index, replacement);
+            player.seekTo(index, Math.max(0L, positionMs));
+        } finally {
+            replacingCurrentSource = false;
+        }
+        player.prepare();
+        player.setPlayWhenReady(play);
+        return true;
     }
 
     public void appendQueueItems(List<MediaItem> items, int insertAt) {
@@ -778,29 +976,17 @@ public class PlanadayMediaService extends MediaSessionService {
         }
     }
 
-    private static boolean isSafeRemoteArtworkUrl(@Nullable String artworkUrl) {
-        if (artworkUrl == null) return false;
-        String trimmed = artworkUrl.trim();
-        if (trimmed.isEmpty()) return false;
-        // NEVER hand WebView blob: URLs to Media3/Notification/Lock-Screen
-        if (trimmed.startsWith("blob:") || trimmed.startsWith("data:") || trimmed.startsWith("file:")) return false;
-        return trimmed.startsWith("http://") || trimmed.startsWith("https://");
-    }
-
     public boolean updateTrackArtworkInPlace(
             String profileScope,
             String serverId,
             String trackId,
             @Nullable String albumId,
-            @Nullable String artworkFileUri,
-            @Nullable String artworkUrl
+            @Nullable byte[] localBytes
     ) {
         if (player == null) return false;
         int count = player.getMediaItemCount();
         if (count <= 0) return false;
 
-        byte[] localBytes = loadVerifiedLocalArtworkBytes(this, artworkFileUri);
-        boolean hasSafeRemote = localBytes == null && isSafeRemoteArtworkUrl(artworkUrl);
         boolean anyUpdated = false;
 
         for (int i = 0; i < count; i++) {
@@ -824,16 +1010,9 @@ public class PlanadayMediaService extends MediaSessionService {
             meta.setArtworkUri(null);
             if (localBytes != null) {
                 meta.setArtworkData(localBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
-                extras.putString("artworkFileUri", artworkFileUri != null ? artworkFileUri : "");
                 extras.putString("artworkSourceType", "bytes");
                 extras.putBoolean("hasArtwork", true);
                 extras.putInt("artworkByteCount", localBytes.length);
-            } else if (hasSafeRemote) {
-                meta.setArtworkUri(Uri.parse(artworkUrl.trim()));
-                extras.putString("artworkFileUri", "");
-                extras.putString("artworkSourceType", "uri");
-                extras.putBoolean("hasArtwork", true);
-                extras.putInt("artworkByteCount", 0);
             } else {
                 extras.putString("artworkFileUri", "");
                 extras.putString("artworkSourceType", "none");
@@ -881,22 +1060,9 @@ public class PlanadayMediaService extends MediaSessionService {
         byte[] localBytes = loadVerifiedLocalArtworkBytes(ctx, artworkFileUri);
         if (localBytes != null) {
             meta.setArtworkData(localBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
-            extras.putString("artworkFileUri", artworkFileUri != null ? artworkFileUri : "");
             extras.putString("artworkSourceType", "bytes");
             extras.putBoolean("hasArtwork", true);
             extras.putInt("artworkByteCount", localBytes.length);
-        } else if (isSafeRemoteArtworkUrl(artworkUrl)) {
-            try {
-                meta.setArtworkUri(Uri.parse(artworkUrl.trim()));
-                extras.putString("artworkFileUri", "");
-                extras.putString("artworkSourceType", "uri");
-                extras.putBoolean("hasArtwork", true);
-                extras.putInt("artworkByteCount", 0);
-            } catch (Exception ignored) {
-                extras.putString("artworkSourceType", "none");
-                extras.putBoolean("hasArtwork", false);
-                extras.putInt("artworkByteCount", 0);
-            }
         } else {
             extras.putString("artworkFileUri", "");
             extras.putString("artworkSourceType", "none");
@@ -906,7 +1072,7 @@ public class PlanadayMediaService extends MediaSessionService {
 
         meta.setExtras(extras);
         return new MediaItem.Builder()
-                .setMediaId(id != null ? id : uriStr)
+                .setMediaId(id != null ? id : "")
                 .setUri(Uri.parse(uriStr))
                 .setMediaMetadata(meta.build())
                 .build();

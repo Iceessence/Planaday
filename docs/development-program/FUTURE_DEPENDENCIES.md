@@ -2,6 +2,8 @@
 
 Phase dependencies guide incremental design. Use the applicable numbered source files from the [roadmap](DEVELOPMENT_ROADMAP.md) for the full requirements and gates.
 
+Prompt 1.10B follows Prompt 1.10A with separate authorization. It owns advanced EQ and DSP, Pure Audio, advanced gapless and crossfade, and role-weighted attribution. Reuse 1.10A playback ownership and queue identity. Apply the same short actual playback, accelerated endurance, and optional owner hardware testing policy. [Prompt index](PROMPT_INDEX.md) · [Testing](TESTING_AND_VERIFICATION.md#prompt-110a-verification)
+
 | Producer | Consumers and compatibility boundary |
 | --- | --- |
 | 01, durable upgrade and connection repairs | 07–11 and 20 rely on a proven upgrade path, preserved identity and credentials, dependable connection settings, and existing Smart Home access. |

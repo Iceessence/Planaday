@@ -35,6 +35,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { defaultMiniPlayerControls, miniPlayerControlOptions } from '../../components/Shell/MusicMiniPlayer';
 import { createId, DEFAULT_MUSIC_CONFIG } from '../../core/db';
 import { getBuildDistributionChannel, isFeatureEntitled } from '../../core/entitlements';
 import { musicActionGuard } from '../../core/musicActionGuard';
@@ -59,6 +60,7 @@ import {
 } from '../../core/musicPlaylistStats';
 import { DEFAULT_RADIO_PREFS, generateRadioTracks, type RadioSeed } from '../../core/musicRadio';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
+import { loadStoredMusicSyncStatus } from '../../core/musicSync';
 import { buildShuffledTracks, DEFAULT_SHUFFLE_WEIGHTS, SHUFFLE_MODE_CATALOG } from '../../core/musicShuffle';
 import {
   deleteCustomSmartPlaylist,
@@ -181,6 +183,16 @@ export const MusicView: React.FC = () => {
   const [manualSmartRefreshTick, setManualSmartRefreshTick] = useState(0);
 
   const musicCfg: MusicConfig = { ...DEFAULT_MUSIC_CONFIG, ...(settings.musicConfig ?? {}) };
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [playbackSyncStatus, setPlaybackSyncStatus] = useState<Awaited<ReturnType<typeof loadStoredMusicSyncStatus>> | null>(null);
+
+  useEffect(() => {
+    if (!diagnosticsOpen) return;
+    let active = true;
+    setPlaybackSyncStatus(null);
+    void loadStoredMusicSyncStatus(settings).then(value => { if (active) setPlaybackSyncStatus(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [diagnosticsOpen, settings.signedInServerId, settings.signedInUserId]);
   const profileScope = getOfflineProfileScope(settings);
   const creditRevision = useArtistCreditRevision();
   const [artistAttribution, setArtistAttribution] = useState<ArtistAttribution>();
@@ -673,14 +685,29 @@ export const MusicView: React.FC = () => {
       const res = await musicActionGuard.run(
         { lane: 'playback_intent', actionKey, label: `Starting ${seed.label}`, timeoutMs: 20_000, policy: 'dedupe' },
         async ({ signal, isCurrent, setProgress }) => {
+          let revision = musicPlayer.getQueueRevision();
+          let started: Promise<void> | undefined;
+          const starterIds = new Set<string>();
           const generated = await generateRadioTracks(activeServer, seed, {
             profileScope,
             prefs: musicCfg.radioPrefs ?? DEFAULT_RADIO_PREFS,
             settings,
             signal,
             onProgress: setProgress,
+            onArtistStarter: tracks => {
+              if (!isCurrent() || musicPlayer.getQueueRevision() !== revision) return;
+              for (const track of tracks) starterIds.add(track.id);
+              started = musicPlayer.playQueue(tracks, 0, true, { radioSeed: seed });
+              revision = musicPlayer.getQueueRevision();
+            },
           });
-          if (!isCurrent()) return null;
+          if (!isCurrent() || musicPlayer.getQueueRevision() !== revision) return null;
+          if (started) {
+            await started;
+            if (!isCurrent() || musicPlayer.getQueueRevision() !== revision) return null;
+            musicPlayer.addToQueue(generated.tracks.filter(track => !starterIds.has(track.id)));
+            return generated;
+          }
           if (!generated.tracks.length) {
             throw new Error(`No matching tracks found for ${seed.label}.`);
           }
@@ -3037,6 +3064,22 @@ export const MusicView: React.FC = () => {
           )}
 
           {/* Streaming, Ratings, Analytics Thresholds & Android Media Notification Preferences */}
+          <details className="dp-card" onToggle={e => setDiagnosticsOpen(e.currentTarget.open)}>
+            <summary>Playback diagnostics</summary>
+            {diagnosticsOpen && (() => {
+              const diagnostic = musicPlayer.getPlaybackDiagnostics();
+              return <div className="dp-stack">
+                <p>{diagnostic.engine === 'android_media3' ? 'Android Media3' : 'Web Audio'} · {diagnostic.state} · {diagnostic.source}</p>
+                <p>{diagnostic.format || 'Audio format pending'} · Route {diagnostic.route} · {diagnostic.queue} queued</p>
+                <p>Volume {diagnostic.volume}% · ReplayGain {diagnostic.replayGain} · Equalizer {diagnostic.equalizer ? 'on' : 'off'} · Normalization {diagnostic.normalization ? 'on' : 'off'}</p>
+                <p>{diagnostic.backgroundJournal ? 'Native journal available' : diagnostic.listeningSession ? 'Listening session active' : 'Listening session idle'}</p>
+                {playbackSyncStatus && <p>Music sync {playbackSyncStatus.phase} · {playbackSyncStatus.pendingEvents} listens pending</p>}
+                {diagnostic.events.length > 0 && <ul>
+                  {diagnostic.events.map(({ time, event }, index) => <li key={`${time}-${index}`}>{new Date(time).toLocaleTimeString()} · {event}</li>)}
+                </ul>}
+              </div>;
+            })()}
+          </details>
           <div className="dp-card dp-stack">
             <strong>Streaming Quality, Ratings, Statistics Thresholds &amp; Mini-Player Preferences</strong>
             <ArtistCreditSettings profileScope={profileScope} />
@@ -3066,9 +3109,55 @@ export const MusicView: React.FC = () => {
                   <option value="bottom">Bottom Bar (Above Android Nav)</option>
                   <option value="sidebar">Desktop Sidebar Card</option>
                   <option value="topbar">Top Toolbar Compact Bar</option>
-                  <option value="hidden">Hidden (Music Tab Only)</option>
+                  <option value="hidden">Hidden (Now Playing shortcut)</option>
                 </select>
               </label>
+
+              <label className="dp-stack">
+                <span>Mini-player layout</span>
+                <select className="dp-input" value={musicCfg.miniPlayerLayout ?? 'compact'}
+                  onChange={e => patchMusic({ miniPlayerLayout: e.target.value as MusicConfig['miniPlayerLayout'] })}>
+                  <option value="compact">Compact</option>
+                  <option value="expanded">Expanded</option>
+                  <option value="collapsed">Collapsed</option>
+                </select>
+              </label>
+              <label className="dp-stack">
+                <span>Audio source preference</span>
+                <select className="dp-input" value={musicCfg.playbackSource ?? 'prefer_download'}
+                  onChange={e => patchMusic({ playbackSource: e.target.value as MusicConfig['playbackSource'] })}>
+                  <option value="prefer_download">Prefer downloads</option>
+                  <option value="prefer_stream">Prefer stream when connected</option>
+                </select>
+              </label>
+              <label className="dp-row">
+                <input type="checkbox" checked={musicCfg.swipeArtworkToSkip === true}
+                  onChange={e => patchMusic({ swipeArtworkToSkip: e.target.checked })} />
+                Swipe artwork to change tracks
+              </label>
+              <fieldset className="dp-stack">
+                <legend>Mini-player controls</legend>
+                {miniPlayerControlOptions.map(([id, label]) => {
+                  const controls = musicCfg.miniPlayerControls ?? defaultMiniPlayerControls;
+                  return <label className="dp-row" key={id}>
+                    <input type="checkbox" checked={controls.includes(id)}
+                      onChange={e => patchMusic({ miniPlayerControls: e.target.checked ? [...controls, id] : controls.filter(control => control !== id) })} />
+                    {label}
+                  </label>;
+                })}
+              </fieldset>
+              {musicPlayer.getSnapshot().backend === 'android_media3' && <label className="dp-stack">
+                <span>Tap music notification to open</span>
+                <select className="dp-input" value={musicCfg.mediaNotificationDestination ?? 'player'}
+                  onChange={e => patchMusic({ mediaNotificationDestination: e.target.value as MusicConfig['mediaNotificationDestination'] })}>
+                  <option value="player">Expanded player</option>
+                  <option value="track">Current song in Music</option>
+                  <option value="details">Song details</option>
+                  <option value="rating">Song rating</option>
+                  <option value="music">Music</option>
+                  <option value="previous">Previous Planaday page</option>
+                </select>
+              </label>}
 
               <label className="dp-stack" style={{ gap: '0.2rem' }}>
                 <span>Audio Visualizer Style</span>

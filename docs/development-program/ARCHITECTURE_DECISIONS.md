@@ -1,5 +1,11 @@
 # Architecture decisions
 
+## Playback ownership and queue identity
+
+Android Media3 owns playback, device focus and the native journal. The web and Windows player own their audio element and publish browser media metadata. The selected audio source starts before artwork and other queue sources. Queue entry IDs identify occurrences separately from provider song IDs. The native timeline receives ordered entries and mutations by occurrence. Cold restoration uses the existing device queue and a matching fresher native cursor where available.
+
+The existing connection manager resolves authorized provider routes. Media transport keeps source URLs transient and omits them from media metadata and playback diagnostics. Native Media3 and the browser service worker reject redirects on protected requests. Windows applies the guard at the Chromium session level during startup and before worker control.
+
 ## Application baseline
 
 | Area | Current implementation and entry points |

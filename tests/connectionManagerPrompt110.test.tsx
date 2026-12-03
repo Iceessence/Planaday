@@ -1146,6 +1146,7 @@ describe('Prompt 1.10 — Unified Connection Manager, Secure Endpoint Management
       const htmlAudio = (musicPlayer as unknown as { htmlAudio: HTMLAudioElement | null }).htmlAudio;
       expect(htmlAudio).toBeTruthy();
       expect(htmlAudio!.src.startsWith(navLan.baseUrl)).toBe(true);
+      Object.defineProperty(htmlAudio!, 'error', { configurable: true, value: { code: 2 } });
       htmlAudio!.dispatchEvent(new Event('error'));
 
       await vi.waitFor(() => {

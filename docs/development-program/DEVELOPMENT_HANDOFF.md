@@ -2,6 +2,10 @@
 
 ## Active handoff
 
+**Prompt 1.10A** is in verification on `main`. The candidate is 5.0.20 and the published baseline remains [5.0.19](https://github.com/Iceessence/Planaday/releases/tag/v5.0.19-rc.1). See the [phase record](phases/01.md#prompt-110a-music-playback-and-queue) and [verification](TESTING_AND_VERIFICATION.md#prompt-110a-verification). The next separately authorized batch is 1.10B. Keep `S01.04` open for Prompt 1.12.
+
+## Prompt 1.10 independent review handoff
+
 **Prompt 1.10 independent review** is complete. Its corrections are released from `f381fb7b93d013efeab77cc4255383dc1c5c612e` on `main` as the unified [5.0.19 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.19-rc.1). [Review record](phases/01.md#prompt-110-independent-review-and-5019-corrections) · [Verification](TESTING_AND_VERIFICATION.md#prompt-110-independent-review-verification-5019)
 
 | Field | Value |

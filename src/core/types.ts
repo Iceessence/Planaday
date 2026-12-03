@@ -1760,6 +1760,11 @@ export interface MusicConfig {
   visualizerEnabled: boolean;
   visualizerStyle: 'bars' | 'wave' | 'ambient';
   miniPlayerPosition: 'bottom' | 'sidebar' | 'topbar' | 'hidden';
+  miniPlayerLayout?: 'expanded' | 'compact' | 'collapsed';
+  miniPlayerControls?: Array<'artwork' | 'progress' | 'rating' | 'favorite' | 'shuffle' | 'repeat' | 'queue'>;
+  swipeArtworkToSkip?: boolean;
+  mediaNotificationDestination?: 'player' | 'track' | 'details' | 'rating' | 'music' | 'previous';
+  playbackSource?: 'prefer_download' | 'prefer_stream';
   layoutMode: 'simple' | 'advanced';
   libraryViewStyle: 'grid' | 'list' | 'compact' | 'detailed' | 'table';
   albumArtAccent: boolean;

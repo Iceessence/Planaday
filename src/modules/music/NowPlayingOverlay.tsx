@@ -70,6 +70,24 @@ function formatTrackTime(sec: number): string {
 }
 
 const QUEUE_PAGE_SIZE = 50;
+const ignoreProgress = () => () => undefined;
+
+const PlayerSeek: React.FC = React.memo(() => {
+  const snapshot = useSyncExternalStore(musicPlayer.subscribeProgress, musicPlayer.getSnapshot);
+  const duration = Math.max(1, snapshot.durationSec || snapshot.currentTrack?.durationSec || 1);
+  const position = Math.min(duration, Math.max(0, snapshot.positionSec));
+  return <div>
+    <input type="range" className="dp-music-slider" aria-label="Seek track position"
+      aria-valuetext={`${formatTrackTime(position)} of ${formatTrackTime(duration)}`}
+      min={0} max={duration} step={1} value={position}
+      style={{ '--attr-min': 0, '--attr-max': duration, '--control-value': position } as React.CSSProperties}
+      onChange={event => void musicPlayer.seekTo(Number(event.target.value))} />
+    <div className="dp-row-between dp-muted" style={{ fontSize: '0.8rem', marginTop: '-0.3rem', fontVariantNumeric: 'tabular-nums' }}>
+      <span>{formatTrackTime(position)}</span>
+      <span>−{formatTrackTime(duration - position)} / {formatTrackTime(duration)}</span>
+    </div>
+  </div>;
+});
 
 export const QuickRateModal: React.FC = () => {
   const { settings, pushToast } = useApp();
@@ -164,13 +182,16 @@ export const QuickRateModal: React.FC = () => {
 export const NowPlayingOverlay: React.FC = () => {
   const { settings, patchSettings, pushToast, records, setActiveView, setSelectedNoteId } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
-  const progressSnap = useSyncExternalStore(musicPlayer.subscribeProgress, musicPlayer.getSnapshot);
   useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
   useSyncExternalStore(musicAnalytics.subscribe, musicAnalytics.getVersion);
   useSyncExternalStore(musicAnnotations.subscribe, musicAnnotations.getVersion);
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const [tab, setTab] = useState<'player' | 'details' | 'lyrics' | 'queue' | 'audio' | 'speakers'>('player');
+  const [tab, setTab] = useState<'player' | 'details' | 'lyrics' | 'queue' | 'audio' | 'speakers'>(
+    snap.queueDrawerOpen ? 'queue' : snap.nowPlayingDetails ? 'details' : 'player'
+  );
+  const lyricPosition = useSyncExternalStore(tab === 'lyrics' ? musicPlayer.subscribeProgress : ignoreProgress,
+    () => tab === 'lyrics' ? musicPlayer.getSnapshot().positionSec : 0);
   const [lyrics, setLyrics] = useState<NavidromeLyrics | null>(null);
   const [loadingLyrics, setLoadingLyrics] = useState(false);
   const [haPlayers, setHaPlayers] = useState<HaEntityState[]>([]);
@@ -182,7 +203,7 @@ export const NowPlayingOverlay: React.FC = () => {
   const [queueNameDraft, setQueueNameDraft] = useState('');
   const [queuePage, setQueuePage] = useState(0);
   const [artworkEditorTarget, setArtworkEditorTarget] = useState<ArtworkEditorTarget | null>(null);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number; touchId: number; queueEntryId?: string } | null>(null);
 
   const musicCfg = settings.musicConfig;
   const profileScope = getOfflineProfileScope(settings);
@@ -193,6 +214,15 @@ export const NowPlayingOverlay: React.FC = () => {
   const activeQueuePage = Math.min(queuePage, lastQueuePage);
   const firstQueueIndex = activeQueuePage * QUEUE_PAGE_SIZE;
   const currentTrackPage = Math.max(0, Math.floor(snap.currentIndex / QUEUE_PAGE_SIZE));
+
+  useEffect(() => {
+    if (snap.queueDrawerOpen) {
+      setTab('queue');
+      setQueuePage(Math.max(0, Math.floor(musicPlayer.getSnapshot().currentIndex / QUEUE_PAGE_SIZE)));
+    } else if (snap.nowPlayingDetails) {
+      setTab('details');
+    }
+  }, [snap.queueDrawerOpen, snap.nowPlayingDetails]);
 
   // Promote fullscreen Now Playing into the browser Top Layer via native <dialog>.showModal()
   // so underlying content is marked inert and scroll chaining is blocked cleanly without mutating html/body overflow!
@@ -308,9 +338,6 @@ export const NowPlayingOverlay: React.FC = () => {
 
   if (!snap.nowPlayingOpen || !track) return null;
 
-  const duration = Math.max(1, progressSnap.durationSec || track.durationSec || 1);
-  const pos = Math.min(duration, Math.max(0, progressSnap.positionSec));
-  const remaining = Math.max(0, duration - pos);
   const ratingRec = musicRatings.getCachedRecord(profileScope, track.serverId, track.id);
   // Prompt 1.8: honours the per-device rating preference (shared rating unless this device has its own).
   const halfStars = musicRatings.getCachedHalfStars(profileScope, track.serverId, track.id);
@@ -320,21 +347,24 @@ export const NowPlayingOverlay: React.FC = () => {
   const trackMetrics = rawTrackStats ? deriveTrackMetrics(rawTrackStats, halfStars) : null;
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartRef.current = null;
+    if (!musicCfg?.swipeArtworkToSkip || e.touches.length !== 1 ||
+        (e.target instanceof Element && e.target.closest('button, input, a, [role="button"]'))) return;
     const t = e.touches[0];
-    touchStartRef.current = { x: t.clientX, y: t.clientY };
+    touchStartRef.current = { x: t.clientX, y: t.clientY, touchId: t.identifier, queueEntryId: track.queueEntryId };
   };
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (!touchStartRef.current) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - touchStartRef.current.x;
-    const dy = t.clientY - touchStartRef.current.y;
+    const start = touchStartRef.current;
     touchStartRef.current = null;
-    // Only trigger swipe-down minimize from upper portion if scrolled to top, and horizontal skip on strong swipe
-    if (dx < -85 && Math.abs(dy) < 45) {
-      void musicPlayer.next();
-    } else if (dx > 85 && Math.abs(dy) < 45) {
-      void musicPlayer.previous();
-    }
+    if (!start || !musicCfg?.swipeArtworkToSkip || e.touches.length ||
+        start.queueEntryId !== musicPlayer.getSnapshot().currentTrack?.queueEntryId) return;
+    const t = Array.from(e.changedTouches).find(touch => touch.identifier === start.touchId);
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < 85 || Math.abs(dy) > Math.abs(dx) / 3) return;
+    if (dx < 0) void musicPlayer.next();
+    else void musicPlayer.previous();
   };
 
   const handleToggleFavorite = async () => {
@@ -344,7 +374,10 @@ export const NowPlayingOverlay: React.FC = () => {
     // Prompt 1.8: saved in Planaday first, so an offline change is kept, reaches other devices and is retried.
     const result = await musicRatings.setFavorite(profileScope, track, nextStar, { server: activeServer, settings }).catch(() => null);
     if (!result) {
-      musicPlayer.updateCurrentTrackMeta({ starred: !nextStar });
+      if (profileScope === getOfflineProfileScope(settings) &&
+          musicPlayer.getSnapshot().currentTrack?.queueEntryId === track.queueEntryId) {
+        musicPlayer.updateCurrentTrackMeta({ starred: !nextStar });
+      }
       pushToast('Could not save this favorite.');
       return;
     }
@@ -389,7 +422,7 @@ export const NowPlayingOverlay: React.FC = () => {
       serverId: activeServer?.id ?? track.serverId,
       tracks: snap.queue,
       currentIndex: snap.currentIndex,
-      positionSec: progressSnap.positionSec,
+      positionSec: musicPlayer.getSnapshot().positionSec,
     });
     setQueueNameDraft('');
     setSavedQueues((prev) => [saved, ...prev.filter((x) => x.id !== saved.id)]);
@@ -471,8 +504,6 @@ export const NowPlayingOverlay: React.FC = () => {
         e.preventDefault();
         musicPlayer.setNowPlayingOpen(false);
       }}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
     >
       <header className="dp-now-playing-header">
         <div className="dp-row" style={{ gap: '0.5rem', alignItems: 'center' }}>
@@ -519,7 +550,13 @@ export const NowPlayingOverlay: React.FC = () => {
         <div className="dp-now-playing-inner">
           {tab === 'player' && (
             <div className="dp-now-playing-stage">
-              <div className="dp-now-playing-art-wrap">
+              <div
+                className="dp-now-playing-art-wrap"
+                style={musicCfg?.swipeArtworkToSkip ? { touchAction: 'pan-y pinch-zoom' } : undefined}
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+                onTouchCancel={() => { touchStartRef.current = null; }}
+              >
                 <MusicArtwork
                   profileScope={profileScope}
                   server={activeServer}
@@ -643,28 +680,7 @@ export const NowPlayingOverlay: React.FC = () => {
                   />
                 )}
 
-                <div>
-                  <input
-                    type="range"
-                    className="dp-music-slider"
-                    aria-label="Seek track position"
-                    aria-valuetext={`${formatTrackTime(pos)} of ${formatTrackTime(duration)}`}
-                    min={0}
-                    max={duration}
-                    step={1}
-                    value={pos}
-                    style={{
-                      '--attr-min': 0,
-                      '--attr-max': duration,
-                      '--control-value': pos,
-                    } as React.CSSProperties}
-                    onChange={(e) => void musicPlayer.seekTo(Number(e.target.value))}
-                  />
-                  <div className="dp-row-between dp-muted" style={{ fontSize: '0.8rem', marginTop: '-0.3rem', fontVariantNumeric: 'tabular-nums' }}>
-                    <span>{formatTrackTime(pos)}</span>
-                    <span>−{formatTrackTime(remaining)} / {formatTrackTime(duration)}</span>
-                  </div>
-                </div>
+                <PlayerSeek />
 
                 <div className="dp-now-playing-transport">
                   <button
@@ -906,7 +922,7 @@ export const NowPlayingOverlay: React.FC = () => {
                     <input
                       className="dp-input"
                       style={{ flex: 1, minWidth: 160 }}
-                      placeholder={`Bookmark current moment (${formatTrackTime(progressSnap.positionSec)})…`}
+                      placeholder="Bookmark current moment"
                       value={bookmarkLabelDraft}
                       onChange={(e) => setBookmarkLabelDraft(e.target.value)}
                     />
@@ -915,11 +931,11 @@ export const NowPlayingOverlay: React.FC = () => {
                       className="dp-btn dp-btn-sm dp-btn-primary"
                       onClick={async () => {
                         await musicAnnotations.addSongBookmark(profileScope, track, {
-                          label: bookmarkLabelDraft.trim() || `Favorite Moment @ ${formatTrackTime(progressSnap.positionSec)}`,
-                          startSec: progressSnap.positionSec,
+                          label: bookmarkLabelDraft.trim() || `Favorite Moment @ ${formatTrackTime(musicPlayer.getSnapshot().positionSec)}`,
+                          startSec: musicPlayer.getSnapshot().positionSec,
                         });
                         setBookmarkLabelDraft('');
-                        pushToast(`Saved song bookmark @ ${formatTrackTime(progressSnap.positionSec)}`);
+                        pushToast('Saved song bookmark');
                       }}
                     >
                       <Bookmark size={13} /> Save Section
@@ -965,7 +981,7 @@ export const NowPlayingOverlay: React.FC = () => {
                 <div className="dp-stack" style={{ gap: '0.45rem' }}>
                   {lyrics.lines.map((line, i) => {
                     const nextMs = lyrics.lines[i + 1]?.startMs;
-                    const curMs = progressSnap.positionSec * 1000;
+                    const curMs = lyricPosition * 1000;
                     const active =
                       lyrics.synced &&
                       typeof line.startMs === 'number' &&
@@ -1093,7 +1109,7 @@ export const NowPlayingOverlay: React.FC = () => {
                   const idx = firstQueueIndex + offset;
                   const qRating = musicRatings.getCachedHalfStars(profileScope, qt.serverId, qt.id);
                   return (
-                    <div key={`${qt.id}_${idx}`} className={`dp-music-track-row ${idx === snap.currentIndex ? 'is-playing' : ''}`}>
+                    <div key={qt.queueEntryId ?? `${qt.id}_${idx}`} className={`dp-music-track-row ${idx === snap.currentIndex ? 'is-playing' : ''}`}>
                       <MusicArtwork
                         profileScope={profileScope}
                         server={activeServer}

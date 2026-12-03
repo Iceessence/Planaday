@@ -3,6 +3,7 @@ package com.dayplana.planner;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -28,6 +29,9 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Capacitor plugin bridging Planaday's isolated music store with native Android Media3 / ExoPlayer
@@ -40,6 +44,25 @@ public class PlanadayMediaPlugin extends Plugin {
     private static volatile PlanadayMediaPlugin activeInstance = null;
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ListenableFuture<MediaController> controllerFuture = null;
+    private long queueRequest = 0;
+    private long transportRequest = 0;
+    private final AtomicLong artworkRequest = new AtomicLong();
+    private final ExecutorService artworkReader = Executors.newSingleThreadExecutor();
+    private static boolean pendingNotificationOpen = false;
+
+    public static void openMediaNotification() {
+        pendingNotificationOpen = true;
+        emitCustomAction("open_notification");
+    }
+
+    @PluginMethod
+    public void consumeNotificationNavigation(PluginCall call) {
+        mainHandler.post(() -> {
+            boolean pending = pendingNotificationOpen;
+            pendingNotificationOpen = false;
+            call.resolve(new JSObject().put("pending", pending));
+        });
+    }
 
     public static boolean isBridgeActive() {
         return activeInstance != null;
@@ -54,6 +77,7 @@ public class PlanadayMediaPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        artworkReader.shutdownNow();
         if (controllerFuture != null) {
             MediaController.releaseFuture(controllerFuture);
             controllerFuture = null;
@@ -65,7 +89,7 @@ public class PlanadayMediaPlugin extends Plugin {
     private void ensureServiceSession() {
         Context ctx = getContext();
         if (ctx == null) return;
-        if (PlanadayMediaService.getInstance() != null) return;
+        if (PlanadayMediaService.getInstance() != null || (controllerFuture != null && !controllerFuture.isDone())) return;
         try {
             SessionToken token = new SessionToken(ctx, new ComponentName(ctx, PlanadayMediaService.class));
             controllerFuture = new MediaController.Builder(ctx, token).buildAsync();
@@ -120,6 +144,7 @@ public class PlanadayMediaPlugin extends Plugin {
         Bundle identity = PlanadayMediaService.identity(cur);
         state.put("profileScope", identity.getString("profileScope", ""));
         state.put("serverId", identity.getString("serverId", ""));
+        state.put("queueEntryId", identity.getString("queueEntryId", ""));
         state.put("offline", identity.getBoolean("offline"));
         state.put("queueIndex", identity.getInt("queueIndex", -1));
         state.put("sessionId", svc.getPlaybackSessionId());
@@ -132,6 +157,8 @@ public class PlanadayMediaPlugin extends Plugin {
         state.put("speed", p.getPlaybackParameters().speed);
         state.put("codecInfo", svc.describeAudioFormat());
         state.put("transitionReason", svc.getLastTransitionReason());
+        state.put("transportReason", svc.getLastTransportReason());
+        if (p.getPlayerError() != null) state.put("errorCode", p.getPlayerError().getErrorCodeName());
         byte[] artBytes = cur != null ? cur.mediaMetadata.artworkData : null;
         boolean hasArtBytes = artBytes != null && artBytes.length > 0;
         boolean hasArtUri = cur != null && cur.mediaMetadata.artworkUri != null;
@@ -152,13 +179,14 @@ public class PlanadayMediaPlugin extends Plugin {
             if (uri.isEmpty()) continue;
             Bundle identity = new Bundle();
             for (String key : new String[]{"profileScope", "serverId", "albumArtist", "albumId", "artistId", "genre",
-                    "playlistId", "playlistName", "queueSource", "artistCreditPayload", "artistCreditDisplay"}) {
+                    "playlistId", "playlistName", "queueSource", "artistCreditPayload", "artistCreditDisplay", "queueEntryId"}) {
                 identity.putString(key, obj.optString(key, ""));
             }
             identity.putInt("queueIndex", obj.optInt("queueIndex", -1));
             identity.putInt("year", obj.optInt("year", 0));
             identity.putInt("ratingHalfStars", obj.optInt("ratingHalfStars", 0));
             identity.putDouble("durationSec", obj.optDouble("durationSec", 0.0));
+            identity.putFloat("gainScale", (float) obj.optDouble("gainScale", 1.0));
             identity.putBoolean("offline", obj.optBoolean("offline"));
             identity.putBoolean("starred", obj.optBoolean("starred"));
             list.add(PlanadayMediaService.buildMediaItem(
@@ -178,36 +206,43 @@ public class PlanadayMediaPlugin extends Plugin {
 
     @PluginMethod
     public void setQueue(PluginCall call) {
-        ensureServiceSession();
         List<MediaItem> list = parseItems(getContext(), call.getArray("items"));
         int startIndex = call.getInt("startIndex", 0);
         long startPositionMs = call.getData().optLong("startPositionMs", 0L);
         boolean autoPlay = Boolean.TRUE.equals(call.getBoolean("autoPlay", true));
-
-        Runnable apply = () -> {
-            PlanadayMediaService svc = PlanadayMediaService.getInstance();
-            if (svc == null) {
-                // Retry once more cleanly if MediaSessionService is cold-starting
-                mainHandler.postDelayed(() -> {
-                    PlanadayMediaService retrySvc = PlanadayMediaService.getInstance();
-                    if (retrySvc == null) {
-                        call.reject("Media playback service is initializing; retry shortly.");
-                        return;
-                    }
-                    retrySvc.setQueueItems(list, startIndex, startPositionMs, autoPlay);
-                    call.resolve(new JSObject().put("ok", true).put("count", list.size()));
-                }, 450);
-                return;
+        int revision = call.getInt("revision", 0);
+        float volume = call.getFloat("volume", 1f);
+        float speed = call.getFloat("playbackSpeed", 1f);
+        String repeat = call.getString("repeatMode", "off");
+        List<String> order = parseOrder(call);
+        mainHandler.post(() -> {
+            long request = ++queueRequest;
+            long transport = transportRequest;
+            Runnable apply = () -> {
+                PlanadayMediaService svc = PlanadayMediaService.getInstance();
+                if (request != queueRequest || svc == null || list.isEmpty()) {
+                    call.resolve(new JSObject().put("ok", false));
+                    return;
+                }
+                svc.setQueueItems(list, startIndex, startPositionMs, autoPlay && transport == transportRequest,
+                        volume, speed, repeat, revision, order);
+                call.resolve(new JSObject().put("ok", true).put("count", list.size()));
+            };
+            ensureServiceSession();
+            if (PlanadayMediaService.getInstance() == null && controllerFuture != null) {
+                controllerFuture.addListener(apply, ContextCompat.getMainExecutor(getContext()));
+            } else {
+                apply.run();
             }
-            svc.setQueueItems(list, startIndex, startPositionMs, autoPlay);
-            call.resolve(new JSObject().put("ok", true).put("count", list.size()));
-        };
+        });
+    }
 
-        if (PlanadayMediaService.getInstance() != null) {
-            apply.run();
-        } else {
-            mainHandler.postDelayed(apply, 300);
-        }
+    private static List<String> parseOrder(PluginCall call) {
+        JSArray array = call.getArray("order");
+        if (array == null) return null;
+        List<String> entries = new ArrayList<>(array.length());
+        for (int i = 0; i < array.length(); i++) entries.add(array.optString(i, ""));
+        return entries;
     }
 
     @PluginMethod
@@ -215,11 +250,17 @@ public class PlanadayMediaPlugin extends Plugin {
         List<MediaItem> list = parseItems(getContext(), call.getArray("items"));
         Integer insertAtObj = call.getInt("insertAt");
         int insertAt = insertAtObj != null ? insertAtObj : -1;
-        PlanadayMediaService svc = PlanadayMediaService.getInstance();
-        if (svc != null && !list.isEmpty()) {
-            svc.appendQueueItems(list, insertAt);
-        }
-        call.resolve(new JSObject().put("ok", true).put("count", list.size()));
+        int revision = call.getInt("revision", 0);
+        List<String> order = parseOrder(call);
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null && !list.isEmpty()) {
+                if (order == null && revision != 0) svc.appendQueueEntries(revision, list);
+                else if (order == null) svc.appendQueueItems(list, insertAt);
+                else svc.applyQueueOrder(revision, order, list);
+            }
+            call.resolve(new JSObject().put("ok", svc != null).put("count", list.size()));
+        });
     }
 
     @PluginMethod
@@ -229,13 +270,19 @@ public class PlanadayMediaPlugin extends Plugin {
         String trackId = call.getString("trackId", "");
         String albumId = call.getString("albumId", "");
         String artworkFileUri = call.getString("artworkFileUri", "");
-        String artworkUrl = call.getString("artworkUrl", "");
-        mainHandler.post(() -> {
-            PlanadayMediaService svc = PlanadayMediaService.getInstance();
-            boolean updated = svc != null && svc.updateTrackArtworkInPlace(
-                    profileScope, serverId, trackId, albumId, artworkFileUri, artworkUrl
-            );
-            call.resolve(new JSObject().put("ok", true).put("updated", updated));
+        long request = artworkRequest.incrementAndGet();
+        artworkReader.execute(() -> {
+            if (request != artworkRequest.get()) {
+                call.resolve(new JSObject().put("ok", true).put("updated", false));
+                return;
+            }
+            byte[] bytes = PlanadayMediaService.loadVerifiedLocalArtworkBytes(getContext(), artworkFileUri);
+            mainHandler.post(() -> {
+                PlanadayMediaService svc = PlanadayMediaService.getInstance();
+                boolean updated = request == artworkRequest.get() && svc != null
+                        && svc.updateTrackArtworkInPlace(profileScope, serverId, trackId, albumId, bytes);
+                call.resolve(new JSObject().put("ok", true).put("updated", updated));
+            });
         });
     }
 
@@ -243,17 +290,31 @@ public class PlanadayMediaPlugin extends Plugin {
     public void moveQueueItem(PluginCall call) {
         int fromIndex = call.getInt("fromIndex", -1);
         int toIndex = call.getInt("toIndex", -1);
-        PlanadayMediaService svc = PlanadayMediaService.getInstance();
-        if (svc != null) svc.moveQueueItem(fromIndex, toIndex);
-        call.resolve(new JSObject().put("ok", true));
+        int revision = call.getInt("revision", 0);
+        List<String> order = parseOrder(call);
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null) {
+                if (order == null) svc.moveQueueItem(fromIndex, toIndex);
+                else svc.applyQueueOrder(revision, order, null);
+            }
+            call.resolve(new JSObject().put("ok", svc != null));
+        });
     }
 
     @PluginMethod
     public void removeQueueItem(PluginCall call) {
         int index = call.getInt("index", -1);
-        PlanadayMediaService svc = PlanadayMediaService.getInstance();
-        if (svc != null) svc.removeQueueItem(index);
-        call.resolve(new JSObject().put("ok", true));
+        int revision = call.getInt("revision", 0);
+        String entryId = call.getString("entryId", "");
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (svc != null) {
+                if (entryId.isEmpty()) svc.removeQueueItem(index);
+                else svc.removeQueueEntry(revision, entryId);
+            }
+            call.resolve(new JSObject().put("ok", svc != null));
+        });
     }
 
     @PluginMethod
@@ -303,6 +364,20 @@ public class PlanadayMediaPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void readPlaybackCursor(PluginCall call) {
+        String scope = call.getString("profileScope", "");
+        SharedPreferences saved = PlanadayMediaService.playbackCursor(getContext());
+        if (scope.isEmpty() || !scope.equals(saved.getString("scope", ""))) {
+            call.resolve(new JSObject());
+            return;
+        }
+        call.resolve(new JSObject()
+                .put("entryId", saved.getString("entryId", ""))
+                .put("positionMs", saved.getLong("positionMs", 0))
+                .put("savedAtMs", saved.getLong("savedAtMs", 0)));
+    }
+
+    @PluginMethod
     public void acknowledgePlaybackJournal(PluginCall call) {
         String scope = call.getString("profileScope", "");
         JSArray ids = call.getArray("ids");
@@ -313,6 +388,20 @@ public class PlanadayMediaPlugin extends Plugin {
         } catch (Exception error) {
             call.reject("Couldn't acknowledge playback journal", error);
         }
+    }
+
+    @PluginMethod
+    public void replaceCurrentSource(PluginCall call) {
+        String entryId = call.getString("entryId", "");
+        String uri = call.getString("uri", "");
+        long positionMs = call.getData().optLong("positionMs", 0L);
+        boolean offline = Boolean.TRUE.equals(call.getBoolean("offline", false));
+        boolean play = Boolean.TRUE.equals(call.getBoolean("play", false));
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            boolean ok = svc != null && svc.replaceCurrentSource(entryId, uri, offline, positionMs, play);
+            call.resolve(new JSObject().put("ok", ok));
+        });
     }
 
     @PluginMethod
@@ -338,8 +427,10 @@ public class PlanadayMediaPlugin extends Plugin {
     @PluginMethod
     public void pause(PluginCall call) {
         mainHandler.post(() -> {
+            transportRequest++;
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (svc != null && svc.getPlayer() != null) {
+                svc.cancelAlertResume();
                 svc.getPlayer().pause();
             }
             call.resolve(new JSObject().put("ok", true));
@@ -349,10 +440,14 @@ public class PlanadayMediaPlugin extends Plugin {
     @PluginMethod
     public void stop(PluginCall call) {
         mainHandler.post(() -> {
+            queueRequest++;
+            transportRequest++;
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (svc != null && svc.getPlayer() != null) {
+                svc.cancelAlertResume();
                 svc.getPlayer().stop();
                 svc.getPlayer().clearMediaItems();
+                svc.clearAccountCursor();
             }
             call.resolve(new JSObject().put("ok", true));
         });
@@ -360,8 +455,13 @@ public class PlanadayMediaPlugin extends Plugin {
 
     @PluginMethod
     public void next(PluginCall call) {
+        String entryId = call.getString("entryId", "");
         mainHandler.post(() -> {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (!entryId.isEmpty()) {
+                call.resolve(new JSObject().put("ok", svc != null && svc.seekToQueueEntry(entryId)));
+                return;
+            }
             if (svc != null && svc.getPlayer() != null && svc.getPlayer().hasNextMediaItem()) {
                 svc.getPlayer().seekToNextMediaItem();
             }
@@ -371,8 +471,13 @@ public class PlanadayMediaPlugin extends Plugin {
 
     @PluginMethod
     public void previous(PluginCall call) {
+        String entryId = call.getString("entryId", "");
         mainHandler.post(() -> {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            if (!entryId.isEmpty()) {
+                call.resolve(new JSObject().put("ok", svc != null && svc.seekToQueueEntry(entryId)));
+                return;
+            }
             if (svc != null && svc.getPlayer() != null) {
                 ExoPlayer p = svc.getPlayer();
                 if (p.getCurrentPosition() > 3500 || !p.hasPreviousMediaItem()) {

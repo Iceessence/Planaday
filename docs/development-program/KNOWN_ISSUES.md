@@ -1,5 +1,7 @@
 # Known issues and verification gaps
 
+Prompt 1.10A candidate acceptance requires the in-place signed Android upgrade, portable Windows upgrade, and predecessor Docker compatibility. Physical headset and Bluetooth disconnect, vehicle controls, Android Auto presentation, OS interruption handling, genuine mobile route transitions and owner library behavior require hardware or environment access. Simulated endurance does not measure battery drain. [Prompt 1.10A verification](TESTING_AND_VERIFICATION.md#prompt-110a-verification)
+
 Chores offline completion deletion tombstones (`deletedCompletions`) and recurring occurrence conflict detection (`occurrenceKey`) were added in 5.0.11 (Prompt 1.5), preventing deleted-completion resurrection and duplicate completion entries for the same scheduled occurrence. Broader distributed merge semantics (including operation-level inventory delta merges for concurrent offline pantry stock adjustments) remain assigned to Consolidated Prompt 10. Original intended due dates that cannot be inferred still require manual correction.
 
 These entries describe the state seen or carried forward at initialization on November 30, 2026. Source and test evidence can coexist with a pending owner-environment check. Reproduce reports before identifying a root cause or marking a fix.

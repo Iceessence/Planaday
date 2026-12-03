@@ -4,6 +4,14 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.20] — December 3, 2026 — Phase 01 prerelease, playback and queue controls
+
+- The mini-player reserves application space and offers compact, expanded, collapsed, and hidden modes. Optional controls include artwork, seek and elapsed time, favorites, exact song rating, shuffle, repeat, and the queue.
+- Seek, volume, rating, and scrolling no longer share the artwork swipe-to-skip action. Artwork swipes are opt-in.
+- Android resolves the selected track before queue and artwork hydration. Queue entries retain their own identity, including repeated copies of the same song.
+- Added Android notification destinations and bounded playback diagnostics. The browser skips an unused next-track preload, and artist radio can begin with available recommendations.
+- Existing downloads and music data retain their storage format. Audio source preference can favor downloads or streaming.
+
 ## [5.0.19] — December 3, 2026 — Phase 01 prerelease, connection manager review fixes
 
 - **Server identity proof:** A signed-in device asks each Planaday server address to prove that it holds this device sign-in before the address receives the token. Once a server has proved itself, an address that cannot prove it is blocked. Servers from 5.0.18 and earlier keep the earlier server ID check.

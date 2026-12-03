@@ -46,6 +46,8 @@ import { readProviderArtistCredits, type ArtistCredit } from './musicArtistCredi
 
 export interface NavidromeTrack {
   id: string;
+  /** Present on playback queue copies only. Duplicate songs have different entry IDs. */
+  queueEntryId?: string;
   serverId: string;
   title: string;
   album: string;

@@ -24,6 +24,12 @@ function isDeviceLocalOrLivePath(pathname) {
   return UNCACHED_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix) || decoded.startsWith(prefix));
 }
 
+function isProtectedMediaRequest(url) {
+  if (/\/api\/navidrome\/media\//i.test(url.pathname)) return true;
+  return /\/rest\/(?:stream|getCoverArt)\.view$/i.test(url.pathname) &&
+    (url.searchParams.has('t') || url.searchParams.has('p'));
+}
+
 async function resolveBuildManifest() {
   let cacheName = FALLBACK_CACHE;
   let assets = [...CORE_ASSETS];
@@ -82,7 +88,10 @@ async function cleanupOldBuildCaches() {
     await Promise.all(
       entries
         .filter((entry) => {
-          try { return isDeviceLocalOrLivePath(new URL(entry.url).pathname); } catch { return false; }
+          try {
+            const url = new URL(entry.url);
+            return isDeviceLocalOrLivePath(url.pathname) || isProtectedMediaRequest(url);
+          } catch { return false; }
         })
         .map((entry) => cache.delete(entry))
     );
@@ -102,6 +111,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  if (isProtectedMediaRequest(url)) {
+    event.respondWith(fetch(req, { redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' }));
+    return;
+  }
   if (isDeviceLocalOrLivePath(url.pathname)) {
     return;
   }

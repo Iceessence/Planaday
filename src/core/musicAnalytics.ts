@@ -343,6 +343,12 @@ class MusicAnalyticsTracker {
   /**
    * Begins tracking a new track playback session. Finalizes any prior session first.
    */
+  private sessionStart = 0;
+
+  public cancelPendingSessionStart(): void {
+    this.sessionStart++;
+  }
+
   public async startTrackSession(opts: {
     profileScope: string;
     track: NavidromeTrack;
@@ -357,12 +363,14 @@ class MusicAnalyticsTracker {
     previousEndReason?: 'manual_skip' | 'auto_ended' | 'replaced' | 'stopped';
     nowMs?: number;
   }): Promise<void> {
+    const start = ++this.sessionStart;
     const nowMs = opts.nowMs ?? Date.now();
     const trackKey = makeStatsKey(opts.profileScope, opts.track.serverId, opts.track.id);
 
     if (this.active && !this.active.finalized) {
       await this.finalizeActiveSession(opts.previousEndReason ?? 'replaced', nowMs);
     }
+    if (start !== this.sessionStart) return;
 
     // Group continuous tracks played within 30 minutes into one listening session
     if (!this.activeSessionGroupId || nowMs - this.lastSessionEndMs > 30 * 60_000) {

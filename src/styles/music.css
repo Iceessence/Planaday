@@ -383,25 +383,104 @@
   height: 100%;
 }
 
-/* Persistent Global Mini-Player — 100% Opaque, Compact, Zero Overlap */
 .dp-music-miniplayer {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) auto minmax(6rem, 1fr) auto;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.5rem 0.85rem;
+  gap: 0.25rem 0.65rem;
+  padding: 0.3rem 0.75rem;
   border-top: 1px solid var(--dp-border);
   background-color: var(--dp-paper, #faf6ee);
   color: var(--dp-ink);
-  z-index: 44;
-  position: relative;
+  flex: none;
 }
 
-.dp-music-miniplayer.pos-bottom {
-  position: sticky;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.08);
+.dp-main-col:has(> .pos-bottom:not(.mobile-sidebar-fallback)) {
+  height: 100dvh;
+}
+
+.dp-main-col:has(> .pos-bottom:not(.mobile-sidebar-fallback)) > .dp-content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.dp-mini-track {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-align: start;
+  cursor: pointer;
+}
+
+.dp-mini-track-text {
+  min-width: 0;
+}
+
+.dp-mini-track-text > * {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dp-mini-track-text > span,
+.dp-mini-progress {
+  font-size: 0.76rem;
+}
+
+.dp-mini-transport, .dp-mini-options, .dp-mini-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.dp-mini-progress { font-variant-numeric: tabular-nums; }
+.dp-mini-progress input { min-width: 0; flex: 1; }
+.dp-mini-options { flex-wrap: wrap; }
+.dp-mini-options:empty { display: none; }
+.dp-music-miniplayer .dp-music-icon-btn { min-width: 44px; min-height: 44px; }
+.dp-mini-hidden { align-self: end; margin: 0.25rem 0.75rem; min-height: 44px; }
+
+.dp-music-miniplayer.layout-collapsed { grid-template-columns: minmax(0, 1fr) auto; }
+.dp-music-miniplayer.layout-expanded { grid-template-columns: minmax(0, 1fr) auto auto; }
+.dp-music-miniplayer.layout-expanded .dp-mini-progress { grid-row: 2; grid-column: 1 / -1; }
+.dp-music-miniplayer.mobile-sidebar-fallback { display: none; }
+
+@media (max-width: 860px) {
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-music-miniplayer.mobile-sidebar-fallback { display: grid; }
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-main-col:has(> .pos-bottom) {
+    height: 100dvh;
+    padding-bottom: var(--dp-player-nav-height, calc(var(--dp-mobile-nav-height, 74px) + env(safe-area-inset-bottom)));
+    box-sizing: border-box;
+  }
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-main-col:has(> .pos-bottom) > .dp-content {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding-bottom: 4.75rem;
+  }
+  :root:not([data-mobile-layout='desktop_zoom']):has(.dp-main-col > .pos-bottom) .dp-mobile-fab {
+    bottom: calc(var(--dp-player-nav-height, 74px) + var(--dp-player-height, 0px) + 0.5rem);
+  }
+}
+
+@media (max-width: 720px) {
+  .dp-music-miniplayer,
+  .dp-music-miniplayer.layout-expanded { grid-template-columns: minmax(0, 1fr) auto; }
+  .dp-mini-progress { grid-column: 1 / -1; }
+  .dp-mini-options { grid-column: 1 / -1; justify-content: center; }
+  .dp-music-miniplayer.layout-compact .dp-mini-options { justify-content: start; }
+}
+
+@media (max-height: 480px) {
+  .dp-music-miniplayer.layout-compact .dp-mini-options { display: none; }
 }
 
 .dp-music-miniplayer.pos-topbar {
@@ -411,31 +490,11 @@
 }
 
 .dp-music-miniplayer.pos-sidebar {
-  flex-direction: column;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
   border: 1px solid var(--dp-border);
   border-radius: 12px;
   margin: 0.5rem;
   padding: 0.65rem;
-}
-
-@media (max-width: 900px) {
-  .dp-music-miniplayer.pos-bottom {
-    position: fixed;
-    left: 0.5rem;
-    right: 0.5rem;
-    bottom: calc(var(--dp-mobile-nav-height, 68px) + env(safe-area-inset-bottom, 0px) + 0.45rem);
-    border: 1px solid var(--dp-border);
-    border-radius: 14px;
-    background-color: var(--dp-paper, #faf6ee);
-    box-shadow: 0 8px 26px rgb(0 0 0 / 0.22);
-    z-index: 44;
-  }
-
-  /* Keep FAB cleanly above the mini-player when a track is loaded so they never overlap */
-  :root[data-music-mini-active='true'] .dp-mobile-fab {
-    bottom: calc(var(--dp-mobile-nav-height, 68px) + 74px + env(safe-area-inset-bottom, 0px)) !important;
-  }
 }
 
 /* CRITICAL FIX: Hide mobile nav, FAB & mini-player whenever fullscreen Now Playing is open */

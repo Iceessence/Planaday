@@ -1,5 +1,11 @@
 # Database migrations
 
+## Prompt 1.10A playback compatibility
+
+Queue entries gain an optional occurrence ID in the existing player queue chunks when saved. Old queues receive IDs on restore. Queue cursor restoration checks the Android session first and can recover a newer local cursor for a matching stored queue entry. The native cursor stores only scope, entry identity, position and timestamp. Existing music sync metadata stores bounded provider submission receipts. No Dexie version, SQLite schema, Android application ID or storage origin changes are needed.
+
+Verify upgrade against a disposable copy of a profile with an existing queue, audio and artwork files, a favorite, an exact rating and pending history. Windows can reopen the isolated profile with the predecessor executable. Android distribution rollback uses a preserved emulator snapshot or a compatible forward build using the permanent signing identity. Preserve the data-bearing installation and verified backups.
+
 ## Prompt 1.10 review compatibility (5.0.19)
 
 Planaday 5.0.19 changes no schema: `dayplana-v2` stays at Dexie v3, `planaday-offline-music-meta-v1` at v7, the server SQLite schema and sync protocol v2 are unchanged. The server adds `POST /api/auth/endpoint-proof` and advertises `endpointProof: 1` in `/api/health`; it reads the existing token verifiers and stores nothing new. The client adds one optional device-only setting, `syncEndpointProofServerIds` (servers that proved themselves on this device), which backup and restore never carry between devices. Connection history in `planaday-connection-diagnostics` is now stored under a key per account database; the single 5.0.18 entry is discarded once, because it cannot be attributed to an account. Rolling the app back to 5.0.18 ignores the new setting and starts a new history. Rolling a server back to 5.0.18 after a device has seen its proof makes that device block the server until the owner upgrades the server again or approves the address again.

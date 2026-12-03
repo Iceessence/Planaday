@@ -1,5 +1,9 @@
 # Performance baseline
 
+## Prompt 1.10A music playback
+
+Native lead-source resolution has no preceding artwork work or dependency on an upcoming track. The browser uses one audio element and drops the unused network preload. Native artwork decoding runs away from the playback thread. Foreground progress polling pauses when the document is hidden. The focused regression exercises album-art deferral, queue-tail deferral, and repeated playback-journal delivery over synthetic durations. See [the verification record](TESTING_AND_VERIFICATION.md#prompt-110a-verification) for measured and pending checks.
+
 ## Prompt 1.10 review timings (5.0.19)
 
 Measured December 3, 2026 on Windows (Node `24.22.3`, Vitest `3.2.7`) against loopback servers in [connectionManagerReview110.test.tsx](../../tests/connectionManagerReview110.test.tsx). These are network-path timings on one computer, not mobile measurements.

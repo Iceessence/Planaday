@@ -1,5 +1,12 @@
 # Testing and verification
 
+## Prompt 1.10A verification
+
+- Baseline runtime uses the published Android build 5083 in an isolated API 36 emulator and the published 5.0.19 Windows x64 portable with an isolated profile. Seeded copies cover downloaded audio bytes, artwork, manual overrides, favorites, exact ratings and a pending listening event. Both platforms played the seeded download.
+- The candidate regression suite adds source-lookup ordering and pause/seek, stable duplicate queue identities and legacy restoration, plus 30 minutes, two hours, eight hours and 24 hours of simulated native journal ingestion with repeated delivery. Source resolution and simulated time measure application behavior independently of decoding time.
+- Apply the same endurance policy to Prompts 1.10A and 1.10B. Run 5–15 minutes of actual playback where feasible, exercise synthetic 30-minute, two-hour, eight-hour and 24-hour workloads, and separately record optional owner physical tests of 30 minutes, two hours and eight hours. Use mixed downloaded and streamed playback, native controls, background/screen-off playback, recovery and measurements where the test environment supports them.
+- The candidate release requires successful packaged upgrade, offline startup, media retention, and Docker predecessor upgrade, rollback and restore. Physical audio routing, device battery use and the owner's real network and library require owner acceptance.
+
 ## Prompt 1.10 independent review verification (5.0.19)
 
 December 3, 2026 (Pacific time). Application source `f381fb7b93d013efeab77cc4255383dc1c5c612e` on `main`, version `5.0.19`. Fixtures were disposable loopback servers: real Fastify Planaday servers, switchable proxies that forward or impersonate, a listener that never answers, and stub Navidrome and Home Assistant servers. No owner data, physical phone or live server was used. TLS validation was never disabled.
