@@ -14,6 +14,37 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.21',
+    date: '2026-12-03',
+    title: 'Sound settings, Pure Audio and role-weighted artist credit',
+    highlights: [
+      'Pure Audio plays the original file at 1x without equalizer, loudness gain, compression, limiting or crossfade. Custom Audio keeps your sound settings and restores them without restarting the song.',
+      'A ten-band equalizer with preamp, ten presets and your own saved presets. Clipping protection lowers the level by as much as the boosts add.',
+      'Role-Weighted Credit (2:1) gives a song\'s main artists twice the share of its featured artists in listening statistics.',
+    ],
+    bugFixes: [
+      'In the browser and Windows app, starting, resuming or recovering a stream at a saved position no longer restarts the song from the beginning.',
+      'An original file the browser cannot decode plays a labelled 320 kbps version, or stops with an explanation, instead of showing a generic error.',
+      'The mini-player stays out of the way while the on-screen keyboard is open.',
+    ],
+    performanceAndSync: [
+      'Streaming quality can differ on Wi-Fi, mobile data and Tailscale. When mobile data and Tailscale both apply, the lower setting wins. Changing networks never edits your settings.',
+      'The browser and Windows app load the next song shortly before the current one ends to shorten the gap. An optional crossfade of up to 12 seconds counts the overlap only once in listening time.',
+    ],
+    mobileAndUx: [
+      'Android 9 and later apply the equalizer, preamp, compressor, limiter and loudness gain with the system DynamicsProcessing effect; other devices use the device equalizer.',
+      'What you are hearing shows the original file, how it was delivered and decoded, Planaday processing, system output and output device, and says when a detail is not reported.',
+    ],
+    storageAndData: [
+      'Ten-band settings are saved with a five-band copy, so 5.0.20 still reads the equalizer after a rollback. Role-weighted credit is stored in a form that 5.0.20 reads as equal credit.',
+    ],
+    knownLimitations: [
+      'Android does not crossfade; Media3 plays queued songs back to back without added silence.',
+      'Browser and Windows transitions are shortened, not sample-accurate. Planaday does not claim bit-perfect output, and Windows mixes audio in shared mode.',
+      'Windows does not report the output device to Planaday.',
+    ],
+  },
+  {
     version: '5.0.20',
     date: '2026-12-03',
     title: 'Music playback and queue controls',

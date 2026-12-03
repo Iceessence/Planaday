@@ -4,6 +4,16 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.21] — December 3, 2026 — Phase 01 prerelease, sound settings and role-weighted credit
+
+- **Pure Audio and Custom Audio:** Pure Audio requests the original file and plays it at 1x without equalizer, ReplayGain, normalization, preamp, compressor, limiter or crossfade, while keeping gapless playback. Custom Audio keeps its settings and restores them without reloading the song. Planaday makes no bit-perfect claim.
+- **Equalizer:** Ten bands from 31 Hz to 16 kHz with preamp, ten built-in presets and saved, renamed, updated and deleted custom presets. Clipping protection lowers the level by the largest boost, and changes are smoothed.
+- **Loudness and dynamics:** ReplayGain uses track or album values with a documented fallback, or normalization to a chosen target, never both. An optional compressor and limiter follow the equalizer. The processing order is documented in `src/core/musicAudioProcessing.ts`.
+- **Quality:** Streaming quality can be set for Wi-Fi, mobile data and Tailscale. An original the device cannot decode either plays a labelled 320 kbps transcode or stops with an explanation. A six-layer quality view separates measured, metadata and unavailable details.
+- **Transitions:** The browser and Windows app preload the next song for shorter gaps and offer a crossfade of up to 12 seconds whose overlap is counted once. Android uses Media3 gapless playback and does not crossfade.
+- **Role-Weighted Credit (2:1):** Main artists receive twice the share of featured artists. 5.0.20 reads the stored preference as equal credit.
+- **Fixes:** Start, resume and failover positions survive a source change in the browser and Windows app, and the mini-player hides for the on-screen keyboard.
+
 ## [5.0.20] — December 3, 2026 — Phase 01 prerelease, playback and queue controls
 
 - The mini-player reserves application space and offers compact, expanded, collapsed, and hidden modes. Optional controls include artwork, seek and elapsed time, favorites, exact song rating, shuffle, repeat, and the queue.
