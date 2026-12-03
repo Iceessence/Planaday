@@ -17,7 +17,7 @@ These instructions cover the clients for the existing port 3000 deployment. Thei
 
 ## Routine update from a published release
 
-Planaday releases from 5.0.4 onward provide a tested server image. Each release includes the commands, digest, checksums, Windows and Android steps, and rollback details. The current prerelease is [v5.0.12-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.12-rc.1).
+Planaday releases from 5.0.4 onward provide a tested server image. Each release includes the commands, digest, checksums, Windows and Android steps, and rollback details. The current prerelease is [v5.0.13-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.13-rc.1).
 
 1. Find the stack, its storage and the current health. Note `serverId` and `syncEpoch`.
 2. `docker pull ghcr.io/iceessence/planaday@<digest from the release>`. The stack uses `pull_policy: never`, so pull first.
@@ -275,7 +275,7 @@ See the [unified release procedure](../development-program/GITHUB_RELEASE_MANAGE
 
 For 5.0.10 or later, `/api/health` reports storage readiness and the running release. Established deployments using the current Compose template can set `PLANADAY_REQUIRE_EXISTING_DB=true` to require their existing database and attachment directory at boot. If startup reports missing storage, check the saved volume name and attachment mount before retrying. Browser clients calling a different origin can be approved individually in `PLANADAY_ALLOWED_ORIGINS`. A reverse proxy serving the web app and API under one origin works without an added origin.
 
-From 5.0.13 (not yet released) the Compose template has two more optional settings, both empty by default:
+The 5.0.13 Compose template adds two optional settings, both empty by default.
 
 - `PLANADAY_ROTATION_TLS_PROXY_IP` names the IP address of a reverse proxy that terminates HTTPS and sends `X-Forwarded-Proto: https`. Without it, **Replace sign-in** works only over a direct HTTPS connection to the server or from loopback.
 - `PLANADAY_PUSH_KEY_FILE` is the in-container path of a file holding a 64-character hex key, for example one created with `openssl rand -hex 32`. The server uses it to encrypt the saved relay destination. Keep the file outside the database volume so database backups do not carry the key. Make it readable by user `3000`, and mount it read-only with an added bind entry under `volumes`. Without a key, an existing destination keeps working but cannot be changed from the app. See [credential storage](../development-program/CREDENTIAL_STORAGE.md#relay-destination-on-the-server).
@@ -284,7 +284,7 @@ Before restoring a database backup taken before a device sign-in was replaced or
 
 For a protected ntfy topic, supply `NTFY_ACCESS_TOKEN` through the private container environment. An existing plain-text webhook can keep its endpoint and set `PLANADAY_PUSH_TRANSPORT=webhook` in the container environment. The server owner can inspect delivery outcomes and send a test under **Settings → Notifications & Sound → Background Push Relay**.
 
-1. On your trusted home network, open the browser app at `http://192.168.88.31:3000`. Go to **Settings & Themes → 3-Mode Sync → Mode 1 — Docker Sync Server**. Enter `http://192.168.88.31:3000` as **Primary Server URL**, then select **Save & Test Connection**. Enter the base URL, including the port.
+1. Open the installed Android or Windows app, or the browser app at your saved HTTPS server address. Go to **Settings & Themes → 3-Mode Sync → Mode 1 — Docker Sync Server**. Enter the approved base URL with its port if required, then select **Save & Test Connection**. The browser needs a secure origin to save new credentials.
 2. Under **Server Authentication & Device Pairing**, select **Refresh Auth**. For initial setup on 5.0.10 or later, open the Planaday container logs in Dockge or run `docker logs dayplana` on the Docker host. Copy the current one-time setup code into Planaday, enter your owner name, passphrase and device label, then select **Enable Auth & Pair Owner**. Keep the setup code and logs private. A restart before setup issues a new code. Already initialized servers use normal sign-in or pairing.
 3. In Windows and Android, select the same sync mode and save the same primary URL. Add any optional fallback before pairing. On the owner device, select **Generate Pairing Code**. On one receiving device, enter the code and select **Redeem Code** within ten minutes. Generate a fresh code for the next device. The owner UI currently issues owner-level tokens, so pair devices you control. Revoke lost devices in **Authorized Devices**. Changing a saved server URL can require pairing again.
 4. Select **Sync Now**. Check that queued operations drain. Create a temporary test task and a small attachment on Windows and confirm both arrive on Android and the browser. Edit the task on Android and confirm the edit comes back. Create another test item with the phone offline, reconnect, and verify it reaches the other clients.

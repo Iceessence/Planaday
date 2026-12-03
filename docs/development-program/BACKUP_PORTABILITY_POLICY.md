@@ -53,6 +53,6 @@ The default is never a whole-database replacement. Replace mode only affects the
 
 ## Not covered and why
 
-- Android system backup and device transfer follow the rules in [credential storage](CREDENTIAL_STORAGE.md#android-backup-rules). 5.0.12 was exercised with an emulator system backup and restore. 5.0.13 moves the vault into no-backup storage and has not been exercised yet. Older system backups keep whatever they captured. Replacing the device sign-in makes an older captured sign-in useless at the server.
+- Android system backup and device transfer follow the rules in [credential storage](CREDENTIAL_STORAGE.md#android-backup-rules). API 36 LocalTransport backups and restores passed with both an upgraded 5.0.13 profile and a fresh installation. The active credentials were absent from both archives and the planner opened before reauthentication. Historical archives keep their original bytes. The historical fixture credential was rejected by the server after replacement.
 - Server SQLite and attachment backups are a separate server-side mechanism. See the [deployment guide](../deployment/README.md). Comprehensive server restoration is assigned to Prompt 1.12.
 - Encrypted credential export is not offered.

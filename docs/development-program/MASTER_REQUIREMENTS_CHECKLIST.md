@@ -28,7 +28,7 @@ The owner confirmed full-screen delivery and controls on 5.0.6 and reported exce
 
 [Prompt 1.6](phases/01.md#prompt-16-safe-restore-and-credential-protection) verifies `AUDIT-019` (safe, previewed restore by category) on fixtures. It implements `AUDIT-022` (protected credentials and Android backup rules), verified on fixtures, a packaged emulator and an emulator system backup and restore, with one follow-up open. It advances `S01.04` without closing it, because portable outbox, native state and combined server restore belong to Prompt 1.12. The 54 tracked entries are unchanged. Released in 5.0.12.
 
-[Corrective Prompt 1.6.1](phases/01.md#prompt-161-device-credential-replacement-and-backup-protection) implements the `AUDIT-022` follow-up in the 5.0.13 source: vault-first credential writes, Android vault entries in no-backup storage, and in-place device sign-in replacement that invalidates older copies at the server. It also hardens the `AUDIT-019` restore. CI verified it on the exact commit. `AUDIT-022` stays implemented and not verified until the packaged Android checks, including a system backup, pass and the release is published. The 54 tracked entries are unchanged.
+[Corrective Prompt 1.6.1](phases/01.md#prompt-161-device-credential-replacement-and-backup-protection) verifies `AUDIT-022` with a vault-first write path, protected Android storage, actual system backup and restore, and server rejection of an older credential after replacement. Additional `AUDIT-019` restore hardening passed fixture and packaged Windows checks. `S01.04` stays in progress for the full portable outbox, native state and combined server restore. The 54 tracked entries are unchanged.
 
 ## Tracking work against the prompt
 
