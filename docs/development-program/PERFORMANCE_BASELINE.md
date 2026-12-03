@@ -1,5 +1,20 @@
 # Performance baseline
 
+## Prompt 1.10 connection manager and failover benchmark (5.0.18)
+
+Measured December 3, 2026 on Windows (Node `24.17.0`, Vitest `3.2.7`, synthetic multi-endpoint fixtures in `tests/connectionManagerPrompt110.test.tsx`, `[BENCH-P110-CONN]`):
+
+| Operation | Focused run | Concurrent full suite (75 files) | Budget / notes |
+| --- | ---: | ---: | --- |
+| Active LAN → Tailscale failover selection | `0.2–0.3 ms` | `0.5 ms` | Bounded probe timeouts; primary preference race `250 ms` when LAN stalls |
+| Cached active-route selection (average) | `0.016–0.017 ms` | `0.043 ms` | Zero redundant probing while cached route is healthy |
+| Offline startup with unreachable endpoints | `409.9–410.8 ms` | `416.1 ms` | Non-blocking local-first startup (`< 1,000 ms` budget) |
+| 20 rapid network transitions (flapping stress) | `1.9–2.6 ms` | `7.4 ms` | Cooldown & backoff prevent retry storms |
+| Large-library (5,000 tracks) route switch | `0.7–0.8 ms` | `1.4 ms` | URL-independent `logicalLibraryId` requires zero metadata migration |
+| Production bundle start-up gate (`verify:bundle`) | `2,625 ms` (35 chunks) | `2,627 ms` (35 chunks) | `appCore` `454.15 kB` (`129.92 kB` gzip), `settings` `228.93 kB` (`60.30 kB` gzip), `0` runtime errors |
+
+Packaged API 36 Android cold offline relaunch (`svc wifi disable`, `svc data disable`, `am force-stop`) measured `272 ms` activity launch time (`0` crashes). Mobile off-LAN cellular/Tailscale round-trip latency remains an owner-environment check.
+
 ## Prompt 1.9 collaboration credit benchmark
 
 On 50,000 synthetic historical events referencing 5,000 tracks, the local focused run built legacy artist rankings in 215.6 ms and equal-split rankings in 210.6 ms. In the concurrent full local suite the same fixture took 514.8 ms and 535.9 ms respectively. Verify-only CI measured 655.5 ms and 517.9 ms. Both policies allocated 12,000,000 seconds in that fixture. These measurements describe host-side fixtures. Mobile latency remains unmeasured.

@@ -46,6 +46,7 @@ env:
     ghcr.io/iceessence/planaday@sha256:b007eb27524b3d0384f40cdf3ff1e4b19d267e50db3586a97a7faced49ae9d00
     ghcr.io/iceessence/planaday@sha256:fca1265deee88adc6381beaa4298e230358245d044bd89e11b3bddf44d015051
     ghcr.io/iceessence/planaday@sha256:2205f097886218304849ade45ed7168d3b410bbb733a063827de9f980623f4de
+    ghcr.io/iceessence/planaday@sha256:51a1bb777449c4fcfc20d84853862b6ec129c8862a762f5984e36a95130a6795
 
 jobs:
   docker:

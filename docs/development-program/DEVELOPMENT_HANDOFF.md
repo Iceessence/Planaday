@@ -2,7 +2,20 @@
 
 ## Active handoff
 
-**Prompt 1.9 — Collaboration Artist Statistics and Native Media Preservation** (`MUSIC-ARTIST-001`) is implemented at `7afead872fed07fbc94b6fadd002ee2c029470ee` on `main`, tested on fixtures and published as the unified [5.0.17 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.17-rc.1). [Phase record](phases/01.md#prompt-19-collaboration-artist-statistics-and-native-media-preservation) · [Verification](TESTING_AND_VERIFICATION.md#prompt-19-verification)
+**Prompt 1.10 — Unified Connection Manager, Secure Endpoint Management and Automatic Failover** (`S01.05`, `S01.06`, Navidrome end-to-end acceptance) is implemented at `37fd8eec04892dc61fa7423c50e93a7952ebbb30` on `main`, verified on automated, packaged Android/Windows, and Docker fixtures, and published as the unified [5.0.18 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.18-rc.1). [Phase record](phases/01.md#prompt-110-unified-connection-manager-secure-endpoint-management-and-automatic-failover) · [Verification](TESTING_AND_VERIFICATION.md#prompt-110-verification)
+
+| Field | Value |
+| --- | --- |
+| Version | 5.0.18, signed Android 5079, Windows x64 portable. Previous publication 5.0.17, Android 5074. |
+| Image | `ghcr.io/iceessence/planaday@sha256:51a1bb777449c4fcfc20d84853862b6ec129c8862a762f5984e36a95130a6795`, tagged `:5.0.18` and `:sha-37fd8ee`. Docker CI passed 1,252/1,252 across 15 prior images (`5.0.2`–`5.0.13`, `5.0.15`–`5.0.17`), with `:5.0.17` and `:latest` unchanged. All six public release assets downloaded anonymously (HTTP 200) and matched `SHA256SUMS.txt`. |
+| Verification | 623 automated tests across 75 files, both TypeScript projects, client/server production builds, and `npm run verify:bundle` (35/35 chunks, zero exceptions) passed locally and in CI. Signed Android API 36 `5074` → `5079` upgraded in place preserving `firstInstallTime`, `http://localhost` IndexedDB, and byte-identical offline audio, passed offline cold relaunch with zero crashes, and rendered **Settings → Connections & Failover** cleanly on 320px portrait. Packaged Windows portable `5.0.17` → `5.0.18` → `5.0.17` rollback → `5.0.18` re-upgrade preserved data, DPAPI sync token, and `http://127.0.0.1:41932` origin with zero page/console errors and passed live LAN → Tailscale → LAN failover and rogue-server mismatch verification. |
+| Stable identities | Android `com.dayplana.planner` (signer `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`) and `http://localhost`, Windows `http://127.0.0.1:41932`, `dayplana-v2` (Dexie v3), `planaday-offline-music-meta-v1` (Dexie v7), server SQLite schema, and sync protocol 2 are unchanged. Redacted connection diagnostics persist in dedicated local IndexedDB `planaday-connection-diagnostics` (never `window.localStorage` or `db.settings`). |
+| Owner acceptance | Run genuine off-LAN cellular/Tailscale failover and return-to-home Wi-Fi failback on the physical Android phone and Windows laptop; confirm live Navidrome, Home Assistant, and AI route switching; deploy Dockge update by updating only `PLANADAY_IMAGE` when ready. |
+| Next step | Stop here and wait for GPT independent review and separate owner authorization before starting Prompt 1.10A, 1.11–1.14, or Consolidated Prompts 02+. Keep `S01.04` open for Prompt 1.12. |
+
+## Prompt 1.9 checkpoint
+
+**Prompt 1.9 — Collaboration Artist Statistics and Native Media Preservation** (`MUSIC-ARTIST-001`) shipped at `7afead872fed07fbc94b6fadd002ee2c029470ee` as [v5.0.17-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.17-rc.1). [Phase record](phases/01.md#prompt-19-collaboration-artist-statistics-and-native-media-preservation) · [Verification](TESTING_AND_VERIFICATION.md#prompt-19-verification)
 
 | Field | Value |
 | --- | --- |
@@ -11,8 +24,6 @@
 | Post-release checks | `1e914be1caa05488b09e491a89c4b943e2f90949` adds the immutable image to the next upgrade matrix. Native CI passed and verify-only Docker CI passed 1,252/1,252 checks with 15 baselines. [Verification](TESTING_AND_VERIFICATION.md#prompt-19-verification) |
 | Stable identities | Android `com.dayplana.planner` and `http://localhost`, Windows `http://127.0.0.1:41932`, exact event and installation IDs, logical Navidrome library IDs, Dexie v3/v7, and sync protocol 2. |
 | Owner acceptance | Verify the actual library on web, Windows and physical Android. Test offline playback, cover and rating preservation, background/lock-screen/Bluetooth/car controls, scrobble uniqueness and server route failover. |
-| Prompt 1.10 | Wait for separate authorization. Exercise server connection and failover across authorized LAN, remote and offline routes. Preserve `resolveLogicalLibraryId`, registry-confirmed aliases, profile isolation, raw provider credits and optional structured credits. Keep Media3 journal IDs and offline artwork delivery stable. Repeat live route acceptance for statistics and run `npm run verify:bundle` after builds. |
-| Other work | Keep `S01.04` open for 1.12. Prompt 1.10A and subsequent prompts require separate authorization. |
 
 ## Prompt 1.8 checkpoint
 
