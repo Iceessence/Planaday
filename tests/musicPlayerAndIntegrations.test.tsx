@@ -85,6 +85,20 @@ describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player &
     });
   });
 
+  it('replays a finished track from the beginning when the user chooses Play after a cold start', async () => {
+    const track = { id: 'finished', serverId: 'test', title: 'Finished song', artist: 'Test', album: '', durationSec: 60 };
+    await offlineMusicDb.playerState.put({
+      id: 'player_state_local_primary', queue: [track], currentIndex: 0, positionSec: 60,
+      shuffle: false, volume: 0.7, speed: 1, repeatMode: 'off', wasPlaying: false, updatedAt: new Date().toISOString(),
+    });
+    vi.spyOn(offlineMusicManager, 'resolveOfflinePlayableUrl').mockResolvedValue('file:///fixture.wav');
+    vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    await musicPlayer.hydratePersistedState('local_primary');
+    expect(musicPlayer.getSnapshot().positionSec).toBe(60);
+    await musicPlayer.play();
+    expect(musicPlayer.getSnapshot()).toMatchObject({ playing: true, positionSec: 0, currentTrack: track });
+  });
+
   it.each([0.5, 2, 8, 24])('preserves listening totals and duplicate journal receipts over %s simulated hours', async hours => {
     const profileScope = `playback_endurance_${hours}`;
     const count = hours * 12;

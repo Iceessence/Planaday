@@ -24,6 +24,7 @@ export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
     bugFixes: [
       'Dragging a player control leaves the current song selected. Optional swipe-to-skip is limited to the artwork.',
       'Pause and seek remain effective while a track source is loading. Queue operations distinguish repeated copies of a song.',
+      'Play restarts a finished track from the beginning, including after closing and reopening the app.',
     ],
     performanceAndSync: [
       'Android starts loading the selected track before upcoming tracks and artwork. Artist Radio can start from available recommendations as it builds the rest of its queue.',

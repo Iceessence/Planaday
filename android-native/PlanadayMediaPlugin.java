@@ -413,6 +413,7 @@ public class PlanadayMediaPlugin extends Plugin {
                 ExoPlayer p = svc.getPlayer();
                 int count = p.getMediaItemCount();
                 if (count > 0) {
+                    if (p.getPlaybackState() == Player.STATE_ENDED) p.seekToDefaultPosition();
                     if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare();
                     p.play();
                     call.resolve(new JSObject().put("ok", true).put("playing", p.isPlaying())

@@ -233,6 +233,7 @@ interface NativeMediaPlugin {
     speed?: number;
     codecInfo?: string;
     transitionReason?: string;
+    errorCode?: string;
     offline?: boolean;
     sessionId?: string;
     listenedSec?: number;
@@ -777,8 +778,9 @@ class PlanadayMusicPlayerStore {
     await this.replayQueue(index, true, 0);
   }
 
-  private resumeNativeQueue() {
-    return this.replayQueue(Math.max(0, this.state.currentIndex), true, this.state.positionSec, true);
+  private resumePositionSec(): number {
+    const { positionSec, durationSec } = this.state;
+    return durationSec > 0 && positionSec >= durationSec ? 0 : positionSec;
   }
 
   private async handleNativePlaybackError(event: Record<string, unknown>) {
@@ -1655,6 +1657,9 @@ class PlanadayMusicPlayerStore {
         });
         this.persistStateNow();
         this.emit();
+        if (nativeState?.errorCode) {
+          void this.handleNativePlaybackError({ ...nativeState, code: nativeState.errorCode });
+        }
 
         // Progressively hydrate remaining tracks in background without blocking initial audio start!
         if (native.appendQueueItems && this.state.queue.length > 1) {
@@ -1974,7 +1979,7 @@ class PlanadayMusicPlayerStore {
             return;
           }
           this.nativeRenewalAttempt = null;
-          await this.resumeNativeQueue();
+          await this.replayQueue(Math.max(0, this.state.currentIndex), true, this.resumePositionSec(), true);
           return;
         }
         const res = await native.play();
@@ -2013,7 +2018,7 @@ class PlanadayMusicPlayerStore {
       this.htmlAudio.networkState === 3; // NETWORK_NO_SOURCE (expired ticket!)
 
     if (needsReload) {
-      await this.loadWebTrackAtIndex(Math.max(0, this.state.currentIndex), true, this.htmlAudio?.ended ? 0 : this.state.positionSec);
+      await this.loadWebTrackAtIndex(Math.max(0, this.state.currentIndex), true, this.resumePositionSec());
       return;
     }
 
