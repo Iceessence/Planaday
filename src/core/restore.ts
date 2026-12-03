@@ -11,6 +11,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import Dexie from 'dexie';
 import { quietRestoredAlarm } from './alarmSchedule';
 import { PLANADAY_RELEASE } from './releaseInfo';
+import { compareArtistCreditChanges, LEGACY_ARTIST_POLICY, readArtistCreditRecord } from './musicArtistCredits';
 import {
   blobToArrayBuffer,
   createDefaultSettings,
@@ -86,7 +87,7 @@ const KNOWN_RECORD_TYPES: Record<RecordType, true> = {
   custom_entity: true, game_project: true, game_entity: true, book_project: true, book_chapter: true,
   book_entity: true, kanban_board: true, kanban_card: true, whiteboard: true, code_project: true, code_snippet: true,
   photo_asset: true, pdf_doc: true, scanned_doc: true, file_folder: true, receipt: true, product_catalog: true,
-  product_alias: true, shopping_session: true, music_artwork_override: true, music_library: true,
+  product_alias: true, shopping_session: true, music_artwork_override: true, music_library: true, music_artist_credit: true,
   // Listening events and ratings live in the music database and restore through the music_data category.
   music_listen: true, music_rating: true,
 };
@@ -415,6 +416,7 @@ function validateRecord(raw: unknown): { record?: LifeRecord; reason?: string; u
   if (!isValidTimestamp(raw.createdAt) || !isValidTimestamp(raw.updatedAt)) return { reason: 'Invalid timestamp' };
   if (raw.deletedAt !== null && raw.deletedAt !== undefined && !isValidTimestamp(raw.deletedAt)) return { reason: 'Invalid deletion timestamp' };
   if (!isPlainObject(raw.payload)) return { reason: 'Missing payload' };
+  if (type === 'music_artist_credit' && !readArtistCreditRecord(raw.payload)) return { reason: 'Invalid artist credit data' };
   if (raw.tags !== undefined && (!Array.isArray(raw.tags) || raw.tags.some(tag => typeof tag !== 'string'))) return { reason: 'Invalid tags' };
   if (raw.links !== undefined && !Array.isArray(raw.links)) return { reason: 'Invalid links' };
   if (raw.ownerUserId !== undefined && raw.ownerUserId !== null && (typeof raw.ownerUserId !== 'string' || raw.ownerUserId.length > 180)) {
@@ -945,7 +947,8 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     }
   }
   const selectedRecords = staged.records.filter(rec =>
-    rec.type === 'music_artwork_override' ? requested.has('music_artwork') : requested.has('records')
+    rec.type === 'music_artwork_override' ? requested.has('music_artwork') :
+      rec.type === 'music_artist_credit' ? requested.has('music_data') || requested.has('records') : requested.has('records')
   );
   const selectedAttachments = staged.attachments.filter(blob => {
     const h = blob.hash.toLowerCase();
@@ -1020,8 +1023,19 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
       const unauthorized = new Set<string>();
       selectedRecords.forEach((backupRecord, index) => {
         const local = existing[index];
+        const artistCredit = backupRecord.type === 'music_artist_credit' ? readArtistCreditRecord(backupRecord.payload) : undefined;
+        if (artistCredit) {
+          const account = current.signedInUserId ? `u_${current.signedInServerId ? `${current.signedInServerId}_` : ''}${current.signedInUserId}_` : 'local_';
+          const prefix = account.replace(/[^a-zA-Z0-9_-]/g, '_');
+          if (!artistCredit.profileScope.startsWith(prefix) || (backupRecord.ownerUserId ?? undefined) !== (current.signedInUserId ?? undefined) ||
+              backupRecord.sharePermission === 'edit' || backupRecord.sharePermission === 'read' || (local && local.type !== backupRecord.type)) {
+            records.unauthorized++;
+            return;
+          }
+        }
         if (current.signedInUserId && (!allowedWorkspaces.has(backupRecord.workspaceId) ||
-            backupRecord.sharePermission || local?.sharePermission ||
+            (backupRecord.sharePermission && (!artistCredit || backupRecord.sharePermission !== 'owner')) ||
+            (local?.sharePermission && (!artistCredit || local.sharePermission !== 'owner')) ||
             (backupRecord.ownerUserId && backupRecord.ownerUserId !== current.signedInUserId) ||
             (local?.ownerUserId && local.ownerUserId !== current.signedInUserId) ||
             (local && local.workspaceId !== backupRecord.workspaceId))) {
@@ -1041,10 +1055,13 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
           records.conflictsKeptLocal++;
         } else if (mode === 'replace') {
           // Explicit replace: the backup copy becomes the newest revision so sync keeps it.
-          next = { ...backupRecord, rev: Math.max(backupRecord.rev, local.rev) + 1, updatedAt: now };
+          const prior = artistCredit && readArtistCreditRecord(local.payload);
+          next = { ...backupRecord, rev: Math.max(backupRecord.rev, local.rev) + 1, updatedAt: now,
+            ...(artistCredit ? { payload: { ...artistCredit, changeId: createId('credit'), changedAt: Math.max(Date.parse(now), (prior?.changedAt ?? 0) + 1) } } : {}) };
           records.replaced++;
         } else {
-          const order = recordOrder(backupRecord, local);
+          const prior = artistCredit && readArtistCreditRecord(local.payload);
+          const order = artistCredit && prior ? compareArtistCreditChanges(artistCredit, prior) : recordOrder(backupRecord, local);
           if (order > 0) {
             next = backupRecord;
             records.updated++;
@@ -1083,8 +1100,8 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
         if (entries.length) await db.timeLedger.bulkPut(entries);
         timeLedgerAdded = staged.timeLedger.filter((_, index) => !present[index]).length;
       }
-      if (selection.queueForSyncReconcile) {
-        for (const record of toWrite) {
+      for (const record of toWrite) {
+        if (record.type === 'music_artist_credit' ? current.signedInUserId : selection.queueForSyncReconcile) {
           await db.outbox.put({ opId: createId('op'), recordId: record.id, operation: 'upsert', record, baseRev: 0, createdAt: now, attempts: 0 });
         }
       }
@@ -1237,6 +1254,7 @@ export async function undoLastRestore(): Promise<{ recordsReverted: number; reco
   const checkpoint = await db.settings.get(RESTORE_CHECKPOINT_ID) as unknown as RestoreCheckpoint | undefined;
   if (!checkpoint) throw new RestoreError('There is no restore to undo on this device.', 'NO_CHECKPOINT');
   const { updateRecord } = await import('./repository');
+  const settings = await getOrInitSettings();
   let recordsReverted = 0;
   let recordsTrashed = 0;
   let skippedChangedSince = 0;
@@ -1254,11 +1272,20 @@ export async function undoLastRestore(): Promise<{ recordsReverted: number; reco
     const updated = await updateRecord(id, latest => {
       if (!sameRecord(latest, current)) return latest;
       matched = true;
+      if (latest.type === 'music_artist_credit') {
+        const active = readArtistCreditRecord(latest.payload);
+        if (!active) return latest;
+        const before = readArtistCreditRecord(previous?.payload);
+        const stamp = { changedAt: Math.max(Date.now(), active.changedAt + 1), changeId: createId('credit') };
+        const reset = active.kind === 'preference' ? { ...active, policy: LEGACY_ARTIST_POLICY } :
+          { ...active, credits: null, previousCredits: active.credits };
+        return { ...latest, payload: { ...(before ?? reset), ...stamp } };
+      }
       return previous ? { ...previous, rev: latest.rev, deviceId: latest.deviceId }
         : { ...latest, deletedAt: new Date().toISOString() };
-    });
+    }, current.type === 'music_artist_credit' ? { skipUndo: true, skipOutbox: !settings.signedInUserId } : undefined);
     if (!matched || !updated) skippedChangedSince++;
-    else if (previous) recordsReverted++;
+    else if (previous || current.type === 'music_artist_credit') recordsReverted++;
     else recordsTrashed++;
   }
   const revert: Partial<AppSettings> = {};

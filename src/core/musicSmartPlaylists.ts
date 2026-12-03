@@ -19,9 +19,15 @@ import {
 import { offlineMusicDb, type CustomSmartPlaylistRecord } from './offlineMusic';
 import type { AppSettings, NavidromeServerConfig } from './types';
 
+import { createArtistAttribution, type ArtistAttribution } from './musicArtistAttribution';
+import { allocateArtistCredit, artistNameKey } from './musicArtistCredits';
+
 export type SmartRuleField =
   | 'title'
   | 'artist'
+  | 'creditedArtist'
+  | 'mainArtist'
+  | 'featuredArtist'
   | 'albumArtist'
   | 'album'
   | 'genre'
@@ -90,7 +96,10 @@ export interface SmartRuleFieldMeta {
 
 export const SMART_RULE_FIELDS: SmartRuleFieldMeta[] = [
   { field: 'title', label: 'Song Title', valueType: 'text' },
-  { field: 'artist', label: 'Artist', valueType: 'text' },
+  { field: 'artist', label: 'Track artist credit (provider text)', valueType: 'text' },
+  { field: 'creditedArtist', label: 'Any credited artist', valueType: 'text' },
+  { field: 'mainArtist', label: 'Main credited artist', valueType: 'text' },
+  { field: 'featuredArtist', label: 'Featured artist', valueType: 'text' },
   { field: 'albumArtist', label: 'Album Artist', valueType: 'text' },
   { field: 'album', label: 'Album Title', valueType: 'text' },
   { field: 'genre', label: 'Genre', valueType: 'text' },
@@ -206,7 +215,20 @@ function getFieldValue(item: EnrichedLibraryTrack, field: SmartRuleField): strin
   }
 }
 
-export function evaluateSmartCondition(item: EnrichedLibraryTrack, cond: SmartRuleCondition, nowMs = Date.now()): boolean {
+export function evaluateSmartCondition(item: EnrichedLibraryTrack, cond: SmartRuleCondition, nowMs = Date.now(), attribution?: ArtistAttribution): boolean {
+  if (cond.field === 'creditedArtist' || cond.field === 'mainArtist' || cond.field === 'featuredArtist') {
+    const { lib, resolved } = (attribution ?? createArtistAttribution()).resolve(item.track);
+    const mode = cond.field === 'mainArtist' ? 'main' : cond.field === 'featuredArtist' ? 'separate' : 'all';
+    const names = allocateArtistCredit(lib, item.track, resolved, { mode, allocation: 'full' }, mode === 'separate' ? 'featured' : 'combined')
+      .filter((a) => a.role !== 'unknown').map((a) => artistNameKey(a.label));
+    const value = artistNameKey(String(cond.value ?? ''));
+    const match = (a: string) => cond.operator === 'equals' || cond.operator === 'not_equals' ? a === value :
+      cond.operator === 'starts_with' ? a.startsWith(value) : a.includes(value);
+    const found = Boolean(value) && names.some(match);
+    const result = cond.operator === 'is_empty' ? !names.length :
+      cond.operator === 'not_equals' || cond.operator === 'not_contains' ? !found : found;
+    return cond.negate ? !result : result;
+  }
   const raw = getFieldValue(item, cond.field);
   let res = false;
 
@@ -261,15 +283,15 @@ export function evaluateSmartCondition(item: EnrichedLibraryTrack, cond: SmartRu
   return cond.negate ? !res : res;
 }
 
-export function evaluateSmartRuleGroup(item: EnrichedLibraryTrack, group: SmartPlaylistRuleGroup, nowMs = Date.now()): boolean {
+export function evaluateSmartRuleGroup(item: EnrichedLibraryTrack, group: SmartPlaylistRuleGroup, nowMs = Date.now(), attribution?: ArtistAttribution): boolean {
   if (!group.children.length) return true;
   const matched =
     group.match === 'all'
       ? group.children.every((ch) =>
-          ch.kind === 'group' ? evaluateSmartRuleGroup(item, ch, nowMs) : evaluateSmartCondition(item, ch, nowMs)
+          ch.kind === 'group' ? evaluateSmartRuleGroup(item, ch, nowMs, attribution) : evaluateSmartCondition(item, ch, nowMs, attribution)
         )
       : group.children.some((ch) =>
-          ch.kind === 'group' ? evaluateSmartRuleGroup(item, ch, nowMs) : evaluateSmartCondition(item, ch, nowMs)
+          ch.kind === 'group' ? evaluateSmartRuleGroup(item, ch, nowMs, attribution) : evaluateSmartCondition(item, ch, nowMs, attribution)
         );
   return group.negate ? !matched : matched;
 }
@@ -278,11 +300,12 @@ export function runCustomSmartPlaylist(
   playlist: Pick<CustomSmartPlaylistRecord, 'ruleGroup' | 'sortField' | 'sortDir' | 'secondarySortField' | 'maxTracks' | 'maxDurationMin'>,
   allTracks: EnrichedLibraryTrack[],
   nowMs = Date.now(),
-  excludedDuplicateIds?: ReadonlySet<string>
+  excludedDuplicateIds?: ReadonlySet<string>,
+  attribution = createArtistAttribution(undefined, undefined, allTracks.map((t) => t.track)),
 ): EnrichedLibraryTrack[] {
   const group = playlist.ruleGroup as SmartPlaylistRuleGroup;
   const filtered = allTracks.filter(
-    (item) => (!excludedDuplicateIds?.size || !excludedDuplicateIds.has(item.track.id)) && evaluateSmartRuleGroup(item, group, nowMs)
+    (item) => (!excludedDuplicateIds?.size || !excludedDuplicateIds.has(item.track.id)) && evaluateSmartRuleGroup(item, group, nowMs, attribution)
   );
   const sorted = filterAndSortLibraryTracks(
     filtered,

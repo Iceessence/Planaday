@@ -26,6 +26,7 @@ import {
   type StatisticalQueueCondition,
 } from '../../core/musicPlaylistStats';
 import { formatHalfStars } from '../../core/musicRatings';
+import type { ArtistAttribution } from '../../core/musicArtistAttribution';
 import type { NavidromeTrack } from '../../core/navidrome';
 import type { MusicConfig, MusicForgottenFavoritesCriteria, MusicRecommendationWeights } from '../../core/types';
 
@@ -39,7 +40,8 @@ interface MusicDiscoveryViewProps {
   onStartForgottenRadio: () => void;
   onOpenPlaylistModal: (tracks: NavidromeTrack[], defaultName?: string) => void;
   onOpenAlbum?: (albumId: string) => void;
-  onOpenArtist?: (artistId: string) => void;
+  onOpenArtist?: (artistId: string, serverId: string) => void;
+  artistAttribution?: ArtistAttribution;
   onOpenRatingQueue?: () => void;
 }
 
@@ -64,6 +66,7 @@ export const MusicDiscoveryView: React.FC<MusicDiscoveryViewProps> = ({
   onOpenAlbum,
   onOpenArtist,
   onOpenRatingQueue,
+  artistAttribution,
 }) => {
   const [tab, setTab] = useState<DiscoverySubTab>('forgotten');
   const [npSub, setNpSub] = useState<NeverPlayedSub>('songs');
@@ -91,9 +94,9 @@ export const MusicDiscoveryView: React.FC<MusicDiscoveryViewProps> = ({
   );
 
   const forgotten = useMemo(() => getForgottenFavorites(enrichedTracks, ffCriteria), [enrichedTracks, ffCriteria]);
-  const neverPlayed = useMemo(() => getNeverPlayedBreakdown(enrichedTracks, recentDays), [enrichedTracks, recentDays]);
+  const neverPlayed = useMemo(() => getNeverPlayedBreakdown(enrichedTracks, recentDays, undefined, artistAttribution), [enrichedTracks, recentDays, artistAttribution]);
   const albumCompletion = useMemo(() => computeAlbumCompletion(enrichedTracks), [enrichedTracks]);
-  const artistCompletion = useMemo(() => computeArtistCompletion(enrichedTracks), [enrichedTracks]);
+  const artistCompletion = useMemo(() => computeArtistCompletion(enrichedTracks, artistAttribution), [enrichedTracks, artistAttribution]);
   const mixes = useMemo(
     () => buildDailyAndWeeklyMixes(enrichedTracks, recWeights, { excludedDuplicateIds }),
     [enrichedTracks, recWeights, excludedDuplicateIds]
@@ -384,7 +387,7 @@ export const MusicDiscoveryView: React.FC<MusicDiscoveryViewProps> = ({
                     </div>
                   </div>
                   {ar.artistId && onOpenArtist && (
-                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => onOpenArtist(ar.artistId!)}>Open</button>
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => onOpenArtist(ar.artistId!, ar.serverId)}>Open</button>
                   )}
                   <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={() => onPlayTracks(ar.tracks.map((t) => t.track), ar.artistName, 'artist')}>
                     <Play size={13} /> Explore

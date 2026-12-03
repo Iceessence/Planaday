@@ -7,6 +7,7 @@
 
 import Dexie, { type Table } from 'dexie';
 import { getStreamQualityParams, resolveNavidromeMediaUrl, type NavidromeTrack } from './navidrome';
+import type { ArtistCreditSource } from './musicArtistCredits';
 import type { AppSettings, MusicShuffleMode, MusicStreamQuality, NavidromeServerConfig } from './types';
 
 export type OfflineArtworkStatus =
@@ -245,7 +246,7 @@ export interface TrackListeningStatsRecord {
   updatedAt: string;
 }
 
-export interface ListeningSessionEvent {
+export interface ListeningSessionEvent extends ArtistCreditSource {
   id: string; // deterministic sessionId for deduplication across native/JS/sync
   profileScope: string;
   serverId: string;

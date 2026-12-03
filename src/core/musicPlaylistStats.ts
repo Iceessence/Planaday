@@ -4,6 +4,8 @@
 
 import { createId } from './db';
 import { getLocalDateIso, computeListeningStreaks } from './musicAnalytics';
+import { createArtistAttribution, type ArtistAttribution } from './musicArtistAttribution';
+import { artistNameKey } from './musicArtistCredits';
 import {
   filterAndSortLibraryTracks,
   isLosslessFormat,
@@ -111,7 +113,8 @@ function classifyAudioQualityTier(t: NavidromeTrack): string {
 export function computePlaylistStatistics(
   input: PlaylistStatsInput,
   allEvents: ListeningSessionEvent[],
-  offlineByTrackId: ReadonlyMap<string, OfflineTrackRecord>
+  offlineByTrackId: ReadonlyMap<string, OfflineTrackRecord>,
+  attribution = createArtistAttribution(undefined, undefined, input.tracks.map((item) => item.track)),
 ): ComprehensivePlaylistStats {
   const tracks = input.tracks;
   const totalSongs = tracks.length;
@@ -134,7 +137,7 @@ export function computePlaylistStatistics(
   for (const item of tracks) {
     const t = item.track;
     totalDurationSec += t.durationSec || 0;
-    if (t.artist) artistSet.add(t.artist.toLowerCase());
+    for (const artist of attribution.shares(t)) artistSet.add(artist.key);
     if (t.album) albumSet.add(t.albumId || `${t.artist}::${t.album}`.toLowerCase());
     if (item.ratingHalfStars > 0) {
       ratedSongsCount++;
@@ -304,10 +307,12 @@ export function evaluateMusicDiscoveryGoal(
     enrichedTracks: EnrichedLibraryTrack[];
     playlistTrackIdsById?: ReadonlyMap<string, Set<string>>;
     todayIso?: string;
+    artistAttribution?: ArtistAttribution;
   }
 ): EvaluatedMusicGoal | null {
   const cfg = goal.payload?.musicGoal;
   if (!cfg) return null;
+  const attribution = opts.artistAttribution ?? createArtistAttribution();
   const todayIso = opts.todayIso ?? getLocalDateIso();
   const startIso = getGoalPeriodStartIso(cfg.period, todayIso);
   const windowLabel =
@@ -336,10 +341,11 @@ export function evaluateMusicDiscoveryGoal(
   } else if (cfg.kind === 'new_artists') {
     const firstDateByArtist = new Map<string, string>();
     for (const ev of events) {
-      if (!ev.qualifiedPlay || !ev.artist) continue;
-      const k = ev.artist.toLowerCase();
-      const prev = firstDateByArtist.get(k);
-      if (!prev || ev.dateIso < prev) firstDateByArtist.set(k, ev.dateIso);
+      if (!ev.qualifiedPlay) continue;
+      for (const artist of attribution.shares(ev)) {
+        const prev = firstDateByArtist.get(artist.key);
+        if (!prev || ev.dateIso < prev) firstDateByArtist.set(artist.key, ev.dateIso);
+      }
     }
     for (const d of firstDateByArtist.values()) {
       if (!startIso || (d >= startIso && d <= todayIso)) currentValue++;
@@ -392,16 +398,16 @@ export function evaluateMusicDiscoveryGoal(
     targetValue = Math.max(1, memberIds?.size || cfg.targetCount || 1);
     detailText = `${currentValue} / ${targetValue} songs heard in ${cfg.targetPlaylistName || 'selected playlist'}`;
   } else if (cfg.kind === 'complete_artist_discography') {
-    const wantArtist = (cfg.targetArtistName || '').trim().toLowerCase();
+    const wantArtist = artistNameKey(cfg.targetArtistName || '');
     const catalogIds = new Set(
       opts.enrichedTracks
-        .filter((t) => wantArtist && (t.track.artist || '').toLowerCase() === wantArtist)
-        .map((t) => t.track.id)
+        .filter((t) => wantArtist && attribution.shares(t.track).some((a) => artistNameKey(a.label) === wantArtist))
+        .map((t) => JSON.stringify([t.track.serverId, t.track.id]))
     );
     const heard = new Set<string>();
     for (const ev of inWindow) {
-      if (ev.qualifiedPlay && (ev.artist || '').toLowerCase() === wantArtist) {
-        heard.add(ev.trackId);
+      if (ev.qualifiedPlay && attribution.shares(ev).some((a) => artistNameKey(a.label) === wantArtist)) {
+        heard.add(JSON.stringify([ev.serverId, ev.trackId]));
       }
     }
     currentValue = heard.size;
@@ -467,8 +473,10 @@ export function evaluateMusicMilestones(opts: {
   enrichedTracks: EnrichedLibraryTrack[];
   customMilestones?: MusicCustomMilestoneDef[];
   todayIso?: string;
+  artistAttribution?: ArtistAttribution;
 }): EvaluatedMilestone[] {
   const todayIso = opts.todayIso ?? getLocalDateIso();
+  const attribution = opts.artistAttribution ?? createArtistAttribution();
   // Strictly use actual chronologically sorted measured events
   const asc = [...opts.allEvents]
     .filter((e) => !e.imported)
@@ -508,11 +516,9 @@ export function evaluateMusicMilestones(opts: {
       for (const t of songTargets) {
         if (seenSongs.size >= t && !songAchievedAt.has(t)) songAchievedAt.set(t, ev.dateIso);
       }
-      if (ev.artist) {
-        seenArtists.add(ev.artist.toLowerCase());
-        for (const t of artistTargets) {
-          if (seenArtists.size >= t && !artistAchievedAt.has(t)) artistAchievedAt.set(t, ev.dateIso);
-        }
+      for (const artist of attribution.shares(ev)) seenArtists.add(artist.key);
+      for (const t of artistTargets) {
+        if (seenArtists.size >= t && !artistAchievedAt.has(t)) artistAchievedAt.set(t, ev.dateIso);
       }
       if (ev.genre?.trim()) {
         seenGenres.add(ev.genre.trim().toLowerCase());
@@ -646,6 +652,7 @@ export function buildRatingQueue(
     recentDays?: number;
     staleDays?: number;
     customFilter?: MusicLibraryFilterCriteria;
+    artistAttribution?: ArtistAttribution;
     limit?: number;
     nowMs?: number;
   }
@@ -659,9 +666,10 @@ export function buildRatingQueue(
       .filter((t) => t.ratingHalfStars === 0)
       .sort((a, b) => b.playCount - a.playCount || b.dateAddedMs - a.dateAddedMs);
   } else if (opts.mode === 'artist') {
-    const want = (opts.artistName || '').trim().toLowerCase();
+    const want = artistNameKey(opts.artistName || '');
+    const attribution = opts.artistAttribution ?? createArtistAttribution();
     pool = enrichedTracks
-      .filter((t) => want && (t.track.artist || '').toLowerCase().includes(want))
+      .filter((t) => want && attribution.shares(t.track).some((artist) => artistNameKey(artist.label).includes(want)))
       .sort((a, b) => a.ratingHalfStars - b.ratingHalfStars || (a.track.album || '').localeCompare(b.track.album || ''));
   } else if (opts.mode === 'album') {
     const want = (opts.albumName || '').trim().toLowerCase();

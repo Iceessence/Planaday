@@ -20,6 +20,7 @@ import {
 import { accountScopePrefix, insertEventsOnce, mergeRatingHistories, mergeSharedRating, type RemoteRatingPayload } from './musicSync';
 import { findServerForLibrary, getLibraryAliases } from './musicLibraryRegistry';
 import { musicAnalytics, notifyMusicSyncDirty } from './musicAnalytics';
+import { readArtistCredits } from './musicArtistCredits';
 import { hasPlanadayRating, makeDeviceRatingKey, makeRatingKey, musicRatings } from './musicRatings';
 import type { AppSettings, NavidromeServerConfig } from './types';
 
@@ -160,6 +161,8 @@ function cleanEvent(raw: unknown): ListeningSessionEvent | null {
   optional(ev, 'albumArtist', str(raw.albumArtist, 500));
   optional(ev, 'albumId', str(raw.albumId, 300));
   optional(ev, 'artistId', str(raw.artistId, 300));
+  optional(ev, 'artistCredits', readArtistCredits(raw.artistCredits));
+  optional(ev, 'artistCreditDisplay', str(raw.artistCreditDisplay, 500));
   optional(ev, 'genre', str(raw.genre, 200));
   optional(ev, 'year', num(raw.year, 0, 3000));
   optional(ev, 'playlistId', str(raw.playlistId, 300));

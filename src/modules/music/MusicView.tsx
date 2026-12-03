@@ -49,6 +49,8 @@ import { musicPlayer } from '../../core/musicPlayer';
 import { musicArtworkManager } from '../../core/musicArtwork';
 import { ensureLogicalLibraryId } from '../../core/musicLibraryIdentity';
 import { musicAnalytics, recordLibraryGrowthSnapshot } from '../../core/musicAnalytics';
+import { loadArtistAttribution, type ArtistAttribution } from '../../core/musicArtistAttribution';
+import { ArtistCreditSettings, useArtistCreditRevision } from './MusicArtistCreditControls';
 import { loadExcludedDuplicateIds } from '../../core/musicDiagnostics';
 import {
   computePlaylistStatistics,
@@ -180,6 +182,8 @@ export const MusicView: React.FC = () => {
 
   const musicCfg: MusicConfig = { ...DEFAULT_MUSIC_CONFIG, ...(settings.musicConfig ?? {}) };
   const profileScope = getOfflineProfileScope(settings);
+  const creditRevision = useArtistCreditRevision();
+  const [artistAttribution, setArtistAttribution] = useState<ArtistAttribution>();
   const profileServers = useMemo(
     () => getServersForActiveProfile(musicCfg.servers, settings.activeProfileId),
     [musicCfg.servers, settings.activeProfileId]
@@ -374,6 +378,16 @@ export const MusicView: React.FC = () => {
     return musicAnnotations.getAllCustomTags(profileScope);
   }, [profileScope, annotationsVer]);
 
+  useEffect(() => {
+    if (!['playlists', 'explore', 'rating_queue'].includes(section)) return;
+    let alive = true;
+    void loadArtistAttribution(profileScope, { catalog: catalogTracks }).then((context) => {
+      if (alive) setArtistAttribution(context);
+    }).catch(() => { if (alive) setArtistAttribution(undefined); });
+    return () => { alive = false; };
+  }, [section, profileScope, creditRevision, catalogTracks, catalogVer]);
+  useEffect(() => { setArtistAttribution(undefined); }, [profileScope]);
+
   const offlineByTrackId = useMemo(
     () => new Map(offlineRecords.map((r) => [r.trackId, r])),
     [offlineRecords]
@@ -402,12 +416,13 @@ export const MusicView: React.FC = () => {
             updatedAt: pl.changed ?? pl.created,
           },
           allListeningEvents,
-          offlineByTrackId
+          offlineByTrackId,
+          artistAttribution,
         )
       );
     }
     for (const sp of [...customSmartPlaylists, ...getBuiltInExampleSmartPlaylists(profileScope)]) {
-      const matched = runCustomSmartPlaylist(sp, enrichedCatalog, Date.now(), dupFilter);
+      const matched = runCustomSmartPlaylist(sp, enrichedCatalog, Date.now(), dupFilter, artistAttribution);
       out.push(
         computePlaylistStatistics(
           {
@@ -419,7 +434,8 @@ export const MusicView: React.FC = () => {
             updatedAt: sp.updatedAt,
           },
           allListeningEvents,
-          offlineByTrackId
+          offlineByTrackId,
+          artistAttribution,
         )
       );
     }
@@ -430,6 +446,7 @@ export const MusicView: React.FC = () => {
     customSmartPlaylists,
     enrichedCatalog,
     allListeningEvents,
+    artistAttribution,
     offlineByTrackId,
     profileScope,
     offlineTrackIdSet,
@@ -806,12 +823,15 @@ export const MusicView: React.FC = () => {
     }
   };
 
-  const openArtist = async (artistId: string) => {
-    if (!activeServer) return;
+  const openArtist = async (artistId: string, serverId?: string) => {
+    const server = serverId ? profileServers.find((s) => s.id === serverId) : activeServer;
+    if (!server) return;
     setLoading(true);
     try {
-      const detail = await fetchArtistDetail(activeServer, artistId, { settings });
+      const detail = await fetchArtistDetail(server, artistId, { settings });
       if (detail) {
+        if (server.id !== activeServer?.id) patchMusic({ activeServerId: server.id });
+        if (section === 'stats') setSection('artists');
         setSelectedArtist(detail);
         setSelectedAlbum(null);
         setSelectedPlaylist(null);
@@ -2136,7 +2156,8 @@ export const MusicView: React.FC = () => {
                   sp,
                   enrichedCatalog,
                   Date.now(),
-                  musicCfg.excludeDuplicatesFromSmartPlaylists ? excludedDuplicateIds : undefined
+                  musicCfg.excludeDuplicatesFromSmartPlaylists ? excludedDuplicateIds : undefined,
+                  artistAttribution,
                 );
                 return (
                   <div key={sp.id} className="dp-card dp-stack" style={{ padding: '0.65rem', gap: '0.35rem' }}>
@@ -2431,6 +2452,7 @@ export const MusicView: React.FC = () => {
       {!selectedAlbum && !selectedArtist && !selectedPlaylist && section === 'explore' && (
         <Suspense fallback={<div className="dp-card dp-muted">Loading Discovery &amp; Mixes…</div>}>
           <MusicDiscoveryView
+            artistAttribution={artistAttribution}
             musicCfg={musicCfg}
             enrichedTracks={enrichedCatalog}
             excludedDuplicateIds={excludedDuplicateIds}
@@ -2443,7 +2465,7 @@ export const MusicView: React.FC = () => {
             onStartForgottenRadio={() => void handleStartRadio({ kind: 'forgotten_favorites', label: 'Forgotten Favorites Radio' })}
             onOpenPlaylistModal={(tracks, defaultName) => setPlaylistModalState({ open: true, tracks, defaultName: defaultName || 'New Playlist' })}
             onOpenAlbum={(alId) => void openAlbum(alId)}
-            onOpenArtist={(arId) => void openArtist(arId)}
+            onOpenArtist={(arId, serverId) => void openArtist(arId, serverId)}
             onOpenRatingQueue={() => setSection('rating_queue')}
           />
         </Suspense>
@@ -2453,6 +2475,7 @@ export const MusicView: React.FC = () => {
       {!selectedAlbum && !selectedArtist && !selectedPlaylist && section === 'rating_queue' && (
         <Suspense fallback={<div className="dp-card dp-muted">Loading Rating Queue…</div>}>
           <MusicRatingQueueView
+            artistAttribution={artistAttribution}
             profileScope={profileScope}
             musicCfg={musicCfg}
             enrichedTracks={enrichedCatalog}
@@ -2584,7 +2607,7 @@ export const MusicView: React.FC = () => {
               setPlaylistModalState({ open: true, tracks, defaultName: defaultName || 'Listening History Playlist' })
             }
             onOpenAlbum={(alId) => void openAlbum(alId)}
-            onOpenArtist={(arId) => void openArtist(arId)}
+            onOpenArtist={(arId, serverId) => void openArtist(arId, serverId)}
             onToast={(m) => pushToast(m)}
           />
         </Suspense>
@@ -3016,6 +3039,7 @@ export const MusicView: React.FC = () => {
           {/* Streaming, Ratings, Analytics Thresholds & Android Media Notification Preferences */}
           <div className="dp-card dp-stack">
             <strong>Streaming Quality, Ratings, Statistics Thresholds &amp; Mini-Player Preferences</strong>
+            <ArtistCreditSettings profileScope={profileScope} />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.6rem' }}>
               <label className="dp-stack" style={{ gap: '0.2rem' }}>
                 <span>Streaming Quality</span>
@@ -3187,6 +3211,7 @@ export const MusicView: React.FC = () => {
 
       {/* Modals: Smart Playlist Rule Builder & Manual Playlist Manager */}
       <SmartPlaylistBuilderModal
+        artistAttribution={artistAttribution}
         open={builderModalOpen}
         profileScope={profileScope}
         initial={editingSmartPlaylist}
@@ -3198,7 +3223,7 @@ export const MusicView: React.FC = () => {
           setBuilderModalOpen(false);
           pushToast(`Saved Smart Playlist "${rec.name}"!`);
           if (rec.autoDownloadOffline && activeServer) {
-            const matched = runCustomSmartPlaylist(rec, enrichedCatalog).map((x) => x.track);
+            const matched = runCustomSmartPlaylist(rec, enrichedCatalog, undefined, undefined, artistAttribution).map((x) => x.track);
             if (matched.length) void handleDownloadCollection(matched, rec.name, rec.id);
           }
         }}

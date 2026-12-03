@@ -35,6 +35,8 @@ export async function loadListenBrainzToken(): Promise<string> {
   return loadVaultSecret(LISTENBRAINZ_TOKEN_VAULT_KEY);
 }
 
+import { readProviderArtistCredits, type ArtistCredit } from './musicArtistCredits';
+
 export interface NavidromeTrack {
   id: string;
   serverId: string;
@@ -43,6 +45,8 @@ export interface NavidromeTrack {
   albumId?: string;
   artist: string;
   artistId?: string;
+  artistCredits?: ArtistCredit[];
+  artistCreditDisplay?: string;
   albumArtist?: string;
   track?: number;
   discNumber?: number;
@@ -408,7 +412,9 @@ function mapRawTrack(serverId: string, raw: Record<string, any>): NavidromeTrack
     albumId: raw.albumId ? String(raw.albumId) : undefined,
     artist: String(raw.artist || raw.displayArtist || 'Unknown Artist'),
     artistId: raw.artistId ? String(raw.artistId) : undefined,
-    albumArtist: raw.displayAlbumArtist ? String(raw.displayAlbumArtist) : undefined,
+    artistCredits: readProviderArtistCredits(raw),
+    artistCreditDisplay: typeof raw.displayArtist === 'string' ? raw.displayArtist.slice(0, 500) : undefined,
+    albumArtist: raw.displayAlbumArtist || raw.albumArtist ? String(raw.displayAlbumArtist || raw.albumArtist) : undefined,
     track: typeof raw.track === 'number' ? raw.track : undefined,
     discNumber: typeof raw.discNumber === 'number' ? raw.discNumber : undefined,
     year: typeof raw.year === 'number' ? raw.year : undefined,

@@ -41,3 +41,7 @@ Follow [AGENTS.md](../../AGENTS.md) and find the authorized batch in the [prompt
 If a session stops mid-phase, record the exact last verified commit, worktree state, unfinished source IDs, tests, and next action in its phase record and in the progress ledger. Repository files, source, Git history, and linked evidence support recovery without the original chat.
 
 Historical baseline material lives in the [prior product specification](../../PLANADAY_MASTER.md), [earlier roadmap](../../PLANADAY_DEVELOPMENT_ROADMAP.md), [legacy feature matrix](../../PLANADAY_FEATURE_MATRIX.csv), and [audit directory](../audits). Use the present program sequence for new phase tracking. Keep historical issue IDs and evidence intact when reconciling results.
+
+## Prompt 1.9 checkpoint
+
+5.0.17 implements the four artist attribution modes and non-destructive media metadata handling. Follow the [phase record](phases/01.md#prompt-19-collaboration-artist-statistics-and-native-media-preservation), [verification evidence](TESTING_AND_VERIFICATION.md#prompt-19-verification), and [migration record](DATABASE_MIGRATIONS.md#prompt-19-artist-credit-compatibility). Keep the original display credits, stable installation and library identities, and session IDs during subsequent work. Prompt 1.10 awaits separate authorization.

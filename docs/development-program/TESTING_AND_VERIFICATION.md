@@ -1,5 +1,12 @@
 # Testing and verification
 
+## Prompt 1.9 verification
+
+- Targeted fixtures cover the four-minute example, full and equal allocation, primary and featured roles, conservative credit parsing, distinct identity and ratings, historical recalculation, daily summaries, Wrapped, playlist and discovery metrics, an interrupted/resumed backfill, scoped corrections, older-server queueing and repeated backup restore.
+- The local full run passed 613 tests across 74 files. Both TypeScript projects built and the production browser gate evaluated all 35 chunks. The tracked scale benchmark evidence was restored.
+- Native and Docker verification use the same 5.0.17 source. Record signed APK and portable provenance, Docker matrix, artifact hashes and owner acceptance below when verified.
+- Physical-device playback, Bluetooth/car controls, and live owner-library provider metadata and route switching remain separate acceptance steps.
+
 ## Prompt 1.8 verification
 
 December 2, 2026 (Pacific time). Application source `c04c6475f453a59fb099dee45e97dd60f2bca75e` on `main`, version `5.0.16`. Tests used synthetic accounts, tracks and listening histories, disposable Planaday servers, a headless API 36 emulator (`PlanadayR4_API36`), an isolated Windows portable `--user-data-dir` profile, headless Chrome/Edge and GitHub Actions. No owner data or live server was used.

@@ -8,6 +8,7 @@ import {
   exportWrappedToPngBlob,
   getLocalDateIso,
   type MusicWrappedReport,
+  type AnalyticsQueryFilter,
   type PeriodComparisonReport,
   type WrappedPreset,
 } from '../../core/musicAnalytics';
@@ -18,6 +19,8 @@ interface MusicWrappedPanelProps {
   serverId?: string;
   /** Prompt 1.8: device scope selected in Music Statistics (empty = All My Devices). */
   deviceIds?: string[];
+  artistAttribution?: AnalyticsQueryFilter['artistAttribution'];
+  playbackMode?: AnalyticsQueryFilter['playbackMode'];
   refreshKey: number;
   onPlayTrackById: (serverId: string, trackId: string) => void;
   onToast: (msg: string) => void;
@@ -36,6 +39,8 @@ export const MusicWrappedPanel: React.FC<MusicWrappedPanelProps> = ({
   profileScope,
   serverId,
   deviceIds,
+  artistAttribution,
+  playbackMode,
   refreshKey,
   onPlayTrackById,
   onToast,
@@ -65,23 +70,25 @@ export const MusicWrappedPanel: React.FC<MusicWrappedPanelProps> = ({
       customTo,
       serverId,
       deviceIds,
+      artistAttribution,
+      playbackMode,
     }).then((res) => {
       if (alive) setWrapped(res);
     });
     return () => { alive = false; };
-  }, [profileScope, preset, anchorDate, customFrom, customTo, serverId, deviceKey, refreshKey]);
+  }, [profileScope, preset, anchorDate, customFrom, customTo, serverId, deviceKey, refreshKey, artistAttribution, playbackMode]);
 
   useEffect(() => {
     if (viewMode !== 'compare') return;
     let alive = true;
     void Promise.all([
-      buildListeningDashboardReport({ profileScope, fromDateIso: cmpFromA, toDateIso: cmpToA, serverId, deviceIds }),
-      buildListeningDashboardReport({ profileScope, fromDateIso: cmpFromB, toDateIso: cmpToB, serverId, deviceIds }),
+      buildListeningDashboardReport({ profileScope, fromDateIso: cmpFromA, toDateIso: cmpToA, serverId, deviceIds, artistAttribution, playbackMode }),
+      buildListeningDashboardReport({ profileScope, fromDateIso: cmpFromB, toDateIso: cmpToB, serverId, deviceIds, artistAttribution, playbackMode }),
     ]).then(([a, b]) => {
       if (alive) setComparison(compareListeningPeriods(a, b, `${cmpFromA}–${cmpToA}`, `${cmpFromB}–${cmpToB}`));
     });
     return () => { alive = false; };
-  }, [viewMode, profileScope, cmpFromA, cmpToA, cmpFromB, cmpToB, serverId, deviceKey, refreshKey]);
+  }, [viewMode, profileScope, cmpFromA, cmpToA, cmpFromB, cmpToB, serverId, deviceKey, refreshKey, artistAttribution, playbackMode]);
 
   const handleExportPng = async () => {
     if (!wrapped) return;
@@ -245,7 +252,7 @@ export const MusicWrappedPanel: React.FC<MusicWrappedPanelProps> = ({
                   {wrapped.topArtists.slice(0, 5).map((a, idx) => (
                     <div key={a.key} className="dp-row-between" style={{ fontSize: '0.82rem' }}>
                       <span><strong>#{idx + 1} {a.label}</strong></span>
-                      <span className="dp-muted">{(a.totalListenedSec / 60).toFixed(1)}m · {a.qualifiedPlays} plays</span>
+                      <span className="dp-muted">{(a.totalListenedSec / 60).toFixed(1)}m · {Number(a.qualifiedPlays.toFixed(2))} {wrapped.artistCredit.allocation === 'equal' ? 'play credits' : 'plays'}</span>
                     </div>
                   ))}
                   <hr style={{ border: 0, borderTop: '1px solid var(--dp-border)', margin: '0.3rem 0' }} />

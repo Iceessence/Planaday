@@ -12,6 +12,7 @@ import { getBuildDistributionChannel, isFeatureEntitled } from './entitlements';
 import { blobUrlCache } from './blobCache';
 import { compactOutbox, runOrphanBlobGC, subscribeRepository } from './repository';
 import { mergeMusicArtworkOverrideRecords } from './musicArtworkOverrides';
+import { compareArtistCreditChanges, readArtistCreditRecord } from './musicArtistCredits';
 import {
   latestCompletion,
   mergeChoreCompletionListsDetailed,
@@ -709,6 +710,14 @@ export function mergeRecordsSafely(
   local: LifeRecord,
   remote: LifeRecord
 ): { merged: LifeRecord; hasConflict: boolean } {
+  if (local.type === 'music_artist_credit' && remote.type === 'music_artist_credit' && !local.deletedAt && !remote.deletedAt) {
+    const a = readArtistCreditRecord(local.payload);
+    const b = readArtistCreditRecord(remote.payload);
+    if (a && b) {
+      const winner = compareArtistCreditChanges(a, b) > 0 ? local : remote;
+      return { merged: { ...winner, rev: Math.max(local.rev, remote.rev) }, hasConflict: false };
+    }
+  }
   if (local.deviceId === remote.deviceId) {
     return { merged: remote.rev >= local.rev ? remote : local, hasConflict: false };
   }
@@ -1120,9 +1129,15 @@ async function syncAgainstBase(
       ? new Set(settings.syncPolicy.selectiveWorkspaceIds)
       : null;
 
-  const filteredOps = selectiveSet
+  let filteredOps = selectiveSet
     ? pendingOps.filter((op) => !op.record?.workspaceId || selectiveSet.has(op.record.workspaceId))
     : pendingOps;
+  if (filteredOps.some((op) => op.record?.type === 'music_artist_credit')) {
+    const info = await fetchImpl(`${base}/api/music/sync/info`, { headers: buildAuthHeaders(settings.syncAuthToken) })
+      .then(async (response) => response.ok ? await response.json() as { artistCreditVersion?: number } : null)
+      .catch(() => null);
+    if (info?.artistCreditVersion !== 1) filteredOps = filteredOps.filter((op) => op.record?.type !== 'music_artist_credit');
+  }
 
   // 1. Upload unsynced binary blobs first & collect receipts (CONT-004 / PF-51 / §3 activity yield)
   const scopedHashes = await selectedBlobHashes(settings.syncPolicy);
@@ -1152,6 +1167,7 @@ async function syncAgainstBase(
     recordCount?: number;
     serverId?: string;
     syncEpoch?: number;
+    artistCreditVersion?: number;
   };
 
   let pushedCount = push1.pushedCount;
@@ -1185,6 +1201,7 @@ async function syncAgainstBase(
     const reconcileOps: OutboxOp[] = [];
 
     for (const loc of localRecords) {
+      if (loc.type === 'music_artist_credit' && (pullJson.artistCreditVersion !== 1 || loc.ownerUserId !== settings.signedInUserId)) continue;
       if (selectiveSet && !selectiveSet.has(loc.workspaceId)) continue;
       const rem = remoteById.get(loc.id);
       if (!rem || loc.rev > rem.rev) {
@@ -1239,6 +1256,8 @@ async function syncAgainstBase(
   for (const remoteRec of pullJson.records ?? []) {
     // Prompt 1.8: bulk music history never enters the planner database (an older server can still send it).
     if (remoteRec.type === 'music_listen' || remoteRec.type === 'music_rating') continue;
+    if (remoteRec.type === 'music_artist_credit' && (pullJson.artistCreditVersion !== 1 || remoteRec.ownerUserId !== settings.signedInUserId ||
+        remoteRec.sharePermission === 'read' || remoteRec.sharePermission === 'edit')) continue;
     if (remoteRec.deviceId === settings.deviceId) continue;
     if (selectiveSet && remoteRec.workspaceId && !selectiveSet.has(remoteRec.workspaceId)) continue;
     if (remoteRec.type === 'music_artwork_override') pulledArtworkOverrides = true;

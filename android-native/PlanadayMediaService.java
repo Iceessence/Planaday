@@ -428,6 +428,8 @@ public class PlanadayMediaService extends MediaSessionService {
             row.put("albumArtist", meta.getString("albumArtist"));
             row.put("albumId", meta.getString("albumId"));
             row.put("artistId", meta.getString("artistId"));
+            row.put("artistCreditPayload", meta.getString("artistCreditPayload"));
+            row.put("artistCreditDisplay", meta.getString("artistCreditDisplay"));
             row.put("genre", meta.getString("genre"));
             row.put("year", meta.getInt("year", 0));
             row.put("playlistId", meta.getString("playlistId"));

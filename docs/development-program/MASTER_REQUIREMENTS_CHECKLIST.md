@@ -34,6 +34,8 @@ The owner confirmed full-screen delivery and controls on 5.0.6 and reported exce
 
 [Prompt 1.8](phases/01.md#prompt-18-cross-device-music-ratings-history-and-device-statistics) implements and fixture/packaged-verifies `MUSIC-SYNC-001` in 5.0.16: shared and optional per-device exact ratings with history and newest-change conflict handling, immutable device-attributed listening events, stable installation identity, a synchronized library registry, persisted device filters across statistics, Wrapped and rating history, a non-destructive migration and backfill with per-device counts, music backup and restore, and older-server compatibility. All ten 31A acceptance tests have automated or packaged coverage except physical Bluetooth, lock-screen and car playback (E4) and the owner's live multi-device run. Device renaming keeps history and stable attribution. The independent Prompt 1.7 review corrections shipped in the same release.
 
+[Prompt 1.9](phases/01.md#prompt-19-collaboration-artist-statistics-and-native-media-preservation) implements `MUSIC-ARTIST-001` using the existing `MUSIC-SYNC-001` events, library identities and rating scopes, plus the existing `MUSIC-ARTWORK-001` media storage. The 54-entry register is unchanged. `S01.04` stays open for Prompt 1.12, and `S08.09` and `S24.08` retain their remaining acceptance work.
+
 ## Tracking work against the prompt
 
 - Use the authorized numbered prompt as the implementation scope. Walk every workstream and its completion gate alongside the phase record's source IDs. Create subentries for independently verifiable requirements or acceptance cases under the same ID. Track prompt-only criteria by their exact heading or numbered item.

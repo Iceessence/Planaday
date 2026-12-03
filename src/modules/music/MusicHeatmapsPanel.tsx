@@ -6,9 +6,11 @@ import {
   type HeatmapMetric,
 } from '../../core/musicAnalytics';
 import type { ListeningSessionEvent } from '../../core/offlineMusic';
+import type { ArtistAttribution } from '../../core/musicArtistAttribution';
 
 interface MusicHeatmapsPanelProps {
   events: ListeningSessionEvent[];
+  artistAttribution?: ArtistAttribution;
   onPlayTrackById: (serverId: string, trackId: string) => void;
 }
 
@@ -24,12 +26,23 @@ const DOW_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const MusicHeatmapsPanel: React.FC<MusicHeatmapsPanelProps> = ({
   events,
+  artistAttribution,
   onPlayTrackById,
 }) => {
   const [metric, setMetric] = useState<HeatmapMetric>('minutes');
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
   const [granularity, setGranularity] = useState<'week' | 'month' | 'year'>('month');
   const [selectedCell, setSelectedCell] = useState<HeatmapCell | null>(null);
+  const selectedArtists = useMemo(() => {
+    const totals = new Map<string, { label: string; seconds: number }>();
+    for (const event of selectedCell?.events ?? []) {
+      for (const share of artistAttribution?.shares(event) ?? []) {
+        const prior = totals.get(share.key);
+        totals.set(share.key, { label: share.label, seconds: (prior?.seconds ?? 0) + event.listenedSec * share.weight });
+      }
+    }
+    return [...totals.values()].sort((a, b) => b.seconds - a.seconds);
+  }, [selectedCell, artistAttribution]);
 
   const bundle = useMemo(
     () => buildListeningHeatmaps(events, metric, selectedYear),
@@ -239,6 +252,9 @@ export const MusicHeatmapsPanel: React.FC<MusicHeatmapsPanelProps> = ({
               <X size={14} />
             </button>
           </div>
+          {selectedArtists.length > 0 && <p className="dp-muted">
+            Artists by listening time · {selectedArtists.slice(0, 8).map((a) => `${a.label} (${(a.seconds / 60).toFixed(1)}m)`).join(' · ')}
+          </p>}
           {selectedCell.events.length === 0 ? (
             <div className="dp-muted" style={{ fontSize: '0.82rem' }}>No listening recorded in this bucket.</div>
           ) : (

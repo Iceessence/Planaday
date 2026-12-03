@@ -152,7 +152,7 @@ public class PlanadayMediaPlugin extends Plugin {
             if (uri.isEmpty()) continue;
             Bundle identity = new Bundle();
             for (String key : new String[]{"profileScope", "serverId", "albumArtist", "albumId", "artistId", "genre",
-                    "playlistId", "playlistName", "queueSource"}) {
+                    "playlistId", "playlistName", "queueSource", "artistCreditPayload", "artistCreditDisplay"}) {
                 identity.putString(key, obj.optString(key, ""));
             }
             identity.putInt("queueIndex", obj.optInt("queueIndex", -1));

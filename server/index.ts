@@ -683,6 +683,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       // Verify the caller owns the resource before sharing it!
       if (resourceType === 'record') {
         const existingRec = syncDb.getRecordById(resourceId);
+        if (existingRec?.type === 'music_artist_credit') return reply.code(403).send({ ok: false, error: 'Artist credits are private to the account.' });
         if (!existingRec || (existingRec.ownerUserId || OWNER_USER_ID) !== actorId) {
           return reply.code(403).send({ ok: false, error: 'Only the record owner can share this record.' });
         }
@@ -1098,6 +1099,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     return reply.send({
       ok: true,
       musicSyncProtocol: MUSIC_SYNC_PROTOCOL,
+      artistCreditVersion: 1,
       maxPullLimit: MUSIC_PULL_MAX_LIMIT,
       serverId: identity.serverId,
       syncEpoch: identity.syncEpoch,
@@ -1150,7 +1152,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     const pulled = syncDb.pullSince(sinceSafe, [...MUSIC_PULL_RECORD_TYPES]);
     const principal = req.principal ?? null;
 
-    let records = pulled.records;
+    let records = pulled.records.filter((r) => r.type !== 'music_artist_credit');
     let revokedRecordIds: string[] = [];
 
     if (principal) {
@@ -1179,6 +1181,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     const identity = syncDb.getServerIdentity();
     return reply.send({
       seq: pulled.seq,
+      artistCreditVersion: 1,
       records,
       revokedRecordIds,
       recordCount: principal ? records.length : syncDb.getStats().recordCount,

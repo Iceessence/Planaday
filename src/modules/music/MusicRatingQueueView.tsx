@@ -7,12 +7,14 @@ import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import type { NavidromeTrack } from '../../core/navidrome';
 import type { MusicConfig } from '../../core/types';
 import { StarRatingControl } from './StarRatingControl';
+import type { ArtistAttribution } from '../../core/musicArtistAttribution';
 
 interface MusicRatingQueueViewProps {
   profileScope: string;
   musicCfg: MusicConfig;
   enrichedTracks: EnrichedLibraryTrack[];
   allGenres: string[];
+  artistAttribution?: ArtistAttribution;
   onPatchMusic: (patch: Partial<MusicConfig>) => void;
   onRateTrack: (track: NavidromeTrack, halfStars: number, source?: 'rating_queue') => Promise<void> | void;
   onPlayQueueTracks: (tracks: NavidromeTrack[], startIndex?: number) => void;
@@ -24,6 +26,7 @@ export const MusicRatingQueueView: React.FC<MusicRatingQueueViewProps> = ({
   musicCfg,
   enrichedTracks,
   allGenres,
+  artistAttribution,
   onPatchMusic,
   onRateTrack,
   onPlayQueueTracks,
@@ -59,6 +62,7 @@ export const MusicRatingQueueView: React.FC<MusicRatingQueueViewProps> = ({
       recentDays,
       staleDays,
       customFilter,
+      artistAttribution,
       limit: 120,
     });
     setQueueItems(next);

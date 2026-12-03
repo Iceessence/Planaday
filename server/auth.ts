@@ -1653,7 +1653,7 @@ export class ServerAuthStore {
     record: ServerLifeRecord,
     cachedShares?: ResourceShareRecord[]
   ): 'owner' | 'edit' | 'read' | null {
-    if (!principal) return 'owner'; // Auth explicitly disabled (open local dev mode)
+    if (!principal) return record.type === 'music_artist_credit' ? null : 'owner'; // Auth explicitly disabled (open local dev mode)
 
     // Device-level workspace narrowing applies universally to BOTH owned and shared records.
     if (Array.isArray(principal.allowedWorkspaces)) {
@@ -1668,6 +1668,7 @@ export class ServerAuthStore {
     if (recordOwner === principal.userId) {
       return 'owner';
     }
+    if (record.type === 'music_artist_credit') return null;
 
     // 2. Not the owner -> ONLY accessible via explicit active resource_shares targeting principal.userId!
     const shares = cachedShares ?? this.getActiveSharesTargetingUser(principal.userId);

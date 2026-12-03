@@ -29,6 +29,8 @@ import {
 import { musicRatings, type RatingHistoryTimelineEntry } from './musicRatings';
 import { getCachedMusicInstallationId, getCurrentMusicPlatform, getLocalInstallationIds, resolveMusicInstallationId } from './musicDeviceIdentity';
 import type { MusicStatsThresholds } from './types';
+import { createArtistAttribution, loadArtistAttribution, type ArtistAttribution } from './musicArtistAttribution';
+import type { ArtistCreditPolicy, ArtistRoleView } from './musicArtistCredits';
 
 export const DEFAULT_STATS_THRESHOLDS: MusicStatsThresholds = {
   qualifiedPlayMinSec: 30,
@@ -748,6 +750,8 @@ class MusicAnalyticsTracker {
       album: args.track.album,
       albumId: args.track.albumId,
       artistId: args.track.artistId,
+      artistCredits: args.track.artistCredits,
+      artistCreditDisplay: args.track.artistCreditDisplay,
       genre: args.track.genre,
       year: args.track.year,
       durationSec: dur,
@@ -936,6 +940,9 @@ export interface AnalyticsQueryFilter {
    * and `unverified` for history whose installation could not be confirmed.
    */
   deviceIds?: string[];
+  artistPolicy?: ArtistCreditPolicy;
+  artistRole?: ArtistRoleView;
+  artistAttribution?: ArtistAttribution;
 }
 
 /** Event wake-up for the existing debounced sync scheduler, without importing it into this chunk. */
@@ -1064,6 +1071,8 @@ export interface ListeningDashboardReport {
   byCalendarYear: Array<{ year: string; minutes: number; plays: number }>;
   newDiscoveries: Array<{ trackId: string; serverId: string; title: string; artist: string; album: string; firstPlayedAt: string }>;
   events: ListeningSessionEvent[];
+  artistAttribution: ArtistAttribution;
+  artistDiagnostics: { resolved: number; unresolved: number; corrected: number };
 }
 
 function getIsoWeekKey(dateIso: string): string {
@@ -1112,6 +1121,10 @@ export function computeListeningStreaks(dateIsos: string[], todayIso = getLocalD
 export async function buildListeningDashboardReport(filter: AnalyticsQueryFilter): Promise<ListeningDashboardReport> {
   await musicRatings.ensureScopeLoaded(filter.profileScope);
   const allEvents = await offlineMusicDb.listeningEvents.where('profileScope').equals(filter.profileScope).toArray();
+  const artistAttribution = filter.artistAttribution ?? await loadArtistAttribution(filter.profileScope, {
+    policy: filter.artistPolicy, role: filter.artistRole, events: allEvents,
+  });
+  const artistDiagnostics = { resolved: 0, unresolved: 0, corrected: 0 };
 
   const localIds = getLocalInstallationIds();
   const events = allEvents.filter((ev) => {
@@ -1131,7 +1144,8 @@ export async function buildListeningDashboardReport(filter: AnalyticsQueryFilter
     key: string,
     label: string,
     ev: ListeningSessionEvent,
-    extra?: { subtitle?: string; entityId?: string; serverId?: string }
+    extra?: { subtitle?: string; entityId?: string; serverId?: string },
+    weight = 1,
   ) => {
     let row = map.get(key);
     if (!row) {
@@ -1150,12 +1164,12 @@ export async function buildListeningDashboardReport(filter: AnalyticsQueryFilter
       };
       map.set(key, row);
     }
-    row.totalStarts++;
-    if (ev.qualifiedPlay) row.qualifiedPlays++;
-    if (ev.completedPlay) row.completedPlays++;
-    if (ev.skipped) row.skipCount++;
-    row.totalListenedSec += ev.listenedSec;
-    row.sumCoverage += ev.uniqueCoveragePct;
+    row.totalStarts += weight;
+    if (ev.qualifiedPlay) row.qualifiedPlays += weight;
+    if (ev.completedPlay) row.completedPlays += weight;
+    if (ev.skipped) row.skipCount += weight;
+    row.totalListenedSec += ev.listenedSec * weight;
+    row.sumCoverage += ev.uniqueCoveragePct * weight;
     row.tracks.add(`${ev.serverId}:${ev.trackId}`);
   };
 
@@ -1230,9 +1244,15 @@ export async function buildListeningDashboardReport(filter: AnalyticsQueryFilter
       updatedAt: ev.endedAt,
     });
 
-    aggregateGroup(artistMap, ev.artist.toLowerCase(), ev.artist, ev, { entityId: ev.artistId, serverId: ev.serverId });
+    const { resolved } = artistAttribution.resolve(ev);
+    if (resolved.unresolved) artistDiagnostics.unresolved++;
+    else artistDiagnostics.resolved++;
+    if (resolved.provenance === 'correction') artistDiagnostics.corrected++;
+    for (const share of artistAttribution.shares(ev)) {
+      aggregateGroup(artistMap, share.key, share.label, ev, { entityId: share.entityId, serverId: ev.serverId }, share.weight);
+    }
     const albArtist = ev.albumArtist || ev.artist;
-    aggregateGroup(albumArtistMap, albArtist.toLowerCase(), albArtist, ev, { entityId: ev.artistId, serverId: ev.serverId });
+    aggregateGroup(albumArtistMap, albArtist.toLowerCase(), albArtist, ev, { serverId: ev.serverId });
     aggregateGroup(albumMap, `${ev.serverId}:${ev.albumId || ev.album.toLowerCase()}`, ev.album, ev, { subtitle: ev.artist, entityId: ev.albumId, serverId: ev.serverId });
     aggregateGroup(genreMap, (ev.genre || 'Untagged').toLowerCase(), ev.genre || 'Untagged', ev);
     if (ev.year && ev.year > 1800) {
@@ -1350,6 +1370,8 @@ export async function buildListeningDashboardReport(filter: AnalyticsQueryFilter
     byCalendarYear: Array.from(calYearMap.entries()).map(([year, v]) => ({ year, ...v })).sort((a, b) => a.year.localeCompare(b.year)),
     newDiscoveries,
     events: [...events].sort((a, b) => b.endedAt.localeCompare(a.endedAt)),
+    artistAttribution,
+    artistDiagnostics,
   };
 }
 
@@ -1423,18 +1445,21 @@ function csvEscape(value: unknown): string {
 /**
  * Exports sanitized listening history & track statistics to CSV (NEVER includes credentials/tokens/URLs).
  */
-export function exportListeningHistoryCsv(events: ListeningSessionEvent[]): string {
+export function exportListeningHistoryCsv(events: ListeningSessionEvent[], attribution = createArtistAttribution()): string {
   const headers = [
     'Event ID', 'Date', 'Started At', 'Ended At', 'Title', 'Artist', 'Album Artist', 'Album', 'Genre', 'Year',
     'Duration (s)', 'Listened (s)', 'Unique Coverage (%)', 'Outcome', 'Qualified Play', 'Completed', 'Skipped',
     'Early Skip', 'Late Skip', 'Repeat', 'Mode', 'Device', 'Source',
+    'Artist Attribution', 'Artist Allocation', 'Artist Role View', 'Attributed Artist Shares',
   ];
   const lines = [headers.map(csvEscape).join(',')];
   for (const e of events) {
     lines.push([
       e.id, e.dateIso, e.startedAt, e.endedAt, e.title, e.artist, e.albumArtist || '', e.album, e.genre || '', e.year || '',
       e.durationSec, e.listenedSec, e.uniqueCoveragePct, e.outcome, e.qualifiedPlay, e.completedPlay, e.skipped,
-      e.earlySkip, e.lateSkip, e.isRepeat, e.offline ? 'Offline' : 'Streamed', e.deviceId, e.source,
+      e.earlySkip, e.lateSkip, e.isRepeat, e.offline ? 'Offline' : 'Streamed', eventOriginDeviceKey(e), e.source,
+      attribution.policy.mode, attribution.policy.allocation, attribution.role,
+      JSON.stringify(attribution.shares(e).map(({ key, label, role, weight }) => ({ key, label, role, weight }))),
     ].map(csvEscape).join(','));
   }
   return lines.join('\n');
@@ -1446,6 +1471,7 @@ export function exportListeningStatsJson(report: ListeningDashboardReport): stri
     {
       exportedAt: new Date().toISOString(),
       schemaVersion: 1,
+      artistCredit: { ...report.artistAttribution.policy, role: report.artistAttribution.role, ...report.artistDiagnostics },
       summary: {
         measuredEventsCount: report.measuredEventsCount,
         totalMinutes: Math.round(report.totalMinutes * 10) / 10,
@@ -1464,13 +1490,13 @@ export function exportListeningStatsJson(report: ListeningDashboardReport): stri
         longestStreakDays: report.longestStreakDays,
       },
       topSongs: report.topSongs.slice(0, 200),
-      topArtists: report.topArtists.slice(0, 100),
+      topArtists: report.topArtists,
       topAlbums: report.topAlbums.slice(0, 100),
       byGenre: report.byGenre,
       byDecade: report.byDecade,
       byMonth: report.byMonth,
       byDay: report.byDay,
-      events: report.events,
+      events: report.events.map((event) => ({ ...event, attributedArtistShares: report.artistAttribution.shares(event) })),
     },
     null,
     2
@@ -1804,6 +1830,7 @@ export interface EntityRankingRow {
   firstPlayedAt: string | null;
   lastPlayedAt: string | null;
   topTrackTitles: string[];
+  tracks: Array<{ serverId: string; trackId: string; title: string }>;
 }
 
 export function buildEntityRankings(
@@ -1814,28 +1841,40 @@ export function buildEntityRankings(
   opts: {
     catalogTracks?: Array<{ track: NavidromeTrack; ratingHalfStars: number }>;
     nowMs?: number;
+    artistAttribution?: ArtistAttribution;
+    deviceIds?: string[];
   } = {}
 ): EntityRankingRow[] {
   const nowMs = opts.nowMs ?? Date.now();
   const recent14dMs = nowMs - 14 * 86_400_000;
 
-  // Map catalog track counts & average ratings per entity
-  const catalogMeta = new Map<string, { count: number; ratingSum: number; ratedCount: number }>();
+  const attribution = opts.artistAttribution ?? createArtistAttribution(undefined, undefined, opts.catalogTracks?.map((item) => item.track));
+  const entities = (t: Pick<NavidromeTrack, 'serverId' | 'artist' | 'album' | 'albumId' | 'genre'>) => {
+    if (entityType === 'artist') return attribution.shares(t);
+    const label = entityType === 'album' ? t.album || 'Unknown Album' : t.genre || 'Untagged';
+    const key = entityType === 'album' ? `${t.serverId}:${t.albumId || label.toLowerCase()}` : label.toLowerCase();
+    return [{ key, label, weight: 1, entityId: entityType === 'album' ? t.albumId : undefined }];
+  };
+  const device = opts.deviceIds?.length === 1 && !['this_device', 'legacy', 'external', 'unverified'].includes(opts.deviceIds[0])
+    ? opts.deviceIds[0] : undefined;
+  const rating = (serverId: string, trackId: string, fallback?: number) => {
+    if (musicRatings.getRatingScope() === 'device' && device) {
+      return musicRatings.getCachedDeviceRating(profileScope, serverId, trackId, device)?.halfStars ??
+        musicRatings.getSharedHalfStars(profileScope, serverId, trackId);
+    }
+    return fallback ?? musicRatings.getCachedHalfStars(profileScope, serverId, trackId);
+  };
+  const catalogMeta = new Map<string, { label: string; entityId?: string; serverId: string; tracks: Map<string, { serverId: string; trackId: string; title: string }>; ratings: Map<string, number> }>();
   for (const item of opts.catalogTracks ?? []) {
     const t = item.track;
-    const key =
-      entityType === 'artist'
-        ? (t.artist || 'Unknown Artist').toLowerCase()
-        : entityType === 'album'
-          ? `${t.serverId}:${t.albumId || (t.album || 'Unknown Album').toLowerCase()}`
-          : (t.genre || 'Untagged').toLowerCase();
-    const cur = catalogMeta.get(key) ?? { count: 0, ratingSum: 0, ratedCount: 0 };
-    cur.count++;
-    if (item.ratingHalfStars > 0) {
-      cur.ratingSum += item.ratingHalfStars;
-      cur.ratedCount++;
+    for (const entity of entities(t)) {
+      const cur = catalogMeta.get(entity.key) ?? { label: entity.label, entityId: entity.entityId, serverId: t.serverId, tracks: new Map(), ratings: new Map() };
+      const tk = JSON.stringify([t.serverId, t.id]);
+      cur.tracks.set(tk, { serverId: t.serverId, trackId: t.id, title: t.title });
+      const value = rating(t.serverId, t.id, item.ratingHalfStars);
+      if (value > 0) cur.ratings.set(tk, value);
+      catalogMeta.set(entity.key, cur);
     }
-    catalogMeta.set(key, cur);
   }
 
   const buckets = new Map<string, {
@@ -1849,7 +1888,7 @@ export function buildEntityRankings(
     totalStarts: number;
     skipCount: number;
     sumCoverage: number;
-    trackSet: Set<string>;
+    trackSet: Map<string, { serverId: string; trackId: string; title: string }>;
     trackCounts: Map<string, number>;
     ratingByTrack: Map<string, number>;
     firstPlayedAt: string | null;
@@ -1858,83 +1897,66 @@ export function buildEntityRankings(
   }>();
 
   for (const ev of events) {
-    const key =
-      entityType === 'artist'
-        ? (ev.artist || 'Unknown Artist').toLowerCase()
-        : entityType === 'album'
-          ? `${ev.serverId}:${ev.albumId || (ev.album || 'Unknown Album').toLowerCase()}`
-          : (ev.genre || 'Untagged').toLowerCase();
-    const label =
-      entityType === 'artist'
-        ? ev.artist || 'Unknown Artist'
-        : entityType === 'album'
-          ? ev.album || 'Unknown Album'
-          : ev.genre || 'Untagged';
+    for (const { key, label, weight, entityId } of entities(ev)) {
+      let b = buckets.get(key);
+      if (!b) {
+        b = {
+          label,
+          subtitle: entityType === 'album' ? ev.artist : undefined,
+          entityId,
+          serverId: ev.serverId,
+          totalListenedSec: 0,
+          qualifiedPlays: 0,
+          completedPlays: 0,
+          totalStarts: 0,
+          skipCount: 0,
+          sumCoverage: 0,
+          trackSet: new Map(),
+          trackCounts: new Map(),
+          ratingByTrack: new Map(),
+          firstPlayedAt: null,
+          lastPlayedAt: null,
+          recentScore: 0,
+        };
+        buckets.set(key, b);
+      }
 
-    let b = buckets.get(key);
-    if (!b) {
-      b = {
-        label,
-        subtitle: entityType === 'album' ? ev.artist : undefined,
-        entityId: entityType === 'artist' ? ev.artistId : entityType === 'album' ? ev.albumId : undefined,
-        serverId: ev.serverId,
-        totalListenedSec: 0,
-        qualifiedPlays: 0,
-        completedPlays: 0,
-        totalStarts: 0,
-        skipCount: 0,
-        sumCoverage: 0,
-        trackSet: new Set(),
-        trackCounts: new Map(),
-        ratingByTrack: new Map(),
-        firstPlayedAt: null,
-        lastPlayedAt: null,
-        recentScore: 0,
-      };
-      buckets.set(key, b);
-    }
+      b.totalStarts += weight;
+      b.totalListenedSec += ev.listenedSec * weight;
+      if (ev.qualifiedPlay) b.qualifiedPlays += weight;
+      if (ev.completedPlay) b.completedPlays += weight;
+      if (ev.skipped) b.skipCount += weight;
+      b.sumCoverage += ev.uniqueCoveragePct * weight;
+      const tk = JSON.stringify([ev.serverId, ev.trackId]);
+      b.trackSet.set(tk, { serverId: ev.serverId, trackId: ev.trackId, title: ev.title });
+      b.trackCounts.set(tk, (b.trackCounts.get(tk) ?? 0) + (ev.qualifiedPlay ? 1 : 0.25) * weight);
 
-    b.totalStarts++;
-    b.totalListenedSec += ev.listenedSec;
-    if (ev.qualifiedPlay) b.qualifiedPlays++;
-    if (ev.completedPlay) b.completedPlays++;
-    if (ev.skipped) b.skipCount++;
-    b.sumCoverage += ev.uniqueCoveragePct;
-    const tk = `${ev.serverId}:${ev.trackId}`;
-    b.trackSet.add(tk);
-    b.trackCounts.set(ev.title, (b.trackCounts.get(ev.title) ?? 0) + (ev.qualifiedPlay ? 1 : 0.25));
+      const r = rating(ev.serverId, ev.trackId);
+      if (r > 0) b.ratingByTrack.set(tk, r);
 
-    const r = musicRatings.getCachedHalfStars(profileScope, ev.serverId, ev.trackId);
-    if (r > 0) b.ratingByTrack.set(tk, r);
-
-    if (!b.firstPlayedAt || ev.startedAt < b.firstPlayedAt) b.firstPlayedAt = ev.startedAt;
-    if (!b.lastPlayedAt || ev.endedAt > b.lastPlayedAt) b.lastPlayedAt = ev.endedAt;
-    const endMs = Date.parse(ev.endedAt) || 0;
-    if (endMs >= recent14dMs) {
-      b.recentScore += ev.listenedSec / 60 + (ev.completedPlay ? 2 : ev.qualifiedPlay ? 1 : 0);
+      if (!b.firstPlayedAt || ev.startedAt < b.firstPlayedAt) b.firstPlayedAt = ev.startedAt;
+      if (!b.lastPlayedAt || ev.endedAt > b.lastPlayedAt) b.lastPlayedAt = ev.endedAt;
+      const endMs = Date.parse(ev.endedAt) || 0;
+      if (endMs >= recent14dMs) {
+        b.recentScore += (ev.listenedSec / 60 + (ev.completedPlay ? 2 : ev.qualifiedPlay ? 1 : 0)) * weight;
+      }
     }
   }
 
   const rows: EntityRankingRow[] = [];
   for (const [key, b] of buckets.entries()) {
     const cat = catalogMeta.get(key);
-    let avgRatingHalfStars = 0;
-    let ratedTracksCount = 0;
-    if (cat && cat.ratedCount > 0) {
-      avgRatingHalfStars = Math.round((cat.ratingSum / cat.ratedCount) * 10) / 10;
-      ratedTracksCount = cat.ratedCount;
-    } else if (b.ratingByTrack.size > 0) {
-      const sum = Array.from(b.ratingByTrack.values()).reduce((s, x) => s + x, 0);
-      avgRatingHalfStars = Math.round((sum / b.ratingByTrack.size) * 10) / 10;
-      ratedTracksCount = b.ratingByTrack.size;
-    }
+    const ratings = new Map([...b.ratingByTrack, ...(cat?.ratings ?? [])]);
+    const ratedTracksCount = ratings.size;
+    const avgRatingHalfStars = ratedTracksCount ? [...ratings.values()].reduce((sum, value) => sum + value, 0) / ratedTracksCount : 0;
 
     const firstMs = b.firstPlayedAt ? Date.parse(b.firstPlayedAt) : NaN;
     const spanMonths = Number.isFinite(firstMs) ? Math.max(1, (nowMs - firstMs) / (30 * 86_400_000)) : 1;
     const topTrackTitles = Array.from(b.trackCounts.entries())
       .sort((a, x) => x[1] - a[1])
       .slice(0, 5)
-      .map(([t]) => t);
+      .map(([t]) => b.trackSet.get(t)!.title);
+    const tracks = [...new Map([...b.trackSet, ...(cat?.tracks ?? [])]).values()];
 
     rows.push({
       key,
@@ -1943,26 +1965,40 @@ export function buildEntityRankings(
       entityType,
       entityId: b.entityId,
       serverId: b.serverId,
-      totalListenedSec: Math.round(b.totalListenedSec),
+      totalListenedSec: b.totalListenedSec,
       qualifiedPlays: b.qualifiedPlays,
       completedPlays: b.completedPlays,
       totalStarts: b.totalStarts,
       skipCount: b.skipCount,
-      skipPct: b.totalStarts > 0 ? Math.round((b.skipCount / b.totalStarts) * 1000) / 10 : 0,
-      avgCompletionPct: b.totalStarts > 0 ? Math.round(Math.min(100, b.sumCoverage / b.totalStarts) * 10) / 10 : 0,
+      skipPct: b.totalStarts > 0 ? (b.skipCount / b.totalStarts) * 100 : 0,
+      avgCompletionPct: b.totalStarts > 0 ? Math.min(100, b.sumCoverage / b.totalStarts) : 0,
       avgRatingHalfStars,
       ratedTracksCount,
       uniqueSongsExplored: b.trackSet.size,
-      catalogTracksCount: cat?.count ?? b.trackSet.size,
-      listeningFrequencyPerMonth: Math.round((b.qualifiedPlays / spanMonths) * 10) / 10,
-      recentActivityScore: Math.round(b.recentScore * 10) / 10,
+      catalogTracksCount: tracks.length,
+      listeningFrequencyPerMonth: b.qualifiedPlays / spanMonths,
+      recentActivityScore: b.recentScore,
       firstPlayedAt: b.firstPlayedAt,
       lastPlayedAt: b.lastPlayedAt,
       topTrackTitles,
+      tracks,
     });
   }
 
-  return rows.sort((a, b) => (b[sortBy] - a[sortBy]) || (b.totalListenedSec - a.totalListenedSec));
+  if (entityType === 'artist') {
+    for (const [key, cat] of catalogMeta) {
+      if (buckets.has(key)) continue;
+      rows.push({
+        key, label: cat.label, entityId: cat.entityId, serverId: cat.serverId, entityType,
+        totalListenedSec: 0, qualifiedPlays: 0, completedPlays: 0, totalStarts: 0, skipCount: 0, skipPct: 0,
+        avgCompletionPct: 0, avgRatingHalfStars: cat.ratings.size ? [...cat.ratings.values()].reduce((a, b) => a + b, 0) / cat.ratings.size : 0,
+        ratedTracksCount: cat.ratings.size, uniqueSongsExplored: 0, catalogTracksCount: cat.tracks.size,
+        listeningFrequencyPerMonth: 0, recentActivityScore: 0, firstPlayedAt: null, lastPlayedAt: null,
+        topTrackTitles: [], tracks: [...cat.tracks.values()],
+      });
+    }
+  }
+  return rows.sort((a, b) => (b[sortBy] - a[sortBy]) || (b.totalListenedSec - a.totalListenedSec) || a.label.localeCompare(b.label));
 }
 
 // --- Diversity Statistics (Shannon Entropy Normalized 0..100) ---
@@ -2011,6 +2047,7 @@ export type WrappedPreset = 'weekly' | 'monthly' | 'quarterly' | 'annual' | 'lif
 
 export interface MusicWrappedReport {
   preset: WrappedPreset;
+  artistCredit: ArtistCreditPolicy & { role: ArtistRoleView };
   title: string;
   subtitle: string;
   fromDateIso?: string;
@@ -2163,10 +2200,10 @@ export function compareListeningPeriods(
     .sort((x, y) => Math.abs(y.deltaPct) - Math.abs(x.deltaPct))
     .slice(0, 12);
 
-  const artistsA = new Set(reportA.topArtists.map((a) => a.label));
-  const artistsB = new Set(reportB.topArtists.map((a) => a.label));
-  const newArtistsInB = reportB.topArtists.filter((a) => !artistsA.has(a.label)).slice(0, 10).map((a) => a.label);
-  const droppedArtistsFromA = reportA.topArtists.filter((a) => !artistsB.has(a.label)).slice(0, 10).map((a) => a.label);
+  const artistsA = new Set(reportA.topArtists.map((a) => a.key));
+  const artistsB = new Set(reportB.topArtists.map((a) => a.key));
+  const newArtistsInB = reportB.topArtists.filter((a) => !artistsA.has(a.key)).slice(0, 10).map((a) => a.label);
+  const droppedArtistsFromA = reportA.topArtists.filter((a) => !artistsB.has(a.key)).slice(0, 10).map((a) => a.label);
 
   return {
     labelA,
@@ -2196,7 +2233,8 @@ export function compareListeningPeriods(
 export async function buildMusicWrapped(
   profileScope: string,
   preset: WrappedPreset,
-  opts: { anchorDateIso?: string; customFrom?: string; customTo?: string; serverId?: string; deviceIds?: string[] } = {}
+  opts: { anchorDateIso?: string; customFrom?: string; customTo?: string } &
+    Pick<AnalyticsQueryFilter, 'serverId' | 'deviceIds' | 'artistAttribution' | 'playbackMode'> = {}
 ): Promise<MusicWrappedReport> {
   const bounds = resolveWrappedBounds(preset, opts.anchorDateIso, opts.customFrom, opts.customTo);
   const [report, prevReport] = await Promise.all([
@@ -2206,6 +2244,8 @@ export async function buildMusicWrapped(
       toDateIso: bounds.toDateIso,
       serverId: opts.serverId,
       deviceIds: opts.deviceIds,
+      artistAttribution: opts.artistAttribution,
+      playbackMode: opts.playbackMode,
     }),
     bounds.prevFrom && bounds.prevTo
       ? buildListeningDashboardReport({
@@ -2214,6 +2254,8 @@ export async function buildMusicWrapped(
           toDateIso: bounds.prevTo,
           serverId: opts.serverId,
           deviceIds: opts.deviceIds,
+          artistAttribution: opts.artistAttribution,
+          playbackMode: opts.playbackMode,
         })
       : Promise.resolve(null),
   ]);
@@ -2265,6 +2307,7 @@ export async function buildMusicWrapped(
 
   return {
     preset,
+    artistCredit: { ...report.artistAttribution.policy, role: report.artistAttribution.role },
     title: bounds.title,
     subtitle: bounds.subtitle,
     fromDateIso: bounds.fromDateIso,
@@ -2683,12 +2726,16 @@ export interface DateListeningDigest {
 export async function getListeningDigestForDate(
   profileScope: string,
   dateIso: string,
-  deviceIds?: string[]
+  deviceIds?: string[],
+  opts: Pick<AnalyticsQueryFilter, 'artistAttribution' | 'serverId' | 'playbackMode'> = {},
 ): Promise<DateListeningDigest> {
   await musicRatings.ensureScopeLoaded(profileScope);
   const localIds = getLocalInstallationIds();
   const allEvents = (await offlineMusicDb.listeningEvents.where('profileScope').equals(profileScope).toArray())
-    .filter((ev) => eventMatchesDeviceFilter(ev, deviceIds, localIds));
+    .filter((ev) => eventMatchesDeviceFilter(ev, deviceIds, localIds) &&
+      (!opts.serverId || ev.serverId === opts.serverId) &&
+      (!opts.playbackMode || opts.playbackMode === 'all' || ev.offline === (opts.playbackMode === 'offline')));
+  const attribution = opts.artistAttribution ?? await loadArtistAttribution(profileScope, { events: allEvents });
   const dayEvents = allEvents
     .filter((e) => e.dateIso === dateIso)
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
@@ -2723,7 +2770,7 @@ export async function getListeningDigestForDate(
     skippedCount: dayEvents.filter((e) => e.skipped).length,
     events: dayEvents,
     sessions: groupEventsIntoSessions(dayEvents),
-    uniqueArtists: Array.from(new Set(dayEvents.map((e) => e.artist).filter(Boolean))),
+    uniqueArtists: [...new Map(dayEvents.flatMap((e) => attribution.shares(e).map((a) => [a.key, a.label] as const))).values()],
     uniqueAlbums: Array.from(new Set(dayEvents.map((e) => e.album).filter(Boolean))),
     newDiscoveries,
     skippedEvents: dayEvents.filter((e) => e.skipped),
@@ -2741,7 +2788,8 @@ export async function getListeningDailySummaryMap(
     .equals(profileScope)
     .filter((e) => e.dateIso >= fromDateIso && e.dateIso <= toDateIso)
     .toArray();
-  const byDay = new Map<string, { sec: number; plays: number; artists: Map<string, number> }>();
+  const attribution = await loadArtistAttribution(profileScope, { events: rows });
+  const byDay = new Map<string, { sec: number; plays: number; artists: Map<string, { label: string; seconds: number }> }>();
   for (const ev of rows) {
     let cur = byDay.get(ev.dateIso);
     if (!cur) {
@@ -2750,11 +2798,13 @@ export async function getListeningDailySummaryMap(
     }
     cur.sec += ev.listenedSec;
     if (ev.qualifiedPlay) cur.plays++;
-    if (ev.artist) cur.artists.set(ev.artist, (cur.artists.get(ev.artist) ?? 0) + ev.listenedSec);
+    for (const share of attribution.shares(ev)) {
+      cur.artists.set(share.key, { label: share.label, seconds: (cur.artists.get(share.key)?.seconds ?? 0) + ev.listenedSec * share.weight });
+    }
   }
   const out = new Map<string, { minutes: number; plays: number; topArtist: string }>();
   for (const [dateIso, v] of byDay.entries()) {
-    const topArtist = Array.from(v.artists.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+    const topArtist = [...v.artists.values()].sort((a, b) => b.seconds - a.seconds)[0]?.label ?? '';
     out.set(dateIso, { minutes: Math.round(v.sec / 60), plays: v.plays, topArtist });
   }
   return out;
@@ -2771,6 +2821,7 @@ export async function recordLibraryGrowthSnapshot(
 ): Promise<LibraryGrowthSnapshotRecord | null> {
   if (!serverId || !enrichedTracks.length) return null;
   const albumSet = new Set<string>();
+  const attribution = await loadArtistAttribution(profileScope, { catalog: enrichedTracks.map((t) => t.track) });
   const artistSet = new Set<string>();
   let totalDurationSec = 0;
   let losslessCount = 0;
@@ -2780,7 +2831,7 @@ export async function recordLibraryGrowthSnapshot(
 
   for (const item of enrichedTracks) {
     albumSet.add(item.track.albumId || `${item.track.artist}::${item.track.album}`.toLowerCase());
-    artistSet.add((item.track.artist || '').toLowerCase());
+    for (const share of attribution.shares(item.track)) artistSet.add(share.key);
     totalDurationSec += item.track.durationSec || 0;
     if (lossless.has(item.formatLower)) losslessCount++;
     if (item.ratingHalfStars > 0) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Award,
   Calendar,
@@ -58,6 +58,9 @@ import type {
 import { MusicHeatmapsPanel } from './MusicHeatmapsPanel';
 import { MusicWrappedPanel } from './MusicWrappedPanel';
 import { MusicSyncPanel } from './MusicSyncPanel';
+import { ArtistCreditControls, ArtistCreditEditor, useArtistCreditDefault, useArtistCreditRevision } from './MusicArtistCreditControls';
+import { backfillArtistCredits, readArtistBackfill, type ArtistBackfillProgress } from '../../core/musicArtistAttribution';
+import type { ArtistCreditPolicy, ArtistRoleView } from '../../core/musicArtistCredits';
 
 const DEVICE_BUCKET_TOKENS = new Set(['this_device', 'legacy', 'external', 'unverified']);
 
@@ -72,7 +75,7 @@ interface MusicStatsViewProps {
   onPlayTracks: (tracks: NavidromeTrack[], label?: string) => void;
   onOpenPlaylistModal?: (tracks: NavidromeTrack[], defaultName?: string) => void;
   onOpenAlbum?: (albumId: string) => void;
-  onOpenArtist?: (artistId: string) => void;
+  onOpenArtist?: (artistId: string, serverId: string) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -112,6 +115,15 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
   const notify = onToast ?? ((m: string) => pushToast(m));
   const analyticsVer = useSyncExternalStore(musicAnalytics.subscribe, musicAnalytics.getVersion);
   const ratingsVer = useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
+  const creditDefault = useArtistCreditDefault(profileScope);
+  const creditRevision = useArtistCreditRevision();
+  const [creditOverride, setCreditOverride] = useState<{ profileScope: string; policy: ArtistCreditPolicy }>();
+  const creditPolicy = creditOverride?.profileScope === profileScope ? creditOverride.policy : creditDefault;
+  const [creditRole, setCreditRole] = useState<ArtistRoleView>('combined');
+  const [backfill, setBackfill] = useState<ArtistBackfillProgress>();
+  const [reviewing, setReviewing] = useState(false);
+  const reviewAbort = useRef<AbortController | null>(null);
+  const [editTrack, setEditTrack] = useState<{ serverId: string; trackId: string }>();
 
   const [subTab, setSubTab] = useState<StatsSubTab>('overview');
   const [rangePreset, setRangePreset] = useState<'today' | '7d' | '30d' | '90d' | 'year' | 'all' | 'custom'>('all');
@@ -135,6 +147,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
   const [rankEntity, setRankEntity] = useState<'artist' | 'album' | 'genre'>('artist');
   const [rankMetric, setRankMetric] = useState<EntityRankingMetric>('totalListenedSec');
   const [inspectedRank, setInspectedRank] = useState<EntityRankingRow | null>(null);
+  const [rankPage, setRankPage] = useState(0);
 
   // Calendar / Sessions state
   const [selectedCalDate, setSelectedCalDate] = useState(getLocalDateIso());
@@ -170,28 +183,51 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([
-      buildListeningDashboardReport({
+    void buildListeningDashboardReport({
         profileScope,
         fromDateIso: dateBounds.fromDateIso,
         toDateIso: dateBounds.toDateIso,
         serverId: serverFilter || undefined,
         playbackMode: modeFilter,
         deviceIds: deviceFilter,
-      }),
-      buildListeningDashboardReport({ profileScope }),
-      listLibraryGrowthSnapshots(profileScope, serverFilter || undefined),
-      listKnownMusicDevices().catch(() => [] as MusicDeviceRecord[]),
-    ]).then(([r, allR, snaps, devices]) => {
+        artistPolicy: creditPolicy,
+        artistRole: creditPolicy.mode === 'separate' ? creditRole : 'combined',
+      }).then(async (r) => {
+      if (!alive) return;
+      setReport(r);
+      const [allR, snaps, devices] = await Promise.all([
+        buildListeningDashboardReport({ profileScope, artistAttribution: r.artistAttribution }),
+        listLibraryGrowthSnapshots(profileScope, serverFilter || undefined),
+        listKnownMusicDevices().catch(() => [] as MusicDeviceRecord[]),
+      ]);
       if (alive) {
-        setReport(r);
         setAllTimeReport(allR);
         setGrowthSnaps(snaps);
         setKnownDevices(devices);
       }
-    });
+    }).catch(() => { if (alive) setReport(null); });
     return () => { alive = false; };
-  }, [profileScope, dateBounds.fromDateIso, dateBounds.toDateIso, serverFilter, modeFilter, deviceFilter, analyticsVer, ratingsVer]);
+  }, [profileScope, dateBounds.fromDateIso, dateBounds.toDateIso, serverFilter, modeFilter, deviceFilter, analyticsVer, ratingsVer, creditPolicy, creditRole, creditRevision, enrichedTracks]);
+
+  useEffect(() => {
+    let alive = true;
+    setBackfill(undefined);
+    setReviewing(false);
+    setEditTrack(undefined);
+    void readArtistBackfill(profileScope).then((p) => { if (alive) setBackfill(p); });
+    return () => { alive = false; reviewAbort.current?.abort(); };
+  }, [profileScope]);
+
+  const reviewHistory = () => {
+    const controller = new AbortController();
+    reviewAbort.current = controller;
+    setReviewing(true);
+    void backfillArtistCredits(profileScope, { signal: controller.signal, restart: backfill?.done, onProgress: (p) => {
+      if (reviewAbort.current === controller) setBackfill(p);
+    } }).catch(() => notify('Artist credit review could not save its progress.')).finally(() => {
+      if (reviewAbort.current === controller) setReviewing(false);
+    });
+  };
 
   const localInstallationIds = getLocalInstallationIds();
   const deviceLabelMap = useMemo(() => new Map(knownDevices.map((d) => [d.deviceId, d])), [knownDevices]);
@@ -225,13 +261,15 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
   };
 
   useEffect(() => {
-    if (subTab !== 'sessions') return;
+    if (subTab !== 'sessions' || !report) return;
     let alive = true;
-    void getListeningDigestForDate(profileScope, selectedCalDate, deviceFilter).then((d) => {
+    void getListeningDigestForDate(profileScope, selectedCalDate, deviceFilter, {
+      artistAttribution: report.artistAttribution, serverId: serverFilter || undefined, playbackMode: modeFilter,
+    }).then((d) => {
       if (alive) setDayDigest(d);
     });
     return () => { alive = false; };
-  }, [subTab, profileScope, selectedCalDate, deviceFilter, analyticsVer, ratingsVer]);
+  }, [subTab, profileScope, selectedCalDate, deviceFilter, ratingsVer, report, serverFilter, modeFilter]);
 
   const trackById = useMemo(() => {
     const m = new Map<string, NavidromeTrack>();
@@ -255,10 +293,27 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
   const rankings = useMemo(
     () =>
       report
-        ? buildEntityRankings(report.events, profileScope, rankEntity, rankMetric, { catalogTracks: enrichedTracks })
+        ? buildEntityRankings(report.events, profileScope, rankEntity, rankMetric, {
+          catalogTracks: serverFilter ? enrichedTracks.filter((t) => t.track.serverId === serverFilter) : enrichedTracks,
+          artistAttribution: report.artistAttribution, deviceIds: deviceFilter,
+        })
         : [],
-    [report, profileScope, rankEntity, rankMetric, enrichedTracks]
+    [report, profileScope, rankEntity, rankMetric, enrichedTracks, serverFilter, deviceFilter]
   );
+  useEffect(() => { setRankPage(0); setInspectedRank(null); }, [rankings]);
+  const creditEvents = useMemo(() => {
+    const map = new Map<string, { event: NonNullable<typeof report>['events'][number]; count: number }>();
+    for (const e of report?.events ?? []) {
+      const key = JSON.stringify([e.serverId, e.trackId]);
+      const row = map.get(key);
+      if (row) row.count++;
+      else map.set(key, { event: e, count: 1 });
+    }
+    return map;
+  }, [report]);
+  const matchingEdit = editTrack && creditEvents.get(JSON.stringify([editTrack.serverId, editTrack.trackId]));
+  const catalogEdit = editTrack && enrichedTracks.find((t) => t.track.serverId === editTrack.serverId && t.track.id === editTrack.trackId);
+  const editableTrack = matchingEdit?.event ?? (catalogEdit ? { ...catalogEdit.track, trackId: catalogEdit.track.id } : undefined);
   const sessions = useMemo(() => (report ? groupEventsIntoSessions(report.events) : []), [report]);
 
   const ratingTimeline = useMemo(
@@ -282,7 +337,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
   const evaluatedGoals = useMemo(() => {
     const allEvs = allTimeReport?.events ?? [];
     return musicGoalRecords
-      .map((g) => evaluateMusicDiscoveryGoal(g, { profileScope, allEvents: allEvs, enrichedTracks }))
+      .map((g) => evaluateMusicDiscoveryGoal(g, { profileScope, allEvents: allEvs, enrichedTracks, artistAttribution: allTimeReport?.artistAttribution }))
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
   }, [musicGoalRecords, allTimeReport, profileScope, enrichedTracks, ratingsVer]);
 
@@ -290,6 +345,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
   const milestones = useMemo(
     () =>
       evaluateMusicMilestones({
+        artistAttribution: allTimeReport?.artistAttribution,
         profileScope,
         allEvents: allTimeReport?.events ?? [],
         enrichedTracks,
@@ -389,7 +445,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
               type="button"
               className="dp-btn dp-btn-sm"
               disabled={!report}
-              onClick={() => report && downloadTextFile(`planaday-music-history-${getLocalDateIso()}.csv`, exportListeningHistoryCsv(report.events), 'text/csv;charset=utf-8')}
+              onClick={() => report && downloadTextFile(`planaday-music-history-${getLocalDateIso()}.csv`, exportListeningHistoryCsv(report.events, report.artistAttribution), 'text/csv;charset=utf-8')}
             >
               <Download size={13} /> CSV
             </button>
@@ -453,6 +509,32 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
           </details>
         </div>
 
+        <ArtistCreditControls title="Artist credit / attribution" value={creditPolicy}
+          onChange={(policy) => setCreditOverride({ profileScope, policy })} />
+        <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+          {creditPolicy.mode === 'separate' && <label className="dp-field-inline">
+            <span>Artist role</span>
+            <select className="dp-input" value={creditRole} onChange={(e) => setCreditRole(e.target.value as ArtistRoleView)}>
+              <option value="combined">Combined roles</option>
+              <option value="primary">Main / Primary</option>
+              <option value="featured">Featured / Guest</option>
+              <option value="unknown">Unknown / Unresolved</option>
+            </select>
+          </label>}
+          <button className="dp-btn dp-btn-sm" type="button" disabled={!creditOverride && creditRole === 'combined'} onClick={() => { setCreditOverride(undefined); setCreditRole('combined'); }}>Use Music Settings default</button>
+        </div>
+        <details>
+          <summary>Artist credit diagnostics</summary>
+          {report && <p>{report.artistDiagnostics.resolved} resolved and {report.artistDiagnostics.unresolved} unresolved listens in this view. {report.artistDiagnostics.corrected} use corrections.</p>}
+          {backfill && <p role="status">History review v{backfill.version} · {backfill.resolved + backfill.unresolved} listens reviewed · {backfill.unresolved} unresolved · {backfill.corrected} corrected · {backfill.done ? 'Complete' : reviewing ? 'Reviewing' : 'Paused'}. {backfill.error}</p>}
+          {reviewing
+            ? <button type="button" className="dp-btn dp-btn-sm" onClick={() => reviewAbort.current?.abort()}>Pause history review</button>
+            : <button type="button" className="dp-btn dp-btn-sm" onClick={reviewHistory}>{backfill?.done ? 'Review history again' : backfill ? 'Resume history review' : 'Review listening history'}</button>}
+        </details>
+        {editableTrack && report && (
+          <ArtistCreditEditor key={JSON.stringify([editableTrack.serverId, editableTrack.trackId])} track={editableTrack}
+            attribution={report.artistAttribution} profileScope={profileScope} matchingListens={matchingEdit?.count ?? 0} onClose={() => setEditTrack(undefined)} />
+        )}
         {showDefinitions && (
           <div className="dp-muted" style={{ fontSize: '0.78rem', padding: '0.5rem 0.65rem', borderRadius: 8, background: 'var(--dp-surface-2)' }}>
             <strong>Metric Definitions:</strong> <em>Qualified Play</em> = listened &ge;{musicCfg.statsThresholds?.qualifiedPlayMinSec ?? 30}s or &ge;{musicCfg.statsThresholds?.qualifiedPlayMinPct ?? 50}% unique song coverage.{' '}
@@ -624,6 +706,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
       {subTab === 'heatmaps' && (
         <MusicHeatmapsPanel
           events={report?.events ?? []}
+          artistAttribution={report?.artistAttribution}
           onPlayTrackById={onPlayTrackById}
         />
       )}
@@ -675,20 +758,20 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {rankings.slice(0, 60).map((row, idx) => (
+                  {rankings.slice(rankPage * 60, (rankPage + 1) * 60).map((row, idx) => (
                     <tr
                       key={row.key}
                       className={inspectedRank?.key === row.key ? 'is-selected' : undefined}
                       onClick={() => setInspectedRank(row)}
                     >
-                      <td>{idx + 1}</td>
+                      <td>{rankPage * 60 + idx + 1}</td>
                       <td>
-                        <strong>{row.label}</strong>
+                        <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" onClick={() => setInspectedRank(row)}>{row.label}</button>
                         {row.subtitle && <div className="dp-muted" style={{ fontSize: '0.73rem' }}>{row.subtitle}</div>}
                       </td>
                       <td>{(row.totalListenedSec / 60).toFixed(1)}m</td>
-                      <td>{row.qualifiedPlays}</td>
-                      <td>{row.completedPlays}</td>
+                      <td>{Number(row.qualifiedPlays.toFixed(2))}</td>
+                      <td>{Number(row.completedPlays.toFixed(2))}</td>
                       <td>{row.avgRatingHalfStars > 0 ? `${(row.avgRatingHalfStars / 2).toFixed(1)}★` : '—'}</td>
                       <td>{row.avgCompletionPct.toFixed(0)}%</td>
                       <td>{row.uniqueSongsExplored}/{row.catalogTracksCount}</td>
@@ -700,6 +783,11 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
               </table>
             </div>
           )}
+          {rankings.length > 60 && <div className="dp-row" style={{ gap: '0.5rem' }}>
+            <button type="button" className="dp-btn dp-btn-sm" disabled={!rankPage} onClick={() => setRankPage(rankPage - 1)}>Previous</button>
+            <span>Page {rankPage + 1} of {Math.ceil(rankings.length / 60)}</span>
+            <button type="button" className="dp-btn dp-btn-sm" disabled={(rankPage + 1) * 60 >= rankings.length} onClick={() => setRankPage(rankPage + 1)}>Next</button>
+          </div>}
 
           {inspectedRank && (
             <div className="dp-music-completion-row">
@@ -710,7 +798,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
                     <button type="button" className="dp-btn dp-btn-sm" onClick={() => onOpenAlbum(inspectedRank.entityId!)}>Open Album</button>
                   )}
                   {inspectedRank.entityType === 'artist' && inspectedRank.entityId && onOpenArtist && (
-                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => onOpenArtist(inspectedRank.entityId!)}>Open Artist</button>
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => onOpenArtist(inspectedRank.entityId!, inspectedRank.serverId!)}>Open Artist</button>
                   )}
                 </div>
               </div>
@@ -722,6 +810,15 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
                   <strong>Top Tracks:</strong> {inspectedRank.topTrackTitles.join(' · ')}
                 </div>
               )}
+              {inspectedRank.entityType === 'artist' && <details>
+                <summary>Tracks ({inspectedRank.tracks.length})</summary>
+                <div className="dp-stack" style={{ maxHeight: '18rem', overflow: 'auto' }}>
+                  {inspectedRank.tracks.map((track) => <div key={JSON.stringify([track.serverId, track.trackId])} className="dp-row" style={{ flexWrap: 'wrap' }}>
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTrackById(track.serverId, track.trackId)}>{track.title}</button>
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => setEditTrack(track)}>Correct artist credits</button>
+                  </div>)}
+                </div>
+              </details>}
             </div>
           )}
         </div>
@@ -733,6 +830,8 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
           profileScope={profileScope}
           serverId={serverFilter || undefined}
           deviceIds={deviceFilter}
+          playbackMode={modeFilter}
+          artistAttribution={report?.artistAttribution}
           refreshKey={analyticsVer + ratingsVer}
           onPlayTrackById={onPlayTrackById}
           onToast={notify}

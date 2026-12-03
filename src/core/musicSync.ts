@@ -42,6 +42,8 @@ import { resolveLogicalLibraryId } from './musicLibraryIdentity';
 import { toggleTrackStar } from './navidrome';
 import type { AppSettings, LifeRecord, NavidromeServerConfig } from './types';
 
+import { readArtistCredits } from './musicArtistCredits';
+
 export const MUSIC_PUSH_BATCH = 200;
 const MAX_PUSH_BATCHES_PER_PASS = 25;
 export const MUSIC_PULL_PAGE = 500;
@@ -210,6 +212,8 @@ export async function buildListenRecord(
     logicalLibraryId: ev.logicalLibraryId ?? libraryForServerId(ev.serverId, servers),
   };
   for (const field of LISTEN_PAYLOAD_FIELDS) if (ev[field] !== undefined) payload[field] = ev[field];
+  if (ev.artistCredits) payload.artistCredits = readArtistCredits(ev.artistCredits);
+  if (ev.artistCreditDisplay) payload.artistCreditDisplay = ev.artistCreditDisplay.slice(0, 500);
   const attribution = ev.attribution ?? describeLegacyEventAttribution(ev).attribution;
   payload.originDeviceId = ev.originDeviceId ?? describeLegacyEventAttribution(ev).originDeviceId;
   payload.attribution = attribution;
@@ -469,6 +473,8 @@ function eventFromRemote(rec: LifeRecord, servers: NavidromeServerConfig[]): Lis
     album: str(p.album) ?? '',
     albumId: str(p.albumId),
     artistId: str(p.artistId),
+    artistCredits: readArtistCredits(p.artistCredits),
+    artistCreditDisplay: str(p.artistCreditDisplay)?.slice(0, 500),
     genre: str(p.genre),
     year: typeof p.year === 'number' ? p.year : undefined,
     durationSec: num(p.durationSec),

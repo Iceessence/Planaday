@@ -5,6 +5,8 @@
 
 import type { EnrichedLibraryTrack } from './musicCatalog';
 import { isLosslessFormat } from './musicCatalog';
+import { createArtistAttribution, type ArtistAttribution } from './musicArtistAttribution';
+import type { ArtistShare } from './musicArtistCredits';
 import type { NavidromeTrack } from './navidrome';
 import {
   offlineMusicDb,
@@ -493,7 +495,7 @@ export function computeAlbumCompletion(enrichedTracks: EnrichedLibraryTrack[]): 
   return rows.sort((a, b) => b.totalListenedSec - a.totalListenedSec || b.explorationPct - a.explorationPct || a.albumName.localeCompare(b.albumName));
 }
 
-export function computeArtistCompletion(enrichedTracks: EnrichedLibraryTrack[]): ArtistCompletionRow[] {
+export function computeArtistCompletion(enrichedTracks: EnrichedLibraryTrack[], attribution: ArtistAttribution = createArtistAttribution()): ArtistCompletionRow[] {
   const albums = computeAlbumCompletion(enrichedTracks);
   const albumStatsByArtist = new Map<string, { total: number; completed: number }>();
   for (const al of albums) {
@@ -504,15 +506,18 @@ export function computeArtistCompletion(enrichedTracks: EnrichedLibraryTrack[]):
     albumStatsByArtist.set(k, cur);
   }
 
-  const byArtist = new Map<string, EnrichedLibraryTrack[]>();
+  const byArtist = new Map<string, { artist: ArtistShare; items: Map<string, { item: EnrichedLibraryTrack; weight: number }> }>();
   for (const item of enrichedTracks) {
-    const name = item.track.artist || 'Unknown Artist';
-    const key = `${item.track.serverId}:${name.toLowerCase()}`;
-    (byArtist.get(key) ?? byArtist.set(key, []).get(key)!).push(item);
+    for (const artist of attribution.shares(item.track)) {
+      const group = byArtist.get(artist.key) ?? { artist, items: new Map() };
+      group.items.set(JSON.stringify([item.track.serverId, item.track.id]), { item, weight: artist.weight });
+      byArtist.set(artist.key, group);
+    }
   }
 
   const rows: ArtistCompletionRow[] = [];
-  for (const [artistKey, items] of byArtist.entries()) {
+  for (const [artistKey, group] of byArtist.entries()) {
+    const items = [...group.items.values()].map(({ item }) => item);
     const first = items[0].track;
     let started = 0;
     let completed = 0;
@@ -523,7 +528,7 @@ export function computeArtistCompletion(enrichedTracks: EnrichedLibraryTrack[]):
     const unheardTracks: EnrichedLibraryTrack[] = [];
     const incompleteTracks: EnrichedLibraryTrack[] = [];
 
-    for (const it of items) {
+    for (const { item: it, weight } of group.items.values()) {
       const hasAnyPlay = it.measuredPlays > 0 || it.totalListeningSec > 0 || it.completedPlays > 0 || it.skipCount > 0;
       if (hasAnyPlay) started++;
       else unheardTracks.push(it);
@@ -534,17 +539,17 @@ export function computeArtistCompletion(enrichedTracks: EnrichedLibraryTrack[]):
         ratingSum += it.ratingHalfStars;
       }
       completionSum += it.avgCompletionPct;
-      listenedSec += it.totalListeningSec;
+      listenedSec += it.totalListeningSec * weight;
     }
 
     const total = items.length;
-    const albInfo = albumStatsByArtist.get((first.artist || 'Unknown Artist').toLowerCase()) ?? { total: 0, completed: 0 };
+    const albInfo = albumStatsByArtist.get(group.artist.label.toLowerCase()) ?? { total: 0, completed: 0 };
 
     rows.push({
       artistKey,
-      artistId: first.artistId,
+      artistId: group.artist.entityId,
       serverId: first.serverId,
-      artistName: first.artist || 'Unknown Artist',
+      artistName: group.artist.label,
       totalAlbums: albInfo.total,
       completedAlbums: albInfo.completed,
       totalTracks: total,
@@ -554,7 +559,7 @@ export function computeArtistCompletion(enrichedTracks: EnrichedLibraryTrack[]):
       tracksNeverPlayed: total - started,
       avgCompletionPct: total > 0 ? Math.round((completionSum / total) * 10) / 10 : 0,
       avgRatingHalfStars: rated > 0 ? Math.round((ratingSum / rated) * 10) / 10 : 0,
-      totalListenedSec: Math.round(listenedSec),
+      totalListenedSec: listenedSec,
       explorationPct: total > 0 ? Math.round((started / total) * 1000) / 10 : 0,
       completionPct: total > 0 ? Math.round((completed / total) * 1000) / 10 : 0,
       tracks: items,
@@ -583,7 +588,8 @@ export interface NeverPlayedBreakdown {
 export function getNeverPlayedBreakdown(
   enrichedTracks: EnrichedLibraryTrack[],
   recentDays = 60,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  attribution?: ArtistAttribution,
 ): NeverPlayedBreakdown {
   const cutoffMs = nowMs - recentDays * 86_400_000;
   const confirmedNeverPlayedSongs: EnrichedLibraryTrack[] = [];
@@ -611,7 +617,7 @@ export function getNeverPlayedBreakdown(
   recentlyAddedUnheardSongs.sort((a, b) => b.dateAddedMs - a.dateAddedMs);
 
   const albumRows = computeAlbumCompletion(enrichedTracks);
-  const artistRows = computeArtistCompletion(enrichedTracks);
+  const artistRows = computeArtistCompletion(enrichedTracks, attribution);
 
   const neverPlayedAlbums = albumRows.filter((a) => a.tracksStarted === 0);
   const partiallyExploredAlbums = albumRows.filter((a) => a.tracksStarted > 0 && a.tracksCompleted < a.totalTracks);

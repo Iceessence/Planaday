@@ -62,6 +62,9 @@ export const DEFAULT_RADIO_PREFS: MusicRadioPreferences = {
   continuousExtension: true,
 };
 
+import { loadArtistAttribution, type ArtistAttribution } from './musicArtistAttribution';
+import { artistNameKey } from './musicArtistCredits';
+
 function diversifyAndRankRadioPool(
   candidates: NavidromeTrack[],
   opts: {
@@ -71,6 +74,7 @@ function diversifyAndRankRadioPool(
     seedArtist?: string;
     seedGenre?: string;
     nowMs?: number;
+    artistAttribution: ArtistAttribution;
   }
 ): NavidromeTrack[] {
   const nowMs = opts.nowMs ?? Date.now();
@@ -126,20 +130,19 @@ function diversifyAndRankRadioPool(
   const artistCounts = new Map<string, number>();
   const out: NavidromeTrack[] = [];
   const overflow: NavidromeTrack[] = [];
+  let previousArtists = new Set<string>();
 
   for (const { track } of scored) {
     if (out.length >= targetSize) break;
-    const ak = track.artist.toLowerCase();
-    const c = artistCounts.get(ak) ?? 0;
-    const cap = opts.seedArtist && ak === opts.seedArtist.toLowerCase() ? Math.max(maxPerArtist, 5) : maxPerArtist;
-    if (c < cap) {
-      // Avoid immediate back-to-back same artist when possible
-      if (out.length > 0 && out[out.length - 1].artist.toLowerCase() === ak) {
-        overflow.push(track);
-      } else {
-        artistCounts.set(ak, c + 1);
-        out.push(track);
-      }
+    const artists = opts.artistAttribution.shares(track);
+    const allowed = artists.every((artist) => {
+      const cap = opts.seedArtist && artistNameKey(artist.label) === artistNameKey(opts.seedArtist) ? Math.max(maxPerArtist, 5) : maxPerArtist;
+      return (artistCounts.get(artist.key) ?? 0) < cap && !previousArtists.has(artist.key);
+    });
+    if (allowed) {
+      for (const artist of artists) artistCounts.set(artist.key, (artistCounts.get(artist.key) ?? 0) + 1);
+      previousArtists = new Set(artists.map((artist) => artist.key));
+      out.push(track);
     } else {
       overflow.push(track);
     }
@@ -305,12 +308,14 @@ export async function generateRadioTracks(
   void musicCatalog.upsertTracks(opts.profileScope, [...serverRecs, ...metadataPool]);
 
   const combined = [...serverRecs, ...metadataPool];
+  const artistAttribution = await loadArtistAttribution(opts.profileScope, { catalog: combined });
   const tracks = diversifyAndRankRadioPool(combined, {
     profileScope: opts.profileScope,
     prefs,
     excludeTrackIds: opts.excludeTrackIds,
     seedArtist,
     seedGenre,
+    artistAttribution,
   });
 
   const hasServerRecs = serverRecs.length > 0;

@@ -10,12 +10,14 @@ import {
   type SmartRuleOperator,
 } from '../../core/musicSmartPlaylists';
 import type { CustomSmartPlaylistRecord } from '../../core/offlineMusic';
+import type { ArtistAttribution } from '../../core/musicArtistAttribution';
 
 interface SmartPlaylistBuilderModalProps {
   open: boolean;
   profileScope: string;
   initial?: CustomSmartPlaylistRecord | null;
   allTracks: EnrichedLibraryTrack[];
+  artistAttribution?: ArtistAttribution;
   onClose: () => void;
   onSave: (record: CustomSmartPlaylistRecord) => void | Promise<void>;
 }
@@ -78,6 +80,7 @@ export const SmartPlaylistBuilderModal: React.FC<SmartPlaylistBuilderModalProps>
   profileScope,
   initial,
   allTracks,
+  artistAttribution,
   onClose,
   onSave,
 }) => {
@@ -104,9 +107,9 @@ export const SmartPlaylistBuilderModal: React.FC<SmartPlaylistBuilderModalProps>
         maxTracks: maxTracks ? Number(maxTracks) : null,
         maxDurationMin: maxDurationMin ? Number(maxDurationMin) : null,
       },
-      allTracks
+      allTracks, undefined, undefined, artistAttribution,
     );
-  }, [open, ruleGroup, sortField, sortDir, maxTracks, maxDurationMin, allTracks]);
+  }, [open, ruleGroup, sortField, sortDir, maxTracks, maxDurationMin, allTracks, artistAttribution]);
 
   if (!open) return null;
 

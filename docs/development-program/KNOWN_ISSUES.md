@@ -33,3 +33,7 @@ These entries describe the state seen or carried forward at initialization on No
 | Platform and soak evidence | Live browser, emulator and Windows packaging evidence exists in prior audits. Physical Android, iOS Safari/PWA, OEM keyboard, and longer mixed-use soak evidence remains uneven. | Applicable phases and final verification in 30 |
 
 Historical ledgers and newer findings are available in the [legacy issue register](../../PLANADAY_ISSUES.md), [independent verification blockers](../audits/planaday-independent-review-continuation/22_REMAINING_VERIFICATION_BLOCKERS.md), [ecosystem stabilization audit](../audits/planaday-ecosystem-stabilization/README.md), and [5.0.0 music reliability audit](../audits/planaday-final-music-reliability/README.md).
+
+## Prompt 1.9 status
+
+Collaboration artist attribution is implemented for 5.0.17. See the [phase record](phases/01.md#prompt-19-collaboration-artist-statistics-and-native-media-preservation) and [verification record](TESTING_AND_VERIFICATION.md#prompt-19-verification). Ambiguous credits remain unresolved when the provider and scoped catalog offer insufficient evidence. Live-library and physical-device acceptance stay open.

@@ -14,6 +14,30 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.17',
+    date: '2026-12-03',
+    title: 'Collaboration artist statistics',
+    highlights: [
+      'Choose all credited artists, main artist only, separate primary and guest roles, or combined artist credits.',
+      'Apply full or equal-split attribution to the same listening events.',
+    ],
+    bugFixes: [
+      'Use structured track artists and keep genuine punctuated band names together when the provider identifies them.',
+    ],
+    performanceAndSync: [
+      'Signed-in profiles synchronize artist defaults and track corrections through the existing server connection.',
+    ],
+    mobileAndUx: [
+      'Inspect artist tracks, review unresolved history, and undo or reset metadata corrections in Music Statistics.',
+    ],
+    storageAndData: [
+      'Artist credit changes preserve original playback metadata, listening events and device totals.',
+    ],
+    knownLimitations: [
+      'Ambiguous provider credits retain their original text until catalog evidence or a correction resolves them.',
+    ],
+  },
+  {
     version: '5.0.16',
     date: '2026-12-02',
     title: 'Cross-device listening history and ratings',

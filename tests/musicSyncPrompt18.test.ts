@@ -31,6 +31,7 @@ import { resolveLogicalLibraryId } from '../src/core/musicLibraryIdentity';
 import { musicArtworkManager } from '../src/core/musicArtwork';
 import { removeManualArtworkOverride, resolveManualArtworkOverride } from '../src/core/musicArtworkOverrides';
 import { __resetMusicSyncForTests, getMusicSyncStatus, listKnownMusicDevices } from '../src/core/musicSync';
+import { loadArtistAttribution, saveArtistCreditEdit } from '../src/core/musicArtistAttribution';
 import type { AppSettings, LifeRecord, NavidromeServerConfig } from '../src/core/types';
 
 const PASS = 'OwnerStrongPassword18!';
@@ -284,6 +285,55 @@ async function totals(profileScope: string, deviceIds?: string[]) {
   const r = await buildListeningDashboardReport({ profileScope, deviceIds });
   return { listens: r.qualifiedPlays, minutes: Math.round(r.totalMinutes) };
 }
+
+it('Prompt 1.9 synchronizes artist preferences, corrections and native credit snapshots, gates older servers, and restores a backup twice', async () => {
+  const env = await startServer();
+  const android: Device = { name: 'Android', deviceId: 'dev_android', token: env.ownerToken, userId: env.ownerUserId, serverConfigId: 'artist_android' };
+  const windows: Device = { name: 'Windows', deviceId: 'dev_windows', ...(await signIn(env, 'dev_windows', 'Windows')), serverConfigId: 'artist_windows' };
+  let settings = await use(windows, env);
+  expect((await sync()).status).toBe('synced');
+  settings = await use(android, env);
+  const scope = scopeOf(settings);
+  const firstTrack = { ...track(await activeServerId(), 'artist-collab'), artist: 'Original • Credit' };
+  const credits = [{ name: 'Lead', role: 'lead' as const, providerId: 'lead-1' }, { name: 'Guest', role: 'featured' as const, providerId: 'guest-1' }];
+  await saveArtistCreditEdit(scope, { kind: 'preference', policy: { mode: 'all', allocation: 'equal' } });
+  await saveArtistCreditEdit(scope, { kind: 'correction', track: firstTrack, action: 'save', credits });
+  await musicAnalytics.ingestNativeBackgroundEvent({
+    sessionId: 'artist-credit-native-19', profileScope: scope,
+    track: { ...firstTrack, artistCredits: [{ name: 'Original Credit', role: 'lead', providerId: 'orig' }] },
+    listenedSec: 240, uniqueCoveredSec: 240, completed: true, manualSkip: false, offline: true,
+    startedAtIso: '2026-11-12T12:00:00.000Z', endedAtIso: '2026-11-12T12:04:00.000Z',
+  });
+  await sync(async (input, init) => {
+    if (String(input).endsWith('/api/music/sync/info')) return new Response(JSON.stringify({ musicSyncProtocol: 1, deviceId: 'dev_android' }), { headers: { 'content-type': 'application/json' } });
+    return fetch(input, init);
+  });
+  expect(await db.outbox.filter((o) => o.record?.type === 'music_artist_credit').count()).toBe(2);
+  expect((await sync()).status).toBe('synced');
+
+  settings = await use(windows, env);
+  expect((await sync()).status).toBe('synced');
+  let report = await buildListeningDashboardReport({ profileScope: scope, deviceIds: ['dev_android'] });
+  expect(report.topArtists.map((r) => [r.label, r.totalListenedSec])).toEqual([['Lead', 120], ['Guest', 120]]);
+  expect(report.events[0].artistCredits?.[0].providerId).toBe('orig');
+  const correction = report.artistAttribution.resolve(report.events[0]).correction;
+  expect(correction?.credits).toEqual(credits);
+  const zip = await exportFullZipBackup();
+  const fixtureBackup = await prepareBackupRestore(zip);
+  await db.records.where('type').equals('music_artist_credit').delete();
+  for (let i = 0; i < 2; i++) await applyBackupRestore(fixtureBackup, { categories: ['records', 'music_data'] });
+  report = await buildListeningDashboardReport({ profileScope: scope });
+  expect(report.measuredEventsCount).toBe(1);
+  expect(report.artistAttribution.policy).toEqual({ mode: 'all', allocation: 'equal' });
+  const correctionOnWindows = report.artistAttribution.resolve(report.events[0]).correction;
+  await saveArtistCreditEdit(scope, { kind: 'correction', track: report.events[0], action: 'reset', expectedChangeId: correctionOnWindows?.changeId });
+  expect((await sync()).status).toBe('synced');
+  settings = await use(android, env);
+  expect((await sync()).status).toBe('synced');
+  const original = await loadArtistAttribution(scopeOf(settings));
+  expect(original.resolve((await offlineMusicDb.listeningEvents.get('artist-credit-native-19'))!).correction?.credits).toBeNull();
+  expect(await totals(scope)).toEqual({ listens: 1, minutes: 4 });
+}, 60_000);
 
 describe('Prompt 1.8 (MUSIC-SYNC-001) cross-device music synchronization', () => {
   it('E1/E2/C: exact shared ratings propagate both ways and the 17-listen / 65-minute fixture totals per device', async () => {

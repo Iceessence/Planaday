@@ -25,6 +25,7 @@ import { offlineMusicDb, offlineMusicManager, type ArtworkSourceKind, type Liste
 import { musicArtworkManager, trackToArtworkTarget, type ResolvedArtwork } from './musicArtwork';
 import { musicRatings } from './musicRatings';
 import { musicAnalytics } from './musicAnalytics';
+import { readArtistCredits } from './musicArtistCredits';
 import { musicAccountKey, resolveMusicInstallationId, setMusicInstallationIdentity } from './musicDeviceIdentity';
 import { buildShuffledTracks, markTrackPlayedInNoRepeatDeck } from './musicShuffle';
 import { generateRadioTracks, type RadioSeed } from './musicRadio';
@@ -98,6 +99,8 @@ interface NativeMediaItemPayload {
   albumArtist?: string;
   albumId?: string;
   artistId?: string;
+  artistCreditPayload?: string;
+  artistCreditDisplay?: string;
   genre?: string;
   year?: number;
   playlistId?: string;
@@ -116,6 +119,8 @@ type NativeJournalEvent = {
   album: string;
   durationSec: number;
   artistId?: string;
+  artistCreditPayload?: string;
+  artistCreditDisplay?: string;
   albumArtist?: string;
   albumId?: string;
   genre?: string;
@@ -826,7 +831,12 @@ class PlanadayMusicPlayerStore {
           serverId: event.serverId, id: event.trackId, title: event.title, artist: event.artist, album: event.album,
           albumId: event.albumId || undefined, artistId: event.artistId || undefined, albumArtist: event.albumArtist || undefined,
           durationSec: event.durationSec, genre: event.genre || undefined, year: event.year || undefined,
+          artistCreditDisplay: event.artistCreditDisplay || undefined,
         };
+        if (event.artistCreditPayload) {
+          try { track.artistCredits = readArtistCredits(JSON.parse(event.artistCreditPayload)); }
+          catch { /* Historical journal rows can still be read using their original credit. */ }
+        }
         const current = this.state.currentTrack;
         const isCurrent = current?.serverId === track.serverId && current.id === track.id;
         const server = this.getServerForTrack(track);
@@ -1248,6 +1258,8 @@ class PlanadayMusicPlayerStore {
         albumArtist: track.albumArtist,
         albumId: track.albumId,
         artistId: track.artistId,
+        artistCreditPayload: track.artistCredits?.length ? JSON.stringify(track.artistCredits) : undefined,
+        artistCreditDisplay: track.artistCreditDisplay,
         genre: track.genre,
         year: track.year,
         playlistId,

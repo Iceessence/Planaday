@@ -6,12 +6,13 @@ import type { IncomingOp, ServerLifeRecord } from './db.js';
 /** High-volume music types: excluded from the general planner pull and served by /api/music/sync/pull. */
 export const MUSIC_PULL_RECORD_TYPES = ['music_listen', 'music_rating'] as const;
 /** Every account-private music type, including the small library registry that rides the planner pull. */
-export const MUSIC_ACCOUNT_RECORD_TYPES = new Set<string>(['music_listen', 'music_rating', 'music_library']);
+export const MUSIC_ACCOUNT_RECORD_TYPES = new Set<string>(['music_listen', 'music_rating', 'music_library', 'music_artist_credit']);
 
 const ID_PREFIX: Record<string, string> = {
   music_listen: 'mlis_',
   music_rating: 'mrat_',
   music_library: 'mlib_',
+  music_artist_credit: 'mac_',
 };
 
 export const MUSIC_SYNC_PROTOCOL = 1;
@@ -70,6 +71,9 @@ export function decideMusicOperation(input: {
   if (type === 'music_listen' && op.operation === 'delete') {
     return reject('MUSIC_LISTEN_IMMUTABLE', 'Listening events are immutable and cannot be deleted through sync.', 400);
   }
+  if (type === 'music_artist_credit' && (!principal || op.operation === 'delete' || op.record?.deletedAt)) {
+    return reject('MUSIC_CREDIT_FORBIDDEN', 'Artist credit changes require a signed-in account and a versioned update.');
+  }
   if (!op.record) return { action: 'apply', op };
   if (existing && existing.type !== type) {
     return reject('MUSIC_RECORD_FORBIDDEN', 'A music record cannot change type.');
@@ -117,6 +121,23 @@ export function decideMusicOperation(input: {
     } else {
       payload.attribution = 'unverified';
       payload.originDeviceId = 'unverified';
+    }
+  }
+
+  if (type === 'music_artist_credit') {
+    const previous = existing?.payload as Record<string, unknown> | undefined;
+    const policy = payload.policy as Record<string, unknown> | undefined;
+    const preference = payload.kind === 'preference' && policy &&
+      ['legacy', 'all', 'main', 'separate'].includes(String(policy.mode)) && ['full', 'equal'].includes(String(policy.allocation));
+    const creditList = (value: unknown) => value === null || (Array.isArray(value) && value.length > 0 && value.length <= 64 &&
+      value.every((c) => c && typeof c.name === 'string' && c.name.trim() && c.name.length <= 300 &&
+        ['lead', 'co_primary', 'featured', 'unknown'].includes(c.role)));
+    const validId = (value: unknown) => typeof value === 'string' && value.trim() && value.length <= 300;
+    const correction = payload.kind === 'correction' && validId(payload.libraryId) && validId(payload.trackId) &&
+      creditList(payload.credits) && creditList(payload.previousCredits);
+    if ((!preference && !correction) || !Number.isSafeInteger(payload.changedAt) || Number(payload.changedAt) < 0 ||
+        !validId(payload.changeId) || (previous && ['kind', 'profileScope', 'libraryId', 'trackId'].some((field) => payload[field] !== previous[field]))) {
+      return reject('MUSIC_CREDIT_INVALID', 'Invalid artist credit preference or track correction.', 400);
     }
   }
 

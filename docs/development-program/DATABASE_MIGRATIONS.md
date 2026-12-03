@@ -1,5 +1,13 @@
 # Database migrations
 
+## Prompt 1.9 artist credit compatibility
+
+The planner database stays at Dexie v3 and the existing music metadata database stays at v7. Structured track credits are optional in catalog, offline metadata, listening events, native journal entries, sync payloads and backups. Historical rows, aggregates, user ratings and download files are preserved at their original identifiers. New statistics resolve existing events against scoped metadata on read. The optional history review checkpoints its cursor and counts in the existing music metadata table, can resume after cancellation and can be discarded and recomputed.
+
+Artist defaults and corrections are private, versioned planner records. Corrections preserve the provider source and one preceding override for undo. Resets synchronize as explicit cleared values. The newest change wins using its timestamp and a deterministic change identifier. Older servers do not receive pending artist edits from the new client. Client backups include the preference and corrections and retain optional structured listening credits. A same-account restore can merge or explicitly replace those values. Native audio files, regenerable provider metadata and caches remain device-local. Audio on a replacement device may need to be downloaded again. Existing manual covers continue to use the manual artwork backup category.
+
+Keep the pre-upgrade snapshot and pinned 5.0.16 image for server rollback. The artist changes add no server tables or migration steps. Older clients continue to use the original artist strings and do not render the new controls. Apply the normal signed Android upgrade path. Android package downgrades require platform support, so use compatible backup/recovery procedures before trying a downgrade.
+
 ## Current data and upgrade baseline
 
 | Store or identity | Baseline and compatibility notes |

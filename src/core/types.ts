@@ -218,6 +218,7 @@ export type RecordType =
   | 'music_artwork_override'
   // Prompt 1.8 (MUSIC-SYNC-001): logical library registry (planner pull) and account music data (music pull)
   | 'music_library'
+  | 'music_artist_credit'
   | 'music_listen'
   | 'music_rating';
 

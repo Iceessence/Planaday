@@ -47,6 +47,7 @@ export function recordTypeToView(type: RecordType): NavView {
     case 'media_item': case 'hobby_project': return 'media';
     case 'music_artwork_override':
     case 'music_library':
+    case 'music_artist_credit':
     case 'music_listen':
     case 'music_rating':
       return 'music';

@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarPlus, Edit3, Flame, Info, Music2, Plane, Play, Plus, Target, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { evaluateMusicDiscoveryGoal, type EvaluatedMusicGoal } from '../../core/musicPlaylistStats';
+import { loadArtistAttribution, type ArtistAttribution } from '../../core/musicArtistAttribution';
 import { getOfflineProfileScope, offlineMusicDb, type ListeningSessionEvent } from '../../core/offlineMusic';
 import { musicRatings } from '../../core/musicRatings';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
@@ -92,12 +93,21 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
 
   // Lazy-load Planaday Music events ONLY when the user has created optional Music Discovery Goals
   const [musicEvents, setMusicEvents] = useState<ListeningSessionEvent[]>([]);
+  const [musicArtistAttribution, setMusicArtistAttribution] = useState<ArtistAttribution>();
   const hasMusicGoals = useMemo(() => goals.some((g) => Boolean(g.payload?.musicGoal)), [goals]);
   const musicProfileScope = getOfflineProfileScope(settings);
   useEffect(() => {
     if (!hasMusicGoals) return;
     void musicRatings.ensureScopeLoaded(musicProfileScope);
-    void offlineMusicDb.listeningEvents.where('profileScope').equals(musicProfileScope).toArray().then(setMusicEvents);
+    let active = true;
+    void offlineMusicDb.listeningEvents.where('profileScope').equals(musicProfileScope).toArray().then(async (events) => {
+      const attribution = await loadArtistAttribution(musicProfileScope, { events });
+      if (active) {
+        setMusicEvents(events);
+        setMusicArtistAttribution(attribution);
+      }
+    });
+    return () => { active = false; };
   }, [hasMusicGoals, musicProfileScope]);
 
   const musicGoalProgressById = useMemo(() => {
@@ -110,11 +120,12 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
         allEvents: musicEvents,
         enrichedTracks: [],
         todayIso: logicalToday,
+        artistAttribution: musicArtistAttribution,
       });
       if (evaluated) map.set(g.id, evaluated);
     }
     return map;
-  }, [goals, hasMusicGoals, musicProfileScope, musicEvents, logicalToday]);
+  }, [goals, hasMusicGoals, musicProfileScope, musicEvents, logicalToday, musicArtistAttribution]);
   const filteredGoals = useMemo(() => {
     const q = ghSearch.trim().toLowerCase();
     const list = goals.filter((g) => !q || g.title.toLowerCase().includes(q));

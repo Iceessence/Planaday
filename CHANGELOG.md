@@ -4,6 +4,13 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.17] — December 3, 2026 — Phase 01 prerelease, collaboration artist statistics
+
+- Choose full-credit or equal-split artist statistics, lead-only credit, separate primary and featured roles, or the familiar combined credit.
+- Artist attribution recalculates existing measured listening history and follows the selected filters. Overall listening time, track plays, and device totals stay the same.
+- Review unresolved credits and correct individual tracks with undo and reset. Signed-in profiles synchronize their default and corrections through a compatible Planaday server.
+- Structured performer credits carry through offline metadata, the Android playback journal, and listening-history backups.
+
 ## [5.0.16] — December 2, 2026 — Phase 01 prerelease, cross-device listening history and ratings
 
 - **Listening history syncs across devices:** Every qualified listen is recorded once with the device that played it and uploads to your Planaday server. Statistics and Wrapped can show all your devices together or any combination of them, with a Listening by Device breakdown.
