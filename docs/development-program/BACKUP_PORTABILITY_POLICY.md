@@ -20,7 +20,9 @@ Prompt 1.6 (`AUDIT-019`, `S01.04`). This policy says what a Planaday backup carr
 | 11a | Music artwork overrides and pinned covers | Not yet | n/a | Assigned to Prompt 1.7 (`MUSIC-ARTWORK-001`). Provider artwork caches are regenerable. User-chosen covers will need their own backup entry when 1.7 adds them. |
 | 12 | Alarm deletion and disable state | Yes, as part of alarm records and their tombstones | Selected, merge | A newer local deletion wins over an older backup copy. Every restored alarm is written disabled with `restoredAtMs`, so historical or deleted alarms never ring again on their own (`ALARM-CANCEL-001`). |
 
-Server addresses (primary, LAN, Tailscale and fallback) are their own opt-in **connections** category. They are applied only after a credential-free identity probe shows they reach the server this device is already bound to. No Authorization header is sent to a restored address before that check, and the current token is never replaced by a restore.
+Server addresses (primary, LAN, Tailscale and fallback) are their own opt-in **connections** category. From 5.0.13 a restore never applies restored addresses: it keeps the addresses and sign-in already saved on this device and only restores the sync policy. The owner adds a recognized address directly in Sync settings. (5.0.12 applied restored addresses after a credential-free identity probe.) No Authorization header is sent to a restored address, and the current token is never replaced by a restore.
+
+From 5.0.13, when this device is signed in, restore also skips the workspaces category and any record outside the account's workspaces, shared with this account, or owned by another account. Those records are counted as not permitted in the report. A restore stops if the signed-in account changed after the preview.
 
 ## Restore flow
 
@@ -29,7 +31,7 @@ Server addresses (primary, LAN, Tailscale and fallback) are their own opt-in **c
 3. **Check** account binding, available storage and connection identity before any write.
 4. **Apply** in one IndexedDB transaction across records, revisions, time ledger, settings, outbox and attachments. A failure rolls back the whole transaction, so the current data stays as it was.
 5. **Checkpoint and verify.** The previous version of every replaced record and settings key is saved as a restore checkpoint. Then the result is read back. The report lists counts and warnings, never values.
-6. **Undo.** "Undo last restore" reverts records that were not edited after the restore and moves added records to Trash. Nothing is hard-deleted.
+6. **Undo.** "Undo last restore" reverts records that were not edited after the restore and moves added records to Trash. Nothing is hard-deleted. From 5.0.13 undo compares each record with a fingerprint of what the restore wrote, so an edit that arrived by sync without a revision change is also kept.
 
 The default is never a whole-database replacement. Replace mode only affects the categories the user selected.
 
@@ -51,6 +53,6 @@ The default is never a whole-database replacement. Replace mode only affects the
 
 ## Not covered and why
 
-- Android system backup and device transfer follow the rules in [credential storage](CREDENTIAL_STORAGE.md#android-backup-rules). They have not yet been exercised on a device.
+- Android system backup and device transfer follow the rules in [credential storage](CREDENTIAL_STORAGE.md#android-backup-rules). 5.0.12 was exercised with an emulator system backup and restore. 5.0.13 moves the vault into no-backup storage and has not been exercised yet. Older system backups keep whatever they captured. Replacing the device sign-in makes an older captured sign-in useless at the server.
 - Server SQLite and attachment backups are a separate server-side mechanism. See the [deployment guide](../deployment/README.md). Comprehensive server restoration is assigned to Prompt 1.12.
 - Encrypted credential export is not offered.

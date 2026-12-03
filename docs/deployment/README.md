@@ -275,6 +275,13 @@ See the [unified release procedure](../development-program/GITHUB_RELEASE_MANAGE
 
 For 5.0.10 or later, `/api/health` reports storage readiness and the running release. Established deployments using the current Compose template can set `PLANADAY_REQUIRE_EXISTING_DB=true` to require their existing database and attachment directory at boot. If startup reports missing storage, check the saved volume name and attachment mount before retrying. Browser clients calling a different origin can be approved individually in `PLANADAY_ALLOWED_ORIGINS`. A reverse proxy serving the web app and API under one origin works without an added origin.
 
+From 5.0.13 (not yet released) the Compose template has two more optional settings, both empty by default:
+
+- `PLANADAY_ROTATION_TLS_PROXY_IP` names the IP address of a reverse proxy that terminates HTTPS and sends `X-Forwarded-Proto: https`. Without it, **Replace sign-in** works only over a direct HTTPS connection to the server or from loopback.
+- `PLANADAY_PUSH_KEY_FILE` is the in-container path of a file holding a 64-character hex key, for example one created with `openssl rand -hex 32`. The server uses it to encrypt the saved relay destination. Keep the file outside the database volume so database backups do not carry the key. Make it readable by user `3000`, and mount it read-only with an added bind entry under `volumes`. Without a key, an existing destination keeps working but cannot be changed from the app. See [credential storage](../development-program/CREDENTIAL_STORAGE.md#relay-destination-on-the-server).
+
+Before restoring a database backup taken before a device sign-in was replaced or revoked, read [restoring a server backup after a sign-in replacement](../development-program/CREDENTIAL_STORAGE.md#restoring-a-server-backup-after-a-sign-in-replacement).
+
 For a protected ntfy topic, supply `NTFY_ACCESS_TOKEN` through the private container environment. An existing plain-text webhook can keep its endpoint and set `PLANADAY_PUSH_TRANSPORT=webhook` in the container environment. The server owner can inspect delivery outcomes and send a test under **Settings → Notifications & Sound → Background Push Relay**.
 
 1. On your trusted home network, open the browser app at `http://192.168.88.31:3000`. Go to **Settings & Themes → 3-Mode Sync → Mode 1 — Docker Sync Server**. Enter `http://192.168.88.31:3000` as **Primary Server URL**, then select **Save & Test Connection**. Enter the base URL, including the port.

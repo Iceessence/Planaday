@@ -1,5 +1,22 @@
 # Testing and verification
 
+## Prompt 1.6.1 verification
+
+December 3, 2026 (Pacific time). Application source `9d6019d784cf9005c8a3fea085b3064f2822ac52` on `main`, version 5.0.13. Another developer implemented the work and was interrupted during packaged verification. This record lists only results that can be traced to that commit. All credentials were synthetic.
+
+| Gate | Result |
+| --- | --- |
+| Automated | **573 tests in 69 files passed**, both in the interrupted developer's final local run and in the Docker workflow on the exact commit. Prompt 1.6.1 adds `credentialRotationClient` (4 tests) and `credentialRotationServer` (4 tests). It extends `credentialProtection` (15), `safeRestore` (20) and `storageDiagnosticsAndUpgrade` (4), and adjusts existing integration tests for the vault-first write path. An earlier focused run during development had two failures; both pass in the final suite and in CI. |
+| Build | Client and server typechecks and the production build passed locally and in CI. |
+| JVM | Not rerun. The native alarm sources and their JVM tests are unchanged since 5.0.12 (3,425 gain and 73 ledger checks). |
+| Signed Android build | [Native workflow 47004362716](https://github.com/Iceessence/Planaday/actions/runs/47004362716) built and checked `com.dayplana.planner` 5.0.13, version code **5063**, release-signed with the permanent certificate `b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9`. The workflow gate rejects debuggable builds. Artifact APK SHA-256 `917c7e6da7a618f572f6fdcb878e6cc06e457fb0c170d9f190d9a816b0a5cc4c`. The push run produced code 5062 and is not the candidate. |
+| Windows build | The same native run built the Windows portable artifact. |
+| Docker | [Push run 47004353273](https://github.com/Iceessence/Planaday/actions/runs/47004353273) passed **645/645** isolated checks: fresh install, restarts after SIGTERM and SIGKILL, upgrade from, rollback to, re-upgrade and restore with all eleven earlier images including 5.0.12. Thirty-seven new checks cover device sign-in replacement. A replacement has no data access before confirmation, and the previous sign-in keeps working until then. A replacement interrupted before it was delivered resumes after a server restart. A lost confirmation can be retried. After confirmation the previous sign-in is refused, and still refused after a restart and after a rollback to 5.0.12 with current data. Records, attachments, server identity and sync epoch were kept throughout. Nothing was published. |
+| Packaged Android | **Not run.** Upgrade from 5.0.12 and from releases with plaintext sign-ins, sign-in replacement on the device, an Android system backup and restore, and the check that older backed-up bytes no longer authenticate are outstanding. A disposable API 36 emulator profile and helper scripts were prepared. |
+| Packaged Windows | **Incomplete.** An isolated 5.0.12 profile was seeded on `http://127.0.0.1:41932` with DPAPI storage and its settings were kept. The upgrade to 5.0.13, replacement, storage-failure recovery and restart checks were not run. The owner's own profile was not used. |
+| Release | **Not published.** No `v5.0.13-rc.1` release and no `5.0.13` or `sha-9d6019d` registry tags exist. Registry `latest` still resolves to `sha256:efd94429b3404cd7e8012d9d84b5995379c9fc3f72ecd1c277b53410b8cba770`, verified anonymously. |
+| Not verified | Everything listed above as not run, plus physical-phone, live Dockge rollout, relay provider and live multi-device acceptance (owner). |
+
 ## Prompt 1.6 verification
 
 December 2, 2026 (Pacific time). Application source `a2730f560dd387de4625de597647e718215127f8` on `main`. Fixtures ran on Windows (Node 24, JDK 21), a disposable API 36 emulator (`PlanadayR4_API36`), an isolated Windows profile and a disposable local server. Docker ran on GitHub Actions. All credentials were synthetic.
