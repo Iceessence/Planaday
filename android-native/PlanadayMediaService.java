@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.Equalizer;
 import android.net.Uri;
 import android.os.Build;
@@ -17,6 +18,7 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
@@ -78,6 +80,33 @@ public class PlanadayMediaService extends MediaSessionService {
     private Equalizer equalizer;
     private float userVolume = 1.0f;
     private float replayGainScale = 1.0f;
+    // Prompt 1.10B: optional processing chain. The web layer sends the settings; the service applies them per track, so
+    // background transitions use the right loudness gain even while the WebView is suspended. Order: loudness gain,
+    // preamp and headroom (DynamicsProcessing input gain), ten-band pre-EQ, compressor, limiter. Pure Audio disables
+    // the whole effect and ignores loudness gain. Android 8.1 and earlier fall back to the device Equalizer and can only
+    // attenuate.
+    static final float[] EQ10_HZ = {31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f};
+    private DynamicsProcessing dynamics;
+    private int dynamicsSessionId = 0;
+    private boolean dynamicsEnabled = false;
+    private boolean dynamicsFailed = false;
+    private boolean processingConfigured = false;
+    private boolean pureAudio = false;
+    private boolean eqEnabled = false;
+    private final float[] eqBandsDb = new float[10];
+    private float preampDb = 0f;
+    private float headroomDb = 0f;
+    private boolean compressorEnabled = false;
+    private float compThresholdDb = -24f;
+    private float compRatio = 3f;
+    private float compKneeDb = 6f;
+    private float compAttackMs = 10f;
+    private float compReleaseMs = 250f;
+    private boolean limiterEnabled = false;
+    private String replayGainMode = "track";
+    private boolean normalizeLoudness = false;
+    private float normalizationTargetLufs = -18f;
+    private float trackLoudnessDb = 0f;
     private boolean alertActive = false;
     private boolean wasPlayingBeforeAlert = false;
     private String activeAlertPolicy = "duck";
@@ -186,6 +215,11 @@ public class PlanadayMediaService extends MediaSessionService {
             }
 
             @Override
+            public void onAudioSessionIdChanged(int audioSessionId) {
+                if (processingConfigured) mainHandler.post(() -> applyAudioProcessingNow());
+            }
+
+            @Override
             public void onPlaybackParametersChanged(@NonNull PlaybackParameters parameters) {
                 capturePlayback(player.getCurrentPosition());
                 playbackSpeed = parameters.speed;
@@ -222,7 +256,9 @@ public class PlanadayMediaService extends MediaSessionService {
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                     Bundle meta = identity(mediaItem);
                     replayGainScale = meta.getFloat("gainScale", 1f);
-                    applyEffectiveVolume();
+                    trackLoudnessDb = resolveLoudnessDb(meta);
+                    if (processingConfigured) applyAudioProcessingNow();
+                    else applyEffectiveVolume();
                     currentTrackStarred = meta.getBoolean("starred");
                     currentTrackHalfStars = meta.getInt("ratingHalfStars");
                     refreshCustomLayout();
@@ -555,6 +591,7 @@ public class PlanadayMediaService extends MediaSessionService {
         if (player != null) capturePlayback(player.getCurrentPosition());
         finalizeNativeTelemetry(false, false);
         releaseEqualizer();
+        releaseDynamics();
         if (fadeRunnable != null) {
             mainHandler.removeCallbacks(fadeRunnable);
             fadeRunnable = null;
@@ -587,6 +624,7 @@ public class PlanadayMediaService extends MediaSessionService {
         player.pause();
         userVolume = Math.max(0f, Math.min(1f, volume));
         replayGainScale = identity(items.get(index)).getFloat("gainScale", 1f);
+        trackLoudnessDb = resolveLoudnessDb(identity(items.get(index)));
         player.setShuffleModeEnabled(false);
         player.setRepeatMode("one".equals(repeat) ? Player.REPEAT_MODE_ONE
                 : "all".equals(repeat) ? Player.REPEAT_MODE_ALL : Player.REPEAT_MODE_OFF);
@@ -594,6 +632,7 @@ public class PlanadayMediaService extends MediaSessionService {
         applyEffectiveVolume();
         player.setMediaItems(items, index, Math.max(0L, startPositionMs));
         player.prepare();
+        if (processingConfigured) applyAudioProcessingNow();
         player.setPlayWhenReady(autoPlay);
         checkpointCursor();
         PlanadayMediaPlugin.emitStateSnapshot();
@@ -765,8 +804,185 @@ public class PlanadayMediaService extends MediaSessionService {
 
     private void applyEffectiveVolume() {
         if (player == null || alertActive) return;
-        float eff = Math.max(0.0f, Math.min(1.0f, userVolume * replayGainScale));
+        float eff = Math.max(0.0f, Math.min(1.0f, userVolume * playerVolumeScale()));
         player.setVolume(eff);
+    }
+
+    /** The share of loudness and preamp gain applied through the player volume, which can only attenuate. */
+    float playerVolumeScale() {
+        if (!processingConfigured) return replayGainScale;
+        if (dynamicsEnabled) return 1f;
+        float db = pureAudio ? 0f : trackLoudnessDb + (eqEnabled ? preampDb + headroomDb : 0f);
+        return (float) Math.min(1.0, Math.pow(10.0, db / 20.0));
+    }
+
+    /**
+     * Mirrors resolveLoudnessGain in src/core/musicAudioProcessing.ts: ReplayGain Track falls back to album values and
+     * Album to track values; normalization moves the -18 LUFS reference to the target; missing data means 0 dB; gain
+     * never lifts the stored peak above 0.98 of full scale, and without peak data it is never positive.
+     */
+    float resolveLoudnessDb(Bundle meta) {
+        return resolveLoudnessDb(meta, pureAudio, replayGainMode, normalizeLoudness, normalizationTargetLufs);
+    }
+
+    static float resolveLoudnessDb(Bundle meta, boolean pure, String rgMode, boolean normalize, float targetLufs) {
+        if (pure || meta == null) return 0f;
+        if (!normalize && "off".equals(rgMode)) return 0f;
+        boolean hasTrack = meta.containsKey("rgTrackDb");
+        boolean hasAlbum = meta.containsKey("rgAlbumDb");
+        if (!hasTrack && !hasAlbum) return 0f;
+        boolean useAlbum = "album".equals(rgMode) ? hasAlbum : !hasTrack;
+        float gain = meta.getFloat(useAlbum ? "rgAlbumDb" : "rgTrackDb", 0f);
+        float offset = normalize ? targetLufs + 18f : 0f;
+        float db = Math.max(-24f, Math.min(12f, gain + offset));
+        String first = useAlbum ? "rgAlbumPeak" : "rgTrackPeak";
+        String second = useAlbum ? "rgTrackPeak" : "rgAlbumPeak";
+        float peak = meta.containsKey(first) ? meta.getFloat(first, 1f) : meta.containsKey(second) ? meta.getFloat(second, 1f) : 1f;
+        float ceiling = (float) (20.0 * Math.log10(0.98 / Math.max(peak, 1e-6)));
+        if (db > ceiling) db = ceiling;
+        return Math.round(db * 100f) / 100f;
+    }
+
+    public void setAudioProcessing(boolean pure, boolean eqOn, float[] bands, float preamp, float headroom,
+                                   boolean compOn, float compThreshold, float compRatioValue, float compKnee,
+                                   float compAttack, float compRelease, boolean limiterOn,
+                                   String rgMode, boolean normalize, float targetLufs) {
+        mainHandler.post(() -> {
+            processingConfigured = true;
+            pureAudio = pure;
+            eqEnabled = eqOn && !pure;
+            for (int i = 0; i < eqBandsDb.length; i++) {
+                eqBandsDb[i] = bands != null && i < bands.length ? Math.max(-12f, Math.min(12f, bands[i])) : 0f;
+            }
+            preampDb = Math.max(-12f, Math.min(6f, preamp));
+            headroomDb = Math.max(-30f, Math.min(0f, headroom));
+            compressorEnabled = compOn && !pure;
+            compThresholdDb = compThreshold;
+            compRatio = Math.max(1f, compRatioValue);
+            compKneeDb = Math.max(0f, compKnee);
+            compAttackMs = Math.max(0.1f, compAttack);
+            compReleaseMs = Math.max(1f, compRelease);
+            limiterEnabled = limiterOn && !pure;
+            replayGainMode = rgMode == null ? "track" : rgMode;
+            normalizeLoudness = normalize;
+            normalizationTargetLufs = targetLufs;
+            if (player != null) trackLoudnessDb = resolveLoudnessDb(identity(player.getCurrentMediaItem()));
+            applyAudioProcessingNow();
+        });
+    }
+
+    private void applyAudioProcessingNow() {
+        if (player == null) return;
+        int sessionId = player.getAudioSessionId();
+        boolean needed = !pureAudio && (eqEnabled || compressorEnabled || limiterEnabled || trackLoudnessDb != 0f);
+        boolean validSession = sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !dynamicsFailed) {
+            releaseEqualizer();
+            if (!needed || !validSession) {
+                if (dynamics != null) {
+                    try { dynamics.setEnabled(false); } catch (Exception ignored) {}
+                }
+                dynamicsEnabled = false;
+            } else {
+                try {
+                    if (dynamics == null || dynamicsSessionId != sessionId) {
+                        releaseDynamics();
+                        dynamics = DynamicsChain.create(sessionId);
+                        dynamicsSessionId = sessionId;
+                    }
+                    DynamicsChain.update(dynamics, trackLoudnessDb + (eqEnabled ? preampDb + headroomDb : 0f), eqEnabled, eqBandsDb,
+                            compressorEnabled, compThresholdDb, compRatio, compKneeDb, compAttackMs, compReleaseMs, limiterEnabled);
+                    dynamics.setEnabled(true);
+                    dynamicsEnabled = true;
+                } catch (Throwable error) {
+                    Log.w("PlanadayMedia", "DynamicsProcessing unavailable; using the device equalizer", error);
+                    releaseDynamics();
+                    dynamicsFailed = true;
+                }
+            }
+        }
+        if (!dynamicsEnabled) applyDeviceEqualizer(sessionId, validSession && !pureAudio && eqEnabled);
+        applyEffectiveVolume();
+    }
+
+    /** Fallback for Android 8.1 and earlier: the ten-band curve sampled at the device equalizer's own bands. */
+    private void applyDeviceEqualizer(int sessionId, boolean enabled) {
+        try {
+            if (!enabled) {
+                if (equalizer != null) equalizer.setEnabled(false);
+                return;
+            }
+            if (equalizer == null) equalizer = new Equalizer(0, sessionId);
+            short numBands = equalizer.getNumberOfBands();
+            short[] range = equalizer.getBandLevelRange();
+            for (short i = 0; i < numBands; i++) {
+                float hz = equalizer.getCenterFreq(i) / 1000f;
+                short mb = (short) Math.max(range[0], Math.min(range[1], Math.round(interpolateEq(hz) * 100f)));
+                equalizer.setBandLevel(i, mb);
+            }
+            equalizer.setEnabled(true);
+        } catch (Exception ignored) {
+            // The device equalizer is optional.
+        }
+    }
+
+    private float interpolateEq(float hz) {
+        if (hz <= EQ10_HZ[0]) return eqBandsDb[0];
+        for (int i = 0; i < EQ10_HZ.length - 1; i++) {
+            if (hz <= EQ10_HZ[i + 1]) {
+                double t = (Math.log(hz) - Math.log(EQ10_HZ[i])) / (Math.log(EQ10_HZ[i + 1]) - Math.log(EQ10_HZ[i]));
+                return (float) (eqBandsDb[i] + t * (eqBandsDb[i + 1] - eqBandsDb[i]));
+            }
+        }
+        return eqBandsDb[EQ10_HZ.length - 1];
+    }
+
+    private void releaseDynamics() {
+        if (dynamics != null) {
+            try { dynamics.release(); } catch (Exception ignored) {}
+            dynamics = null;
+        }
+        dynamicsSessionId = 0;
+        dynamicsEnabled = false;
+    }
+
+    boolean isDynamicsEnabled() { return dynamicsEnabled; }
+    boolean isDynamicsSupported() { return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !dynamicsFailed; }
+    int deviceEqualizerBands() {
+        try { return equalizer != null ? equalizer.getNumberOfBands() : 0; } catch (Exception e) { return 0; }
+    }
+    float currentLoudnessDb() { return trackLoudnessDb; }
+    boolean isPureAudio() { return pureAudio; }
+
+    @RequiresApi(Build.VERSION_CODES.P)
+    private static final class DynamicsChain {
+        static DynamicsProcessing create(int sessionId) {
+            DynamicsProcessing.Config config = new DynamicsProcessing.Config.Builder(
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
+                    true, EQ10_HZ.length,
+                    true, 1,
+                    false, 0,
+                    true)
+                    .setPreferredFrameDuration(10f)
+                    .build();
+            return new DynamicsProcessing(0, sessionId, config);
+        }
+
+        static void update(DynamicsProcessing dp, float inputGainDb, boolean eqOn, float[] bands, boolean compOn,
+                           float threshold, float ratio, float knee, float attackMs, float releaseMs, boolean limiterOn) {
+            dp.setInputGainAllChannelsTo(Math.max(-40f, Math.min(20f, inputGainDb)));
+            DynamicsProcessing.Eq eq = new DynamicsProcessing.Eq(true, eqOn, EQ10_HZ.length);
+            for (int i = 0; i < EQ10_HZ.length; i++) {
+                float cutoff = i == EQ10_HZ.length - 1 ? 20000f : (float) (EQ10_HZ[i] * Math.sqrt(2.0));
+                eq.setBand(i, new DynamicsProcessing.EqBand(eqOn, cutoff, eqOn ? bands[i] : 0f));
+            }
+            dp.setPreEqAllChannelsTo(eq);
+            DynamicsProcessing.Mbc mbc = new DynamicsProcessing.Mbc(true, compOn, 1);
+            mbc.setBand(0, new DynamicsProcessing.MbcBand(compOn, 20000f, attackMs, releaseMs, ratio, threshold, knee,
+                    -90f, 1f, 0f, 0f));
+            dp.setMbcAllChannelsTo(mbc);
+            dp.setLimiterAllChannelsTo(new DynamicsProcessing.Limiter(true, limiterOn, 0, 1f, 60f, 10f, -1f, 0f));
+        }
     }
 
     public void setSpeed(float speed) {
@@ -779,7 +995,8 @@ public class PlanadayMediaService extends MediaSessionService {
 
     public void setEqualizerBands(boolean enabled, float[] bandsDb) {
         mainHandler.post(() -> {
-            if (player == null) return;
+            // Prompt 1.10B: once the processing chain is configured it owns the equalizer, so this never adds a second one.
+            if (player == null || processingConfigured) return;
             int sessionId = player.getAudioSessionId();
             if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId == 0) return;
             try {
@@ -845,7 +1062,7 @@ public class PlanadayMediaService extends MediaSessionService {
             if ("pause".equals(svc.activeAlertPolicy)) {
                 svc.player.pause();
             } else if ("duck".equals(svc.activeAlertPolicy)) {
-                float base = Math.max(0.0f, Math.min(1.0f, svc.userVolume * svc.replayGainScale));
+                float base = Math.max(0.0f, Math.min(1.0f, svc.userVolume * svc.playerVolumeScale()));
                 svc.player.setVolume(Math.max(0.05f, base * duckLevel));
             } else if ("fade_out".equals(svc.activeAlertPolicy)) {
                 final float startVol = svc.player.getVolume();

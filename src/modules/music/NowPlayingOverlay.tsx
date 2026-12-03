@@ -32,7 +32,8 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import { EQ_PRESETS, musicPlayer } from '../../core/musicPlayer';
+import { musicPlayer } from '../../core/musicPlayer';
+import { AudioModeSwitch, AudioProcessingStages, AudioQualityPanel, EqualizerEditor } from './MusicSoundSettings';
 import { musicArtworkManager } from '../../core/musicArtwork';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { deriveTrackMetrics, musicAnalytics } from '../../core/musicAnalytics';
@@ -54,7 +55,7 @@ import {
   offlineMusicManager,
   type SavedPlaybackQueueRecord,
 } from '../../core/offlineMusic';
-import type { LifeRecord, NotePayload } from '../../core/types';
+import type { LifeRecord, MusicConfig, NotePayload } from '../../core/types';
 import { callHomeAssistantService, fetchHomeAssistantStates, type HaEntityState } from '../../core/homeAssistant';
 import { AudioVisualizer } from './AudioVisualizer';
 import { ArtworkEditorModal, type ArtworkEditorTarget } from './ArtworkEditorModal';
@@ -467,20 +468,10 @@ export const NowPlayingOverlay: React.FC = () => {
     pushToast(res.ok ? `Saved queue as Navidrome playlist "${name}"` : res.error || 'Could not save queue as playlist.');
   };
 
-  const handleApplyEqPreset = (presetId: string) => {
-    const p = EQ_PRESETS.find((x) => x.id === presetId);
-    if (!p || !musicCfg) return;
-    const enabled = presetId !== 'flat';
-    musicPlayer.applyEqualizerConfig(enabled, p.bandsDb);
-    void patchSettings({ musicConfig: { ...musicCfg, eqEnabled: enabled, eqPreset: presetId, eqBandsDb: [...p.bandsDb] as [number, number, number, number, number] } });
-  };
-
-  const handleEqBandChange = (idx: number, val: number) => {
+  // Prompt 1.10B: audio settings patch the latest saved music settings, so quick changes never overwrite each other.
+  const patchAudio = (patch: Partial<MusicConfig>) => {
     if (!musicCfg) return;
-    const next = [...(musicCfg.eqBandsDb ?? [0, 0, 0, 0, 0])] as [number, number, number, number, number];
-    next[idx] = val;
-    musicPlayer.applyEqualizerConfig(true, next);
-    void patchSettings({ musicConfig: { ...musicCfg, eqEnabled: true, eqPreset: 'custom', eqBandsDb: next } });
+    void patchSettings({ musicConfig: { ...musicCfg, ...patch } });
   };
 
   const handleHaPlayerControl = async (entityId: string, service: string, extra: Record<string, unknown> = {}) => {
@@ -492,7 +483,6 @@ export const NowPlayingOverlay: React.FC = () => {
     pushToast(res.ok ? `Sent ${service} to ${entityId}` : res.error || 'Home Assistant speaker command failed.');
   };
 
-  const eqLabels = ['60 Hz', '230 Hz', '910 Hz', '3.6 kHz', '14 kHz'];
 
   return (
     <dialog
@@ -1170,7 +1160,8 @@ export const NowPlayingOverlay: React.FC = () => {
 
           {tab === 'audio' && musicCfg && (
             <div className="dp-card dp-stack">
-              <strong>Equalizer, Sleep Timer & Playback Speed</strong>
+              <strong>Sound, Sleep Timer & Playback Speed</strong>
+              <AudioModeSwitch musicCfg={musicCfg} onPatch={patchAudio} />
               <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
                 <label className="dp-row" style={{ gap: '0.35rem' }}>
                   <Moon size={15} aria-hidden="true" /> Sleep Timer:
@@ -1190,7 +1181,9 @@ export const NowPlayingOverlay: React.FC = () => {
 
                 <label className="dp-row" style={{ gap: '0.35rem' }}>
                   Speed:
-                  <select className="dp-input" value={String(snap.speed)} onChange={(e) => musicPlayer.setSpeed(Number(e.target.value))}>
+                  <select className="dp-input" value={musicCfg.audioMode === 'pure' ? '1' : String(snap.speed)} disabled={musicCfg.audioMode === 'pure'}
+                    title={musicCfg.audioMode === 'pure' ? 'Pure Audio plays at 1x' : undefined}
+                    onChange={(e) => musicPlayer.setSpeed(Number(e.target.value))}>
                     {[0.75, 0.9, 1, 1.1, 1.25, 1.5, 2].map((sp) => (
                       <option key={sp} value={String(sp)}>
                         {sp}×
@@ -1204,9 +1197,8 @@ export const NowPlayingOverlay: React.FC = () => {
                   <select
                     className="dp-input"
                     value={musicCfg.replayGainMode}
-                    onChange={(e) =>
-                      void patchSettings({ musicConfig: { ...musicCfg, replayGainMode: e.target.value as 'off' | 'track' | 'album' } })
-                    }
+                    disabled={musicCfg.audioMode === 'pure'}
+                    onChange={(e) => patchAudio({ replayGainMode: e.target.value as 'off' | 'track' | 'album' })}
                   >
                     <option value="off">Off</option>
                     <option value="track">Track Gain</option>
@@ -1215,42 +1207,15 @@ export const NowPlayingOverlay: React.FC = () => {
                 </label>
               </div>
 
-              <div className="dp-row" style={{ flexWrap: 'wrap', gap: '0.35rem' }}>
-                {EQ_PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`dp-btn dp-btn-sm ${musicCfg.eqPreset === p.id ? 'dp-btn-primary' : ''}`}
-                    onClick={() => handleApplyEqPreset(p.id)}
-                  >
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '0.5rem' }}>
-                {eqLabels.map((lbl, idx) => {
-                  const dbVal = musicCfg.eqBandsDb?.[idx] ?? 0;
-                  return (
-                    <label key={lbl} className="dp-stack" style={{ gap: '0.25rem', alignItems: 'center' }}>
-                      <span className="dp-muted" style={{ fontSize: '0.75rem' }}>{lbl}</span>
-                      <input
-                        type="range"
-                        className="dp-music-slider"
-                        min={-12}
-                        max={12}
-                        step={1}
-                        value={dbVal}
-                        aria-label={`Equalizer ${lbl}`}
-                        aria-valuetext={`${dbVal > 0 ? '+' : ''}${dbVal} dB`}
-                        style={{ '--attr-min': -12, '--attr-max': 12, '--control-value': dbVal } as React.CSSProperties}
-                        onChange={(e) => handleEqBandChange(idx, Number(e.target.value))}
-                      />
-                      <span style={{ fontSize: '0.76rem' }}>{dbVal > 0 ? `+${dbVal}` : dbVal} dB</span>
-                    </label>
-                  );
-                })}
-              </div>
+              {/* Prompt 1.10B: the same ten-band equalizer, quality layers and processing list as Music settings. */}
+              <EqualizerEditor musicCfg={musicCfg} onPatch={patchAudio} />
+              <details>
+                <summary>What you are hearing</summary>
+                <div className="dp-stack" style={{ gap: '0.5rem', marginTop: '0.4rem' }}>
+                  <AudioQualityPanel />
+                  <AudioProcessingStages musicCfg={musicCfg} />
+                </div>
+              </details>
             </div>
           )}
 

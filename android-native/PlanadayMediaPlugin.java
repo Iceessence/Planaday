@@ -4,6 +4,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -187,6 +190,12 @@ public class PlanadayMediaPlugin extends Plugin {
             identity.putInt("ratingHalfStars", obj.optInt("ratingHalfStars", 0));
             identity.putDouble("durationSec", obj.optDouble("durationSec", 0.0));
             identity.putFloat("gainScale", (float) obj.optDouble("gainScale", 1.0));
+            // Prompt 1.10B: raw ReplayGain values, so the service resolves loudness with the current settings at each transition.
+            for (String key : new String[]{"rgTrackDb", "rgAlbumDb", "rgTrackPeak", "rgAlbumPeak"}) {
+                if (!obj.has(key) || obj.isNull(key)) continue;
+                double value = obj.optDouble(key, Double.NaN);
+                if (!Double.isNaN(value) && !Double.isInfinite(value)) identity.putFloat(key, (float) value);
+            }
             identity.putBoolean("offline", obj.optBoolean("offline"));
             identity.putBoolean("starred", obj.optBoolean("starred"));
             list.add(PlanadayMediaService.buildMediaItem(
@@ -558,6 +567,81 @@ public class PlanadayMediaPlugin extends Plugin {
         PlanadayMediaService svc = PlanadayMediaService.getInstance();
         if (svc != null) svc.setEqualizerBands(enabled, bands);
         call.resolve(new JSObject().put("ok", true));
+    }
+
+    /** Prompt 1.10B: Pure or Custom processing settings for the native chain. */
+    @PluginMethod
+    public void setAudioProcessing(PluginCall call) {
+        JSObject data = call.getData();
+        JSONArray rawBands = data.optJSONArray("bandsDb");
+        float[] bands = new float[10];
+        for (int i = 0; i < bands.length; i++) bands[i] = rawBands == null ? 0f : (float) rawBands.optDouble(i, 0.0);
+        JSONObject comp = data.optJSONObject("compressor");
+        JSONObject loudness = data.optJSONObject("loudness");
+        PlanadayMediaService svc = PlanadayMediaService.getInstance();
+        if (svc != null) {
+            svc.setAudioProcessing(
+                    "pure".equals(data.optString("mode", "custom")),
+                    data.optBoolean("eqEnabled", false), bands,
+                    (float) data.optDouble("preampDb", 0.0), (float) data.optDouble("headroomDb", 0.0),
+                    comp != null, comp == null ? -24f : (float) comp.optDouble("thresholdDb", -24.0),
+                    comp == null ? 3f : (float) comp.optDouble("ratio", 3.0), comp == null ? 6f : (float) comp.optDouble("kneeDb", 6.0),
+                    comp == null ? 10f : (float) (comp.optDouble("attackSec", 0.01) * 1000.0),
+                    comp == null ? 250f : (float) (comp.optDouble("releaseSec", 0.25) * 1000.0),
+                    data.optBoolean("limiterEnabled", false),
+                    loudness == null ? "track" : loudness.optString("replayGainMode", "track"),
+                    loudness != null && loudness.optBoolean("normalize", false),
+                    loudness == null ? -18f : (float) loudness.optDouble("targetLufs", -18.0));
+        }
+        call.resolve(new JSObject().put("ok", svc != null));
+    }
+
+    /**
+     * Prompt 1.10B: what Android reports about the processing chain and output route. Only the device type is shared,
+     * never its product name, which can contain a person's name.
+     */
+    @PluginMethod
+    public void getAudioOutputInfo(PluginCall call) {
+        mainHandler.post(() -> {
+            PlanadayMediaService svc = PlanadayMediaService.getInstance();
+            JSObject out = new JSObject();
+            out.put("sdk", Build.VERSION.SDK_INT);
+            out.put("dynamicsProcessing", svc == null ? Build.VERSION.SDK_INT >= Build.VERSION_CODES.P : svc.isDynamicsSupported());
+            out.put("processingActive", svc != null && svc.isDynamicsEnabled());
+            out.put("deviceEqualizerBands", svc == null ? 0 : svc.deviceEqualizerBands());
+            out.put("loudnessDb", svc == null ? 0.0 : svc.currentLoudnessDb());
+            out.put("pureAudio", svc != null && svc.isPureAudio());
+            out.put("decoderFormat", svc == null ? "" : svc.describeAudioFormat());
+            out.put("outputDevice", describeOutputDevice());
+            call.resolve(out);
+        });
+    }
+
+    private String describeOutputDevice() {
+        if (Build.VERSION.SDK_INT < 33) return "";
+        try {
+            AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            android.media.AudioAttributes attrs = new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build();
+            List<AudioDeviceInfo> devices = am.getAudioDevicesForAttributes(attrs);
+            if (devices == null || devices.isEmpty()) return "";
+            switch (devices.get(0).getType()) {
+                case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER: return "Phone speaker";
+                case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                case AudioDeviceInfo.TYPE_WIRED_HEADSET: return "Wired headphones";
+                case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP: return "Bluetooth audio";
+                case AudioDeviceInfo.TYPE_BLE_HEADSET:
+                case AudioDeviceInfo.TYPE_BLE_SPEAKER: return "Bluetooth LE audio";
+                case AudioDeviceInfo.TYPE_USB_DEVICE:
+                case AudioDeviceInfo.TYPE_USB_HEADSET: return "USB audio";
+                case AudioDeviceInfo.TYPE_HDMI: return "HDMI";
+                default: return "Other output";
+            }
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     @PluginMethod

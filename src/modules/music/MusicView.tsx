@@ -52,6 +52,7 @@ import { ensureLogicalLibraryId } from '../../core/musicLibraryIdentity';
 import { musicAnalytics, recordLibraryGrowthSnapshot } from '../../core/musicAnalytics';
 import { loadArtistAttribution, type ArtistAttribution } from '../../core/musicArtistAttribution';
 import { ArtistCreditSettings, useArtistCreditRevision } from './MusicArtistCreditControls';
+import { AudioDiagnosticsDetails, MusicSoundSettings } from './MusicSoundSettings';
 import { loadExcludedDuplicateIds } from '../../core/musicDiagnostics';
 import {
   computePlaylistStatistics,
@@ -3073,6 +3074,7 @@ export const MusicView: React.FC = () => {
                 <p>{diagnostic.format || 'Audio format pending'} · Route {diagnostic.route} · {diagnostic.queue} queued</p>
                 <p>Volume {diagnostic.volume}% · ReplayGain {diagnostic.replayGain} · Equalizer {diagnostic.equalizer ? 'on' : 'off'} · Normalization {diagnostic.normalization ? 'on' : 'off'}</p>
                 <p>{diagnostic.backgroundJournal ? 'Native journal available' : diagnostic.listeningSession ? 'Listening session active' : 'Listening session idle'}</p>
+                <AudioDiagnosticsDetails />
                 {playbackSyncStatus && <p>Music sync {playbackSyncStatus.phase} · {playbackSyncStatus.pendingEvents} listens pending</p>}
                 {diagnostic.events.length > 0 && <ul>
                   {diagnostic.events.map(({ time, event }, index) => <li key={`${time}-${index}`}>{new Date(time).toLocaleTimeString()} · {event}</li>)}
@@ -3080,25 +3082,11 @@ export const MusicView: React.FC = () => {
               </div>;
             })()}
           </details>
+          <MusicSoundSettings musicCfg={musicCfg} onPatch={patchMusic} />
           <div className="dp-card dp-stack">
-            <strong>Streaming Quality, Ratings, Statistics Thresholds &amp; Mini-Player Preferences</strong>
+            <strong>Ratings, Statistics Thresholds &amp; Mini-Player Preferences</strong>
             <ArtistCreditSettings profileScope={profileScope} />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.6rem' }}>
-              <label className="dp-stack" style={{ gap: '0.2rem' }}>
-                <span>Streaming Quality</span>
-                <select
-                  className="dp-input"
-                  value={musicCfg.streamQuality}
-                  onChange={(e) => patchMusic({ streamQuality: e.target.value as MusicStreamQuality })}
-                >
-                  <option value="original">Original Quality (Direct FLAC/MP3/ALAC/Opus)</option>
-                  <option value="high_320">High (320 kbps MP3)</option>
-                  <option value="balanced_192">Balanced (192 kbps MP3)</option>
-                  <option value="saver_128">Data Saver (128 kbps MP3)</option>
-                  <option value="opus_96">Mobile Bandwidth Saver (96 kbps Opus)</option>
-                </select>
-              </label>
-
               <label className="dp-stack" style={{ gap: '0.2rem' }}>
                 <span>Global Mini-Player Position</span>
                 <select
@@ -3237,14 +3225,6 @@ export const MusicView: React.FC = () => {
               <label className="dp-row" style={{ gap: '0.35rem' }}>
                 <input type="checkbox" checked={Boolean(musicCfg.allowHalfStarMinimum)} onChange={(e) => patchMusic({ allowHalfStarMinimum: e.target.checked })} />
                 Allow 0.5★ minimum ratings
-              </label>
-              <label className="dp-row" style={{ gap: '0.35rem' }}>
-                <input type="checkbox" checked={musicCfg.gaplessEnabled} onChange={(e) => patchMusic({ gaplessEnabled: e.target.checked })} />
-                Gapless Playback
-              </label>
-              <label className="dp-row" style={{ gap: '0.35rem' }}>
-                <input type="checkbox" checked={musicCfg.normalizeVolume} onChange={(e) => patchMusic({ normalizeVolume: e.target.checked })} />
-                Volume Normalization
               </label>
               <label className="dp-row" style={{ gap: '0.35rem' }}>
                 <input type="checkbox" checked={musicCfg.visualizerEnabled} onChange={(e) => patchMusic({ visualizerEnabled: e.target.checked })} />

@@ -5,8 +5,9 @@
 //   * On Native Android (Capacitor + PlanadayMedia / Media3 ExoPlayer MediaSessionService):
 //     100% of audio, queue, gapless transitions, lock-screen controls, Bluetooth AVRCP, headphone buttons,
 //     native Equalizer, and offline `file://` playback run natively while web `<audio>` stays strictly idle!
-//   * On Desktop / Web: dual `<audio>` engine (gapless preload + configurable crossfade), 5-band Web Audio
-//     Biquad EQ, ReplayGain/normalization GainNode, AnalyserNode for live canvas visualizer, and OS MediaSession API.
+//   * On Desktop / Web: two `<audio>` elements feeding one Web Audio processing graph (musicAudioGraph.ts): the
+//     next track is preloaded for shorter gaps and crossfades, the ten-band EQ, loudness, compressor and limiter follow
+//     musicAudioProcessing.ts, and an AnalyserNode drives the visualizer. Only the active element is authoritative.
 // - Full restart persistence & recovery: restores queue, position, shuffle order, repeat, speed, server,
 //   reconnecting to live Media3 sessions or recreating expired sessions with fresh media tickets on Play.
 // - Never reports `playing: true` when audio is not actually playing!
@@ -32,23 +33,27 @@ import { musicAccountKey, resolveMusicInstallationId, setMusicInstallationIdenti
 import { buildShuffledTracks, markTrackPlayedInNoRepeatDeck } from './musicShuffle';
 import { generateRadioTracks, type RadioSeed } from './musicRadio';
 import { PlaybackQueueStore } from './musicQueueStore';
-import type { AppSettings, MusicConfig, MusicShuffleMode, NavidromeServerConfig } from './types';
+import type { AppSettings, MusicConfig, MusicShuffleMode, MusicStreamQuality, NavidromeServerConfig } from './types';
+import { WebAudioProcessingGraph, type TrackStrip } from './musicAudioGraph';
+import {
+  ANDROID_DYNAMICS_CAPABILITIES, WEB_AUDIO_CAPABILITIES, crossfadeStartPoint, describeAudioQualityLayers, loudnessPrefsFromConfig,
+  equalizerSettingsPatch, legacyBandsToTen, resolveAudioProcessingChain, resolveEqualizer, resolveLoudnessGain, resolveStreamQuality, tenBandsToLegacy,
+  sourceLosslessness,
+  type AudioProcessingChain, type AudioQualityLayer, type LoudnessResolution, type PlatformAudioCapabilities, type StreamQualityDecision,
+} from './musicAudioProcessing';
 
-export interface EqPresetDef {
-  id: string;
-  name: string;
-  bandsDb: [number, number, number, number, number]; // 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz
-}
-
-export const EQ_PRESETS: EqPresetDef[] = [
-  { id: 'flat', name: 'Flat (Neutral)', bandsDb: [0, 0, 0, 0, 0] },
-  { id: 'bass_boost', name: 'Deep Bass', bandsDb: [5, 3, 0, -1, 1] },
-  { id: 'vocal', name: 'Vocal Clarity', bandsDb: [-2, 1, 4, 3, 1] },
-  { id: 'acoustic', name: 'Warm Acoustic', bandsDb: [2, 2, 0, 2, 3] },
-  { id: 'electronic', name: 'Electronic Punch', bandsDb: [4, 2, -1, 2, 4] },
-  { id: 'late_night', name: 'Late Night Focus', bandsDb: [-3, 1, 2, 0, -2] },
-  { id: 'rock', name: 'Rock & Guitars', bandsDb: [3, 1, -1, 3, 3] },
-];
+/** Prompt 1.10B: the stream quality chosen for a track, and whether the decode fallback replaced an original. */
+type QualityChoice = { decision: StreamQualityDecision; fallback: boolean };
+type NativeAudioOutputInfo = {
+  sdk?: number;
+  dynamicsProcessing?: boolean;
+  processingActive?: boolean;
+  deviceEqualizerBands?: number;
+  loudnessDb?: number;
+  pureAudio?: boolean;
+  decoderFormat?: string;
+  outputDevice?: string;
+};
 
 export interface MusicPlayerSnapshot {
   backend: 'android_media3' | 'web_audio';
@@ -99,6 +104,10 @@ interface NativeMediaItemPayload {
   durationSec: number;
   offline: boolean;
   gainScale?: number;
+  rgTrackDb?: number | null;
+  rgAlbumDb?: number | null;
+  rgTrackPeak?: number | null;
+  rgAlbumPeak?: number | null;
   starred?: boolean;
   ratingHalfStars: number;
   albumArtist?: string;
@@ -219,6 +228,17 @@ interface NativeMediaPlugin {
   setRepeatMode(opts: { mode: 'off' | 'all' | 'one' }): Promise<{ ok: boolean }>;
   setShuffle(opts: { enabled: boolean }): Promise<{ ok: boolean }>;
   setEqualizer(opts: { enabled: boolean; bandsDb: number[] }): Promise<{ ok: boolean }>;
+  setAudioProcessing?(opts: {
+    mode: 'custom' | 'pure';
+    eqEnabled: boolean;
+    bandsDb: number[];
+    preampDb: number;
+    headroomDb: number;
+    compressor: { thresholdDb: number; ratio: number; kneeDb: number; attackSec: number; releaseSec: number } | null;
+    limiterEnabled: boolean;
+    loudness: { replayGainMode: 'off' | 'track' | 'album'; normalize: boolean; targetLufs: number };
+  }): Promise<{ ok: boolean }>;
+  getAudioOutputInfo?(): Promise<NativeAudioOutputInfo>;
   getState(): Promise<NativeTrackIdentity & {
     playing?: boolean;
     playWhenReady?: boolean;
@@ -259,39 +279,38 @@ export function isNativeMedia3Available(): boolean {
   return getNativeMediaPlugin() !== null;
 }
 
-export function computeReplayGainLinear(track: NavidromeTrack | null, mode: 'off' | 'track' | 'album', normalize: boolean): number {
+/**
+ * Linear loudness gain for a track. Prompt 1.10B: delegates to resolveLoudnessGain, which documents the fallback for
+ * missing ReplayGain data (original level, no invented gain) and the single-stage rule.
+ */
+export function computeReplayGainLinear(
+  track: NavidromeTrack | null,
+  mode: 'off' | 'track' | 'album',
+  normalize: boolean,
+  config?: Partial<MusicConfig> | null
+): number {
   if (!track) return 1.0;
-  let dbGain = 0;
-  if (mode === 'track' && typeof track.replayGainTrackDb === 'number') {
-    dbGain = track.replayGainTrackDb;
-  } else if (mode === 'album' && typeof track.replayGainAlbumDb === 'number') {
-    dbGain = track.replayGainAlbumDb;
-  } else if (normalize) {
-    dbGain = -2.0; // gentle loudness headroom when ReplayGain tags are absent
-  } else {
-    return 1.0;
-  }
-  const linear = Math.pow(10, Math.max(-12, Math.min(6, dbGain)) / 20);
-  const peak = track.replayGainTrackPeak && track.replayGainTrackPeak > 0 ? track.replayGainTrackPeak : 1.0;
-  return Math.max(0.25, Math.min(1.25, Math.min(linear, 0.98 / peak)));
+  return resolveLoudnessGain(track, { ...loudnessPrefsFromConfig(config), replayGainMode: mode, normalize }).linear;
 }
 
 export function formatTrackPipelineInfo(
   track: NavidromeTrack | null,
   playingOffline: boolean,
   musicConfig?: Partial<MusicConfig> | null,
-  nativeCodecInfo?: string
+  nativeCodecInfo?: string,
+  quality?: QualityChoice | null
 ): string {
   if (!track) return '';
-  const quality = musicConfig?.streamQuality ?? 'original';
+  const selected = quality?.decision.quality ?? musicConfig?.streamQuality ?? 'original';
   const parts: string[] = [];
   if (playingOffline) {
     parts.push('Offline Local File');
-  } else if (quality === 'original') {
-    parts.push('Direct Stream');
+  } else if (selected === 'original') {
+    parts.push(sourceLosslessness(track) === 'lossless' ? 'Original Stream (lossless)' : 'Original Stream');
   } else {
-    parts.push(`Transcoded (${getStreamQualityParams(quality).label})`);
+    parts.push(`Transcoded (${getStreamQualityParams(selected).label}${quality?.fallback ? ', original not decodable here' : ''})`);
   }
+  if (musicConfig?.audioMode === 'pure') parts.push('Pure Audio');
   if (track.suffix) parts.push(track.suffix.toUpperCase());
   if (track.bitDepth && track.samplingRate) {
     parts.push(`${track.bitDepth}-bit / ${(track.samplingRate / 1000).toFixed(1)} kHz`);
@@ -389,10 +408,23 @@ class PlanadayMusicPlayerStore {
   // Web Audio / HTMLAudioElement resources (strictly unused when Native Media3 is active!)
   private htmlAudio: HTMLAudioElement | null = null;
   private audioCtx: AudioContext | null = null;
-  private mediaSource: MediaElementAudioSourceNode | null = null;
-  private eqFilters: BiquadFilterNode[] = [];
-  private gainNode: GainNode | null = null;
+  private graph: WebAudioProcessingGraph | null = null;
+  private strips = new WeakMap<HTMLAudioElement, TrackStrip>();
+  private webElements: HTMLAudioElement[] = [];
   private analyser: AnalyserNode | null = null;
+  // Prompt 1.10B: the next track preloaded in the second element (shorter gaps and crossfades) and the outgoing element
+  // while it fades out. Neither is authoritative: every element listener first checks that it is the active element.
+  private standby: { el: HTMLAudioElement; entry: string; index: number; uri: string; offline: boolean; quality: QualityChoice } | null = null;
+  private preparingStandby: string | null = null;
+  private crossfadeTail: { el: HTMLAudioElement; timer: ReturnType<typeof setTimeout>; objectUrl: string | null } | null = null;
+  private crossfadeArmedFor: string | null = null;
+  private fadingIn: { el: HTMLAudioElement; untilSec: number } | null = null;
+  private audioSignature = '';
+  private audioPreview: Partial<MusicConfig> | null = null;
+  private nativeAudioInfo: NativeAudioOutputInfo | null = null;
+  private qualityFallbackKey: string | null = null;
+  private currentQuality: QualityChoice | null = null;
+  private currentLoudness: LoudnessResolution | null = null;
   private activeObjectUrl: string | null = null;
   private nativePollTimer: number | null = null;
   private sleepTimerId: number | null = null;
@@ -476,6 +508,7 @@ class PlanadayMusicPlayerStore {
       equalizer: Boolean(config?.eqEnabled),
       replayGain: config?.replayGainMode ?? 'track',
       normalization: Boolean(config?.normalizeVolume),
+      audio: this.getAudioDiagnostics(),
       backgroundJournal: Boolean(getNativeMediaPlugin()?.readPlaybackJournal),
       listeningSession: Boolean(musicAnalytics.getActiveSessionSnapshot()),
       events: [...this.playbackDiagnostics],
@@ -518,7 +551,6 @@ class PlanadayMusicPlayerStore {
     > & Partial<Pick<AppSettings, 'syncFallbackEndpoints' | 'lastSyncServerId' | 'connectionManagerConfig'>>) | null,
     profileScope: string
   ) {
-    const previousConfig = this.activeSettings?.musicConfig;
     const changingProfile = this.profileScope !== profileScope &&
       (this.hydratedScope !== null || this.readyQueueScope !== null);
     if (changingProfile) {
@@ -555,9 +587,12 @@ class PlanadayMusicPlayerStore {
       musicRatings.setRatingScope(settings.musicConfig?.ratingScope);
     }
     if (settings?.musicConfig) {
-      if (!previousConfig || previousConfig.eqEnabled !== settings.musicConfig.eqEnabled ||
-          previousConfig.eqBandsDb.join(',') !== settings.musicConfig.eqBandsDb.join(',')) {
-        this.applyEqualizerConfig(settings.musicConfig.eqEnabled, settings.musicConfig.eqBandsDb);
+      // Prompt 1.10B: processing, loudness and mode changes apply in place, without reloading the track.
+      const signature = this.audioSettingsSignature(settings.musicConfig);
+      if (signature !== this.audioSignature) {
+        this.audioSignature = signature;
+        this.audioPreview = null;
+        this.applyAudioProcessing();
       }
       musicAnalytics.setThresholds(settings.musicConfig.statsThresholds);
       if (settings.musicConfig.shuffleMode) {
@@ -570,6 +605,11 @@ class PlanadayMusicPlayerStore {
       const stopped = changingProfile
         ? Promise.all([getNativeMediaPlugin()?.stop(), musicAnalytics.finalizeActiveSession('stopped')])
         : Promise.resolve();
+      if (changingProfile) {
+        this.cancelCrossfadeTail(0);
+        this.discardStandby();
+        this.completeFadeIn();
+      }
       if (changingProfile && this.htmlAudio) {
         this.htmlAudio.pause();
         this.htmlAudio.removeAttribute('src');
@@ -884,7 +924,7 @@ class PlanadayMusicPlayerStore {
         offline: this.state.playingOffline,
         startPositionSec: this.state.positionSec,
         playing,
-        speed: this.state.speed,
+        speed: this.effectiveSpeed(),
         playlistId: this.state.activePlaylistId ?? undefined,
         playlistName: this.state.activePlaylistName ?? undefined,
         queueSource: this.state.activeQueueSource ?? undefined,
@@ -904,7 +944,7 @@ class PlanadayMusicPlayerStore {
         buffering,
         positionSec: this.state.positionSec,
         durationSec: this.state.durationSec,
-        speed: this.state.speed,
+        speed: this.effectiveSpeed(),
       });
     }
 
@@ -1096,7 +1136,7 @@ class PlanadayMusicPlayerStore {
       if (typeof st.durationMs === 'number' && st.durationMs > 0) this.state.durationSec = st.durationMs / 1000;
       this.wantsPlayback = Boolean(st.playWhenReady);
       if (st.repeatMode) this.state.repeatMode = st.repeatMode;
-      if (typeof st.speed === 'number' && st.speed > 0) this.state.speed = st.speed;
+      if (typeof st.speed === 'number' && st.speed > 0 && !this.getAudioProcessingChain().speedLocked) this.state.speed = st.speed;
       if (this.state.currentTrack) {
         this.state.pipelineInfo = formatTrackPipelineInfo(
           this.state.currentTrack,
@@ -1216,151 +1256,322 @@ class PlanadayMusicPlayerStore {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
     if (getNativeMediaPlugin()) return null; // SINGLE AUTHORITATIVE SESSION: never spin up web audio on native Android Media3!
     if (!this.htmlAudio) {
-      const el = new Audio();
-      el.crossOrigin = 'anonymous';
-      el.preload = 'auto';
-      el.addEventListener('timeupdate', () => {
-        if (!this.webTrackEntry || this.webTrackEntry !== this.state.currentTrack?.queueEntryId || el.seeking) return;
-        this.state.positionSec = el.currentTime || 0;
-        if (Number.isFinite(el.duration) && el.duration > 0) {
-          this.state.durationSec = el.duration;
-        }
-        musicAnalytics.onProgressTick(this.state.positionSec, this.state.durationSec);
-        this.maybeScrobbleCurrentTrack();
-        this.persistStateThrottled();
-        this.emit(true);
-      });
-      el.addEventListener('playing', () => {
-        if (!this.wantsPlayback || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) {
-          el.pause();
-          return;
-        }
-        this.state.playing = true;
-        this.state.buffering = false;
-        this.state.error = null;
-        musicAnalytics.onPlaybackStateChange({
-          playing: true,
-          buffering: false,
-          positionSec: el.currentTime || this.state.positionSec,
-          durationSec: Number.isFinite(el.duration) ? el.duration : this.state.durationSec,
-          speed: this.state.speed,
-        });
-        this.emit();
-      });
-      el.addEventListener('waiting', () => {
-        if (!this.wantsPlayback || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
-        if (!this.state.buffering) this.recordDiagnostic('Browser player buffering');
-        this.state.buffering = true;
-        musicAnalytics.onPlaybackStateChange({
-          playing: this.state.playing,
-          buffering: true,
-          positionSec: el.currentTime || this.state.positionSec,
-          durationSec: this.state.durationSec,
-        });
-        this.emit();
-      });
-      el.addEventListener('pause', () => {
-        if (!el.paused || !this.webTrackEntry || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
-        this.state.playing = false;
-        musicAnalytics.onPlaybackStateChange({
-          playing: false,
-          buffering: false,
-          positionSec: el.currentTime || this.state.positionSec,
-          durationSec: this.state.durationSec,
-        });
-        this.emit();
-        this.persistStateNow();
-      });
-      el.addEventListener('ended', () => {
-        if (!el.ended || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
-        void this.handleTrackEnded();
-      });
-      el.addEventListener('error', () => {
-        if (!this.webTrackEntry || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
-        const track = this.state.currentTrack;
-        const key = track ? `${track.serverId}:${track.id}` : null;
-        const currentSrc = el.currentSrc || el.src || '';
-        // A decode error is a problem with the file, not with the server address, so it never counts against the route.
-        const endpointSuspect = el.error?.code === 2;
-        this.recordDiagnostic(endpointSuspect ? 'Browser network read error' : 'Browser audio source or decoder error');
-        if (this.state.playingOffline && track && this.failedProxyTrack !== key && this.getServerForTrack(track) &&
-            navigator.onLine) {
-          this.failedProxyTrack = key;
-          void this.loadWebTrackAtIndex(this.state.currentIndex, this.wantsPlayback, this.state.positionSec, true, 'replaced', true);
-          return;
-        }
-        if (!endpointSuspect && !/\/api\/navidrome\/media\//.test(currentSrc)) {
-          this.state.error = this.state.playingOffline
-            ? 'The downloaded file could not be played. Retry online or check this download.'
-            : 'This stream could not be decoded. Try another format or an available download.';
-          this.state.playing = this.state.buffering = false;
-          this.emit();
-          return;
-        }
-        if (key && !this.state.playingOffline && this.failedProxyTrack !== key && /\/api\/navidrome\/media\//.test(currentSrc)) {
-          this.failedProxyTrack = key;
-          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, endpointSuspect);
-          return;
-        }
-        if (key && !this.state.playingOffline && this.streamFailoverAttempt !== key) {
-          this.streamFailoverAttempt = key;
-          void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, endpointSuspect);
-          return;
-        }
-        this.state.error = 'Playback error — verify server reachability or download track for offline listening.';
-        this.state.playing = false;
-        this.state.buffering = false;
-        musicAnalytics.onPlaybackStateChange({
-          playing: false,
-          buffering: false,
-          positionSec: this.state.positionSec,
-          durationSec: this.state.durationSec,
-        });
-        this.emit();
-      });
-      this.htmlAudio = el;
-      this.setupWebAudioGraph(el);
+      this.htmlAudio = this.createWebAudioElement();
       this.wireBrowserMediaSession();
     }
     return this.htmlAudio;
   }
 
-  private setupWebAudioGraph(el: HTMLAudioElement) {
+  /**
+   * Creates one of at most two audio elements. Prompt 1.10B: listeners act only for the active element; the standby
+   * and the fading-out element are handled by the preload and crossfade code, so they can never move the position,
+   * end the session or report errors for the current track.
+   */
+  private createWebAudioElement(): HTMLAudioElement {
+    const el = new Audio();
+    el.crossOrigin = 'anonymous';
+    el.preload = 'auto';
+    el.addEventListener('timeupdate', () => {
+      if (el !== this.htmlAudio) return;
+      if (!this.webTrackEntry || this.webTrackEntry !== this.state.currentTrack?.queueEntryId || el.seeking) return;
+      // Prompt 1.10B: loading a new source resets the element to 0 and reports it before any metadata exists.
+      // That report must not replace the start, resume or failover position the load is about to seek to.
+      if (el.readyState < 1) return;
+      this.state.positionSec = el.currentTime || 0;
+      if (Number.isFinite(el.duration) && el.duration > 0) {
+        this.state.durationSec = el.duration;
+      }
+      musicAnalytics.onProgressTick(this.state.positionSec, this.state.durationSec);
+      this.maybeScrobbleCurrentTrack();
+      this.maybePrepareTransition(el);
+      this.persistStateThrottled();
+      this.emit(true);
+    });
+    el.addEventListener('playing', () => {
+      if (el !== this.htmlAudio) return;
+      if (!this.wantsPlayback || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) {
+        el.pause();
+        return;
+      }
+      this.state.playing = true;
+      this.state.buffering = false;
+      this.state.error = null;
+      musicAnalytics.onPlaybackStateChange({
+        playing: true,
+        buffering: false,
+        positionSec: el.currentTime || this.state.positionSec,
+        durationSec: Number.isFinite(el.duration) ? el.duration : this.state.durationSec,
+        speed: this.effectiveSpeed(),
+      });
+      this.emit();
+    });
+    el.addEventListener('waiting', () => {
+      if (el !== this.htmlAudio) return;
+      if (!this.wantsPlayback || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
+      if (!this.state.buffering) this.recordDiagnostic('Browser player buffering');
+      this.state.buffering = true;
+      musicAnalytics.onPlaybackStateChange({
+        playing: this.state.playing,
+        buffering: true,
+        positionSec: el.currentTime || this.state.positionSec,
+        durationSec: this.state.durationSec,
+      });
+      this.emit();
+    });
+    el.addEventListener('pause', () => {
+      if (el !== this.htmlAudio) return;
+      if (!el.paused || !this.webTrackEntry || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
+      this.state.playing = false;
+      musicAnalytics.onPlaybackStateChange({
+        playing: false,
+        buffering: false,
+        positionSec: el.currentTime || this.state.positionSec,
+        durationSec: this.state.durationSec,
+      });
+      this.emit();
+      this.persistStateNow();
+    });
+    el.addEventListener('ended', () => {
+      if (el === this.crossfadeTail?.el) {
+        this.cancelCrossfadeTail(0);
+        return;
+      }
+      if (el !== this.htmlAudio) return;
+      if (!el.ended || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
+      void this.handleTrackEnded();
+    });
+    el.addEventListener('error', () => {
+      if (el === this.crossfadeTail?.el) {
+        this.cancelCrossfadeTail(0);
+        return;
+      }
+      if (el === this.standby?.el) {
+        this.recordDiagnostic('Preloading the next track failed; it will load when needed');
+        this.discardStandby();
+        return;
+      }
+      if (el !== this.htmlAudio) return;
+      if (!this.webTrackEntry || this.webTrackEntry !== this.state.currentTrack?.queueEntryId) return;
+      const track = this.state.currentTrack;
+      const key = track ? `${track.serverId}:${track.id}` : null;
+      const currentSrc = el.currentSrc || el.src || '';
+      // A decode error is a problem with the file, not with the server address, so it never counts against the route.
+      const endpointSuspect = el.error?.code === 2;
+      this.recordDiagnostic(endpointSuspect ? 'Browser network read error' : 'Browser audio source or decoder error');
+      // Prompt 1.10B: an original file this device cannot decode is replaced by a labelled 320 kbps transcode when
+      // the fallback setting allows it. Never silent: the quality indicator and diagnostics say so.
+      // Chromium reports a format it cannot decode at load as code 4. On a direct stream that is never a route
+      // problem, so the fallback comes first; through the Planaday proxy the other endpoint is tried first.
+      const viaProxy = /\/api\/navidrome\/media\//.test(currentSrc);
+      if ((el.error?.code === 3 || (el.error?.code === 4 && !viaProxy)) && track && key && this.tryOriginalQualityFallback(track, key)) return;
+      if (this.state.playingOffline && track && this.failedProxyTrack !== key && this.getServerForTrack(track) &&
+          navigator.onLine) {
+        this.failedProxyTrack = key;
+        void this.loadWebTrackAtIndex(this.state.currentIndex, this.wantsPlayback, this.state.positionSec, true, 'replaced', true);
+        return;
+      }
+      if (!endpointSuspect && !viaProxy) {
+        this.state.error = this.state.playingOffline
+          ? 'The downloaded file could not be played. Retry online or check this download.'
+          : 'This stream could not be decoded. Try another format or an available download.';
+        this.state.playing = this.state.buffering = false;
+        this.emit();
+        return;
+      }
+      if (key && !this.state.playingOffline && this.failedProxyTrack !== key && viaProxy) {
+        this.failedProxyTrack = key;
+        void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, endpointSuspect);
+        return;
+      }
+      if (key && !this.state.playingOffline && this.streamFailoverAttempt !== key) {
+        this.streamFailoverAttempt = key;
+        void this.recoverStreamOnAlternateEndpoint(track!, key, this.state.positionSec, endpointSuspect);
+        return;
+      }
+      if (track && key && el.error?.code === 4 && this.tryOriginalQualityFallback(track, key)) return;
+      this.state.error = 'Playback error — verify server reachability or download track for offline listening.';
+      this.state.playing = false;
+      this.state.buffering = false;
+      musicAnalytics.onPlaybackStateChange({
+        playing: false,
+        buffering: false,
+        positionSec: this.state.positionSec,
+        durationSec: this.state.durationSec,
+      });
+      this.emit();
+    });
+    this.webElements.push(el);
+    this.attachElementToGraph(el);
+    return el;
+  }
+
+  private attachElementToGraph(el: HTMLAudioElement) {
     try {
       const AudioCtx =
         window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       if (!this.audioCtx) this.audioCtx = new AudioCtx();
-      if (this.mediaSource) return;
-      this.mediaSource = this.audioCtx.createMediaElementSource(el);
-      const freqs = [60, 230, 910, 3600, 14000];
-      this.eqFilters = freqs.map((f, i) => {
-        const node = this.audioCtx!.createBiquadFilter();
-        node.type = i === 0 ? 'lowshelf' : i === freqs.length - 1 ? 'highshelf' : 'peaking';
-        node.frequency.value = f;
-        node.Q.value = 1.0;
-        node.gain.value = 0;
-        return node;
-      });
-      this.gainNode = this.audioCtx.createGain();
-      this.analyser = this.audioCtx.createAnalyser();
-      this.analyser.fftSize = 128;
-
-      let prev: AudioNode = this.mediaSource;
-      for (const flt of this.eqFilters) {
-        prev.connect(flt);
-        prev = flt;
+      if (!this.graph) {
+        this.graph = new WebAudioProcessingGraph(this.audioCtx);
+        this.analyser = this.graph.analyser;
+        this.graph.apply(this.getAudioProcessingChain(), 0);
       }
-      prev.connect(this.gainNode);
-      this.gainNode.connect(this.analyser);
-      this.analyser.connect(this.audioCtx.destination);
-
-      if (this.activeSettings?.musicConfig) {
-        this.applyEqualizerConfig(this.activeSettings.musicConfig.eqEnabled, this.activeSettings.musicConfig.eqBandsDb);
-      }
+      if (this.strips.has(el)) return;
+      this.strips.set(el, this.graph.createStrip(this.audioCtx.createMediaElementSource(el), this.webElements.length <= 1 ? 1 : 0));
     } catch {
       // Graceful fallback to direct HTMLAudioElement output when Web Audio graph is restricted
+      this.recordDiagnostic('Web Audio processing unavailable; playing without the equalizer and crossfade');
     }
+  }
+
+  /** The element that is neither active nor fading out, created on first use. At most two elements exist. */
+  private obtainSpareElement(): HTMLAudioElement | null {
+    if (getNativeMediaPlugin() || typeof Audio === 'undefined' || !this.htmlAudio) return null;
+    const spare = this.webElements.find((el) => el !== this.htmlAudio && el !== this.crossfadeTail?.el);
+    if (spare) return spare;
+    if (this.webElements.length >= 2) return null;
+    return this.createWebAudioElement();
+  }
+
+  private releaseElement(el: HTMLAudioElement) {
+    try {
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    } catch { /* already released */ }
+  }
+
+  private discardStandby() {
+    const standby = this.standby;
+    this.standby = null;
+    if (!standby) return;
+    if (standby.el !== this.htmlAudio) this.releaseElement(standby.el);
+    if (standby.uri.startsWith('blob:')) {
+      try { URL.revokeObjectURL(standby.uri); } catch { /* ignore */ }
+    }
+  }
+
+  /**
+   * Called on every progress tick of the active element. Prompt 1.10B: preloads the next track near the end (gapless
+   * setting or crossfade) and starts a crossfade when the remaining time reaches the configured length.
+   */
+  private maybePrepareTransition(el: HTMLAudioElement) {
+    const entry = this.webTrackEntry;
+    if (!entry || !this.wantsPlayback || el.paused) return;
+    const chain = this.getAudioProcessingChain();
+    const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : this.state.durationSec;
+    const nextIdx = this.getNextTrackIndex();
+    const next = nextIdx >= 0 ? this.state.queue[nextIdx] : undefined;
+    if (!next || next.queueEntryId === entry || duration <= 0) return;
+    const remaining = duration - el.currentTime;
+    const fadeAt = crossfadeStartPoint({ durationSec: duration, crossfadeSec: chain.crossfadeSec, repeatMode: this.state.repeatMode, hasNext: true });
+    const preloadLead = (fadeAt === null ? 0 : chain.crossfadeSec) + 12;
+    if ((chain.gapless || fadeAt !== null) && remaining <= preloadLead && this.standby?.entry !== next.queueEntryId) {
+      void this.prepareStandby(nextIdx);
+    }
+    if (fadeAt === null || el.currentTime < fadeAt || this.crossfadeArmedFor === entry || this.crossfadeTail || !this.graph) return;
+    const standby = this.standby;
+    if (!standby || standby.entry !== next.queueEntryId || standby.el.readyState < 3) {
+      // Safe fallback: without enough buffered audio the transition happens at the end of the track instead.
+      if (el.currentTime >= fadeAt + 1) {
+        this.crossfadeArmedFor = entry;
+        this.recordDiagnostic('Crossfade skipped: the next track was not buffered in time');
+      }
+      return;
+    }
+    this.crossfadeArmedFor = entry;
+    const fadeSec = Math.max(0.5, remaining / Math.max(0.5, el.playbackRate || 1));
+    void this.startCrossfade(el, nextIdx, fadeSec);
+  }
+
+  private async prepareStandby(index: number): Promise<void> {
+    const track = this.state.queue[index];
+    const entry = track?.queueEntryId;
+    if (!track || !entry || this.preparingStandby === entry || this.standby?.entry === entry) return;
+    const el = this.obtainSpareElement();
+    if (!el) return;
+    const sequence = this.webLoadSequence;
+    this.preparingStandby = entry;
+    const resolved = await this.resolvePlayableUriForTrack(track).catch(() => null);
+    if (this.preparingStandby === entry) this.preparingStandby = null;
+    const stale = !resolved?.uri || sequence !== this.webLoadSequence || this.state.queue[index]?.queueEntryId !== entry ||
+      el === this.htmlAudio || el === this.crossfadeTail?.el;
+    if (stale || !resolved) {
+      if (resolved?.uri.startsWith('blob:')) URL.revokeObjectURL(resolved.uri);
+      return;
+    }
+    this.discardStandby();
+    const strip = this.strips.get(el);
+    if (strip && this.graph) this.graph.setStripGain(strip, 0, 0);
+    el.preload = 'auto';
+    el.src = resolved.uri;
+    el.load();
+    this.standby = { el, entry, index, uri: resolved.uri, offline: resolved.offline, quality: resolved.quality };
+  }
+
+  /**
+   * Crossfade. The outgoing element keeps playing under an equal-power fade and is released when the fade ends. Its
+   * listening session ends now, at the fade start, as auto-ended (completed when the coverage threshold is met); the
+   * overlap is credited only to the incoming track, so global listening time never counts the same second twice.
+   */
+  private async startCrossfade(outgoing: HTMLAudioElement, nextIdx: number, fadeSec: number): Promise<void> {
+    const strip = this.strips.get(outgoing);
+    if (!strip || !this.graph) return;
+    this.cancelCrossfadeTail(0);
+    const objectUrl = this.activeObjectUrl;
+    this.activeObjectUrl = null;
+    this.graph.fadeStrip(strip, 'out', fadeSec);
+    const timer = setTimeout(() => {
+      if (this.crossfadeTail?.el === outgoing) this.cancelCrossfadeTail(0);
+    }, Math.ceil((fadeSec + 0.6) * 1000));
+    this.crossfadeTail = { el: outgoing, timer, objectUrl };
+    this.recordDiagnostic(`Crossfade started (${fadeSec.toFixed(1)} s)`);
+    await musicAnalytics.finalizeActiveSession('auto_ended', Date.now(), outgoing.currentTime);
+    await this.loadWebTrackAtIndex(nextIdx, true, 0, false, 'auto_ended', false, fadeSec);
+    this.persistStateNow();
+  }
+
+  /** Stops a fading-out element. A short fade avoids a click when a skip, seek or pause interrupts the crossfade. */
+  private cancelCrossfadeTail(fadeSec = 0.04) {
+    const tail = this.crossfadeTail;
+    if (!tail) return;
+    this.crossfadeTail = null;
+    clearTimeout(tail.timer);
+    const strip = this.strips.get(tail.el);
+    const finish = () => {
+      if (tail.el !== this.htmlAudio) this.releaseElement(tail.el);
+      if (tail.objectUrl) {
+        try { URL.revokeObjectURL(tail.objectUrl); } catch { /* ignore */ }
+      }
+    };
+    if (strip && this.graph && fadeSec > 0) {
+      this.graph.setStripGain(strip, 0, fadeSec);
+      setTimeout(finish, Math.ceil(fadeSec * 1000) + 60);
+    } else finish();
+  }
+
+  /** Brings a fading-in track to its normal level at once (pause, seek or skip during a crossfade). */
+  private completeFadeIn() {
+    const fading = this.fadingIn;
+    this.fadingIn = null;
+    const strip = fading ? this.strips.get(fading.el) : undefined;
+    if (strip && this.graph) this.graph.setStripGain(strip, strip.restingGain);
+  }
+
+  private tryOriginalQualityFallback(track: NavidromeTrack, key: string): boolean {
+    const config = this.activeSettings?.musicConfig;
+    const original = !this.state.playingOffline && this.currentQuality?.decision.quality === 'original' && !this.currentQuality.fallback;
+    if (!original || this.qualityFallbackKey === key || !this.getServerForTrack(track)) return false;
+    if (config?.originalFallback === 'stop') {
+      this.state.error = 'This original file cannot be decoded on this device. Allow the 320 kbps fallback in Music settings, or download it in a supported format.';
+      this.state.playing = this.state.buffering = false;
+      this.emit();
+      return true;
+    }
+    this.qualityFallbackKey = key;
+    this.recordDiagnostic('Original format not decodable here; using the 320 kbps fallback');
+    void this.loadWebTrackAtIndex(this.state.currentIndex, this.wantsPlayback, this.state.positionSec, true, 'replaced', true);
+    return true;
   }
 
   private wireBrowserMediaSession() {
@@ -1405,18 +1616,23 @@ class PlanadayMusicPlayerStore {
     }
   }
 
-  private async resolvePlayableUriForTrack(track: NavidromeTrack, skipOffline = false): Promise<{ uri: string; offline: boolean }> {
+  private async resolvePlayableUriForTrack(track: NavidromeTrack, skipOffline = false): Promise<{ uri: string; offline: boolean; quality: QualityChoice }> {
     const profileScope = this.profileScope;
     const srv = this.getServerForTrack(track);
     const settings = this.activeSettings;
+    const decision = this.streamQualityFor(srv);
     const offlineUri = skipOffline ? '' : await offlineMusicManager.resolveOfflinePlayableUrl(profileScope, track.serverId, track.id);
     if (offlineUri && (this.activeSettings?.musicConfig?.playbackSource !== 'prefer_stream' || (typeof navigator !== 'undefined' && !navigator.onLine))) {
-      return { uri: offlineUri, offline: true };
+      return { uri: offlineUri, offline: true, quality: { decision, fallback: false } };
     }
     if (!srv) {
-      return { uri: offlineUri || '', offline: Boolean(offlineUri) };
+      return { uri: offlineUri || '', offline: Boolean(offlineUri), quality: { decision, fallback: false } };
     }
-    const quality = settings?.musicConfig?.streamQuality ?? 'original';
+    // Prompt 1.10B: an original this browser cannot decode (for example ALAC) uses the labelled fallback, or stops.
+    const key = `${track.serverId}:${track.id}`;
+    const fallback = decision.quality === 'original' && settings?.musicConfig?.originalFallback !== 'stop' &&
+      (this.qualityFallbackKey === key || (!getNativeMediaPlugin() && !this.browserCanDecode(track)));
+    const quality: MusicStreamQuality = fallback ? 'high_320' : decision.quality;
     const q = getStreamQualityParams(quality);
     const url = await resolveNavidromeMediaUrl(
       srv,
@@ -1425,7 +1641,37 @@ class PlanadayMusicPlayerStore {
       { settings }
     );
     if (url && offlineUri?.startsWith('blob:')) URL.revokeObjectURL(offlineUri);
-    return url ? { uri: url, offline: false } : { uri: offlineUri || '', offline: Boolean(offlineUri) };
+    const choice: QualityChoice = { decision: fallback ? { ...decision, quality } : decision, fallback };
+    return url ? { uri: url, offline: false, quality: choice } : { uri: offlineUri || '', offline: Boolean(offlineUri), quality: choice };
+  }
+
+  /** Prompt 1.10B: the quality for the current route. A route change never edits the saved preferences. */
+  private streamQualityFor(server: NavidromeServerConfig | null): StreamQualityDecision {
+    const conn = typeof navigator === 'undefined' ? undefined : (navigator as unknown as { connection?: { type?: string } }).connection;
+    let viaTailscale = false;
+    if (server) {
+      try {
+        const active = connectionManager.getServiceDiagnostics(buildNavidromeServiceProfile(server, this.activeSettings ?? {}))?.activeType;
+        viaTailscale = active === 'tailscale_ip' || active === 'tailscale_magicdns';
+      } catch { /* diagnostics unavailable */ }
+    }
+    return resolveStreamQuality(this.effectiveAudioConfig(), { onMobileData: conn?.type === 'cellular', viaTailscale });
+  }
+
+  /** Whether this browser reports that it can decode the file's format. Formats it does not name are attempted. */
+  private browserCanDecode(track: NavidromeTrack): boolean {
+    if (typeof document === 'undefined') return true;
+    const suffix = (track.suffix || '').toLowerCase();
+    const type = (suffix === 'm4a' && track.bitDepth) || suffix === 'alac' ? 'audio/mp4; codecs="alac"'
+      : suffix === 'wma' ? 'audio/x-ms-wma'
+        : suffix === 'ape' ? 'audio/ape'
+          : '';
+    if (!type) return true;
+    try {
+      return (this.htmlAudio ?? document.createElement('audio')).canPlayType(type) !== '';
+    } catch {
+      return true;
+    }
   }
 
   private async resolveNativePayload(track: NavidromeTrack, queueIndex = -1): Promise<{ payload: NativeMediaItemPayload | null; offline: boolean }> {
@@ -1448,8 +1694,11 @@ class PlanadayMusicPlayerStore {
         artist: track.artist,
         album: track.album,
         offline: resolved.offline,
-        gainScale: computeReplayGainLinear(track, this.activeSettings?.musicConfig?.replayGainMode ?? 'track',
-          Boolean(this.activeSettings?.musicConfig?.normalizeVolume)),
+        gainScale: this.loudnessFor(track).linear,
+        rgTrackDb: track.replayGainTrackDb ?? null,
+        rgAlbumDb: track.replayGainAlbumDb ?? null,
+        rgTrackPeak: track.replayGainTrackPeak ?? null,
+        rgAlbumPeak: track.replayGainAlbumPeak ?? null,
         durationSec: track.durationSec || 0,
         starred: track.starred,
         ratingHalfStars: musicRatings.getCachedHalfStars(profileScope, track.serverId, track.id),
@@ -1621,7 +1870,7 @@ class PlanadayMusicPlayerStore {
           startPositionMs: Math.round(this.state.positionSec * 1000),
           autoPlay: this.wantsPlayback,
           volume: this.state.volume * this.state.duckFactor,
-          playbackSpeed: this.state.speed,
+          playbackSpeed: this.effectiveSpeed(),
           repeatMode: this.state.repeatMode,
           revision: opSeq,
           order: this.getQueueEntryOrder(),
@@ -1638,7 +1887,9 @@ class PlanadayMusicPlayerStore {
         this.pendingNativeLoad = null;
         this.syncNativeQueueOrder();
         this.applyVolumeToBackend();
-        if (this.state.speed !== 1.0) void native.setPlaybackSpeed({ speed: this.state.speed }).catch(() => undefined);
+        // The media service may have started just now, after the settings were first sent.
+        this.applyAudioProcessing();
+        if (this.effectiveSpeed() !== 1.0) void native.setPlaybackSpeed({ speed: this.effectiveSpeed() }).catch(() => undefined);
         if (this.state.repeatMode !== 'off') void native.setRepeatMode({ mode: this.state.repeatMode }).catch(() => undefined);
         this.state.playing = this.wantsPlayback && Boolean(nativeState?.playing);
         this.state.buffering = this.wantsPlayback && Boolean(!nativeState?.ended && !this.state.playing && (nativeState?.playWhenReady ?? autoPlay));
@@ -1650,7 +1901,7 @@ class PlanadayMusicPlayerStore {
           offline: leadOffline,
           startPositionSec,
           playing: this.state.playing,
-          speed: this.state.speed,
+          speed: this.effectiveSpeed(),
           playlistId: this.state.activePlaylistId ?? undefined,
           playlistName: this.state.activePlaylistName ?? undefined,
           queueSource: this.state.activeQueueSource ?? undefined,
@@ -1768,7 +2019,8 @@ class PlanadayMusicPlayerStore {
     resumeSec = 0,
     renewing = false,
     previousEndReason: 'auto_ended' | 'manual_skip' | 'replaced' = 'replaced',
-    skipOffline = false
+    skipOffline = false,
+    fadeInSec = 0
   ): Promise<boolean> {
     const track = this.state.queue[index];
     if (!track) return false;
@@ -1776,7 +2028,10 @@ class PlanadayMusicPlayerStore {
     this.wantsPlayback = autoPlay;
     this.webLoadInFlight = true;
     this.webTrackEntry = undefined;
-    this.htmlAudio?.pause();
+    // Prompt 1.10B: a crossfade keeps the outgoing element playing under its fade; every other load stops it.
+    if (!fadeInSec) this.cancelCrossfadeTail();
+    this.completeFadeIn();
+    if (this.htmlAudio && this.htmlAudio !== this.crossfadeTail?.el) this.htmlAudio.pause();
     if (!renewing) {
       musicAnalytics.cancelPendingSessionStart();
       this.failedProxyTrack = null;
@@ -1797,7 +2052,14 @@ class PlanadayMusicPlayerStore {
       this.activeObjectUrl = null;
     }
 
-    const resolved = await this.resolvePlayableUriForTrack(track, skipOffline).catch(() => ({ uri: '', offline: false }));
+    // Prompt 1.10B: the preloaded next track starts without another request or buffering wait.
+    const standby = !renewing && !skipOffline && this.standby?.entry === track.queueEntryId ? this.standby : null;
+    if (standby) this.standby = null;
+    else this.discardStandby();
+    const resolved = standby
+      ? { uri: standby.uri, offline: standby.offline, quality: standby.quality }
+      : await this.resolvePlayableUriForTrack(track, skipOffline)
+        .catch(() => ({ uri: '', offline: false, quality: { decision: this.streamQualityFor(this.getServerForTrack(track)), fallback: false } }));
     if (sequence !== this.webLoadSequence) {
       if (resolved.uri.startsWith('blob:')) URL.revokeObjectURL(resolved.uri);
       return false;
@@ -1816,10 +2078,11 @@ class PlanadayMusicPlayerStore {
     }
 
     this.state.playingOffline = resolved.offline;
-    this.state.pipelineInfo = formatTrackPipelineInfo(track, resolved.offline, this.activeSettings?.musicConfig);
+    this.currentQuality = resolved.quality;
+    this.state.pipelineInfo = formatTrackPipelineInfo(track, resolved.offline, this.effectiveAudioConfig(), undefined, resolved.quality);
     void this.refreshCoverArtForTrack(track);
 
-    const el = this.ensureWebAudioElement();
+    const el = standby ? this.promoteStandbyElement(standby.el) : this.ensureWebAudioElement();
     if (!el) {
       this.webLoadInFlight = false;
       this.state.playing = false;
@@ -1828,14 +2091,25 @@ class PlanadayMusicPlayerStore {
       return false;
     }
 
-    el.addEventListener('loadedmetadata', () => {
-      if (sequence !== this.webLoadSequence) return;
+    if (standby && el.readyState >= 1) {
       const position = this.state.positionSec;
-      if (position > 0) el.currentTime = Math.min(position, Number.isFinite(el.duration) ? el.duration : position);
-    }, { once: true });
-    el.src = resolved.uri;
+      if (position > 0 || el.currentTime > 0) el.currentTime = Math.min(position, Number.isFinite(el.duration) ? el.duration : position);
+    } else {
+      el.addEventListener('loadedmetadata', () => {
+        if (sequence !== this.webLoadSequence) return;
+        const position = this.state.positionSec;
+        if (position > 0) el.currentTime = Math.min(position, Number.isFinite(el.duration) ? el.duration : position);
+      }, { once: true });
+    }
+    if (!standby) el.src = resolved.uri;
     this.webTrackEntry = track.queueEntryId;
-    el.playbackRate = this.state.speed;
+    el.playbackRate = this.effectiveSpeed();
+    const strip = this.strips.get(el);
+    if (fadeInSec > 0 && strip && this.graph) {
+      // The incoming track of a crossfade starts silent and rises to its loudness gain once it plays.
+      this.graph.setStripGain(strip, 0, 0);
+      this.fadingIn = { el, untilSec: Number.POSITIVE_INFINITY };
+    }
     this.applyVolumeToBackend();
 
     if (!renewing) {
@@ -1845,7 +2119,7 @@ class PlanadayMusicPlayerStore {
         offline: resolved.offline,
         startPositionSec: this.state.positionSec,
         playing: false,
-        speed: this.state.speed,
+        speed: this.effectiveSpeed(),
         playlistId: this.state.activePlaylistId ?? undefined,
         playlistName: this.state.activePlaylistName ?? undefined,
         queueSource: this.state.activeQueueSource ?? undefined,
@@ -1858,7 +2132,7 @@ class PlanadayMusicPlayerStore {
           buffering: this.state.buffering,
           positionSec: this.state.positionSec,
           durationSec: this.state.durationSec,
-          speed: this.state.speed,
+          speed: this.effectiveSpeed(),
         });
       });
     }
@@ -1870,6 +2144,10 @@ class PlanadayMusicPlayerStore {
       try {
         await el.play();
         if (sequence !== this.webLoadSequence || !this.wantsPlayback) return false;
+        if (fadeInSec > 0 && strip && this.graph && this.fadingIn?.el === el) {
+          this.graph.fadeStrip(strip, 'in', fadeInSec);
+          this.fadingIn = { el, untilSec: (this.audioCtx?.currentTime ?? 0) + fadeInSec };
+        }
         this.state.playing = true;
         this.state.buffering = false;
         if (!renewing) {
@@ -1882,7 +2160,10 @@ class PlanadayMusicPlayerStore {
         return true;
       } catch {
         if (sequence !== this.webLoadSequence || !this.wantsPlayback) return false;
-        this.state.error = 'Audio playback could not start. Tap Play to retry.';
+        this.completeFadeIn();
+        this.cancelCrossfadeTail();
+        // The element's error event runs first and already holds the specific reason, such as an undecodable original.
+        this.state.error = this.state.error ?? 'Audio playback could not start. Tap Play to retry.';
         this.state.playing = false;
         this.state.buffering = false;
         this.emit();
@@ -2048,6 +2329,8 @@ class PlanadayMusicPlayerStore {
   public async pause(): Promise<void> {
     this.transportIntent++;
     this.wantsPlayback = false;
+    this.cancelCrossfadeTail();
+    this.completeFadeIn();
     const native = getNativeMediaPlugin();
     const paused = native ? native.pause().catch(() => undefined) : this.htmlAudio?.pause();
     this.state.playing = false;
@@ -2079,6 +2362,9 @@ class PlanadayMusicPlayerStore {
     this.failedProxyTrack = track ? `${track.serverId}:${track.id}` : null;
     const native = getNativeMediaPlugin();
     if (native) await native.stop().catch(() => undefined);
+    this.cancelCrossfadeTail(0);
+    this.discardStandby();
+    this.completeFadeIn();
     if (this.htmlAudio) {
       this.htmlAudio.pause();
       this.htmlAudio.removeAttribute('src');
@@ -2171,6 +2457,8 @@ class PlanadayMusicPlayerStore {
     const clamped = Math.max(0, Math.min(this.state.durationSec || 99999, positionSec));
     musicAnalytics.onExplicitSeek(fromSec, clamped);
     this.state.positionSec = clamped;
+    this.cancelCrossfadeTail();
+    this.completeFadeIn();
     const native = getNativeMediaPlugin();
     if (native && this.pendingNativeLoad === null) {
       await native.seekTo({ positionMs: Math.round(clamped * 1000) }).catch(() => undefined);
@@ -2189,41 +2477,206 @@ class PlanadayMusicPlayerStore {
     this.persistStateNow();
   }
 
+  /**
+   * Volume and per-track loudness. Prompt 1.10B: loudness is one stage (ReplayGain or normalization, bypassed by Pure
+   * Audio) applied to the active element's strip; the user's volume and ducking apply after all processing. Changes
+   * are smoothed, and a crossfade's fade-in is left to finish at the new level.
+   */
   private applyVolumeToBackend() {
-    const rg = computeReplayGainLinear(
-      this.state.currentTrack,
-      this.activeSettings?.musicConfig?.replayGainMode ?? 'track',
-      Boolean(this.activeSettings?.musicConfig?.normalizeVolume)
-    );
+    const loudness = this.loudnessFor(this.state.currentTrack);
+    this.currentLoudness = this.state.currentTrack ? loudness : null;
     const effective = Math.max(0, Math.min(1, this.state.volume * this.state.duckFactor));
     const native = getNativeMediaPlugin();
     if (native) {
-      void native.setVolume({ volume: effective, replayGainScale: rg }).catch(() => undefined);
-    } else {
-      if (this.gainNode) {
-        this.gainNode.gain.value = Math.min(1.25, effective * rg);
-      }
-      if (this.htmlAudio) {
-        this.htmlAudio.volume = this.gainNode ? 1.0 : Math.min(1, effective * rg);
+      void native.setVolume({ volume: effective, replayGainScale: loudness.linear }).catch(() => undefined);
+      return;
+    }
+    const el = this.htmlAudio;
+    const strip = el ? this.strips.get(el) : undefined;
+    if (this.graph) {
+      this.graph.setVolume(effective);
+      if (strip && el) {
+        const fading = this.fadingIn?.el === el && (this.audioCtx?.currentTime ?? 0) < this.fadingIn.untilSec;
+        if (fading) strip.restingGain = loudness.linear;
+        else this.graph.setStripGain(strip, loudness.linear);
       }
     }
+    if (el) el.volume = this.graph && strip ? 1.0 : Math.min(1, effective * loudness.linear);
+  }
+
+  private loudnessFor(track: NavidromeTrack | null): LoudnessResolution {
+    return resolveLoudnessGain(track, loudnessPrefsFromConfig(this.effectiveAudioConfig()));
+  }
+
+  /** Playback speed sent to the player. Pure Audio holds 1x and keeps the saved speed for Custom. */
+  private effectiveSpeed(): number {
+    return this.getAudioProcessingChain().speedLocked ? 1 : this.state.speed;
+  }
+
+  private effectiveAudioConfig(): Partial<MusicConfig> | undefined {
+    const config = this.activeSettings?.musicConfig;
+    return this.audioPreview ? { ...(config ?? {}), ...this.audioPreview } : config;
+  }
+
+  private audioCapabilities(): PlatformAudioCapabilities {
+    if (!getNativeMediaPlugin()) return WEB_AUDIO_CAPABILITIES;
+    const info = this.nativeAudioInfo;
+    if (!info || info.dynamicsProcessing !== false) return ANDROID_DYNAMICS_CAPABILITIES;
+    return {
+      platform: 'android', tenBandEqualizer: false, equalizerBands: info.deviceEqualizerBands || 5, compressor: false, limiter: false,
+      positiveGain: false, crossfade: false, gapless: 'sample_accurate',
+    };
+  }
+
+  private chainCache: { key: string; chain: AudioProcessingChain } | null = null;
+  private lastSpeedLocked: boolean | null = null;
+
+  /** The processing chain for the current settings (or a live preview) on this platform. */
+  public getAudioProcessingChain(config: Partial<MusicConfig> | null | undefined = this.effectiveAudioConfig()): AudioProcessingChain {
+    const caps = this.audioCapabilities();
+    const key = `${this.audioSettingsSignature(config)}|${JSON.stringify(caps)}`;
+    if (this.chainCache?.key === key) return this.chainCache.chain;
+    const chain = resolveAudioProcessingChain(config, caps);
+    this.chainCache = { key, chain };
+    return chain;
+  }
+
+  private audioSettingsSignature(config: Partial<MusicConfig> | null | undefined): string {
+    const c = config ?? {};
+    return JSON.stringify([c.audioMode, c.eqEnabled, c.eqPreset, c.eqBandsDb, c.eqBands10Db, c.eqLegacyMirror, c.eqPreampDb,
+      c.replayGainMode, c.normalizeVolume, c.normalizationTargetLufs, c.compressorEnabled, c.compressorStrength, c.limiterEnabled,
+      c.clippingProtection, c.crossfadeSec, c.gaplessEnabled, c.streamQuality, c.streamQualityByRoute, c.originalFallback]);
+  }
+
+  /**
+   * Applies the current processing settings in place: no reload, no queue change, no new listening session. Pure
+   * Audio switches to the direct path; Custom restores the saved settings, which Pure Audio never deletes.
+   */
+  public applyAudioProcessing(): void {
+    const chain = this.getAudioProcessingChain();
+    const native = getNativeMediaPlugin();
+    if (native) {
+      if (native.setAudioProcessing) {
+        void native.setAudioProcessing({
+          mode: chain.mode, eqEnabled: chain.eqEnabled, bandsDb: chain.bandsDb, preampDb: chain.preampDb, headroomDb: chain.headroomDb,
+          compressor: chain.compressor, limiterEnabled: Boolean(chain.limiter),
+          loudness: { replayGainMode: chain.loudness.replayGainMode, normalize: chain.loudness.normalize, targetLufs: chain.loudness.targetLufs },
+        }).catch(() => undefined);
+      } else if (typeof native.setEqualizer === 'function') {
+        void native.setEqualizer({ enabled: chain.eqEnabled, bandsDb: tenBandsToLegacy(chain.bandsDb) }).catch(() => undefined);
+      }
+      if (!this.nativeAudioInfo) void this.refreshAudioOutputInfo();
+    } else {
+      // Native loudness is resolved by the service per track; on the web it is the active element's strip gain.
+      this.graph?.apply(chain);
+      this.applyVolumeToBackend();
+    }
+    if (this.lastSpeedLocked !== null && this.lastSpeedLocked !== chain.speedLocked) {
+      const speed = this.effectiveSpeed();
+      if (native) void native.setPlaybackSpeed({ speed }).catch(() => undefined);
+      else if (this.htmlAudio) this.htmlAudio.playbackRate = speed;
+    }
+    this.lastSpeedLocked = chain.speedLocked;
+    if (this.state.currentTrack && !native) {
+      this.state.pipelineInfo = formatTrackPipelineInfo(this.state.currentTrack, this.state.playingOffline, this.effectiveAudioConfig(), undefined, this.currentQuality);
+    }
+  }
+
+  /** Live preview while a slider moves. Cleared when the saved settings change. */
+  public previewAudioSettings(patch: Partial<MusicConfig> | null): void {
+    this.audioPreview = patch;
+    this.applyAudioProcessing();
+    this.emit();
+  }
+
+  /** Reads what Android reports about the processing chain and output route. */
+  public async refreshAudioOutputInfo(): Promise<void> {
+    const native = getNativeMediaPlugin();
+    if (!native?.getAudioOutputInfo) return;
+    const info = await native.getAudioOutputInfo().catch(() => null);
+    if (!info) return;
+    const capabilityChanged = info.dynamicsProcessing !== this.nativeAudioInfo?.dynamicsProcessing;
+    this.nativeAudioInfo = info;
+    if (capabilityChanged) {
+      this.chainCache = null;
+      this.applyAudioProcessing();
+    }
+    this.emit();
+  }
+
+  /** Prompt 1.10B: the six quality layers, from the original file to the output device. */
+  public getAudioQualityLayers(): AudioQualityLayer[] {
+    const track = this.state.currentTrack;
+    const native = getNativeMediaPlugin();
+    const decision = this.currentQuality?.decision ?? this.streamQualityFor(this.getServerForTrack(track));
+    return describeAudioQualityLayers({
+      track,
+      offline: this.state.playingOffline,
+      quality: decision,
+      qualityLabel: getStreamQualityParams(decision.quality).label,
+      fallbackApplied: this.currentQuality?.fallback,
+      chain: this.getAudioProcessingChain(),
+      loudness: track ? this.loudnessFor(track) : null,
+      platform: native ? 'android' : 'web',
+      decoderFormat: native ? this.nativeAudioInfo?.decoderFormat || null : null,
+      graphSampleRate: native ? null : this.audioCtx?.sampleRate ?? null,
+      windowsHost: !native && typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent),
+      outputDevice: native ? this.nativeAudioInfo?.outputDevice || null : null,
+    });
+  }
+
+  /** Prompt 1.10B: advanced audio diagnostics. No URLs, credentials or device names. */
+  public getAudioDiagnostics() {
+    const chain = this.getAudioProcessingChain();
+    const track = this.state.currentTrack;
+    const loudness = track ? this.loudnessFor(track) : null;
+    const native = getNativeMediaPlugin();
+    return {
+      mode: chain.mode,
+      stages: chain.stages,
+      preampDb: chain.preampDb,
+      headroomDb: chain.headroomDb,
+      eqBandsDb: chain.eqEnabled ? chain.bandsDb : null,
+      loudness: loudness && track ? {
+        gainDb: loudness.gainDb, note: loudness.note, peakLimited: loudness.peakLimited,
+        trackGainDb: track.replayGainTrackDb ?? null, albumGainDb: track.replayGainAlbumDb ?? null,
+        trackPeak: track.replayGainTrackPeak ?? null, albumPeak: track.replayGainAlbumPeak ?? null,
+      } : null,
+      quality: this.currentQuality ? { requested: this.currentQuality.decision.quality, reason: this.currentQuality.decision.reason, fallback: this.currentQuality.fallback } : null,
+      gapless: { enabled: chain.gapless, kind: this.audioCapabilities().gapless, nextPreloaded: Boolean(this.standby && this.standby.el.readyState >= 3) },
+      crossfade: { seconds: chain.crossfadeSec, inProgress: Boolean(this.crossfadeTail) },
+      path: native ? (this.nativeAudioInfo?.processingActive ? 'Android DynamicsProcessing' : 'Android direct') : this.graph
+        ? (chain.mode === 'custom' && chain.processing ? 'Web Audio processing chain' : 'Web Audio direct path') : 'Audio element without Web Audio',
+      graphSampleRate: native ? null : this.audioCtx?.sampleRate ?? null,
+      graphState: native ? null : this.audioCtx?.state ?? null,
+      native: native ? this.nativeAudioInfo : null,
+    };
+  }
+
+  private promoteStandbyElement(el: HTMLAudioElement): HTMLAudioElement {
+    const previous = this.htmlAudio;
+    this.htmlAudio = el;
+    if (previous && previous !== el && previous !== this.crossfadeTail?.el) this.releaseElement(previous);
+    return el;
   }
 
   public setSpeed(speed: number): void {
     const clamped = Math.max(0.5, Math.min(2.0, Number(speed) || 1));
     this.state.speed = clamped;
+    // Pure Audio holds 1x; the chosen speed is kept and returns with Custom Audio.
+    const applied = this.effectiveSpeed();
     musicAnalytics.onPlaybackStateChange({
       playing: this.state.playing,
       buffering: this.state.buffering,
       positionSec: this.state.positionSec,
       durationSec: this.state.durationSec,
-      speed: clamped,
+      speed: applied,
     });
     const native = getNativeMediaPlugin();
     if (native) {
-      void native.setPlaybackSpeed({ speed: clamped }).catch(() => undefined);
+      void native.setPlaybackSpeed({ speed: applied }).catch(() => undefined);
     } else if (this.htmlAudio) {
-      this.htmlAudio.playbackRate = clamped;
+      this.htmlAudio.playbackRate = applied;
     }
     this.emit();
     this.persistStateNow();
@@ -2282,14 +2735,11 @@ class PlanadayMusicPlayerStore {
     this.persistStateNow();
   }
 
+  /** Compatibility preview for five- or ten-band curves. Saved settings still arrive through setContext. */
   public applyEqualizerConfig(enabled: boolean, bandsDb: number[]): void {
-    const native = getNativeMediaPlugin();
-    if (native) {
-      void native.setEqualizer({ enabled, bandsDb }).catch(() => undefined);
-    }
-    for (let i = 0; i < this.eqFilters.length; i++) {
-      this.eqFilters[i].gain.value = enabled ? Math.max(-12, Math.min(12, bandsDb[i] ?? 0)) : 0;
-    }
+    const config = this.activeSettings?.musicConfig;
+    const ten = bandsDb.length === 10 ? bandsDb : legacyBandsToTen(bandsDb);
+    this.previewAudioSettings({ ...equalizerSettingsPatch({ enabled, presetId: 'custom', bandsDb: ten, preampDb: resolveEqualizer(config).preampDb }) });
   }
 
   public playNext(track: NavidromeTrack): void {
@@ -2516,6 +2966,24 @@ class PlanadayMusicPlayerStore {
   }
 
   public __resetForTests() {
+    if (this.crossfadeTail) clearTimeout(this.crossfadeTail.timer);
+    this.crossfadeTail = null;
+    this.standby = null;
+    this.preparingStandby = null;
+    this.fadingIn = null;
+    this.crossfadeArmedFor = null;
+    this.graph = null;
+    this.strips = new WeakMap();
+    this.webElements = [];
+    this.analyser = null;
+    this.audioSignature = '';
+    this.audioPreview = null;
+    this.chainCache = null;
+    this.lastSpeedLocked = null;
+    this.nativeAudioInfo = null;
+    this.qualityFallbackKey = null;
+    this.currentQuality = null;
+    this.currentLoudness = null;
     this.hydratedScope = null;
     this.readyQueueScope = null;
     this.profileScope = 'local_primary';

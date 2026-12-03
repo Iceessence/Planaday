@@ -1740,6 +1740,14 @@ export interface MusicRatingQueuePrefs {
   fullSongMode: boolean;
 }
 
+export interface MusicEqCustomPreset {
+  id: string;
+  name: string;
+  bandsDb: number[];
+  preampDb: number;
+  updatedAt: string;
+}
+
 export interface MusicConfig {
   enabled: boolean;
   servers: NavidromeServerConfig[];
@@ -1757,6 +1765,25 @@ export interface MusicConfig {
   eqEnabled: boolean;
   eqPreset: string;
   eqBandsDb: [number, number, number, number, number]; // 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz
+  /** Prompt 1.10B: Pure Audio bypasses optional processing; Custom applies the settings below. Absent means Custom. */
+  audioMode?: 'custom' | 'pure';
+  /** Prompt 1.10B: ten bands (31 Hz to 16 kHz). eqBandsDb stays as a five-band mirror for 5.0.20 and earlier. */
+  eqBands10Db?: number[];
+  /** The five-band values written with eqBands10Db, used to detect an edit made by an older version. */
+  eqLegacyMirror?: number[];
+  eqPreampDb?: number;
+  eqCustomPresets?: MusicEqCustomPreset[];
+  /** Loudness normalization target in LUFS (default -18, the ReplayGain reference). */
+  normalizationTargetLufs?: number;
+  compressorEnabled?: boolean;
+  compressorStrength?: 'light' | 'medium' | 'strong';
+  limiterEnabled?: boolean;
+  /** Automatic headroom for equalizer and preamp boosts. Absent means on. */
+  clippingProtection?: boolean;
+  /** Route-specific stream quality. An absent route uses streamQuality. */
+  streamQualityByRoute?: { wifi?: MusicStreamQuality; mobile?: MusicStreamQuality; tailscale?: MusicStreamQuality };
+  /** When an original file cannot be decoded on this device: play a 320 kbps transcode (labelled) or stop with an explanation. */
+  originalFallback?: 'transcode' | 'stop';
   visualizerEnabled: boolean;
   visualizerStyle: 'bars' | 'wave' | 'ambient';
   miniPlayerPosition: 'bottom' | 'sidebar' | 'topbar' | 'hidden';
