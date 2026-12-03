@@ -12,6 +12,7 @@ import {
   FileUp,
   Folder,
   Heart,
+  ImagePlus,
   Library,
   ListMusic,
   ListPlus,
@@ -45,6 +46,8 @@ import {
   type MusicSortField,
 } from '../../core/musicCatalog';
 import { musicPlayer } from '../../core/musicPlayer';
+import { musicArtworkManager } from '../../core/musicArtwork';
+import { ensureLogicalLibraryId } from '../../core/musicLibraryIdentity';
 import { musicAnalytics, recordLibraryGrowthSnapshot } from '../../core/musicAnalytics';
 import { loadExcludedDuplicateIds } from '../../core/musicDiagnostics';
 import {
@@ -116,6 +119,8 @@ import type {
   NotePayload,
 } from '../../core/types';
 import { MusicLibraryView } from './MusicLibraryView';
+import { ArtworkEditorModal, type ArtworkEditorTarget } from './ArtworkEditorModal';
+import { MusicArtwork } from './MusicArtwork';
 import { PlaylistManagerModal } from './PlaylistManagerModal';
 import { SmartPlaylistBuilderModal } from './SmartPlaylistBuilderModal';
 import { StarRatingControl } from './StarRatingControl';
@@ -166,6 +171,8 @@ export const MusicView: React.FC = () => {
   const analyticsVer = useSyncExternalStore(musicAnalytics.subscribe, musicAnalytics.getVersion);
   const catalogVer = useSyncExternalStore(musicCatalog.subscribe, musicCatalog.getVersion);
   const annotationsVer = useSyncExternalStore(musicAnnotations.subscribe, musicAnnotations.getVersion);
+  const artworkVer = useSyncExternalStore(musicArtworkManager.subscribe, musicArtworkManager.getVersion);
+  const artworkRepair = useSyncExternalStore(musicArtworkManager.subscribe, musicArtworkManager.getRepairProgress);
 
   const [excludedDuplicateIds, setExcludedDuplicateIds] = useState<Set<string>>(() => new Set());
   const [allListeningEvents, setAllListeningEvents] = useState<ListeningSessionEvent[]>([]);
@@ -226,6 +233,8 @@ export const MusicView: React.FC = () => {
   });
   const [selectedAlbumIds, setSelectedAlbumIds] = useState<Set<string>>(() => new Set());
   const [selectedArtistIds, setSelectedArtistIds] = useState<Set<string>>(() => new Set());
+  const [artworkEditorTarget, setArtworkEditorTarget] = useState<ArtworkEditorTarget | null>(null);
+  const [selectedOfflineArtworkIds, setSelectedOfflineArtworkIds] = useState<Set<string>>(() => new Set());
   const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -330,7 +339,17 @@ export const MusicView: React.FC = () => {
 
   useEffect(() => {
     void refreshOffline();
-  }, [refreshOffline, downloadJobs.length]);
+  }, [refreshOffline, downloadJobs.length, artworkVer]);
+
+  // Schedule bounded, non-blocking background backfill for legacy offline downloads missing local artwork
+  useEffect(() => {
+    if (!activeServer || offlineRecords.length === 0) return;
+    musicArtworkManager.scheduleBackgroundLegacyRepair({
+      profileScope,
+      servers: profileServers,
+      settings,
+    });
+  }, [activeServer?.id, offlineRecords.length, profileScope, profileServers, musicCfg.wifiOnlyDownloads]);
 
   const offlineTrackIdSet = useMemo(() => new Set(offlineRecords.map((r) => r.trackId)), [offlineRecords]);
 
@@ -875,6 +894,7 @@ export const MusicView: React.FC = () => {
       profileId: srvProfileId,
       timeoutMs: 10000,
     };
+    newServer.logicalLibraryId = ensureLogicalLibraryId(newServer);
     setSrvTesting(true);
     setSrvTestStatus('Testing connection & detecting OpenSubsonic extensions…');
     try {
@@ -1042,13 +1062,15 @@ export const MusicView: React.FC = () => {
                 style={{ all: 'unset', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '0.4rem', width: '100%' }}
                 onClick={() => void openAlbum(album.id)}
               >
-                <div className="dp-music-art-box">
-                  {album.coverArt && coverUrls[album.coverArt] ? (
-                    <img src={coverUrls[album.coverArt]} alt={`${album.name} artwork`} loading="lazy" />
-                  ) : (
-                    <Disc3 size={34} aria-hidden="true" />
-                  )}
-                </div>
+                <MusicArtwork
+                  profileScope={profileScope}
+                  server={activeServer}
+                  settings={settings}
+                  album={album}
+                  variant="card"
+                  showSourceBadge
+                  alt=""
+                />
                 <strong style={{ fontSize: '0.88rem', lineHeight: 1.25 }}>{album.name}</strong>
                 <span className="dp-muted" style={{ fontSize: '0.78rem' }}>
                   {album.artist}
@@ -1083,6 +1105,15 @@ export const MusicView: React.FC = () => {
               >
                 {isCurrent && snap.playing ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
               </button>
+              <MusicArtwork
+                profileScope={profileScope}
+                server={activeServer}
+                settings={settings}
+                track={t}
+                variant="thumb"
+                size={36}
+                iconKind="music"
+              />
               <div style={{ flex: 1, minWidth: 150 }}>
                 <div style={{ fontWeight: isCurrent ? 700 : 600, fontSize: '0.9rem' }}>
                   {t.track ? `${t.track}. ` : ''}
@@ -1107,6 +1138,9 @@ export const MusicView: React.FC = () => {
                   <CheckCircle2 size={12} aria-hidden="true" /> Offline
                 </span>
               )}
+              <button type="button" className="dp-btn dp-btn-sm" title="Edit Cover" aria-label={`Edit cover for ${t.title}`} onClick={() => setArtworkEditorTarget({ initialScope: 'track', track: t, albumTracks: tracks.filter((x) => (t.albumId && x.albumId === t.albumId) || x.album === t.album) })}>
+                <ImagePlus size={13} aria-hidden="true" />
+              </button>
               <button type="button" className="dp-btn dp-btn-sm" title="Track Radio" aria-label={`Track Radio for ${t.title}`} onClick={() => void handleStartRadio({ kind: 'track', label: `${t.title} Radio`, trackId: t.id, trackTitle: t.title, artistName: t.artist, genre: t.genre })}>
                 <Radio size={13} aria-hidden="true" />
               </button>
@@ -1364,13 +1398,16 @@ export const MusicView: React.FC = () => {
         <div className="dp-card dp-stack">
           <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
             <div className="dp-row" style={{ gap: '0.85rem' }}>
-              <div className="dp-music-art-box" style={{ width: 96, height: 96 }}>
-                {selectedAlbum.coverArt && coverUrls[selectedAlbum.coverArt] ? (
-                  <img src={coverUrls[selectedAlbum.coverArt]} alt={selectedAlbum.name} />
-                ) : (
-                  <Disc3 size={36} aria-hidden="true" />
-                )}
-              </div>
+              <MusicArtwork
+                profileScope={profileScope}
+                server={activeServer}
+                settings={settings}
+                album={selectedAlbum}
+                variant="card"
+                size={96}
+                showSourceBadge
+                alt={`${selectedAlbum.name} cover`}
+              />
               <div>
                 <h2 style={{ margin: 0 }}>{selectedAlbum.name}</h2>
                 <div className="dp-muted">
@@ -1384,6 +1421,19 @@ export const MusicView: React.FC = () => {
                     onClick={() => selectedAlbum.songs && void musicPlayer.playQueue(selectedAlbum.songs, 0, true)}
                   >
                     <Play size={14} aria-hidden="true" /> Play Album
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() =>
+                      setArtworkEditorTarget({
+                        initialScope: 'album',
+                        album: selectedAlbum,
+                        albumTracks: selectedAlbum.songs ?? [],
+                      })
+                    }
+                  >
+                    <ImagePlus size={14} aria-hidden="true" /> Change Cover
                   </button>
                   <button
                     type="button"
@@ -2423,6 +2473,9 @@ export const MusicView: React.FC = () => {
         <Suspense fallback={<div className="dp-card dp-muted">Scanning library diagnostics…</div>}>
           <MusicDiagnosticsView
             profileScope={profileScope}
+            activeServer={activeServer}
+            profileServers={profileServers}
+            settings={settings}
             musicCfg={musicCfg}
             enrichedTracks={enrichedCatalog}
             offlineRecords={offlineRecords}
@@ -2431,6 +2484,7 @@ export const MusicView: React.FC = () => {
             onExcludedDuplicatesChanged={() => void loadExcludedDuplicateIds(profileScope).then(setExcludedDuplicateIds)}
             onPatchMusic={patchMusic}
             onPlayTrack={(t) => void musicPlayer.playQueue([t], 0, true)}
+            onRefreshOffline={() => void refreshOffline()}
             onToast={(m) => pushToast(m)}
           />
         </Suspense>
@@ -2642,49 +2696,224 @@ export const MusicView: React.FC = () => {
             </div>
           )}
 
+          {/* Prompt 1.7 (MUSIC-ARTWORK-001): Non-Destructive Offline Artwork Backfill & Repair Panel */}
+          {offlineRecords.length > 0 && (() => {
+            const coversSaved = offlineRecords.filter((r) => r.artworkStatus === 'saved').length;
+            const coversMissing = offlineRecords.filter((r) => !r.artworkStatus || r.artworkStatus === 'missing' || r.artworkStatus === 'pending' || r.artworkStatus === 'corrupted' || r.artworkStatus === 'failed').length;
+            const coversUnavailable = offlineRecords.filter((r) => r.artworkStatus === 'unavailable_from_source').length;
+            const selectedTracksForRefresh = offlineRecords.filter((r) => selectedOfflineArtworkIds.has(r.trackId));
+            return (
+              <div className="dp-artwork-repair-panel" role="region" aria-label="Offline Artwork Backfill and Repair">
+                <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
+                  <div>
+                    <strong style={{ fontSize: '0.88rem' }}>Offline Album Artwork</strong>
+                    <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                      {coversSaved} saved offline · {coversMissing} missing/pending · {coversUnavailable} unavailable upstream (audio files are never re-downloaded or altered)
+                    </div>
+                  </div>
+                  <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {!artworkRepair.running ? (
+                      <>
+                        <button
+                          type="button"
+                          className="dp-btn dp-btn-sm dp-btn-primary"
+                          onClick={async () => {
+                            const res = await musicArtworkManager.repairOfflineArtwork({
+                              profileScope,
+                              servers: profileServers,
+                              settings,
+                              forceRefresh: false,
+                              respectWifiPreference: false,
+                            });
+                            void refreshOffline();
+                            pushToast(
+                              res.cancelled
+                                ? `Artwork repair cancelled (${res.repaired} repaired, ${res.alreadyValid} already valid).`
+                                : `Artwork repair complete: ${res.repaired} repaired, ${res.alreadyValid} valid, ${res.unavailableUpstream} unavailable upstream${res.failed ? `, ${res.failed} failed` : ''}.`
+                            );
+                          }}
+                        >
+                          <RefreshCw size={13} aria-hidden="true" /> Repair Missing Album Covers
+                        </button>
+                        {selectedTracksForRefresh.length > 0 && (
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            onClick={async () => {
+                              const res = await musicArtworkManager.repairOfflineArtwork({
+                                profileScope,
+                                servers: profileServers,
+                                settings,
+                                forceRefresh: true,
+                                trackKeys: Array.from(selectedOfflineArtworkIds),
+                                respectWifiPreference: false,
+                              });
+                              setSelectedOfflineArtworkIds(new Set());
+                              void refreshOffline();
+                              pushToast(`Refreshed ${res.processedTracks} selected track cover(s): ${res.repaired} updated, ${res.failed} failed.`);
+                            }}
+                          >
+                            <RefreshCw size={13} aria-hidden="true" /> Refresh Selected ({selectedTracksForRefresh.length})
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        onClick={() => musicArtworkManager.cancelArtworkRepair()}
+                      >
+                        <X size={13} aria-hidden="true" /> Cancel Repair
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {(artworkRepair.running || artworkRepair.phase === 'completed' || artworkRepair.phase === 'cancelled' || artworkRepair.phase === 'paused_offline') && artworkRepair.totalTracks > 0 && (
+                  <div className="dp-stack" style={{ gap: '0.25rem' }} role="status" aria-live="polite">
+                    <progress
+                      max={Math.max(1, artworkRepair.totalTracks)}
+                      value={artworkRepair.processedTracks}
+                      style={{ width: '100%', height: 8 }}
+                    />
+                    <div className="dp-muted" style={{ fontSize: '0.76rem' }}>
+                      {artworkRepair.running ? `Repairing: ${artworkRepair.currentLabel || 'Scanning…'} · ` : `Status: ${artworkRepair.phase} · `}
+                      {artworkRepair.processedTracks}/{artworkRepair.totalTracks} tracks · {artworkRepair.repaired} repaired · {artworkRepair.alreadyValid} valid · {artworkRepair.unavailableUpstream} unavailable · {artworkRepair.failed} failed
+                      {artworkRepair.skippedOffline ? ` · ${artworkRepair.skippedOffline} skipped offline` : ''}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {offlineRecords.length === 0 ? (
             <p className="dp-muted">
               No downloaded songs yet for this profile. Click the Download icon on any song, album, playlist, Smart Playlist, or Favorites to make it playable in airplane mode!
             </p>
           ) : (
             <div className="dp-stack" style={{ gap: '0.3rem' }}>
-              {offlineRecords.map((rec, idx) => (
-                <div key={rec.key} className="dp-music-track-row">
-                  <button
-                    type="button"
-                    className="dp-music-icon-btn"
-                    aria-label={`Play offline track ${rec.track.title}`}
-                    onClick={() => void musicPlayer.playQueue(offlineRecords.map((x) => x.track), idx, true)}
-                  >
-                    <Play size={14} aria-hidden="true" />
-                  </button>
-                  <div style={{ flex: 1 }}>
-                    <strong>{rec.track.title}</strong>
-                    <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
-                      {rec.track.artist} · {rec.track.album} · {fmtBytes(rec.sizeBytes)} · {rec.quality}
+              {offlineRecords.map((rec, idx) => {
+                const artStatus = rec.artworkStatus ?? (rec.artworkHash ? 'saved' : 'missing');
+                const artLabel =
+                  rec.artworkSource === 'manual_track'
+                    ? 'Cover: Custom Track'
+                    : rec.artworkSource === 'manual_album'
+                      ? 'Cover: Custom Album'
+                      : artStatus === 'saved'
+                        ? rec.artworkSource === 'embedded_audio'
+                          ? 'Cover: Embedded'
+                          : 'Cover: Saved Offline'
+                        : artStatus === 'unavailable_from_source'
+                          ? 'Cover: Unavailable Upstream'
+                          : artStatus === 'corrupted'
+                            ? 'Cover: Corrupted'
+                            : artStatus === 'failed'
+                              ? 'Cover: Retry Needed'
+                              : 'Cover: Missing';
+                const recServer = profileServers.find((s) => s.id === rec.serverId) ?? activeServer;
+                const isArtSelected = selectedOfflineArtworkIds.has(rec.trackId);
+                return (
+                  <div key={rec.key} className="dp-music-track-row">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${rec.track.title} for cover refresh`}
+                      checked={isArtSelected}
+                      onChange={() =>
+                        setSelectedOfflineArtworkIds((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(rec.trackId)) next.delete(rec.trackId);
+                          else next.add(rec.trackId);
+                          return next;
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="dp-music-icon-btn"
+                      aria-label={`Play offline track ${rec.track.title}`}
+                      onClick={() => void musicPlayer.playQueue(offlineRecords.map((x) => x.track), idx, true)}
+                    >
+                      <Play size={14} aria-hidden="true" />
+                    </button>
+                    <MusicArtwork
+                      profileScope={profileScope}
+                      server={recServer}
+                      settings={settings}
+                      track={rec.track}
+                      variant="thumb"
+                      size={40}
+                      allowRemoteFetch={false}
+                      iconKind="music"
+                    />
+                    <div style={{ flex: 1, minWidth: 160 }}>
+                      <strong>{rec.track.title}</strong>
+                      <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                        {rec.track.artist} · {rec.track.album} · {fmtBytes(rec.sizeBytes)} · {rec.quality}
+                      </div>
+                      <div className="dp-row" style={{ gap: '0.3rem', flexWrap: 'wrap', marginTop: 3 }}>
+                        <span className="dp-artwork-status-pill">Audio: Offline Ready</span>
+                        <span className={`dp-artwork-status-pill ${artStatus !== 'saved' ? 'is-warn' : ''}`}>{artLabel}</span>
+                      </div>
                     </div>
+                    <StarRatingControl
+                      mode="compact"
+                      halfStars={musicRatings.getCachedHalfStars(profileScope, rec.serverId, rec.trackId)}
+                      allowHalfStarMinimum={musicCfg.allowHalfStarMinimum}
+                      showSlider={false}
+                      showQuickButtons={false}
+                      onChange={(h) => void handleRateTrack(rec.track, h)}
+                    />
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      title="Add or change cover"
+                      aria-label={`Edit cover for ${rec.track.title}`}
+                      onClick={() =>
+                        setArtworkEditorTarget({
+                          initialScope: 'album',
+                          track: rec.track,
+                          albumTracks: offlineRecords
+                            .filter((x) => (rec.albumId && x.albumId === rec.albumId) || x.track.album === rec.track.album)
+                            .map((x) => x.track),
+                        })
+                      }
+                    >
+                      <ImagePlus size={13} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      title="Refresh cover for this track"
+                      aria-label={`Refresh cover for ${rec.track.title}`}
+                      onClick={async () => {
+                        const res = await musicArtworkManager.repairOfflineArtwork({
+                          profileScope,
+                          servers: profileServers,
+                          settings,
+                          forceRefresh: true,
+                          trackKeys: [rec.trackId],
+                          respectWifiPreference: false,
+                        });
+                        void refreshOffline();
+                        pushToast(res.repaired > 0 ? `Updated cover for "${rec.track.title}".` : `Cover status: ${res.unavailableUpstream ? 'unavailable from server' : res.alreadyValid ? 'already up to date' : 'could not fetch'}`);
+                      }}
+                    >
+                      <RefreshCw size={13} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-sm"
+                      aria-label={`Remove offline track ${rec.track.title}`}
+                      onClick={async () => {
+                        await offlineMusicManager.removeDownloadedTrack(profileScope, rec.serverId, rec.trackId);
+                        void refreshOffline();
+                      }}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                    </button>
                   </div>
-                  <StarRatingControl
-                    mode="compact"
-                    halfStars={musicRatings.getCachedHalfStars(profileScope, rec.serverId, rec.trackId)}
-                    allowHalfStarMinimum={musicCfg.allowHalfStarMinimum}
-                    showSlider={false}
-                    showQuickButtons={false}
-                    onChange={(h) => void handleRateTrack(rec.track, h)}
-                  />
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-sm"
-                    aria-label={`Remove offline track ${rec.track.title}`}
-                    onClick={async () => {
-                      await offlineMusicManager.removeDownloadedTrack(profileScope, rec.serverId, rec.trackId);
-                      void refreshOffline();
-                    }}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -2969,6 +3198,17 @@ export const MusicView: React.FC = () => {
           pushToast(msg);
           if (activeServer) setPlaylists(await fetchPlaylists(activeServer, { settings }).catch(() => playlists));
         }}
+      />
+
+      <ArtworkEditorModal
+        open={Boolean(artworkEditorTarget)}
+        target={artworkEditorTarget}
+        profileScope={profileScope}
+        server={activeServer}
+        settings={settings}
+        onClose={() => setArtworkEditorTarget(null)}
+        onSaved={() => void refreshOffline()}
+        onToast={(msg) => pushToast(msg)}
       />
     </div>
   );

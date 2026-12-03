@@ -4,6 +4,15 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.14] — December 2, 2026 — Phase 01 prerelease, offline artwork and synchronized manual cover management
+
+- **Durable offline artwork:** Downloaded songs now persist validated album and track artwork locally alongside offline audio so covers continue displaying offline, in airplane mode, or when the music server is unavailable.
+- **Non-destructive offline cover repair:** Existing downloaded libraries can backfill missing covers from the configured music server or read-only embedded tags (ID3v2, FLAC, MP4/M4A, Ogg/Opus) without redownloading, moving, or modifying audio files.
+- **Synchronized manual cover overrides:** Choose custom PNG, JPEG, or WebP cover art for an album or individual track with EXIF metadata stripping, dimension/pixel-bomb validation, album-vs-track precedence, reset-to-provider support, and automatic cross-device sync via immutable SHA-256 blobs.
+- **Unified playback & native media artwork:** Mini-player, full Now Playing overlay, queue, library grids/lists, home widget, Windows MediaSession, and Android Media3 notifications/lock-screen controls share one precedence resolver with verified local bytes and live in-place updates.
+- **Backup & Diagnostics:** Restore from backup adds a dedicated **Manual Music Covers** category while excluding regenerable provider artwork caches; Music Diagnostics and Offline Downloads add independent audio/cover status indicators and privacy-safe artwork diagnostics.
+- **Preserved compatibility:** No `dayplana-v2` IndexedDB or server SQLite schema version bump; isolated offline music metadata extends additively (`planaday-offline-music-meta-v1` v5 → v6).
+
 ## [5.0.13] — December 2, 2026 — Phase 01 prerelease, device credential and backup protection
 
 - Device sign-ins are saved to protected storage before settings are committed. Sync keeps the credential out of new live event URLs.

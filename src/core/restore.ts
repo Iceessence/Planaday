@@ -84,7 +84,7 @@ const KNOWN_RECORD_TYPES: Record<RecordType, true> = {
   custom_entity: true, game_project: true, game_entity: true, book_project: true, book_chapter: true,
   book_entity: true, kanban_board: true, kanban_card: true, whiteboard: true, code_project: true, code_snippet: true,
   photo_asset: true, pdf_doc: true, scanned_doc: true, file_folder: true, receipt: true, product_catalog: true,
-  product_alias: true, shopping_session: true,
+  product_alias: true, shopping_session: true, music_artwork_override: true,
 };
 
 export class RestoreError extends Error {
@@ -145,6 +145,13 @@ export interface BackupPreview {
     missingIds: string[];
     invalid: number;
     inertContent: number;
+  };
+  musicArtwork: {
+    overrides: number;
+    activeOverrides: number;
+    removedOverrides: number;
+    assetsIncluded: number;
+    assetsBytes: number;
   };
   settings: Array<{ id: SettingsRestoreCategory; keysInBackup: number; keysDiffering: number }>;
   categories: Array<{ id: RestoreCategory; label: string; description: string; defaultSelected: boolean; sensitive: boolean; available: boolean }>;
@@ -709,10 +716,38 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
   );
   if (accountMismatch) warnings.push('This backup was made by a different account. Sign in to that account to restore its records; settings can still be restored.');
 
-  const settingsSummary = RESTORE_CATEGORIES.filter(c => c.id !== 'records' && c.id !== 'attachments').map(category => {
+  const settingsSummary = RESTORE_CATEGORIES.filter(c => c.id !== 'records' && c.id !== 'attachments' && c.id !== 'music_artwork').map(category => {
     const keys = (Object.keys(settings) as Array<keyof AppSettings>).filter(key => SETTINGS_KEY_CLASS[key] === category.id);
     const differing = keys.filter(key => JSON.stringify(settings[key]) !== JSON.stringify(current?.[key])).length;
     return { id: category.id as SettingsRestoreCategory, keysInBackup: keys.length, keysDiffering: differing };
+  });
+
+  const artworkOverrideRecords = records.filter(record => record.type === 'music_artwork_override');
+  const plannerRecords = records.filter(record => record.type !== 'music_artwork_override');
+  const artworkBlobHashes = new Set<string>();
+  let activeArtworkOverrides = 0;
+  let removedArtworkOverrides = 0;
+  for (const ov of artworkOverrideRecords) {
+    const p = ov.payload as { state?: unknown; blobHash?: unknown } | undefined;
+    if (p?.state === 'removed') removedArtworkOverrides++;
+    else activeArtworkOverrides++;
+    if (typeof p?.blobHash === 'string' && /^[a-f0-9]{64}$/i.test(p.blobHash)) {
+      artworkBlobHashes.add(p.blobHash.toLowerCase());
+    }
+  }
+  const plannerBlobRefs = new Set<string>();
+  if (artworkBlobHashes.size > 0) {
+    for (const pr of plannerRecords) {
+      const text = JSON.stringify(pr.payload).toLowerCase();
+      for (const h of artworkBlobHashes) {
+        if (text.includes(h)) plannerBlobRefs.add(h);
+      }
+    }
+  }
+  const artworkAssets = attachments.filter(blob => artworkBlobHashes.has(blob.hash.toLowerCase()));
+  const plannerAttachments = attachments.filter(blob => {
+    const h = blob.hash.toLowerCase();
+    return !artworkBlobHashes.has(h) || plannerBlobRefs.has(h);
   });
 
   const estimatedBytes = archive.dataBytes + newAttachmentBytes;
@@ -721,8 +756,9 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
   if (sufficient === false) warnings.push('This device may not have enough free storage for this restore.');
 
   const available = (id: RestoreCategory) => {
-    if (id === 'records') return records.length > 0 || revisions.length > 0 || timeLedger.length > 0;
-    if (id === 'attachments') return attachments.length > 0;
+    if (id === 'records') return plannerRecords.length > 0 || revisions.length > 0 || timeLedger.length > 0;
+    if (id === 'attachments') return plannerAttachments.length > 0;
+    if (id === 'music_artwork') return artworkOverrideRecords.length > 0;
     return settingsSummary.some(entry => entry.id === id && entry.keysInBackup > 0);
   };
   const preview: BackupPreview = {
@@ -749,6 +785,13 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
     attachments: {
       listed: rawBlobs.length, included: attachments.length, bytes: attachments.reduce((sum, blob) => sum + blob.size, 0),
       alreadyOnThisDevice, missing, missingIds, invalid, inertContent,
+    },
+    musicArtwork: {
+      overrides: artworkOverrideRecords.length,
+      activeOverrides: activeArtworkOverrides,
+      removedOverrides: removedArtworkOverrides,
+      assetsIncluded: artworkAssets.length,
+      assetsBytes: artworkAssets.reduce((sum, blob) => sum + blob.size, 0),
     },
     settings: settingsSummary,
     categories: RESTORE_CATEGORIES.map(category => ({ ...category, available: available(category.id) })),
@@ -853,12 +896,38 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
   const skipped: RestoreReport['categoriesSkipped'] = [];
   const warnings = [...preview.warnings];
 
-  if (preview.accountMismatch && (requested.has('records') || requested.has('attachments'))) {
+  if (preview.accountMismatch && (requested.has('records') || requested.has('attachments') || requested.has('music_artwork'))) {
     throw new RestoreError('Sign in to the account that created this backup before restoring it.', 'ACCOUNT_MISMATCH');
   }
+  const artworkBlobHashes = new Set<string>();
+  for (const rec of staged.records) {
+    if (rec.type !== 'music_artwork_override') continue;
+    const h = (rec.payload as { blobHash?: unknown } | undefined)?.blobHash;
+    if (typeof h === 'string' && /^[a-f0-9]{64}$/i.test(h)) artworkBlobHashes.add(h.toLowerCase());
+  }
+  const plannerBlobRefs = new Set<string>();
+  if (artworkBlobHashes.size > 0) {
+    for (const rec of staged.records) {
+      if (rec.type === 'music_artwork_override') continue;
+      const text = JSON.stringify(rec.payload).toLowerCase();
+      for (const h of artworkBlobHashes) {
+        if (text.includes(h)) plannerBlobRefs.add(h);
+      }
+    }
+  }
+  const selectedRecords = staged.records.filter(rec =>
+    rec.type === 'music_artwork_override' ? requested.has('music_artwork') : requested.has('records')
+  );
+  const selectedAttachments = staged.attachments.filter(blob => {
+    const h = blob.hash.toLowerCase();
+    const isArtworkBlob = artworkBlobHashes.has(h);
+    const isPlannerBlob = !isArtworkBlob || plannerBlobRefs.has(h);
+    return (requested.has('music_artwork') && isArtworkBlob) || (requested.has('attachments') && isPlannerBlob);
+  });
+
   const availableBytes = await storageAvailableBytes();
-  const needed = Math.ceil(((requested.has('records') ? staged.dataBytes : 0) +
-    (requested.has('attachments') ? staged.attachments.reduce((sum, blob) => sum + blob.size, 0) : 0)) * 1.2);
+  const needed = Math.ceil((((requested.has('records') || requested.has('music_artwork')) ? staged.dataBytes : 0) +
+    selectedAttachments.reduce((sum, blob) => sum + blob.size, 0)) * 1.2);
   if (availableBytes !== null && needed > availableBytes) {
     throw new RestoreError('There is not enough free storage on this device to restore this backup. Nothing was changed.', 'INSUFFICIENT_STORAGE');
   }
@@ -888,9 +957,16 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
   let settingsKeysChanged: string[] = [];
   let expectedSettings: Partial<AppSettings> = {};
   let checkpointCreatedAt: string | null = null;
-  const restoreRecords = requested.has('records') && staged.records.length + staged.revisions.length + staged.timeLedger.length > 0;
-  const restoreAttachments = requested.has('attachments') && staged.attachments.length > 0;
-  if (requested.has('attachments') && !staged.attachments.length) skipped.push({ id: 'attachments', reason: 'The backup contains no attachment files.' });
+  const hasPlannerRecords = staged.records.some(r => r.type !== 'music_artwork_override') || staged.revisions.length > 0 || staged.timeLedger.length > 0;
+  const hasArtworkOverrides = staged.records.some(r => r.type === 'music_artwork_override');
+  const restoreAnyRecords = selectedRecords.length > 0 || (requested.has('records') && (staged.revisions.length > 0 || staged.timeLedger.length > 0));
+  const restoreAttachments = selectedAttachments.length > 0;
+  if (requested.has('attachments') && !staged.attachments.some(b => !artworkBlobHashes.has(b.hash.toLowerCase()) || plannerBlobRefs.has(b.hash.toLowerCase()))) {
+    skipped.push({ id: 'attachments', reason: 'The backup contains no attachment files.' });
+  }
+  if (requested.has('music_artwork') && !hasArtworkOverrides) {
+    skipped.push({ id: 'music_artwork', reason: 'The backup contains no manual music covers.' });
+  }
 
   await db.transaction('rw', [db.records, db.revisions, db.timeLedger, db.settings, db.outbox, db.blobs], async () => {
     const now = new Date().toISOString();
@@ -906,14 +982,14 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
       replacedRecords: [], addedRecords: [], previousSettings: {}, restoredSettings: {},
     };
 
-    if (restoreRecords) {
-      const existing = staged.records.length ? await db.records.bulkGet(staged.records.map(record => record.id)) : [];
+    if (restoreAnyRecords) {
+      const existing = selectedRecords.length ? await db.records.bulkGet(selectedRecords.map(record => record.id)) : [];
       const toWrite: LifeRecord[] = [];
       const priorRecords = new Map(existing.filter(record => record !== undefined).map(record => [record.id, record]));
       const allowedWorkspaces = new Set(current.workspaces.map(workspace => workspace.id));
       allowedWorkspaces.add(current.activeWorkspaceId);
       const unauthorized = new Set<string>();
-      staged.records.forEach((backupRecord, index) => {
+      selectedRecords.forEach((backupRecord, index) => {
         const local = existing[index];
         if (current.signedInUserId && (!allowedWorkspaces.has(backupRecord.workspaceId) ||
             backupRecord.sharePermission || local?.sharePermission ||
@@ -966,13 +1042,13 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
       if (toWrite.length) await db.records.bulkPut(toWrite);
       written.push(...toWrite);
 
-      if (staged.revisions.length) {
+      if (requested.has('records') && staged.revisions.length) {
         const present = await db.revisions.bulkGet(staged.revisions.map(revision => revision.id));
         const missingRevisions = staged.revisions.filter((revision, index) => !present[index] && !unauthorized.has(revision.recordId));
         if (missingRevisions.length) await db.revisions.bulkPut(missingRevisions);
         revisionsAdded = missingRevisions.length;
       }
-      if (staged.timeLedger.length) {
+      if (requested.has('records') && staged.timeLedger.length) {
         const present = await db.timeLedger.bulkGet(staged.timeLedger.map(entry => entry.id));
         const entries = staged.timeLedger.filter((_, index) => !present[index]);
         if (entries.length) await db.timeLedger.bulkPut(entries);
@@ -986,9 +1062,9 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     }
 
     if (restoreAttachments) {
-      const present = await db.blobs.bulkGet(staged.attachments.map(blob => blob.hash));
+      const present = await db.blobs.bulkGet(selectedAttachments.map(blob => blob.hash));
       const fresh: BlobRecord[] = [];
-      staged.attachments.forEach((blob, index) => {
+      selectedAttachments.forEach((blob, index) => {
         if (present[index]) {
           attachments.alreadyPresent++;
           return;
@@ -1027,12 +1103,12 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
 
   for (const category of requested) {
     if (skipped.some(entry => entry.id === category)) continue;
-    if (category === 'records' || category === 'attachments' || category === 'connections') continue;
+    if (category === 'records' || category === 'attachments' || category === 'music_artwork' || category === 'connections') continue;
     if (!preview.settings.some(entry => entry.id === category && entry.keysInBackup > 0)) {
       skipped.push({ id: category, reason: 'The backup has no settings in this category.' });
     }
   }
-  if (requested.has('records') && !restoreRecords) skipped.push({ id: 'records', reason: 'The backup contains no records.' });
+  if (requested.has('records') && !hasPlannerRecords) skipped.push({ id: 'records', reason: 'The backup contains no records.' });
   if (records.unauthorized) warnings.push(`${records.unauthorized} records were skipped because their account, ownership, or workspace could not be verified.`);
   if (requested.has('workspaces') && staged.targetUserId) {
     skipped.push({ id: 'workspaces', reason: 'Workspace assignments are managed by the signed-in server.' });
@@ -1046,9 +1122,12 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     if (wrong) verificationProblems.push(`${wrong} restored record(s) did not read back as written.`);
   }
   if (attachments.added) {
-    const blobs = await db.blobs.bulkGet(staged.attachments.map(blob => blob.hash));
+    const blobs = await db.blobs.bulkGet(selectedAttachments.map(blob => blob.hash));
     const absent = blobs.filter(blob => !blob).length;
     if (absent) verificationProblems.push(`${absent} restored attachment(s) are not present.`);
+  }
+  if (written.some(r => r.type === 'music_artwork_override') && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('planaday:artwork-restored'));
   }
   if (settingsKeysChanged.length) {
     const after = await db.settings.get('app-settings');
@@ -1155,6 +1234,9 @@ export async function undoLastRestore(): Promise<{ recordsReverted: number; reco
     if (Object.keys(revert).length) await db.settings.put(mergeSettingsObject(current, revert));
     await db.settings.delete(RESTORE_CHECKPOINT_ID);
   });
+  if ((recordsReverted > 0 || recordsTrashed > 0) && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('planaday:artwork-restored'));
+  }
   return { recordsReverted, recordsTrashed, settingsReverted: Object.keys(revert).sort(), skippedChangedSince };
 }
 

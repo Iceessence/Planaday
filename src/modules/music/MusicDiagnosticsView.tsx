@@ -1,14 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   Copy,
   Download,
   EyeOff,
+  Image as ImageIcon,
   Play,
+  RefreshCw,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import type { EnrichedLibraryTrack } from '../../core/musicCatalog';
+import { musicArtworkManager, type ArtworkDiagnosticsSummary } from '../../core/musicArtwork';
 import {
   buildLibraryHealthReport,
   detectDuplicateTracks,
@@ -22,10 +26,13 @@ import { getLocalDateIso } from '../../core/musicAnalytics';
 import { formatHalfStars } from '../../core/musicRatings';
 import type { NavidromeTrack } from '../../core/navidrome';
 import type { DownloadJobProgress, OfflineTrackRecord } from '../../core/offlineMusic';
-import type { MusicConfig } from '../../core/types';
+import type { AppSettings, MusicConfig, NavidromeServerConfig } from '../../core/types';
 
 interface MusicDiagnosticsViewProps {
   profileScope: string;
+  activeServer?: NavidromeServerConfig | null;
+  profileServers?: NavidromeServerConfig[];
+  settings?: AppSettings | null;
   musicCfg: MusicConfig;
   enrichedTracks: EnrichedLibraryTrack[];
   offlineRecords: OfflineTrackRecord[];
@@ -34,6 +41,7 @@ interface MusicDiagnosticsViewProps {
   onExcludedDuplicatesChanged: () => void;
   onPatchMusic: (patch: Partial<MusicConfig>) => void;
   onPlayTrack: (track: NavidromeTrack) => void;
+  onRefreshOffline?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -80,6 +88,9 @@ function downloadFile(filename: string, text: string, mime: string) {
 
 export const MusicDiagnosticsView: React.FC<MusicDiagnosticsViewProps> = ({
   profileScope,
+  activeServer = null,
+  profileServers = [],
+  settings = null,
   musicCfg,
   enrichedTracks,
   offlineRecords,
@@ -88,13 +99,28 @@ export const MusicDiagnosticsView: React.FC<MusicDiagnosticsViewProps> = ({
   onExcludedDuplicatesChanged,
   onPatchMusic,
   onPlayTrack,
+  onRefreshOffline,
   onToast,
 }) => {
-  const [subTab, setSubTab] = useState<'health' | 'duplicates'>('health');
+  const [subTab, setSubTab] = useState<'health' | 'duplicates' | 'artwork'>('health');
   const [catFilter, setCatFilter] = useState<LibraryHealthIssueCategory | 'all'>('all');
   const [sevFilter, setSevFilter] = useState<'all' | 'error' | 'warning' | 'info'>('all');
   const [search, setSearch] = useState('');
   const [dupFilter, setDupFilter] = useState<'all' | 'exact' | 'variants'>('all');
+  const artworkVer = useSyncExternalStore(musicArtworkManager.subscribe, musicArtworkManager.getVersion);
+  const repairState = useSyncExternalStore(musicArtworkManager.subscribe, musicArtworkManager.getRepairProgress);
+  const [artworkDiag, setArtworkDiag] = useState<ArtworkDiagnosticsSummary | null>(null);
+
+  useEffect(() => {
+    if (subTab !== 'artwork') return;
+    let cancelled = false;
+    void musicArtworkManager.getDiagnosticsSummary(profileScope, settings).then((summary) => {
+      if (!cancelled) setArtworkDiag(summary);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [subTab, profileScope, settings, artworkVer, offlineRecords.length]);
 
   const health = useMemo(
     () =>
@@ -151,6 +177,9 @@ export const MusicDiagnosticsView: React.FC<MusicDiagnosticsViewProps> = ({
         </button>
         <button type="button" role="tab" aria-selected={subTab === 'duplicates'} className="dp-music-tab" onClick={() => setSubTab('duplicates')}>
           Duplicate Detector ({dupGroups.length} groups · {excludedDuplicateIds.size} excluded)
+        </button>
+        <button type="button" role="tab" aria-selected={subTab === 'artwork'} className="dp-music-tab" onClick={() => setSubTab('artwork')}>
+          <ImageIcon size={13} aria-hidden="true" /> Artwork Diagnostics ({offlineRecords.length})
         </button>
       </div>
 
@@ -348,6 +377,125 @@ export const MusicDiagnosticsView: React.FC<MusicDiagnosticsViewProps> = ({
                 </div>
               ))}
             </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'artwork' && (
+        <div className="dp-card dp-stack" style={{ gap: '0.75rem' }}>
+          <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div>
+              <strong><ImageIcon size={15} style={{ verticalAlign: '-2px' }} aria-hidden="true" /> Offline Artwork &amp; Manual Cover Diagnostics</strong>
+              <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                Privacy-safe diagnostics: tokens, passwords, authenticated URLs, and private filesystem paths are never included.
+              </div>
+            </div>
+            <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
+              {!repairState.running ? (
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm dp-btn-primary"
+                  onClick={async () => {
+                    const servers = profileServers.length ? profileServers : activeServer ? [activeServer] : [];
+                    const res = await musicArtworkManager.repairOfflineArtwork({
+                      profileScope,
+                      servers,
+                      settings,
+                      forceRefresh: false,
+                      respectWifiPreference: false,
+                    });
+                    onRefreshOffline?.();
+                    onToast(`Artwork repair finished: ${res.repaired} repaired, ${res.alreadyValid} valid, ${res.unavailableUpstream} unavailable upstream.`);
+                  }}
+                >
+                  <RefreshCw size={13} aria-hidden="true" /> Repair Missing Covers
+                </button>
+              ) : (
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => musicArtworkManager.cancelArtworkRepair()}>
+                  <X size={13} aria-hidden="true" /> Cancel Repair
+                </button>
+              )}
+              {artworkDiag && (
+                <>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={async () => {
+                      const text = musicArtworkManager.formatSanitizedDiagnosticsText(artworkDiag);
+                      try {
+                        await navigator.clipboard?.writeText(text);
+                        onToast('Copied sanitized artwork diagnostics to clipboard.');
+                      } catch {
+                        downloadFile(`planaday-artwork-diagnostics-${getLocalDateIso()}.txt`, text, 'text/plain;charset=utf-8');
+                      }
+                    }}
+                  >
+                    <Copy size={13} aria-hidden="true" /> Copy Sanitized Summary
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() =>
+                      downloadFile(
+                        `planaday-artwork-diagnostics-${getLocalDateIso()}.json`,
+                        JSON.stringify(artworkDiag, null, 2),
+                        'application/json'
+                      )
+                    }
+                  >
+                    <Download size={13} aria-hidden="true" /> Export JSON
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {artworkDiag ? (
+            <>
+              <div className="dp-stats-kpi-grid">
+                <div className="dp-stats-kpi"><span className="dp-muted">Offline Tracks</span><strong>{artworkDiag.offlineTracksTotal}</strong></div>
+                <div className="dp-stats-kpi"><span className="dp-muted">Covers Saved</span><strong>{artworkDiag.coversSaved}</strong></div>
+                <div className="dp-stats-kpi"><span className="dp-muted">Missing / Pending</span><strong>{artworkDiag.coversMissing + artworkDiag.coversPending}</strong></div>
+                <div className="dp-stats-kpi"><span className="dp-muted">Unavailable Upstream</span><strong>{artworkDiag.coversUnavailableUpstream}</strong></div>
+                <div className="dp-stats-kpi"><span className="dp-muted">Failed / Corrupted</span><strong>{artworkDiag.coversFailed + artworkDiag.coversCorrupted}</strong></div>
+                <div className="dp-stats-kpi"><span className="dp-muted">Manual Overrides</span><strong>{artworkDiag.manualOverridesActive} ({artworkDiag.manualAlbumOverrides} album · {artworkDiag.manualTrackOverrides} track)</strong></div>
+                <div className="dp-stats-kpi"><span className="dp-muted">Pinned Artwork</span><strong>{artworkDiag.pinnedAssetCount} ({(artworkDiag.pinnedAssetBytes / 1024).toFixed(1)} KB)</strong></div>
+                <div className="dp-stats-kpi"><span className="dp-muted">Unpinned Cache</span><strong>{artworkDiag.cachedAssetCount} ({(artworkDiag.cachedAssetBytes / 1024).toFixed(1)} KB)</strong></div>
+              </div>
+
+              <div className="dp-muted" style={{ fontSize: '0.76rem' }}>
+                <strong>Precedence:</strong> {artworkDiag.precedence.join(' → ')}
+              </div>
+
+              {artworkDiag.tracks.length > 0 && (
+                <div className="dp-stack" style={{ gap: '0.3rem' }}>
+                  <strong style={{ fontSize: '0.84rem' }}>Offline Track Artwork Status ({artworkDiag.tracks.length})</strong>
+                  {artworkDiag.tracks.slice(0, 80).map((t) => (
+                    <div key={`${t.logicalLibraryId}:${t.trackId}`} className="dp-music-completion-row">
+                      <div className="dp-row-between" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <strong>{t.title} — <span className="dp-muted">{t.album}</span></strong>
+                        <div className="dp-row" style={{ gap: '0.3rem', flexWrap: 'wrap' }}>
+                          <span className="dp-badge">Audio: {t.audioDownloaded ? 'Downloaded' : 'Unverified'}</span>
+                          <span className="dp-badge">Source: {t.artworkSource}</span>
+                          <span className="dp-badge">Status: {t.artworkStatus}</span>
+                        </div>
+                      </div>
+                      <div className="dp-muted" style={{ fontSize: '0.74rem' }}>
+                        Local: {t.localAvailable ? 'Yes' : 'No'} · Dimensions: {t.dimensions} · Size: {(t.sizeBytes / 1024).toFixed(1)} KB · Rev: {t.cacheRevision} · Hash: {t.hashPrefix}
+                        {t.lastSuccessAt ? ` · Last OK: ${new Date(t.lastSuccessAt).toLocaleString()}` : ''}
+                      </div>
+                      {t.lastError && (
+                        <div className="dp-muted" style={{ fontSize: '0.73rem', color: 'var(--dp-danger, #b3261e)' }}>
+                          Last error (sanitized): {t.lastError}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="dp-muted">Loading artwork diagnostics…</div>
           )}
         </div>
       )}

@@ -45,6 +45,7 @@ export function recordTypeToView(type: RecordType): NavView {
     case 'medication': case 'workout': case 'wellness_log': return 'health';
     case 'food_log': return 'meals';
     case 'media_item': case 'hobby_project': return 'media';
+    case 'music_artwork_override': return 'music';
     case 'review_card': return 'learning';
     case 'household_member': return 'household';
     case 'custom_space': return 'spaces';

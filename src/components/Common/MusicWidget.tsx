@@ -6,6 +6,7 @@ import { musicPlayer } from '../../core/musicPlayer';
 import { formatHalfStars } from '../../core/musicRatings';
 import { fetchPlaylistDetail, getServersForActiveProfile, type NavidromeTrack } from '../../core/navidrome';
 import { getOfflineProfileScope, offlineMusicDb, offlineMusicManager } from '../../core/offlineMusic';
+import { MusicArtwork } from '../../modules/music/MusicArtwork';
 
 function openSavedMusicView(viewId: string, setActiveView: (v: 'music') => void) {
   try {
@@ -76,10 +77,22 @@ export const MusicWidget: React.FC<{ title?: string; compact?: boolean; savedVie
 
         {snap.currentTrack ? (
           <div className="dp-row-between" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{snap.currentTrack.title}</div>
-              <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
-                {snap.currentTrack.artist} · {snap.currentTrack.album}
+            <div className="dp-row" style={{ gap: '0.55rem', minWidth: 0, flex: 1, alignItems: 'center' }}>
+              <MusicArtwork
+                profileScope={profileScope}
+                server={activeServer}
+                settings={settings}
+                track={snap.currentTrack}
+                resolvedOverride={snap.currentArtwork}
+                variant="thumb"
+                size={42}
+                iconKind="music"
+              />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{snap.currentTrack.title}</div>
+                <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                  {snap.currentTrack.artist} · {snap.currentTrack.album}
+                </div>
               </div>
             </div>
             <div className="dp-row" style={{ gap: '0.25rem' }}>

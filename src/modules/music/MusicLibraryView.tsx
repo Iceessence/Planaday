@@ -27,6 +27,7 @@ import { musicPlayer } from '../../core/musicPlayer';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import type { NavidromeTrack } from '../../core/navidrome';
 import type { MusicConfig, MusicSavedLibraryView, NavidromeServerConfig } from '../../core/types';
+import { MusicArtwork } from './MusicArtwork';
 import { StarRatingControl } from './StarRatingControl';
 
 function fmtDur(sec: number): string {
@@ -849,6 +850,16 @@ export const MusicLibraryView: React.FC<MusicLibraryViewProps> = ({
                 >
                   <Play size={14} aria-hidden="true" />
                 </button>
+                {(viewStyle === 'list' || viewStyle === 'detailed') && (
+                  <MusicArtwork
+                    profileScope={profileScope}
+                    server={activeServer}
+                    track={t}
+                    variant="thumb"
+                    size={36}
+                    iconKind="music"
+                  />
+                )}
                 <div style={{ flex: 1, minWidth: 160, cursor: 'pointer' }} onClick={() => setExpandedRowId(isExpanded ? null : t.id)}>
                   <div style={{ fontWeight: isCurrent ? 700 : 600, fontSize: '0.9rem' }}>
                     {t.title}

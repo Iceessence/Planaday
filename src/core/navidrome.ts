@@ -363,7 +363,39 @@ function buildDirectSubsonicUrl(
 
 // Remember the last healthy URL per serverId so failover doesn't stall subsequent requests
 const healthyUrlCache = new Map<string, string>();
-const coverUrlCache = new Map<string, string>();
+interface CachedCoverUrlEntry {
+  url: string;
+  expiresAtMs: number;
+  baseUrl: string;
+  viaProxy: boolean;
+}
+const COVER_URL_CACHE_MAX = 400;
+const PROXY_COVER_URL_TTL_MS = 10 * 60 * 1000; // Strictly shorter than 30-min server ticket TTL
+const DIRECT_COVER_URL_TTL_MS = 30 * 60 * 1000;
+const coverUrlCache = new Map<string, CachedCoverUrlEntry>();
+
+export function invalidateNavidromeUrlCaches(serverId?: string): void {
+  if (!serverId) {
+    coverUrlCache.clear();
+    healthyUrlCache.clear();
+    return;
+  }
+  healthyUrlCache.delete(serverId);
+  const prefix = `${serverId}:`;
+  for (const key of coverUrlCache.keys()) {
+    if (key.startsWith(prefix)) coverUrlCache.delete(key);
+  }
+}
+
+function putCoverUrlCache(key: string, entry: CachedCoverUrlEntry): void {
+  if (coverUrlCache.has(key)) coverUrlCache.delete(key);
+  coverUrlCache.set(key, entry);
+  while (coverUrlCache.size > COVER_URL_CACHE_MAX) {
+    const oldest = coverUrlCache.keys().next().value;
+    if (!oldest) break;
+    coverUrlCache.delete(oldest);
+  }
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapRawTrack(serverId: string, raw: Record<string, any>): NavidromeTrack {
@@ -504,7 +536,7 @@ export async function navidromeCall<T = Record<string, unknown>>(
     opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
     try {
       const directUrl = buildDirectSubsonicUrl(url, server.username, password, server.authMode || 'token', endpoint, params);
-      const res = await fetchImpl(directUrl, { method: 'GET', signal: ctrl.signal });
+      const res = await fetchImpl(directUrl, { method: 'GET', redirect: 'error', signal: ctrl.signal });
       if (!res.ok) {
         lastError = `Navidrome HTTP ${res.status}`;
         continue;
@@ -580,17 +612,22 @@ export async function resolveNavidromeMediaUrl(
   opts: {
     settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
     fetchImpl?: typeof fetch;
+    bypassCache?: boolean;
   } = {}
 ): Promise<string> {
-  const cacheKey = endpoint === 'getCoverArt' ? `${server.id}:${String(params.id || '')}:${String(params.size || '')}` : '';
-  if (cacheKey && coverUrlCache.has(cacheKey)) {
-    return coverUrlCache.get(cacheKey)!;
-  }
-
-  const password = (await loadNavidromePassword(server.id)).trim();
   const candidates = getCandidateNavidromeUrls(server);
   const preferred = healthyUrlCache.get(server.id);
   const url = preferred && candidates.includes(preferred) ? preferred : candidates[0];
+  const cacheKey = endpoint === 'getCoverArt' ? `${server.id}:${String(params.id || '')}:${String(params.size || '')}` : '';
+  if (cacheKey && !opts.bypassCache) {
+    const cached = coverUrlCache.get(cacheKey);
+    if (cached && cached.expiresAtMs > Date.now() && (!url || cached.baseUrl === url)) {
+      return cached.url;
+    }
+    if (cached) coverUrlCache.delete(cacheKey);
+  }
+
+  const password = (await loadNavidromePassword(server.id)).trim();
   if (!url || !password) return '';
 
   const fetchImpl = opts.fetchImpl ?? fetch;
@@ -613,7 +650,14 @@ export async function resolveNavidromeMediaUrl(
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; urlPath?: string };
       if (res.ok && json.ok && json.urlPath) {
         const ticketUrl = `${proxy.base}${json.urlPath}`;
-        if (cacheKey) coverUrlCache.set(cacheKey, ticketUrl);
+        if (cacheKey) {
+          putCoverUrlCache(cacheKey, {
+            url: ticketUrl,
+            expiresAtMs: Date.now() + PROXY_COVER_URL_TTL_MS,
+            baseUrl: url,
+            viaProxy: true,
+          });
+        }
         return ticketUrl;
       }
     } catch {
@@ -622,8 +666,267 @@ export async function resolveNavidromeMediaUrl(
   }
 
   const direct = buildDirectSubsonicUrl(url, server.username, password, server.authMode || 'token', endpoint, params);
-  if (cacheKey) coverUrlCache.set(cacheKey, direct);
+  if (cacheKey) {
+    putCoverUrlCache(cacheKey, {
+      url: direct,
+      expiresAtMs: Date.now() + DIRECT_COVER_URL_TTL_MS,
+      baseUrl: url,
+      viaProxy: false,
+    });
+  }
   return direct;
+}
+
+export type NavidromeCoverFetchOutcome =
+  | {
+      ok: true;
+      bytes: Uint8Array;
+      contentType: string;
+      activeUrl: string;
+      viaProxy: boolean;
+    }
+  | {
+      ok: false;
+      reason: 'unavailable_from_source' | 'auth_error' | 'network_error' | 'invalid_response' | 'untrusted_redirect' | 'unconfigured';
+      status?: number;
+      error: string;
+    };
+
+/**
+ * Fetches verified cover artwork bytes from Navidrome via the trusted proxy or direct endpoints,
+ * failing over across configured LAN / Tailscale / MagicDNS / remote URLs with `redirect: 'error'`
+ * so credentials are NEVER forwarded to an untrusted redirect or arbitrary image host.
+ */
+export async function fetchNavidromeCoverArtBytes(
+  server: NavidromeServerConfig,
+  coverId: string,
+  size = 512,
+  opts: {
+    settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
+    fetchImpl?: typeof fetch;
+    signal?: AbortSignal;
+    maxBytes?: number;
+  } = {}
+): Promise<NavidromeCoverFetchOutcome> {
+  const cleanCoverId = (coverId || '').trim();
+  if (!cleanCoverId) {
+    return { ok: false, reason: 'unavailable_from_source', error: 'No provider cover identifier.' };
+  }
+  const password = (await loadNavidromePassword(server.id)).trim();
+  const candidates = getCandidateNavidromeUrls(server);
+  if (!candidates.length || !server.username?.trim() || !password) {
+    return { ok: false, reason: 'unconfigured', error: 'Navidrome server credentials or endpoint unavailable.' };
+  }
+
+  const preferred = healthyUrlCache.get(server.id);
+  const ordered = preferred && candidates.includes(preferred)
+    ? [preferred, ...candidates.filter((u) => u !== preferred)]
+    : candidates;
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const timeoutMs = Math.max(3000, Math.min(20000, server.timeoutMs ?? 10000));
+  const maxBytes = opts.maxBytes ?? 10 * 1024 * 1024;
+  const proxy = server.useServerProxy ? await resolvePlanadayProxyConnection(opts.settings, fetchImpl) : null;
+
+  let lastFailure: NavidromeCoverFetchOutcome = {
+    ok: false,
+    reason: 'network_error',
+    error: 'Could not reach Navidrome server for artwork.',
+  };
+
+  const readBoundedImageResponse = async (
+    res: Response,
+    activeUrl: string,
+    viaProxy: boolean
+  ): Promise<NavidromeCoverFetchOutcome | null> => {
+    if (res.status >= 300 && res.status < 400) {
+      return {
+        ok: false,
+        reason: 'untrusted_redirect',
+        status: res.status,
+        error: 'Blocked redirect on authenticated artwork request.',
+      };
+    }
+    if (res.status === 401 || res.status === 403) {
+      return {
+        ok: false,
+        reason: 'auth_error',
+        status: res.status,
+        error: 'Navidrome artwork request failed authentication.',
+      };
+    }
+    if (res.status === 404 || res.status === 410) {
+      return {
+        ok: false,
+        reason: 'unavailable_from_source',
+        status: res.status,
+        error: 'Artwork is not available from the music server.',
+      };
+    }
+    if (!res.ok) {
+      lastFailure = {
+        ok: false,
+        reason: 'network_error',
+        status: res.status,
+        error: `Artwork server responded with HTTP ${res.status}.`,
+      };
+      return null;
+    }
+
+    const ct = (res.headers?.get?.('content-type') || '').split(';')[0].trim().toLowerCase();
+    // Subsonic returns HTTP 200 with application/json or text/xml when cover art is missing (code 70) or auth failed (code 40)
+    if (ct.includes('json') || ct.includes('xml') || ct.includes('html') || ct.startsWith('text/')) {
+      const txt = await res.text().catch(() => '');
+      if (/code"?\s*[:=]\s*"?40\b|wrong username|auth/i.test(txt)) {
+        return {
+          ok: false,
+          reason: 'auth_error',
+          status: 401,
+          error: 'Navidrome rejected artwork authentication.',
+        };
+      }
+      if (/code"?\s*[:=]\s*"?70\b|not found|cover art/i.test(txt)) {
+        return {
+          ok: false,
+          reason: 'unavailable_from_source',
+          status: 404,
+          error: 'No cover art exists for this item on Navidrome.',
+        };
+      }
+      return {
+        ok: false,
+        reason: 'invalid_response',
+        status: res.status,
+        error: 'Server returned non-image content instead of album artwork.',
+      };
+    }
+
+    const declaredLen = Number(res.headers?.get?.('content-length') || 0);
+    if (declaredLen > maxBytes) {
+      return {
+        ok: false,
+        reason: 'invalid_response',
+        error: 'Provider artwork exceeds safe size limit.',
+      };
+    }
+    const ab = await res.arrayBuffer();
+    if (ab.byteLength === 0) {
+      return {
+        ok: false,
+        reason: 'unavailable_from_source',
+        error: 'Server returned empty artwork.',
+      };
+    }
+    if (ab.byteLength > maxBytes) {
+      return {
+        ok: false,
+        reason: 'invalid_response',
+        error: 'Provider artwork exceeds safe size limit.',
+      };
+    }
+    healthyUrlCache.set(server.id, activeUrl);
+    return {
+      ok: true,
+      bytes: new Uint8Array(ab),
+      contentType: ct || 'application/octet-stream',
+      activeUrl,
+      viaProxy,
+    };
+  };
+
+  for (const baseUrl of ordered) {
+    if (opts.signal?.aborted) {
+      return { ok: false, reason: 'network_error', error: 'Artwork request cancelled.' };
+    }
+
+    if (proxy) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      const onOuterAbort = () => ctrl.abort();
+      opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
+      try {
+        const ticketRes = await fetchImpl(`${proxy.base}/api/navidrome/ticket`, {
+          method: 'POST',
+          headers: proxy.headers,
+          redirect: 'error',
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            baseUrl,
+            username: server.username,
+            password,
+            authMode: server.authMode || 'token',
+            endpoint: 'getCoverArt',
+            params: { id: cleanCoverId, size },
+          }),
+        });
+        if (ticketRes.status === 401 || ticketRes.status === 403) {
+          return { ok: false, reason: 'auth_error', status: ticketRes.status, error: 'Planaday proxy authentication expired.' };
+        }
+        const ticketJson = (await ticketRes.json().catch(() => ({}))) as { ok?: boolean; urlPath?: string };
+        if (ticketRes.ok && ticketJson.ok && ticketJson.urlPath) {
+          const mediaRes = await fetchImpl(`${proxy.base}${ticketJson.urlPath}`, {
+            method: 'GET',
+            redirect: 'error',
+            signal: ctrl.signal,
+          });
+          const outcome = await readBoundedImageResponse(mediaRes, baseUrl, true);
+          if (outcome) {
+            if (outcome.ok || outcome.reason === 'unavailable_from_source' || outcome.reason === 'auth_error' || outcome.reason === 'untrusted_redirect') {
+              return outcome;
+            }
+            lastFailure = outcome;
+          }
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (/redirect/i.test(msg)) {
+          return { ok: false, reason: 'untrusted_redirect', error: 'Blocked redirect on artwork request.' };
+        }
+        lastFailure = { ok: false, reason: 'network_error', error: 'Artwork proxy fetch failed.' };
+      } finally {
+        clearTimeout(timer);
+        opts.signal?.removeEventListener('abort', onOuterAbort);
+      }
+    }
+
+    // Direct trusted Navidrome endpoint (never follows untrusted redirects!)
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const onOuterAbort = () => ctrl.abort();
+    opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
+    try {
+      const directUrl = buildDirectSubsonicUrl(
+        baseUrl,
+        server.username,
+        password,
+        server.authMode || 'token',
+        'getCoverArt',
+        { id: cleanCoverId, size }
+      );
+      const res = await fetchImpl(directUrl, {
+        method: 'GET',
+        redirect: 'error',
+        signal: ctrl.signal,
+      });
+      const outcome = await readBoundedImageResponse(res, baseUrl, false);
+      if (outcome) {
+        if (outcome.ok || outcome.reason === 'unavailable_from_source' || outcome.reason === 'auth_error' || outcome.reason === 'untrusted_redirect') {
+          return outcome;
+        }
+        lastFailure = outcome;
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (/redirect/i.test(msg)) {
+        return { ok: false, reason: 'untrusted_redirect', error: 'Blocked redirect on authenticated artwork request.' };
+      }
+      lastFailure = { ok: false, reason: 'network_error', error: 'Direct Navidrome artwork request failed.' };
+    } finally {
+      clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', onOuterAbort);
+    }
+  }
+
+  return lastFailure;
 }
 
 // --- Comprehensive Library API Helpers ---

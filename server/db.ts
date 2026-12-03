@@ -36,6 +36,12 @@ function computeServerDedupeKey(rec: ServerLifeRecord): string | null {
     const key = String(payload.importKey || payload.idempotencyKey || '').trim();
     if (key) return `receipt:${profile}:${key}`;
   }
+  if (rec.type === 'music_artwork_override') {
+    const lib = String(payload.logicalLibraryId || '').trim();
+    const scope = String(payload.targetScope || '').trim();
+    const target = String(payload.targetId || '').trim();
+    if (lib && scope && target) return `music_artwork:${profile}:${lib}:${scope}:${target}`;
+  }
   return null;
 }
 

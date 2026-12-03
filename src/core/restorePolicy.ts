@@ -16,7 +16,7 @@ export type SettingsRestoreCategory =
 /** device: identity, sign-in, licence and sync cursor state of this installation. secret: credentials. */
 export type SettingsKeyClass = SettingsRestoreCategory | 'device' | 'secret';
 
-export type RestoreCategory = 'records' | 'attachments' | SettingsRestoreCategory;
+export type RestoreCategory = 'records' | 'attachments' | 'music_artwork' | SettingsRestoreCategory;
 
 export const SETTINGS_KEY_CLASS: Record<keyof AppSettings, SettingsKeyClass> = {
   id: 'device',
@@ -169,6 +169,7 @@ export interface RestoreCategoryInfo {
 export const RESTORE_CATEGORIES: readonly RestoreCategoryInfo[] = [
   { id: 'records', label: 'Planner records', description: 'Tasks, events, notes, chores and every other planner item, with their revision history and time ledger.', defaultSelected: true, sensitive: false },
   { id: 'attachments', label: 'Attachments', description: 'Photos, documents and other files saved in the backup (ZIP backups only).', defaultSelected: true, sensitive: false },
+  { id: 'music_artwork', label: 'Manual music covers', description: 'User-selected album and track cover overrides and their custom cover images. Regenerable provider caches are not backed up.', defaultSelected: true, sensitive: false },
   { id: 'appearance', label: 'Appearance', description: 'Theme, paper, fonts, density and clock style.', defaultSelected: true, sensitive: false },
   { id: 'preferences', label: 'Planner preferences', description: 'Date, time, calendar, diary and planning preferences.', defaultSelected: true, sensitive: false },
   { id: 'modules', label: 'Modules and navigation', description: 'Enabled modules, tabs, widgets and navigation layout.', defaultSelected: true, sensitive: false },
@@ -185,6 +186,7 @@ export const NEVER_RESTORED: readonly { id: string; label: string; reason: strin
   { id: 'device-identity', label: 'Device identity and server binding', reason: 'Stays with this installation.' },
   { id: 'sync-state', label: 'Sync position and pending changes', reason: 'This device keeps its own queue; restored records are reconciled at the next sync.' },
   { id: 'native-configuration', label: 'Native alarm schedule and audio routing', reason: 'Rebuilt on this device from the restored records. Restored alarms stay off until you turn them on.' },
+  { id: 'regenerable-music-cache', label: 'Offline audio files and regenerable artwork caches', reason: 'Re-downloaded or repaired from your music server on this device. Custom covers are backed up separately.' },
 ];
 
 export function settingsKeysFor(category: SettingsRestoreCategory): Array<keyof AppSettings> {

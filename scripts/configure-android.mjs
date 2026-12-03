@@ -444,11 +444,13 @@ writeFileSync(resolve(xmlDir, 'network_security_config.xml'), `<?xml version="1.
 `);
 const vaultExclusion = '<exclude domain="sharedpref" path="planaday_device_secrets_v1.xml" />';
 const musicExclusion = '<exclude domain="file" path="planaday_music/" />';
+const artworkCacheExclusion = '<exclude domain="file" path="planaday_artwork/cache/" />';
 writeFileSync(resolve(xmlDir, 'planaday_backup_rules.xml'), `<?xml version="1.0" encoding="utf-8"?>
 <!-- Android 11 and older. Everything else (planner data, settings) stays in the system backup. -->
 <full-backup-content>
     ${vaultExclusion}
     ${musicExclusion}
+    ${artworkCacheExclusion}
 </full-backup-content>
 `);
 writeFileSync(resolve(xmlDir, 'planaday_data_extraction_rules.xml'), `<?xml version="1.0" encoding="utf-8"?>
@@ -457,6 +459,7 @@ writeFileSync(resolve(xmlDir, 'planaday_data_extraction_rules.xml'), `<?xml vers
     <cloud-backup>
         ${vaultExclusion}
         ${musicExclusion}
+        ${artworkCacheExclusion}
     </cloud-backup>
     <device-transfer>
         ${vaultExclusion}

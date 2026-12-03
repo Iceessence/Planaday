@@ -214,7 +214,8 @@ export type RecordType =
   | 'receipt'
   | 'product_catalog'
   | 'product_alias'
-  | 'shopping_session';
+  | 'shopping_session'
+  | 'music_artwork_override';
 
 export interface EntityLink {
   targetId: string;
@@ -1506,11 +1507,34 @@ export interface NavidromeServerConfig {
   username: string;
   authMode: 'token' | 'legacy';
   useServerProxy: boolean;
+  logicalLibraryId?: string;
   profileId?: string; // isolates wife's & user's own Navidrome accounts cleanly!
   timeoutMs?: number;
   lastServerVersion?: string;
   openSubsonicExtensions?: string[];
   // Password is NEVER stored here — encrypted in secureVault under `navidrome_pwd_<id>`
+}
+
+export interface MusicArtworkOverridePayload {
+  logicalLibraryId: string;
+  serverId?: string;
+  profileScope: string;
+  targetScope: 'album' | 'track';
+  targetId: string;
+  albumId?: string;
+  albumName?: string;
+  artistName?: string;
+  trackTitle?: string;
+  state: 'active' | 'removed';
+  blobHash: string | null;
+  mimeType?: 'image/jpeg' | 'image/png' | 'image/webp' | null;
+  width?: number | null;
+  height?: number | null;
+  sizeBytes?: number | null;
+  revision: string;
+  overrideChangedAtMs: number;
+  removedAtMs?: number | null;
+  preserveTrackOverrides?: boolean;
 }
 
 export type MusicShuffleMode =

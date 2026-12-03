@@ -94,6 +94,60 @@ const pull = async token => {
 const blob = Buffer.from(Array.from({ length: 40_000 }, (_, i) => (i * 31) % 256));
 const blobHash = crypto.createHash('sha256').update(blob).digest('hex');
 
+// Minimal valid synthetic 1x1 PNG for Prompt 1.7 manual artwork sync & attachment ACL verification
+const artworkPng = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64'
+);
+const artworkHash = crypto.createHash('sha256').update(artworkPng).digest('hex');
+const artworkRecordId = 'artov_verify_album_1';
+const buildArtworkRecord = (rev = 1) =>
+  record(artworkRecordId, 'Album Cover: Synthetic Fixture', {
+    type: 'music_artwork_override',
+    rev,
+    payload: {
+      logicalLibraryId: 'lib_verify_fixture',
+      profileScope: 'default',
+      targetScope: 'album',
+      targetId: 'album_id:al_verify_1',
+      albumId: 'al_verify_1',
+      albumName: 'Synthetic Fixture Album',
+      artistName: 'Fixture Artist',
+      state: 'active',
+      blobHash: artworkHash,
+      mimeType: 'image/png',
+      width: 1,
+      height: 1,
+      sizeBytes: artworkPng.length,
+      revision: `manual:${rev}:${artworkHash.slice(0, 12)}`,
+      overrideChangedAtMs: Date.now(),
+    },
+  });
+
+async function seedManualArtwork(token) {
+  const putRes = await api('PUT', `/api/blobs/${artworkHash}`, {
+    token,
+    raw: artworkPng,
+    headers: { 'Content-Type': 'image/png', 'x-blob-name': 'cover.png', 'x-workspace-id': 'ws_personal' },
+  });
+  const pushRes = await push(token, buildArtworkRecord(1));
+  return putRes.status === 200 && pushRes.status === 200;
+}
+
+async function verifyManualArtwork(label, token, unauthorizedToken = null) {
+  const records = await pull(token);
+  const ov = records.get(artworkRecordId);
+  check(`${label}: manual artwork override synced`, ov?.type === 'music_artwork_override' && ov?.payload?.blobHash === artworkHash);
+  const artGet = await api('GET', `/api/blobs/${artworkHash}`, { token });
+  check(`${label}: authorized manual artwork bytes match`, artGet.status === 200 && Buffer.isBuffer(artGet.data) && crypto.createHash('sha256').update(artGet.data).digest('hex') === artworkHash);
+  if (unauthorizedToken) {
+    const deniedBlob = await api('GET', `/api/blobs/${artworkHash}`, { token: unauthorizedToken });
+    check(`${label}: unauthorized user refused artwork blob`, deniedBlob.status === 403, `HTTP ${deniedBlob.status}`);
+    const otherRecords = await pull(unauthorizedToken);
+    check(`${label}: unauthorized user cannot pull manual artwork override`, !otherRecords.has(artworkRecordId));
+  }
+}
+
 async function seed(image, storage) {
   up(image, storage);
   const state = await health();
@@ -146,6 +200,17 @@ check('new install: required storage ready', freshSeed.state.ready && freshSeed.
 check('new install: container health check', await containerHealthy());
 check('new install: runs as the documented user', docker('exec', 'dayplana', 'id', '-u').trim() === '3000');
 await verifyData('new install', freshSeed.token, freshSeed.state);
+check('new install: upload manual artwork override', await seedManualArtwork(freshSeed.token));
+const regOther = await api('POST', '/api/users/register', {
+  token: freshSeed.token,
+  body: { username: 'verifyother', displayName: 'Verify Other', passphrase: 'VerifyOtherPass99!' },
+});
+const signOther = await api('POST', '/api/users/signin', {
+  body: { username: 'verifyother', passphrase: 'VerifyOtherPass99!', deviceId: 'verify-other-dev', deviceLabel: 'Other Device' },
+});
+const otherToken = regOther.status === 200 && signOther.status === 200 ? signOther.data.token : null;
+check('new install: second user created for artwork ACL check', Boolean(otherToken));
+await verifyManualArtwork('new install', freshSeed.token, otherToken);
 
 const stream = await fetch(`${base}/api/sync/events?deviceId=fixture-observer`, {
   headers: { Authorization: `Bearer ${freshSeed.token}`, Origin: 'http://127.0.0.1:41932' },
@@ -160,11 +225,13 @@ check('SIGTERM drains SSE and exits cleanly', (await reader?.read())?.done === t
   docker('inspect', 'dayplana', '--format', '{{.State.ExitCode}}').trim() === '0');
 docker('start', 'dayplana');
 await verifyData('restart after graceful shutdown', freshSeed.token, freshSeed.state);
+await verifyManualArtwork('restart after graceful shutdown', freshSeed.token, otherToken);
 docker('update', '--restart=no', 'dayplana');
 docker('kill', '--signal', 'KILL', 'dayplana');
 check('simulated process failure exits with SIGKILL', docker('inspect', 'dayplana', '--format', '{{.State.ExitCode}}').trim() === '137');
 docker('start', 'dayplana');
 await verifyData('restart after process failure', freshSeed.token, freshSeed.state);
+await verifyManualArtwork('restart after process failure', freshSeed.token, otherToken);
 
 async function rotationStep(step, token, rotationId) {
   const script = `
@@ -228,6 +295,8 @@ for (const image of previous) {
   check(`${from} upgraded: passphrase sign-in`, Boolean((await api('POST', '/api/auth/signin', { body: { passphrase: 'fixture-passphrase-1', deviceId: 'second', deviceLabel: 'Second' } })).data.token));
   await push(token, record('verify_after', 'Written after upgrade'));
   check(`${from} upgraded: new write`, (await pull(token)).has('verify_after'));
+  check(`${from} upgraded: manual artwork override write`, await seedManualArtwork(token));
+  await verifyManualArtwork(`${from} upgraded`, token);
   const made = await api('POST', '/api/storage/backup', { token });
   check(`${from} upgraded: built-in backup`, made.status === 200 && made.data.ok === true);
   const snapshot = docker('exec', 'dayplana', 'sh', '-c', 'ls -1t /data/blobs/db-backups/*.sqlite | head -1').trim();
@@ -239,8 +308,10 @@ for (const image of previous) {
   const rolled = await verifyData(`rollback to ${from}`, token, state);
   check(`rollback to ${from}: version`, rolled.version === from, rolled.version);
   check(`rollback to ${from}: later write kept`, (await pull(token)).has('verify_after'));
+  await verifyManualArtwork(`rollback to ${from}`, token);
   up(candidate, storage);
   await verifyData(`${from} upgraded again`, token, state);
+  await verifyManualArtwork(`${from} upgraded again`, token);
 
   // Cold backup and restore from the deployment guide, into separate storage.
   docker('stop', 'dayplana');
@@ -256,6 +327,7 @@ for (const image of previous) {
   up(candidate, restored);
   await verifyData(`${from} cold restore`, token, state);
   check(`${from} cold restore: later write kept`, (await pull(token)).has('verify_after'));
+  await verifyManualArtwork(`${from} cold restore`, token);
   down();
 
   // The built-in snapshot alone, with the attachments, also opens as a server database.
@@ -263,6 +335,7 @@ for (const image of previous) {
   run('sh', ['-c', `docker run --rm --user 0:0 --entrypoint sh -v '${storage.blobs}:/from:ro' -v '${fromSnapshot.volume}:/data' -v '${fromSnapshot.blobs}:/blobs' '${candidate}' -c 'cp "/from/db-backups/${path.posix.basename(snapshot)}" /data/dayplana.sqlite && cp -a /from/. /blobs/ && chown -R 3000:3000 /data /blobs'`]);
   up(candidate, fromSnapshot);
   await verifyData(`${from} snapshot restore`, token, state);
+  await verifyManualArtwork(`${from} snapshot restore`, token);
   down();
 }
 

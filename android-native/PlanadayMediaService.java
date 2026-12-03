@@ -1,7 +1,10 @@
 package com.dayplana.planner;
 
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.media.audiofx.Equalizer;
 import android.net.Uri;
 import android.os.Build;
@@ -36,6 +39,9 @@ import com.google.common.util.concurrent.ListenableFuture;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -68,6 +74,7 @@ public class PlanadayMediaService extends MediaSessionService {
     private String activeAlertPolicy = "duck";
     private Runnable fadeRunnable = null;
     private volatile String lastTransitionReason = "";
+    private boolean updatingArtworkInPlace = false;
 
     // Custom notification/lock-screen action state
     private boolean currentTrackStarred = false;
@@ -166,6 +173,15 @@ public class PlanadayMediaService extends MediaSessionService {
 
             @Override
             public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
+                if (updatingArtworkInPlace
+                        && reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+                        && mediaItem != null
+                        && activeTrack != null
+                        && mediaItem.mediaId.equals(activeTrack.mediaId)) {
+                    activeTrack = mediaItem;
+                    PlanadayMediaPlugin.emitStateSnapshot();
+                    return;
+                }
                 boolean autoEnded = (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT);
                 boolean manualSeek = (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK);
                 lastTransitionReason = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ? "auto"
@@ -672,25 +688,221 @@ public class PlanadayMediaService extends MediaSessionService {
         });
     }
 
+    private static final int MAX_LOCAL_ARTWORK_FILE_BYTES = 10 * 1024 * 1024; // 10 MiB on disk
+    private static final int MAX_DIRECT_BINDER_ARTWORK_BYTES = 384 * 1024; // 384 KiB direct IPC cap
+    private static final int MAX_SESSION_ARTWORK_DIM = 768; // Safe crisp cover for lock-screen / Bluetooth / notification
+
+    @Nullable
+    public static byte[] loadVerifiedLocalArtworkBytes(@Nullable Context ctx, @Nullable String artworkFileUri) {
+        if (ctx == null || artworkFileUri == null) return null;
+        String trimmed = artworkFileUri.trim();
+        if (trimmed.isEmpty() || trimmed.startsWith("blob:") || !trimmed.startsWith("file://")) return null;
+        try {
+            String path = Uri.parse(trimmed).getPath();
+            if (path == null || path.isEmpty()) return null;
+            File artworkRoot = new File(ctx.getFilesDir(), "planaday_artwork").getCanonicalFile();
+            File target = new File(path).getCanonicalFile();
+            if (!target.getPath().startsWith(artworkRoot.getPath() + File.separator)) return null;
+            if (!target.isFile()) return null;
+            long len = target.length();
+            if (len < 12 || len > MAX_LOCAL_ARTWORK_FILE_BYTES) return null;
+
+            byte[] raw = new byte[(int) len];
+            try (FileInputStream in = new FileInputStream(target)) {
+                int off = 0;
+                while (off < raw.length) {
+                    int r = in.read(raw, off, raw.length - off);
+                    if (r <= 0) break;
+                    off += r;
+                }
+                if (off != raw.length) return null;
+            }
+
+            // Magic-byte validation: JPEG, PNG, or WebP only
+            boolean isJpeg = (raw[0] & 0xFF) == 0xFF && (raw[1] & 0xFF) == 0xD8 && (raw[2] & 0xFF) == 0xFF;
+            boolean isPng = (raw[0] & 0xFF) == 0x89 && raw[1] == 0x50 && raw[2] == 0x4E && raw[3] == 0x47
+                    && raw[4] == 0x0D && raw[5] == 0x0A && raw[6] == 0x1A && raw[7] == 0x0A;
+            boolean isWebp = raw[0] == 'R' && raw[1] == 'I' && raw[2] == 'F' && raw[3] == 'F'
+                    && raw[8] == 'W' && raw[9] == 'E' && raw[10] == 'B' && raw[11] == 'P';
+            if (!isJpeg && !isPng && !isWebp) return null;
+
+            // Validate image bounds and safely downscale oversized images for Binder/Notification IPC stability
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+            if (raw.length <= MAX_DIRECT_BINDER_ARTWORK_BYTES
+                    && bounds.outWidth <= MAX_SESSION_ARTWORK_DIM
+                    && bounds.outHeight <= MAX_SESSION_ARTWORK_DIM) {
+                return raw;
+            }
+
+            int sample = 1;
+            while ((bounds.outWidth / sample) > MAX_SESSION_ARTWORK_DIM * 2
+                    || (bounds.outHeight / sample) > MAX_SESSION_ARTWORK_DIM * 2) {
+                sample *= 2;
+            }
+            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+            decodeOpts.inSampleSize = sample;
+            Bitmap decoded = BitmapFactory.decodeByteArray(raw, 0, raw.length, decodeOpts);
+            if (decoded == null) return null;
+            try {
+                Bitmap targetBmp = decoded;
+                int w = decoded.getWidth();
+                int h = decoded.getHeight();
+                if (w > MAX_SESSION_ARTWORK_DIM || h > MAX_SESSION_ARTWORK_DIM) {
+                    float scale = Math.min((float) MAX_SESSION_ARTWORK_DIM / w, (float) MAX_SESSION_ARTWORK_DIM / h);
+                    int nw = Math.max(1, Math.round(w * scale));
+                    int nh = Math.max(1, Math.round(h * scale));
+                    targetBmp = Bitmap.createScaledBitmap(decoded, nw, nh, true);
+                }
+                try {
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    targetBmp.compress(Bitmap.CompressFormat.JPEG, 86, baos);
+                    byte[] compressed = baos.toByteArray();
+                    return compressed.length >= 12 ? compressed : null;
+                } finally {
+                    if (targetBmp != decoded) {
+                        targetBmp.recycle();
+                    }
+                }
+            } finally {
+                decoded.recycle();
+            }
+        } catch (Exception e) {
+            Log.w("PlanadayMedia", "Rejected local artwork file for MediaMetadata", e);
+            return null;
+        }
+    }
+
+    private static boolean isSafeRemoteArtworkUrl(@Nullable String artworkUrl) {
+        if (artworkUrl == null) return false;
+        String trimmed = artworkUrl.trim();
+        if (trimmed.isEmpty()) return false;
+        // NEVER hand WebView blob: URLs to Media3/Notification/Lock-Screen
+        if (trimmed.startsWith("blob:") || trimmed.startsWith("data:") || trimmed.startsWith("file:")) return false;
+        return trimmed.startsWith("http://") || trimmed.startsWith("https://");
+    }
+
+    public boolean updateTrackArtworkInPlace(
+            String profileScope,
+            String serverId,
+            String trackId,
+            @Nullable String albumId,
+            @Nullable String artworkFileUri,
+            @Nullable String artworkUrl
+    ) {
+        if (player == null) return false;
+        int count = player.getMediaItemCount();
+        if (count <= 0) return false;
+
+        byte[] localBytes = loadVerifiedLocalArtworkBytes(this, artworkFileUri);
+        boolean hasSafeRemote = localBytes == null && isSafeRemoteArtworkUrl(artworkUrl);
+        boolean anyUpdated = false;
+
+        for (int i = 0; i < count; i++) {
+            MediaItem existing = player.getMediaItemAt(i);
+            Bundle extras = new Bundle(identity(existing));
+            if (profileScope != null && !profileScope.isEmpty() && !profileScope.equals(extras.getString("profileScope", ""))) {
+                continue;
+            }
+            if (serverId != null && !serverId.isEmpty() && !serverId.equals(extras.getString("serverId", ""))) {
+                continue;
+            }
+            boolean trackMatches = trackId != null && !trackId.isEmpty() && trackId.equals(existing.mediaId);
+            boolean albumMatches = (trackId == null || trackId.isEmpty())
+                    && albumId != null && !albumId.isEmpty()
+                    && albumId.equals(extras.getString("albumId", ""));
+            if (!trackMatches && !albumMatches) continue;
+
+            MediaMetadata.Builder meta = existing.mediaMetadata.buildUpon();
+            // Always clear previous artwork fields before applying new verified artwork
+            meta.setArtworkData(null, null);
+            meta.setArtworkUri(null);
+            if (localBytes != null) {
+                meta.setArtworkData(localBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+                extras.putString("artworkFileUri", artworkFileUri != null ? artworkFileUri : "");
+                extras.putString("artworkSourceType", "bytes");
+                extras.putBoolean("hasArtwork", true);
+                extras.putInt("artworkByteCount", localBytes.length);
+            } else if (hasSafeRemote) {
+                meta.setArtworkUri(Uri.parse(artworkUrl.trim()));
+                extras.putString("artworkFileUri", "");
+                extras.putString("artworkSourceType", "uri");
+                extras.putBoolean("hasArtwork", true);
+                extras.putInt("artworkByteCount", 0);
+            } else {
+                extras.putString("artworkFileUri", "");
+                extras.putString("artworkSourceType", "none");
+                extras.putBoolean("hasArtwork", false);
+                extras.putInt("artworkByteCount", 0);
+            }
+            meta.setExtras(extras);
+
+            // Preserves localConfiguration/URI identically so Media3 updates metadata in place without restarting audio!
+            MediaItem updated = existing.buildUpon().setMediaMetadata(meta.build()).build();
+            updatingArtworkInPlace = true;
+            try {
+                player.replaceMediaItem(i, updated);
+            } finally {
+                updatingArtworkInPlace = false;
+            }
+            if (sameQueueItem(activeTrack, existing)) {
+                activeTrack = updated;
+            }
+            anyUpdated = true;
+        }
+        if (anyUpdated) {
+            PlanadayMediaPlugin.emitStateSnapshot();
+        }
+        return anyUpdated;
+    }
+
     public static MediaItem buildMediaItem(
+            @Nullable Context ctx,
             String id,
             String uriStr,
             String title,
             String artist,
             String album,
             @Nullable String artworkUrl,
+            @Nullable String artworkFileUri,
             Bundle identity
     ) {
+        Bundle extras = identity != null ? new Bundle(identity) : new Bundle();
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
                 .setTitle(title != null ? title : "Unknown Track")
                 .setArtist(artist != null ? artist : "")
-                .setAlbumTitle(album != null ? album : "")
-                .setExtras(identity);
-        if (artworkUrl != null && !artworkUrl.trim().isEmpty()) {
+                .setAlbumTitle(album != null ? album : "");
+
+        byte[] localBytes = loadVerifiedLocalArtworkBytes(ctx, artworkFileUri);
+        if (localBytes != null) {
+            meta.setArtworkData(localBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
+            extras.putString("artworkFileUri", artworkFileUri != null ? artworkFileUri : "");
+            extras.putString("artworkSourceType", "bytes");
+            extras.putBoolean("hasArtwork", true);
+            extras.putInt("artworkByteCount", localBytes.length);
+        } else if (isSafeRemoteArtworkUrl(artworkUrl)) {
             try {
                 meta.setArtworkUri(Uri.parse(artworkUrl.trim()));
-            } catch (Exception ignored) {}
+                extras.putString("artworkFileUri", "");
+                extras.putString("artworkSourceType", "uri");
+                extras.putBoolean("hasArtwork", true);
+                extras.putInt("artworkByteCount", 0);
+            } catch (Exception ignored) {
+                extras.putString("artworkSourceType", "none");
+                extras.putBoolean("hasArtwork", false);
+                extras.putInt("artworkByteCount", 0);
+            }
+        } else {
+            extras.putString("artworkFileUri", "");
+            extras.putString("artworkSourceType", "none");
+            extras.putBoolean("hasArtwork", false);
+            extras.putInt("artworkByteCount", 0);
         }
+
+        meta.setExtras(extras);
         return new MediaItem.Builder()
                 .setMediaId(id != null ? id : uriStr)
                 .setUri(Uri.parse(uriStr))

@@ -9,10 +9,28 @@ import Dexie, { type Table } from 'dexie';
 import { getStreamQualityParams, resolveNavidromeMediaUrl, type NavidromeTrack } from './navidrome';
 import type { AppSettings, MusicShuffleMode, MusicStreamQuality, NavidromeServerConfig } from './types';
 
+export type OfflineArtworkStatus =
+  | 'saved'
+  | 'pending'
+  | 'missing'
+  | 'failed'
+  | 'unavailable_from_source'
+  | 'corrupted';
+
+export type ArtworkSourceKind =
+  | 'manual_track'
+  | 'manual_album'
+  | 'local_pinned'
+  | 'local_cache'
+  | 'embedded_audio'
+  | 'navidrome_provider'
+  | 'placeholder';
+
 export interface OfflineTrackRecord {
   key: string; // `${profileScope}:${serverId}:${trackId}`
   profileScope: string;
   serverId: string;
+  logicalLibraryId?: string;
   trackId: string;
   albumId?: string;
   playlistIds: string[];
@@ -24,6 +42,64 @@ export interface OfflineTrackRecord {
   sha256?: string;
   downloadedAt: string;
   verified: boolean;
+  // Prompt 1.7 (MUSIC-ARTWORK-001): Durable offline artwork metadata (purely additive, preserves legacy downloads)
+  artworkKey?: string;
+  artworkHash?: string;
+  artworkRevision?: string;
+  artworkSource?: ArtworkSourceKind;
+  artworkStatus?: OfflineArtworkStatus;
+  artworkLocalUri?: string;
+  artworkMimeType?: string;
+  artworkSizeBytes?: number;
+  artworkWidth?: number;
+  artworkHeight?: number;
+  artworkUpdatedAt?: string;
+  artworkLastSuccessAt?: string;
+  artworkLastError?: string;
+  artworkUnavailableProviderId?: string;
+}
+
+export interface ArtworkAssetRecord {
+  /** Immutable 64-char SHA-256 content digest of the verified, metadata-stripped image bytes. */
+  hash: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  sizeBytes: number;
+  width: number;
+  height: number;
+  storageBackend: 'android_native_fs' | 'electron_fs' | 'web_idb';
+  /** Durable platform-specific reference (file:// on Android, loopback URL on Electron, web-idb://<hash> on Web). */
+  localUri: string;
+  /** Durable full bytes on Web (or small fallback); Android/Electron persist bytes in app-private filesystem. */
+  data?: ArrayBuffer;
+  /** Optional bounded thumbnail bytes for rapid list/grid rendering without full-resolution decode. */
+  thumbData?: ArrayBuffer;
+  thumbMimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
+  pinned: boolean;
+  /** Active references (offline track keys `offline:<key>` or manual override ids `override:<id>`). */
+  refKeys: string[];
+  sourceKind: ArtworkSourceKind;
+  createdAt: string;
+  lastAccessedAt: string;
+  lastVerifiedAt: string;
+}
+
+export interface ArtworkIndexRecord {
+  /** `${profileScope}|${logicalLibraryId}|${entityScope}|${entityId}` */
+  key: string;
+  profileScope: string;
+  logicalLibraryId: string;
+  entityScope: 'track' | 'album' | 'provider';
+  entityId: string;
+  hash: string | null;
+  revision: string;
+  sourceKind: ArtworkSourceKind;
+  status: OfflineArtworkStatus;
+  providerCoverId?: string;
+  lastSuccessAt?: string;
+  lastFailureAt?: string;
+  lastError?: string;
+  unavailableUntilMs?: number;
+  updatedAt: string;
 }
 
 export interface ListeningHistoryEntry {
@@ -349,6 +425,8 @@ class OfflineMusicMetaDB extends Dexie {
   trackAnnotations!: Table<MusicEntityAnnotationRecord, string>;
   savedQueues!: Table<SavedPlaybackQueueRecord, string>;
   listeningSnapshots!: Table<LibraryGrowthSnapshotRecord, string>;
+  artworkAssets!: Table<ArtworkAssetRecord, string>;
+  artworkIndex!: Table<ArtworkIndexRecord, string>;
 
   constructor() {
     super('planaday-offline-music-meta-v1');
@@ -387,6 +465,11 @@ class OfflineMusicMetaDB extends Dexie {
     });
     this.version(4).stores({ queueChunks: 'id, stateId' });
     this.version(5).stores({ catalogIndex: 'id' });
+    // Prompt 1.7 (MUSIC-ARTWORK-001): purely additive content-addressed artwork assets & logical index
+    this.version(6).stores({
+      artworkAssets: 'hash, pinned, lastAccessedAt, sourceKind',
+      artworkIndex: 'key, profileScope, logicalLibraryId, hash, status, updatedAt',
+    });
   }
 }
 
@@ -394,7 +477,30 @@ export const offlineMusicDb = new OfflineMusicMetaDB();
 
 const WEB_CACHE_NAME = 'planaday-offline-audio-v1';
 
-interface NativeOfflineMusicPlugin {
+export interface NativeArtworkSaveResult {
+  ok: boolean;
+  fileUri?: string;
+  sizeBytes?: number;
+  sha256?: string;
+  error?: string;
+}
+
+export interface NativeArtworkVerifyResult {
+  ok: boolean;
+  exists: boolean;
+  fileUri?: string;
+  sizeBytes?: number;
+  sha256?: string;
+}
+
+export interface NativeEmbeddedArtworkResult {
+  ok: boolean;
+  found: boolean;
+  base64?: string;
+  mimeType?: string;
+}
+
+export interface NativeOfflineMusicPlugin {
   downloadTrack(opts: {
     trackId: string;
     url: string;
@@ -407,13 +513,18 @@ interface NativeOfflineMusicPlugin {
   removeDownload(opts: { trackId: string; profileScope: string }): Promise<{ ok: boolean; removed?: boolean }>;
   clearProfileDownloads(opts: { profileScope: string }): Promise<{ ok: boolean; removedCount?: number }>;
   listDownloads(opts: { profileScope: string }): Promise<{ files: Array<{ fileName: string; fileUri: string; sizeBytes: number }>; totalBytes: number }>;
+  saveArtwork?(opts: { hash: string; base64: string; ext: string; pinned: boolean }): Promise<NativeArtworkSaveResult>;
+  verifyArtwork?(opts: { hash: string; fileUri?: string; pinned?: boolean; checkSha256?: boolean }): Promise<NativeArtworkVerifyResult>;
+  deleteArtwork?(opts: { hash: string; pinned?: boolean }): Promise<{ ok: boolean; removed?: boolean }>;
+  listArtwork?(): Promise<{ files: Array<{ hash: string; pinned: boolean; fileUri: string; sizeBytes: number }>; pinnedBytes: number; cacheBytes: number }>;
+  extractEmbeddedArtwork?(opts: { fileUri: string }): Promise<NativeEmbeddedArtworkResult>;
   addListener?(
     eventName: 'downloadProgress',
     cb: (ev: { trackId: string; downloadedBytes: number; totalBytes: number; percent: number }) => void
   ): Promise<{ remove: () => Promise<void> }> | { remove: () => void };
 }
 
-interface DesktopOfflineMusicBridge {
+export interface DesktopOfflineMusicBridge {
   downloadTrack(opts: {
     trackId: string;
     url: string;
@@ -425,10 +536,15 @@ interface DesktopOfflineMusicBridge {
   removeDownload(opts: { trackId: string; profileScope: string }): Promise<{ ok: boolean; removed?: boolean }>;
   clearProfileDownloads(opts: { profileScope: string }): Promise<{ ok: boolean; removedCount?: number }>;
   listDownloads(opts: { profileScope: string }): Promise<{ files: Array<{ fileName: string; fileUri: string; sizeBytes: number }>; totalBytes: number }>;
+  saveArtwork?(opts: { hash: string; base64: string; ext: string; pinned: boolean }): Promise<NativeArtworkSaveResult>;
+  verifyArtwork?(opts: { hash: string; fileUri?: string; pinned?: boolean; checkSha256?: boolean }): Promise<NativeArtworkVerifyResult>;
+  deleteArtwork?(opts: { hash: string; pinned?: boolean }): Promise<{ ok: boolean; removed?: boolean }>;
+  listArtwork?(): Promise<{ files: Array<{ hash: string; pinned: boolean; fileUri: string; sizeBytes: number }>; pinnedBytes: number; cacheBytes: number }>;
+  extractEmbeddedArtwork?(opts: { fileUri: string; profileScope: string }): Promise<NativeEmbeddedArtworkResult>;
   onProgress?(cb: (ev: { trackId: string; downloadedBytes: number; totalBytes: number; percent: number }) => void): () => void;
 }
 
-function getNativeOfflinePlugin(): NativeOfflineMusicPlugin | null {
+export function getNativeOfflinePlugin(): NativeOfflineMusicPlugin | null {
   if (typeof window === 'undefined') return null;
   const cap = (
     window as unknown as {
@@ -438,10 +554,29 @@ function getNativeOfflinePlugin(): NativeOfflineMusicPlugin | null {
   return cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayOfflineMusic ?? null : null;
 }
 
-function getDesktopOfflineBridge(): DesktopOfflineMusicBridge | null {
+export function getDesktopOfflineBridge(): DesktopOfflineMusicBridge | null {
   if (typeof window === 'undefined') return null;
   const desk = (window as unknown as { dayplanaDesktop?: { music?: DesktopOfflineMusicBridge } }).dayplanaDesktop;
   return desk?.music ?? null;
+}
+
+export interface OfflineArtworkLifecycleHooks {
+  onTrackDownloaded?: (
+    record: OfflineTrackRecord,
+    server: NavidromeServerConfig,
+    opts: {
+      settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken' | 'signedInServerId' | 'signedInUserId' | 'activeWorkspaceId' | 'activeProfileId' | 'workspaces' | 'musicConfig'> | null;
+      fetchImpl?: typeof fetch;
+      audioBytes?: ArrayBuffer;
+    }
+  ) => Promise<OfflineTrackRecord>;
+  onTracksRemoved?: (removedKeys: string[]) => Promise<void>;
+}
+
+let offlineArtworkHooks: OfflineArtworkLifecycleHooks = {};
+
+export function registerOfflineArtworkHooks(hooks: OfflineArtworkLifecycleHooks): void {
+  offlineArtworkHooks = { ...offlineArtworkHooks, ...hooks };
 }
 
 export function getOfflineProfileScope(settings?: Pick<AppSettings, 'signedInServerId' | 'signedInUserId' | 'activeProfileId'> | null): string {
@@ -556,6 +691,19 @@ class OfflineMusicManager {
    * Resolves a verified offline playback URI (`file://`, local Electron HTTP Range URL, or ObjectURL from isolated Cache).
    * Works 100% offline / in airplane mode when Navidrome & Docker are unreachable!
    */
+  public async readOfflineAudioBytes(record: Pick<OfflineTrackRecord, 'storageBackend' | 'fileUri' | 'profileScope'>): Promise<ArrayBuffer | null> {
+    if (record.storageBackend === 'web_cache' && typeof caches !== 'undefined') {
+      try {
+        const cache = await caches.open(WEB_CACHE_NAME);
+        const match = await cache.match(record.fileUri);
+        if (match) return await match.arrayBuffer();
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
   public async resolveOfflinePlayableUrl(profileScope: string, serverId: string, trackId: string): Promise<string | null> {
     const rec = await this.getOfflineRecord(profileScope, serverId, trackId);
     if (!rec) return null;
@@ -586,7 +734,7 @@ class OfflineMusicManager {
       wifiOnly?: boolean;
       maxStorageMb?: number;
       playlistId?: string;
-      settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
+      settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken' | 'signedInServerId' | 'signedInUserId' | 'activeWorkspaceId' | 'activeProfileId' | 'workspaces' | 'musicConfig'> | null;
       fetchImpl?: typeof fetch;
     }
   ): Promise<{ ok: boolean; alreadyDownloaded?: boolean; record?: OfflineTrackRecord; error?: string }> {
@@ -596,15 +744,21 @@ class OfflineMusicManager {
     const quality = opts.quality ?? 'original';
     const maxStorageBytes = Math.max(0, (opts.maxStorageMb ?? 2048) * 1024 * 1024);
 
-    // Deduplication: if already downloaded & verified, just link playlistId if provided
+    // Deduplication: if already downloaded & verified, just link playlistId if provided (and ensure artwork if missing)
     const existing = await offlineMusicDb.downloads.get(key);
     if (existing?.verified) {
-      if (opts.playlistId && !existing.playlistIds.includes(opts.playlistId)) {
-        const updated = { ...existing, playlistIds: [...existing.playlistIds, opts.playlistId] };
-        await offlineMusicDb.downloads.put(updated);
-        return { ok: true, alreadyDownloaded: true, record: updated };
+      let current = existing;
+      if (opts.playlistId && !current.playlistIds.includes(opts.playlistId)) {
+        current = { ...current, playlistIds: [...current.playlistIds, opts.playlistId] };
+        await offlineMusicDb.downloads.put(current);
       }
-      return { ok: true, alreadyDownloaded: true, record: existing };
+      if (offlineArtworkHooks.onTrackDownloaded && current.artworkStatus !== 'saved') {
+        current = await offlineArtworkHooks.onTrackDownloaded(current, server, {
+          settings: opts.settings,
+          fetchImpl: opts.fetchImpl,
+        }).catch(() => current);
+      }
+      return { ok: true, alreadyDownloaded: true, record: current };
     }
 
     if (opts.wifiOnly && !getNativeOfflinePlugin() && !isWifiConnectionAvailable()) {
@@ -657,10 +811,11 @@ class OfflineMusicManager {
           wifiOnly: Boolean(opts.wifiOnly),
           maxStorageBytes,
         });
-        const rec: OfflineTrackRecord = {
+        let rec: OfflineTrackRecord = {
           key,
           profileScope,
           serverId: server.id,
+          logicalLibraryId: server.logicalLibraryId,
           trackId: track.id,
           albumId: track.albumId,
           playlistIds: opts.playlistId ? [opts.playlistId] : [],
@@ -672,8 +827,15 @@ class OfflineMusicManager {
           sha256: res.sha256,
           downloadedAt: new Date().toISOString(),
           verified: res.sizeBytes > 0,
+          artworkStatus: 'pending',
         };
         await offlineMusicDb.downloads.put(rec);
+        if (offlineArtworkHooks.onTrackDownloaded) {
+          rec = await offlineArtworkHooks.onTrackDownloaded(rec, server, {
+            settings: opts.settings,
+            fetchImpl: opts.fetchImpl,
+          }).catch(() => rec);
+        }
         this.jobs.set(track.id, { ...this.jobs.get(track.id)!, status: 'completed', percent: 100, downloadedBytes: res.sizeBytes, totalBytes: res.sizeBytes });
         this.notify();
         return { ok: true, record: rec };
@@ -691,10 +853,11 @@ class OfflineMusicManager {
         if (!res.ok || !res.fileUri) {
           throw new Error(res.error || 'Desktop download failed');
         }
-        const rec: OfflineTrackRecord = {
+        let rec: OfflineTrackRecord = {
           key,
           profileScope,
           serverId: server.id,
+          logicalLibraryId: server.logicalLibraryId,
           trackId: track.id,
           albumId: track.albumId,
           playlistIds: opts.playlistId ? [opts.playlistId] : [],
@@ -706,8 +869,15 @@ class OfflineMusicManager {
           sha256: res.sha256,
           downloadedAt: new Date().toISOString(),
           verified: (res.sizeBytes ?? 0) > 0,
+          artworkStatus: 'pending',
         };
         await offlineMusicDb.downloads.put(rec);
+        if (offlineArtworkHooks.onTrackDownloaded) {
+          rec = await offlineArtworkHooks.onTrackDownloaded(rec, server, {
+            settings: opts.settings,
+            fetchImpl: opts.fetchImpl,
+          }).catch(() => rec);
+        }
         this.jobs.set(track.id, { ...this.jobs.get(track.id)!, status: 'completed', percent: 100, downloadedBytes: rec.sizeBytes, totalBytes: rec.sizeBytes });
         this.notify();
         return { ok: true, record: rec };
@@ -739,10 +909,11 @@ class OfflineMusicManager {
         );
       }
 
-      const rec: OfflineTrackRecord = {
+      let rec: OfflineTrackRecord = {
         key,
         profileScope,
         serverId: server.id,
+        logicalLibraryId: server.logicalLibraryId,
         trackId: track.id,
         albumId: track.albumId,
         playlistIds: opts.playlistId ? [opts.playlistId] : [],
@@ -753,8 +924,16 @@ class OfflineMusicManager {
         sizeBytes: buf.byteLength,
         downloadedAt: new Date().toISOString(),
         verified: true,
+        artworkStatus: 'pending',
       };
       await offlineMusicDb.downloads.put(rec);
+      if (offlineArtworkHooks.onTrackDownloaded) {
+        rec = await offlineArtworkHooks.onTrackDownloaded(rec, server, {
+          settings: opts.settings,
+          fetchImpl: opts.fetchImpl,
+          audioBytes: buf,
+        }).catch(() => rec);
+      }
       this.jobs.set(track.id, { ...this.jobs.get(track.id)!, status: 'completed', percent: 100, downloadedBytes: buf.byteLength, totalBytes: buf.byteLength });
       this.notify();
       return { ok: true, record: rec };
@@ -782,7 +961,7 @@ class OfflineMusicManager {
       wifiOnly?: boolean;
       maxStorageMb?: number;
       playlistId?: string;
-      settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null;
+      settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken' | 'signedInServerId' | 'signedInUserId' | 'activeWorkspaceId' | 'activeProfileId' | 'workspaces' | 'musicConfig'> | null;
       fetchImpl?: typeof fetch;
     }
   ): Promise<{ downloaded: number; skipped: number; failed: number; lastError?: string }> {
@@ -830,6 +1009,9 @@ class OfflineMusicManager {
       await cache.delete(rec.fileUri).catch(() => undefined);
     }
     await offlineMusicDb.downloads.delete(key);
+    if (offlineArtworkHooks.onTracksRemoved) {
+      await offlineArtworkHooks.onTracksRemoved([key]).catch(() => undefined);
+    }
     this.jobs.delete(trackId);
     this.notify();
   }
@@ -874,6 +1056,9 @@ class OfflineMusicManager {
       }
     }
     await offlineMusicDb.downloads.where('profileScope').equals(profileScope).delete();
+    if (offlineArtworkHooks.onTracksRemoved && list.length > 0) {
+      await offlineArtworkHooks.onTracksRemoved(list.map((r) => r.key)).catch(() => undefined);
+    }
     this.jobs.clear();
     this.notify();
   }

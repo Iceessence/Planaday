@@ -6,6 +6,7 @@ import { musicPlayer } from '../../core/musicPlayer';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { getServersForActiveProfile } from '../../core/navidrome';
 import { getOfflineProfileScope } from '../../core/offlineMusic';
+import { MusicArtwork } from '../../modules/music/MusicArtwork';
 import '../../styles/music.css';
 
 const LazyNowPlayingOverlay = lazy(() =>
@@ -109,6 +110,8 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
 
   const track = snap.currentTrack;
   const halfStars = musicRatings.getCachedHalfStars(profileScope, track.serverId, track.id);
+  const servers = getServersForActiveProfile(musicCfg?.servers ?? [], settings.activeProfileId);
+  const activeSrv = servers.find((s) => s.id === track.serverId) ?? servers.find((s) => s.id === musicCfg?.activeServerId) ?? servers[0] ?? null;
 
   return (
     <div
@@ -137,25 +140,16 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
         }}
         aria-label={`Open Now Playing for ${track.title} by ${track.artist}`}
       >
-        <div
-          style={{
-            width: slot === 'topbar' ? 30 : 40,
-            height: slot === 'topbar' ? 30 : 40,
-            borderRadius: 8,
-            overflow: 'hidden',
-            flexShrink: 0,
-            background: 'var(--dp-surface-2, #f2ebdc)',
-            border: '1px solid var(--dp-border)',
-            display: 'grid',
-            placeItems: 'center',
-          }}
-        >
-          {snap.currentCoverUrl ? (
-            <img src={snap.currentCoverUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          ) : (
-            <Music2 size={16} aria-hidden="true" />
-          )}
-        </div>
+        <MusicArtwork
+          profileScope={profileScope}
+          server={activeSrv}
+          settings={settings}
+          track={track}
+          resolvedOverride={snap.currentArtwork}
+          variant="thumb"
+          size={slot === 'topbar' ? 30 : 40}
+          iconKind="music"
+        />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: '0.84rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {track.title}

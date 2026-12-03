@@ -126,6 +126,12 @@ export function RestorePanel({ disabled }: { disabled?: boolean }) {
             <dt>By type</dt><dd>{Object.entries(preview.records.byType).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([type, count]) => `${type} ${count}`).join(' · ') || 'None'}</dd>
             <dt>History</dt><dd>{preview.revisions.valid} revision(s), {preview.timeLedger.valid} time entries</dd>
             <dt>Attachments</dt><dd>{preview.attachments.included} file(s), {formatByteSize(preview.attachments.bytes)}{preview.attachments.alreadyOnThisDevice ? ` (${preview.attachments.alreadyOnThisDevice} already here)` : ''}{preview.attachments.missing ? ` · ${preview.attachments.missing} missing` : ''}{preview.attachments.invalid ? ` · ${preview.attachments.invalid} damaged` : ''}</dd>
+            {preview.musicArtwork.overrides > 0 && (
+              <>
+                <dt>Manual music covers</dt>
+                <dd>{preview.musicArtwork.activeOverrides} active override(s){preview.musicArtwork.removedOverrides ? `, ${preview.musicArtwork.removedOverrides} removed` : ''} · {preview.musicArtwork.assetsIncluded} cover image(s) ({formatByteSize(preview.musicArtwork.assetsBytes)})</dd>
+              </>
+            )}
             <dt>Estimated size</dt><dd>{formatByteSize(preview.estimatedBytes)}{preview.storage.availableBytes !== null ? ` · ${formatByteSize(preview.storage.availableBytes)} free` : ''}</dd>
             <dt>Credentials</dt><dd>{preview.credentials.includedInBackup ? `Found ${preview.credentials.fieldsFound.join(', ')} from an older release. They will not be restored.` : 'None in this backup. This device keeps its own sign-in.'}</dd>
             {preview.records.alarmsKeptOff > 0 && <><dt>Alarms</dt><dd>{preview.records.alarmsKeptOff} restored alarm(s) stay off until you turn them on.</dd></>}

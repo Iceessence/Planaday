@@ -27,12 +27,106 @@ if (userDataResolution.pinned && path.resolve(app.getPath('userData')) !== path.
 }
 
 const activeDesktopDownloads = new Map();
+const MAX_ARTWORK_BYTES = 10 * 1024 * 1024; // 10 MiB
+const MAX_EMBEDDED_SCAN_BYTES = 12 * 1024 * 1024; // 12 MiB read-only prefix scan
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+const ARTWORK_FILE_RE = /^([0-9a-f]{64})\.(jpg|png|webp)$/;
 
 function getOfflineMusicDir(profileScope) {
   const safeScope = String(profileScope || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
   const dir = path.join(app.getPath('userData'), 'offline-music', safeScope);
   fs.mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+function getOfflineArtworkRootDir() {
+  const dir = path.join(app.getPath('userData'), 'offline-artwork');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function getOfflineArtworkTierDir(pinned) {
+  const tier = pinned ? 'pinned' : 'cache';
+  const dir = path.join(getOfflineArtworkRootDir(), tier);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function normalizeArtworkExt(ext) {
+  const lower = String(ext || '').trim().toLowerCase();
+  if (lower === 'jpeg') return 'jpg';
+  if (lower === 'jpg' || lower === 'png' || lower === 'webp') return lower;
+  return null;
+}
+
+function getArtworkMimeForExt(ext) {
+  const lower = String(ext || '').toLowerCase();
+  if (lower === '.jpg' || lower === '.jpeg' || lower === 'jpg') return 'image/jpeg';
+  if (lower === '.png' || lower === 'png') return 'image/png';
+  if (lower === '.webp' || lower === 'webp') return 'image/webp';
+  return null;
+}
+
+function detectImageMagicMime(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x45 &&
+    buf[10] === 0x42 &&
+    buf[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+function hasValidArtworkFileHeader(fullPath) {
+  try {
+    const stat = fs.statSync(fullPath);
+    if (!stat.isFile() || stat.size < 12 || stat.size > MAX_ARTWORK_BYTES) return false;
+    const fd = fs.openSync(fullPath, 'r');
+    try {
+      const hdr = Buffer.alloc(12);
+      const bytesRead = fs.readSync(fd, hdr, 0, 12, 0);
+      return bytesRead === 12 && detectImageMagicMime(hdr) !== null;
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+
+function findOfflineArtworkFile(hash, pinnedHint) {
+  const tiers = typeof pinnedHint === 'boolean' ? [pinnedHint, !pinnedHint] : [true, false];
+  for (const p of tiers) {
+    const dir = getOfflineArtworkTierDir(p);
+    for (const ext of ['jpg', 'png', 'webp']) {
+      const fileName = `${hash}.${ext}`;
+      const fullPath = path.join(dir, fileName);
+      if (fs.existsSync(fullPath) && hasValidArtworkFileHeader(fullPath)) {
+        return { fullPath, pinned: p, tier: p ? 'pinned' : 'cache', fileName };
+      }
+    }
+  }
+  return null;
 }
 
 function getAudioMimeForExt(ext) {
@@ -182,6 +276,51 @@ function createLocalRequestHandler(webRoot) {
     if (reqPath === LOOPBACK_PROBE_PATH) {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ app: 'planaday-desktop', origin: EXPECTED_LOCAL_ORIGIN }));
+      return;
+    }
+    if (reqPath.startsWith('/offline-artwork/')) {
+      const parts = reqPath.replace(/^\/offline-artwork\//, '').split('/');
+      if (parts.length !== 2 || (parts[0] !== 'pinned' && parts[0] !== 'cache')) {
+        res.writeHead(400);
+        res.end('Bad request');
+        return;
+      }
+      const tier = parts[0];
+      let decodedName = '';
+      try {
+        decodedName = decodeURIComponent(parts[1]);
+      } catch {
+        res.writeHead(400);
+        res.end('Bad request');
+        return;
+      }
+      const match = ARTWORK_FILE_RE.exec(decodedName);
+      if (!match) {
+        res.writeHead(400);
+        res.end('Invalid artwork key');
+        return;
+      }
+      const tierDir = path.resolve(getOfflineArtworkTierDir(tier === 'pinned'));
+      const fullPath = path.resolve(tierDir, decodedName);
+      if (!fullPath.startsWith(tierDir + path.sep) || !fs.existsSync(fullPath) || !hasValidArtworkFileHeader(fullPath)) {
+        res.writeHead(404);
+        res.end('Offline artwork not found');
+        return;
+      }
+      const stat = fs.statSync(fullPath);
+      const mime = getArtworkMimeForExt(match[2]);
+      if (!mime) {
+        res.writeHead(415);
+        res.end('Unsupported artwork type');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': mime,
+        'Content-Length': stat.size,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      });
+      fs.createReadStream(fullPath).pipe(res);
       return;
     }
     if (reqPath.startsWith('/offline-music/')) {
@@ -445,6 +584,7 @@ if (!gotSingleInstanceLock) {
       localPort: LOCAL_PORT,
       userDataDir: app.getPath('userData'),
       offlineMusicRootDir: path.join(app.getPath('userData'), 'offline-music'),
+      offlineArtworkRootDir: path.join(app.getPath('userData'), 'offline-artwork'),
       singleInstanceLockHeld: gotSingleInstanceLock,
       userDataPinned: userDataResolution.pinned,
       userDataSource: userDataResolution.source,
@@ -629,6 +769,202 @@ if (!gotSingleInstanceLock) {
         });
       }
       return { files, totalBytes };
+    });
+
+    // Prompt 1.7 (MUSIC-ARTWORK-001): Durable, content-addressed filesystem offline artwork storage
+    // inside Planaday's pinned userData/offline-artwork/{pinned,cache}/ directory.
+    ipcMain.handle('planaday:artwork-save', async (event, opts) => {
+      if (!fromPlanaday(event)) throw new Error('Artwork storage access refused');
+      const rawHash = String(opts?.hash || '').trim().toLowerCase();
+      const ext = normalizeArtworkExt(opts?.ext);
+      const base64 = typeof opts?.base64 === 'string' ? opts.base64 : '';
+      const pinned = Boolean(opts?.pinned);
+      if (!SHA256_HEX_RE.test(rawHash) || !ext || !base64) {
+        return { ok: false, error: 'Invalid artwork hash, extension, or payload.' };
+      }
+      let tmpPath = null;
+      try {
+        const bytes = Buffer.from(base64, 'base64');
+        if (bytes.length < 12 || bytes.length > MAX_ARTWORK_BYTES) {
+          return { ok: false, error: 'Artwork payload is empty or exceeds size limit.' };
+        }
+        if (!detectImageMagicMime(bytes)) {
+          return { ok: false, error: 'Unsupported or corrupted artwork image format.' };
+        }
+        const computed = crypto.createHash('sha256').update(bytes).digest('hex');
+        if (computed !== rawHash) {
+          return { ok: false, error: 'Artwork SHA-256 verification failed.' };
+        }
+        const tier = pinned ? 'pinned' : 'cache';
+        const dir = getOfflineArtworkTierDir(pinned);
+        const fileName = `${rawHash}.${ext}`;
+        const finalPath = path.join(dir, fileName);
+        const baseLocal = await startLocalStaticServer();
+
+        if (fs.existsSync(finalPath) && fs.statSync(finalPath).size === bytes.length && hasValidArtworkFileHeader(finalPath)) {
+          return {
+            ok: true,
+            fileUri: `${baseLocal}/offline-artwork/${tier}/${fileName}`,
+            sizeBytes: bytes.length,
+            sha256: rawHash,
+          };
+        }
+
+        tmpPath = path.join(dir, `${fileName}.tmp.${process.pid}.${Date.now()}`);
+        fs.writeFileSync(tmpPath, bytes);
+        fs.renameSync(tmpPath, finalPath);
+        tmpPath = null;
+
+        if (pinned) {
+          const cacheDup = path.join(getOfflineArtworkTierDir(false), fileName);
+          if (fs.existsSync(cacheDup)) {
+            try { fs.unlinkSync(cacheDup); } catch { /* ignore */ }
+          }
+        }
+
+        return {
+          ok: true,
+          fileUri: `${baseLocal}/offline-artwork/${tier}/${fileName}`,
+          sizeBytes: bytes.length,
+          sha256: rawHash,
+        };
+      } catch (err) {
+        if (tmpPath && fs.existsSync(tmpPath)) {
+          try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+        }
+        return { ok: false, error: err?.message || 'Artwork save failed.' };
+      }
+    });
+
+    ipcMain.handle('planaday:artwork-verify', async (event, opts) => {
+      if (!fromPlanaday(event)) throw new Error('Artwork storage access refused');
+      const rawHash = String(opts?.hash || '').trim().toLowerCase();
+      if (!SHA256_HEX_RE.test(rawHash)) {
+        return { ok: true, exists: false };
+      }
+      const pinnedHint = typeof opts?.pinned === 'boolean' ? opts.pinned : undefined;
+      const checkSha256 = Boolean(opts?.checkSha256);
+      const found = findOfflineArtworkFile(rawHash, pinnedHint);
+      if (!found) {
+        return { ok: true, exists: false };
+      }
+      try {
+        const stat = fs.statSync(found.fullPath);
+        let sha256 = rawHash;
+        if (checkSha256) {
+          sha256 = crypto.createHash('sha256').update(fs.readFileSync(found.fullPath)).digest('hex');
+          if (sha256 !== rawHash) {
+            return { ok: true, exists: false };
+          }
+        }
+        const baseLocal = await startLocalStaticServer();
+        return {
+          ok: true,
+          exists: true,
+          fileUri: `${baseLocal}/offline-artwork/${found.tier}/${found.fileName}`,
+          sizeBytes: stat.size,
+          sha256,
+        };
+      } catch {
+        return { ok: false, exists: false };
+      }
+    });
+
+    ipcMain.handle('planaday:artwork-delete', (event, opts) => {
+      if (!fromPlanaday(event)) throw new Error('Artwork storage access refused');
+      const rawHash = String(opts?.hash || '').trim().toLowerCase();
+      if (!SHA256_HEX_RE.test(rawHash)) {
+        return { ok: true, removed: false };
+      }
+      const tiers = typeof opts?.pinned === 'boolean' ? [opts.pinned] : [true, false];
+      let removed = false;
+      for (const p of tiers) {
+        const dir = getOfflineArtworkTierDir(p);
+        for (const ext of ['jpg', 'png', 'webp']) {
+          const fp = path.join(dir, `${rawHash}.${ext}`);
+          if (fs.existsSync(fp)) {
+            try {
+              fs.unlinkSync(fp);
+              removed = true;
+            } catch { /* ignore */ }
+          }
+        }
+      }
+      return { ok: true, removed };
+    });
+
+    ipcMain.handle('planaday:artwork-list', async (event) => {
+      if (!fromPlanaday(event)) throw new Error('Artwork storage access refused');
+      const baseLocal = await startLocalStaticServer();
+      const files = [];
+      let pinnedBytes = 0;
+      let cacheBytes = 0;
+      for (const p of [true, false]) {
+        const tier = p ? 'pinned' : 'cache';
+        const dir = getOfflineArtworkTierDir(p);
+        for (const name of fs.readdirSync(dir)) {
+          const m = ARTWORK_FILE_RE.exec(name);
+          if (!m) continue;
+          const fullPath = path.join(dir, name);
+          try {
+            const stat = fs.statSync(fullPath);
+            if (!stat.isFile()) continue;
+            if (p) pinnedBytes += stat.size; else cacheBytes += stat.size;
+            files.push({
+              hash: m[1],
+              pinned: p,
+              fileUri: `${baseLocal}/offline-artwork/${tier}/${name}`,
+              sizeBytes: stat.size,
+            });
+          } catch { /* ignore */ }
+        }
+      }
+      return { files, pinnedBytes, cacheBytes };
+    });
+
+    // Read-only bounded header read from a downloaded local audio file for embedded artwork parsing.
+    // Enforces strict offline-music containment and NEVER modifies audio files.
+    ipcMain.handle('planaday:artwork-extract-embedded', (event, opts) => {
+      if (!fromPlanaday(event)) throw new Error('Artwork storage access refused');
+      const fileUri = String(opts?.fileUri || '');
+      const profileScope = String(opts?.profileScope || 'default');
+      if (!fileUri) return { ok: true, found: false };
+      try {
+        const parsed = new URL(fileUri);
+        if (!parsed.pathname.startsWith('/offline-music/')) {
+          return { ok: true, found: false };
+        }
+        const parts = parsed.pathname.replace(/^\/offline-music\//, '').split('/');
+        if (parts.length !== 2) return { ok: true, found: false };
+        const safeScope = decodeURIComponent(parts[0]).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const expectedScope = profileScope.replace(/[^a-zA-Z0-9_-]/g, '_');
+        if (safeScope !== expectedScope) return { ok: true, found: false };
+        const safeFile = path.basename(decodeURIComponent(parts[1]));
+        const scopeDir = path.resolve(getOfflineMusicDir(safeScope));
+        const fullPath = path.resolve(scopeDir, safeFile);
+        if (!fullPath.startsWith(scopeDir + path.sep) || !fs.existsSync(fullPath)) {
+          return { ok: true, found: false };
+        }
+        const stat = fs.statSync(fullPath);
+        if (!stat.isFile() || stat.size <= 0) return { ok: true, found: false };
+        const readLen = Math.min(stat.size, MAX_EMBEDDED_SCAN_BYTES);
+        const buf = Buffer.alloc(readLen);
+        const fd = fs.openSync(fullPath, 'r');
+        try {
+          let totalRead = 0;
+          while (totalRead < readLen) {
+            const n = fs.readSync(fd, buf, totalRead, readLen - totalRead, totalRead);
+            if (n <= 0) break;
+            totalRead += n;
+          }
+          const slice = totalRead < readLen ? buf.subarray(0, totalRead) : buf;
+          return { ok: true, found: true, base64: slice.toString('base64') };
+        } finally {
+          fs.closeSync(fd);
+        }
+      } catch {
+        return { ok: true, found: false };
+      }
     });
 
     await createWindow(appIcon);

@@ -14,6 +14,36 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.14',
+    date: '2026-12-02',
+    title: 'Offline album artwork and synchronized manual covers',
+    highlights: [
+      'Downloaded music now saves album and track artwork durably in local storage so covers stay visible when offline, on airplane mode, or when Navidrome is unreachable.',
+      'Existing offline downloads can recover missing covers from the library or read-only embedded audio metadata without redownloading or altering audio files.',
+      'Upload custom PNG, JPEG, or WebP cover images per album or per individual track and sync them automatically across your devices.',
+    ],
+    bugFixes: [
+      'Offline track rows, mini-player, full Now Playing screen, queue, home widget, and native media controls now read verified local artwork instead of failing on ephemeral URLs.',
+      'Invalid, corrupted, or oversized image uploads are rejected cleanly before touching an existing valid cover.',
+    ],
+    performanceAndSync: [
+      'Album-level deduplication, request coalescing, bounded concurrency, and automatic unpinned cache eviction keep large libraries fast while protecting pinned offline covers and manual overrides.',
+      'Manual covers sync as immutable SHA-256 blobs with account, profile, workspace, and URL-independent logical library isolation.',
+    ],
+    mobileAndUx: [
+      'Android Media3 notifications and lock-screen controls now receive verified local artwork bytes with live in-place cover updates and Binder-safe sizing.',
+      'Offline Downloads now reports audio and cover status separately and includes a resumable Artwork Repair & Diagnostics panel.',
+    ],
+    storageAndData: [
+      'Additive offline artwork metadata stores (planaday-offline-music-meta-v1 v6) preserve all existing downloads, audio files, planner records, and credentials with no dayplana-v2 or server schema version bump.',
+      'Backup & Restore adds a dedicated Manual Music Covers category while keeping regenerable provider caches out of backups.',
+    ],
+    knownLimitations: [
+      'Automatic online artwork repair requires connecting to your music server once; tracks without server or embedded artwork show a clean placeholder until a manual cover is added.',
+      'Music ratings, listening history, and pending offline changes remain scheduled for Prompts 1.8 and 1.12.',
+    ],
+  },
+  {
     version: '5.0.13',
     date: '2026-12-02',
     title: 'Device sign-in replacement and backup protection',

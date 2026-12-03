@@ -22,7 +22,8 @@ import {
   toggleTrackStar,
   type NavidromeTrack,
 } from './navidrome';
-import { offlineMusicDb, offlineMusicManager, type ListeningSessionEvent } from './offlineMusic';
+import { offlineMusicDb, offlineMusicManager, type ArtworkSourceKind, type ListeningSessionEvent, type OfflineArtworkStatus } from './offlineMusic';
+import { musicArtworkManager, trackToArtworkTarget, type ResolvedArtwork } from './musicArtwork';
 import { musicRatings } from './musicRatings';
 import { musicAnalytics } from './musicAnalytics';
 import { buildShuffledTracks, markTrackPlayedInNoRepeatDeck } from './musicShuffle';
@@ -52,6 +53,9 @@ export interface MusicPlayerSnapshot {
   currentIndex: number;
   currentTrack: NavidromeTrack | null;
   currentCoverUrl: string;
+  currentArtwork: ResolvedArtwork | null;
+  currentArtworkStatus: OfflineArtworkStatus;
+  currentArtworkSource: ArtworkSourceKind;
   playing: boolean;
   buffering: boolean;
   positionSec: number;
@@ -86,6 +90,7 @@ interface NativeMediaItemPayload {
   artist: string;
   album: string;
   artworkUrl?: string;
+  artworkFileUri?: string;
   durationSec: number;
   offline: boolean;
   starred?: boolean;
@@ -142,6 +147,14 @@ interface NativeMediaPlugin {
   moveQueueItem?(opts: { fromIndex: number; toIndex: number }): Promise<{ ok: boolean }>;
   removeQueueItem?(opts: { index: number }): Promise<{ ok: boolean }>;
   keepCurrentQueueItem?(): Promise<{ ok: boolean }>;
+  updateTrackArtwork?(opts: {
+    profileScope: string;
+    serverId: string;
+    trackId: string;
+    albumId?: string;
+    artworkUrl?: string;
+    artworkFileUri?: string;
+  }): Promise<{ ok: boolean; updated?: boolean }>;
   updateTrackActions?(opts: { profileScope: string; serverId: string; trackId: string; starred: boolean; ratingHalfStars: number; actions?: string[] }): Promise<{ ok: boolean }>;
   readPlaybackJournal?(opts: { profileScope: string }): Promise<{ events: NativeJournalEvent[] }>;
   acknowledgePlaybackJournal?(opts: { profileScope: string; ids: string[] }): Promise<{ ok: boolean }>;
@@ -274,6 +287,9 @@ class PlanadayMusicPlayerStore {
     currentIndex: -1,
     currentTrack: null,
     currentCoverUrl: '',
+    currentArtwork: null,
+    currentArtworkStatus: 'missing',
+    currentArtworkSource: 'placeholder',
     playing: false,
     buffering: false,
     positionSec: 0,
@@ -303,8 +319,22 @@ class PlanadayMusicPlayerStore {
 
   // Runtime context supplied without coupling React tree
   private activeServer: NavidromeServerConfig | null = null;
-  private activeSettings: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken' | 'musicConfig' | 'signedInUserId' | 'activeProfileId'> | null = null;
+  private activeSettings: Pick<
+    AppSettings,
+    | 'operatingMode'
+    | 'syncServerUrl'
+    | 'syncFallbackUrl'
+    | 'syncAuthToken'
+    | 'musicConfig'
+    | 'signedInServerId'
+    | 'signedInUserId'
+    | 'activeWorkspaceId'
+    | 'activeProfileId'
+    | 'workspaces'
+  > | null = null;
   private profileScope = 'local_primary';
+  private coverRequestSeq = 0;
+  private artworkUnsub: (() => void) | null = null;
   private drainingNativeJournal = new Map<string, Promise<void>>();
   private nativeRenewalAttempt: string | null = null;
   private nativeNeedsReload = false;
@@ -372,7 +402,19 @@ class PlanadayMusicPlayerStore {
 
   public setContext(
     server: NavidromeServerConfig | null,
-    settings: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken' | 'musicConfig' | 'signedInUserId' | 'activeProfileId'> | null,
+    settings: Pick<
+      AppSettings,
+      | 'operatingMode'
+      | 'syncServerUrl'
+      | 'syncFallbackUrl'
+      | 'syncAuthToken'
+      | 'musicConfig'
+      | 'signedInServerId'
+      | 'signedInUserId'
+      | 'activeWorkspaceId'
+      | 'activeProfileId'
+      | 'workspaces'
+    > | null,
     profileScope: string
   ) {
     const changingProfile = this.profileScope !== profileScope &&
@@ -381,7 +423,9 @@ class PlanadayMusicPlayerStore {
       this.persistStateNow();
       this.queueOpSeq++;
       this.webLoadSequence++;
+      this.coverRequestSeq++;
       this.state = { ...this.state, queue: [], currentTrack: null, currentIndex: -1, currentCoverUrl: '',
+        currentArtwork: null, currentArtworkStatus: 'missing', currentArtworkSource: 'placeholder',
         playing: false, buffering: false, positionSec: 0, durationSec: 0, activePlaylistId: null,
         activePlaylistName: null, activeRadioSeed: null, activeQueueSource: null, activeServerId: null };
       this.unshuffledQueue = [];
@@ -459,6 +503,15 @@ class PlanadayMusicPlayerStore {
         if (this.state.currentTrack) {
           this.state.quickRateOpen = true;
           this.emit();
+        }
+      });
+    }
+
+    if (!this.artworkUnsub) {
+      musicArtworkManager.ensureHooksWired();
+      this.artworkUnsub = musicArtworkManager.subscribe(() => {
+        if (this.state.currentTrack) {
+          void this.refreshCoverArtForTrack(this.state.currentTrack, false);
         }
       });
     }
@@ -1094,14 +1147,21 @@ class PlanadayMusicPlayerStore {
     }
   }
 
-  private updateBrowserMediaSessionMetadata(track: NavidromeTrack, coverUrl: string) {
+  private updateBrowserMediaSessionMetadata(track: NavidromeTrack, coverUrl: string, resolved?: ResolvedArtwork | null) {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
     try {
+      // Prefer durable loopback URL on Windows/Electron when available for reliable SMTC artwork display
+      const sessionSrc =
+        resolved?.nativeFileUri && /^https?:\/\//i.test(resolved.nativeFileUri)
+          ? resolved.nativeFileUri
+          : coverUrl;
+      const mimeType = resolved?.mimeType || 'image/jpeg';
+      const sizes = resolved && resolved.width > 0 && resolved.height > 0 ? `${resolved.width}x${resolved.height}` : '512x512';
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title,
         artist: track.artist,
         album: track.album,
-        artwork: coverUrl ? [{ src: coverUrl, sizes: '512x512', type: 'image/jpeg' }] : [],
+        artwork: sessionSrc ? [{ src: sessionSrc, sizes, type: mimeType }] : [],
       });
     } catch {
       // ignore
@@ -1136,10 +1196,34 @@ class PlanadayMusicPlayerStore {
     const resolved = await this.resolvePlayableUriForTrack(track);
     if (profileScope !== this.profileScope || !resolved.uri) return { payload: null, offline: resolved.offline };
     const srv = this.getServerForTrack(track);
-    const art = track.coverArt && srv
-      ? await resolveNavidromeMediaUrl(srv, 'getCoverArt', { id: track.coverArt, size: 512 }, { settings: this.activeSettings }).catch(() => '')
-      : '';
+
+    // Unified artwork resolution (manual override > pinned local > cached > embedded > trusted provider).
+    // Native Media3 NEVER receives an inaccessible WebView blob: URL!
+    const artResolved = await musicArtworkManager
+      .resolveArtwork(
+        trackToArtworkTarget(track, {
+          profileScope,
+          server: srv,
+          variant: 'full',
+          settings: this.activeSettings,
+          allowRemoteFetch: !resolved.offline,
+        })
+      )
+      .catch(() => null);
     if (profileScope !== this.profileScope) return { payload: null, offline: false };
+
+    const artworkFileUri =
+      artResolved?.nativeFileUri && artResolved.nativeFileUri.startsWith('file://')
+        ? artResolved.nativeFileUri
+        : '';
+    const safeRemoteArtworkUrl =
+      !artworkFileUri && artResolved?.webUrl && /^https?:\/\//i.test(artResolved.webUrl)
+        ? artResolved.webUrl
+        : !artworkFileUri && !resolved.offline && track.coverArt && srv
+          ? await resolveNavidromeMediaUrl(srv, 'getCoverArt', { id: track.coverArt, size: 512 }, { settings: this.activeSettings }).catch(() => '')
+          : '';
+    if (profileScope !== this.profileScope) return { payload: null, offline: false };
+
     return {
       offline: resolved.offline,
       payload: {
@@ -1151,7 +1235,8 @@ class PlanadayMusicPlayerStore {
         title: track.title,
         artist: track.artist,
         album: track.album,
-        artworkUrl: art,
+        artworkUrl: safeRemoteArtworkUrl,
+        artworkFileUri,
         offline: resolved.offline,
         durationSec: track.durationSec || 0,
         starred: track.starred,
@@ -1168,26 +1253,82 @@ class PlanadayMusicPlayerStore {
     };
   }
 
-  private async refreshCoverArtForTrack(track: NavidromeTrack): Promise<string> {
+  public async refreshCurrentArtwork(forceRefresh = false): Promise<string> {
+    if (!this.state.currentTrack) return '';
+    return this.refreshCoverArtForTrack(this.state.currentTrack, forceRefresh);
+  }
+
+  private async refreshCoverArtForTrack(track: NavidromeTrack, forceRefresh = false): Promise<string> {
     const scope = this.profileScope;
+    const reqSeq = ++this.coverRequestSeq;
     const srv = this.getServerForTrack(track);
-    if (!track.coverArt || !srv) {
+
+    // Prevent displaying a previous track's cover while resolving a newly selected track
+    const prevKey = this.state.currentArtwork ? `${this.state.currentTrack?.serverId}:${this.state.currentTrack?.id}` : '';
+    const nextKey = `${track.serverId}:${track.id}`;
+    if (prevKey && prevKey !== nextKey && this.state.currentCoverUrl) {
       this.state.currentCoverUrl = '';
+      this.state.currentArtwork = null;
       this.emit();
+    }
+
+    const resolved = await musicArtworkManager
+      .resolveArtwork(
+        trackToArtworkTarget(track, {
+          profileScope: scope,
+          server: srv,
+          variant: 'full',
+          settings: this.activeSettings,
+          allowRemoteFetch: true,
+          forceRefresh,
+        })
+      )
+      .catch(() => null);
+
+    // Discard stale asynchronous artwork responses after rapid track switches!
+    if (
+      reqSeq !== this.coverRequestSeq ||
+      scope !== this.profileScope ||
+      this.state.currentTrack?.id !== track.id ||
+      this.state.currentTrack.serverId !== track.serverId
+    ) {
       return '';
     }
-    const url = await resolveNavidromeMediaUrl(
-      srv,
-      'getCoverArt',
-      { id: track.coverArt, size: 512 },
-      { settings: this.activeSettings }
-    ).catch(() => '');
-    if (scope === this.profileScope && this.state.currentTrack?.id === track.id &&
-        this.state.currentTrack.serverId === track.serverId) {
-      this.state.currentCoverUrl = url;
-      this.updateBrowserMediaSessionMetadata(track, url);
-      this.emit();
+
+    const url = resolved?.webUrl || '';
+    const changed =
+      this.state.currentCoverUrl !== url ||
+      this.state.currentArtwork?.revision !== resolved?.revision ||
+      this.state.currentArtworkStatus !== (resolved?.status ?? 'missing') ||
+      this.state.currentArtworkSource !== (resolved?.source ?? 'placeholder');
+
+    this.state.currentCoverUrl = url;
+    this.state.currentArtwork = resolved;
+    this.state.currentArtworkStatus = resolved?.status ?? 'missing';
+    this.state.currentArtworkSource = resolved?.source ?? 'placeholder';
+    this.updateBrowserMediaSessionMetadata(track, url, resolved);
+
+    // Keep native Android Media3 / lock-screen / notification artwork synchronized in place
+    // WITHOUT restarting audio or clearing the queue!
+    const native = getNativeMediaPlugin();
+    if (native?.updateTrackArtwork && resolved) {
+      const nativeFileUri = resolved.nativeFileUri?.startsWith('file://') ? resolved.nativeFileUri : '';
+      const safeRemoteUrl = !nativeFileUri && /^https?:\/\//i.test(resolved.webUrl) ? resolved.webUrl : '';
+      if (nativeFileUri || safeRemoteUrl || resolved.source === 'placeholder') {
+        void native
+          .updateTrackArtwork({
+            profileScope: scope,
+            serverId: track.serverId,
+            trackId: track.id,
+            albumId: track.albumId,
+            artworkFileUri: nativeFileUri,
+            artworkUrl: safeRemoteUrl,
+          })
+          .catch(() => undefined);
+      }
     }
+
+    if (changed) this.emit();
     return url;
   }
 
@@ -1644,6 +1785,7 @@ class PlanadayMusicPlayerStore {
       this.htmlAudio.load();
     }
     this.state = { ...this.state, queue: [], currentTrack: null, currentIndex: -1, currentCoverUrl: '',
+      currentArtwork: null, currentArtworkStatus: 'missing', currentArtworkSource: 'placeholder',
       positionSec: 0, durationSec: 0, playing: false, buffering: false, playingOffline: false, activeServerId: null,
       activePlaylistId: null, activePlaylistName: null, activeQueueSource: null, activeRadioSeed: null,
       pipelineInfo: '', error: null, quickRateOpen: false, nowPlayingOpen: false };
@@ -2008,6 +2150,11 @@ class PlanadayMusicPlayerStore {
     this.activeShuffleScopeKey = null;
     this.queueOpSeq = 0;
     this.webLoadSequence = 0;
+    this.coverRequestSeq = 0;
+    if (this.artworkUnsub) {
+      this.artworkUnsub();
+      this.artworkUnsub = null;
+    }
     this.htmlAudio = null;
     this.nativeWired = false;
     if (typeof document !== 'undefined') {
@@ -2019,6 +2166,9 @@ class PlanadayMusicPlayerStore {
       currentIndex: -1,
       currentTrack: null,
       currentCoverUrl: '',
+      currentArtwork: null,
+      currentArtworkStatus: 'missing',
+      currentArtworkSource: 'placeholder',
       playing: false,
       buffering: false,
       positionSec: 0,

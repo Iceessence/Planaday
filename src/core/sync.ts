@@ -11,6 +11,7 @@ import { detectRuntimePlatform } from './nativeAlarms';
 import { getBuildDistributionChannel, isFeatureEntitled } from './entitlements';
 import { blobUrlCache } from './blobCache';
 import { compactOutbox, runOrphanBlobGC, subscribeRepository } from './repository';
+import { mergeMusicArtworkOverrideRecords } from './musicArtworkOverrides';
 import {
   latestCompletion,
   mergeChoreCompletionListsDetailed,
@@ -92,6 +93,12 @@ export interface ServerStorageInfo {
 
 type SyncListener = (state: SyncStateSnapshot) => void;
 const syncListeners = new Set<SyncListener>();
+let syncArtworkHook: ((reason: string) => void) | null = null;
+
+/** Non-circular hook so musicArtworkManager reacts immediately when sync pulls/updates manual cover overrides. */
+export function registerSyncArtworkHook(cb: ((reason: string) => void) | null): void {
+  syncArtworkHook = cb;
+}
 
 let currentState: SyncStateSnapshot = {
   status: 'standalone',
@@ -705,6 +712,9 @@ export function mergeRecordsSafely(
   if (local.deviceId === remote.deviceId) {
     return { merged: remote.rev >= local.rev ? remote : local, hasConflict: false };
   }
+  if (local.type === 'music_artwork_override' && remote.type === 'music_artwork_override') {
+    return mergeMusicArtworkOverrideRecords(local, remote);
+  }
 
   const localFields = local.fieldUpdatedAt ?? {};
   const remoteFields = remote.fieldUpdatedAt ?? {};
@@ -860,6 +870,21 @@ async function uploadUnsyncedBlobs(
     .filter(b => !b.synced && (!scopeHashes || scopeHashes.has(b.hash.toLowerCase())))
     .primaryKeys();
 
+  // Attribute each uploaded blob to its referencing record's workspace (required for allowedWorkspaces ACLs)
+  const hashToWorkspace = new Map<string, string>();
+  if (unsyncedHashes.length > 0) {
+    const unsyncedSet = new Set(unsyncedHashes.map((h) => h.toLowerCase()));
+    await db.records.each((record) => {
+      if (!record.workspaceId) return;
+      for (const h of extractReferencedBlobHashes(record)) {
+        const lower = h.toLowerCase();
+        if (unsyncedSet.has(lower) && !hashToWorkspace.has(lower)) {
+          hashToWorkspace.set(lower, record.workspaceId);
+        }
+      }
+    });
+  }
+
   for (let i = 0; i < unsyncedHashes.length; i++) {
     // §3: Deprioritize/yield non-urgent heavy blob uploads if the user resumes active interaction
     if (allowYieldOnActivity && i > 0 && isUserActivelyInteracting(2500)) {
@@ -876,11 +901,13 @@ async function uploadUnsyncedBlobs(
         : blobRec.blob
           ? await blobToArrayBuffer(blobRec.blob)
           : new ArrayBuffer(0);
+      const wsId = hashToWorkspace.get(blobRec.hash.toLowerCase());
       const res = await fetchImpl(`${base}/api/blobs/${blobRec.hash}`, {
         method: 'PUT',
         headers: buildAuthHeaders(authToken, {
           'Content-Type': blobRec.mimeType || 'application/octet-stream',
           'X-Blob-Name': encodeURIComponent(blobRec.name || 'attachment'),
+          ...(wsId ? { 'X-Workspace-Id': wsId } : {}),
         }),
         body: buf,
       });
@@ -1206,11 +1233,13 @@ async function syncAgainstBase(
 
   // 5. Apply pulled remote records safely (honoring selective workspace filter + semantic dedupe for offline-created singletons)
   const removedSharedBlobs: string[] = [];
+  let pulledArtworkOverrides = false;
   await db.transaction('rw', [db.records, db.outbox, db.syncConflicts, db.blobs, db.drafts, db.revisions,
     db.searchIndex, db.undoStack, db.redoStack], async () => {
   for (const remoteRec of pullJson.records ?? []) {
     if (remoteRec.deviceId === settings.deviceId) continue;
     if (selectiveSet && remoteRec.workspaceId && !selectiveSet.has(remoteRec.workspaceId)) continue;
+    if (remoteRec.type === 'music_artwork_override') pulledArtworkOverrides = true;
     const localRec = await db.records.get(remoteRec.id);
     if (!localRec) {
       // Semantic duplicate guard when two offline devices created distinct UUIDs for the same canonical singleton
@@ -1352,6 +1381,14 @@ async function syncAgainstBase(
   // 6. PD-002: Download & SHA-256 verify every attachment referenced by pulled/local records!
   const dl = await downloadMissingReferencedBlobs(base, settings.syncAuthToken, fetchImpl, allowYieldOnActivity, settings.syncPolicy?.selectiveWorkspaceIds);
   verifiedReceipts.push(...dl.verified);
+
+  if (pulledArtworkOverrides || dl.verified.length > 0) {
+    try {
+      syncArtworkHook?.(pulledArtworkOverrides ? 'sync_override_pulled' : 'sync_blob_downloaded');
+    } catch {
+      // Non-fatal UI refresh hook
+    }
+  }
 
   return {
     seq: pullJson.seq ?? 0,

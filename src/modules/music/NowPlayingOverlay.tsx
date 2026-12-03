@@ -9,6 +9,7 @@ import {
   Download,
   FileText,
   Heart,
+  ImagePlus,
   ListMusic,
   ListPlus,
   Mic2,
@@ -16,6 +17,7 @@ import {
   Music2,
   Pause,
   Play,
+  RefreshCw,
   Repeat,
   Repeat1,
   Save,
@@ -31,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { EQ_PRESETS, musicPlayer } from '../../core/musicPlayer';
+import { musicArtworkManager } from '../../core/musicArtwork';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { deriveTrackMetrics, musicAnalytics } from '../../core/musicAnalytics';
 import {
@@ -55,6 +58,8 @@ import {
 import type { LifeRecord, NotePayload } from '../../core/types';
 import { callHomeAssistantService, fetchHomeAssistantStates, type HaEntityState } from '../../core/homeAssistant';
 import { AudioVisualizer } from './AudioVisualizer';
+import { ArtworkEditorModal, type ArtworkEditorTarget } from './ArtworkEditorModal';
+import { MusicArtwork } from './MusicArtwork';
 import { StarRatingControl } from './StarRatingControl';
 import '../../styles/music.css';
 
@@ -177,6 +182,7 @@ export const NowPlayingOverlay: React.FC = () => {
   const [savedQueues, setSavedQueues] = useState<SavedPlaybackQueueRecord[]>([]);
   const [queueNameDraft, setQueueNameDraft] = useState('');
   const [queuePage, setQueuePage] = useState(0);
+  const [artworkEditorTarget, setArtworkEditorTarget] = useState<ArtworkEditorTarget | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const musicCfg = settings.musicConfig;
@@ -510,13 +516,28 @@ export const NowPlayingOverlay: React.FC = () => {
           {tab === 'player' && (
             <div className="dp-now-playing-stage">
               <div className="dp-now-playing-art-wrap">
-                <div className="dp-music-art-box">
-                  {snap.currentCoverUrl ? (
-                    <img src={snap.currentCoverUrl} alt={`${track.album} cover`} />
-                  ) : (
-                    <Music2 size={64} opacity={0.55} aria-hidden="true" />
-                  )}
-                </div>
+                <MusicArtwork
+                  profileScope={profileScope}
+                  server={activeServer}
+                  settings={settings}
+                  track={track}
+                  resolvedOverride={snap.currentArtwork}
+                  variant="full"
+                  priority="high"
+                  iconKind="music"
+                  showSourceBadge
+                  showPlaceholderActions
+                  alt={`${track.album} artwork`}
+                  onEditCover={() =>
+                    setArtworkEditorTarget({
+                      initialScope: 'album',
+                      track,
+                      albumTracks: snap.queue.filter(
+                        (q) => (track.albumId && q.albumId === track.albumId) || q.album === track.album
+                      ),
+                    })
+                  }
+                />
               </div>
 
               <div className="dp-stack" style={{ gap: '0.85rem', minWidth: 0 }}>
@@ -532,6 +553,24 @@ export const NowPlayingOverlay: React.FC = () => {
                         {snap.pipelineInfo}
                       </span>
                     )}
+                    <span className="dp-badge" style={{ fontSize: '0.73rem' }}>
+                      Cover:{' '}
+                      {snap.currentArtworkSource === 'manual_track'
+                        ? 'Custom Track'
+                        : snap.currentArtworkSource === 'manual_album'
+                          ? 'Custom Album'
+                          : snap.currentArtworkSource === 'local_pinned'
+                            ? 'Saved Offline'
+                            : snap.currentArtworkSource === 'embedded_audio'
+                              ? 'Embedded'
+                              : snap.currentArtworkSource === 'local_cache'
+                                ? 'Cached Local'
+                                : snap.currentArtworkSource === 'navidrome_provider'
+                                  ? 'Server'
+                                  : snap.currentArtworkStatus === 'unavailable_from_source'
+                                    ? 'Unavailable Upstream'
+                                    : 'Missing'}
+                    </span>
                     {trackMetrics && (
                       <button type="button" className="dp-badge" style={{ cursor: 'pointer', fontSize: '0.73rem' }} onClick={() => setTab('details')}>
                         {trackMetrics.qualifiedPlays} plays · {Math.round(trackMetrics.avgPlayedPct)}% avg · {trackMetrics.totalMinutesListened.toFixed(1)} min
@@ -561,6 +600,22 @@ export const NowPlayingOverlay: React.FC = () => {
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleDownloadCurrent()}>
                     {isOfflineReady ? <CheckCircle2 size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}{' '}
                     {isOfflineReady ? 'Available Offline' : 'Download Offline'}
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() =>
+                      setArtworkEditorTarget({
+                        initialScope: 'album',
+                        track,
+                        albumTracks: snap.queue.filter(
+                          (q) => (track.albumId && q.albumId === track.albumId) || q.album === track.album
+                        ),
+                      })
+                    }
+                  >
+                    <ImagePlus size={14} aria-hidden="true" />{' '}
+                    {snap.currentArtwork?.isManualOverride ? 'Change Cover' : snap.currentCoverUrl ? 'Edit Cover' : 'Add Cover'}
                   </button>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => setTab('details')}>
                     <BarChart3 size={14} aria-hidden="true" /> Song Stats
@@ -675,6 +730,36 @@ export const NowPlayingOverlay: React.FC = () => {
                   <div className="dp-stats-kpi"><span className="dp-muted">File Size</span><strong>{track.sizeBytes ? `${(track.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : '—'}</strong></div>
                   <div className="dp-stats-kpi"><span className="dp-muted">Genre / Year</span><strong>{track.genre || 'Untagged'}{track.year ? ` · ${track.year}` : ''}</strong></div>
                   <div className="dp-stats-kpi"><span className="dp-muted">Playback Source</span><strong>{snap.playingOffline ? 'Offline Local File' : 'Navidrome Stream'}</strong></div>
+                  <div className="dp-stats-kpi"><span className="dp-muted">Artwork Source</span><strong>{snap.currentArtworkSource}</strong></div>
+                  <div className="dp-stats-kpi"><span className="dp-muted">Cover Status</span><strong>{snap.currentArtworkStatus}{snap.currentArtwork?.localAvailable ? ' (Local)' : ''}</strong></div>
+                  <div className="dp-stats-kpi"><span className="dp-muted">Cover Resolution</span><strong>{snap.currentArtwork?.width && snap.currentArtwork?.height ? `${snap.currentArtwork.width}×${snap.currentArtwork.height}` : '—'}</strong></div>
+                </div>
+                <div className="dp-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() =>
+                      setArtworkEditorTarget({
+                        initialScope: 'album',
+                        track,
+                        albumTracks: snap.queue.filter(
+                          (q) => (track.albumId && q.albumId === track.albumId) || q.album === track.album
+                        ),
+                      })
+                    }
+                  >
+                    <ImagePlus size={13} aria-hidden="true" /> Manage Album / Track Cover
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() => {
+                      musicArtworkManager.notifyOverridesChanged('Manual artwork refresh from Song Details');
+                      pushToast('Refreshing artwork for current song…');
+                    }}
+                  >
+                    <RefreshCw size={13} aria-hidden="true" /> Refresh Cover
+                  </button>
                 </div>
                 <StarRatingControl
                   halfStars={halfStars}
@@ -996,6 +1081,15 @@ export const NowPlayingOverlay: React.FC = () => {
                   const qRating = musicRatings.getCachedHalfStars(profileScope, qt.serverId, qt.id);
                   return (
                     <div key={`${qt.id}_${idx}`} className={`dp-music-track-row ${idx === snap.currentIndex ? 'is-playing' : ''}`}>
+                      <MusicArtwork
+                        profileScope={profileScope}
+                        server={activeServer}
+                        settings={settings}
+                        track={qt}
+                        variant="thumb"
+                        size={34}
+                        iconKind="music"
+                      />
                       <button
                         type="button"
                         className="dp-btn dp-btn-sm"
@@ -1195,6 +1289,15 @@ export const NowPlayingOverlay: React.FC = () => {
           )}
         </div>
       </div>
+      <ArtworkEditorModal
+        open={Boolean(artworkEditorTarget)}
+        target={artworkEditorTarget}
+        profileScope={profileScope}
+        server={activeServer}
+        settings={settings}
+        onClose={() => setArtworkEditorTarget(null)}
+        onToast={(msg) => pushToast(msg)}
+      />
     </dialog>
   );
 };

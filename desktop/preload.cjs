@@ -6,7 +6,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('dayplanaDesktop', {
   isDesktop: true,
   platform: process.platform,
-  version: '5.0.12',
+  version: '5.0.14',
   getStorageIdentity: () => ipcRenderer.invoke('planaday:get-storage-identity'),
   vault: {
     status: () => ipcRenderer.invoke('planaday:vault-status'),
@@ -28,6 +28,11 @@ contextBridge.exposeInMainWorld('dayplanaDesktop', {
     removeDownload: (opts) => ipcRenderer.invoke('planaday:music-remove', opts),
     clearProfileDownloads: (opts) => ipcRenderer.invoke('planaday:music-clear', opts),
     listDownloads: (opts) => ipcRenderer.invoke('planaday:music-list', opts),
+    saveArtwork: (opts) => ipcRenderer.invoke('planaday:artwork-save', opts),
+    verifyArtwork: (opts) => ipcRenderer.invoke('planaday:artwork-verify', opts),
+    deleteArtwork: (opts) => ipcRenderer.invoke('planaday:artwork-delete', opts),
+    listArtwork: () => ipcRenderer.invoke('planaday:artwork-list'),
+    extractEmbeddedArtwork: (opts) => ipcRenderer.invoke('planaday:artwork-extract-embedded', opts),
     onProgress: (callback) => {
       if (typeof callback !== 'function') return () => {};
       const listener = (_event, payload) => callback(payload);
