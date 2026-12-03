@@ -277,7 +277,13 @@ class AsyncSemaphore {
 class MusicArtworkManager {
   private listeners = new Set<() => void>();
   private version = 0;
-  private urlCache = new BoundedBlobUrlCache(96);
+  private _urlCache: BoundedBlobUrlCache | null = null;
+  private get urlCache(): BoundedBlobUrlCache {
+    if (!this._urlCache) {
+      this._urlCache = new BoundedBlobUrlCache(96);
+    }
+    return this._urlCache;
+  }
   private inFlight = new Map<string, Promise<ResolvedArtwork>>();
   private inFlightProviderFetch = new Map<
     string,

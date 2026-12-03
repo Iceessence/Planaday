@@ -1242,6 +1242,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       reply.header('Content-Type', found.meta.mimeType);
       reply.header('X-Content-Type-Options', 'nosniff');
       reply.header('Cache-Control', 'private, max-age=31536000, immutable');
+      reply.header('Vary', 'Authorization');
       if (found.meta.mimeType.includes('svg')) {
         reply.header('Content-Security-Policy', "default-src 'none'; sandbox");
       }

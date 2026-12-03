@@ -4,7 +4,7 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
-## [5.0.14] — December 2, 2026 — Phase 01 prerelease, offline artwork and synchronized manual cover management
+## [5.0.15] — December 2, 2026 — Phase 01 prerelease, offline artwork and synchronized manual cover management
 
 - **Durable offline artwork:** Downloaded songs now persist validated album and track artwork locally alongside offline audio so covers continue displaying offline, in airplane mode, or when the music server is unavailable.
 - **Non-destructive offline cover repair:** Existing downloaded libraries can backfill missing covers from the configured music server or read-only embedded tags (ID3v2, FLAC, MP4/M4A, Ogg/Opus) without redownloading, moving, or modifying audio files.

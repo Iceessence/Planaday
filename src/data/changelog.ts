@@ -14,7 +14,7 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
-    version: '5.0.14',
+    version: '5.0.15',
     date: '2026-12-02',
     title: 'Offline album artwork and synchronized manual covers',
     highlights: [
