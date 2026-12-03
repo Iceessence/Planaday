@@ -8,6 +8,7 @@
 | --- | --- |
 | Version | 5.0.17, signed Android 5074, Windows x64 portable. Previous publication 5.0.16, Android 5071. |
 | Image | `ghcr.io/iceessence/planaday@sha256:2205f097886218304849ade45ed7168d3b410bbb733a063827de9f980623f4de`, tagged `:5.0.17` and `:sha-7afead8`. Docker CI passed 1,174/1,174 on 14 previous images. All six public release assets downloaded anonymously and matched their local SHA-256 checks. |
+| Post-release checks | `1e914be1caa05488b09e491a89c4b943e2f90949` adds the immutable image to the next upgrade matrix. Native CI passed and verify-only Docker CI passed 1,252/1,252 checks with 15 baselines. [Verification](TESTING_AND_VERIFICATION.md#prompt-19-verification) |
 | Stable identities | Android `com.dayplana.planner` and `http://localhost`, Windows `http://127.0.0.1:41932`, exact event and installation IDs, logical Navidrome library IDs, Dexie v3/v7, and sync protocol 2. |
 | Owner acceptance | Verify the actual library on web, Windows and physical Android. Test offline playback, cover and rating preservation, background/lock-screen/Bluetooth/car controls, scrobble uniqueness and server route failover. |
 | Prompt 1.10 | Wait for separate authorization. Exercise server connection and failover across authorized LAN, remote and offline routes. Preserve `resolveLogicalLibraryId`, registry-confirmed aliases, profile isolation, raw provider credits and optional structured credits. Keep Media3 journal IDs and offline artwork delivery stable. Repeat live route acceptance for statistics and run `npm run verify:bundle` after builds. |

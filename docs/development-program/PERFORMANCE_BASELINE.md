@@ -2,7 +2,9 @@
 
 ## Prompt 1.9 collaboration credit benchmark
 
-On 50,000 synthetic historical events referencing 5,000 tracks, the local focused run built legacy artist rankings in 215.6 ms and equal-split rankings in 210.6 ms. In the concurrent full local suite the same fixture took 514.8 ms and 535.9 ms respectively. Verify-only CI measured 655.5 ms and 517.9 ms. Both policies allocated 12,000,000 seconds in that fixture. The 100,000-track regression also passed. These measurements describe host-side fixtures. Mobile latency remains unmeasured.
+On 50,000 synthetic historical events referencing 5,000 tracks, the local focused run built legacy artist rankings in 215.6 ms and equal-split rankings in 210.6 ms. In the concurrent full local suite the same fixture took 514.8 ms and 535.9 ms respectively. Verify-only CI measured 655.5 ms and 517.9 ms. Both policies allocated 12,000,000 seconds in that fixture. These measurements describe host-side fixtures. Mobile latency remains unmeasured.
+
+In the 100,000-catalog-track/10,000-event regression, the 5.0.16 post-release CI run ranked 40 artists with listening history in 37.9 ms. The 5.0.17 publish run took 833.3 ms and ranked 1,000 artists, including those with catalog tracks and no plays. That cold ranking has more work, including distinct track memberships and rating counts for catalog-only artists. At 1,250 events the publish run took 22.0 ms for the device-filtered report, compared with 41.3 ms in the 5.0.16 post-release run. These runs use separate CI runners. The signed emulator and portable-app fixtures verified playback while keeping the mobile performance measurement open.
 
 Measurements from November 30, 2026 (Pacific time) on Windows, Node `24.22.3`, Planaday `5.0.0` at `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2`. The focused run used one Vitest worker and synthetic fixtures. The IndexedDB tests used the test implementation. Wall-clock measurements may vary with host load and should be compared using matched environments and fixtures.
 
