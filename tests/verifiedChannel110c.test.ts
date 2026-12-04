@@ -157,6 +157,10 @@ describe('manifest', () => {
     expect(() => build(7, { ...INPUT, version: '5.0.22' })).toThrow(/for 5\.0\.22, not 5\.0\.23/);
     expect(() => build(7, { ...INPUT, migration: {} })).toThrow(/schemaChanges/);
     expect(() => build(7, { ...INPUT, summary: ['x'.repeat(500)] })).toThrow(/summary/);
+    expect(() => build(7, { ...INPUT, summary: ['Fixed <b>sync</b>'] })).toThrow(/plain text/);
+    expect(() => build(7, { ...INPUT, limitations: ['<img src=x onerror=alert(1)>'] })).toThrow(/plain text/);
+    expect(() => build(7, { ...INPUT, summary: ['Line\u0007bell'] })).toThrow(/plain text/);
+    expect(build(7, { ...INPUT, summary: ['Faster sync (< 2 s) and 5 > 4 checks'] }).release.summary).toEqual(['Faster sync (< 2 s) and 5 > 4 checks']);
     expect(() => build(0)).toThrow(/sequence/);
   });
 

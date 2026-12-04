@@ -170,6 +170,10 @@ const textList = (value, max, what) => {
   if (!Array.isArray(value) || value.some((v) => typeof v !== 'string' || !v.trim() || v.length > 400) || value.length > max) {
     fail(`The channel input's ${what} must be a list of at most ${max} short texts.`);
   }
+  // Clients show these lines as plain text. Refuse markup so nobody writes HTML expecting it to render.
+  if (value.some((v) => /<\/?[a-z!?]/i.test(v) || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(v))) {
+    fail(`The channel input's ${what} must be plain text without HTML or control characters.`);
+  }
   return value;
 };
 const versions = (value, what) => {
