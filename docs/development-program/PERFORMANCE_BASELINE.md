@@ -1,5 +1,26 @@
 # Performance baseline
 
+## Prompt 1.10C software updates (5.0.23)
+
+Measured December 3, 2026 on the Windows development host (packaged portable in an isolated profile), an API 36 emulator, and against the live channel. Download times use a loopback test server, so they show processing cost rather than internet speed. No physical-device or battery measurements.
+
+| Measurement | Observed | Notes |
+| --- | ---: | --- |
+| Update check, changed document (HTTP 200) | `12 ms` | In the page, loopback test channel |
+| Update check, unchanged (HTTP 304) | `7 ms` | The browser HTTP cache revalidates with the ETag |
+| Live channel fetch from `raw.githubusercontent.com` | `230–290 ms` | Five requests, `7,598` bytes, from the development host |
+| Signature verification | first `17.15 ms`, median `2.21 ms`, max `2.8 ms` | Key set and manifest, Ed25519 (`@noble/ed25519`, strict) |
+| Streaming SHA-256 | `96 MB` in `73.5 ms` (`1,247 MB/s`) | Resident memory grew `32 MB` |
+| Renderer heap during a check | `18.4 → 19.2 MB` | |
+| Windows download and verification | `91.6 MB` in at most `711 ms` | Loopback; staged copy needs about one program size (`96 MB`) |
+| Windows Update & Restart | `10.7 s` from the click to a confirmed restart | Replacing the file takes about `1 s`; most of the rest is the new version starting |
+| Android download and verification | `11.2 MB` in `0.28 s`; APK checks about `32 ms` | Process PSS `132 MB` during download |
+| Android installation | installed version code reported `896 ms` after confirmation | Emulator |
+| Start-up | The update manager starts `8 s` after the first render | Only the start-up confirmation runs earlier; no check blocks rendering |
+| Idle network | `0` requests in about `4.5 min` | Checks follow the schedule (daily and on open by default) |
+
+Compared with 5.0.22: the production bundle has 36 chunks instead of 35, and nothing new runs before the first render.
+
 ## Prompt 1.10B audio processing and role-weighted attribution (5.0.22)
 
 Measured December 3, 2026 on Windows (Node `24.17.0`, Vitest `3.2.7`, Chrome `OfflineAudioContext` stereo 48 kHz) and in GitHub Actions (`47216456857`). These are host-side and Chromium DSP measurements, not mobile hardware or battery measurements.

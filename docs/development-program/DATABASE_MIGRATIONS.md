@@ -1,5 +1,15 @@
 # Database migrations
 
+## Prompt 1.10C update state (5.0.23)
+
+Planaday 5.0.23 changes no existing schema: `dayplana-v2` stays at v30, `planaday-offline-music-meta-v1` at v70 and `planaday-connection-diagnostics` at v10, and the server SQLite schema and sync protocol (2) are unchanged. The server code is identical to 5.0.22 apart from its version.
+
+- **New local database.** `planaday-software-updates` (Dexie version 1, IndexedDB v10) with `kv` (preferences, check state, sequence and key-set floors, the last trusted document and a pending installation) and `history` (the last 100 update events). It is per device: not synced, not in backups, not restored. Deleting it only resets update preferences and history.
+- **Update files.** Android keeps a verified APK in `no_backup/planaday_updates` and removes it after installation. Windows stages the new program in `<profile>/updates` and keeps `<program>.exe.previous` beside the program after replacement.
+- **Rollback.** 5.0.22 ignores the new database. On Windows, put `<program>.exe.previous` back. Android refuses an older version code over a newer one, and uninstalling erases data, so restore from a backup instead. Docker rollback to 5.0.22 is a digest change (tested in the Docker matrix).
+
+Verified with the published 5.0.22 → signed 5.0.23 upgrades on API 36 (5098 → 5113 in place) and an isolated Windows profile, and with test-trust updates 5.0.23 → 5.0.24. [Verification](TESTING_AND_VERIFICATION.md#prompt-110c-verification)
+
 ## Prompt 1.10B audio settings compatibility (5.0.22)
 
 Planaday 5.0.22 changes no schema: the IndexedDB databases stay at `dayplana-v2` v30, `planaday-offline-music-meta-v1` v70 and `planaday-connection-diagnostics` v10, and the server SQLite schema and sync protocol are unchanged. New sound settings are optional fields on the existing `musicConfig`: `audioMode`, `eqBands10Db`, `eqLegacyMirror`, `eqPreampDb`, `eqCustomPresets`, `clippingProtection`, `normalizationTargetLufs`, `compressorEnabled`, `compressorStrength`, `limiterEnabled`, `streamQualityByRoute` and `originalFallback`. The existing `gaplessEnabled`, `crossfadeSec`, `replayGainMode`, `normalizeVolume`, `streamQuality` and `downloadQuality` keep their meaning. Missing fields resolve to the earlier behavior.

@@ -2,8 +2,22 @@
 
 ## Active handoff
 
-**Prompt 1.10C** (universal application updater, verified release channels and one-click Dockge updates) is in progress on `main`, authorized by the owner for Claude Code on December 3, 2026. The current state, completed gates and next steps are in [release checkpoints](RELEASE_CHECKPOINTS.md); resume from there. Do not begin Prompt 1.11. Keep `S01.04` open for Prompt 1.12. Never publish or promote the superseded `5.0.21` candidate.
+**Prompt 1.10C is complete.** Stop here: Prompt 1.11 and later batches need separate owner authorization. Keep `S01.04` open for Prompt 1.12. Never publish or promote the superseded `5.0.21` candidate.
 
+## Prompt 1.10C checkpoint
+
+**Prompt 1.10C** (universal application updater, verified release channels, one-click Dockge updates and secure release management) is published as [v5.0.23-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.23-rc.1) from `e06311ae8b3168e636036855db95fc29c49812fd` and is the first release on the verified channel. [Phase record](phases/01.md#prompt-110c-software-updates-and-the-verified-release-channel) · [Verification](TESTING_AND_VERIFICATION.md#prompt-110c-verification) · [Update system](UPDATE_SYSTEM_ARCHITECTURE.md) · [Owner guide](../deployment/SOFTWARE_UPDATES.md)
+
+| Field | Value |
+| --- | --- |
+| Version | 5.0.23, signed Android **5113** (single signer `b380fd46…`), Windows x64 portable. Previous release 5.0.22 (Android 5098). |
+| Image | `ghcr.io/iceessence/planaday@sha256:a59a5ba6886ca9162a84a6586f3fc3aec3b889c164dcd9044608df7a18f24c79` (`:5.0.23`, `:sha-e06311a`, and now `:verified`). Publish run 47251257785 passed 1,571/1,571 isolated checks across 19 earlier images. `:5.0.19`–`:5.0.22` and `:latest` unchanged. |
+| Verified channel | `https://raw.githubusercontent.com/Iceessence/Planaday/update-channel/channels/verified.json`, sequence 1, release key `e15dc94535de067540b0a934fe52e43f`, expires 2027-01-03. Promotion run 47254437410 also attached `planaday-verified-channel-00000001.json` to the release. Weekly re-signing runs from `promote-verified.yml` (Mondays 07:23 UTC). |
+| Keys | Offline root key `3ba077728a1859f83faa33ebc80fefde`: the owner holds it outside Git. Release key: only in the Actions secret `PLANADAY_UPDATE_SIGNING_KEY`. Public key set: `release/update-keys/`. Neither private key is in the repository, an app, an image or a log. |
+| Verification | 771 tests (84 files): 680 existing plus 91 new. Release commit: 770/770 locally and on Windows CI. Test-trust updates 5.0.23 → 5.0.24 on Windows and Android; published 5.0.22 → signed 5.0.23 on API 36 and an isolated Windows profile, with an armed alarm kept; isolated Dockge 1.5.0 Update; live channel accepted by both apps. |
+| How to release next | Follow [the release procedure](GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure): publish the prerelease, add `release/channel/inputs/<version>.json` (only tested statements), run **Promote Verified Update Channel** as a dry run, then for real. Add the new digest to `PREVIOUS_IMAGES`. Installed 5.0.23 apps will then offer the update. |
+| Owner actions | Install 5.0.23 once by hand on each device; make the one-time Dockge change (remove `pull_policy: never` from the Planaday service, set `PLANADAY_IMAGE=ghcr.io/iceessence/planaday:verified`) when ready. Optional: protect the `update-channel` branch against force-pushes and deletion. |
+| Limits | Android always asks before installing; Windows is not Authenticode-signed and self-replacement needs the portable program in a writable folder; the channel expires 30 days after its last signature if the weekly workflow stops (GitHub disables schedules after 60 inactive days); a 5.0.23 app against an older live server was not separately exercised. [Known issues](KNOWN_ISSUES.md) |
 ## Prompt 1.10B checkpoint
 
 **Prompt 1.10B** (High-Fidelity Audio, Pure Audio, Advanced Equalizer/DSP, Crossfade, Quality Information, Diagnostics, and Role-Weighted Credit 2:1) is complete and published as [v5.0.22-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.22-rc.1) from `2e3b24a2f6c74a54ac27a7579049e77641cd8d9f`. [Phase record](phases/01.md#prompt-110b-high-fidelity-audio-and-role-weighted-credit) · [Verification](TESTING_AND_VERIFICATION.md#prompt-110b-verification)
