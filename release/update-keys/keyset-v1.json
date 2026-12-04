@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "type": "planaday-update-keys",
+  "version": 1,
+  "issued": "2026-12-03T00:00:00Z",
+  "expires": "2029-12-01T00:00:00Z",
+  "keys": [
+    {
+      "keyid": "e15dc94535de067540b0a934fe52e43f",
+      "role": "release",
+      "algorithm": "ed25519",
+      "publicKey": "qLKJ0vS0La7xq9g3pgyHJbEJgVifUSmaXjLOFkFNxfo=",
+      "channels": ["verified"],
+      "notBefore": "2026-12-03T00:00:00Z",
+      "notAfter": "2029-12-01T00:00:00Z"
+    }
+  ],
+  "revokedKeyIds": []
+}

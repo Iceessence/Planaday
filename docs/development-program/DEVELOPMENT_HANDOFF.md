@@ -2,7 +2,7 @@
 
 ## Active handoff
 
-**Prompt 1.10B** is complete and published as [v5.0.22-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.22-rc.1) on `main`. Stop here: **Prompt 1.11** (Smart Home visibility and live integration acceptance) is the next eligible batch and requires separate owner authorization. Do not begin Prompt 1.11, 1.12–1.14, or Prompt 02+. Keep `S01.04` open for Prompt 1.12. Do not reuse or publish the superseded `5.0.21` candidate tag.
+**Prompt 1.10C** (universal application updater, verified release channels and one-click Dockge updates) is in progress on `main`, authorized by the owner for Claude Code on December 3, 2026. The current state, completed gates and next steps are in [release checkpoints](RELEASE_CHECKPOINTS.md); resume from there. Do not begin Prompt 1.11. Keep `S01.04` open for Prompt 1.12. Never publish or promote the superseded `5.0.21` candidate.
 
 ## Prompt 1.10B checkpoint
 
