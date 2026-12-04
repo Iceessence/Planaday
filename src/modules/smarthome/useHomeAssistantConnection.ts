@@ -101,7 +101,7 @@ export function useHomeAssistantConnection(cfg: HomeAssistantConfig, settings: A
         }
 
         const url = result.activeUrl;
-        if (socketUrl !== url || result.viaProxy) closeSocket();
+        if (socketUrl !== url) closeSocket();
         const live = Boolean(socketUrl) && active.status === 'live';
         publish({
           states: live && beforeRead !== eventSequence ? [...entities.values()] : replace(result.states),
@@ -111,10 +111,6 @@ export function useHomeAssistantConnection(cfg: HomeAssistantConfig, settings: A
           lastSync: Date.now(),
           error: undefined,
         });
-        if (result.viaProxy) {
-          schedule(45_000);
-          return;
-        }
         if (socketUrl) {
           if (getCandidateHaUrls(cfg, settings)[0] !== url) schedule(60_000);
           return;
@@ -122,6 +118,8 @@ export function useHomeAssistantConnection(cfg: HomeAssistantConfig, settings: A
 
         const token = await loadHomeAssistantToken();
         if (controller.signal.aborted || !token) return;
+        // The owner-approved URL can support WebSocket even when browser CORS requires a REST proxy.
+        // If the socket cannot be reached directly, the same route still provides REST snapshots.
         socketUrl = url;
         stopSocket = subscribeHomeAssistantWebSocket(url, token,
           states => {

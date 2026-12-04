@@ -14,6 +14,7 @@ import {
 import { enableSmartHomeNavigation, isSmartHomeInNavigation } from '../src/core/interfaceMode';
 import { resolveMobilePinnedTabs } from '../src/components/Shell/MobileNav';
 import { SmartHomeView } from '../src/modules/smarthome/SmartHomeView';
+import { resolvePlanadayProxyConnection } from '../src/core/sync';
 import type { AppSettings, ConnectionEndpoint, HomeAssistantConfig } from '../src/core/types';
 
 const context = vi.hoisted(() => ({ settings: undefined as AppSettings | undefined, patchSettings: vi.fn(), pushToast: vi.fn() }));
@@ -22,6 +23,10 @@ vi.mock('../src/core/secureVault', () => ({
   loadVaultSecret: vi.fn(async () => 'test-ha-token'),
   hasVaultSecret: vi.fn(async () => true),
   saveVaultSecret: vi.fn(async () => undefined),
+}));
+vi.mock('../src/core/sync', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/core/sync')>(),
+  resolvePlanadayProxyConnection: vi.fn(async () => null),
 }));
 
 const lan = 'http://192.168.50.10:8123';
@@ -157,17 +162,22 @@ describe('Smart Home state lifecycle', () => {
     expect(socket.close).toHaveBeenCalledTimes(1);
   });
 
-  it('marks displayed states as cached and disables the controls when a working connection drops', async () => {
+  it.each([false, true])('reconciles cached states after a socket drops (REST proxy: %s)', async (useServerProxy) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('WebSocket', FixtureSocket);
     const inventory = Array.from({ length: 400 }, (_, index) => ({ ...desk, entity_id: `light.desk_${index}` }));
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => Response.json(inventory)));
-    context.settings = { ...createDefaultSettings(), homeAssistantConfig: cfg };
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json(useServerProxy ? { ok: true, states: inventory } : inventory));
+    vi.stubGlobal('fetch', fetcher);
+    if (useServerProxy) {
+      vi.mocked(resolvePlanadayProxyConnection).mockResolvedValueOnce({ base: 'https://planaday.example.test', headers: {} });
+    }
+    context.settings = { ...createDefaultSettings(), homeAssistantConfig: { ...cfg, useServerProxy } };
     const host = document.createElement('div');
     document.body.append(host);
     const root = createRoot(host);
     try {
       await act(async () => root.render(<SmartHomeView />));
+      expect(fetcher.mock.calls[0][0]).toContain(useServerProxy ? '/api/ha/states' : '/api/states');
       const socket = FixtureSocket.instances.at(-1)!;
       await act(async () => {
         socket.receive({ type: 'auth_ok' });

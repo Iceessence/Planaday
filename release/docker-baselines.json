@@ -383,6 +383,20 @@
         "snapshot-restore"
       ],
       "measuredSeconds": 13
+    },
+    {
+      "version": "5.0.30",
+      "digest": "sha256:3c3ef359456633a452e67132400d5a359241d4f27f093e346897076ab9d03dc3",
+      "classification": "superseded-candidate",
+      "note": "Prompt 1.11 first Docker candidate. Kept as an upgrade source after a packaged-client correction superseded it before prerelease.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ]
     }
   ],
   "excluded": [

@@ -4,7 +4,7 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
-## [5.0.30] — December 4, 2026 — Smart Home navigation and connection recovery
+## [5.0.31] — December 4, 2026 — Smart Home navigation and connection recovery
 
 - Smart Home is visible by default on new Advanced profiles. Existing profiles can show it in navigation from Smart Home, Settings Integrations, or the module directory. The Android bottom bar keeps its saved order and defaults.
 - Test Home Assistant settings without applying them, keep saved credentials when disconnecting, and manage LAN, Tailscale, and HTTPS endpoints in Connection Manager.

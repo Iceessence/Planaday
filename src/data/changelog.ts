@@ -14,7 +14,7 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
-    version: '5.0.30',
+    version: '5.0.31',
     date: '2026-12-04',
     title: 'Smart Home navigation and Home Assistant connection recovery',
     highlights: ['Open Smart Home from the module directory and show it in navigation in either interface mode.'],
