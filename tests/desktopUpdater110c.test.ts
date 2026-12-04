@@ -17,7 +17,7 @@ import {
 } from './fixtures/updateChannelFixture';
 
 const require = createRequire(import.meta.url);
-const { createDesktopUpdater, quoteWindowsArg, encodePowerShell, HELPER_PS1 } = require('../desktop/updater.cjs');
+const { createDesktopUpdater, quoteWindowsArg, encodePowerShell, HELPER_PS1, LAUNCHER_PS1 } = require('../desktop/updater.cjs');
 
 const TAG = 'v5.0.23-rc.1';
 const EXE_NAME = 'Planaday-5.0.23-Windows-x64-Portable.exe';
@@ -74,7 +74,8 @@ let programDir: string;
 let target: string;
 let userData: string;
 
-function updater(overrides: Record<string, unknown> = {}) {
+// The fake launcher behaves like LAUNCHER_PS1: it exits 0 once the helper runs, unless told otherwise.
+function updater(overrides: Record<string, unknown> = {}, launcherExitCode = 0) {
   const quits: number[] = [];
   const spawned: Array<{ file: string; args: string[]; options: { env: Record<string, string> } }> = [];
   const u = createDesktopUpdater({
@@ -91,9 +92,12 @@ function updater(overrides: Record<string, unknown> = {}) {
     ppid: 4243,
     spawnImpl: (file: string, args: string[], options: { env: Record<string, string> }) => {
       spawned.push({ file, args, options });
-      const listeners: Record<string, () => void> = {};
-      setTimeout(() => listeners.spawn?.(), 0);
-      return { once: (event: string, cb: () => void) => { listeners[event] = cb; }, unref: () => undefined };
+      const listeners: Record<string, (value?: unknown) => void> = {};
+      setTimeout(() => listeners.exit?.(launcherExitCode), 0);
+      return {
+        once: (event: string, cb: (value?: unknown) => void) => { listeners[event] = cb; },
+        kill: () => undefined,
+      };
     },
     ...overrides,
   });
@@ -281,7 +285,7 @@ describe('verified download', () => {
 });
 
 describe('Update & Restart', () => {
-  it('writes a fixed plan, starts the helper without Electron variables, and quits', async () => {
+  it('writes a fixed plan, starts the helper through the launcher without Electron variables, and quits', async () => {
     const { u, spawned, quits } = updater();
     expect(await u.download({ document: documentText(), channel: 'verified' })).toMatchObject({ ok: true });
     const r = await u.install({ relaunchArguments: ['--user-data-dir=C:\\Planaday Profiles\\Main'] });
@@ -297,8 +301,16 @@ describe('Update & Restart', () => {
     expect(spawned).toHaveLength(1);
     const call = spawned[0];
     expect(call.file).toMatch(/WindowsPowerShell\\v1\.0\\powershell\.exe$/);
-    expect(call.args.slice(0, 5)).toEqual(['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand']);
-    expect(Buffer.from(call.args[5], 'base64').toString('utf16le')).toBe(HELPER_PS1);
+    // The attached launcher (never a detached PowerShell, which runs nothing) receives the helper in its environment.
+    expect(call.args.slice(0, 3)).toEqual(['-NoProfile', '-NonInteractive', '-EncodedCommand']);
+    expect(call.args).toHaveLength(4);
+    expect(Buffer.from(call.args[3], 'base64').toString('utf16le')).toBe(LAUNCHER_PS1);
+    // No pipes: the helper inherits the launcher's handles and would hold a pipe open until it ends.
+    expect(call.options).toMatchObject({ windowsHide: true, stdio: 'ignore' });
+    expect(call.options).not.toHaveProperty('detached');
+    expect(Buffer.from(call.options.env.PLANADAY_UPDATE_HELPER, 'base64').toString('utf16le')).toBe(HELPER_PS1);
+    // One environment variable holds at most 32,767 characters.
+    expect(call.options.env.PLANADAY_UPDATE_HELPER.length).toBeLessThan(30_000);
     expect(call.options.env.PLANADAY_UPDATE_PLAN).toBe(path.join(updates, 'plan.json'));
     expect(call.options.env).not.toHaveProperty('ELECTRON_RUN_AS_NODE');
     expect(call.options.env).not.toHaveProperty('PORTABLE_EXECUTABLE_FILE');
@@ -307,12 +319,27 @@ describe('Update & Restart', () => {
     expect(call.options.env).not.toHaveProperty('PSModulePath');
     expect(call.options.env).not.toHaveProperty('PSMODULEPATH');
     expect(call.options.env.PATH).toBe('p');
-    // The whole command line, including the encoded helper, stays below the Windows limit of 32,767 characters.
-    expect([call.file, ...call.args].join(' ').length).toBeLessThan(30_000);
+    // The helper's own command line (launcher arguments plus the encoded helper) stays below 32,767 characters.
+    expect(`${call.file} -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ${call.options.env.PLANADAY_UPDATE_HELPER}`.length).toBeLessThan(30_000);
     await new Promise((r) => setTimeout(r, 400));
     expect(quits).toHaveLength(1);
     // A second install while the helper owns the lock is refused.
     expect(await u.install()).toMatchObject({ ok: false, kind: 'busy' });
+  });
+
+  it('stays open, changes nothing and frees the lock when the helper does not start', async () => {
+    for (const code of [1, 2, 3]) {
+      const { u, quits } = updater({}, code);
+      expect(await u.download({ document: documentText(), channel: 'verified' })).toMatchObject({ ok: true });
+      expect(await u.install()).toMatchObject({ ok: false, kind: 'install_failed' });
+      await new Promise((r) => setTimeout(r, 400));
+      expect(quits).toHaveLength(0);
+      const updates = path.join(userData, 'updates');
+      expect(fs.existsSync(path.join(updates, 'plan.json'))).toBe(false);
+      expect(fs.existsSync(path.join(updates, 'helper.lock'))).toBe(false);
+      expect(u.staged()).not.toBeNull();
+      expect(sha(fs.readFileSync(target))).not.toBe(sha(payload));
+    }
   });
 
   it('disables automatic rollback for releases that upgrade local data', async () => {
@@ -508,6 +535,53 @@ if (${JSON.stringify(behaviour)} === 'confirm') {
     expect(fs.existsSync(`${target}.update-lock`)).toBe(false);
     expect(fs.existsSync(`${target}.partial`)).toBe(false);
   }, 60_000);
+
+  // The launch path itself: install() in a separate Node process that quits as soon as install() asks it to, exactly
+  // as Planaday does. A detached PowerShell would run nothing here, and an attached one would die with that process.
+  it('starts the helper through install() and survives the exit of the process that started it', async () => {
+    const { updates, plan } = setup('confirm');
+    fs.rmSync(String(plan.lockFile), { force: true });
+    fs.writeFileSync(path.join(updates, 'staged.json'), JSON.stringify({
+      version: '5.0.23', versionCode: null, tag: 'v5.0.23-rc.1', sha256: sha(newExe), size: newExe.length,
+      verifiedAt: new Date(FIXED_NOW).toISOString(), schemaChanges: false, authenticodeSigned: false,
+    }));
+    const parentScript = path.join(tmp, 'parent.cjs');
+    fs.writeFileSync(parentScript, `
+const { createDesktopUpdater } = require(${JSON.stringify(path.resolve('desktop/updater.cjs'))});
+const u = createDesktopUpdater({
+  app: { getVersion: () => '5.0.22' },
+  shell: { openExternal: async () => undefined },
+  userDataDir: () => ${JSON.stringify(userData)},
+  loadVerifier: () => { throw new Error('not needed'); },
+  quit: () => process.exit(0),
+  env: { ...process.env, PORTABLE_EXECUTABLE_FILE: ${JSON.stringify(target)} },
+  pid: process.pid,
+  ppid: 0,
+  timings: { waitExitSeconds: 20, lockRetrySeconds: 3, confirmSeconds: 15 },
+});
+u.install({ relaunchArguments: [${JSON.stringify(path.join(tmp, 'launched.cjs'))}] }).then((r) => {
+  process.stdout.write(JSON.stringify(r));
+  if (!r.ok) process.exit(1);
+});
+`);
+    const startedAt = Date.now();
+    const parent = spawnSync(process.execPath, [parentScript], { env: powershell7ChildEnv(), encoding: 'utf8', timeout: 45_000 });
+    expect(parent.status, parent.stderr).toBe(0);
+    expect(JSON.parse(parent.stdout)).toEqual({ ok: true });
+    // Planaday must be able to quit promptly; the helper waits for it (up to 20 s here), so a launcher that held the
+    // parent until the helper ended would show up as a parent that needed that long.
+    expect(Date.now() - startedAt).toBeLessThan(12_000);
+    const resultFile = path.join(updates, 'result.json');
+    const until = Date.now() + 45_000;
+    while (!fs.existsSync(resultFile) && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
+    const result = fs.existsSync(resultFile) ? JSON.parse(fs.readFileSync(resultFile, 'utf8').replace(/^﻿/, '')) : null;
+    expect(result).toMatchObject({ status: 'success', version: '5.0.23', from: '5.0.22' });
+    expect(sha(fs.readFileSync(target))).toBe(sha(newExe));
+    expect(sha(fs.readFileSync(`${target}.previous`))).toBe(sha(oldExe));
+    expect(launches()[0]).toMatch(/^new /);
+    await new Promise((r) => setTimeout(r, 1000));
+    for (const leftover of ['plan.json', 'helper.lock']) expect(fs.existsSync(path.join(updates, leftover))).toBe(false);
+  }, 90_000);
 
   it('restores the previous program when the new version does not confirm start-up', async () => {
     const { updates, plan } = setup('hang');

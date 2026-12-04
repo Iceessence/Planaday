@@ -222,6 +222,29 @@ try {
 }
 `;
 
+// Windows PowerShell exits at once, without running anything, when it starts with no console at all, which is what a
+// detached Node child gets (DETACHED_PROCESS). An attached child has a hidden console but belongs to Node's
+// kill-on-close job object, so it would die when Planaday quits. This short attached launcher therefore starts the
+// helper as its own child, which leaves that job (Node's job allows silent breakaway) and keeps a hidden console. The
+// helper text arrives in PLANADAY_UPDATE_HELPER and must be plain base64. The launcher reports only through its exit
+// code: the helper inherits the launcher's handles, so an output pipe would stay open until the helper ends.
+const LAUNCHER_PS1 = String.raw`
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$helper = $env:PLANADAY_UPDATE_HELPER
+if (-not $helper -or $helper -notmatch '^[A-Za-z0-9+/]+={0,2}$' -or -not $env:PLANADAY_UPDATE_PLAN) { exit 2 }
+$si = New-Object System.Diagnostics.ProcessStartInfo
+$si.FileName = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+$si.Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' + $helper
+$si.UseShellExecute = $false
+$si.CreateNoWindow = $true
+[void]$si.EnvironmentVariables.Remove('PLANADAY_UPDATE_HELPER')
+$p = [Diagnostics.Process]::Start($si)
+# The helper first waits for Planaday to close, so a helper that has already ended refused its plan or could not run.
+if ($p.WaitForExit(2000)) { exit 3 }
+exit 0
+`;
+
 function encodePowerShell(script) {
   return Buffer.from(script, 'utf16le').toString('base64');
 }
@@ -596,15 +619,24 @@ function createDesktopUpdater(options) {
       await fsp.rm(f.ok, { force: true });
       await fsp.rm(f.result, { force: true });
       writeJsonAtomic(f.plan, plan);
-      const childEnv = powershellEnv({ PLANADAY_UPDATE_PLAN: f.plan });
-      const child = spawnImpl(powershell, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encodePowerShell(HELPER_PS1)], {
-        detached: true, stdio: 'ignore', windowsHide: true, env: childEnv,
+      const childEnv = powershellEnv({ PLANADAY_UPDATE_PLAN: f.plan, PLANADAY_UPDATE_HELPER: encodePowerShell(HELPER_PS1) });
+      // Never detached (see LAUNCHER_PS1). Planaday quits only after the launcher reports a started helper, because
+      // quitting earlier would end the launcher before it starts the helper.
+      const child = spawnImpl(powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(LAUNCHER_PS1)], {
+        stdio: 'ignore', windowsHide: true, env: childEnv,
       });
       await new Promise((resolve, reject) => {
-        child.once('spawn', resolve);
-        child.once('error', reject);
+        const timer = setTimeout(() => {
+          try { child.kill(); } catch { /* already gone */ }
+          reject(fail('install_failed', 'The update helper did not start. Planaday was not changed.'));
+        }, 30_000);
+        child.once('error', (error) => { clearTimeout(timer); reject(error); });
+        child.once('exit', (code) => {
+          clearTimeout(timer);
+          if (code === 0) resolve();
+          else reject(fail('install_failed', 'The update helper did not start. Planaday was not changed.'));
+        });
       });
-      child.unref();
       locked = false; // the helper owns and removes the lock now
       setTimeout(() => quit(), 300);
       return { ok: true };
@@ -664,4 +696,4 @@ function createDesktopUpdater(options) {
   };
 }
 
-module.exports = { createDesktopUpdater, HELPER_PS1, encodePowerShell, quoteWindowsArg };
+module.exports = { createDesktopUpdater, HELPER_PS1, LAUNCHER_PS1, encodePowerShell, quoteWindowsArg };

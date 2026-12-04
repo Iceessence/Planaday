@@ -8,6 +8,8 @@ name: Promote Verified Update Channel
 #   1. check the release, its assets, runs, APK signer and image   4. advance ghcr.io/iceessence/planaday:verified
 #   2. build and sign the manifest, verify it like a client         5. publish channels/verified.json (update-channel branch)
 #   3. upload the signed document as a checkpoint artifact          6. verify both moving references anonymously
+#   7. attach the signed document to the release as planaday-verified-channel-<sequence>.json (added, never replaced)
+# Promoting a release that both channels already name changes nothing and only completes a missing step 7.
 on:
   workflow_dispatch:
     inputs:
@@ -251,13 +253,21 @@ jobs:
 
       - name: Refuse to move either channel backward
         if: steps.mode.outputs.mode == 'promote'
+        id: order
         env:
           VERSION: ${{ steps.facts.outputs.version }}
+          DIGEST: ${{ steps.facts.outputs.digest }}
           CURRENT: ${{ steps.current.outputs.version }}
+          CHANNEL_DIGEST: ${{ steps.current.outputs.digest }}
           VERIFIED_DIGEST: ${{ steps.current.outputs.verified_digest }}
         run: |
           set -euo pipefail
           compare() { node -e "process.stdout.write(String(require(process.argv[1]).compareReleaseVersions(process.argv[2], process.argv[3])))" "$RUNNER_TEMP/verifier.cjs" "$1" "$2"; }
+          if [ -n "$CURRENT" ] && [ "$(compare "$VERSION" "$CURRENT")" = "0" ] && [ "$CHANNEL_DIGEST" = "$DIGEST" ] && [ "$VERIFIED_DIGEST" = "$DIGEST" ]; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "- $VERSION is already the verified release for clients and Docker. Nothing is re-signed or moved." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ -n "$CURRENT" ] && [ "$(compare "$VERSION" "$CURRENT")" != "1" ]; then
             echo "::error::The verified channel already offers $CURRENT. Only a newer release can be promoted."
             exit 1
@@ -273,7 +283,7 @@ jobs:
           fi
 
       - name: Build the release manifest from the checked facts
-        if: steps.mode.outputs.mode == 'promote'
+        if: steps.mode.outputs.mode == 'promote' && steps.order.outputs.already != 'true'
         env:
           VERSION: ${{ steps.facts.outputs.version }}
           SEQUENCE: ${{ steps.current.outputs.sequence }}
@@ -315,7 +325,7 @@ jobs:
       # Sign, verify like a client, and keep a checkpoint.
 
       - name: Sign and verify the channel document
-        if: steps.mode.outputs.mode == 'promote' || steps.current.outputs.exists == 'true'
+        if: (steps.mode.outputs.mode == 'promote' && steps.order.outputs.already != 'true') || (steps.mode.outputs.mode == 'refresh' && steps.current.outputs.exists == 'true')
         id: signed
         env:
           PLANADAY_UPDATE_SIGNING_KEY: ${{ secrets.PLANADAY_UPDATE_SIGNING_KEY }}
@@ -470,3 +480,45 @@ jobs:
             echo "- **Anonymous check:** channel sequence $SEQUENCE verifies with the production keys; \`:verified\` = \`$DIGEST\`."
             echo "- **Channel URL:** $RAW_CHANNEL_URL"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------------------------------------------------------------------------------------------------------------
+      # The release keeps the signed document that promoted it: added beside the six standard assets, never replacing one.
+
+      - name: Attach the signed channel document to the release
+        if: steps.mode.outputs.mode == 'promote' && steps.mode.outputs.dry != 'true' && (steps.signed.outcome == 'success' || steps.order.outputs.already == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.mode.outputs.tag }}
+          ALREADY: ${{ steps.order.outputs.already }}
+          SIGNED_SEQUENCE: ${{ steps.signed.outputs.sequence }}
+          CURRENT_SEQUENCE: ${{ steps.current.outputs.sequence }}
+        run: |
+          set -euo pipefail
+          existing="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -E '^planaday-verified-channel-[0-9]{8}\.json$' || true)"
+          if [ "$ALREADY" = "true" ]; then
+            if [ -n "$existing" ]; then
+              echo "- The release already carries $existing." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            document="$RUNNER_TEMP/current/verified.json"; sequence="$CURRENT_SEQUENCE"
+          else
+            document="$RUNNER_TEMP/verified.json"; sequence="$SIGNED_SEQUENCE"
+          fi
+          name="planaday-verified-channel-$(printf '%08d' "$sequence").json"
+          if printf '%s\n' "$existing" | grep -qx "$name"; then
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/attached.json" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+            if cmp -s "$RUNNER_TEMP/attached.json" "$document"; then
+              echo "- The release already carries $name." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::error::The release already has a different $name. Release files are never replaced; investigate before promoting again."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/attach"
+          cp "$document" "$RUNNER_TEMP/attach/$name"
+          # Never --clobber: an existing asset is never overwritten.
+          gh release upload "$TAG" "$RUNNER_TEMP/attach/$name" --repo "$GITHUB_REPOSITORY"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/attached.json" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+          cmp "$RUNNER_TEMP/attached.json" "$document"
+          node scripts/release/verified-channel.mjs verify --verifier "$RUNNER_TEMP/verifier.cjs" --channel "$RUNNER_TEMP/attached.json" --allow-expired > /dev/null
+          echo "- Attached \`$name\` (signed channel document, sequence $sequence) to $TAG." >> "$GITHUB_STEP_SUMMARY"

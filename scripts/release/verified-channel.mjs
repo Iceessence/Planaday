@@ -29,6 +29,8 @@ export const ANDROID_CERT_SHA256 = 'b380fd469c79a81e352df0da09117257435851bfb1f9
 /** How long a signed manifest stays valid. The weekly refresh re-signs it long before then. */
 export const CHANNEL_VALIDITY_DAYS = 30;
 export const MANIFEST_PAYLOAD_TYPE = 'application/vnd.planaday.release-channel.v1+json';
+/** Name of the signed channel document a promotion attaches to its release: planaday-verified-channel-<sequence, 8 digits>.json */
+export const CHANNEL_ASSET = /^planaday-verified-channel-\d{8}\.json$/;
 
 const VERSION = /^\d+\.\d+\.\d+$/;
 const TAG = /^v(\d+\.\d+\.\d+)(-rc\.\d+)?$/;
@@ -98,7 +100,9 @@ export function collectReleaseFacts({ tag, files, badging, certificates }) {
   const version = tagMatch[1];
   const get = (name) => files.get(name) ?? fail(`The release is missing ${name}.`);
   const sums = parseSha256Sums(get('SHA256SUMS.txt').toString('utf8'));
-  const names = [...files.keys()].filter((n) => n !== 'SHA256SUMS.txt').sort();
+  // Signed channel documents attached by an earlier promotion are outputs of this tool, not release inputs, and are
+  // not listed in SHA256SUMS.txt (they are signed instead).
+  const names = [...files.keys()].filter((n) => n !== 'SHA256SUMS.txt' && !CHANNEL_ASSET.test(n)).sort();
   for (const name of names) {
     if (!sums.has(name)) fail(`SHA256SUMS.txt does not list ${name}.`);
     if (sha256(files.get(name)) !== sums.get(name)) fail(`${name} does not match SHA256SUMS.txt.`);

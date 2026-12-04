@@ -4,6 +4,7 @@ export const DOCKER_REPOSITORY: string;
 export const ANDROID_PACKAGE: string;
 export const ANDROID_CERT_SHA256: string;
 export const CHANNEL_VALIDITY_DAYS: number;
+export const CHANNEL_ASSET: RegExp;
 export const MANIFEST_PAYLOAD_TYPE: string;
 
 export interface ReleaseFacts {

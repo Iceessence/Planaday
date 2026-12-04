@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as security from '../src/core/updateSecurity';
 import { KEYSET_PAYLOAD_TYPE, signEnvelope } from '../scripts/release/update-signing.mjs';
 import {
-  ANDROID_CERT_SHA256, RELEASE_PREFIX, buildManifest, collectReleaseFacts, manifestBytes, manifestFromChannel, parseBadging,
+  ANDROID_CERT_SHA256, CHANNEL_ASSET, RELEASE_PREFIX, buildManifest, collectReleaseFacts, manifestBytes, manifestFromChannel, parseBadging,
   parseKeyValue, parseSha256Sums, parseSignerCertificates, refreshManifest, sha256, verifyChannel,
 } from '../scripts/release/verified-channel.mjs';
 import { DAY, FIXED_NOW, iso, keysetPayload, testKey, type TestKey } from './fixtures/updateChannelFixture';
@@ -134,6 +134,19 @@ describe('collecting release facts', () => {
 
   it('refuses tags that are not Planaday release tags', () => {
     expect(() => collectReleaseFacts({ tag: 'latest', files: releaseFiles(), badging: BADGING, certificates: CERTS })).toThrow(/Unexpected release tag/);
+  });
+
+  it('ignores signed channel documents that an earlier promotion attached, and nothing else', () => {
+    expect(CHANNEL_ASSET.test('planaday-verified-channel-00000003.json')).toBe(true);
+    for (const name of ['planaday-verified-channel-3.json', 'planaday-verified-channel-00000003.json.exe', 'x-planaday-verified-channel-00000003.json', 'verified.json']) {
+      expect(CHANNEL_ASSET.test(name)).toBe(false);
+    }
+    const files = releaseFiles();
+    files.set('planaday-verified-channel-00000003.json', Buffer.from('{"signed":"elsewhere"}'));
+    expect(collectReleaseFacts({ tag: TAG, files, badging: BADGING, certificates: CERTS })).toEqual(facts());
+    // A look-alike name is still an unlisted asset.
+    files.set('planaday-verified-channel-3.json', Buffer.from('{}'));
+    expect(() => collectReleaseFacts({ tag: TAG, files, badging: BADGING, certificates: CERTS })).toThrow(/does not list planaday-verified-channel-3\.json/);
   });
 });
 
