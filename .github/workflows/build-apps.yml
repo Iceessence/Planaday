@@ -216,7 +216,7 @@ jobs:
           grep -F "package: name='$APPLICATION_ID' versionCode='$ANDROID_VERSION_CODE' versionName='$expected_name'" "$RUNNER_TEMP/apk-badging.txt"
           grep -F "compileSdkVersion='$COMPILE_SDK'" "$RUNNER_TEMP/apk-badging.txt"
           grep -Fx "targetSdkVersion:'$TARGET_SDK'" "$RUNNER_TEMP/apk-badging.txt"
-          grep -Ex "(min)?sdkVersion:'$MIN_SDK'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Ex "(minSdkVersion|sdkVersion):'$MIN_SDK'" "$RUNNER_TEMP/apk-badging.txt"
           # Prompt 1.10C: the directly distributed APK carries the in-app updater (Android confirms every install).
           # Android 17 (target SDK 37) needs ACCESS_LOCAL_NETWORK for LAN services.
           "$build_tools/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions.txt"

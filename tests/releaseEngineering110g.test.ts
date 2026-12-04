@@ -240,6 +240,19 @@ describe('Prompt 1.10G APK policy and owner boundaries', () => {
   ])('refuses an APK with %s', (_what, text, message) => {
     expect(apkPolicyProblems(text, config.android).join('\n')).toMatch(message);
   });
+  it('accepts the minimum SDK in both aapt2 forms, in the policy and in the native workflow check', () => {
+    // aapt2 from Build Tools 37 prints minSdkVersion:'23'; older tools print sdkVersion:'23'. The first native run of
+    // 1.10G failed because the workflow pattern only matched a lowercase "minsdkVersion".
+    const modern = badging.replace("sdkVersion:'23'", "minSdkVersion:'23'");
+    expect(apkPolicyProblems(modern, config.android)).toEqual([]);
+    const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/build-apps.yml'), 'utf8');
+    const ere = /grep -Ex "([^"]*\$MIN_SDK[^"]*)"/.exec(workflow)?.[1];
+    expect(ere).toBeDefined();
+    const line = new RegExp(`^${ere!.replace('$MIN_SDK', String(config.android.minSdk))}$`);
+    expect(line.test(`minSdkVersion:'${config.android.minSdk}'`)).toBe(true);
+    expect(line.test(`sdkVersion:'${config.android.minSdk}'`)).toBe(true);
+    expect(line.test(`minSdkVersion:'${config.android.minSdk + 1}'`)).toBe(false);
+  });
 
   it('keeps promotion manual, dry run by default, and outside the release controller', () => {
     const promote = fs.readFileSync(path.join(ROOT, '.github/workflows/promote-verified.yml'), 'utf8');
