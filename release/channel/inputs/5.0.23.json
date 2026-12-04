@@ -1,0 +1,42 @@
+{
+  "version": "5.0.23",
+  "summary": [
+    "Settings → Software Updates shows the installed version, the newest verified release, its notes and limitations, and the last and next check.",
+    "Release information is signed (Ed25519) and refused when expired, older, replayed or signed by an unknown or revoked key.",
+    "Android downloads the APK into app storage, checks size, SHA-256, package, build number and signing certificate, then opens the Android installer. Android always asks.",
+    "The Windows portable program downloads and checks the new program, replaces itself after closing, keeps the previous program and restores it if the new one does not start.",
+    "The Docker server moves to the newest verified image when you press Update in Dockge, after a one-time change to the stack.",
+    "Text being edited is saved before an update restarts Planaday."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.22",
+    "minClientVersion": "5.0.22",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": ["5.0.22"],
+      "windows": ["5.0.22"],
+      "docker": ["5.0.16", "5.0.19", "5.0.20", "5.0.22"]
+    },
+    "notes": [
+      "The server is unchanged from 5.0.22 apart from its version number. The database schema and sync protocol are unchanged.",
+      "Planaday 5.0.22 and earlier have no updater: install 5.0.23 once by hand from the GitHub release. Later versions arrive through Settings → Software Updates.",
+      "Using the verified tag in Dockge needs a one-time change to the stack: remove pull_policy from the Planaday service and set PLANADAY_IMAGE to ghcr.io/iceessence/planaday:verified."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": ["No stored data is upgraded. A new local database keeps update preferences and update history on each device."]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": ["Create a Full ZIP backup on each device and a cold backup of the server before the first update through the new channel."]
+  },
+  "limitations": [
+    "Android asks you to allow Install unknown apps for Planaday the first time, and always shows its own installation screen.",
+    "The Windows program is not Authenticode-signed, so SmartScreen may warn about a manually downloaded copy. In-app updates are checked by the signed SHA-256.",
+    "In-app replacement on Windows works for the portable program run from a folder you can write to.",
+    "Signed release information expires after 30 days. If the weekly refresh stops, apps report expired information until it is refreshed.",
+    "Planaday never installs an update by itself, and nothing updates the server without you pressing Update in Dockge."
+  ]
+}
