@@ -327,11 +327,11 @@ jobs:
           node-version: "24"
           cache: npm
 
-      - name: Typecheck and run the complete suite on Windows (with the update-helper integration tests)
+      # The update-helper integration tests run in their own job (windows-helper-tests): they write and start copies of
+      # the ~90 MB Node executable, and on a shared runner that stalled unrelated SQLite and server tests past their
+      # timeouts (Prompt 1.10G; see KNOWN_ISSUES.md). Every test still runs on Windows, on separate runners.
+      - name: Typecheck and run the complete suite on Windows
         shell: pwsh
-        env:
-          # Prompt 1.10C: also run the real Windows PowerShell update-helper tests on this Windows runner.
-          PLANADAY_RUN_HELPER_INTEGRATION: '1'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -341,6 +341,43 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  windows-helper-tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Run the real Windows PowerShell update-helper tests (Prompt 1.10C) on their own runner
+        shell: pwsh
+        env:
+          PLANADAY_RUN_HELPER_INTEGRATION: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report = Join-Path $env:RUNNER_TEMP 'helper-tests.json'
+          npx vitest run tests/desktopUpdater110c.test.ts --reporter=default --reporter=json "--outputFile.json=$report"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Fail if the integration tests were skipped (for example a missing flag), not only if they failed.
+          $results = (Get-Content $report -Raw | ConvertFrom-Json).testResults | ForEach-Object { $_.assertionResults }
+          $helper = @($results | Where-Object { $_.ancestorTitles -contains 'Windows update helper (integration)' })
+          $passed = @($helper | Where-Object { $_.status -eq 'passed' })
+          if ($helper.Count -eq 0 -or $passed.Count -ne $helper.Count) {
+            Write-Error "Windows update-helper integration: $($passed.Count) of $($helper.Count) passed; every one must run and pass."
+            exit 1
+          }
+          "Windows update-helper integration: $($passed.Count) of $($helper.Count) passed." | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
 
   desktop-windows:
     needs: preflight
