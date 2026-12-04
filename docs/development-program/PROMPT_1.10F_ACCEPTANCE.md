@@ -13,6 +13,17 @@ The starting checkout was `668bcdc`; the public 5.0.26 release used `1bde748` an
 | §§33–38 Android, endurance, security and data | No physical Android device was present on ADB. The Google APIs AVD encountered a compositor crash and the AOSP AVD launched Planaday on API 37. Play-time counts, battery, thermal and acoustic tests need hardware or appropriately instrumented fixtures. APK update, data retention and the application regression gate are tracked in the release checkpoint. |
 | §§40–43 Server and release | The companion Docker image carries the server dependency updates. The music client can connect to an existing compatible server. Publish and promote only through the unified procedure after the respective gates. |
 
+## Audio settings
+
+| Use | Settings and evidence |
+| --- | --- |
+| Fast local playback | Prefer Downloaded with Original quality and save the next album or playlist in advance. Balanced is the current default. Instant Playback raises the byte-cache lookahead to four tracks. The Android 17 test did not find a startup benefit from enabling the native next-download buffer. |
+| Highest source fidelity | Choose Original / Pure Audio with lossy fallback disabled, gapless on and optional effects off. Preserve the source sample rate and bit depth through the decoder when available. The operating-system mixer may still resample the output. |
+| Bluetooth or USB DAC | Keep output on the automatic Android or Windows route and select the connected device in the operating system. Use Original / Pure Audio when you want to avoid extra app processing. Bluetooth encoding and USB mixer negotiation depend on the active route. |
+| Battery and metered data | Use downloaded music or Battery Saver preparation. Keep cellular preloading disabled. Enable charging-only stream preparation when useful. |
+
+The current defaults and stored user choices remain compatible. A separate Maximum Performance preset needs a measured benefit with acceptable power and memory use.
+
 ## Physical Android 17 checklist
 
 Start with the official 5.0.26 APK on the owner's Android 17 device. Record Android release, API level and normal WebView version using device diagnostics. Confirm the candidate package and signer in release metadata, then install it over the existing app. Confirm the previous account, trusted device, connections, credentials, downloaded music and artwork, favorites, ratings, playlists, statistics, queue, shuffle, position, player layouts and presets. Verify a saved alarm, timer, background sync, notifications, and the signed Software Updates screen before and after the upgrade.

@@ -6,7 +6,9 @@
 - Media3 1.11.1 resolves consistently in the generated Android app. Android debug and minified release builds passed with the stable API 37.0 SDK. APK badging confirms package `com.dayplana.planner`, compile 37, target 36 and min 23.
 - The migration-only APK ran on the Android 17 AOSP emulator. Three repetitions each of downloaded startup, cached startup, cached seeking and cached switching reached the audio clock without failure. Five tested compatible gapless pairs transitioned without a reconfigured output or transition underrun. [Acceptance ledger](PROMPT_1.10F_ACCEPTANCE.md)
 - The Electron 45 Windows portable smoke installed a disposable profile created by the public 5.0.26 build and retained its fixture at `http://127.0.0.1:41932`.
-- The running Planaday service reports 5.0.26 and passed health and authenticated sync reads via LAN and Tailscale IP. Production music range reads returned 206 for 50 FLAC, MP3, AAC/M4A, WAV and AIFF samples. The tests used disposable profiles and existing connections.
+- The running Planaday service reports 5.0.26 and passed health and authenticated sync reads via LAN, Tailscale IP and certificate-valid HTTPS on port 8443. Proxy tickets returned 200 and original FLAC responded with 206 on LAN and HTTPS. Production Navidrome range reads returned 206 for 50 FLAC, MP3, AAC/M4A, WAV and AIFF samples.
+- The 5.0.27 native candidate decoded synthetic 24-bit stereo PCM at 96 and 192 kHz on the API 37 AOSP emulator. The speed comparison reached the audio clock on every trial and measured longer local and cached medians than the 5.0.26 source build on the same emulator. See the [measured stages and sample statistics](PERFORMANCE_BASELINE.md#prompt-110f-android-17-playback-timing).
+- The signed 5.0.27 build 5136 installed in place over 5.0.26 build 5132 using the permanent certificate on API 37. The package, first-install time and app launch passed. [Signed native build](https://github.com/Iceessence/Planaday/actions/runs/47365199319)
 
 ## Prompt 1.10C verification
 

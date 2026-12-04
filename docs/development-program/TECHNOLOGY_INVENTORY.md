@@ -26,6 +26,18 @@ Android 17 and Windows 11 x64 are the primary native platforms. Test OS behavior
 - Use a checked-in lockfile and pin release-critical inputs. Use a supported LTS runtime where appropriate. Confirm licensing and redistribution for new binaries and libraries. Review security advisories and record decisions in the local review register, using counts and neutral status in public records.
 - Run the full regression gate, platform build and applicable prior-version upgrade checks before release. Use packaged playback and isolated server tests where the change affects those paths. Automatic dependency proposals do not publish or deploy. The verified channel uses its existing release and dry-run gates.
 
+## Android runtime graph and hosted actions
+
+The generated Android runtime graph includes Activity 1.9.2, AppCompat 1.7.0, AndroidX Core/KTX 1.15.0, SplashScreen 1.0.1, Fragment 1.8.4, AndroidX Media 1.7.0, AndroidX WebKit 1.12.1, Kotlin standard library 2.2.10 and Coroutines 1.7.3. Media3 resolves OkHttp 4.12.0 and Okio 3.6.0. Camera access uses the WebView integration and permissions in the existing bridge. Alarms and timers use platform scheduling and notifications. Music uses the SQLite cache index and playback journal. There is no application-owned WorkManager or Room migration in this batch. A coordinated AndroidX and Capacitor upgrade should resolve these packages together and repeat permission, alarm and release acceptance. [AndroidX versions](https://developer.android.com/jetpack/androidx/versions) · [OkHttp releases](https://square.github.io/okhttp/changelogs/changelog/)
+
+| GitHub Action | Used in these workflows | Official stable on December 4, 2026 | Stable release date |
+| --- | --- | --- | --- |
+| [Checkout](https://github.com/actions/checkout/releases) | v4 | v7.0.1 | 2026-07-20 |
+| [Setup Node](https://github.com/actions/setup-node/releases) | v4 | v7.2.0 | 2026-12-02 |
+| [Setup Java](https://github.com/actions/setup-java/releases) | v5 | v6.3.0 | 2026-11-14 |
+| [Upload Artifact](https://github.com/actions/upload-artifact/releases) | v4 | v7.0.2 | 2026-10-07 |
+Review the Actions updates in the maintenance workflow. Test the signing secret scope, artifact layout, version tags and anonymous image pulls when migrating action majors. Hosted runners already force some older action runtimes onto Node 24. The Docker workflow invokes the runner's Docker CLI directly.
+
 ## Direct shared frontend, server and development dependencies
 
 Versions are lockfile resolutions. The public npm registry stable tags and their release dates were checked December 4, 2026. The recommended version for this candidate is the resolved version where the full regression gate passes.

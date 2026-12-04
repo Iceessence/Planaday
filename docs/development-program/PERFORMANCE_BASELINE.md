@@ -1,5 +1,22 @@
 # Performance baseline
 
+## Prompt 1.10F Android 17 playback timing
+
+An Android 17 AOSP emulator played the same production FLAC files through the same native bridge timing harness. The 5.0.26 reference for this comparison was the native source from `668bcdc` rebuilt for instrumentation with Media3 1.5.1. The 5.0.27 native candidate used Media3 1.11.1. The public signed 5.0.26 APK was separately installed for upgrade acceptance. The table measures from the native command to audio clock advance, in milliseconds. The audio clock does not measure speaker or DAC onset.
+
+| Operation | Trials per build | 5.0.26 min / median / mean / p95 / max | 5.0.27 min / median / mean / p95 / max | Median target |
+| --- | ---: | --- | --- | ---: |
+| Warm downloaded startup | 30 | 138 / 162.5 / 166 / 185 / 302 | 180 / 199 / 232 / 392 / 402 | ≤100 |
+| Warm cached startup | 30 | 147 / 164 / 167 / 204 / 211 | 171 / 185.5 / 190 / 217 / 222 | ≤100 |
+| Cached seek | 30 | 97 / 117.5 / 117 / 131 / 134 | 118 / 138 / 138 / 154 / 157 | ≤100 |
+| Cached switch | 30 | 155 / 181 / 183 / 206 / 213 | 175 / 202.5 / 203 / 224 / 227 | ≤100 |
+| Uncached LAN | 10 | 735 / 763.5 / 766 / 809 / 809 | 779 / 797.5 / 803 / 844 / 844 | ≤300 |
+| Uncached Tailscale IP | 10 | 739 / 755.5 / 761 / 805 / 805 | 740 / 763 / 774 / 861 / 861 | ≤750 |
+
+Every trial reached the audio clock. The candidate missed each listed median target. Median warm downloaded startup was 22.5% longer, cached startup 13.1% longer, cached seek 17.4% longer and cached switching 11.9% longer in this harness. Launch and network scheduling varied across these sequential runs. The result establishes an observed software regression in this emulator and method. Actual device impact and causality need alternating hardware measurements. Downloaded-start median decoder-ready time was 57.5 → 70.5 ms and AudioTrack-initialized time was 80 → 85.5 ms. Those stages measure elapsed time from the command and cannot be added together. Uncached source opening still needs a network-stage diagnosis on a real route.
+
+On the 5.0.27 build, 30 alternating downloaded-next trials per condition measured 198.5 ms median and 225 ms p95 with native preparation disabled, and 202 ms median and 224 ms p95 with it enabled. All trials reached the audio clock. The optional native buffer target was reported in all enabled trials. These samples show no meaningful startup improvement. The candidate completed five same-format gapless transitions with no output reconfiguration or underrun near the transitions. The candidate run reported 102,495,205 reused stream-cache bytes and 25,862,909 network bytes across the measured window, ending with 11,502,438 bytes in the temporary cache.
+
 ## Prompt 1.10E music playback latency (5.0.26)
 
 Measured December 4, 2026 on an Android API 36 emulator (x86_64, 44.1 kHz FLAC from the live Navidrome library), with the app's own clocks. Thirty trials per case unless stated. "First audio" ends when Media3 reports that the audio clock first advances, which is the closest software point to sound leaving the device. It cannot include the delay of a physical DAC, Bluetooth link or speaker. No physical-device or battery measurements.
