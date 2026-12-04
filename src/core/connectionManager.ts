@@ -670,7 +670,7 @@ export function buildHomeAssistantServiceProfile(
       trustStatus: 'user_approved',
     });
   }
-  const endpoints = cfg?.endpoints?.length
+  const endpoints = cfg?.endpoints
     ? mergeStoredEndpoints(legacy, cfg.endpoints)
     : override?.endpoints?.length
       ? mergeStoredEndpoints(legacy, override.endpoints)
@@ -1322,7 +1322,7 @@ class UnifiedConnectionManager {
           );
         }
       }
-      this.emit();
+      this.markNetworkChanged('local_network_blocked');
       return;
     }
 

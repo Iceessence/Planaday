@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Activity,
   Bell,
@@ -24,41 +24,60 @@ import { DEFAULT_HOME_ASSISTANT_CONFIG } from '../../core/db';
 import {
   callHomeAssistantService,
   classifyHaEntity,
-  fetchHomeAssistantStates,
   getCandidateHaUrls,
   getHaDomain,
   getHaFriendlyName,
+  hasUsableHaState,
   HA_TOKEN_VAULT_KEY,
+  HA_LAN_PERMISSION_REQUIRED,
   isSensitiveHomeAssistantAction,
-  loadHomeAssistantToken,
   saveHomeAssistantToken,
-  subscribeHomeAssistantWebSocket,
   testHomeAssistantConnection,
   type HaDomainCategory,
   type HaEntityState,
 } from '../../core/homeAssistant';
 import { hasVaultSecret } from '../../core/secureVault';
-import { evaluateAutomations } from '../../core/automations';
+import { classifyEndpointType, connectionManager, endpointTypeLabel, validateEndpointUrl } from '../../core/connectionManager';
+import { canUseCommercialFeature } from '../../core/entitlements';
+import { enableSmartHomeNavigation, isSmartHomeInNavigation } from '../../core/interfaceMode';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import type { HomeAssistantConfig } from '../../core/types';
+import { useHomeAssistantConnection } from './useHomeAssistantConnection';
 
 type SmartHomeTab = 'controls' | 'dashboard' | 'energy' | 'setup';
+const PAGE_SIZE = 80;
+const subscribeConnection = (listener: () => void) => connectionManager.subscribe(listener);
+const lanBlocked = () => connectionManager.isLocalNetworkBlockedByAndroid();
 
 export const SmartHomeView: React.FC = () => {
-  const { settings, patchSettings, pushToast } = useApp();
+  const { settings } = useApp();
+  if (!canUseCommercialFeature(settings, 'home_assistant')) {
+    return <section className="dp-card"><h2>Smart Home</h2><p>Home Assistant Smart Home requires Planaday Pro.</p></section>;
+  }
+  return <SmartHomeControls key={settings.signedInUserId ?? 'local'} />;
+};
+
+const SmartHomeControls: React.FC = () => {
+  const { settings, patchSettings, pushToast, setActiveView } = useApp();
   const cfg: HomeAssistantConfig = useMemo(
     () => ({ ...DEFAULT_HOME_ASSISTANT_CONFIG, ...(settings.homeAssistantConfig ?? {}) }),
     [settings.homeAssistantConfig]
   );
 
-  const [tab, setTab] = useState<SmartHomeTab>(() => (cfg.enabled && (cfg.localUrl || cfg.remoteUrl) ? 'controls' : 'setup'));
+  const [tab, setTab] = useState<SmartHomeTab>(() => cfg.enabled ? 'controls' : 'setup');
   const [category, setCategory] = useState<'all' | HaDomainCategory>('all');
   const [search, setSearch] = useState('');
-  const [states, setStates] = useState<HaEntityState[]>([]);
-  const [activeUrl, setActiveUrl] = useState<string>('');
-  const [wsConnected, setWsConnected] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(0);
+  const [credentialRevision, setCredentialRevision] = useState(0);
+  const { states, activeUrl, viaProxy, status, lastSync, lastEvent, retries, error, refresh: refreshStates } =
+    useHomeAssistantConnection(cfg, settings, credentialRevision);
+  const localPermissionBlocked = useSyncExternalStore(subscribeConnection, lanBlocked, () => false);
+  const canControl = status === 'live' || status === 'snapshot';
+  const loading = status === 'loading';
   const [statusMessage, setStatusMessage] = useState('');
+  const [setupBusy, setSetupBusy] = useState(false);
+  const [commandPending, setCommandPending] = useState(false);
+  const sendingCommand = useRef(false);
 
   // Setup draft fields
   const [localUrlDraft, setLocalUrlDraft] = useState(cfg.localUrl);
@@ -79,86 +98,69 @@ export const SmartHomeView: React.FC = () => {
   } | null>(null);
 
   useEffect(() => {
-    void hasVaultSecret(HA_TOKEN_VAULT_KEY).then(setHasSavedToken);
+    void connectionManager.refreshAndroidLocalNetworkStatus();
+    void hasVaultSecret(HA_TOKEN_VAULT_KEY).then(setHasSavedToken).catch(() => {
+      setStatusMessage('Secure credential storage could not be opened.');
+    });
   }, []);
 
   const patchHa = useCallback(
     (patch: Partial<HomeAssistantConfig>) => {
-      void patchSettings({ homeAssistantConfig: { ...cfg, ...patch } });
+      void patchSettings({ homeAssistantConfig: { ...cfg, ...patch } }).catch(() => {
+        pushToast('Could not save Smart Home settings.', { tone: 'warn' });
+      });
     },
-    [cfg, patchSettings]
+    [cfg, patchSettings, pushToast]
   );
 
-  const refreshStates = useCallback(async () => {
-    if (!cfg.enabled && !localUrlDraft && !remoteUrlDraft) return;
-    setLoading(true);
-    const res = await fetchHomeAssistantStates(cfg, settings);
-    setLoading(false);
-    if (res.ok) {
-      setStates(res.states);
-      if (res.activeUrl) setActiveUrl(res.activeUrl);
-      setStatusMessage(`Loaded ${res.states.length} Home Assistant entities from ${res.activeUrl || 'Home Assistant'}.`);
-    } else {
-      setStatusMessage(res.error || 'Could not reach Home Assistant.');
-    }
-  }, [cfg, settings, localUrlDraft, remoteUrlDraft]);
+  const openSettings = (tab: 'connections' | 'notifications') => {
+    try { window.sessionStorage.setItem('planaday.pending-settings-tab', tab); } catch { /* storage unavailable */ }
+    setActiveView('settings');
+  };
 
-  // Live WebSocket subscription + gentle REST fallback when enabled
-  useEffect(() => {
-    if (!cfg.enabled) return;
-    let unsubWs: (() => void) | null = null;
-    let unsubNetwork: (() => void) | null = null;
-    let cancelled = false;
-    let connectSeq = 0;
+  const draftConnection = (): HomeAssistantConfig => {
+    const local = validateEndpointUrl(localUrlDraft, { allowSameOriginEmpty: true });
+    const remote = validateEndpointUrl(remoteUrlDraft, { allowSameOriginEmpty: true });
+    const replacements = new Map([[cfg.localUrl, local], [cfg.remoteUrl, remote]]);
+    const endpoints = cfg.endpoints?.flatMap(ep => {
+      const url = replacements.get(ep.url) ?? ep.url;
+      if (!url) return [];
+      if (url === ep.url) return [ep];
+      return [{ ...ep, url, type: classifyEndpointType(url), trustStatus: 'user_approved' as const, quarantineReason: undefined }];
+    });
+    const next = {
+      ...cfg, enabled: true, localUrl: local, remoteUrl: remote, endpoints,
+      dashboardPath: dashboardPathDraft.trim() || '/lovelace/0',
+    };
+    if (!local && !remote && !endpoints?.length) throw new Error('Enter a Home Assistant server address.');
+    return next;
+  };
 
-    const connect = async () => {
-      const seq = ++connectSeq;
-      unsubWs?.();
-      unsubWs = null;
-      await refreshStates();
-      const token = await loadHomeAssistantToken();
-      const { connectionManager } = await import('../../core/connectionManager');
-      if (cancelled || seq !== connectSeq) return;
-      unsubNetwork ??= connectionManager.subscribeNetworkChanges(() => {
-        // The socket authenticates with the token: re-select the route on the new network before reconnecting.
-        if (!cancelled) void connect();
-      });
-      // Independent Prompt 1.10 review: only the route just checked, and only while it is still configured.
-      const active = connectionManager.getActiveEndpointUrl('home_assistant');
-      const url = active && getCandidateHaUrls(cfg, settings).includes(active) ? active : null;
-      if (!cancelled && url && token) {
-        unsubWs = subscribeHomeAssistantWebSocket(
-          url,
-          token,
-          (newState) => {
-            setStates((prev) => {
-              const idx = prev.findIndex((e) => e.entity_id === newState.entity_id);
-              if (idx < 0) return [...prev, newState];
-              const copy = [...prev];
-              copy[idx] = newState;
-              return copy;
-            });
-            // Feed real-time HA entity state changes into Planaday's local automation engine!
-            void evaluateAutomations('ha_entity_state', {
-              entityId: newState.entity_id,
-              state: newState.state,
-              itemName: getHaFriendlyName(newState),
-            });
-          },
-          setWsConnected
-        );
-      } else {
-        setWsConnected(false);
+  const handleSetup = async (test: boolean) => {
+    setSetupBusy(true);
+    setStatusMessage('');
+    try {
+      const next = draftConnection();
+      if (test) {
+        const result = await testHomeAssistantConnection(next, settings, tokenDraft.trim() || undefined);
+        setStatusMessage(result.message);
+        return;
       }
-    };
-    void connect();
-
-    return () => {
-      cancelled = true;
-      unsubWs?.();
-      unsubNetwork?.();
-    };
-  }, [cfg.enabled, cfg.localUrl, cfg.remoteUrl, refreshStates]);
+      if (tokenDraft.trim()) {
+        await saveHomeAssistantToken(tokenDraft.trim());
+        setHasSavedToken(true);
+        setTokenDraft('');
+        setCredentialRevision(value => value + 1);
+      }
+      await patchSettings({ homeAssistantConfig: next });
+      setTab('controls');
+      setStatusMessage('Home Assistant settings saved.');
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : 'Could not save or test the Home Assistant connection.');
+    } finally {
+      setSetupBusy(false);
+    }
+  };
 
   const runService = async (
     entity: HaEntityState | null,
@@ -167,6 +169,14 @@ export const SmartHomeView: React.FC = () => {
     serviceData: Record<string, unknown>,
     confirmed = false
   ) => {
+    if (!canControl || sendingCommand.current || (entity && !hasUsableHaState(entity))) return;
+    if (entity) {
+      const current = states.find(state => state.entity_id === entity.entity_id);
+      if (!current || current.state !== entity.state || current.last_updated !== entity.last_updated) {
+        pushToast('The entity changed. Review its current state before sending a command.', { tone: 'warn' });
+        return;
+      }
+    }
     if (isSensitiveHomeAssistantAction(domain, service, entity) && !confirmed) {
       setConfirmAction({
         entity: entity ?? { entity_id: `${domain}.device`, state: 'unknown', attributes: {} },
@@ -178,15 +188,21 @@ export const SmartHomeView: React.FC = () => {
       return;
     }
 
-    const res = await callHomeAssistantService(cfg, settings, domain, service, serviceData, {
-      confirmedSensitive: confirmed,
-      entity,
-    });
-    if (res.ok) {
-      pushToast(`Executed ${domain}.${service}`, { tone: 'ok' });
-      void refreshStates();
-    } else {
-      pushToast(res.error || 'Home Assistant service call failed', { tone: 'warn' });
+    sendingCommand.current = true;
+    setCommandPending(true);
+    try {
+      const res = await callHomeAssistantService(cfg, settings, domain, service, serviceData, {
+        confirmedSensitive: confirmed,
+        entity,
+      });
+      if (res.ok) pushToast(`Executed ${domain}.${service}`, { tone: 'ok' });
+      else pushToast(res.error || 'Home Assistant service call failed', { tone: 'warn' });
+      if (res.ok || res.outcomeUnknown) refreshStates();
+    } catch {
+      pushToast('Could not prepare the Home Assistant command. Check the connection and saved token.', { tone: 'warn' });
+    } finally {
+      sendingCommand.current = false;
+      setCommandPending(false);
     }
   };
 
@@ -210,7 +226,10 @@ export const SmartHomeView: React.FC = () => {
   }, [states, category, search]);
 
   const energySensors = useMemo(() => states.filter((s) => classifyHaEntity(s) === 'energy'), [states]);
-  const embedBase = activeUrl || getCandidateHaUrls(cfg)[0] || '';
+  const unavailableCount = states.filter(state => state.state === 'unavailable' || state.state === 'unknown').length;
+  const pageCount = Math.max(1, Math.ceil(filteredStates.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const embedBase = activeUrl || (cfg.enabled ? getCandidateHaUrls(cfg, settings)[0] : '') || '';
   const embedSrc = embedBase ? `${embedBase}${cfg.dashboardPath?.startsWith('/') ? cfg.dashboardPath : `/${cfg.dashboardPath || 'lovelace/0'}`}` : '';
 
   return (
@@ -220,19 +239,41 @@ export const SmartHomeView: React.FC = () => {
           <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Home size={22} /> Smart Home (Home Assistant)
           </h2>
-          <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
-            Control lights, switches, climate, sensors, scenes, scripts, automations, media, energy, cameras, and dashboards using official Home Assistant APIs.
-          </p>
         </div>
         <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <span className={`dp-pill ${wsConnected ? 'highlight' : ''}`}>
-            {wsConnected ? '● Live WebSocket' : cfg.enabled ? 'REST Ready' : 'Not Connected'}
+          <span className={`dp-pill ${status === 'live' ? 'highlight' : ''}`} role="status">
+            {status === 'live' ? 'Live updates' : status === 'snapshot' ? 'Last refresh' : loading ? 'Connecting…' :
+              states.length ? 'Disconnected · Cached states' : 'Disconnected'}
           </span>
-          <button type="button" className="dp-btn dp-btn-sm" onClick={() => void refreshStates()} disabled={loading}>
+          <button type="button" className="dp-btn dp-btn-sm" onClick={refreshStates} disabled={loading || !cfg.enabled}>
             <RefreshCw size={14} /> {loading ? 'Refreshing…' : 'Refresh'}
           </button>
         </div>
       </div>
+      {!isSmartHomeInNavigation(settings) && (
+        <button type="button" className="dp-btn" onClick={() => void patchSettings(enableSmartHomeNavigation(settings))
+          .catch(() => pushToast('Could not save Smart Home navigation.', { tone: 'warn' }))}>
+          Show Smart Home in navigation
+        </button>
+      )}
+      {localPermissionBlocked && (
+        <div className="dp-card dp-stack" style={{ padding: 12 }}>
+          <p role="status">{HA_LAN_PERMISSION_REQUIRED} LAN dashboards, entity updates and controls need this access.</p>
+          <button type="button" className="dp-btn" onClick={() => openSettings('notifications')}>Open Android permissions</button>
+        </div>
+      )}
+      {error && <p className="dp-muted" role="status">{error}</p>}
+      {lastSync && (
+        <details>
+          <summary>Home Assistant connection details</summary>
+          <p className="dp-muted">
+            {activeUrl ? `${endpointTypeLabel(classifyEndpointType(activeUrl))}${viaProxy ? ' via Planaday server' : ''} · ` : ''}
+            Last successful refresh {new Date(lastSync).toLocaleTimeString()} · {states.length} entities · {unavailableCount} unavailable or unknown
+            {lastEvent ? ` · Last event ${new Date(lastEvent).toLocaleTimeString()}` : ''}
+            {retries ? ` · Reconnect attempts ${retries}` : ''}
+          </p>
+        </details>
+      )}
 
       {/* Mode Tabs */}
       <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -262,11 +303,12 @@ export const SmartHomeView: React.FC = () => {
           <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
             <input
               type="search"
+              aria-label="Search Home Assistant entities"
               className="dp-input"
               style={{ flex: '1 1 200px' }}
               placeholder="Search lights, switches, climate, scenes, sensors…"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setPage(0); }}
             />
             {(
               [
@@ -285,7 +327,8 @@ export const SmartHomeView: React.FC = () => {
                 key={k}
                 type="button"
                 className={`dp-chip ${category === k ? 'active' : ''}`}
-                onClick={() => setCategory(k)}
+                aria-pressed={category === k}
+                onClick={() => { setCategory(k); setPage(0); }}
               >
                 {lbl}
               </button>
@@ -294,21 +337,21 @@ export const SmartHomeView: React.FC = () => {
 
           {filteredStates.length === 0 ? (
             <div className="dp-card dp-stack" style={{ padding: 18 }}>
-              <strong>No Home Assistant entities loaded</strong>
-              <p className="dp-muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-                Configure your Home Assistant URL and Long-Lived Access Token in the <strong>Connection &amp; Pinning</strong> tab to load live devices.
-              </p>
+              <strong>{loading ? 'Loading Home Assistant entities…' : states.length ? 'No matching entities' :
+                canControl ? 'Home Assistant returned no entities' : 'Home Assistant entities are unavailable'}</strong>
+              {!cfg.enabled && <button type="button" className="dp-btn" onClick={() => setTab('setup')}>Configure connection</button>}
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10 }}>
-              {filteredStates.slice(0, 80).map((ent) => {
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 230px), 1fr))', gap: 10 }}>
+              {filteredStates.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map((ent) => {
                 const domain = getHaDomain(ent.entity_id);
                 const name = getHaFriendlyName(ent);
                 const pinned = (cfg.pinnedEntityIds ?? []).includes(ent.entity_id);
                 const unit = typeof ent.attributes?.unit_of_measurement === 'string' ? ` ${ent.attributes.unit_of_measurement}` : '';
                 const currentTemp = ent.attributes?.current_temperature;
                 const targetTemp = ent.attributes?.temperature;
-                const isOn = ent.state === 'on' || ent.state === 'open' || ent.state === 'playing';
+                const isOn = canControl && (ent.state === 'on' || ent.state === 'open' || ent.state === 'playing');
+                const features = Number(ent.attributes?.supported_features) || 0;
                 return (
                   <div
                     key={ent.entity_id}
@@ -321,10 +364,10 @@ export const SmartHomeView: React.FC = () => {
                   >
                     <div className="dp-between" style={{ gap: 6 }}>
                       <div style={{ minWidth: 0 }}>
-                        <strong style={{ fontSize: '0.88rem', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <strong style={{ fontSize: '0.88rem', overflowWrap: 'anywhere' }}>
                           {name}
                         </strong>
-                        <span className="dp-muted" style={{ fontSize: '0.73rem' }}>{ent.entity_id}</span>
+                        <span className="dp-muted" style={{ display: 'block', fontSize: '0.73rem', overflowWrap: 'anywhere' }}>{ent.entity_id}</span>
                       </div>
                       <button
                         type="button"
@@ -349,12 +392,14 @@ export const SmartHomeView: React.FC = () => {
                     </div>
 
                     {/* Domain-specific native controls */}
-                    <div className="dp-row" style={{ gap: 5, flexWrap: 'wrap' }}>
+                    <fieldset className="dp-row" aria-label={`Controls for ${name}`}
+                      disabled={!canControl || commandPending || !hasUsableHaState(ent)}
+                      style={{ gap: 5, flexWrap: 'wrap', minWidth: 0, margin: 0, padding: 0, border: 0 }}>
                       {(domain === 'light' || domain === 'switch' || domain === 'fan' || domain === 'input_boolean' || domain === 'automation') && (
                         <button
                           type="button"
                           className={`dp-btn dp-btn-sm ${isOn ? 'dp-btn-primary' : ''}`}
-                          onClick={() => void runService(ent, domain, 'toggle', { entity_id: ent.entity_id })}
+                          onClick={() => void runService(ent, domain, isOn ? 'turn_off' : 'turn_on', { entity_id: ent.entity_id })}
                         >
                           <Power size={13} /> {isOn ? 'Turn Off' : 'Turn On'}
                         </button>
@@ -368,11 +413,13 @@ export const SmartHomeView: React.FC = () => {
                           <Sparkles size={13} /> Activate
                         </button>
                       )}
-                      {domain === 'climate' && typeof targetTemp === 'number' && (
+                      {domain === 'climate' && (features & 1) !== 0 && typeof targetTemp === 'number' && (
                         <>
                           <button
                             type="button"
                             className="dp-btn dp-btn-sm"
+                            aria-label={`Lower target temperature on ${name}`}
+                            disabled={typeof ent.attributes.min_temp === 'number' && targetTemp - 1 < ent.attributes.min_temp}
                             onClick={() => void runService(ent, 'climate', 'set_temperature', { entity_id: ent.entity_id, temperature: targetTemp - 1 })}
                           >
                             −1°
@@ -380,6 +427,8 @@ export const SmartHomeView: React.FC = () => {
                           <button
                             type="button"
                             className="dp-btn dp-btn-sm"
+                            aria-label={`Raise target temperature on ${name}`}
+                            disabled={typeof ent.attributes.max_temp === 'number' && targetTemp + 1 > ent.attributes.max_temp}
                             onClick={() => void runService(ent, 'climate', 'set_temperature', { entity_id: ent.entity_id, temperature: targetTemp + 1 })}
                           >
                             +1°
@@ -388,43 +437,43 @@ export const SmartHomeView: React.FC = () => {
                       )}
                       {domain === 'media_player' && (
                         <>
-                          <button
+                          {(features & 16) !== 0 && <button
                             type="button"
                             className="dp-btn dp-btn-sm"
                             aria-label={`Previous track on ${name}`}
                             onClick={() => void runService(ent, 'media_player', 'media_previous_track', { entity_id: ent.entity_id })}
                           >
                             ⏮
-                          </button>
-                          <button
+                          </button>}
+                          {(features & (ent.state === 'playing' ? 1 : 16384)) !== 0 && <button
                             type="button"
                             className="dp-btn dp-btn-sm"
-                            onClick={() => void runService(ent, 'media_player', 'media_play_pause', { entity_id: ent.entity_id })}
+                            onClick={() => void runService(ent, 'media_player', ent.state === 'playing' ? 'media_pause' : 'media_play', { entity_id: ent.entity_id })}
                           >
-                            <Tv size={13} /> Play / Pause
-                          </button>
-                          <button
+                            <Tv size={13} /> {ent.state === 'playing' ? 'Pause' : 'Play'}
+                          </button>}
+                          {(features & 32) !== 0 && <button
                             type="button"
                             className="dp-btn dp-btn-sm"
                             aria-label={`Next track on ${name}`}
                             onClick={() => void runService(ent, 'media_player', 'media_next_track', { entity_id: ent.entity_id })}
                           >
                             ⏭
-                          </button>
-                          <button
+                          </button>}
+                          {(features & 1024) !== 0 && <button
                             type="button"
                             className="dp-btn dp-btn-sm"
                             onClick={() => void runService(ent, 'media_player', 'volume_down', { entity_id: ent.entity_id })}
                           >
                             Vol −
-                          </button>
-                          <button
+                          </button>}
+                          {(features & 1024) !== 0 && <button
                             type="button"
                             className="dp-btn dp-btn-sm"
                             onClick={() => void runService(ent, 'media_player', 'volume_up', { entity_id: ent.entity_id })}
                           >
                             Vol +
-                          </button>
+                          </button>}
                           {Boolean(ent.attributes?.mass_player_type || ent.entity_id.includes('mass')) && (
                             <span className="dp-pill highlight">Music Assistant</span>
                           )}
@@ -443,23 +492,23 @@ export const SmartHomeView: React.FC = () => {
                       )}
                       {domain === 'cover' && (
                         <>
-                          <button
+                          {(features & 1) !== 0 && <button
                             type="button"
                             className="dp-btn dp-btn-sm"
                             onClick={() => void runService(ent, 'cover', 'open_cover', { entity_id: ent.entity_id })}
                           >
                             Open
-                          </button>
-                          <button
+                          </button>}
+                          {(features & 2) !== 0 && <button
                             type="button"
                             className="dp-btn dp-btn-sm"
                             onClick={() => void runService(ent, 'cover', 'close_cover', { entity_id: ent.entity_id })}
                           >
                             Close
-                          </button>
+                          </button>}
                         </>
                       )}
-                      {domain === 'alarm_control_panel' && (
+                      {domain === 'alarm_control_panel' && (ent.state !== 'disarmed' || (features & 1) !== 0) && (
                         <button
                           type="button"
                           className="dp-btn dp-btn-danger dp-btn-sm"
@@ -480,11 +529,18 @@ export const SmartHomeView: React.FC = () => {
                           <Camera size={12} /> Camera ready in HA Dashboard
                         </span>
                       )}
-                    </div>
+                    </fieldset>
                   </div>
                 );
               })}
             </div>
+          )}
+          {pageCount > 1 && (
+            <nav className="dp-row" aria-label="Entity pages" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <button type="button" className="dp-btn" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</button>
+              <span role="status">Page {currentPage + 1} of {pageCount}</span>
+              <button type="button" className="dp-btn" disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button>
+            </nav>
           )}
         </div>
       )}
@@ -493,11 +549,12 @@ export const SmartHomeView: React.FC = () => {
       {tab === 'dashboard' && (
         <div className="dp-stack" style={{ gap: 10 }}>
           <div className="dp-card dp-between" style={{ padding: 12, flexWrap: 'wrap', gap: 8 }}>
-            <div className="dp-row" style={{ gap: 8, flex: 1 }}>
-              <span className="dp-muted" style={{ fontSize: '0.82rem' }}>Dashboard Path:</span>
+            <div className="dp-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <label className="dp-muted" htmlFor="ha-dashboard-path">Dashboard path</label>
               <input
+                id="ha-dashboard-path"
                 className="dp-input"
-                style={{ width: 200 }}
+                style={{ width: 'min(200px, 100%)' }}
                 value={dashboardPathDraft}
                 onChange={(e) => setDashboardPathDraft(e.target.value)}
                 placeholder="/lovelace/0"
@@ -515,15 +572,15 @@ export const SmartHomeView: React.FC = () => {
           <p className="dp-muted" style={{ margin: 0, fontSize: '0.78rem' }}>
             Note: Home Assistant restricts iframe embedding by default unless <code>use_x_frame_options: false</code> is allowed on your instance and HTTPS/mixed-content rules match. If blank below, use <strong>Open Full HA Dashboard</strong> or the <strong>Native Controls</strong> tab (powered by official HA APIs).
           </p>
-          {embedSrc ? (
+          {embedSrc && cfg.allowEmbeddedDashboard ? (
             <iframe
               title="Home Assistant Dashboard"
               src={embedSrc}
-              style={{ width: '100%', height: '65dvh', minHeight: 420, border: '1px solid var(--dp-border)', borderRadius: 12, background: 'var(--dp-surface-2)' }}
+              style={{ width: '100%', height: '65dvh', minHeight: 220, border: '1px solid var(--dp-border)', borderRadius: 12, background: 'var(--dp-surface-2)' }}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             />
           ) : (
-            <div className="dp-card">Configure your Home Assistant URL in <strong>Connection &amp; Pinning</strong> first.</div>
+            !embedSrc && <div className="dp-card">Connect Home Assistant in <strong>Connection &amp; Pinning</strong> to open the dashboard.</div>
           )}
         </div>
       )}
@@ -561,9 +618,9 @@ export const SmartHomeView: React.FC = () => {
           >
             <strong><Bell size={15} style={{ verticalAlign: '-2px' }} /> Send Home Assistant Notification</strong>
             <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-              <input className="dp-input" style={{ width: 180 }} value={notifyTarget} onChange={(e) => setNotifyTarget(e.target.value)} placeholder="notify service (e.g., mobile_app_phone)" />
-              <input className="dp-input" style={{ flex: 1, minWidth: 180 }} value={notifyMsg} onChange={(e) => setNotifyMsg(e.target.value)} placeholder="Message to send via Home Assistant…" />
-              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">
+              <input className="dp-input" aria-label="Notification service" style={{ width: 'min(180px, 100%)' }} value={notifyTarget} onChange={(e) => setNotifyTarget(e.target.value)} placeholder="notify service" />
+              <input className="dp-input" aria-label="Notification message" style={{ flex: '1 1 180px', minWidth: 0 }} value={notifyMsg} onChange={(e) => setNotifyMsg(e.target.value)} placeholder="Message to send via Home Assistant…" />
+              <button type="submit" disabled={!canControl || commandPending || !notifyMsg.trim()} className="dp-btn dp-btn-primary dp-btn-sm">
                 <Play size={13} /> Send
               </button>
             </div>
@@ -574,14 +631,14 @@ export const SmartHomeView: React.FC = () => {
       {/* TAB 4: Connection & Pinning Setup */}
       {tab === 'setup' && (
         <div className="dp-card dp-stack" style={{ padding: 16, gap: 12 }}>
-          <h4 style={{ margin: 0 }}>Home Assistant Connection (Encrypted On-Device Token Vault)</h4>
+          <h4 style={{ margin: 0 }}>Home Assistant connection</h4>
           <p className="dp-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
-            Create a Long-Lived Access Token inside Home Assistant (Profile → Security → Long-Lived Access Tokens). Planaday encrypts your token at rest using AES-GCM inside your device&apos;s IndexedDB vault and never saves it in plaintext settings.
+            Create a Long-Lived Access Token in Home Assistant under Profile → Security. Planaday keeps the token in this account’s encrypted device vault.
           </p>
           <div className="dp-grid-2" style={{ gap: 10 }}>
             <label className="dp-stack" style={{ gap: 4 }}>
               <span className="dp-muted">Local LAN URL</span>
-              <input className="dp-input" placeholder="http://homeassistant.local:8123 or http://192.168.88.50:8123" value={localUrlDraft} onChange={(e) => setLocalUrlDraft(e.target.value)} />
+              <input className="dp-input" placeholder="http://homeassistant.local:8123" value={localUrlDraft} onChange={(e) => setLocalUrlDraft(e.target.value)} />
             </label>
             <label className="dp-stack" style={{ gap: 4 }}>
               <span className="dp-muted">Remote / Tailscale / Nabu Casa Fallback URL (optional)</span>
@@ -594,6 +651,7 @@ export const SmartHomeView: React.FC = () => {
             </span>
             <input
               type="password"
+              autoComplete="off"
               className="dp-input"
               placeholder={hasSavedToken ? '•••••••••••••••• (stored encrypted in local vault)' : 'Paste Home Assistant Long-Lived Access Token…'}
               value={tokenDraft}
@@ -601,6 +659,10 @@ export const SmartHomeView: React.FC = () => {
             />
           </label>
           <div className="dp-row" style={{ gap: 14, flexWrap: 'wrap', fontSize: '0.84rem' }}>
+            <label className="dp-row" style={{ gap: 6 }}>
+              <input type="checkbox" checked={cfg.allowEmbeddedDashboard} onChange={(e) => patchHa({ allowEmbeddedDashboard: e.target.checked })} />
+              <span>Embed Home Assistant dashboard</span>
+            </label>
             <label className="dp-row" style={{ gap: 6, cursor: 'pointer' }}>
               <input type="checkbox" checked={cfg.useServerProxy} onChange={(e) => patchHa({ useServerProxy: e.target.checked })} />
               <span>Route via Planaday Docker Server Proxy (avoids browser CORS issues)</span>
@@ -622,50 +684,40 @@ export const SmartHomeView: React.FC = () => {
             <button
               type="button"
               className="dp-btn dp-btn-primary dp-btn-sm"
-              onClick={async () => {
-                try {
-                  if (tokenDraft.trim()) {
-                    await saveHomeAssistantToken(tokenDraft.trim());
-                    setHasSavedToken(true);
-                    setTokenDraft('');
-                  }
-                  const nextCfg: HomeAssistantConfig = {
-                    ...cfg,
-                    enabled: true,
-                    localUrl: localUrlDraft.trim().replace(/\/+$/, ''),
-                    remoteUrl: remoteUrlDraft.trim().replace(/\/+$/, ''),
-                    dashboardPath: dashboardPathDraft.trim() || '/lovelace/0',
-                  };
-                  await patchSettings({ homeAssistantConfig: nextCfg });
-                  const res = await testHomeAssistantConnection(nextCfg, settings);
-                  setStatusMessage(res.message);
-                  pushToast(res.message, { tone: res.ok ? 'ok' : 'warn' });
-                  if (res.ok) {
-                    setTab('controls');
-                    void refreshStates();
-                  }
-                } catch (err) {
-                  const msg = err instanceof Error ? err.message : 'Unable to save Home Assistant credentials.';
-                  setStatusMessage(msg);
-                  pushToast(msg, { tone: 'warn' });
-                }
-              }}
+              disabled={setupBusy}
+              onClick={() => void handleSetup(false)}
             >
-              Save &amp; Test Connection
+              Save connection
             </button>
+            <button type="button" className="dp-btn dp-btn-sm" disabled={setupBusy}
+              onClick={() => void handleSetup(true)}>Test connection</button>
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => openSettings('connections')}>Manage endpoints</button>
             {cfg.enabled && (
               <button
                 type="button"
+                className="dp-btn dp-btn-sm"
+                disabled={setupBusy || commandPending}
+                onClick={() => patchHa({ enabled: false })}
+              >
+                Disconnect
+              </button>
+            )}
+            {!cfg.enabled && hasSavedToken && (
+              <button
+                type="button"
                 className="dp-btn dp-btn-danger dp-btn-sm"
+                disabled={setupBusy}
                 onClick={async () => {
-                  await saveHomeAssistantToken('');
-                  setHasSavedToken(false);
-                  patchHa({ enabled: false });
-                  setStates([]);
-                  pushToast('Disconnected Home Assistant and cleared local token.');
+                  try {
+                    await saveHomeAssistantToken('');
+                    setHasSavedToken(false);
+                    setTokenDraft('');
+                  } catch {
+                    setStatusMessage('Could not clear the saved Home Assistant token.');
+                  }
                 }}
               >
-                Disconnect &amp; Clear Token
+                Clear saved token
               </button>
             )}
           </div>

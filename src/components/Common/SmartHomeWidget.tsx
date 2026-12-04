@@ -1,12 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Home, Power, RefreshCw, ShieldAlert, Sparkles } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { DEFAULT_HOME_ASSISTANT_CONFIG } from '../../core/db';
+import { connectionManager } from '../../core/connectionManager';
+import { canUseCommercialFeature } from '../../core/entitlements';
 import {
   callHomeAssistantService,
   fetchHomeAssistantStates,
   getHaDomain,
   getHaFriendlyName,
+  hasUsableHaState,
   isSensitiveHomeAssistantAction,
   type HaEntityState,
 } from '../../core/homeAssistant';
@@ -18,7 +21,13 @@ export interface SmartHomeWidgetProps {
   title?: string;
 }
 
-export const SmartHomeWidget: React.FC<SmartHomeWidgetProps> = ({ entityIds, compact = false, title = 'Smart Home' }) => {
+export const SmartHomeWidget: React.FC<SmartHomeWidgetProps> = (props) => {
+  const { settings } = useApp();
+  if (!canUseCommercialFeature(settings, 'home_assistant')) return null;
+  return <ConnectedSmartHomeWidget key={settings.signedInUserId ?? 'local'} {...props} />;
+};
+
+const ConnectedSmartHomeWidget: React.FC<SmartHomeWidgetProps> = ({ entityIds, compact = false, title = 'Smart Home' }) => {
   const { settings, setActiveView, pushToast } = useApp();
   const cfg = { ...DEFAULT_HOME_ASSISTANT_CONFIG, ...(settings.homeAssistantConfig ?? {}) };
   const targetIds = entityIds?.length ? entityIds : cfg.pinnedEntityIds;
@@ -26,6 +35,11 @@ export const SmartHomeWidget: React.FC<SmartHomeWidgetProps> = ({ entityIds, com
   const [states, setStates] = useState<HaEntityState[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshedAt, setRefreshedAt] = useState(0);
+  const [fresh, setFresh] = useState(false);
+  const [sending, setSending] = useState(false);
+  const inFlight = useRef(false);
+  const request = useRef<AbortController | undefined>(undefined);
   const [pendingConfirm, setPendingConfirm] = useState<{
     entity: HaEntityState;
     domain: string;
@@ -33,29 +47,62 @@ export const SmartHomeWidget: React.FC<SmartHomeWidgetProps> = ({ entityIds, com
     label: string;
   } | null>(null);
 
+  const currentConfig = useRef({ cfg, settings, targetIds });
+  currentConfig.current = { cfg, settings, targetIds };
   const load = useCallback(async () => {
-    if (!cfg.enabled || (!cfg.localUrl && !cfg.remoteUrl)) return;
+    const { cfg, settings, targetIds } = currentConfig.current;
+    if (!cfg.enabled) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setLoading(true);
     setError(null);
-    const res = await fetchHomeAssistantStates(cfg, settings);
-    setLoading(false);
-    if (res.ok) {
-      const filtered = targetIds.length
-        ? res.states.filter((s) => targetIds.includes(s.entity_id))
-        : res.states.slice(0, 6);
-      setStates(filtered);
-    } else {
-      setError(res.error || 'Home Assistant offline');
+    setFresh(false);
+    setPendingConfirm(null);
+    try {
+      await connectionManager.refreshAndroidLocalNetworkStatus();
+      if (controller.signal.aborted) return;
+      const res = await fetchHomeAssistantStates(cfg, settings, fetch, controller.signal);
+      if (controller.signal.aborted) return;
+      if (res.ok) {
+        const ids = new Set(targetIds);
+        const filtered = ids.size ? res.states.filter((s) => ids.has(s.entity_id)) : res.states.slice(0, 6);
+        setStates(filtered);
+        setRefreshedAt(Date.now());
+        setFresh(true);
+      } else setError(res.error || 'Home Assistant offline');
+    } catch {
+      if (!controller.signal.aborted) setError('Could not refresh Home Assistant. Check the connection.');
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [cfg.enabled, cfg.localUrl, cfg.remoteUrl, cfg.useServerProxy, settings.operatingMode, settings.syncServerUrl, targetIds.join(',')]);
+  }, []);
+
+  const targetKey = JSON.stringify(targetIds);
+  useEffect(() => {
+    setStates([]);
+    setRefreshedAt(0);
+    setFresh(false);
+    setPendingConfirm(null);
+    void load();
+    const unsubscribe = connectionManager.subscribeNetworkChanges(() => void load());
+    return () => {
+      unsubscribe();
+      request.current?.abort();
+    };
+  }, [settings.homeAssistantConfig, settings.connectionManagerConfig, settings.operatingMode, settings.syncServerUrl,
+    settings.syncAuthToken, targetKey, load]);
 
   useEffect(() => {
-    if (cfg.enabled) void load();
-  }, [cfg.enabled, load]);
+    if (!fresh) return;
+    const timer = setTimeout(() => setFresh(false), Math.max(0, refreshedAt + 60_000 - Date.now()));
+    return () => clearTimeout(timer);
+  }, [fresh, refreshedAt]);
 
   const executeEntityAction = async (entity: HaEntityState, confirmed = false) => {
+    if (!fresh || Date.now() - refreshedAt >= 60_000 || inFlight.current || !hasUsableHaState(entity)) return;
     const domain = getHaDomain(entity.entity_id);
-    let service = 'toggle';
+    let service = entity.state === 'on' ? 'turn_off' : 'turn_on';
     if (domain === 'scene' || domain === 'script') service = 'turn_on';
     else if (domain === 'lock') service = entity.state === 'locked' ? 'unlock' : 'lock';
     else if (domain === 'cover') service = entity.state === 'open' ? 'close_cover' : 'open_cover';
@@ -71,19 +118,20 @@ export const SmartHomeWidget: React.FC<SmartHomeWidgetProps> = ({ entityIds, com
       return;
     }
 
-    const res = await callHomeAssistantService(
-      cfg,
-      settings,
-      domain,
-      service,
-      { entity_id: entity.entity_id },
-      { confirmedSensitive: confirmed, entity }
-    );
-    if (res.ok) {
-      pushToast(`Sent ${domain}.${service} to ${getHaFriendlyName(entity)}`);
-      void load();
-    } else {
-      pushToast(res.error || 'Action failed', { tone: 'warn' });
+    inFlight.current = true;
+    setSending(true);
+    try {
+      const res = await callHomeAssistantService(
+        cfg, settings, domain, service, { entity_id: entity.entity_id }, { confirmedSensitive: confirmed, entity },
+      );
+      if (res.ok) pushToast(`Sent ${domain}.${service} to ${getHaFriendlyName(entity)}`);
+      else pushToast(res.error || 'Action failed', { tone: 'warn' });
+      if (res.ok || res.outcomeUnknown) await load();
+    } catch {
+      pushToast('Could not prepare the Home Assistant command.', { tone: 'warn' });
+    } finally {
+      inFlight.current = false;
+      setSending(false);
     }
   };
 
@@ -117,23 +165,32 @@ export const SmartHomeWidget: React.FC<SmartHomeWidgetProps> = ({ entityIds, com
         </div>
       </div>
 
-      {error && <div className="dp-muted" style={{ fontSize: '0.78rem' }}>{error}</div>}
+      {error && <div className="dp-muted" role="status" style={{ fontSize: '0.78rem' }}>{error}</div>}
+      {refreshedAt > 0 && (
+        <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+          {fresh ? 'Last refresh' : 'Cached states'} · {new Date(refreshedAt).toLocaleTimeString()}
+        </div>
+      )}
 
       {states.length === 0 && !error ? (
         <div className="dp-muted" style={{ fontSize: '0.8rem' }}>
           {loading ? 'Loading Home Assistant devices…' : 'No pinned entities yet. Pin lights, scenes, or sensors in Smart Home.'}
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 140px), 1fr))', gap: 6 }}>
           {states.map((ent) => {
             const domain = getHaDomain(ent.entity_id);
-            const isActionable = ['light', 'switch', 'fan', 'scene', 'script', 'lock', 'cover', 'input_boolean'].includes(domain);
-            const isOn = ent.state === 'on' || ent.state === 'open' || ent.state === 'unlocked';
+            const coverFeature = ent.state === 'open' ? 2 : 1;
+            const isActionable = domain === 'cover'
+              ? Boolean(Number(ent.attributes?.supported_features) & coverFeature)
+              : ['light', 'switch', 'fan', 'scene', 'script', 'lock', 'input_boolean'].includes(domain);
+            const isOn = fresh && ['on', 'open', 'unlocked'].includes(ent.state);
             const unit = typeof ent.attributes?.unit_of_measurement === 'string' ? ` ${ent.attributes.unit_of_measurement}` : '';
             return (
               <button
                 key={ent.entity_id}
                 type="button"
+                disabled={!isActionable || !fresh || sending || !hasUsableHaState(ent)}
                 className={`dp-card dp-stack ${isOn ? 'dp-btn-primary' : ''}`}
                 style={{
                   padding: '8px 10px',

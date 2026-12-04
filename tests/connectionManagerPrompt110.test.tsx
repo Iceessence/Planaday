@@ -780,13 +780,14 @@ describe('Prompt 1.10 — Unified Connection Manager, Secure Endpoint Management
     const haTest = await testHomeAssistantConnection(haCfg, settings, undefined, fetch);
     expect(haTest.ok).toBe(true);
     expect(haTest.activeUrl).toBe(haTailscale.baseUrl);
-    expect(connectionManager.isEndpointQuarantined('home_assistant', haRogue.baseUrl)).toBe(true);
-    expect(getCandidateHaUrls(haCfg, settings)).not.toContain(haRogue.baseUrl);
+    expect(connectionManager.getActiveEndpointUrl('home_assistant')).toBeFalsy();
 
     const haStates = await fetchHomeAssistantStates(haCfg, settings, fetch);
     expect(haStates.ok).toBe(true);
     expect(haStates.activeUrl).toBe(haTailscale.baseUrl);
     expect(haStates.states[0].entity_id).toBe('light.desk');
+    expect(connectionManager.isEndpointQuarantined('home_assistant', haRogue.baseUrl)).toBe(true);
+    expect(getCandidateHaUrls(haCfg, settings)).not.toContain(haRogue.baseUrl);
 
     const svcCall = await callHomeAssistantService(haCfg, settings, 'light', 'turn_on', { entity_id: 'light.desk' }, { fetchImpl: fetch });
     expect(svcCall.ok).toBe(true);

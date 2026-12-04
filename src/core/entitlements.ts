@@ -100,8 +100,7 @@ export interface OwnerLicensePayload {
 }
 
 export function getBuildDistributionChannel(): 'self_hosted' | 'play_store' {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  return env?.VITE_PLANADAY_DISTRIBUTION === 'play_store' ? 'play_store' : 'self_hosted';
+  return import.meta.env?.VITE_PLANADAY_DISTRIBUTION === 'play_store' ? 'play_store' : 'self_hosted';
 }
 
 export function getConfiguredOwnerLicensePublicKeySpkiB64(): string {
@@ -197,8 +196,12 @@ export function isFeatureEntitled(
   return false;
 }
 
+export function canUseCommercialFeature(settings: Pick<AppSettings, 'entitlement'>, feature: EntitlementFeature): boolean {
+  return getBuildDistributionChannel() !== 'play_store' || isFeatureEntitled(settings, feature);
+}
+
 export function requireCommercialFeature(settings: Pick<AppSettings, 'entitlement'>, feature: EntitlementFeature): void {
-  if (getBuildDistributionChannel() !== 'play_store' || isFeatureEntitled(settings, feature)) return;
+  if (canUseCommercialFeature(settings, feature)) return;
   const label = PRO_FEATURE_CATALOG.find(entry => entry.key === feature)?.label ?? feature;
   throw new Error(`${label} requires Planaday Pro.`);
 }

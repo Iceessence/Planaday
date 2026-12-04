@@ -338,6 +338,7 @@ describe('Prompt 1.10 independent review — adversarial regressions', () => {
     const settings = await updateSettings({ homeAssistantConfig: haCfg });
     const result = await callHomeAssistantService(haCfg, settings, 'switch', 'toggle', { entity_id: 'switch.kettle' }, { fetchImpl: fetch });
     expect(result.ok).toBe(false);
+    expect(result.outcomeUnknown).toBe(true);
     expect(executed).toEqual(['lan']);
   }, 15000);
 

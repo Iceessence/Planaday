@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.30',
+    date: '2026-12-04',
+    title: 'Smart Home navigation and Home Assistant connection recovery',
+    highlights: ['Open Smart Home from the module directory and show it in navigation in either interface mode.'],
+    bugFixes: ['Testing a Home Assistant connection no longer changes the active route. Disabled endpoints stay disabled.'],
+    performanceAndSync: ['Live updates reconnect after interruptions, and large entity lists can be searched and paged.'],
+    mobileAndUx: ['Smart Home explains Android Local Network access and shows when displayed states are cached.'],
+    storageAndData: ['Disconnecting preserves the saved Home Assistant address, dashboard, pins and encrypted token.'],
+    knownLimitations: ['Embedded dashboards still depend on the Home Assistant instance’s browser and sign-in policies.'],
+  },
+  {
     version: '5.0.29',
     date: '2026-12-04',
     title: 'Android 17 target SDK, Local Network permission and Media3 latency recovery',

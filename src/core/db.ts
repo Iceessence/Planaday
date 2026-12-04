@@ -212,7 +212,7 @@ export const DEFAULT_ENABLED_MODULES: Record<ModuleId, boolean> = {
   pdf_studio: true,
   files: true,
   shared: true,
-  smart_home: false,
+  smart_home: true,
   ai: false,
   music: true,
 };

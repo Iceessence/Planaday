@@ -1407,25 +1407,34 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
   });
 
   // --- Authenticated Home Assistant Official API Proxy (avoids browser CORS; always uses user's HA token) ---
-  app.post<{ Body: { baseUrl: string; token: string } }>('/api/ha/test', async (req, reply) => {
+  type HaReadBody = { baseUrl: string; token: string; includeIdentity?: boolean };
+  const haProxyIdentity = async ({ baseUrl, token, includeIdentity }: HaReadBody) => {
+    if (includeIdentity !== true) return {};
+    const config = await haProxyRequest<{ location_name?: string; version?: string }>(
+      { baseUrl, token }, '/api/config', { allowedOrigins: homeAssistantOrigins },
+    );
+    return config.ok ? { locationName: config.data?.location_name, version: config.data?.version } : {};
+  };
+  app.post<{ Body: HaReadBody }>('/api/ha/test', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
     try {
       const { baseUrl, token } = req.body ?? {};
       const res = await haProxyRequest<{ message?: string }>({ baseUrl, token }, '/api/', { allowedOrigins: homeAssistantOrigins });
       if (!res.ok) return reply.code(res.status >= 400 ? res.status : 502).send({ ok: false, error: res.error });
-      return reply.send({ ok: true, message: res.data?.message || 'Home Assistant API online' });
+      return reply.send({ ok: true, message: res.data?.message || 'Home Assistant API online', ...await haProxyIdentity(req.body) });
     } catch (err) {
       return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Invalid HA request' });
     }
   });
 
-  app.post<{ Body: { baseUrl: string; token: string } }>('/api/ha/states', async (req, reply) => {
+  app.post<{ Body: HaReadBody }>('/api/ha/states', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
     try {
       const { baseUrl, token } = req.body ?? {};
       const res = await haProxyRequest<unknown[]>({ baseUrl, token }, '/api/states', { allowedOrigins: homeAssistantOrigins });
       if (!res.ok) return reply.code(res.status >= 400 ? res.status : 502).send({ ok: false, error: res.error });
-      return reply.send({ ok: true, states: Array.isArray(res.data) ? res.data : [] });
+      if (!Array.isArray(res.data)) return reply.code(502).send({ ok: false, error: 'Home Assistant returned an invalid states response.' });
+      return reply.send({ ok: true, states: res.data, ...await haProxyIdentity(req.body) });
     } catch (err) {
       return reply.code(400).send({ ok: false, error: err instanceof Error ? err.message : 'Invalid HA request' });
     }

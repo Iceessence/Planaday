@@ -52,7 +52,7 @@ import {
 import { PLANADAY_RELEASE } from '../../core/releaseInfo';
 import { hasPendingCredentialRotation, rotateDeviceCredential } from '../../core/credentialRotation';
 import { DAILY_NOTES_MODES } from '../../core/dailyNotes';
-import { ADVANCED_FEATURE_CATALOG, enableSmartHomeNavigation, isSimpleMode, isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
+import { ADVANCED_FEATURE_CATALOG, enableSmartHomeNavigation, isSimpleMode, isSmartHomeInNavigation } from '../../core/interfaceMode';
 import {
   FREE_EDITION_FEATURES,
   getBuildDistributionChannel,
@@ -614,8 +614,7 @@ export const SettingsView: React.FC = () => {
             <button type="button" className="dp-btn dp-btn-primary" onClick={() => setActiveView('smart_home')}>
               Open Smart Home
             </button>
-            <button type="button" className="dp-btn" disabled={settings.enabledModules.smart_home !== false &&
-              !settings.hiddenSidebarViews.includes('smart_home') && isViewVisibleInInterfaceMode(settings, 'smart_home')}
+            <button type="button" className="dp-btn" disabled={isSmartHomeInNavigation(settings)}
               onClick={() => void patchSettings(enableSmartHomeNavigation(settings)).catch(() => pushToast('Could not save Smart Home navigation.', { tone: 'warn' }))}>
               Show Smart Home in navigation
             </button>
@@ -1956,24 +1955,26 @@ export const SettingsView: React.FC = () => {
           </div>
           <div className="dp-grid-2">
             {visibleModules.map((m) => (
-              <label key={m.id} className="dp-card dp-between" style={{ padding: 12, cursor: 'pointer' }}>
-                <div>
-                  <strong>{m.label}</strong>
-                  <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
-                    {m.group}
+              <div key={m.id} className="dp-card dp-stack" style={{ padding: 12 }}>
+                <label className="dp-between" style={{ cursor: 'pointer' }}>
+                  <div>
+                    <strong>{m.label}</strong>
+                    <div className="dp-muted" style={{ fontSize: '0.78rem' }}>{m.group}</div>
                   </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.enabledModules[m.id] !== false && (m.id !== 'smart_home' ||
-                    (!settings.hiddenSidebarViews.includes('smart_home') && isViewVisibleInInterfaceMode(settings, 'smart_home')))}
-                  onChange={(e) =>
-                    void patchSettings(m.id === 'smart_home' && e.target.checked ? enableSmartHomeNavigation(settings) : {
-                      enabledModules: { ...settings.enabledModules, [m.id]: e.target.checked },
-                    })
-                  }
-                />
-              </label>
+                  <input
+                    type="checkbox"
+                    checked={m.id === 'smart_home' ? isSmartHomeInNavigation(settings) : settings.enabledModules[m.id] !== false}
+                    onChange={(e) =>
+                      void patchSettings(m.id === 'smart_home' && e.target.checked ? enableSmartHomeNavigation(settings) : {
+                        enabledModules: { ...settings.enabledModules, [m.id]: e.target.checked },
+                      })
+                    }
+                  />
+                </label>
+                {m.id === 'smart_home' && (
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('smart_home')}>Open Smart Home</button>
+                )}
+              </div>
             ))}
           </div>
 

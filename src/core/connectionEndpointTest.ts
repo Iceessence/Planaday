@@ -88,8 +88,7 @@ export async function testConnectionEndpoint(
       const { testHomeAssistantConnection } = await import('./homeAssistant');
       const haCfg = settings.homeAssistantConfig;
       if (!haCfg) return { ok: false, message: 'Home Assistant is not configured.' };
-      const singleHa = { ...haCfg, localUrl: ep.url, remoteUrl: '', endpoints: [{ ...ep, enabled: true }] };
-      const res = await testHomeAssistantConnection(singleHa, settings, undefined, fetchImpl);
+      const res = await testHomeAssistantConnection(haCfg, settings, undefined, fetchImpl, ep);
       return { ok: res.ok, message: res.message };
     }
 

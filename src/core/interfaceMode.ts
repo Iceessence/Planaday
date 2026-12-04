@@ -103,6 +103,12 @@ export function enableSmartHomeNavigation(settings: AppSettings): Partial<AppSet
   };
 }
 
+export function isSmartHomeInNavigation(settings: AppSettings): boolean {
+  return settings.enabledModules.smart_home !== false &&
+    !settings.hiddenSidebarViews.includes('smart_home') &&
+    isViewVisibleInInterfaceMode(settings, 'smart_home');
+}
+
 export function hasAdvancedFeature(
   settings: Pick<AppSettings, 'interfaceMode' | 'simpleModeOverrides' | 'carryForwardTasksInSimpleMode'> | null | undefined,
   feature: AdvancedFeatureKey
