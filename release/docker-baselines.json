@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "description": "Source of truth for the Docker server upgrade baselines. Every image here is tested as an upgrade source for each new candidate (upgrade, rollback, re-upgrade, cold restore, snapshot restore). Append each published server image after its release; never remove or replace an entry. Superseded candidates stay as upgrade sources.",
+  "description": "Source of truth for the Docker server upgrade baselines. Every image here is tested as an upgrade source for each new candidate (upgrade, rollback, re-upgrade, cold restore, snapshot restore). Append each published server image after its release; never remove or replace an entry. Superseded candidates stay as upgrade sources. measuredSeconds and runtimeScenarioSeconds are shard-balancing weights taken from the verifier's own per-baseline timing on a hosted runner (run 47407599621); they never select or skip a check.",
   "repository": "ghcr.io/iceessence/planaday",
-  "runtimeScenarioSeconds": 60,
+  "runtimeScenarioSeconds": 20,
   "baselines": [
     {
       "version": "5.0.2",
@@ -16,7 +16,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 35
+      "measuredSeconds": 32
     },
     {
       "version": "5.0.3",
@@ -30,7 +30,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 35
+      "measuredSeconds": 31
     },
     {
       "version": "5.0.4",
@@ -44,7 +44,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 35
+      "measuredSeconds": 34
     },
     {
       "version": "5.0.5",
@@ -58,7 +58,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 35
+      "measuredSeconds": 33
     },
     {
       "version": "5.0.6",
@@ -72,7 +72,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 35
+      "measuredSeconds": 32
     },
     {
       "version": "5.0.7",
@@ -100,7 +100,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 35
+      "measuredSeconds": 33
     },
     {
       "version": "5.0.9",
@@ -114,7 +114,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 35
+      "measuredSeconds": 30
     },
     {
       "version": "5.0.10",
@@ -128,7 +128,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 10
     },
     {
       "version": "5.0.11",
@@ -142,7 +142,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.12",
@@ -156,7 +156,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.13",
@@ -170,7 +170,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 11
     },
     {
       "version": "5.0.15",
@@ -184,7 +184,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.16",
@@ -198,7 +198,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.17",
@@ -212,7 +212,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 11
     },
     {
       "version": "5.0.18",
@@ -226,7 +226,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.19",
@@ -240,7 +240,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.20",
@@ -254,7 +254,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 12
     },
     {
       "version": "5.0.21",
@@ -269,7 +269,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.22",
@@ -283,7 +283,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.23",
@@ -297,7 +297,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.24",
@@ -311,7 +311,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 11
     },
     {
       "version": "5.0.25",
@@ -325,7 +325,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 12
     },
     {
       "version": "5.0.26",
@@ -339,7 +339,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.27",
@@ -353,7 +353,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 12
     },
     {
       "version": "5.0.28",
@@ -368,7 +368,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     },
     {
       "version": "5.0.29",
@@ -382,7 +382,7 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 15
+      "measuredSeconds": 13
     }
   ],
   "excluded": [

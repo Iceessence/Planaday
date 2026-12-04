@@ -117,8 +117,14 @@ export async function releaseStatus({ version: wanted } = {}) {
     schema: 1, generatedAt: new Date().toISOString(), version, head, originMain: remote, dirty, source,
     releases: releases.map(r => r.tagName),
     native: native.map(({ id, event, status, conclusion, attempt, url, artifacts }) => ({ id, event, status, conclusion, attempt, url, signed: Boolean(artifacts?.includes(config.android.signedArtifact)) })),
+    // These flags describe the evidence artifacts a run kept (Prompt 1.10G and later). A successful run from before 1.10G
+    // kept none, so it is marked legacy: its publication shows in the registry tags, not here.
     docker: docker.map(({ id, event, status, conclusion, attempt, url, artifacts }) => ({ id, event, status, conclusion, attempt, url,
-      verified: Boolean(artifacts?.includes('docker-verification-summary')), published: Boolean(artifacts?.includes('docker-release-facts')) })),
+      verificationSummary: Boolean(artifacts?.includes('docker-verification-summary')), releaseFacts: Boolean(artifacts?.includes('docker-release-facts')),
+      legacyEvidence: conclusion === 'success' && !artifacts?.includes('docker-verification-summary') && !artifacts?.includes('docker-release-facts') })),
+    // A successful run of this commit that kept its verification summary and candidate archive. The Docker workflow
+    // still checks the workflow file, verifier policy, image ID and archive checksum before it reuses the evidence.
+    reusableDockerRun: dockerVerified?.id ?? null,
     registry: { versionTag, commitTag, sameImage: Boolean(versionTag && versionTag === commitTag) },
     channel, channelInput, next,
     ownerAuthorizationRequired: ['verified-channel promotion (dry run first)', 'Docker latest or stable promotion', 'any production deployment'],
@@ -126,7 +132,7 @@ export async function releaseStatus({ version: wanted } = {}) {
 }
 
 function printStatus(s) {
-  const run = r => `${r.id} ${r.event} ${r.conclusion ?? r.status}${r.signed ? ' signed' : ''}${r.verified ? ' verified' : ''}${r.published ? ' published' : ''}`;
+  const run = r => `${r.id} ${r.event} ${r.conclusion ?? r.status}${r.signed ? ' signed' : ''}${r.verificationSummary ? ' verification-summary' : ''}${r.releaseFacts ? ' release-facts' : ''}${r.legacyEvidence ? ' (pre-1.10G run, no evidence artifacts)' : ''}`;
   console.log([
     `Release ${s.version}  source ${s.source.slice(0, 12)}  main ${s.head === s.originMain ? 'in sync' : `local ${s.head.slice(0, 7)} / GitHub ${s.originMain.slice(0, 7)}`}${s.dirty ? '  (uncommitted changes)' : ''}`,
     `Native runs:  ${s.native.map(run).join('; ') || 'none'}`,
@@ -276,10 +282,10 @@ async function start({ dryRun }) {
   const actions = [];
   if (!native && !inFlight) actions.push(['gh', ['workflow', 'run', 'build-apps.yml', '--repo', REPO, '--ref', 'main', '-f', 'require_signed_apk=true']]);
   const nativeId = native?.id ?? inFlight?.id;
-  const verified = s.docker.find(r => r.conclusion === 'success' && r.verified);
+  const reuse = s.reusableDockerRun;
   if (!s.registry.versionTag && nativeId) {
     actions.push(['gh', ['workflow', 'run', 'docker-publish.yml', '--repo', REPO, '--ref', 'main', '-f', 'publish=true', '-f', `source_ref=${s.source}`,
-      '-f', `native_run=${nativeId}`, ...(verified ? ['-f', `reuse_run=${verified.id}`] : [])]]);
+      '-f', `native_run=${nativeId}`, ...(reuse ? ['-f', `reuse_run=${reuse}`] : [])]]);
   }
   if (!actions.length) { console.log(`Nothing to dispatch. ${s.next}`); return; }
   for (const [cmd, args] of actions) {
