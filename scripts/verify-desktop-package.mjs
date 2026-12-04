@@ -78,13 +78,19 @@ if (process.argv.includes('--smoke')) {
       assert.ok(page, 'The portable package started at its storage origin');
       socket = new WebSocket(page.webSocketDebuggerUrl);
       await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+      const manifest = await fetch(`${origin}/offline-manifest.json`, { cache: 'no-store' }).then(response => response.json());
+      assert.equal(manifest.version, expectedVersion);
+      await delay(3500);
       const evidence = await new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('Packaged renderer startup timed out')), 20_000);
         socket.onmessage = ({ data }) => {
           const response = JSON.parse(data);
           if (response.id !== 1) return;
           clearTimeout(timeout);
-          if (response.error || response.result?.exceptionDetails) reject(new Error('Packaged renderer could not open the fixture'));
+          const exception = response.error?.message || response.result?.exceptionDetails?.exception?.description;
+          if (exception || response.result?.exceptionDetails) {
+            reject(new Error(`Packaged renderer could not open the fixture (${expectedVersion}): ${exception?.split('\n')[0] || 'unknown error'}`));
+          }
           else resolve(response.result.result.value);
         };
         socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: {
@@ -96,7 +102,7 @@ if (process.argv.includes('--smoke')) {
               request.onerror = () => reject(request.error);
             });
             for (let pass = 0; pass < 70; pass++) {
-              const name = (await indexedDB.databases()).find(item => item.name === 'dayplana-v2' && item.version)?.name;
+              const name = (await indexedDB.databases()).find(item => item.name?.startsWith('dayplana-v2') && item.version)?.name;
               if (!name) { await wait(200); continue; }
               const db = await req(indexedDB.open(name));
               if (!db.objectStoreNames.contains('settings')) { db.close(); await wait(200); continue; }
@@ -113,17 +119,14 @@ if (process.argv.includes('--smoke')) {
                 await written;
               }
               db.close();
-              const manifest = await fetch('/offline-manifest.json').then(response => response.json());
-              return { origin: location.origin, version: manifest.version, marker: current.plannerTitle };
+              return { origin: location.origin, marker: current.plannerTitle };
             }
             throw new Error('Planner settings were unavailable');
           })()`,
         } }));
       });
       assert.equal(evidence.origin, origin);
-      assert.equal(evidence.version, expectedVersion);
       if (!writeFixture) assert.equal(evidence.marker, fixture);
-      return evidence.version;
     } finally {
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: 2, method: 'Browser.close' }));
       await Promise.race([exited, delay(4000)]);
