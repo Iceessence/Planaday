@@ -167,9 +167,17 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
             }
         }
 
+        android.content.pm.PackageInfo webView = Build.VERSION.SDK_INT >= 26
+                ? android.webkit.WebView.getCurrentWebViewPackage() : null;
         JSObject out = new JSObject()
                 .put("packageName", packageName)
                 .put("androidApi", Build.VERSION.SDK_INT)
+                .put("androidRelease", Build.VERSION.RELEASE)
+                .put("targetSdk", context.getApplicationInfo().targetSdkVersion)
+                .put("compileSdk", context.getResources().getInteger(R.integer.planaday_compile_sdk))
+                .put("webViewVersion", webView == null ? null : webView.versionName)
+                .put("media3Version", androidx.media3.common.MediaLibraryInfo.VERSION)
+                .put("nativePlaybackServiceActive", PlanadayMediaService.getInstance() != null)
                 .put("camera", cameraGranted)
                 .put("approximateLocation", coarseGranted)
                 .put("preciseLocation", fineGranted)

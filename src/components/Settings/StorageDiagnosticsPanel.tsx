@@ -107,6 +107,12 @@ export const StorageDiagnosticsPanel: React.FC<StorageDiagnosticsPanelProps> = (
 
       {snapshot && (
         <>
+          <section className="dp-card dp-stack" aria-label="Technology information" style={{ padding: 10, gap: 4 }}>
+            <strong>Technology information</strong>
+            {snapshot.technology?.map(([label, value]) => <div key={label}>
+              <span className="dp-muted">{label} </span><code>{value}</code>
+            </div>)}
+          </section>
           <div className="dp-card" style={{ padding: 10, background: 'var(--dp-surface-2)', fontSize: '0.8rem' }}>
             <strong>Local Storage Origin vs. Remote Docker Sync Server:</strong>{' '}
             <span className="dp-muted">{snapshot.originRoleExplanation}</span>

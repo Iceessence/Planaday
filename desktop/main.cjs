@@ -610,6 +610,9 @@ if (!gotSingleInstanceLock) {
       }),
       desktopVersion: app.getVersion(),
       electronVersion: process.versions.electron || null,
+      chromiumVersion: process.versions.chrome || null,
+      nodeVersion: process.versions.node || null,
+      windowsBuild: process.platform === 'win32' ? require('node:os').release() : null,
       platform: process.platform,
     }));
 

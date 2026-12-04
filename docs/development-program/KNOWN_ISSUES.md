@@ -1,5 +1,11 @@
 # Known issues and verification gaps
 
+Prompt 1.10F candidate limits:
+
+- Android 17 is the primary test platform. Compile SDK is 37 and target SDK is 36 while the Android 17 local-network permission flow is validated.
+- Media3 sample preloading covers the next downloaded file. Audio decoder prewarming, measured hardware output, Android crossfade and Windows exclusive audio remain outstanding. See the [acceptance ledger](PROMPT_1.10F_ACCEPTANCE.md).
+- The Google APIs Android 17 emulator hit a compositor crash on this host. The AOSP Android 17 image boots and can run playback tests. A connected physical device is needed for accessory, call, thermal and battery acceptance.
+
 Prompt 1.10E (5.0.25–5.0.26) limits:
 - Three Android latency targets are missed on the emulator: warm offline startup (`142 ms` median), cached seek (`113.5 ms`) and cached track switching (`168 ms`) against under `100 ms`. The remaining time is FLAC decoder creation and the platform's output start. Shuffle meets its target. See [the baseline](PERFORMANCE_BASELINE.md#prompt-110e-music-playback-latency-5026).
 - Renderer pre-warming needs Media3 1.6 or later. Upgrading Media3 is a separate dependency change.

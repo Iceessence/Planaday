@@ -30,6 +30,7 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
+import androidx.media3.common.Timeline;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.DefaultLoadControl;
@@ -38,6 +39,8 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.upstream.DefaultAllocator;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId;
+import androidx.media3.exoplayer.analytics.PlayerId;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
@@ -206,11 +209,51 @@ public class PlanadayMediaService extends MediaSessionService {
             if (parameters.bufferedDurationUs < min * 1000L) return true;
             return super.shouldContinueLoading(parameters);
         }
+
+        @Override public boolean shouldContinuePreloading(PlayerId playerId, Timeline timeline,
+                MediaPeriodId periodId, long bufferedDurationUs) {
+            MediaItem eligible = nativePreloadItem;
+            if (eligible == null || getAllocator(playerId).getTotalBytesAllocated() >= BYTE_LIMIT) return false;
+            int period = timeline.getIndexOfPeriod(periodId.periodUid);
+            if (period == C.INDEX_UNSET) return false;
+            int window = timeline.getPeriod(period, new Timeline.Period()).windowIndex;
+            return eligible.equals(timeline.getWindow(window, new Timeline.Window()).mediaItem)
+                    && super.shouldContinuePreloading(playerId, timeline, periodId, bufferedDurationUs);
+        }
+    }
+
+    private static final int NATIVE_PRELOAD_MS = 2000;
+    private static final ExoPlayer.PreloadConfiguration LOCAL_PRELOAD =
+            new ExoPlayer.PreloadConfiguration(NATIVE_PRELOAD_MS * 1000L);
+    private volatile MediaItem nativePreloadItem;
+    private boolean disableNativePreload;
+    private int underrunsWhilePreloading;
+
+    private void setNativePreloadItem(@Nullable MediaItem next) {
+        boolean enabled = nativePreloadItem != null;
+        nativePreloadItem = next;
+        if (player != null && enabled != (next != null)) {
+            player.setPreloadConfiguration(next == null ? ExoPlayer.PreloadConfiguration.DEFAULT : LOCAL_PRELOAD);
+        }
+    }
+
+    private void stopPredictivePreparation() {
+        setNativePreloadItem(null);
+        streamCache.cancelPreload();
     }
 
     private void prepareUpcomingAudio() {
         if (player == null || !player.isPlaying() || player.getPlaybackState() != Player.STATE_READY) return;
         PlanadayStreamCache.Settings settings = streamCache.settings();
+        int current = player.getCurrentMediaItemIndex();
+        int next = player.getNextMediaItemIndex();
+        MediaItem localNext = !disableNativePreload && settings.preloadSeconds > 0 && settings.nextTracks > 0
+                && player.getRepeatMode() != Player.REPEAT_MODE_ONE && next != C.INDEX_UNSET && next != current
+                ? player.getMediaItemAt(next) : null;
+        // Stream candidates use the persistent byte-cache worker. Media3 only buffers the next authorized file.
+        setNativePreloadItem(localNext != null && localNext.localConfiguration != null
+                && "file".equals(localNext.localConfiguration.uri.getScheme())
+                && identity(localNext).getBoolean("offline") ? localNext : null);
         if (settings.nextTracks + settings.previousTracks == 0 || settings.cacheBytes == 0) return;
         if (!activeLocal && player.isLoading() && player.getTotalBufferedDuration() < settings.minBufferMs + 1500) return;
         long estimate = performance.throughputBps();
@@ -223,10 +266,8 @@ public class PlanadayMediaService extends MediaSessionService {
             BatteryManager battery = (BatteryManager) getSystemService(BATTERY_SERVICE);
             if (battery == null || !battery.isCharging()) return;
         }
-        int current = player.getCurrentMediaItemIndex();
         List<MediaItem> items = new ArrayList<>();
         if (player.getRepeatMode() != Player.REPEAT_MODE_ONE) {
-            int next = player.getNextMediaItemIndex();
             if (next != C.INDEX_UNSET && next != current) {
                 for (int forward = next; forward < player.getMediaItemCount() && forward < next + settings.nextTracks; forward++) {
                     if (forward != current) items.add(player.getMediaItemAt(forward));
@@ -240,13 +281,18 @@ public class PlanadayMediaService extends MediaSessionService {
         streamCache.prefetch(items, preloadUpstream);
     }
 
-    void configurePerformance(JSONObject config) { streamCache.configure(config); }
+    void configurePerformance(JSONObject config) {
+        streamCache.configure(config);
+        setNativePreloadItem(null);
+    }
     void markPlaybackRequest(String kind) { performance.request(kind); }
     void recordClientTiming(long sentWallMs, long receivedWallMs, long appMs) { performance.client(sentWallMs, receivedWallMs, appMs); }
     JSObject outputConfiguration() { return performance.output(); }
-    void cancelAudioPreload() { streamCache.cancelPreload(); }
+    void cancelAudioPreload() { stopPredictivePreparation(); }
     JSObject performanceSnapshot() {
-        return performance.snapshot(player == null ? 0 : player.getTotalBufferedDuration(), streamCache);
+        return performance.snapshot(player == null ? 0 : player.getTotalBufferedDuration(), streamCache)
+                .put("nativePreloadTargetMs", nativePreloadItem == null ? 0 : NATIVE_PRELOAD_MS)
+                .put("nativePreloadSuppressed", disableNativePreload);
     }
 
     @Override
@@ -309,11 +355,17 @@ public class PlanadayMediaService extends MediaSessionService {
             }
             @Override public void onAudioUnderrun(EventTime time, int bufferSize, long bufferSizeMs, long elapsedSinceLastFeedMs) {
                 performance.underrun();
-                streamCache.cancelPreload();
+                if (nativePreloadItem != null && ++underrunsWhilePreloading >= 2) disableNativePreload = true;
+                stopPredictivePreparation();
             }
         });
 
         player.addListener(new Player.Listener() {
+            @Override public void onEvents(@NonNull Player source, @NonNull Player.Events events) {
+                if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
+                        Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) setNativePreloadItem(null);
+            }
+
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
                 if (isPlaying) {
@@ -322,7 +374,7 @@ public class PlanadayMediaService extends MediaSessionService {
                     if (activeTrack == null) beginNativeTelemetryForCurrent(false);
                     anchorPlayback(player.getCurrentPosition());
                 } else {
-                    streamCache.cancelPreload();
+                    stopPredictivePreparation();
                     capturePlayback(player.getCurrentPosition());
                     anchorWallMs = -1;
                     writePlaybackEvent(false, false, false);
@@ -334,7 +386,7 @@ public class PlanadayMediaService extends MediaSessionService {
             @Override
             public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
                 performance.state(player.getPlaybackState(), playWhenReady);
-                if (!playWhenReady) streamCache.cancelPreload();
+                if (!playWhenReady) stopPredictivePreparation();
                 lastTransportReason = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ? "audio_focus"
                         : reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ? "output_disconnected" : "";
                 if (!lastTransportReason.isEmpty()) cancelAlertResume();
@@ -367,7 +419,7 @@ public class PlanadayMediaService extends MediaSessionService {
             @Override
             public void onPlaybackStateChanged(int playbackState) {
                 performance.state(playbackState, player.getPlayWhenReady());
-                if (playbackState == Player.STATE_BUFFERING) streamCache.cancelPreload();
+                if (playbackState == Player.STATE_BUFFERING) stopPredictivePreparation();
                 if (playbackState == Player.STATE_ENDED) {
                     capturePlayback(player.getCurrentPosition());
                     finalizeNativeTelemetry(true, false);
@@ -385,7 +437,7 @@ public class PlanadayMediaService extends MediaSessionService {
                     PlanadayMediaPlugin.emitStateSnapshot();
                     return;
                 }
-                streamCache.cancelPreload();
+                stopPredictivePreparation();
                 activeLocal = !PlanadayStreamCache.remote(mediaItem);
                 activeSourceKbps = Math.max(64, identity(mediaItem).getInt("bitRateKbps", 1000));
                 boolean autoEnded = (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT);
@@ -414,7 +466,8 @@ public class PlanadayMediaService extends MediaSessionService {
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
                 performance.error();
-                streamCache.cancelPreload();
+                if (nativePreloadItem != null) disableNativePreload = true;
+                stopPredictivePreparation();
                 MediaItem failed = player.getCurrentMediaItem();
                 if (failed != null && failed.localConfiguration != null && error.getErrorCodeName().startsWith("ERROR_CODE_PARSING_")) {
                     streamCache.invalidate(failed.localConfiguration.customCacheKey);
@@ -737,6 +790,15 @@ public class PlanadayMediaService extends MediaSessionService {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN && streamCache != null) {
+            disableNativePreload = true;
+            stopPredictivePreparation();
+        }
+    }
+
+    @Override
     public void onDestroy() {
         if (streamCache != null) {
             streamCache.cancelPreload();
@@ -771,7 +833,7 @@ public class PlanadayMediaService extends MediaSessionService {
             float volume, float speed, String repeat, int revision, @Nullable List<String> order) {
         if (player == null || items.isEmpty()) return;
         int index = Math.max(0, Math.min(startIndex, items.size() - 1));
-        streamCache.cancelPreload();
+        stopPredictivePreparation();
         activeLocal = !PlanadayStreamCache.remote(items.get(index));
         activeSourceKbps = Math.max(64, identity(items.get(index)).getInt("bitRateKbps", 1000));
         if (autoPlay) markPlaybackRequest("startup");
@@ -816,6 +878,9 @@ public class PlanadayMediaService extends MediaSessionService {
     public boolean seekToQueueEntry(String entryId) {
         int index = findQueueEntry(entryId);
         if (index < 0) return false;
+        if (nativePreloadItem != null && !nativePreloadItem.equals(player.getMediaItemAt(index))) {
+            setNativePreloadItem(null);
+        }
         streamCache.cancelPreload();
         if (player.getPlayWhenReady()) markPlaybackRequest("transition");
         player.seekTo(index, 0);
@@ -924,7 +989,7 @@ public class PlanadayMediaService extends MediaSessionService {
         if (player == null || uri.isEmpty() || !entryId.equals(queueEntryId(player.getCurrentMediaItem()))) return false;
         MediaItem current = player.getCurrentMediaItem();
         if (current == null) return false;
-        streamCache.cancelPreload();
+        stopPredictivePreparation();
         if (play) markPlaybackRequest("recovery");
         Bundle extras = new Bundle(identity(current));
         extras.putBoolean("offline", offline);

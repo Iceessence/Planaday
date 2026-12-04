@@ -99,7 +99,10 @@ export function PlaybackPerformance({ compact = false }: { compact?: boolean }) 
       <p>Throughput {throughput === undefined ? 'Unavailable' : `${(throughput / 1e6).toFixed(1)} Mbps`} ·
         {' '}Temporary cache {formatStorageBytes(numberOf(metrics, 'cacheBytes'))} · Reused {formatStorageBytes(numberOf(metrics, 'reusedBytes'))} ·
         {' '}Transferred {formatStorageBytes(numberOf(metrics, 'networkBytes'))} · Hit rate {efficiency.hitRate === null ? 'Unavailable' : `${Math.round(efficiency.hitRate * 100)}%`} ·
-        {' '}Active preloads {count(metrics, 'preloadCount')} · Completed preloads {count(metrics, 'completedPreloads')}</p>
+        {' '}Active stream byte preloads {count(metrics, 'preloadCount')} · Completed stream byte preloads {count(metrics, 'completedPreloads')}</p>
+      {numberOf(metrics, 'nativePreloadTargetMs') !== undefined && <p>Native preparation for the next download:
+        {' '}{metrics.nativePreloadSuppressed === true ? 'Paused for this playback session' : Number(metrics.nativePreloadTargetMs) > 0
+          ? `Buffer target ${ms(metrics, 'nativePreloadTargetMs')}` : 'Idle'}</p>}
       <small className="dp-muted">Memory in use by the player process: {formatStorageBytes(numberOf(metrics, 'memoryBytes'))}. The audio clock reports software playback timing; it cannot measure the speaker or DAC.</small>
     </>}
   </div>;

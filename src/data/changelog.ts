@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.27',
+    date: '2026-12-04',
+    title: 'Android 17 SDK and Windows 11 runtime',
+    highlights: ['Android moves to Media3 1.11.1. The Windows portable package moves to a supported Electron and Chromium runtime.'],
+    bugFixes: ['Updated the server static-file stack and build tooling.'],
+    performanceAndSync: ['Media3 can prepare a short buffer for the next downloaded track during playback. The stream cache continues to prepare network audio according to the existing settings.'],
+    mobileAndUx: ['Storage Diagnostics shows the installed Android or Windows runtime components and supported build details.'],
+    storageAndData: ['Existing application identities, storage origins, downloads and stream cache formats are retained.'],
+    knownLimitations: ['The APK compiles with API 37 and targets API 36. Hardware output latency and fidelity need a physical-device measurement.'],
+  },
+  {
     version: '5.0.26',
     date: '2026-12-03',
     title: 'Player menus, cache controls and playback measurements',

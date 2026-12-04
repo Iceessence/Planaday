@@ -2,6 +2,8 @@
 
 ## Active handoff
 
+**Prompt 1.10F** establishes Android 17 and Windows 11 x64 as the primary native platforms. The Media3-only checkpoint is `b4c284b`. See the [acceptance ledger](PROMPT_1.10F_ACCEPTANCE.md), [technology inventory](TECHNOLOGY_INVENTORY.md) and [release checkpoint](RELEASE_CHECKPOINTS.md#prompt-110f--5027). Finish the 1.10F acceptance and unified release gates before advancing the verified channel. Prompt 1.11 requires separate owner authorization.
+
 **Prompt 1.10E is complete as the [5.0.26 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.26-rc.1)** from `1bde748`, which supersedes the unpromoted 5.0.25, and is on the verified channel as sequence 3. The [release checkpoint](RELEASE_CHECKPOINTS.md#prompt-110e-completion--5026) gives the channel state and next step; the [phase record](phases/01.md#prompt-110e-music-performance-and-player-customization), [5.0.26 verification](TESTING_AND_VERIFICATION.md#prompt-110e-completion-verification-5026), [performance baseline](PERFORMANCE_BASELINE.md#prompt-110e-music-playback-latency-5026) and [known issues](KNOWN_ISSUES.md) record the missed Android latency targets and the pending physical-device acceptance. The deployed 5.0.24 server can stay; a server upgrade is optional. Prompt 1.11 and later batches require separate owner authorization. Keep `S01.04` open for Prompt 1.12. The superseded 5.0.21 candidate remains excluded from publication and promotion.
 
 ## Prompt 1.10C checkpoint

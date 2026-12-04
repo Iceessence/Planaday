@@ -1,5 +1,13 @@
 # Testing and verification
 
+## Prompt 1.10F candidate verification
+
+- At the starting commit, the local suite passed 794 tests and skipped six opt-in Windows update-helper tests. With the opt-in Windows integration checks enabled, 5.0.27 passed all 800 tests in 86 files. Both TypeScript projects, production build and bundle verification passed.
+- Media3 1.11.1 resolves consistently in the generated Android app. Android debug and minified release builds passed with the stable API 37.0 SDK. APK badging confirms package `com.dayplana.planner`, compile 37, target 36 and min 23.
+- The migration-only APK ran on the Android 17 AOSP emulator. Three repetitions each of downloaded startup, cached startup, cached seeking and cached switching reached the audio clock without failure. Five tested compatible gapless pairs transitioned without a reconfigured output or transition underrun. [Acceptance ledger](PROMPT_1.10F_ACCEPTANCE.md)
+- The Electron 45 Windows portable smoke installed a disposable profile created by the public 5.0.26 build and retained its fixture at `http://127.0.0.1:41932`.
+- The running Planaday service reports 5.0.26 and passed health and authenticated sync reads via LAN and Tailscale IP. Production music range reads returned 206 for 50 FLAC, MP3, AAC/M4A, WAV and AIFF samples. The tests used disposable profiles and existing connections.
+
 ## Prompt 1.10C verification
 
 December 3, 2026 (Pacific time). Release source `e06311ae8b3168e636036855db95fc29c49812fd` on `main`, version `5.0.23`, Android **5113**. Release tooling fixed after publication in `e10fb46` (no application change). Verification levels are named in each row: automated, fixture, emulator, packaged runtime, isolated Dockge, registry and live channel. Nothing here ran on the owner's devices or production server.

@@ -4,6 +4,14 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 1.10F — 5.0.27
+
+| Field | State |
+| --- | --- |
+| Recovery baseline | `668bcdc` on `main`; verified 5.0.26 from `1bde748`, Android 5132, channel sequence 3. |
+| Candidate | Media3-only checkpoint `b4c284b`; candidate 5.0.27. [Acceptance and outstanding verification](PROMPT_1.10F_ACCEPTANCE.md) |
+| Next step | Complete the unified prerelease gates and record the result ahead of any verified-channel promotion. |
+
 ## Prompt 1.10E completion — 5.0.26
 
 | Field | State |

@@ -22,6 +22,10 @@ All developers work directly on `main` in the shared checkout. It is the permane
 
 Implement only the batch the owner has provided for execution. Archived prompts are references. Deliver working functionality for every actionable requirement. Record a blocked requirement with its exact reason and remaining acceptance step. Stop at the batch boundary and wait for the next prompt.
 
+### Supported platforms
+
+Android 17 and Windows 11 x64 are the primary native platforms. Use maintained production SDKs and runtimes, supported APIs and hardware capability checks. Remove workarounds for obsolete operating systems once the supported behavior is verified. Raise SDK levels only after verifying builds, in-place updates and the behavior changes that affect Planaday. Evaluate newer operating systems as they become available and keep the minimum at or below the owner's actual OS. Preserve application data migration paths independently of OS support. Follow the [technology inventory and maintenance policy](docs/development-program/TECHNOLOGY_INVENTORY.md) in future prompts.
+
 Preserve existing data, behavior, accounts, sessions, settings, integrations, app identities and signing lineage. Keep Android package `com.dayplana.planner` with increasing version codes, the Android and Windows storage origins, and database migration compatibility. Test migrations on fixtures or copies. Never uninstall the owner's app, erase data, reset a database or replace signing credentials as a shortcut.
 
 Prompts 01–30 use the current authorized hosting and Home Assistant Green. Production deployment, destructive or irreversible production work, and the deferred Prompts 31–32 require separate authorization. Publishing a release does not authorize deployment.

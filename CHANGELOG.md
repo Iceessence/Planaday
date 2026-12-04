@@ -4,6 +4,13 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.27] — December 4, 2026 — Android 17 SDK and Windows 11 runtime
+
+- Android compiles with API 37 and upgrades to Media3 1.11.1. The target stays at API 36 while the Android 17 local-network permission flow is validated.
+- Media3 can prepare a short buffer for the next downloaded track. Network audio continues to use the persistent stream cache and its existing bandwidth and storage settings.
+- Windows moves to Electron 45.6.1 with Chromium 156. Storage Diagnostics shows the installed runtime components.
+- The companion server updates static-file delivery and pins its supported Node 24 LTS image. The application identities, storage origins and data formats are retained.
+
 ## [5.0.26] — December 3, 2026 — Player menus, cache controls and playback measurements
 
 - The mini player adds Download and a keyboard-accessible More menu. Each action can be shown, hidden or placed in the menu, and actions that do not fit a narrow window move to the menu.

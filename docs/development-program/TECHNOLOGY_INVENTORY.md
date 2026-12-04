@@ -1,0 +1,61 @@
+# Planaday technology and maintenance
+
+Android 17 and Windows 11 x64 are the primary native platforms. Test OS behavior, storage origins, signing identity and in-place data upgrades separately. Assess new OS releases as they stabilize and keep the installation floor at or below the owner's OS. Keep data migrations that protect existing installations.
+
+## Prompt 1.10F platform and runtime decisions
+
+| Component | 5.0.26 baseline | 1.10F candidate | Decision and acceptance |
+| --- | --- | --- | --- |
+| Android SDK | Compile 36, target 36, min 23 | Compile 37, target 36, min 23 | Stable SDK 37.0 revision 2. Target 37 requires a permission experience for LAN Navidrome, Planaday and Smart Home, with grant, denial, settings recovery and upgrades exercised. API 37 Play/Google APIs AVD testing on this host encountered a system compositor crash. The API 37 AOSP AVD boots and plays audio. [SDK](https://developer.android.com/about/versions/17/setup-sdk) · [Local network protection](https://developer.android.com/privacy-and-security/local-network-permission) |
+| Android toolchain | AGP 8.7.2, Gradle 8.11.1, JDK 21, Build Tools 36 | AGP 9.1.1, Gradle 9.3.1, JDK 21 LTS, APK inspection with Build Tools 37.0.0 | Upgrade to an AGP that supports API 37. Pin the Gradle distribution and verify its checksum. AGP 9.1.1 uses Build Tools 36 by default. The generated Capacitor template still uses the earlier AGP DSL. Keep that compatibility switch until the template migration is tested. [AGP compatibility](https://developer.android.com/build/releases/about-agp) · [AGP 9.1.1](https://developer.android.com/build/releases/agp-9-1-0-release-notes) |
+| Android shell and plugins | Capacitor 7.6.10, Local Notifications 7.0.7 | Same pinned versions | Capacitor and Local Notifications 9.0.0 are available. A major bridge migration needs its own alarm, timer, notification, Android permission, WebView and updater checks. [Capacitor Android](https://capacitorjs.com/docs/android) · [Capacitor releases](https://github.com/ionic-team/capacitor/releases) |
+| Media3 | 1.5.1 | Stable 1.11.1, September 10, 2026 | All directly used modules aligned, including the transitive decoder and container. 1.12.0 remains a release candidate. Retain the AIFF PCM extractor and the single MediaSessionService. Media3's video renderer prewarming does not prepare an audio decoder. [Media3](https://developer.android.com/jetpack/androidx/releases/media3) · [Preloading](https://developer.android.com/media/media3/exoplayer/preloading-media) |
+| Android transport and storage | Media3 OkHttp data source, SQLite-backed SimpleCache, Android Keystore, system WebView | Same architecture | Reuse the client and cache; keep quality, cache scope, credentials, cert validation and prior cache keys. WebView is OS-managed. The API 37 Google APIs image reported WebView 145.0.7632.218. Evaluate HTTP alternatives with actual authenticated ranges, latency and routing before adopting another stack. |
+| Play Billing | 8.0.0 | 8.0.0 | The Play bundle has a separate release gate. Billing API or distribution changes need a billing acceptance run. [Billing releases](https://developer.android.com/google/play/billing/release-notes) |
+| Windows portable | Electron 39.2.7, Electron Builder 26.x | Electron 45.6.1, Chromium 156.0.8078.129, Node 24.23.0, Electron Builder 26.18.1 | Electron 39 is out of support. Electron 45.6.1 is stable on December 4 and receives supported Chromium updates. Keep the existing packaged origin, renderer isolation and DPAPI vault. Exercise old and new ciphertext in one disposable profile before moving to the asynchronous vault API for Electron 46. [Electron 45.6.1](https://releases.electronjs.org/release/v45.6.1) · [Release schedule](https://releases.electronjs.org/schedule) · [Safe storage](https://www.electronjs.org/docs/latest/api/safe-storage) |
+| Windows audio | Chromium shared OS audio path | Same path | Exclusive WASAPI would require a native path, decoded PCM ownership, endpoint negotiation and new tests for lifecycle, DSP, device changes and statistics. The portable build has no direct or exclusive audio mode. [WASAPI](https://learn.microsoft.com/en-us/windows/win32/coreaudio/wasapi) |
+| Planaday server | Node 24 Alpine, Fastify 5, built-in Node SQLite, server-sent events | Node 24.23.0 LTS on Alpine 3.24 by digest, Fastify 5, patched static delivery | Preserve the SQLite, blob, sync and authentication formats. CI builds use the package lock. The previous server remains compatible with the new client. The patched server dependencies are delivered in the companion Docker image. [Node releases](https://nodejs.org/en/about/previous-releases) · [Node image](https://hub.docker.com/_/node) |
+| Production integrations | Separate Navidrome, Tailscale and reverse-proxy services | Existing protocols and configured routes | Assess actual health, account-private sync, music formats and TLS separately. Deployments, GPU devices and network services have their own maintenance process. |
+| GPU service | CUDA 12.8.1 image on Ubuntu 22.04, Python 3, FastAPI, Uvicorn, Pydantic, Pillow and NumPy, optional Torch 2.7.1+cu128 or Paddle | Same image configuration | Check installed Python versions inside a disposable image and validate OCR and CUDA on hardware before changing the production stack. The server release does not rebuild or migrate the GPU service. [CUDA releases](https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html) · [Ubuntu release cycle](https://ubuntu.com/about/release-cycle) |
+| Native release and updates | GitHub-hosted Ubuntu and Windows, JDK 21, Node 24, Android APK signer, Ed25519 channel | Existing signing and verification workflow | Preserve the Android certificate, package code progression, Windows portable identity, independent image digest and signed manifest. [Release procedure](GITHUB_RELEASE_MANAGEMENT.md) |
+
+## Maintenance workflow
+
+- Dependabot checks npm in the root and desktop packages, GitHub Actions, Docker bases and GPU Python dependencies weekly. Review automated changes as proposals. Minor and patch updates are grouped where appropriate. Review major migrations independently.
+- At the beginning of each native or release batch, compare the generated Android Gradle, JDK, SDK, WebView, AndroidX, Media3, Billing, Capacitor and OkHttp versions with the official compatibility and maintenance pages. Capture `debugRuntimeClasspath` and inspect packaged metadata. The generated Android project is outside Git, so Dependabot cannot see Gradle changes in it.
+- Use a checked-in lockfile and pin release-critical inputs. Use a supported LTS runtime where appropriate. Confirm licensing and redistribution for new binaries and libraries. Review security advisories and record decisions in the local review register, using counts and neutral status in public records.
+- Run the full regression gate, platform build and applicable prior-version upgrade checks before release. Use packaged playback and isolated server tests where the change affects those paths. Automatic dependency proposals do not publish or deploy. The verified channel uses its existing release and dry-run gates.
+
+## Direct shared frontend, server and development dependencies
+
+Versions are lockfile resolutions. The public npm registry stable tags and their release dates were checked December 4, 2026. The recommended version for this candidate is the resolved version where the full regression gate passes.
+
+| Component | 5.0.26 | Candidate | Registry stable | Stable release date | Decision |
+| --- | --- | --- | --- | --- | --- |
+| [@fastify/cors](https://www.npmjs.com/package/@fastify/cors) | 11.4.3 | 11.4.3 | 11.4.3 | 2026-11-13 | Current stable resolution. |
+| [@fastify/static](https://www.npmjs.com/package/@fastify/static) | 8.3.0 | 11.0.0 | 11.0.0 | 2026-11-26 | Upgraded. Patched static asset delivery; full server and image regressions required. |
+| [@noble/ed25519](https://www.npmjs.com/package/@noble/ed25519) | 3.2.0 | 3.2.0 | 3.2.0 | 2026-08-27 | Keep the verified updater and offline tool format stable. |
+| [@types/dompurify](https://www.npmjs.com/package/@types/dompurify) | 3.2.0 | 3.2.0 | 3.2.0 | 2024-11-19 | Existing dev-only stub; remove with a type dependency cleanup. |
+| [@types/node](https://www.npmjs.com/package/@types/node) | 22.20.5 | 22.20.5 | 26.6.11 | 2026-11-26 | Types can advance separately after build and server regression. |
+| [@types/react](https://www.npmjs.com/package/@types/react) | 19.3.0 | 19.3.0 | 19.3.3 | 2026-11-25 | Retain verified version; review upstream changes before upgrading. |
+| [@types/react-dom](https://www.npmjs.com/package/@types/react-dom) | 19.3.0 | 19.3.0 | 19.3.0 | 2026-09-09 | Current stable resolution. |
+| [@vitejs/plugin-react](https://www.npmjs.com/package/@vitejs/plugin-react) | 4.7.0 | 4.7.0 | 6.3.1 | 2026-12-02 | Retain verified version; review upstream changes before upgrading. |
+| [dexie](https://www.npmjs.com/package/dexie) | 4.4.7 | 4.4.7 | 4.4.7 | 2026-10-19 | Current stable resolution. |
+| [dexie-react-hooks](https://www.npmjs.com/package/dexie-react-hooks) | 1.1.7 | 1.1.7 | 4.4.0 | 2026-03-18 | Retain verified version; review upstream changes before upgrading. |
+| [dompurify](https://www.npmjs.com/package/dompurify) | 3.5.0 | 3.5.0 | 3.5.1 | 2026-12-02 | Retain verified version; review upstream changes before upgrading. |
+| [esbuild](https://www.npmjs.com/package/esbuild) | 0.28.2 | 0.28.2 | 0.28.2 | 2026-08-08 | Pinned for the bundled Windows update verifier. |
+| [fake-indexeddb](https://www.npmjs.com/package/fake-indexeddb) | 6.2.8 | 6.2.8 | 6.2.8 | 2026-11-08 | Current stable resolution. |
+| [fastify](https://www.npmjs.com/package/fastify) | 5.12.8 | 5.12.8 | 5.12.8 | 2026-11-02 | Current stable resolution. |
+| [fflate](https://www.npmjs.com/package/fflate) | 0.8.3 | 0.8.3 | 0.8.3 | 2026-05-16 | Current stable resolution. |
+| [jsdom](https://www.npmjs.com/package/jsdom) | 26.1.0 | 26.1.0 | 31.0.1 | 2026-11-13 | Retain verified version; review upstream changes before upgrading. |
+| [lucide-react](https://www.npmjs.com/package/lucide-react) | 0.483.0 | 0.483.0 | 1.87.0 | 2026-12-03 | Retain verified version; review upstream changes before upgrading. |
+| [pdf-lib](https://www.npmjs.com/package/pdf-lib) | 1.17.1 | 1.17.1 | 1.17.1 | 2021-11-06 | Current stable resolution. |
+| [pdfjs-dist](https://www.npmjs.com/package/pdfjs-dist) | 6.5.438 | 6.5.438 | 6.5.438 | 2026-11-01 | Keep PDF runtime and worker paired. |
+| [react](https://www.npmjs.com/package/react) | 19.3.1 | 19.3.1 | 19.3.1 | 2026-10-14 | Maintain React and React DOM together. |
+| [react-dom](https://www.npmjs.com/package/react-dom) | 19.3.1 | 19.3.1 | 19.3.1 | 2026-10-14 | Maintain React and React DOM together. |
+| [temporal-polyfill](https://www.npmjs.com/package/temporal-polyfill) | 0.3.2 | 0.3.2 | 1.0.9 | 2026-11-29 | Retain verified version; review upstream changes before upgrading. |
+| [tesseract.js](https://www.npmjs.com/package/tesseract.js) | 7.0.0 | 7.0.0 | 7.0.0 | 2025-12-15 | Current stable resolution. |
+| [tsx](https://www.npmjs.com/package/tsx) | 4.23.15 | 4.23.15 | 4.23.15 | 2026-09-20 | Current stable resolution. |
+| [typescript](https://www.npmjs.com/package/typescript) | 5.9.3 | 5.9.3 | 7.0.2 | 2026-07-08 | Retain verified version; review upstream changes before upgrading. |
+| [vite](https://www.npmjs.com/package/vite) | 6.4.6 | 6.4.6 | 8.4.1 | 2026-12-02 | Patched Vite 6 line; avoids a simultaneous bundler migration. |
+| [vitest](https://www.npmjs.com/package/vitest) | 3.2.7 | 3.2.7 | 5.1.2 | 2026-11-25 | Both 4.1.12 and 5.1.2 timed out in three artwork regressions. Keep the current local and CI runner with the full tests. The production image excludes it. |

@@ -32,6 +32,9 @@ if (!plugins.some(plugin => plugin.pkg === '@capacitor/local-notifications')) {
 const manifestPath = resolve(root, androidMain, 'AndroidManifest.xml');
 const gradlePath = resolve(root, 'android/app/build.gradle');
 const variablesPath = resolve(root, 'android/variables.gradle');
+const projectGradlePath = resolve(root, 'android/build.gradle');
+const wrapperPath = resolve(root, 'android/gradle/wrapper/gradle-wrapper.properties');
+const gradlePropertiesPath = resolve(root, 'android/gradle.properties');
 let manifest = readFileSync(manifestPath, 'utf8');
 let gradle = readFileSync(gradlePath, 'utf8');
 if (!/^\s*applicationId\s+['"]com\.dayplana\.planner['"]\s*$/m.test(gradle)) {
@@ -47,7 +50,34 @@ const variables = readFileSync(variablesPath, 'utf8');
 if (!/compileSdkVersion\s*=\s*\d+/.test(variables) || !/targetSdkVersion\s*=\s*\d+/.test(variables)) {
   throw new Error('Android SDK settings are missing in the generated Gradle variables.');
 }
-writeFileSync(variablesPath, variables.replace(/((?:compile|target)SdkVersion\s*=\s*)\d+/g, (_, prefix) => `${prefix}36`));
+// Target 36 until the Android 17 local-network permission flow passes integration and upgrade tests.
+const compileSdk = 37;
+const targetSdk = 36;
+writeFileSync(variablesPath, variables
+  .replace(/(compileSdkVersion\s*=\s*)\d+/, (_, prefix) => `${prefix}${compileSdk}`)
+  .replace(/(targetSdkVersion\s*=\s*)\d+/, (_, prefix) => `${prefix}${targetSdk}`));
+if (existsSync(projectGradlePath)) {
+  const projectGradle = readFileSync(projectGradlePath, 'utf8');
+  const androidPlugin = /com\.android\.tools\.build:gradle:[^'"\s]+/;
+  if (!androidPlugin.test(projectGradle)) throw new Error('Android Gradle Plugin declaration is missing.');
+  writeFileSync(projectGradlePath, projectGradle.replace(androidPlugin, 'com.android.tools.build:gradle:9.1.1'));
+  const wrapper = readFileSync(wrapperPath, 'utf8');
+  const distribution = /^distributionUrl=.*$/m;
+  if (!distribution.test(wrapper)) throw new Error('Gradle wrapper distribution is missing.');
+  writeFileSync(wrapperPath, wrapper.replace(distribution,
+    'distributionUrl=https\\://services.gradle.org/distributions/gradle-9.3.1-bin.zip')
+    .replace(/^distributionSha256Sum=.*\r?\n?/m, '')
+    .trimEnd() + '\ndistributionSha256Sum=b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06\n');
+  const properties = readFileSync(gradlePropertiesPath, 'utf8')
+    .replace(/^android\.(newDsl|builtInKotlin)=.*\r?\n?/gm, '');
+  writeFileSync(gradlePropertiesPath, `${properties.trimEnd()}\nandroid.newDsl=false\nandroid.builtInKotlin=false\n`);
+  gradle = gradle.replace(/getDefaultProguardFile\('proguard-android\.txt'\)/g,
+    "getDefaultProguardFile('proguard-android-optimize.txt')");
+}
+const valuesDir = resolve(root, androidMain, 'res/values');
+mkdirSync(valuesDir, { recursive: true });
+writeFileSync(resolve(valuesDir, 'planaday_build_sdk.xml'),
+  `<resources><integer name="planaday_compile_sdk">${compileSdk}</integer></resources>\n`);
 
 const permissions = [
   'INTERNET',

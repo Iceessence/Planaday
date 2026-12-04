@@ -22,6 +22,9 @@ export interface DesktopStorageIdentityBridge {
   legacyProfiles?: Array<{ name: string; hasLocalDatabase: boolean }>;
   desktopVersion?: string;
   electronVersion?: string | null;
+  chromiumVersion?: string | null;
+  nodeVersion?: string | null;
+  windowsBuild?: string | null;
   platform?: string;
 }
 
@@ -86,6 +89,7 @@ export interface StorageDiagnosticsSnapshot {
   otherLocalDatabases: Array<{ name: string; label: string }> | null;
   desktopVersion: string | null;
   androidIdentity: AndroidPackageIdentitySnapshot | null;
+  technology?: Array<[string, string]>;
   storageHealth: {
     available: boolean;
     persisted: boolean | null;
@@ -282,28 +286,28 @@ function readDesktopBridge(): {
   return win.dayplanaDesktop ?? null;
 }
 
-function readAndroidDiagnosticsBridge(): {
+interface AndroidDiagnosticsBridge {
   getDeviceDiagnostics?: () => Promise<{
     packageName?: string;
     versionName?: string;
     versionCode?: number;
     androidApi?: number;
     signingCertificates?: string[];
+    androidRelease?: string;
+    compileSdk?: number;
+    targetSdk?: number;
+    media3Version?: string;
+    webViewVersion?: string;
+    nativePlaybackServiceActive?: boolean;
   }>;
-} | null {
+}
+
+function readAndroidDiagnosticsBridge(): AndroidDiagnosticsBridge | null {
   if (typeof window === 'undefined') return null;
   const win = window as unknown as {
     Capacitor?: {
       Plugins?: {
-        PlanadayAlarmAudio?: {
-          getDeviceDiagnostics?: () => Promise<{
-            packageName?: string;
-            versionName?: string;
-            versionCode?: number;
-            androidApi?: number;
-            signingCertificates?: string[];
-          }>;
-        };
+        PlanadayAlarmAudio?: AndroidDiagnosticsBridge;
       };
     };
   };
@@ -335,11 +339,31 @@ export async function collectStorageDiagnostics(input: {
 
   // Read Android package & signing identity when running inside Capacitor native
   let androidIdentity: AndroidPackageIdentitySnapshot | null = null;
+  const technology: Array<[string, string]> = [['Planaday', PLANADAY_RELEASE.version]];
+  function addVersion(label: string, version: string | number | null | undefined) {
+    if (version != null && /^\d+(?:\.\d+){0,4}(?:-[A-Za-z0-9.]+)?$/.test(String(version))) {
+      technology.push([label, String(version)]);
+    }
+  }
+  addVersion('Electron', desktopIdentity?.electronVersion);
+  addVersion('Chromium', desktopIdentity?.chromiumVersion);
+  addVersion('Node.js', desktopIdentity?.nodeVersion);
+  addVersion('Windows build', desktopIdentity?.windowsBuild);
+  addVersion('Connected Planaday server', input.serverStorage?.version);
   if (platform === 'capacitor-native') {
     const androidBridge = readAndroidDiagnosticsBridge();
     if (androidBridge?.getDeviceDiagnostics) {
       try {
         const diag = await androidBridge.getDeviceDiagnostics();
+        addVersion('Android', diag?.androidRelease);
+        addVersion('Android API level', diag?.androidApi);
+        addVersion('Compile SDK', diag?.compileSdk);
+        addVersion('Target SDK', diag?.targetSdk);
+        addVersion('Android System WebView', diag?.webViewVersion);
+        addVersion('Media3 (ExoPlayer)', diag?.media3Version);
+        if (typeof diag?.nativePlaybackServiceActive === 'boolean') {
+          technology.push(['Native playback service', diag.nativePlaybackServiceActive ? 'Active' : 'Idle']);
+        }
         if (diag?.packageName) {
           androidIdentity = {
             packageName: diag.packageName,
@@ -487,6 +511,7 @@ export async function collectStorageDiagnostics(input: {
     otherLocalDatabases: await listOtherLocalDatabases(db.name),
     desktopVersion: desktopIdentity?.desktopVersion ?? desktopBridge?.version ?? null,
     androidIdentity,
+    technology,
     storageHealth: {
       available: healthAvailable,
       persisted: healthAvailable ? storageEstimateResult.persisted : null,
@@ -548,6 +573,7 @@ export function formatSanitizedDiagnosticsReport(snapshot: StorageDiagnosticsSna
     `Database: ${snapshot.databaseName.startsWith(`${LOCAL_DATABASE_NAME}.account.`) ? `${LOCAL_DATABASE_NAME}.account.[redacted]` : snapshot.databaseName} (${snapshot.accountNamespaceLabel})`,
     `Schema version: Dexie v${snapshot.declaredSchemaVersion}${snapshot.liveSchemaVersion !== null ? ` (live v${snapshot.liveSchemaVersion})` : ' (live version unavailable)'} | Sync protocol v${snapshot.syncProtocolVersion}`,
   ];
+  for (const [label, value] of snapshot.technology ?? []) lines.push(`${label}: ${value}`);
 
   if (snapshot.desktopSingleInstanceLockHeld !== null) {
     lines.push(`Desktop single-instance lock: ${snapshot.desktopSingleInstanceLockHeld ? 'Active' : 'Inactive'}`);
