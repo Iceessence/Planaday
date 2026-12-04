@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { db } from '../../core/db';
+import { registerPendingEditor } from '../../core/pendingEdits';
 
 export type LocalSaveState = 'clean' | 'unsaved' | 'saving' | 'saved';
 type TextCommit = (nextValue: string, meta: { manual: boolean; recordKey: string; previousValue: string }) => Promise<void> | void;
@@ -156,6 +157,12 @@ export function useBufferedText({ recordKey, externalValue, debounceMs = 650, ti
       }
     }
   }, [recordKey, externalValue, onCommit, titleHint, clearTimers, commitSession]);
+
+  // Software updates save open work before restarting Planaday (Prompt 1.10C).
+  useEffect(() => registerPendingEditor(
+    () => flushNow(),
+    () => sessionRef.current.dirty || sessionRef.current.pending.size > 0,
+  ), [flushNow]);
 
   useEffect(() => {
     const onHide = () => { if (document.hidden) void flushNow(); };

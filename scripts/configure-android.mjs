@@ -14,6 +14,9 @@ if (!/^[1-9]\d*$/.test(versionCode) || Number(versionCode) > 2_100_000_000 ||
   (!requestedCode && (minor > 9 || patch > 9))) {
   throw new Error('Supply a valid Android version code as the second argument.');
 }
+// Prompt 1.10C: 'direct' (GitHub APK, in-app updater) or 'play' (a future Google Play edition, updated by Play).
+const distribution = process.env.PLANADAY_ANDROID_DISTRIBUTION || 'direct';
+if (!['direct', 'play'].includes(distribution)) throw new Error('PLANADAY_ANDROID_DISTRIBUTION must be direct or play.');
 const capacitor = readJson('capacitor.config.json');
 if (capacitor.appId !== 'com.dayplana.planner' || capacitor.server?.androidScheme !== 'http' ||
   (capacitor.server.hostname ?? 'localhost') !== 'localhost' || capacitor.server.url) {
@@ -61,6 +64,8 @@ const permissions = [
   'FOREGROUND_SERVICE',
   'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
   'MODIFY_AUDIO_SETTINGS',
+  // Prompt 1.10C: the direct APK installs its own verified updates through PackageInstaller (Android confirms each one).
+  ...(distribution === 'direct' ? ['REQUEST_INSTALL_PACKAGES'] : []),
 ].map(name => `android.permission.${name}`)
   .filter(name => !manifest.includes(`"${name}"`))
   .map(name => `    <uses-permission android:name="${name}" />`);
@@ -69,6 +74,18 @@ if (!manifest.includes('"android.hardware.camera"')) {
 }
 if (permissions.length) {
   manifest = manifest.replace(/^([ \t]*)<application/m, `${permissions.join('\n')}\n$1<application`);
+}
+if (distribution === 'play') {
+  // Store builds never carry the self-updater's install permission or result receiver.
+  manifest = manifest
+    .replace(/^[ \t]*<uses-permission android:name="android\.permission\.REQUEST_INSTALL_PACKAGES" \/>\n/m, '')
+    .replace(/\n[ \t]*<receiver\s+android:name="\.PlanadayUpdateReceiver"[^>]*\/>/, '');
+}
+const distributionMeta = `<meta-data android:name="com.dayplana.planner.DISTRIBUTION" android:value="${distribution}" />`;
+if (/<meta-data android:name="com\.dayplana\.planner\.DISTRIBUTION"[^>]*\/>/.test(manifest)) {
+  manifest = manifest.replace(/<meta-data android:name="com\.dayplana\.planner\.DISTRIBUTION"[^>]*\/>/, distributionMeta);
+} else {
+  manifest = manifest.replace(/<\/application>/, `    ${distributionMeta}\n    </application>`);
 }
 if (!manifest.includes('android:networkSecurityConfig=')) {
   manifest = manifest.replace('<application', '<application android:networkSecurityConfig="@xml/network_security_config"');
@@ -170,6 +187,13 @@ if (!manifest.includes('PlanadayChronometerReceiver')) {
             </intent-filter>
         </receiver>`);
 }
+if (distribution === 'direct' && !manifest.includes('PlanadayUpdateReceiver')) {
+  // Prompt 1.10C: PackageInstaller results. Not exported; only Planaday's own PendingIntent reaches it.
+  serviceAndReceiverBlocks.push(`
+        <receiver
+            android:name=".PlanadayUpdateReceiver"
+            android:exported="false" />`);
+}
 if (serviceAndReceiverBlocks.length) {
   manifest = manifest.replace(/<\/application>/, `${serviceAndReceiverBlocks.join('\n')}\n    </application>`);
 }
@@ -222,6 +246,8 @@ const nativeFiles = [
   'PlanadaySecureVaultPlugin.java',
   'PlanadayMediaPlugin.java',
   'PlanadayOfflineMusicPlugin.java',
+  'PlanadayUpdatePlugin.java',
+  'PlanadayUpdateReceiver.java',
 ];
 for (const file of nativeFiles) {
   const src = resolve(root, 'android-native', file);
@@ -382,6 +408,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PlanadayMediaPlugin.class);
         registerPlugin(PlanadayOfflineMusicPlugin.class);
         registerPlugin(PlanadaySecureVaultPlugin.class);
+        registerPlugin(PlanadayUpdatePlugin.class);
         super.onCreate(savedInstanceState);
         dispatchPlanadayIntent(getIntent());
     }

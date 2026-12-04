@@ -52,7 +52,7 @@ import {
 import { PLANADAY_RELEASE } from '../../core/releaseInfo';
 import { hasPendingCredentialRotation, rotateDeviceCredential } from '../../core/credentialRotation';
 import { DAILY_NOTES_MODES } from '../../core/dailyNotes';
-import { ADVANCED_FEATURE_CATALOG, enableSmartHomeNavigation, isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
+import { ADVANCED_FEATURE_CATALOG, enableSmartHomeNavigation, isSimpleMode, isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
 import {
   FREE_EDITION_FEATURES,
   getBuildDistributionChannel,
@@ -71,6 +71,7 @@ import { AlarmReliabilityPanel } from './AlarmReliabilityPanel';
 import { AndroidAlarmVolume } from '../Common/AndroidAlarmVolume';
 import { AndroidReliabilityPanel } from './AndroidReliabilityPanel';
 import { StorageDiagnosticsPanel } from './StorageDiagnosticsPanel';
+import { SoftwareUpdatesPanel } from './SoftwareUpdatesPanel';
 import { ConnectionManagerPanel } from './ConnectionManagerPanel';
 import { RestorePanel } from './RestorePanel';
 import { AuthorizedDevices, type DeviceAction, type DeviceSignIn } from './AuthorizedDevices';
@@ -167,14 +168,20 @@ export const SettingsView: React.FC = () => {
     logicalToday,
     openCustomTab,
     setActiveView,
+    runningTimers,
+    ringingAlarm,
+    records,
   } = useApp();
+  const updateAlarmPayloads = useMemo(() => records
+    .filter((r) => r.type === 'alarm' && r.status === 'active' && (r.payload as { enabled?: boolean }).enabled !== false)
+    .map((r) => r.payload as Record<string, unknown>), [records]);
 
-  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'integrations' | 'connections' | 'sync' | 'export' | 'schedule' | 'plan'>(() => {
+  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'integrations' | 'connections' | 'sync' | 'export' | 'schedule' | 'plan' | 'updates'>(() => {
     try {
       const pending = window.sessionStorage?.getItem('planaday.pending-settings-tab');
       if (pending) {
         window.sessionStorage.removeItem('planaday.pending-settings-tab');
-        if (['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan'].includes(pending)) {
+        if (['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan', 'updates'].includes(pending)) {
           return pending as 'connections';
         }
       }
@@ -187,7 +194,7 @@ export const SettingsView: React.FC = () => {
   useEffect(() => {
     const onSwitchTab = (e: Event) => {
       const detail = (e as CustomEvent<string>).detail;
-      if (detail && ['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan'].includes(detail)) {
+      if (detail && ['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan', 'updates'].includes(detail)) {
         setTab(detail as 'connections');
       }
     };
@@ -385,7 +392,7 @@ export const SettingsView: React.FC = () => {
     } finally { window.clearTimeout(timeout); }
   }, []);
   useEffect(() => {
-    if (tab !== 'sync') return;
+    if (tab !== 'sync' && tab !== 'updates') return;
     setAuthStatus(null); setDeviceList(null); setGeneratedPairCode(null);
     void refreshAuthStatus();
     return () => { authRequest.current?.abort(); authRequest.current = null; };
@@ -542,6 +549,7 @@ export const SettingsView: React.FC = () => {
               ['schedule', 'Clock & Rollover'],
               ['plan', 'Plan & Licensing'],
               ['export', 'Backup & Export'],
+              ['updates', 'Software Updates'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -556,6 +564,25 @@ export const SettingsView: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {tab === 'updates' && (
+        <SoftwareUpdatesPanel
+          serverVersion={authStatus?.version ?? null}
+          simpleMode={isSimpleMode(settings)}
+          lastBackupAt={devicePrefs.lastLocalBackupAt ?? null}
+          backupBusy={localBackupBusy}
+          onCreateBackup={() => runLocalBackup(async () => {
+            const zip = await exportFullZipBackup();
+            triggerBrowserDownload(zip, `planaday-full-backup-${logicalToday}.zip`, 'application/zip');
+            await patchDevicePrefs({ lastLocalBackupAt: new Date().toISOString(), lastLocalBackupFormat: 'zip' });
+            pushToast('Downloaded full ZIP backup (records + blobs).');
+          })}
+          runningTimers={runningTimers.length}
+          alarmRinging={!!ringingAlarm}
+          alarmPayloads={updateAlarmPayloads}
+          pendingSyncCount={syncState.pendingCount}
+        />
+      )}
 
       {/* --- TAB: NOTIFICATIONS, VOLUME, LEAD TIMES & CHIME STYLES --- */}
       {tab === 'connections' && <ConnectionManagerPanel />}
@@ -2672,10 +2699,10 @@ export const SettingsView: React.FC = () => {
               )}
             </div>
             <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap', fontSize: '0.78rem' }}>
-              <span className="dp-pill">
+              <button type="button" className="dp-pill" title="Open Software Updates" aria-label={`Planaday version ${PLANADAY_RELEASE.version}. Open Software Updates`} onClick={() => setTab('updates')} style={{ cursor: 'pointer' }}>
                 {runtimeInfo.platform === 'capacitor-native' ? 'Android' : runtimeInfo.platform === 'electron-desktop' ? 'Windows' : 'Browser'} v{PLANADAY_RELEASE.version}
                 {PLANADAY_RELEASE.revision ? ` · ${PLANADAY_RELEASE.revision.slice(0, 7)}` : ''} · Sync {PLANADAY_RELEASE.syncProtocolVersion} · Local schema {PLANADAY_RELEASE.indexedDbSchemaVersion}
-              </span>
+              </button>
               {authStatus?.version && <span className="dp-pill">
                 Server v{authStatus.version}{authStatus.revision ? ` · ${authStatus.revision.slice(0, 7)}` : ''}
                 {authStatus.syncProtocolVersion === undefined ? '' : ` · Sync ${authStatus.syncProtocolVersion}`}

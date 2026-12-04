@@ -69,6 +69,7 @@ const SmartHomeView = lazy(() => import('./modules/smarthome/SmartHomeView').the
 const AutomationsView = lazy(() => import('./modules/automations/AutomationsView').then((m) => ({ default: m.AutomationsView })));
 const AiAssistantView = lazy(() => import('./modules/ai/AiAssistantView').then((m) => ({ default: m.AiAssistantView })));
 const MusicView = lazy(() => import('./modules/music/MusicView').then((m) => ({ default: m.MusicView })));
+const SoftwareUpdateBootstrap = lazy(() => import('./components/Settings/SoftwareUpdateBootstrap'));
 
 class StudioBoundary extends React.Component<React.PropsWithChildren, { failed: boolean }> {
   state = { failed: false };
@@ -228,6 +229,7 @@ const ShellFrame: React.FC = () => {
       <QuickCaptureDialog />
       <GlobalSearchDialog />
       <CommandPalette />
+      <Suspense fallback={null}><SoftwareUpdateBootstrap /></Suspense>
       <RecordInspector />
       <OnboardingModal />
       <ToastStack />

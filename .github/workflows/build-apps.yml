@@ -129,6 +129,16 @@ jobs:
           "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
           expected_name="$(node -p 'require("./package.json").version')"
           grep -F "package: name='com.dayplana.planner' versionCode='$ANDROID_VERSION_CODE' versionName='$expected_name'" "$RUNNER_TEMP/apk-badging.txt"
+          # Prompt 1.10C: the directly distributed APK carries the in-app updater (Android confirms every install).
+          "$build_tools/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions.txt"
+          if ! grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$RUNNER_TEMP/apk-permissions.txt"; then
+            echo "::error::The direct APK must declare REQUEST_INSTALL_PACKAGES for the in-app updater."
+            exit 1
+          fi
+          if grep -Eq "name='android.permission.(INSTALL_PACKAGES|DELETE_PACKAGES)'" "$RUNNER_TEMP/apk-permissions.txt"; then
+            echo "::error::The APK must not request privileged package-installation permissions."
+            exit 1
+          fi
           actual_cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-signing.txt" | tr 'A-F' 'a-f')"
           if ! [[ "$actual_cert" =~ ^[[:xdigit:]]{64}$ ]] || ! grep -Fxq 'Number of signers: 1' "$RUNNER_TEMP/apk-signing.txt"; then
             grep -E '^(Number of signers|Signer #[0-9]+ certificate SHA-256 digest):' "$RUNNER_TEMP/apk-signing.txt" || true
@@ -176,6 +186,12 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          # Prompt 1.10C: a Google Play bundle is updated by Play, so it never carries the direct APK self-updater.
+          (cd .. && PLANADAY_ANDROID_DISTRIBUTION=play node scripts/configure-android.mjs . "$ANDROID_VERSION_CODE")
+          if grep -q "REQUEST_INSTALL_PACKAGES\|PlanadayUpdateReceiver" app/src/main/AndroidManifest.xml; then
+            echo "::error::The Play bundle must not include the direct APK updater."
+            exit 1
+          fi
           for variable in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!variable}" ]; then
               echo "::error::Configure the $variable repository secret before requesting a signed bundle."
