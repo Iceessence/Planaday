@@ -27,7 +27,7 @@
     "dompurify": "^3.2.4",
     "fastify": "^5.2.2",
     "fflate": "^0.8.2",
-    "lucide-react": "^0.483.0",
+    "lucide-react": "^1.85.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
