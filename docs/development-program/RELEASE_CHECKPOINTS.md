@@ -4,7 +4,21 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
-## Prompt 1.10F — 5.0.27
+## Prompt 1.10F recovery & final release — 5.0.29
+
+| Field | State |
+| --- | --- |
+| Recovery baseline | Resumed from `v5.0.27-rc.1` (`97685c7`, Android 5136, `targetSdk 36`); live verified channel on 5.0.26 (`1bde748`, Android 5132, sequence 3). |
+| Superseded candidate | Unpublished `5.0.28` (`0e20bc2`): Docker [47385291011](https://github.com/Iceessence/Planaday/actions/runs/47385291011) passed and published `sha256:0519e68f406eb9b9d8f62f12df1986569657b04458a5cdac4bf6f87d1165b92d`, while native [47385286032](https://github.com/Iceessence/Planaday/actions/runs/47385286032) failed at Step 9 because `.github/workflows/build-apps.yml` still checked `targetSdkVersion:'36'`. Per release policy, `5.0.28` was never released or promoted and its digest was added to `PREVIOUS_IMAGES` as an upgrade source only. |
+| Release source | `3ddb91334fc20c6601a147c926b760d3ed787b7d` (`5.0.29`). Resolves the Media3 1.11.1 latency regression (`AudioOnlyRenderersFactory`, 4x adaptive `363 ms` PCM buffer, Android 12+ `100 ms` `AudioTrack` start threshold, restored audio-only `isReadyForDecoding()`, conditional autoplay pause, removed `LOCAL_PRELOAD`, dual `firstAudioMs`/`playoutStartMs` telemetry), upgrades Android to `targetSdk 37` with full `ACCESS_LOCAL_NETWORK` permission flow, optimizes large-library shuffle, and updates native/promotion workflow checks to API 37 / Build Tools 37.0.0. [Acceptance ledger](PROMPT_1.10F_ACCEPTANCE.md) · [Performance](PERFORMANCE_BASELINE.md#prompt-110f-media3-1111-latency-recovery--interleaved-abcde-comparison-5029) |
+| Native artifacts | [Signed native build 47389461665](https://github.com/Iceessence/Planaday/actions/runs/47389461665) passed (`desktop-windows`: 805/805 tests including Windows helper integration; `android-apk`: 799 passed + 6 Windows-only skipped; 38-chunk bundle gate passed). Signed Android **5141** (`com.dayplana.planner`, `5.0.29`, compile/target 37, min 23, `ACCESS_LOCAL_NETWORK` + `REQUEST_INSTALL_PACKAGES`, single v1+v2 permanent signer `b380fd46…28c9`, SHA-256 `fb214833ca164d56cd99704080cbcc3e26fe5f3a90f05f4bebd3aca3ec21568a`) upgraded in place over both signed `5.0.26 (5132)` and `5.0.27 (5136)` on API 37 AOSP preserving `firstInstallTime` and `http://localhost` IndexedDB with 0 crashes. Windows x64 portable (SHA-256 `07f5d90a2bd4019f3f79e895d453487731d20ab4a2ad824e424240fd52bf2435`) upgraded isolated `5.0.26` and `5.0.27` profiles at `http://127.0.0.1:41932` (Electron 45.6.1, Chromium 156) with 0 errors. |
+| Public prerelease | [v5.0.29-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.29-rc.1) targets `3ddb91334fc20c6601a147c926b760d3ed787b7d`. All six standard assets downloaded anonymously (HTTP 200) and matched `SHA256SUMS.txt`. [Provenance](https://github.com/Iceessence/Planaday/releases/download/v5.0.29-rc.1/provenance.json) |
+| Docker | [Image publish 47389467391](https://github.com/Iceessence/Planaday/actions/runs/47389467391) passed **2,110/2,110** isolated checks across fresh install and 26 prior images (including 5.0.26, 5.0.27 and superseded 5.0.28). Public `:5.0.29` and `:sha-3ddb913` resolve anonymously to `ghcr.io/iceessence/planaday@sha256:97eabec69972ad2025a427d7db70ab04b4d3aedb9d581a56dc6daef302ba65b0`. `:5.0.27`, `:5.0.26`, `:verified` and `:latest` unchanged. |
+| Endurance | Android 17 AOSP screen-off endurance (`emulator-5608`) ran **2h 2m 28s (`7,348 s`)**, 123/123 dark playing samples, 27 automatic FLAC↔MP3 transitions, 0 underruns, 0 errors, PSS `156,152 → 141,555 KiB`. |
+| Verified channel | Channel input committed at `release/channel/inputs/5.0.29.json`. Dry run on `v5.0.29-rc.1` validates sequence 4; live `:verified` remains on 5.0.26 (sequence 3) pending owner approval of physical Android 17 hardware acceptance (acoustic/Bluetooth/USB/battery/Wi-Fi `RESTRICT_LOCAL_NETWORK` enforcement). |
+| Next step | Stop after Prompt 1.10F. Owner physical Android 17 phone acceptance and approval to advance `:verified` to `v5.0.29-rc.1`. Prompt 1.10G and Prompt 1.11 require separate owner authorization. |
+
+## Prompt 1.10F — 5.0.27 (superseded by 5.0.29)
 
 | Field | State |
 | --- | --- |
@@ -13,7 +27,7 @@ How to resume: read the latest entry, confirm it against `git log origin/main`, 
 | Native artifacts | [Signed native build](https://github.com/Iceessence/Planaday/actions/runs/47365199319) passed. Android 5136 installed over the signed 5.0.26 APK on an API 37 AOSP emulator and retained the original first-install time. Windows portable profile acceptance passed. |
 | Public prerelease | [v5.0.27-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.27-rc.1). The tag resolves to the release source. All six assets downloaded anonymously and matched the local manifest or its recorded checksum. [Provenance](https://github.com/Iceessence/Planaday/releases/download/v5.0.27-rc.1/provenance.json) |
 | Docker | [Image workflow](https://github.com/Iceessence/Planaday/actions/runs/47365204861) passed 1,954/1,954 isolated checks. The public `:5.0.27` and `:sha-97685c7` tags resolve to `ghcr.io/iceessence/planaday@sha256:5163ac9a48274d20541ecaf2affc2719ef348f47efec5113c6cf8724945184f3`. |
-| Verified channel | Production trust verified 5.0.26 sequence 3 and matched its release attachment. The 5.0.27 emulator timing regression requires further acceptance before this channel advances. |
+| Verified channel | The [dry run](https://github.com/Iceessence/Planaday/actions/runs/47368449718) produced a valid draft for sequence 4 and the 5.0.27 digest. Production trust verified the draft and the live 5.0.26 sequence 3 separately. The live document and `:verified` image still identify 5.0.26. The 5.0.27 emulator timing regression requires further acceptance before this channel advances. |
 | Next step | Finish the post-publication checks and continue the pending 1.10F acceptance. Prompt 1.11 requires separate authorization. |
 
 ## Prompt 1.10E completion — 5.0.26

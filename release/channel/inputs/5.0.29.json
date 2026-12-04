@@ -1,0 +1,41 @@
+{
+  "version": "5.0.29",
+  "summary": [
+    "Android now targets API 37 (Android 17) with a Local Network permission flow, Settings recovery, offline continuity and automatic Tailscale or HTTPS fallback.",
+    "Media3 1.11.1 audio-only tuning restores the 4x adaptive PCM buffer (363 ms on API 37), sets an Android 12+ 100 ms AudioTrack start threshold, removes ineffective local-file sample preloading and reports both callback arrival and playout start.",
+    "Large-library shuffle uses batched Web Crypto CSPRNG and an O(N) separation pass. Windows 11 x64 runs Electron 45.6.1 with Storage Diagnostics runtime details.",
+    "Companion Docker image carries patched static delivery on digest-pinned Node 24.23.0 Alpine 3.24; existing 5.0.26+ servers remain compatible."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": ["5.0.26", "5.0.27"],
+      "windows": ["5.0.26", "5.0.27"],
+      "docker": ["5.0.24", "5.0.25", "5.0.26", "5.0.27", "5.0.28"]
+    },
+    "notes": [
+      "Signed Android 5141 upgraded in place over 5.0.26 (5132) and 5.0.27 (5136) on Android 17 while preserving package identity, permanent signer, installation time and http://localhost storage.",
+      "Windows x64 portable upgraded in place over isolated 5.0.26 and 5.0.27 profiles at http://127.0.0.1:41932 with zero errors. Deployed 5.0.26 servers remain compatible."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "No IndexedDB, SQLite or sync protocol schema changes. Upgrading from targetSdk 36 to targetSdk 37 on Android 17 prompts for Local Network access before using LAN addresses."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your normal device backup and take a database and volume backup before an optional Docker image update."
+    ]
+  },
+  "limitations": [
+    "No physical Android 17 device was connected during testing; acoustic onset latency, Bluetooth codecs, USB DAC routing, battery/thermal use, cellular handover, real Wi-Fi Local Network kernel enforcement and phone MagicDNS VPN routing remain owner physical-device checks.",
+    "On the Android 17 software emulator, playout start beats 5.0.26 across every scenario (149 ms offline, 150 ms cached, 94.5 ms seek, 160.5 ms switch), while startup and switch remain above the absolute 100 ms emulator floor; Media3 1.11.1 callback arrival adds ~27-32 ms to firstAudioMs without delaying playout.",
+    "Runtime fixtures for ALAC, Ogg Vorbis, Opus and WMA remain pending; FLAC, MP3, AAC/M4A, WAV (including 24-bit 96/192 kHz), AIFF and AIFC (sowt/fl32) passed."
+  ]
+}

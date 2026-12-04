@@ -1,10 +1,11 @@
 # Known issues and verification gaps
 
-Prompt 1.10F candidate limits:
+Prompt 1.10F (`5.0.29`, superseding `5.0.27` and unpublished `5.0.28`) limits:
 
-- Android 17 is the primary test platform. Compile SDK is 37 and target SDK is 36 while the Android 17 local-network permission flow is validated.
-- Media3 sample preloading covers the next downloaded file. Audio decoder prewarming, measured hardware output, Android crossfade and Windows exclusive audio remain outstanding. See the [acceptance ledger](PROMPT_1.10F_ACCEPTANCE.md).
-- The Google APIs Android 17 emulator hit a compositor crash on this host. The AOSP Android 17 image boots and can run playback tests. A connected physical device is needed for accessory, call, thermal and battery acceptance.
+- Android 17 is the primary test platform (`compileSdk 37`, `targetSdk 37`, `minSdk 23`, `ACCESS_LOCAL_NETWORK` declared). While runtime permission grant/denial/revocation, Settings recovery, Tailscale/HTTPS fallback, offline continuity and signed `5.0.26/5.0.27 → 5.0.29` in-place upgrades passed on API 37 AOSP, the emulator SLIRP bridge routes private IPs off-link and leaves `RESTRICT_LOCAL_NETWORK` enforcement disabled by default; real Wi-Fi kernel enforcement requires a physical Android 17 phone.
+- Media3 1.11.1 latency regression is resolved on API 37 (`playoutStartMs` is 5–23 ms faster than `5.0.26` across every scenario, cached seek `94.5 ms`, 0 underruns, 5/5 gapless). Startup (`149 ms` offline / `150 ms` cached) and switch (`160.5 ms`) remain above the `< 100 ms` target on the x86_64 software emulator, and Media3 1.11.1's `AudioTimestampPoller` callback gating adds ~27–32 ms to `firstAudioMs` callback arrival without delaying audio playout. Physical acoustic onset, Bluetooth codecs, USB DAC routing, Android crossfade and Windows exclusive audio remain open. See the [acceptance ledger](PROMPT_1.10F_ACCEPTANCE.md).
+- No physical Android 17 phone was connected on ADB during this batch; the Google APIs Android 17 emulator crashed inside SurfaceFlinger region sampling on this host, while the AOSP Android 17 image ran playback, alarm (`4 ms` screen-off) and 2h 2m 28s screen-off endurance cleanly. Direct Android emulator MagicDNS fails strictly at QEMU SLIRP DNS (`EAI_NONAME`) without a Tailscale Android VPN client; physical phone MagicDNS, cellular handover, call/navigation focus, battery and thermal acceptance remain with the owner.
+- Runtime playback fixtures for ALAC, Ogg Vorbis, Opus and WMA remain pending (FLAC, MP3, AAC/M4A, WAV 16/24-bit 44.1–192 kHz, AIFF and AIFC `sowt`/`fl32` passed).
 
 Prompt 1.10E (5.0.25–5.0.26) limits:
 - Three Android latency targets are missed on the emulator: warm offline startup (`142 ms` median), cached seek (`113.5 ms`) and cached track switching (`168 ms`) against under `100 ms`. The remaining time is FLAC decoder creation and the platform's output start. Shuffle meets its target. See [the baseline](PERFORMANCE_BASELINE.md#prompt-110e-music-playback-latency-5026).

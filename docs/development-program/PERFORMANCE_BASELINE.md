@@ -1,6 +1,43 @@
 # Performance baseline
 
-## Prompt 1.10F Android 17 playback timing
+## Prompt 1.10F Media3 1.11.1 latency recovery — interleaved A/B/C/D/E comparison (5.0.29)
+
+Measured December 4, 2026 on the same Android 17 AOSP emulator (`emulator-5604`, API 37, 44.1 kHz production FLAC on a 48 kHz mixer) using a 3-round counterbalanced interleaved harness (`n = 30` local/cached trials per build, `n = 8` uncached LAN/Tailscale IP trials per build; raw log in private `110f-evidence/planaday-110f-interleaved-abcde.jsonl`).
+
+Builds compared:
+- **A (`5.0.26` ref):** Media3 1.5.1, `bufferMs = 363`.
+- **B (`5.0.27` ref):** Media3 1.11.1 upstream defaults, `bufferMs = 500`, `LOCAL_PRELOAD` off.
+- **C:** Media3 1.11.1 + `4x` adaptive PCM buffer (`363 ms`), `LOCAL_PRELOAD` off.
+- **D:** Media3 1.11.1 + `4x` adaptive PCM buffer (`363 ms`), `LOCAL_PRELOAD` on (`2000 ms`).
+- **E (`5.0.29` shipped):** Media3 1.11.1 + `AudioOnlyRenderersFactory` + `4x` adaptive PCM buffer (`363 ms`) + Android 12+ `100 ms` `AudioTrack.setStartThresholdInFrames` + audio-only `isReadyForDecoding()` + conditional `pause()` + `LOCAL_PRELOAD` removed.
+
+Root cause established via Media3 1.5.1 vs 1.11.1 bytecode disassembly: (1) `DefaultAudioTrackBufferSizeProvider` switched from `4x minBufferSize` (`363 ms`) to fixed `500 ms`, driving p95 spikes (`185 → 392 ms`); (2) `MediaCodecAudioRenderer.isReady()` dropped `super.isReady()` (`isReadyForDecoding()`), shifting `STATE_READY` / `AudioTrack.play()` 11–17 ms later; (3) `AudioTrackPositionTracker.getCurrentPositionUs()` added `!audioTimestampPoller.isWaitingForAdvancingTimestamp()` gating `onAudioPositionAdvancing(playoutStartSystemTimeMs)`, deferring callback arrival (`firstAudioMs`) by ~27–32 ms after actual audio playout began while passing the backdated `playoutStartSystemTimeMs` (`playoutStartMs`).
+
+| Operation | Trials | A (`5.0.26` M3 1.5.1) med (p95) | B (`5.0.27` M3 1.11.1) med (p95) | C (`363 ms`, no preload) med (p95) | D (`363 ms`, preload) med (p95) | E (`5.0.29` shipped) `firstAudioMs` med (p95) | E (`5.0.29` shipped) `playoutStartMs` med (p95) | E stages `rdy / trk / dec` med |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Warm downloaded startup | 30 | 154 (249) | 189 (280) | 181.5 (303) | 183.5 (278) | 175.5 (265) | **149 (248)** | 57.5 / 72 / 52.5 |
+| Warm cached startup | 30 | 161.5 (183) | 183 (216) | 185 (208) | 185.5 (207) | 180 (195) | **150 (164)** | 63.5 / 79 / 58 |
+| Cached seek | 30 | 116.5 (127) | 132.5 (142) | 133 (147) | 137 (151) | 124.5 (142) | **94.5 (112)** | 18 / 33 / — |
+| Cached switch | 30 | 176 (188) | 194 (214) | 191.5 (223) | 201.5 (232) | 192 (215) | **160.5 (188)** | 84.5 / 96 / — |
+| Uncached LAN | 8 | 791.5 (812) | 803 (849) | 819 (886) | 812.5 (871) | 795.5 (820) | **768.5 (793)** | 660 / 696 / — |
+| Uncached Tailscale IP | 8 | 779 (796) | 813.5 (840) | 787 (821) | 813 (836) | 792 (835) | **760 (807)** | 656 / 680 / — |
+
+All builds recorded `0` failures, `0` underruns and `0` errors. Candidate E passed 5/5 compatible gapless transitions (`reconfigured = 0`, `underrunsNearTransition = 0`) and outperformed `5.0.26` on actual `playoutStartMs` across every scenario (5–23 ms faster, meeting the `< 100 ms` target on cached seek at `94.5 ms`), while eliminating the `5.0.27` p95 spikes and matching/beating `5.0.26` internal stage latencies.
+
+Full application path under `targetSdk = 37` (`5.0.28`/`5.0.29` application code, same API 37 emulator, `n = 30` local/cached, `n = 8` new LAN file):
+- Cached startup: `firstAudioMs` `206 ms` (`p95 240`), `playoutStartMs` `174 ms` (`p95 207`), `readyMs` `88 ms` (vs `5.0.27` `229.5 ms` / `readyMs 137.5 ms`).
+- Cached seek: `firstAudioMs` `130 ms`, `playoutStartMs` `101 ms`, `readyMs` `19.5 ms` (vs `5.0.27` `139 ms` / `readyMs 36 ms`).
+- Resume: `firstAudioMs` `96 ms`, `playoutStartMs` `65.5 ms` (vs `5.0.27` `100.5 ms`).
+- Cached switch: `firstAudioMs` `192.5 ms` (`p95 214`), `playoutStartMs` `163 ms` (`p95 183`) (vs `5.0.27` `212 ms` / `p95 253 ms`).
+- First play new LAN file (`n = 8`): `firstAudioMs` `374 ms`, `playoutStartMs` `344.5 ms` (vs `5.0.27` `414 ms`).
+- Full-library 17,340-track shuffle (`n = 30`, batched Web Crypto CSPRNG + O(N) separation pass): 30/30 anchored & playing, `min 9 ms`, `mean 74 ms`, `median 93 ms`, `p95 149 ms` (down from `179 ms` p95 on `5.0.27`).
+- Exact alarm screen-off delivery (`targetSdk = 37`): `4 ms` receiver latency while `screenInteractive: false`.
+
+Windows 11 x64 `5.0.29` isolated startup probe (3 empty + 3 relaunch disposable profiles, no emulator contending for CPU): empty `5.24, 5.32, 5.39 s` (median `5.32 s`), relaunch `5.43, 5.33, 5.27 s` (median `5.33 s`), renderer JS heap `12.25–12.43 MB`.
+
+Android 17 sustained screen-off endurance (`emulator-5608`, 1.10F Media3 1.11.1 foreground service): **2 hours 2 minutes 28 seconds (`7,348 s`)**, 123/123 dark playing samples, 27 automatic FLAC↔MP3 transitions, `0` underruns, `0` errors, process PSS `156,152 → 141,555 KiB` (`min 137,886`, `max 156,152`, `-14,597 KiB` delta; zero growth).
+
+## Prompt 1.10F Android 17 playback timing (initial 5.0.27 regression baseline)
 
 An Android 17 AOSP emulator played the same production FLAC files through the same native bridge timing harness. The 5.0.26 reference for this comparison was the native source from `668bcdc` rebuilt for instrumentation with Media3 1.5.1. The 5.0.27 native candidate used Media3 1.11.1. The public signed 5.0.26 APK was separately installed for upgrade acceptance. The table measures from the native command to audio clock advance, in milliseconds. The audio clock does not measure speaker or DAC onset.
 
@@ -16,6 +53,23 @@ An Android 17 AOSP emulator played the same production FLAC files through the sa
 Every trial reached the audio clock. The candidate missed each listed median target. Median warm downloaded startup was 22.5% longer, cached startup 13.1% longer, cached seek 17.4% longer and cached switching 11.9% longer in this harness. Launch and network scheduling varied across these sequential runs. The result establishes an observed software regression in this emulator and method. Actual device impact and causality need alternating hardware measurements. Downloaded-start median decoder-ready time was 57.5 → 70.5 ms and AudioTrack-initialized time was 80 → 85.5 ms. Those stages measure elapsed time from the command and cannot be added together. Uncached source opening still needs a network-stage diagnosis on a real route.
 
 On the 5.0.27 build, 30 alternating downloaded-next trials per condition measured 198.5 ms median and 225 ms p95 with native preparation disabled, and 202 ms median and 224 ms p95 with it enabled. All trials reached the audio clock. The optional native buffer target was reported in all enabled trials. These samples show no meaningful startup improvement. The candidate completed five same-format gapless transitions with no output reconfiguration or underrun near the transitions. The candidate run reported 102,495,205 reused stream-cache bytes and 25,862,909 network bytes across the measured window, ending with 11,502,438 bytes in the temporary cache.
+
+On the 5.0.27 application path, cached startup, seek and switch had UI acknowledgement medians of 0, 20 and 38.5 ms and p95 values of 0, 26 and 46 ms across 30 trials each. The application timing harness reported median first audio of 229.5 ms at startup, 139 ms after seeking, 100.5 ms on resume and 212 ms on switching. All 30 full-library shuffles retained the playing entry and the 17,340-track queue. Shuffle took 94.5 ms median and 179 ms p95 against the 50 ms median target.
+
+The repeat separates the earlier source-open and application timings. The uncached bridge path measured 518.5 ms median to source open on LAN and 519 ms over Tailscale IP. Eight plays of new files on the application's cache-writing network path measured 56.5 ms median to source open and 414 ms to audio. Windows range requests to the live source took 2–7 ms. These paths exercised different cache and connection states. Separate DNS, connection and handshake measurements on the phone remain open.
+
+Media3 1.11.1 selects a 500 ms target buffer for PCM by default. The earlier adaptive calculation produced a 363 ms buffer on this emulator. Both builds sent 44.1 kHz stereo PCM to a 48 kHz mixer. A disposable 1.11.1 build used the public output-buffer provider to request 363 ms. Thirty downloaded starts measured 188.5 ms median and 214 ms p95, compared with 199 ms and 392 ms on the published configuration. Cached startup, seek and switch medians were 182, 134.5 and 205 ms. Five compatible transitions remained gapless by the software counters. The experiment used sequential runs and the Android emulator. Establish a repeatable improvement on real output routes before adopting a smaller buffer. [Media3 1.5.1 provider](https://github.com/androidx/media/blob/1.5.1/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/audio/DefaultAudioTrackBufferSizeProvider.java) · [Media3 1.11.1 provider](https://github.com/androidx/media/blob/1.11.1/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/audio/DefaultAudioTrackBufferSizeProvider.java)
+
+## Prompt 1.10F Windows portable startup probe
+
+The public Windows x64 executables ran on Windows 11 build 26300 with alternating order and separate disposable profiles. Timings begin at portable executable launch and end when the shell document is loaded with a rendered action. They include portable extraction and the probe's polling overhead. Each condition had three launches per version.
+
+| Profile | 5.0.26 launch times | 5.0.27 launch times | Median renderer JavaScript heap |
+| --- | --- | --- | --- |
+| Empty | 5.99, 6.03, 6.05 s | 6.22, 6.30, 6.37 s | 8.33 MB → 7.86 MB |
+| Same profile relaunch | 6.08, 6.12, 6.25 s | 6.64, 6.71, 6.81 s | 8.11 MB → 7.71 MB |
+
+The candidate started later in this sample. The heap snapshots describe renderer JavaScript. Whole-process memory, GPU activity and main-thread startup traces need a separate dataset.
 
 ## Prompt 1.10E music playback latency (5.0.26)
 
