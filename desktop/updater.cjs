@@ -78,8 +78,19 @@ function sha256File(file) {
   });
 }
 
-function sameFsPath(a, b) {
-  return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+/**
+ * True when any part of the path is a symbolic link or junction. Checked part by part rather than by comparing with
+ * realpath, because realpath also expands 8.3 short names (C:\Users\RUNNER~1), which are not links.
+ */
+function throughLink(p) {
+  const resolved = path.resolve(p);
+  const { root } = path.parse(resolved);
+  let current = root;
+  for (const part of resolved.slice(root.length).split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    if (fs.lstatSync(current).isSymbolicLink()) return true;
+  }
+  return false;
 }
 
 /** Quote one argument for a Windows command line (CommandLineToArgvW rules). */
@@ -108,7 +119,14 @@ function Write-Result([string]$status, [string]$message) {
   @{ status = $status; version = $plan.toVersion; from = $plan.fromVersion; message = $message; at = (Get-Date).ToUniversalTime().ToString('o') } |
     ConvertTo-Json | Set-Content -LiteralPath $plan.resultFile -Encoding UTF8
 }
-function Test-Inside([string]$p) { return [IO.Path]::GetFullPath($p).StartsWith($updates, [StringComparison]::OrdinalIgnoreCase) }
+# Compare existing folders only: Windows PowerShell expands 8.3 short names (C:\Users\RUNNER~1) in paths that exist,
+# so a file that does not exist yet must be judged by its folder, and its own name must be a plain file name.
+function Test-Inside([string]$p) {
+  $leaf = [IO.Path]::GetFileName($p)
+  if (-not $leaf -or $leaf -eq '.' -or $leaf -eq '..') { return $false }
+  $dir = [IO.Path]::GetFullPath([IO.Path]::GetDirectoryName($p)).TrimEnd('\') + '\'
+  return $dir.StartsWith($updates, [StringComparison]::OrdinalIgnoreCase)
+}
 function Assert-Plain([string]$p) {
   $item = Get-Item -LiteralPath $p -Force
   if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing a link or junction: $p" }
@@ -119,14 +137,15 @@ function Start-Planaday([string]$exe) {
 }
 try {
   foreach ($f in @($plan.stagedExe, $plan.resultFile, $plan.okFile, $plan.lockFile)) { if (-not (Test-Inside $f)) { exit 3 } }
-  $target = [IO.Path]::GetFullPath($plan.targetExe)
-  if (-not $target.EndsWith('.exe', 'OrdinalIgnoreCase') -or $plan.previousExe -ne ($target + '.previous')) { exit 4 }
+  $target = [string]$plan.targetExe
+  if (-not [IO.Path]::IsPathRooted($target) -or $target -match '(^|\\)\.\.?(\\|$)' -or -not $target.EndsWith('.exe', 'OrdinalIgnoreCase') -or
+      $plan.previousExe -ne ($target + '.previous')) { exit 4 }
   $previous = $target + '.previous'; $older = $previous + '.old'; $partial = $target + '.partial'
   # One helper per program file, even across Planaday profiles: an exclusive OS handle, released when the helper ends.
   $deadline = (Get-Date).AddSeconds([int]$plan.lockRetrySeconds)
   while ($true) {
     try { $script:targetLock = [IO.File]::Open($target + '.update-lock', 'OpenOrCreate', 'ReadWrite', 'None'); break }
-    catch { if ((Get-Date) -gt $deadline) { Write-Result 'failed' 'Another Planaday update of this program was still running. Nothing was changed.'; exit 8 }; Start-Sleep -Milliseconds 500 }
+    catch { if ((Get-Date) -gt $deadline) { Write-Result 'failed' 'Another Planaday update of this program was still running. Nothing was changed.'; Start-Planaday $target | Out-Null; exit 8 }; Start-Sleep -Milliseconds 500 }
   }
   $deadline = (Get-Date).AddSeconds([int]$plan.waitExitSeconds)
   foreach ($procId in $plan.waitPids) {
@@ -258,7 +277,7 @@ function createDesktopUpdater(options) {
     try {
       const st = fs.lstatSync(raw);
       if (!st.isFile() || st.isSymbolicLink()) return { ok: false, kind: 'unsupported', reason: 'The program is not a regular file.' };
-      if (!sameFsPath(fs.realpathSync.native(raw), raw)) return { ok: false, kind: 'unsupported', reason: 'The program path goes through a link or junction. Download the new version manually.' };
+      if (throughLink(raw)) return { ok: false, kind: 'unsupported', reason: 'The program path goes through a link or junction. Download the new version manually.' };
       const dir = path.dirname(raw);
       const probe = path.join(dir, `.planaday-update-${crypto.randomBytes(6).toString('hex')}.tmp`);
       fs.writeFileSync(probe, '', { flag: 'wx' });

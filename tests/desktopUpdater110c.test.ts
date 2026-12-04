@@ -507,7 +507,7 @@ if (${JSON.stringify(behaviour)} === 'confirm') {
     expect(sha(fs.readFileSync(`${target}.previous`))).toBe(sha(oldExe));
   }, 60_000);
 
-  it('changes nothing when another update of the same program holds the lock', async () => {
+  it('changes nothing when another update of the same program holds the lock, and reopens Planaday', async () => {
     const { updates, plan } = setup('confirm');
     const held = fs.openSync(`${target}.update-lock`, 'w');
     try {
@@ -518,7 +518,8 @@ if (${JSON.stringify(behaviour)} === 'confirm') {
       fs.closeSync(held);
     }
     expect(sha(fs.readFileSync(target))).toBe(sha(oldExe));
-    expect(launches()).toEqual([]);
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(launches().map((l) => l.split(' ')[0])).toEqual(['old']);
   }, 60_000);
 
   it('refuses plans that point outside the update folder or through a junction', async () => {
@@ -528,6 +529,13 @@ if (${JSON.stringify(behaviour)} === 'confirm') {
     expect(sha(fs.readFileSync(target))).toBe(sha(oldExe));
     const mismatched = await runPlan(updates, { ...plan, previousExe: path.join(tmp, 'elsewhere.exe') });
     expect(mismatched.code).toBe(4);
+    const dotted = `${programDir}\\..\\${path.basename(programDir)}\\Planaday.exe`;
+    const viaDots = await runPlan(updates, { ...plan, targetExe: dotted, previousExe: `${dotted}.previous` });
+    expect(viaDots.code).toBe(4);
+    const notExe = await runPlan(updates, { ...plan, targetExe: `${target}.cmd`, previousExe: `${target}.cmd.previous` });
+    expect(notExe.code).toBe(4);
+    const relative = await runPlan(updates, { ...plan, targetExe: 'Planaday.exe', previousExe: 'Planaday.exe.previous' });
+    expect(relative.code).toBe(4);
     const link = path.join(tmp, 'linked');
     fs.symlinkSync(programDir, link, 'junction');
     const viaJunction = await runPlan(updates, { ...plan, targetExe: path.join(link, 'Planaday.exe'), previousExe: path.join(link, 'Planaday.exe.previous') });
