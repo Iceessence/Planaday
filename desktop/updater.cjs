@@ -213,7 +213,9 @@ function createDesktopUpdater(options) {
     arch = process.arch,
     pid = process.pid,
     ppid = process.ppid,
-    powershell = path.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    // Always the built-in Windows PowerShell 5.1 by absolute path (never a PATH lookup); win32 joining so tests on
+    // other systems build the same path.
+    powershell = path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
     timings = { waitExitSeconds: 120, lockRetrySeconds: 60, confirmSeconds: 90 },
   } = options;
   let busy = null;
