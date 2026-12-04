@@ -427,3 +427,19 @@ Checks on December 3, 2026, Pacific time. Baseline is public 5.0.23 at `e06311a`
 | Verified updater | The public 5.0.23 APK on the emulator read verified sequence 2, offered 5.0.24, downloaded and verified it, and installed build 5123 after Android confirmation. The first install time and existing calendar fixture were retained. The live signed channel and the release attachment matched byte for byte. |
 
 The production library and database contents were used for reads. No service restart, deployment, migration or test history write was performed. The local companion record has the reproducible sequence and sanitized measurement detail.
+
+## Prompt 1.10E verification
+
+Baseline 5.0.24 (release source b6390fb) and candidate measured with an Android API 36 emulator against the same live Navidrome library. Timing samples use a Media3 position advance, including test polling overhead. They describe software playback. They cannot establish the output timing of a physical DAC or headphones.
+
+| Check | Evidence |
+| --- | --- |
+| Automated and simulated | Client and server builds, production bundle checks, conversion fixtures, preference bounds, profile cache isolation and layout import tests. The full suite includes mocked and disposable local-service runs. |
+| Actual Navidrome | 17,340 unique tracks enumerated. Authenticated metadata and artwork passed. The reported FLAC produced the original container signature, 206 for valid byte ranges and 416 for an invalid range. Fifty live streams covered FLAC, MP3, AAC in M4A, WAV and AIFF. |
+| Actual deployed Planaday | 5.0.24 identity, health, authentication, sync and original-audio proxy ticket passed. Temporary test records for a managed playlist, membership and layout were pushed over HTTPS, pulled over HTTPS and LAN, and soft deleted. |
+| LAN, Tailscale and MagicDNS | Windows reached Navidrome over all three routes and Planaday through its HTTPS reverse proxy on the configured port. Android direct FLAC passed over LAN and Tailscale IP. The emulator could not resolve or connect to the MagicDNS service directly. |
+| Android PCM | AIFF PCM samples advanced to their media durations without container exceptions. Most live AIFF samples are very short. A sustained-playing threshold is unsuitable for clips that end in under 280 ms. |
+| Timing | LAN skip median moved from 860 ms to 405 ms across four trials per build. Uncached Tailscale startup was about 819 ms median across four candidate trials. The repeat cached LAN startup sample was 221 ms with 2.1 MB reused. No physical speaker or DAC timing was collected. |
+| Hardware and release acceptance | Physical Android is pending. Hardware gapless, Bluetooth/cellular behavior, fidelity and power remain unmeasured. Windows package and signed Android upgrade results are recorded separately when available. |
+
+Sanitized measurement details and owner-supplied prompts are kept in the ignored local development records.

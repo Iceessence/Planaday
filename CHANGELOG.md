@@ -4,6 +4,14 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.25] — December 3, 2026 — Playback performance and custom player layouts
+
+- Android keeps its playback session ready for track changes and can preload original audio into an account-scoped temporary cache. Buffer policy, preload limits and cache retention have their own settings.
+- Android plays original AIFF PCM directly. Windows and web can convert supported AIFF PCM to WAV locally at the original sample rate and sample depth. Lossy fallback requires the saved fallback option.
+- Player Customization adds independent mini, phone, tablet, landscape and desktop layouts, with editable presets and optional Planaday sync.
+- Both players can open Add to Playlist during playback. The panel supports Navidrome and Planaday playlists, cached membership, multiple selections and offline edits.
+- Playback diagnostics report decoder, buffer, startup, transitions, seeks and cache measurements on supported platforms. Hardware mixer and DAC fidelity and device output latency require hardware measurement.
+
 ## [5.0.24] — December 3, 2026 — Music playback recovery and compact Now Playing
 
 - Android loads a bounded playback window for a large library queue and prepares Media3 again when moving away from a failed item.

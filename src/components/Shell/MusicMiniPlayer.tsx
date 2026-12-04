@@ -1,10 +1,12 @@
-import React, { Suspense, lazy, useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Heart, ListMusic, Music2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Star } from 'lucide-react';
+import { Heart, ListMusic, ListPlus, Music2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Star } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { musicPlayer } from '../../core/musicPlayer';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
-import { getServersForActiveProfile } from '../../core/navidrome';
+import { getServersForActiveProfile, type NavidromeTrack } from '../../core/navidrome';
+import { flushProviderPlaylists, loadProviderPlaylists } from '../../core/musicPlaylists';
+import { currentPlayerLayout, playerElements, playerLayoutStyle, type PlayerElement } from '../../core/musicPlayerLayouts';
 import { getOfflineProfileScope } from '../../core/offlineMusic';
 import type { MusicConfig, NavView } from '../../core/types';
 import { MusicArtwork } from '../../modules/music/MusicArtwork';
@@ -16,6 +18,11 @@ const LazyNowPlayingOverlay = lazy(() =>
 const LazyQuickRateModal = lazy(() =>
   import('../../modules/music/NowPlayingOverlay').then(m => ({ default: m.QuickRateModal }))
 );
+const LazyPlaylistPanel = lazy(() => import('../../modules/music/PlaylistQuickPanel').then(m => ({ default: m.PlaylistQuickPanel })));
+
+function openPlaylist(track: NavidromeTrack) {
+  window.dispatchEvent(new CustomEvent('planaday:music-playlist', { detail: track }));
+}
 
 export const miniPlayerControlOptions = [
   ['artwork', 'Artwork'],
@@ -36,6 +43,7 @@ export const NowPlayingPortal: React.FC = React.memo(() => {
   const profileScope = getOfflineProfileScope(settings);
   const destination = settings.musicConfig?.mediaNotificationDestination ?? 'player';
   const currentTrackEntry = snap.currentTrack?.queueEntryId;
+  const [playlistTrack, setPlaylistTrack] = useState<NavidromeTrack | null>(null);
   const pageKey = `planaday-media-page:${profileScope}:${settings.activeWorkspaceId ?? ''}`;
   const activeViewRef = useRef(activeView);
   activeViewRef.current = activeView;
@@ -46,6 +54,30 @@ export const NowPlayingPortal: React.FC = React.memo(() => {
     const active = servers.find(server => server.id === music?.activeServerId) ?? servers[0] ?? null;
     musicPlayer.setContext(active, settings, profileScope);
   }, [settings, profileScope]);
+
+  useEffect(() => {
+    const open = (event: Event) => setPlaylistTrack((event as CustomEvent<NavidromeTrack>).detail);
+    window.addEventListener('planaday:music-playlist', open);
+    return () => window.removeEventListener('planaday:music-playlist', open);
+  }, []);
+
+  useEffect(() => {
+    setPlaylistTrack(null);
+  }, [profileScope]);
+
+  useEffect(() => {
+    const servers = getServersForActiveProfile(settings.musicConfig?.servers ?? [], settings.activeProfileId);
+    const active = servers.find(server => server.id === snap.currentTrack?.serverId);
+    if (!active) return;
+    void import('../../modules/music/PlaylistQuickPanel');
+    const sync = () => { void loadProviderPlaylists(active, settings).then(value => {
+      if (value.pending.length) return flushProviderPlaylists(active, settings);
+      return 0;
+    }).catch(() => undefined); };
+    sync();
+    window.addEventListener('online', sync);
+    return () => window.removeEventListener('online', sync);
+  }, [settings, snap.currentTrack?.serverId]);
 
   useEffect(() => {
     let active = true;
@@ -90,11 +122,12 @@ export const NowPlayingPortal: React.FC = React.memo(() => {
     return () => document.documentElement.removeAttribute('data-now-playing-open');
   }, [showOverlay]);
 
-  if (!showOverlay && !showQuickRate) return null;
+  if (!showOverlay && !showQuickRate && !playlistTrack) return null;
   return createPortal(
     <Suspense fallback={null}>
       {showOverlay && <LazyNowPlayingOverlay />}
       {showQuickRate && <LazyQuickRateModal />}
+      {playlistTrack && <LazyPlaylistPanel track={playlistTrack} onClose={() => setPlaylistTrack(null)} />}
     </Suspense>,
     document.body
   );
@@ -120,7 +153,7 @@ const MiniPlayerProgress: React.FC = React.memo(() => {
 });
 
 export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }> = React.memo(({ slot }) => {
-  const { settings, pushToast } = useApp();
+  const { settings, records, pushToast } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
   useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
   const region = useRef<HTMLDivElement | null>(null);
@@ -128,6 +161,7 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
   const position = music?.miniPlayerPosition ?? 'bottom';
   const layout = music?.miniPlayerLayout ?? 'compact';
   const controls = music?.miniPlayerControls ?? defaultMiniPlayerControls;
+  const custom = currentPlayerLayout(settings, records, 'mini');
   const profileScope = getOfflineProfileScope(settings);
   const track = snap.currentTrack;
   const sidebarFallback = position === 'sidebar' && slot === 'bottom';
@@ -176,6 +210,38 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
     }
   };
 
+  if (custom) {
+    const open = () => musicPlayer.setNowPlayingOpen(true);
+    const button = (id: PlayerElement, glyph: React.ReactNode, action: () => void, label: string = playerElements[id], pressed?: boolean) =>
+      <button type="button" className={`dp-music-icon-btn${id === 'play' || pressed ? ' primary' : ''}`} aria-label={label} aria-pressed={pressed} onClick={action}>
+        {glyph}{custom.captions && <span>{label}</span>}
+      </button>;
+    const parts: Partial<Record<PlayerElement, React.ReactNode>> = {
+      artwork: <button type="button" className="dp-mini-track" onClick={open} aria-label="Open Now Playing"><MusicArtwork
+        profileScope={profileScope} server={server} settings={settings} track={track} resolvedOverride={snap.currentArtwork}
+        variant="thumb" size={custom.artwork} iconKind="music" /></button>,
+      title: <button type="button" className="dp-mini-track dp-custom-title" onClick={open} title={track.title}>{track.title}</button>,
+      artist: <span className="dp-muted" title={track.artist}>{track.artist}</span>,
+      playlist: button('playlist', <ListPlus size={18} />, () => openPlaylist(track)),
+      previous: button('previous', <SkipBack size={17} />, () => void musicPlayer.previous()),
+      play: button('play', isPlaying ? <Pause size={18} /> : <Play size={18} />, () => void musicPlayer.togglePlayPause(), isPlaying ? 'Pause music' : 'Play music'),
+      next: button('next', <SkipForward size={17} />, () => void musicPlayer.next()),
+      progress: <MiniPlayerProgress />,
+      favorite: button('favorite', <Heart size={16} fill={track.starred ? 'currentColor' : 'none'} />, () => void toggleFavorite(), 'Favorite song', Boolean(track.starred)),
+      rating: button('rating', <><Star size={16} fill={halfStars ? 'currentColor' : 'none'} />{halfStars > 0 && halfStars / 2}</>, () => musicPlayer.setQuickRateOpen(true)),
+      shuffle: button('shuffle', <Shuffle size={16} />, () => musicPlayer.toggleShuffle(), 'Shuffle', snap.shuffle),
+      repeat: button('repeat', snap.repeatMode === 'one' ? <Repeat1 size={16} /> : <Repeat size={16} />, () => musicPlayer.cycleRepeatMode(), `Repeat ${snap.repeatMode}`),
+      queue: button('queue', <ListMusic size={16} />, () => musicPlayer.setNowPlayingOpen(true, 'queue'), 'Open playback queue'),
+    };
+    return <div ref={region} className={`dp-music-miniplayer dp-mini-custom pos-${slot}${sidebarFallback ? ' mobile-sidebar-fallback' : ''}`}
+      style={playerLayoutStyle(custom)} data-background={custom.background} data-captions={custom.captions} role="region" aria-label="Music mini-player">
+      {custom.components.filter(item => item.visible && parts[item.id]).map(item => <div className="dp-custom-item" key={item.id} data-part={item.id}
+        style={{ '--player-part-scale': item.size / 100 } as React.CSSProperties}>{parts[item.id]}</div>)}
+      {!custom.components.some(item => item.visible && (item.id === 'title' || item.id === 'artwork')) &&
+        button('details', <Music2 size={17} />, open, 'Open Now Playing')}
+    </div>;
+  }
+
   return (
     <div ref={region} className={`dp-music-miniplayer pos-${slot} layout-${layout}${sidebarFallback ? ' mobile-sidebar-fallback' : ''}`}
       role="region" aria-label="Music mini-player">
@@ -190,6 +256,7 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
         </span>
       </button>
       <div className="dp-mini-transport">
+        <button type="button" className="dp-music-icon-btn" aria-label="Add to Playlist" onClick={() => openPlaylist(track)}><ListPlus size={18} /></button>
         {layout !== 'collapsed' && <button type="button" className="dp-music-icon-btn" aria-label="Previous track" onClick={() => void musicPlayer.previous()}><SkipBack size={17} /></button>}
         <button type="button" className="dp-music-icon-btn primary" aria-label={isPlaying ? 'Pause music' : 'Play music'} onClick={() => void musicPlayer.togglePlayPause()}>
           {isPlaying ? <Pause size={18} /> : <Play size={18} />}

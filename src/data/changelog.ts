@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.25',
+    date: '2026-12-03',
+    title: 'Playback performance and custom player layouts',
+    highlights: ['Android preloads original audio and can reuse streamed audio from a bounded temporary cache.'],
+    bugFixes: ['Android decodes original AIFF PCM. Windows and web can convert supported AIFF PCM locally.'],
+    performanceAndSync: ['Playback Performance offers separate buffer, preload and temporary storage controls and reports measured playback timing.'],
+    mobileAndUx: ['Edit independent player layouts in Settings → Music. Add tracks to Navidrome or Planaday playlists directly from either player.'],
+    storageAndData: ['Temporary streaming storage is separate from explicit downloads. Layout sync is optional.'],
+    knownLimitations: ['Emulator timings do not measure speaker, Bluetooth or DAC output. Android preloading and the temporary stream cache are native features.'],
+  },
+  {
     version: '5.0.24',
     date: '2026-12-03',
     title: 'Music playback recovery and compact Now Playing',

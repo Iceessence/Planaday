@@ -12,9 +12,11 @@ import {
   ImagePlus,
   ListMusic,
   ListPlus,
+  Gauge,
   Mic2,
   Moon,
   Music2,
+  SlidersHorizontal,
   Pause,
   Play,
   RefreshCw,
@@ -28,11 +30,14 @@ import {
   Tag,
   Trash2,
   Volume2,
+  Waves,
   X,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { musicPlayer } from '../../core/musicPlayer';
 import { AudioModeSwitch, AudioProcessingStages, AudioQualityPanel, EqualizerEditor } from './MusicSoundSettings';
+import { MusicPerformanceSettings, PlaybackPerformance } from './MusicPerformanceSettings';
+import { currentPlayerLayout, playerButtonElements, playerElements, playerLayoutStyle, type PlayerElement, type PlayerSurface } from '../../core/musicPlayerLayouts';
 import { musicArtworkManager } from '../../core/musicArtwork';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { deriveTrackMetrics, musicAnalytics } from '../../core/musicAnalytics';
@@ -72,7 +77,7 @@ function formatTrackTime(sec: number): string {
 const QUEUE_PAGE_SIZE = 50;
 const ignoreProgress = () => () => undefined;
 const compactQueueCount = new Intl.NumberFormat(undefined, { notation: 'compact' });
-type PlayerTab = 'player' | 'details' | 'lyrics' | 'queue' | 'audio' | 'speakers';
+type PlayerTab = 'player' | 'details' | 'lyrics' | 'queue' | 'audio' | 'performance' | 'speakers';
 type PlayerDisplay = NonNullable<MusicConfig['playerDisplay']>;
 
 const PlayerSeek: React.FC<Pick<PlayerDisplay, 'showElapsed' | 'showRemaining'>> = React.memo(({ showElapsed, showRemaining }) => {
@@ -91,6 +96,22 @@ const PlayerSeek: React.FC<Pick<PlayerDisplay, 'showElapsed' | 'showRemaining'>>
     </div>}
   </div>;
 });
+
+function PlayerTime({ part }: { part: 'elapsed' | 'remaining' | 'duration' }) {
+  const snapshot = useSyncExternalStore(musicPlayer.subscribeProgress, musicPlayer.getSnapshot);
+  const duration = snapshot.durationSec || snapshot.currentTrack?.durationSec || 0;
+  const position = Math.min(duration, snapshot.positionSec);
+  return <small className="dp-muted" aria-label={playerElements[part]}>
+    {part === 'elapsed' ? formatTrackTime(position) : part === 'remaining' ? `−${formatTrackTime(duration - position)}` : formatTrackTime(duration)}
+  </small>;
+}
+
+function expandedSurface(): PlayerSurface {
+  const app = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  if (!app?.isNativePlatform?.() && !/Android|iPhone|iPad/i.test(navigator.userAgent)) return window.innerWidth >= 760 ? 'desktop' : 'phone';
+  if (window.innerWidth > window.innerHeight) return 'landscape';
+  return window.innerWidth >= 650 ? 'tablet' : 'phone';
+}
 
 export const QuickRateModal: React.FC = () => {
   const { settings, pushToast } = useApp();
@@ -193,6 +214,7 @@ export const NowPlayingOverlay: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const positions = useRef<Partial<Record<PlayerTab, number>>>({});
   const [volumeOpen, setVolumeOpen] = useState(false);
+  const [surface, setSurface] = useState(expandedSurface);
   const [nativeInsets, setNativeInsets] = useState<Awaited<ReturnType<typeof musicPlayer.getViewportInsets>>>();
   const [tab, setTab] = useState<PlayerTab>(
     snap.queueDrawerOpen ? 'queue' : snap.nowPlayingDetails ? 'details' : 'player'
@@ -214,6 +236,12 @@ export const NowPlayingOverlay: React.FC = () => {
 
   const musicCfg = settings.musicConfig;
   const display = musicCfg?.playerDisplay ?? {};
+  const layout = currentPlayerLayout(settings, records, surface);
+  useEffect(() => {
+    const resize = () => setSurface(expandedSurface());
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
   const profileScope = getOfflineProfileScope(settings);
   const servers = getServersForActiveProfile(musicCfg?.servers ?? [], settings.activeProfileId);
   const activeServer = servers.find((s) => s.id === snap.currentTrack?.serverId) ?? servers.find((s) => s.id === musicCfg?.activeServerId) ?? servers[0] ?? null;
@@ -509,6 +537,55 @@ export const NowPlayingOverlay: React.FC = () => {
     setActiveView('settings');
   };
   const transcoded = !snap.playingOffline && snap.pipelineInfo.startsWith('Transcoded (');
+  const openPlaylist = () => window.dispatchEvent(new CustomEvent('planaday:music-playlist', { detail: track }));
+  const sourceLabel = snap.buffering ? 'Buffering' : snap.playingOffline ? 'Downloaded' : 'Navidrome';
+  const layoutPlayer = tab === 'player' ? layout : undefined;
+
+  const renderCustomPart = (id: PlayerElement): React.ReactNode => {
+    const button = (glyph: React.ReactNode, action: () => void, pressed?: boolean, label: string = playerElements[id]) =>
+      <button className={`dp-music-icon-btn${pressed ? ' primary' : ''}`} type="button" aria-label={label} aria-pressed={pressed} onClick={action}>
+        {glyph}{layoutPlayer?.captions && <span>{label}</span>}
+      </button>;
+    switch (id) {
+      case 'artwork': return <div className="dp-custom-artwork" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
+        <MusicArtwork profileScope={profileScope} server={activeServer} settings={settings} track={track} resolvedOverride={snap.currentArtwork}
+          variant="full" priority="high" iconKind="music" alt={`${track.album} artwork`} />
+      </div>;
+      case 'title': return <strong className="dp-custom-title" title={track.title}>{track.title}</strong>;
+      case 'artist': return <span title={track.artist}>{track.artist}</span>;
+      case 'album': return <span className="dp-muted" title={track.album}>{track.album}{track.year ? ` · ${track.year}` : ''}</span>;
+      case 'quality': return <button className="dp-badge dp-now-playing-quality" type="button" onClick={() => setTab('details')}>
+        {transcoded ? 'Transcoded audio' : [track.suffix?.toUpperCase(), /^(flac|alac|wav|aif|aiff|aifc)$/i.test(track.suffix ?? '') ? 'Lossless' : ''].filter(Boolean).join(' · ') || 'Audio quality'}
+      </button>;
+      case 'favorite': return button(<Heart size={18} fill={track.starred ? 'currentColor' : 'none'} />, () => void handleToggleFavorite(), track.starred);
+      case 'playlist': return button(<ListPlus size={18} />, openPlaylist);
+      case 'rating': return button(<><Star size={18} />{halfStars > 0 && halfStars / 2}</>, () => musicPlayer.setQuickRateOpen(true));
+      case 'download': return button(isOfflineReady ? <CheckCircle2 size={18} /> : <Download size={18} />, () => void handleDownloadCurrent(), undefined, isOfflineReady ? 'Available offline' : 'Download');
+      case 'editArt': return button(<ImagePlus size={18} />, () => setArtworkEditorTarget({ initialScope: 'album', track }));
+      case 'statistics': return button(<BarChart3 size={18} />, () => setTab('details'));
+      case 'visualizer':
+      case 'waveform': return musicPlayer.getAnalyserNode() ? <AudioVisualizer playing={snap.playing}
+        styleMode={id === 'waveform' ? 'wave' : musicCfg?.visualizerStyle ?? 'bars'} accentColor={artAccentHex || '#a97434'} /> : null;
+      case 'progress': return <PlayerSeek showElapsed={false} showRemaining={false} />;
+      case 'elapsed': case 'remaining': case 'duration': return <PlayerTime part={id} />;
+      case 'shuffle': return button(<Shuffle size={18} />, () => musicPlayer.toggleShuffle(), snap.shuffle);
+      case 'previous': return button(<SkipBack size={20} />, () => void musicPlayer.previous());
+      case 'play': return button(snap.playing || snap.buffering ? <Pause size={22} /> : <Play size={22} />, () => void musicPlayer.togglePlayPause(), undefined, snap.playing || snap.buffering ? 'Pause' : 'Play');
+      case 'next': return button(<SkipForward size={20} />, () => void musicPlayer.next());
+      case 'repeat': return button(snap.repeatMode === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />, () => musicPlayer.cycleRepeatMode(), snap.repeatMode !== 'off', `Repeat ${snap.repeatMode}`);
+      case 'volume': return <label className="dp-now-playing-volume"><Volume2 size={17} /><input type="range" className="dp-music-slider" aria-label="Music playback volume"
+        min={0} max={100} value={Math.round(snap.volume * 100)} onChange={event => musicPlayer.setVolume(Number(event.target.value) / 100)} /></label>;
+      case 'equalizer': return button(<SlidersHorizontal size={18} />, () => setTab('audio'));
+      case 'audio': return button(<Waves size={18} />, () => setTab('audio'));
+      case 'performance': return button(<Gauge size={18} />, () => setTab('performance'));
+      case 'queue': return button(<ListMusic size={18} />, () => setTab('queue'));
+      case 'lyrics': return button(<Mic2 size={18} />, () => setTab('lyrics'));
+      case 'details': return button(<BarChart3 size={18} />, () => setTab('details'));
+      case 'connection': return <small className="dp-muted">{sourceLabel} · {musicPlayer.getPlaybackDiagnostics().route ?? 'Route unavailable'}</small>;
+      case 'buffer': return <PlaybackPerformance compact />;
+      case 'diagnostics': return button(<Gauge size={18} />, () => setTab('details'));
+    }
+  };
 
   const handleHaPlayerControl = async (entityId: string, service: string, extra: Record<string, unknown> = {}) => {
     if (!settings.homeAssistantConfig?.enabled) return;
@@ -523,9 +600,10 @@ export const NowPlayingOverlay: React.FC = () => {
   return (
     <dialog
       ref={dialogRef}
-      className="dp-now-playing-dialog dp-now-playing-backdrop"
+      className={`dp-now-playing-dialog dp-now-playing-backdrop${layoutPlayer ? ' dp-now-playing-custom' : ''}`}
       aria-label="Now Playing"
       style={{
+        ...(layoutPlayer ? playerLayoutStyle(layoutPlayer) : {}),
         '--dp-music-accent': artAccentHex || undefined,
         '--dp-player-native-top': `${nativeInsets?.top ?? 0}px`,
         '--dp-player-native-right': `${nativeInsets?.right ?? 0}px`,
@@ -544,7 +622,7 @@ export const NowPlayingOverlay: React.FC = () => {
         </button>
         <span className="dp-now-playing-source" role="status">
           <span data-offline={Boolean(snap.error)} aria-hidden="true" />
-          {snap.buffering ? 'Buffering' : snap.playingOffline ? 'Downloaded' : 'Navidrome'}
+          {sourceLabel}
         </span>
         <select className="dp-input dp-now-playing-menu" aria-label="Now Playing views" value={tab}
           onChange={event => setTab(event.target.value as PlayerTab)}>
@@ -553,6 +631,7 @@ export const NowPlayingOverlay: React.FC = () => {
           <option value="lyrics">Lyrics</option>
           <option value="queue">Queue</option>
           <option value="audio">Audio &amp; Player Settings</option>
+          <option value="performance">Playback Performance</option>
           <option value="speakers">Speakers</option>
         </select>
       </header>
@@ -560,7 +639,20 @@ export const NowPlayingOverlay: React.FC = () => {
       <div ref={scrollRef} className={`dp-now-playing-scroll ${tab === 'player' ? 'dp-now-playing-body' : ''}`}
         onScroll={event => { positions.current[tab] = event.currentTarget.scrollTop; }}>
         <div className="dp-now-playing-inner">
-          {tab === 'player' && (
+          {layoutPlayer && <div className="dp-custom-player" data-background={layoutPlayer.background} data-captions={layoutPlayer.captions}
+            data-scroll={layoutPlayer.scrolling} data-fit={layoutPlayer.autoFit}>
+            {layoutPlayer.components.filter(item => item.visible).map(item => {
+              const content = renderCustomPart(item.id);
+              return content === null ? null : <div key={item.id} data-part={item.id}
+                className={`dp-custom-item${playerButtonElements.includes(item.id) ? ' dp-custom-action' : ''}`}
+                style={{ '--player-part-scale': item.size / 100 } as React.CSSProperties}>{content}</div>;
+            })}
+            {snap.error && <div className="dp-now-playing-error" role="alert"><span>{snap.error}</span>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => void musicPlayer.play()}>Retry</button>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={openConnections}>Connections</button></div>}
+          </div>}
+          {tab === 'performance' && musicCfg && <MusicPerformanceSettings musicCfg={musicCfg} onPatch={patchAudio} />}
+          {tab === 'player' && !layoutPlayer && (
             <div className="dp-now-playing-stage" data-layout={display.layout ?? 'balanced'} data-art-size={display.artworkSize}>
               <div className="dp-now-playing-art-wrap" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
                 <MusicArtwork profileScope={profileScope} server={activeServer} settings={settings} track={track}
@@ -574,6 +666,9 @@ export const NowPlayingOverlay: React.FC = () => {
                   {track.album}{track.year ? ` · ${track.year}` : ''}
                 </div>}
                 <div className="dp-now-playing-track-actions">
+                  <button type="button" className="dp-music-icon-btn" aria-label="Add to Playlist" onClick={openPlaylist}>
+                    <ListPlus size={18} aria-hidden="true" />
+                  </button>
                   {display.showQuality !== false && track.suffix && <button type="button" className="dp-badge dp-now-playing-quality"
                     onClick={() => setTab('details')}>
                     {transcoded ? 'Transcoded audio' : track.suffix.toUpperCase()}
@@ -632,10 +727,11 @@ export const NowPlayingOverlay: React.FC = () => {
                 <details>
                   <summary>Playback diagnostics</summary>
                   <AudioQualityPanel />
+                  <PlaybackPerformance />
                   <ul>{musicPlayer.getPlaybackDiagnostics().events.slice(-8).map(({ time, event }, index) =>
                     <li key={`${time}-${index}`}>{event}</li>)}</ul>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => {
-                    void navigator.clipboard.writeText(JSON.stringify(musicPlayer.getPlaybackDiagnostics(), null, 2))
+                    void musicPlayer.getPerformanceDiagnostics().then(report => navigator.clipboard.writeText(JSON.stringify(report, null, 2)))
                       .then(() => pushToast('Playback diagnostics copied.'), () => pushToast('Clipboard is unavailable.'));
                   }}>Copy playback diagnostics</button>
                 </details>
@@ -1201,7 +1297,7 @@ export const NowPlayingOverlay: React.FC = () => {
         </div>
       </div>
 
-      <footer className="dp-now-playing-footer" data-control-size={display.controlSize ?? 'standard'}>
+      {!layoutPlayer && <footer className="dp-now-playing-footer" data-control-size={display.controlSize ?? 'standard'}>
         <PlayerSeek showElapsed={display.showElapsed} showRemaining={display.showRemaining} />
         <div className="dp-now-playing-transport">
           <button type="button" className={`dp-music-icon-btn ${snap.shuffle ? 'primary' : ''}`} aria-label="Shuffle"
@@ -1242,7 +1338,7 @@ export const NowPlayingOverlay: React.FC = () => {
           <button type="button" className="dp-music-icon-btn" aria-label="Details & Stats" aria-pressed={tab === 'details'}
             onClick={() => setTab(tab === 'details' ? 'player' : 'details')}><BarChart3 size={18} aria-hidden="true" /></button>
         </nav>
-      </footer>
+      </footer>}
       <ArtworkEditorModal
         open={Boolean(artworkEditorTarget)}
         target={artworkEditorTarget}

@@ -9,6 +9,8 @@ import {
   editCustomEqPresets, equalizerSettingsPatch, listEqPresets, resolveEqualizer, type AudioQualityLayer,
 } from '../../core/musicAudioProcessing';
 import type { MusicConfig, MusicStreamQuality } from '../../core/types';
+import { MusicPerformanceSettings } from './MusicPerformanceSettings';
+import { MusicPlayerCustomization } from './MusicPlayerCustomization';
 
 type Patch = (patch: Partial<MusicConfig>) => void;
 
@@ -228,8 +230,27 @@ export function MusicSoundSettings({ musicCfg, onPatch }: { musicCfg: MusicConfi
   );
   return (
     <div className="dp-card dp-stack" aria-label="Sound and quality">
-      <strong>Sound &amp; Quality</strong>
+      <strong>Audio &amp; Player Settings</strong>
       <AudioModeSwitch musicCfg={musicCfg} onPatch={onPatch} />
+      <label>Apply an audio quality preset
+        <select className="dp-input" value="" onChange={event => {
+          const preset = event.target.value;
+          if (preset === 'pure') onPatch({ audioMode: 'pure', originalFallback: 'stop' });
+          if (preset === 'lossless') onPatch({ audioMode: 'custom', streamQuality: 'original', streamQualityByRoute: {}, originalFallback: 'stop', aiffPcmFallback: true });
+          if (preset === 'high') onPatch({ audioMode: 'custom', streamQuality: 'original', streamQualityByRoute: { mobile: 'high_320' } });
+          if (preset === 'balanced') onPatch({ audioMode: 'custom', streamQuality: 'balanced_192', streamQualityByRoute: {} });
+          if (preset === 'saver') onPatch({ audioMode: 'custom', streamQuality: 'opus_96', streamQualityByRoute: {},
+            performance: { ...musicCfg.performance, preloadMode: 'battery' } });
+          if (preset === 'custom') onPatch({ audioMode: 'custom' });
+        }}>
+          <option value="" disabled>Choose a preset</option>
+          <option value="pure">Original / Pure Audio</option><option value="lossless">Lossless Compatibility</option>
+          <option value="high">High Quality · Original with 320 kbps on mobile</option><option value="balanced">Balanced · 192 kbps MP3</option>
+          <option value="saver">Data Saver · 96 kbps Opus and light preloading</option><option value="custom">Custom</option>
+        </select>
+      </label>
+      <MusicPerformanceSettings musicCfg={musicCfg} onPatch={onPatch} />
+      <MusicPlayerCustomization musicCfg={musicCfg} onPatch={onPatch} />
 
       <details open>
         <summary>Streaming and download quality</summary>
@@ -253,7 +274,7 @@ export function MusicSoundSettings({ musicCfg, onPatch }: { musicCfg: MusicConfi
             </label>
             <label className="dp-stack" style={{ gap: '0.2rem' }}>
               <span>If an original file cannot be decoded here</span>
-              <select className="dp-input" value={musicCfg.originalFallback ?? 'transcode'}
+              <select className="dp-input" value={musicCfg.originalFallback ?? 'stop'}
                 onChange={(e) => onPatch({ originalFallback: e.target.value === 'stop' ? 'stop' : 'transcode' })}>
                 <option value="transcode">Play a 320 kbps transcode and say so</option>
                 <option value="stop">Stop and explain</option>
@@ -265,6 +286,8 @@ export function MusicSoundSettings({ musicCfg, onPatch }: { musicCfg: MusicConfi
             On a Tailscale connection over mobile data, the lower of the two settings applies. Changing networks never changes these settings.
             Original quality keeps lossy files lossy; transcoding never makes audio lossless.
           </small>
+          <label><input type="checkbox" checked={musicCfg.aiffPcmFallback !== false}
+            onChange={event => onPatch({ aiffPcmFallback: event.target.checked })} /> Convert AIFF to lossless PCM in the Windows and web player</label>
         </div>
       </details>
 

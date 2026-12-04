@@ -1749,6 +1749,8 @@ export interface MusicEqCustomPreset {
 }
 
 export interface MusicConfig {
+  performance?: import('./musicPerformance').MusicPerformancePreferences;
+  playerLayouts?: import('./musicPlayerLayouts').PlayerLayoutPreferences;
   playerDisplay?: {
     layout?: 'compact' | 'balanced' | 'artwork' | 'advanced';
     showVolume?: boolean;
@@ -1796,6 +1798,7 @@ export interface MusicConfig {
   streamQualityByRoute?: { wifi?: MusicStreamQuality; mobile?: MusicStreamQuality; tailscale?: MusicStreamQuality };
   /** When an original file cannot be decoded on this device: play a 320 kbps transcode (labelled) or stop with an explanation. */
   originalFallback?: 'transcode' | 'stop';
+  aiffPcmFallback?: boolean;
   visualizerEnabled: boolean;
   visualizerStyle: 'bars' | 'wave' | 'ambient';
   miniPlayerPosition: 'bottom' | 'sidebar' | 'topbar' | 'hidden';

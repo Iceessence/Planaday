@@ -200,10 +200,13 @@ public class PlanadayMediaPlugin extends Plugin {
             if (uri.isEmpty()) continue;
             Bundle identity = new Bundle();
             for (String key : new String[]{"profileScope", "serverId", "albumArtist", "albumId", "artistId", "genre",
-                    "playlistId", "playlistName", "queueSource", "artistCreditPayload", "artistCreditDisplay", "queueEntryId"}) {
+                    "playlistId", "playlistName", "queueSource", "artistCreditPayload", "artistCreditDisplay", "queueEntryId", "cacheKey"}) {
                 identity.putString(key, obj.optString(key, ""));
             }
             identity.putInt("queueIndex", obj.optInt("queueIndex", -1));
+            identity.putInt("bitRateKbps", obj.optInt("bitRateKbps", 1000));
+            identity.putLong("sourceBytes", obj.optLong("sourceBytes", 0));
+            identity.putBoolean("remoteRoute", obj.optBoolean("remoteRoute"));
             identity.putInt("year", obj.optInt("year", 0));
             identity.putInt("ratingHalfStars", obj.optInt("ratingHalfStars", 0));
             identity.putDouble("durationSec", obj.optDouble("durationSec", 0.0));
@@ -241,6 +244,7 @@ public class PlanadayMediaPlugin extends Plugin {
         float volume = call.getFloat("volume", 1f);
         float speed = call.getFloat("playbackSpeed", 1f);
         String repeat = call.getString("repeatMode", "off");
+        JSONObject performance = call.getData().optJSONObject("performance");
         List<String> order = parseOrder(call);
         mainHandler.post(() -> {
             long request = ++queueRequest;
@@ -251,6 +255,7 @@ public class PlanadayMediaPlugin extends Plugin {
                     call.resolve(new JSObject().put("ok", false));
                     return;
                 }
+                if (performance != null) svc.configurePerformance(performance);
                 svc.setQueueItems(list, startIndex, startPositionMs, autoPlay && transport == transportRequest,
                         volume, speed, repeat, revision, order);
                 call.resolve(new JSObject().put("ok", true).put("count", list.size()));
@@ -476,12 +481,18 @@ public class PlanadayMediaPlugin extends Plugin {
     @PluginMethod
     public void play(PluginCall call) {
         ensureServiceSession();
+        String entryId = call.getString("entryId", "");
+        String scope = call.getString("profileScope", "");
         mainHandler.post(() -> {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (svc != null && svc.getPlayer() != null) {
                 ExoPlayer p = svc.getPlayer();
                 int count = p.getMediaItemCount();
-                if (count > 0) {
+                Bundle identity = PlanadayMediaService.identity(p.getCurrentMediaItem());
+                boolean sameEntry = entryId.isEmpty() || entryId.equals(identity.getString("queueEntryId"));
+                boolean sameScope = scope.isEmpty() || scope.equals(identity.getString("profileScope"));
+                if (count > 0 && sameEntry && sameScope && p.getPlayerError() == null) {
+                    if (!p.isPlaying()) svc.markPlaybackRequest("resume");
                     if (p.getPlaybackState() == Player.STATE_ENDED) p.seekToDefaultPosition();
                     if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare();
                     p.play();
@@ -501,10 +512,38 @@ public class PlanadayMediaPlugin extends Plugin {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (svc != null && svc.getPlayer() != null) {
                 svc.cancelAlertResume();
+                svc.cancelAudioPreload();
                 svc.getPlayer().pause();
             }
             call.resolve(new JSObject().put("ok", true));
         });
+    }
+
+    @PluginMethod
+    public void configurePerformance(PluginCall call) {
+        mainHandler.post(() -> {
+            PlanadayMediaService service = PlanadayMediaService.getInstance();
+            if (service != null) service.configurePerformance(call.getData());
+            call.resolve(new JSObject().put("ok", service != null));
+        });
+    }
+
+    @PluginMethod
+    public void getPerformance(PluginCall call) {
+        mainHandler.post(() -> {
+            PlanadayMediaService service = PlanadayMediaService.getInstance();
+            if (service != null) {
+                call.resolve(service.performanceSnapshot());
+            } else {
+                PlanadayStreamCache cache = PlanadayStreamCache.get(getContext());
+                call.resolve(new PlanadayAudioMetrics().snapshot(0, cache));
+            }
+        });
+    }
+
+    @PluginMethod
+    public void clearStreamCache(PluginCall call) {
+        PlanadayStreamCache.get(getContext()).clear(() -> mainHandler.post(() -> call.resolve(new JSObject().put("ok", true))));
     }
 
     @PluginMethod
@@ -526,10 +565,19 @@ public class PlanadayMediaPlugin extends Plugin {
     @PluginMethod
     public void next(PluginCall call) {
         String entryId = call.getString("entryId", "");
+        String scope = call.getString("profileScope", "");
+        boolean play = Boolean.TRUE.equals(call.getBoolean("play", false));
         mainHandler.post(() -> {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (!entryId.isEmpty()) {
-                call.resolve(new JSObject().put("ok", svc != null && svc.seekToQueueEntry(entryId)));
+                boolean ok = svc != null && (scope.isEmpty() || scope.equals(
+                        PlanadayMediaService.identity(svc.getPlayer().getCurrentMediaItem()).getString("profileScope")))
+                        && svc.seekToQueueEntry(entryId);
+                if (ok && play) {
+                    svc.markPlaybackRequest("transition");
+                    svc.getPlayer().play();
+                }
+                call.resolve(new JSObject().put("ok", ok));
                 return;
             }
             if (svc != null && svc.getPlayer() != null && svc.getPlayer().hasNextMediaItem()) {
@@ -566,6 +614,8 @@ public class PlanadayMediaPlugin extends Plugin {
         mainHandler.post(() -> {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (svc != null && svc.getPlayer() != null) {
+                svc.cancelAudioPreload();
+                if (svc.getPlayer().getPlayWhenReady()) svc.markPlaybackRequest("seek");
                 svc.getPlayer().seekTo(posMs);
             }
             call.resolve(new JSObject().put("ok", true));

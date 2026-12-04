@@ -39,7 +39,7 @@ import {
   type NativeAudioDiagnostics,
   type PlanadayAudioCategory,
 } from '../../core/audioCoordinator';
-import { db, getOrInitSettings, DEFAULT_AUDIO_ROUTING_PREFS } from '../../core/db';
+import { db, getOrInitSettings, DEFAULT_AUDIO_ROUTING_PREFS, DEFAULT_MUSIC_CONFIG } from '../../core/db';
 import { activateAccount, signOutAccount } from '../../core/accountSession';
 import {
   checkNativeExactAlarmStatus,
@@ -98,6 +98,8 @@ const CHIME_STYLES: Array<{ id: ChimeStyle; label: string }> = [
   { id: 'woodblock', label: 'Crisp Woodblock' },
   { id: 'bright', label: 'Bright Rising Chime' },
 ];
+
+const AudioPlayerSettings = React.lazy(() => import('../../modules/music/MusicSoundSettings').then(module => ({ default: module.MusicSoundSettings })));
 
 const MODULE_META: Array<{ id: ModuleId; label: string; group: string; optional?: boolean }> = [
   { id: 'calendar', label: 'Flow Calendar', group: 'Core' },
@@ -176,12 +178,12 @@ export const SettingsView: React.FC = () => {
     .filter((r) => r.type === 'alarm' && r.status === 'active' && (r.payload as { enabled?: boolean }).enabled !== false)
     .map((r) => r.payload as Record<string, unknown>), [records]);
 
-  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'integrations' | 'connections' | 'sync' | 'export' | 'schedule' | 'plan' | 'updates'>(() => {
+  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'integrations' | 'connections' | 'sync' | 'export' | 'schedule' | 'plan' | 'updates' | 'music'>(() => {
     try {
       const pending = window.sessionStorage?.getItem('planaday.pending-settings-tab');
       if (pending) {
         window.sessionStorage.removeItem('planaday.pending-settings-tab');
-        if (['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan', 'updates'].includes(pending)) {
+        if (['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan', 'updates', 'music'].includes(pending)) {
           return pending as 'connections';
         }
       }
@@ -194,7 +196,7 @@ export const SettingsView: React.FC = () => {
   useEffect(() => {
     const onSwitchTab = (e: Event) => {
       const detail = (e as CustomEvent<string>).detail;
-      if (detail && ['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan', 'updates'].includes(detail)) {
+      if (detail && ['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan', 'updates', 'music'].includes(detail)) {
         setTab(detail as 'connections');
       }
     };
@@ -544,6 +546,7 @@ export const SettingsView: React.FC = () => {
               ['profiles', 'Family Profiles'],
               ['modules', 'Tabs & Modules'],
               ['integrations', 'Integrations'],
+              ['music', 'Music'],
               ['connections', 'Connections & Failover'],
               ['sync', '3-Mode Sync & Storage'],
               ['schedule', 'Clock & Rollover'],
@@ -586,6 +589,10 @@ export const SettingsView: React.FC = () => {
 
       {/* --- TAB: NOTIFICATIONS, VOLUME, LEAD TIMES & CHIME STYLES --- */}
       {tab === 'connections' && <ConnectionManagerPanel />}
+      {tab === 'music' && <React.Suspense fallback={<p className="dp-muted">Loading music settings…</p>}>
+        <AudioPlayerSettings musicCfg={{ ...DEFAULT_MUSIC_CONFIG, ...settings.musicConfig }}
+          onPatch={patch => void patchSettings({ musicConfig: { ...DEFAULT_MUSIC_CONFIG, ...settings.musicConfig, ...patch } })} />
+      </React.Suspense>}
 
       {tab === 'integrations' && (
         <div className="dp-stack">

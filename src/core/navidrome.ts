@@ -84,6 +84,7 @@ export interface NavidromeTrack {
   isrc?: string;
   acoustId?: string;
   fileHash?: string;
+  sourceRevision?: string;
   comment?: string;
   moods?: string[];
   bpm?: number;
@@ -473,6 +474,8 @@ function mapRawTrack(serverId: string, raw: Record<string, any>): NavidromeTrack
     playCount: typeof raw.playCount === 'number' ? raw.playCount : 0,
     played: raw.played ? String(raw.played) : undefined,
     created: raw.created ? String(raw.created) : undefined,
+    sourceRevision: typeof raw.fileModified === 'string' ? raw.fileModified
+      : typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
     replayGainTrackDb: typeof rg.trackGain === 'number' ? rg.trackGain : null,
     replayGainAlbumDb: typeof rg.albumGain === 'number' ? rg.albumGain : null,
     replayGainTrackPeak: typeof rg.trackPeak === 'number' ? rg.trackPeak : null,
@@ -782,8 +785,10 @@ export async function resolveNavidromeMediaUrl(
     settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncFallbackEndpoints' | 'syncAuthToken' | 'signedInServerId' | 'lastSyncServerId' | 'connectionManagerConfig'> | null;
     fetchImpl?: typeof fetch;
     bypassCache?: boolean;
+    signal?: AbortSignal;
   } = {}
 ): Promise<string> {
+  if (opts.signal?.aborted) return '';
   const candidates = getCandidateNavidromeUrls(server, opts.settings);
   const cmActive = connectionManager.getActiveEndpointUrl(makeServiceId('navidrome', server.id));
   const preferred = (cmActive && candidates.includes(cmActive) ? cmActive : healthyUrlCache.get(server.id));
@@ -798,13 +803,18 @@ export async function resolveNavidromeMediaUrl(
   }
 
   const password = (await loadNavidromePassword(server.id)).trim();
-  if (!url || !password) return '';
+  if (!url || !password || opts.signal?.aborted) return '';
 
   const fetchImpl = opts.fetchImpl ?? fetch;
   const proxy = server.useServerProxy ? await resolvePlanadayProxyConnection(opts.settings, fetchImpl) : null;
+  if (opts.signal?.aborted) return '';
   if (proxy) {
+    const request = new AbortController();
+    const cancel = () => request.abort();
+    const timeout = setTimeout(cancel, 8000);
+    opts.signal?.addEventListener('abort', cancel, { once: true });
     try {
-      const res = await fetchImpl(`${proxy.base}/api/navidrome/ticket`, {
+      const res = await navFetchWithSignalFallback(fetchImpl, `${proxy.base}/api/navidrome/ticket`, {
         method: 'POST',
         headers: proxy.headers,
         redirect: 'error',
@@ -816,9 +826,9 @@ export async function resolveNavidromeMediaUrl(
           endpoint,
           params,
         }),
-      });
+      }, request);
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; urlPath?: string };
-      if (res.ok && json.ok && json.urlPath) {
+      if (res.ok && json.ok && typeof json.urlPath === 'string' && /^\/api\/navidrome\/media\/[\w-]+$/.test(json.urlPath)) {
         const ticketUrl = `${proxy.base}${json.urlPath}`;
         if (cacheKey) {
           putCoverUrlCache(cacheKey, {
@@ -832,9 +842,13 @@ export async function resolveNavidromeMediaUrl(
       }
     } catch {
       // fall through to direct Subsonic URL when server proxy is offline
+    } finally {
+      clearTimeout(timeout);
+      opts.signal?.removeEventListener('abort', cancel);
     }
   }
 
+  if (opts.signal?.aborted) return '';
   const direct = buildDirectSubsonicUrl(url, server.username, password, server.authMode || 'token', endpoint, params);
   if (cacheKey) {
     putCoverUrlCache(cacheKey, {
@@ -1293,9 +1307,10 @@ export async function fetchMusicFolders(
 
 export async function fetchPlaylists(
   server: NavidromeServerConfig,
-  opts: { settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null; fetchImpl?: typeof fetch } = {}
+  opts: { settings?: Pick<AppSettings, 'operatingMode' | 'syncServerUrl' | 'syncFallbackUrl' | 'syncAuthToken'> | null; fetchImpl?: typeof fetch; requireSuccess?: boolean } = {}
 ): Promise<NavidromePlaylist[]> {
   const res = await navidromeCall<{ playlists?: { playlist?: Array<Record<string, unknown>> } }>(server, 'getPlaylists', {}, opts);
+  if (opts.requireSuccess && !res.ok) throw new Error('Could not refresh Navidrome playlists.');
   return (res.data?.playlists?.playlist ?? []).map((p) => ({
     id: String(p.id || ''),
     serverId: server.id,

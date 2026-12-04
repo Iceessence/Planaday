@@ -9,7 +9,10 @@ import android.graphics.BitmapFactory;
 import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.Equalizer;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.os.Build;
+import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -29,9 +32,17 @@ import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.LoadControl;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
+import androidx.media3.exoplayer.upstream.DefaultAllocator;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.extractor.Extractor;
+import androidx.media3.extractor.ExtractorsFactory;
 import androidx.media3.session.CommandButton;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
@@ -41,6 +52,7 @@ import androidx.media3.session.SessionResult;
 
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import com.getcapacitor.JSObject;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -49,12 +61,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import okhttp3.OkHttpClient;
 
 /**
@@ -76,6 +90,11 @@ public class PlanadayMediaService extends MediaSessionService {
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private ExoPlayer player;
+    private PlanadayStreamCache streamCache;
+    private DataSource.Factory preloadUpstream;
+    private final PlanadayAudioMetrics performance = new PlanadayAudioMetrics();
+    private volatile int activeSourceKbps = 1000;
+    private volatile boolean activeLocal;
     private MediaSession mediaSession;
     private Equalizer equalizer;
     private float userVolume = 1.0f;
@@ -140,6 +159,7 @@ public class PlanadayMediaService extends MediaSessionService {
                 writePlaybackEvent(false, false, false);
                 checkpointCursor();
             }
+            prepareUpcomingAudio();
             mainHandler.postDelayed(this, 5000);
         }
     };
@@ -151,6 +171,78 @@ public class PlanadayMediaService extends MediaSessionService {
 
     public static PlanadayMediaService getInstance() {
         return instance;
+    }
+
+    private static OkHttpDataSource.Factory audioHttpFactory(OkHttpClient client) {
+        return new OkHttpDataSource.Factory(client).setContentTypePredicate(type -> {
+            String lower = type.toLowerCase(java.util.Locale.ROOT);
+            return !lower.contains("json") && !lower.contains("xml") && !lower.startsWith("text/");
+        });
+    }
+
+    private final class AudioLoadControl extends DefaultLoadControl {
+        private static final int BYTE_LIMIT = 32 * 1024 * 1024;
+        AudioLoadControl() {
+            super(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), 8000, 32000,
+                    250, 650, BYTE_LIMIT, false, 6000, false);
+        }
+        @Override public boolean shouldStartPlayback(LoadControl.Parameters parameters) {
+            int startup = streamCache.settings().startupMs;
+            if (activeLocal) startup = Math.min(startup, 100);
+            else if (parameters.rebuffering) startup = Math.max(650, startup);
+            return parameters.bufferedDurationUs >= startup * 1000L * Math.max(1.0f, parameters.playbackSpeed);
+        }
+        @Override public boolean shouldContinueLoading(LoadControl.Parameters parameters) {
+            PlanadayStreamCache.Settings config = streamCache.settings();
+            long estimate = performance.throughputBps();
+            int min = config.minBufferMs;
+            if (!activeLocal && estimate > 0 && estimate < activeSourceKbps * 1600L) {
+                min = Math.min(config.maxBufferMs, min + 6000);
+            }
+            if (parameters.bufferedDurationUs >= config.maxBufferMs * 1000L
+                    || getAllocator().getTotalBytesAllocated() >= BYTE_LIMIT) return false;
+            if (parameters.bufferedDurationUs < min * 1000L) return true;
+            return super.shouldContinueLoading(parameters);
+        }
+    }
+
+    private void prepareUpcomingAudio() {
+        if (player == null || !player.isPlaying() || player.getPlaybackState() != Player.STATE_READY) return;
+        PlanadayStreamCache.Settings settings = streamCache.settings();
+        if (settings.nextTracks + settings.previousTracks == 0 || settings.cacheBytes == 0) return;
+        if (!activeLocal && player.isLoading() && player.getTotalBufferedDuration() < settings.minBufferMs + 1500) return;
+        long estimate = performance.throughputBps();
+        if (!activeLocal && estimate > 0 && estimate < activeSourceKbps * 1800L) return;
+        ConnectivityManager network = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        NetworkCapabilities caps = network == null ? null : network.getNetworkCapabilities(network.getActiveNetwork());
+        if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return;
+        if (!settings.cellular && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) return;
+        if (settings.chargingOnly) {
+            BatteryManager battery = (BatteryManager) getSystemService(BATTERY_SERVICE);
+            if (battery == null || !battery.isCharging()) return;
+        }
+        int current = player.getCurrentMediaItemIndex();
+        List<MediaItem> items = new ArrayList<>();
+        if (player.getRepeatMode() != Player.REPEAT_MODE_ONE) {
+            int next = player.getNextMediaItemIndex();
+            if (next != C.INDEX_UNSET && next != current) {
+                for (int forward = next; forward < player.getMediaItemCount() && forward < next + settings.nextTracks; forward++) {
+                    if (forward != current) items.add(player.getMediaItemAt(forward));
+                }
+            }
+        }
+        for (int prior = current - 1; prior >= Math.max(0, current - settings.previousTracks); prior--) {
+            items.add(player.getMediaItemAt(prior));
+        }
+        if (!settings.tailscale) items.removeIf(item -> identity(item).getBoolean("remoteRoute"));
+        streamCache.prefetch(items, preloadUpstream);
+    }
+
+    void configurePerformance(JSONObject config) { streamCache.configure(config); }
+    void markPlaybackRequest(String kind) { performance.request(kind); }
+    void cancelAudioPreload() { streamCache.cancelPreload(); }
+    JSObject performanceSnapshot() {
+        return performance.snapshot(player == null ? 0 : player.getTotalBufferedDuration(), streamCache);
     }
 
     @Override
@@ -171,21 +263,58 @@ public class PlanadayMediaService extends MediaSessionService {
         OkHttpClient streamClient = new OkHttpClient.Builder()
                 .followRedirects(false)
                 .followSslRedirects(false)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(9, TimeUnit.SECONDS)
                 .build();
-        DefaultDataSource.Factory sourceFactory = new DefaultDataSource.Factory(this, new OkHttpDataSource.Factory(streamClient));
-        player = new ExoPlayer.Builder(this, new DefaultMediaSourceFactory(sourceFactory))
+        streamCache = PlanadayStreamCache.get(this);
+        DataSource.Factory upstream = new DefaultDataSource.Factory(this, audioHttpFactory(streamClient));
+        preloadUpstream = audioHttpFactory(streamClient.newBuilder()
+                .readTimeout(3, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS).build());
+        ExtractorsFactory extractors = new ExtractorsFactory() {
+            private final DefaultExtractorsFactory fallback = new DefaultExtractorsFactory();
+            @Override public Extractor[] createExtractors() { return prependAiff(fallback.createExtractors()); }
+            @Override public Extractor[] createExtractors(Uri uri, Map<String, List<String>> responseHeaders) {
+                return prependAiff(fallback.createExtractors(uri, responseHeaders));
+            }
+            private Extractor[] prependAiff(Extractor[] defaults) {
+                Extractor[] all = Arrays.copyOf(defaults, defaults.length + 1);
+                System.arraycopy(all, 0, all, 1, defaults.length);
+                all[0] = new PlanadayAiffExtractor();
+                return all;
+            }
+        };
+        player = new ExoPlayer.Builder(this, new DefaultMediaSourceFactory(streamCache.route(upstream), extractors))
+                .setLoadControl(new AudioLoadControl())
                 .setAudioAttributes(mediaAttrs, /* handleAudioFocus= */ true)
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
+        player.addAnalyticsListener(new AnalyticsListener() {
+            @Override public void onBandwidthEstimate(EventTime time, int elapsedMs, long bytes, long estimate) {
+                performance.bandwidth(estimate);
+            }
+            @Override public void onAudioDecoderInitialized(EventTime time, String decoder, long initializedAt, long elapsedMs) {
+                performance.decoder(decoder, elapsedMs);
+            }
+            @Override public void onAudioPositionAdvancing(EventTime time, long playoutStartSystemTimeMs) {
+                if (player != null && player.getPlayWhenReady()) performance.advancing();
+            }
+            @Override public void onAudioUnderrun(EventTime time, int bufferSize, long bufferSizeMs, long elapsedSinceLastFeedMs) {
+                performance.underrun();
+                streamCache.cancelPreload();
+            }
+        });
 
         player.addListener(new Player.Listener() {
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
                 if (isPlaying) {
+                    performance.playing();
+                    mainHandler.postDelayed(PlanadayMediaService.this::prepareUpcomingAudio, 750);
                     if (activeTrack == null) beginNativeTelemetryForCurrent(false);
                     anchorPlayback(player.getCurrentPosition());
                 } else {
+                    streamCache.cancelPreload();
                     capturePlayback(player.getCurrentPosition());
                     anchorWallMs = -1;
                     writePlaybackEvent(false, false, false);
@@ -196,6 +325,8 @@ public class PlanadayMediaService extends MediaSessionService {
 
             @Override
             public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+                performance.state(player.getPlaybackState(), playWhenReady);
+                if (!playWhenReady) streamCache.cancelPreload();
                 lastTransportReason = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ? "audio_focus"
                         : reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ? "output_disconnected" : "";
                 if (!lastTransportReason.isEmpty()) cancelAlertResume();
@@ -227,6 +358,8 @@ public class PlanadayMediaService extends MediaSessionService {
 
             @Override
             public void onPlaybackStateChanged(int playbackState) {
+                performance.state(playbackState, player.getPlayWhenReady());
+                if (playbackState == Player.STATE_BUFFERING) streamCache.cancelPreload();
                 if (playbackState == Player.STATE_ENDED) {
                     capturePlayback(player.getCurrentPosition());
                     finalizeNativeTelemetry(true, false);
@@ -244,6 +377,9 @@ public class PlanadayMediaService extends MediaSessionService {
                     PlanadayMediaPlugin.emitStateSnapshot();
                     return;
                 }
+                streamCache.cancelPreload();
+                activeLocal = !PlanadayStreamCache.remote(mediaItem);
+                activeSourceKbps = Math.max(64, identity(mediaItem).getInt("bitRateKbps", 1000));
                 boolean autoEnded = (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT);
                 boolean manualSeek = (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK);
                 lastTransitionReason = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ? "auto"
@@ -268,6 +404,12 @@ public class PlanadayMediaService extends MediaSessionService {
 
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
+                performance.error();
+                streamCache.cancelPreload();
+                MediaItem failed = player.getCurrentMediaItem();
+                if (failed != null && failed.localConfiguration != null && error.getErrorCodeName().startsWith("ERROR_CODE_PARSING_")) {
+                    streamCache.invalidate(failed.localConfiguration.customCacheKey);
+                }
                 capturePlayback(player.getCurrentPosition());
                 anchorWallMs = -1;
                 writePlaybackEvent(false, false, false);
@@ -587,6 +729,7 @@ public class PlanadayMediaService extends MediaSessionService {
 
     @Override
     public void onDestroy() {
+        if (streamCache != null) streamCache.cancelPreload();
         mainHandler.removeCallbacks(playbackCheckpoint);
         if (player != null) capturePlayback(player.getCurrentPosition());
         finalizeNativeTelemetry(false, false);
@@ -616,6 +759,10 @@ public class PlanadayMediaService extends MediaSessionService {
             float volume, float speed, String repeat, int revision, @Nullable List<String> order) {
         if (player == null || items.isEmpty()) return;
         int index = Math.max(0, Math.min(startIndex, items.size() - 1));
+        streamCache.cancelPreload();
+        activeLocal = !PlanadayStreamCache.remote(items.get(index));
+        activeSourceKbps = Math.max(64, identity(items.get(index)).getInt("bitRateKbps", 1000));
+        if (autoPlay) markPlaybackRequest("startup");
         queueRevision = revision;
         updateQueueOrder(order);
         loadedEntries.clear();
@@ -657,6 +804,8 @@ public class PlanadayMediaService extends MediaSessionService {
     public boolean seekToQueueEntry(String entryId) {
         int index = findQueueEntry(entryId);
         if (index < 0) return false;
+        streamCache.cancelPreload();
+        if (player.getPlayWhenReady()) markPlaybackRequest("transition");
         player.seekTo(index, 0);
         if (player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
         return true;
@@ -763,9 +912,16 @@ public class PlanadayMediaService extends MediaSessionService {
         if (player == null || uri.isEmpty() || !entryId.equals(queueEntryId(player.getCurrentMediaItem()))) return false;
         MediaItem current = player.getCurrentMediaItem();
         if (current == null) return false;
+        streamCache.cancelPreload();
+        if (play) markPlaybackRequest("recovery");
         Bundle extras = new Bundle(identity(current));
         extras.putBoolean("offline", offline);
-        MediaItem replacement = current.buildUpon().setUri(uri)
+        MediaItem.Builder replacementBuilder = current.buildUpon().setUri(uri);
+        if (offline || (player.getPlayerError() != null &&
+                player.getPlayerError().getErrorCodeName().startsWith("ERROR_CODE_PARSING_"))) {
+            replacementBuilder.setCustomCacheKey(null);
+        }
+        MediaItem replacement = replacementBuilder
                 .setMediaMetadata(current.mediaMetadata.buildUpon().setExtras(extras).build()).build();
         int index = player.getCurrentMediaItemIndex();
         player.pause();
@@ -1310,10 +1466,12 @@ public class PlanadayMediaService extends MediaSessionService {
         }
 
         meta.setExtras(extras);
-        return new MediaItem.Builder()
+        MediaItem.Builder item = new MediaItem.Builder()
                 .setMediaId(id != null ? id : "")
                 .setUri(Uri.parse(uriStr))
-                .setMediaMetadata(meta.build())
-                .build();
+                .setMediaMetadata(meta.build());
+        String cacheKey = extras.getString("cacheKey");
+        if (!extras.getBoolean("offline") && PlanadayStreamCache.validKey(cacheKey)) item.setCustomCacheKey(cacheKey);
+        return item.build();
     }
 }

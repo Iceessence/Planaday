@@ -53,6 +53,7 @@ import { musicAnalytics, recordLibraryGrowthSnapshot } from '../../core/musicAna
 import { loadArtistAttribution, type ArtistAttribution } from '../../core/musicArtistAttribution';
 import { ArtistCreditSettings, useArtistCreditRevision } from './MusicArtistCreditControls';
 import { AudioDiagnosticsDetails, MusicSoundSettings } from './MusicSoundSettings';
+import { managedMusicPlaylists, managedPlaylistTracks } from '../../core/musicPlaylists';
 import { loadExcludedDuplicateIds } from '../../core/musicDiagnostics';
 import {
   computePlaylistStatistics,
@@ -2021,6 +2022,17 @@ export const MusicView: React.FC = () => {
 
       {!selectedPlaylist && section === 'playlists' && (
         <div className="dp-stack" style={{ gap: '1rem' }}>
+          <div className="dp-card dp-stack">
+            <strong>Planaday Playlists</strong>
+            {managedMusicPlaylists(records).map(playlist => {
+              const tracks = managedPlaylistTracks(records, playlist.id, profileServers);
+              return <div key={playlist.id} className="dp-row-between">
+                <span>{playlist.title} · {tracks.length.toLocaleString()} songs</span>
+                <button type="button" className="dp-btn dp-btn-sm" disabled={!tracks.length}
+                  onClick={() => void musicPlayer.playQueue(tracks)}>Play playlist</button>
+              </div>;
+            })}
+          </div>
           {/* Manual Navidrome Playlists + M3U Import */}
           <div className="dp-card dp-stack">
             <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
