@@ -1,5 +1,58 @@
 # Performance baseline
 
+## Prompt 1.10G CI and release engineering
+
+Measured December 4, 2026 on GitHub-hosted runners with `npm run ci:timings` ([script](../../scripts/ci/workflow-timings.mjs)), which reads job and step timestamps from the Actions API. Wall time runs from the first job's start to the last job's end. Runner minutes are per job, rounded up. Standard hosted runners are free for this public repository. Single runs carry hosted-runner variance: the same 8-worker verification took 115–137 s across five runs.
+
+### Docker workflow
+
+| Measure | Before (one sequential job) | After (Prompt 1.10G) |
+| --- | --- | --- |
+| Push run: test, build and verify | Median **981 s** (n = 7), 16–18 runner minutes | **245 s** (`5fbaf8d`), 253 s, 278 s and 318 s on the other passing push runs; 24–27 runner minutes |
+| Verifying an existing image | Not possible separately | Gate passed after **155 s** at 8 workers. The run took 174 s because the parallel application-suite job finished last. |
+| Application suite before the image | 128–154 s, in series before the build | 128–159 s, in parallel with the build (off the critical path) |
+| Image build | 59–63 s (plain build, no cache) | 72 s without a cache. With the BuildKit Actions cache it took 106–112 s cold and 76 s warm, so the cache was removed (see below). |
+| Historical image pulls | Inside the 710–758 s test step, one runner, 26 images | Per shard, by digest, in parallel: candidate load plus pulls took 13–40 s per shard (108 s for all 26 images on one runner) |
+| Historical verification | 710–758 s for 26 images | Verify phase of 120–137 s for 27 images at 8 workers; 115 s for 26 |
+| Candidate transfer | None (same job) | Save and compress 3–4 s, upload 3–4 s, download 3–83 s per shard (usually under 15 s) |
+| Aggregation gate | None | 7–12 s |
+| Publication and anonymous pull | 8 s and 6 s | Same steps. Not run in this batch, because no application release was made. |
+
+The sequential verifier itself is faster too. With one worker, the same 2,111 checks ran in 482 s, compared with the old 710–758 s step. Readiness is now polled every 200 ms (server health) and 250 ms (container health) instead of every 1 s and 1.5 s, within the same 60 s and 90 s limits.
+
+### Worker benchmark (same image, verification only)
+
+All five runs verified the published 5.0.29 image (`sha256:97eabec6…`) against 26 historical images. The image was pulled by digest, so no build ran. Every run executed the same 2,111 distinct checks, plus the three candidate-identity checks repeated on each additional shard.
+
+| Workers | Run | Verify phase | Gate passed | Runner minutes | Checks executed |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | [47410430315](https://github.com/Iceessence/Planaday/actions/runs/47410430315) | 597 s | 644 s | 15 | 2,111 |
+| 4 | [47412292033](https://github.com/Iceessence/Planaday/actions/runs/47412292033) | 190 s | 223 s | 19 | 2,120 |
+| 6 | [47412297793](https://github.com/Iceessence/Planaday/actions/runs/47412297793) | 146 s | 199 s | 21 | 2,126 |
+| 8 | [47410434717](https://github.com/Iceessence/Planaday/actions/runs/47410434717) | 115 s | 155 s | 21 | 2,132 |
+| 12 | [47411773327](https://github.com/Iceessence/Planaday/actions/runs/47411773327) | 86 s | 115 s | 28 | 2,144 |
+
+**The default stays at 8 workers.** Each shard carries 22–45 s of fixed overhead inside its job (checkout, candidate download, load and baseline pulls), and the gate adds 7–12 s. Going from 8 to 12 workers saved 29 s of verify phase (40 s to the gate) for 7 more runner minutes. A push starts the Docker and native workflows together; at 8 workers they need 18 concurrent jobs, and at 12 they would need 22, more than the Free plan's limit of about 20, so jobs would queue. Shards are balanced by each image's measured duration (5.0.2–5.0.9 take 30–35 s each; later images 10–13 s; the new-install and lifecycle scenario 20 s), stored in `release/docker-baselines.json`. The plan's total is 515 s of verifier work.
+
+**Layer cache, measured and removed.** The image's dependency layers depended on the per-commit revision argument, so no layer was ever reused. With that fixed, fetching the two cached `npm ci` layers from the Actions cache still took longer than running both installs in parallel (about 7–10 s). Exporting the cache added 8–75 s, and the web build that dominates the time (32–36 s) changes with every commit. The image is built without a cache. It is still built once, from `git archive` of the source commit, and never rebuilt for publication.
+
+### Native workflow
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Push run | Median **474 s** (n = 2 passing of the last 10; most failed on the Windows timeouts recorded in known issues) | **273 s** (`574a7b9`) and **283 s** (`e3aeb9d`, with the separate helper-test job), all jobs passed; 15–17 runner minutes |
+| Structure | Two jobs, each running the complete suite before its own build | Configuration preflight (9 s), then Linux tests (102 s), Windows tests (180–201 s), the Windows update-helper tests (114 s, in a separate job since `e3aeb9d`), the Android APK (169–203 s) and the Windows portable (259 s), all in parallel |
+| Android APK | 250–324 s, including the suite (102–131 s) and the Gradle build (122–181 s) | 203 s with no suite inside; Gradle build 119 s using the Gradle cache |
+| Windows portable | 400–604 s, including the suite (169–360 s), packaging (144–180 s) and the start check (38–65 s) | 259–288 s, with no suite inside: bundle 54–61 s, packaging 132–143 s, then the start check |
+
+### Promotion dry run
+
+Before: median 55 s (n = 9). After: 45 s ([47408058574](https://github.com/Iceessence/Planaday/actions/runs/47408058574), including the new APK policy check). The work is unchanged, so this is runner variance, not an improvement.
+
+### Monitoring
+
+`npm run release:status` reconstructs a release's state from Git, Actions, releases, GHCR and the channel in one call. `npm run release:wait` blocks once on a run instead of polling. Each verification run writes `docker-verification-summary` (JSON and Markdown in the step summary). No AI-usage savings are claimed, because they were not measured.
+
 ## Prompt 1.10F Media3 1.11.1 latency recovery — interleaved A/B/C/D/E comparison (5.0.29)
 
 Measured December 4, 2026 on the same Android 17 AOSP emulator (`emulator-5604`, API 37, 44.1 kHz production FLAC on a 48 kHz mixer) using a 3-round counterbalanced interleaved harness (`n = 30` local/cached trials per build, `n = 8` uncached LAN/Tailscale IP trials per build; raw log in private `110f-evidence/planaday-110f-interleaved-abcde.jsonl`).

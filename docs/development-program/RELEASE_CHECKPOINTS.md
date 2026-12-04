@@ -4,6 +4,16 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 1.10G — CI and release engineering (no release)
+
+| Field | State |
+| --- | --- |
+| Starting point | `main` at `75281d9` (1.10F records). 5.0.29 published as [v5.0.29-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.29-rc.1) from `3ddb913`. The verified channel was on 5.0.26, sequence 3. |
+| Work | CI, release tooling and records only, in commits `010c8cb`, `a132646`, `574a7b9`, `ff83e2e`, `5fbaf8d`, `e3aeb9d` and the records commit that follows them. The application version is still 5.0.29, so no tag, release, image tag or channel was created or moved, and no server or device update is needed. |
+| Verification | Every Docker push run from `a132646` onward passed 2,210/2,210 checks across 27 historical images in 8 shards. Equivalence runs on the published 5.0.29 image matched the last sequential run at 1, 4, 6, 8 and 12 workers. See [verification](TESTING_AND_VERIFICATION.md#prompt-110g-ci-and-release-engineering-verification). |
+| Promotion | Dry run [47408058574](https://github.com/Iceessence/Planaday/actions/runs/47408058574) on `v5.0.29-rc.1` passed with the modified promotion workflow. The live channel is unchanged (5.0.26, sequence 3). Promoting 5.0.29 still needs the owner's approval after physical Android 17 acceptance. |
+| Next step | Stop after Prompt 1.10G. For the next release, commit the version change, then run `npm run release:preflight -- --release` and `npm run release:start`, and follow `npm run release:status`. `npm run release:checkpoint` writes `release/checkpoints/<version>.json`. Prompt 1.11 requires separate authorization. |
+
 ## Prompt 1.10F recovery & final release — 5.0.29
 
 | Field | State |

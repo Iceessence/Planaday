@@ -48,6 +48,18 @@ Never move a published version tag, overwrite a release or its files, publish Do
 
 Apps and Dockge find updates through the signed **verified** channel. Only the Promote Verified Update Channel workflow advances it (`ghcr.io/iceessence/planaday:verified` and the `update-channel` branch), after a published release passes every gate: run it as a dry run first. Never edit `update-channel` or move `:verified` by hand. The update-signing key lives only in its Actions secret and the root key only offline with the owner. Never put either in the repository, an app, an image or a log. See [the update system](docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md).
 
+## Release engineering and CI
+
+Owner policy from Prompt 1.10G, for every later prompt.
+
+- Use the release commands by default (`npm run release:status`, `release:preflight`, `release:start`, `release:wait`, `release:assemble`, `release:publish`, `release:verify`, `release:checkpoint`), as [the release procedure](docs/development-program/GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure) describes. Do not re-derive the procedure. After an interruption, run `release:status` and continue from the action it names.
+- Never weaken verification to gain speed. Do not drop scenarios, assertions or historical images, loosen timeouts to hide regressions, or retry until something passes. Parallelize independent work and reuse only immutable artifacts whose identity is checked (commit, image ID, archive checksum, verifier policy, workflow file).
+- Keep every historical upgrade path. Add each newly published image to `release/docker-baselines.json`. Change an assertion only together with `release/verification/docker-assertions.json`, and justify any consolidation in the phase record.
+- Keep Android, Windows and server settings in `release/release-config.json`, not as literals in workflows. Pin every action to a full commit SHA and update majors in reviewed batches.
+- Cache only deterministic build inputs. Never place credentials, signing material or user data in caches, artifacts or image layers.
+- Wait on runs with one blocking `release:wait` or `gh run watch`, not repeated polling. Record real timings with `npm run ci:timings` and keep the [performance record](docs/development-program/PERFORMANCE_BASELINE.md) current when CI changes.
+- Keep the Android 17 and Windows 11 x64 priorities, the package identity, the signing lineage and all user data protections above every speed goal.
+
 ## After every task
 
 Run applicable [verification](docs/development-program/TESTING_AND_VERIFICATION.md). Review the full diff, stage only intended files, commit with the prompt number, push to the active branch, and verify the remote commit and its Actions results. Update the phase record, [progress ledger](docs/development-program/IMPLEMENTATION_PROGRESS.md), [handoff](docs/development-program/DEVELOPMENT_HANDOFF.md) and affected registers. Report tests, limits and unverified behavior truthfully. Repository records must let another developer continue without this conversation.

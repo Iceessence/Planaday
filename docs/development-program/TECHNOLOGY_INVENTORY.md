@@ -30,14 +30,20 @@ Android 17 and Windows 11 x64 are the primary native platforms. Test OS behavior
 
 The generated Android runtime graph includes Activity 1.9.2, AppCompat 1.7.0, AndroidX Core/KTX 1.15.0, SplashScreen 1.0.1, Fragment 1.8.4, AndroidX Media 1.7.0, AndroidX WebKit 1.12.1, Kotlin standard library 2.2.10 and Coroutines 1.7.3. Media3 resolves OkHttp 4.12.0 and Okio 3.6.0. Camera access uses the WebView integration and permissions in the existing bridge. Alarms and timers use platform scheduling and notifications. Music uses the SQLite cache index and playback journal. There is no application-owned WorkManager or Room migration in this batch. A coordinated AndroidX and Capacitor upgrade should resolve these packages together and repeat permission, alarm and release acceptance. [AndroidX versions](https://developer.android.com/jetpack/androidx/versions) · [OkHttp releases](https://square.github.io/okhttp/changelogs/changelog/)
 
-| GitHub Action | Used in these workflows | Official stable on December 4, 2026 | Stable release date |
-| --- | --- | --- | --- |
-| [Checkout](https://github.com/actions/checkout/releases) | v4 | v7.0.1 | 2026-07-20 |
-| [Setup Node](https://github.com/actions/setup-node/releases) | v4 | v7.2.0 | 2026-12-02 |
-| [Setup Java](https://github.com/actions/setup-java/releases) | v5 | v6.3.0 | 2026-11-14 |
-| [Upload Artifact](https://github.com/actions/upload-artifact/releases) | v4 | v7.0.2 | 2026-10-07 |
+Since Prompt 1.10G every action is pinned to a full commit SHA, with the version in a comment, and `npm run release:preflight` refuses an unpinned `uses:` line. The two workflows that sign and promote releases or test the owner's update path kept the v4 majors they had already passed with, now pinned, so their behavior did not change in this batch. Migrate them in a separate reviewed batch with a promotion dry run and a Dockge update test.
 
-Review the Actions updates in the maintenance workflow. Test the signing secret scope, artifact layout, version tags and anonymous image pulls when migrating action majors. Hosted runners already force some older action runtimes onto Node 24. The Docker workflow invokes the runner's Docker CLI directly.
+| GitHub Action | Docker image and native build workflows | Promote Verified and Verify Dockge Update | Official stable on December 4, 2026 |
+| --- | --- | --- | --- |
+| [Checkout](https://github.com/actions/checkout/releases) | v7.0.1 `3d3c42e5` | v4.4.0 `11d5960a` | v7.0.1 (2026-07-20) |
+| [Setup Node](https://github.com/actions/setup-node/releases) | v7.2.0 `8fccf151` | v4.4.0 `49933ea5` | v7.2.0 (2026-12-02) |
+| [Setup Java](https://github.com/actions/setup-java/releases) | v6.3.0 `d1374f8a` | not used | v6.3.0 (2026-11-14) |
+| [Upload Artifact](https://github.com/actions/upload-artifact/releases) | v7.0.2 `cf430e03` | v4.6.2 `ea165f8d` | v7.0.2 (2026-10-07) |
+| [Download Artifact](https://github.com/actions/download-artifact/releases) | v8.0.2 `9000827c` | not used | v8.0.2 |
+| [Cache](https://github.com/actions/cache/releases) | v6.1.0 `55cc8345` | not used | v6.1.0 |
+| [Docker build-push](https://github.com/docker/build-push-action/releases) | v7.4.0 `c3c9e263` (default Docker driver; no layer cache, measured slower) | not used | v7.4.0 |
+| [Gradle setup](https://github.com/gradle/actions/releases) | v6.4.1 `8da46b53` (read-only cache outside `main`) | not used | v6.4.1 |
+
+Dependabot proposes action updates weekly as SHA bumps. Test the signing secret scope, artifact layout, version tags and anonymous image pulls when migrating action majors. The Docker image is built with the runner's default Docker driver and containerd image store, which keeps the published image shape (OCI index with a minimal provenance attestation) identical to the earlier plain `docker build`.
 
 ## Direct shared frontend, server and development dependencies
 
