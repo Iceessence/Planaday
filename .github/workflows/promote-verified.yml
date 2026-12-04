@@ -178,7 +178,15 @@ jobs:
         if: steps.mode.outputs.mode == 'promote'
         run: |
           set -euo pipefail
-          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          # The same build-tools as the native build. scripts/release/verified-channel.mjs also reads the per-scheme
+          # signer listing that build-tools 37 prints.
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [ ! -x "$build_tools/apksigner" ]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+            test -n "$sdkmanager"
+            yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$sdkmanager" "build-tools;36.0.0" > /dev/null
+          fi
           apk="$(find "$RUNNER_TEMP/assets" -name 'Planaday-*-Android-*.apk' | head -n 1)"
           test -n "$apk"
           "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"

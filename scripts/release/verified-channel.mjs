@@ -79,9 +79,37 @@ export function parseBadging(text) {
   return { packageId: pkg[1], versionCode: Number(pkg[2]), versionName: pkg[3], minSdk: Number(minSdk[1]), abis: abis.length ? abis : ['universal'] };
 }
 
-/** Signer certificate digests from `apksigner verify --print-certs`. */
+/**
+ * Signer certificate digests from `apksigner verify --print-certs`, in signer order.
+ * build-tools 36 prints `Signer #1 certificate SHA-256 digest: …`; build-tools 37 prints one block per signature
+ * scheme, `V2 Signer: certificate SHA-256 digest: …` (or `V2 Signer #1: …` for several signers). Every listing must
+ * name the same signers, and a digest line in any other form (a source stamp, a rotation lineage, a new format) is
+ * refused rather than skipped, so an extra signer can never go unnoticed.
+ */
 export function parseSignerCertificates(text) {
-  return [...String(text).matchAll(/^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})$/gm)].map((m) => m[1]);
+  const lists = new Map();
+  for (const raw of String(text).split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    if (!/certificate SHA-256 digest/.test(line)) continue;
+    const m = /^(?:Signer #(\d+) |(V\d+(?:\.\d+)?) Signer(?: #(\d+))?: )certificate SHA-256 digest: ([0-9a-f]{64})$/.exec(line);
+    if (!m) fail(`Unrecognized APK signer line: ${line.slice(0, 120)}`);
+    const scheme = m[2] ?? 'all';
+    const index = Number(m[1] ?? m[3] ?? 1);
+    const list = lists.get(scheme) ?? [];
+    if (list[index - 1] !== undefined || index < 1) fail('The APK signer listing repeats a signer number.');
+    list[index - 1] = m[4];
+    lists.set(scheme, list);
+  }
+  const all = [...lists.values()];
+  if (!all.length) return [];
+  const first = all[0];
+  // Plain loops: array callbacks skip the holes that a missing signer number leaves.
+  for (let i = 0; i < first.length; i++) if (first[i] === undefined) fail('The APK signer listing skips a signer number.');
+  for (const list of all) {
+    if (list.length !== first.length) fail('The APK signature schemes name different signers.');
+    for (let i = 0; i < first.length; i++) if (list[i] !== first[i]) fail('The APK signature schemes name different signers.');
+  }
+  return [...first];
 }
 
 function runUrl(value, what) {

@@ -99,6 +99,30 @@ describe('release file parsing', () => {
     expect(parseBadging(`${BADGING}native-code: 'arm64-v8a' 'x86_64'\n`).abis).toEqual(['arm64-v8a', 'x86_64']);
     expect(parseSignerCertificates(CERTS)).toEqual([ANDROID_CERT_SHA256]);
   });
+
+  it('reads the per-scheme signer listing of apksigner 37 strictly', () => {
+    // Exact listing apksigner 37.0.0 printed for v5.0.23-rc.1 in the first promotion dry run (47253704936).
+    const v37 = `V2 Signer: certificate DN: CN=Planaday Sideload Release\nV2 Signer: certificate SHA-256 digest: ${ANDROID_CERT_SHA256}\n`
+      + 'V2 Signer: certificate SHA-1 digest: bc217e2dc3e6fb4216a94f747e2805ec835f2480\nV2 Signer: certificate MD5 digest: 53a5f86912d8338e47264558d40d65e9\n';
+    expect(parseSignerCertificates(v37)).toEqual([ANDROID_CERT_SHA256]);
+    expect(parseSignerCertificates(v37.replace(/\n/g, '\r\n'))).toEqual([ANDROID_CERT_SHA256]);
+    expect(facts(undefined, BADGING, v37).android.certificateSha256).toBe(ANDROID_CERT_SHA256);
+    const other = 'c'.repeat(64);
+    const line = (label: string, digest: string) => `${label} certificate SHA-256 digest: ${digest}\n`;
+    // Several schemes naming the same signer are one signer; schemes that disagree are refused.
+    expect(parseSignerCertificates(line('V1 Signer:', ANDROID_CERT_SHA256) + line('V2 Signer:', ANDROID_CERT_SHA256))).toEqual([ANDROID_CERT_SHA256]);
+    expect(() => parseSignerCertificates(line('V1 Signer:', ANDROID_CERT_SHA256) + line('V2 Signer:', other))).toThrow(/different signers/);
+    expect(() => parseSignerCertificates(line('Signer #1', ANDROID_CERT_SHA256) + line('V2 Signer:', other))).toThrow(/different signers/);
+    // A second signer, in either format, still fails the exactly-one-permanent-signer rule.
+    expect(() => facts(undefined, BADGING, line('V2 Signer #1:', ANDROID_CERT_SHA256) + line('V2 Signer #2:', ANDROID_CERT_SHA256))).toThrow(/exactly the permanent/);
+    expect(() => facts(undefined, BADGING, line('V2 Signer #1:', ANDROID_CERT_SHA256) + line('V2 Signer #2:', other))).toThrow(/exactly the permanent/);
+    // Digest lines in any other form are refused instead of skipped.
+    expect(() => parseSignerCertificates(v37 + line('Source Stamp Signer:', other))).toThrow(/Unrecognized APK signer line/);
+    expect(() => parseSignerCertificates(line('Signer (minSdkVersion=28, maxSdkVersion=2147483647)', other))).toThrow(/Unrecognized/);
+    expect(() => parseSignerCertificates(line('Signer #1', ANDROID_CERT_SHA256) + line('Signer #1', other))).toThrow(/repeats/);
+    expect(() => parseSignerCertificates(line('Signer #2', ANDROID_CERT_SHA256))).toThrow(/skips/);
+    expect(() => facts(undefined, BADGING, 'Verified using v2 scheme (APK Signature Scheme v2): true\n')).toThrow(/exactly the permanent/);
+  });
 });
 
 describe('collecting release facts', () => {
