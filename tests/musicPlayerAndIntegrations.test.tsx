@@ -86,6 +86,68 @@ describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player &
     });
   });
 
+  it.each([1_000, 10_000, 17_340, 25_000, 50_000, 100_000])(
+    'keeps only nearby sources in Media3 for a %i-track queue',
+    async size => {
+      const resolve = vi.spyOn(offlineMusicManager, 'resolveOfflinePlayableUrl').mockResolvedValue('file:///music/sample.flac');
+      const setQueue = vi.fn().mockResolvedValue({ ok: true });
+      const retainQueueWindow = vi.fn().mockResolvedValue({ ok: true });
+      const appendQueueItems = vi.fn().mockResolvedValue({ ok: true });
+      (window as unknown as { Capacitor: unknown }).Capacitor = {
+        isNativePlatform: () => true,
+        Plugins: { PlanadayMedia: {
+          setQueue, retainQueueWindow, appendQueueItems,
+          getState: vi.fn().mockResolvedValue({ playing: true }),
+          pause: vi.fn().mockResolvedValue({ ok: true }),
+          setVolume: vi.fn().mockResolvedValue({ ok: true }),
+        } },
+      };
+      const track = { serverId: 'test', title: 'Song', artist: 'Artist', album: '', durationSec: 120 };
+      const queue = Array.from({ length: size }, (_, index) => ({ ...track, id: String(index) }));
+      const index = Math.floor(size / 2);
+      await musicPlayer.playQueue(queue, index);
+      await vi.waitFor(() => expect(retainQueueWindow).toHaveBeenCalledTimes(1));
+      expect(setQueue.mock.calls[0][0].order).toHaveLength(1);
+      const update = retainQueueWindow.mock.calls[0][0];
+      expect(update.order).toHaveLength(29);
+      expect(update.items).toHaveLength(28);
+      expect(update.order[4]).toBe(musicPlayer.getSnapshot().currentTrack?.queueEntryId);
+      expect(resolve).toHaveBeenCalledTimes(29);
+      expect(appendQueueItems).not.toHaveBeenCalled();
+      expect(musicPlayer.getSnapshot().queue).toHaveLength(size);
+    },
+    15_000,
+  );
+
+  it('opens a freshly prepared offline source when skipping away from a Media3 failure', async () => {
+    const handlers = new Map<string, (event: Record<string, unknown>) => void>();
+    vi.spyOn(offlineMusicManager, 'resolveOfflinePlayableUrl').mockResolvedValue('file:///music/sample.flac');
+    const setQueue = vi.fn().mockResolvedValue({ ok: true });
+    const next = vi.fn().mockResolvedValue({ ok: true });
+    (window as unknown as { Capacitor: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: { PlanadayMedia: {
+        setQueue, next,
+        getState: vi.fn().mockResolvedValue({ playing: true }),
+        addListener: (name: string, callback: (event: Record<string, unknown>) => void) => {
+          handlers.set(name, callback);
+          return { remove: async () => undefined };
+        },
+        pause: vi.fn().mockResolvedValue({ ok: true }),
+        setVolume: vi.fn().mockResolvedValue({ ok: true }),
+      } },
+    };
+    const first = { id: 'first', serverId: 'test', title: 'First song', artist: 'Test', album: '', durationSec: 60 };
+    await musicPlayer.playQueue([first, { ...first, id: 'next' }]);
+    handlers.get('mediaError')?.({ code: 'ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED', positionMs: 12000, playWhenReady: true });
+    expect(musicPlayer.getSnapshot()).toMatchObject({ positionSec: 12, error: 'This audio format could not be decoded.' });
+    await musicPlayer.next();
+    expect(next).not.toHaveBeenCalled();
+    expect(setQueue).toHaveBeenLastCalledWith(expect.objectContaining({
+      autoPlay: true, startPositionMs: 0, items: [expect.objectContaining({ id: 'next', offline: true })],
+    }));
+  });
+
   it('replays a finished track from the beginning when the user chooses Play after a cold start', async () => {
     const track = { id: 'finished', serverId: 'test', title: 'Finished song', artist: 'Test', album: '', durationSec: 60 };
     await offlineMusicDb.playerState.put({

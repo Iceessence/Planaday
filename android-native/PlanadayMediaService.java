@@ -271,7 +271,7 @@ public class PlanadayMediaService extends MediaSessionService {
                 capturePlayback(player.getCurrentPosition());
                 anchorWallMs = -1;
                 writePlaybackEvent(false, false, false);
-                PlanadayMediaPlugin.emitError("Audio could not continue. Playback position was kept.", error.getErrorCodeName());
+                PlanadayMediaPlugin.emitError(error);
             }
         });
         mainHandler.postDelayed(playbackCheckpoint, 5000);
@@ -658,6 +658,7 @@ public class PlanadayMediaService extends MediaSessionService {
         int index = findQueueEntry(entryId);
         if (index < 0) return false;
         player.seekTo(index, 0);
+        if (player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
         return true;
     }
 
@@ -736,6 +737,26 @@ public class PlanadayMediaService extends MediaSessionService {
         }
         if (!consecutive.isEmpty()) player.addMediaItems(target, consecutive);
         PlanadayMediaPlugin.emitStateSnapshot();
+    }
+
+    public boolean retainQueueWindow(int revision, List<String> order, List<MediaItem> additions, String currentEntryId) {
+        if (player == null || revision != queueRevision ||
+                !currentEntryId.equals(queueEntryId(player.getCurrentMediaItem()))) return false;
+        Set<String> wanted = new HashSet<>(order);
+        if (!wanted.contains(currentEntryId)) return false;
+        for (int index = player.getMediaItemCount() - 1; index >= 0; index--) {
+            String id = queueEntryId(player.getMediaItemAt(index));
+            if (!wanted.contains(id)) {
+                player.removeMediaItem(index);
+                loadedEntries.remove(id);
+            }
+        }
+        applyQueueOrder(revision, order, additions);
+        loadedEntries.clear();
+        for (int index = 0; index < player.getMediaItemCount(); index++) {
+            loadedEntries.add(queueEntryId(player.getMediaItemAt(index)));
+        }
+        return true;
     }
 
     public boolean replaceCurrentSource(String entryId, String uri, boolean offline, long positionMs, boolean play) {

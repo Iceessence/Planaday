@@ -4,6 +4,13 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.24] — December 3, 2026 — Music playback recovery and compact Now Playing
+
+- Android loads a bounded playback window for a large library queue and prepares Media3 again when moving away from a failed item.
+- Now Playing adapts the artwork to the available space and keeps the transport visible. Player settings include four layouts and controls for artwork, ratings, track labels, volume and time display.
+- Details & Stats shows playback diagnostics, audio format and artwork data and retains cover editing. The visualizer uses real browser audio samples when available.
+- Client-only changes. The existing Docker deployment and sync protocol remain compatible.
+
 ## [5.0.23] — December 3, 2026 — Phase 01 prerelease, software updates and the verified channel
 
 - **Settings → Software Updates:** Shows the installed version and platform, the connected server, the newest verified release with its summary, limitations, data-upgrade and backup notes, and the last and next check. Check, download, install, cancel, retry, remind later, skip, manual download, preferences and per-device update history.

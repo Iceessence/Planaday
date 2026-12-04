@@ -188,6 +188,7 @@ interface NativeMediaPlugin {
     order?: string[];
   }): Promise<{ ok: boolean; count?: number }>;
   appendQueueItems?(opts: { items: NativeMediaItemPayload[]; insertAt?: number; revision?: number; order?: string[] }): Promise<{ ok: boolean }>;
+  retainQueueWindow?(opts: { items: NativeMediaItemPayload[]; revision: number; order: string[]; currentEntryId: string }): Promise<{ ok: boolean }>;
   moveQueueItem?(opts: { fromIndex: number; toIndex: number; revision?: number; order?: string[] }): Promise<{ ok: boolean }>;
   removeQueueItem?(opts: { index: number; entryId?: string; revision?: number }): Promise<{ ok: boolean }>;
   keepCurrentQueueItem?(): Promise<{ ok: boolean }>;
@@ -398,6 +399,9 @@ class PlanadayMusicPlayerStore {
   private streamFailoverAttempt: string | null = null;
   private networkUnsub: (() => void) | null = null;
   private nativeNeedsReload = false;
+  private nativeWindowEntries = new Set<string>();
+  private nativeWindowRequest = 0;
+  private nativeWindowAnchor = -1;
   private hydratedScope: string | null = null;
   private readyQueueScope: string | null = null;
   private queueStore = new PlaybackQueueStore();
@@ -793,7 +797,12 @@ class PlanadayMusicPlayerStore {
 
   private nativeQueueIndex(ev: NativeTrackIdentity): number {
     const queue = this.state.queue;
-    if (ev.queueEntryId) return queue.findIndex((track) => track.queueEntryId === ev.queueEntryId);
+    if (ev.queueEntryId) {
+      for (const index of [this.state.currentIndex, ev.queueIndex]) {
+        if (typeof index === 'number' && queue[index]?.queueEntryId === ev.queueEntryId) return index;
+      }
+      return queue.findIndex(track => track.queueEntryId === ev.queueEntryId);
+    }
     const matches = (track: NavidromeTrack | undefined) => Boolean(track && (!ev.trackId || track.id === ev.trackId) &&
       (!ev.serverId || track.serverId === ev.serverId));
     for (const index of [ev.queueIndex, ev.currentIndex, this.state.currentIndex]) {
@@ -838,33 +847,47 @@ class PlanadayMusicPlayerStore {
     this.nativeNeedsReload = true;
     const server = this.getServerForTrack(track);
     const attemptKey = track ? `${scope}:${track.queueEntryId ?? track.id}` : '';
-    const ioFailure = typeof event.code === 'string' && event.code.startsWith('ERROR_CODE_IO_');
-    this.recordDiagnostic(ioFailure ? 'Native stream or file I/O error' : 'Native playback or decoder error');
-    const retry = (ioFailure || event.offline) && event.playWhenReady && server && track &&
+    const code = typeof event.code === 'string' && /^ERROR_CODE_[A-Z0-9_]+$/.test(event.code) ? event.code : '';
+    const status = typeof event.httpStatus === 'number' && event.httpStatus >= 100 && event.httpStatus <= 599 ? event.httpStatus : null;
+    const ioFailure = code.startsWith('ERROR_CODE_IO_');
+    this.recordDiagnostic(`Media3: ${code || 'unknown playback error'}${status ? ` (HTTP ${status})` : ''}`);
+    const retry = (ioFailure || event.offline || code.startsWith('ERROR_CODE_AUDIO_TRACK_')) &&
+      event.playWhenReady && this.wantsPlayback && track &&
       attemptKey !== this.nativeRenewalAttempt;
     this.state.buffering = Boolean(retry);
-    this.state.error = retry ? null : 'Audio could not continue. Playback position was kept.';
+    const errorMessage = event.offline && ioFailure ? 'The downloaded audio file could not be read.'
+      : status === 401 || status === 403 ? 'The music server rejected the stream. Check the connection and sign-in.'
+      : status === 404 || status === 410 ? 'The stream is no longer available. Retry to request a fresh link.'
+      : status !== null ? `The stream request failed (HTTP ${status}).`
+      : code.includes('TIMEOUT') ? 'The audio stream timed out.'
+      : ioFailure ? 'The music connection was interrupted.'
+      : /DECOD|PARSING/.test(code) ? 'This audio format could not be decoded.'
+      : code.startsWith('ERROR_CODE_AUDIO_TRACK_') ? 'Android could not open the audio output.'
+      : 'The Android audio service could not continue playback.';
+    this.state.error = retry ? null : errorMessage;
     this.emit();
     if (retry) {
       this.nativeRenewalAttempt = attemptKey;
       const operation = this.queueOpSeq;
       const intent = this.transportIntent;
-      const profile = buildNavidromeServiceProfile(server, this.activeSettings ?? {});
-      const prevUrl = connectionManager.getActiveEndpointUrl(makeServiceId('navidrome', server.id));
-      if (prevUrl && ioFailure && !event.offline) {
-        connectionManager.recordRequestFailure(profile, prevUrl, { reason: 'Native audio connection interrupted' });
+      if (server && ioFailure) {
+        const profile = buildNavidromeServiceProfile(server, this.activeSettings ?? {});
+        const prevUrl = connectionManager.getActiveEndpointUrl(makeServiceId('navidrome', server.id));
+        if (prevUrl && !event.offline && (status === null || status >= 500)) {
+          connectionManager.recordRequestFailure(profile, prevUrl, { reason: 'Native audio connection interrupted' });
+        }
+        invalidateNavidromeUrlCaches(server.id);
+        if (!event.offline) await navidromeCall(server, 'ping', {}, { settings: this.activeSettings }).catch(() => undefined);
       }
-      invalidateNavidromeUrlCaches(server.id);
-      if (!event.offline) await navidromeCall(server, 'ping', {}, { settings: this.activeSettings }).catch(() => undefined);
-      const resolved = await this.resolvePlayableUriForTrack(track, Boolean(event.offline)).catch(() => ({ uri: '', offline: false }));
+      const resolved = await this.resolvePlayableUriForTrack(track, Boolean(event.offline && ioFailure)).catch(() => ({ uri: '', offline: false }));
       if (scope !== this.profileScope || operation !== this.queueOpSeq ||
-          track.queueEntryId !== this.state.currentTrack?.queueEntryId) return;
+          track.queueEntryId !== this.state.currentTrack?.queueEntryId || intent !== this.transportIntent) return;
       const native = getNativeMediaPlugin();
       if (resolved.uri && track.queueEntryId && native?.replaceCurrentSource) {
         const result = await native.replaceCurrentSource({
           entryId: track.queueEntryId, uri: resolved.uri, offline: resolved.offline,
           positionMs: Math.round(this.state.positionSec * 1000),
-          play: intent === this.transportIntent && Boolean(event.playWhenReady),
+          play: this.wantsPlayback,
         }).catch(() => null);
         if (scope !== this.profileScope || operation !== this.queueOpSeq) return;
         if (result?.ok) {
@@ -873,8 +896,7 @@ class PlanadayMusicPlayerStore {
         }
       }
       this.state.buffering = false;
-      this.state.error = event.offline ? 'The downloaded file could not be played. Check the download or retry online.'
-        : 'The stream could not reconnect. Tap Play to retry from this position.';
+      this.state.error = errorMessage;
       this.emit();
     }
   }
@@ -889,6 +911,7 @@ class PlanadayMusicPlayerStore {
     const playing = Boolean(ev.playing);
     const buffering = Boolean(ev.buffering);
     const ended = Boolean(ev.ended);
+    if (playing) this.state.error = null;
     const transitionReason = typeof ev.transitionReason === 'string' ? ev.transitionReason : '';
     if (typeof ev.transportReason === 'string' && ev.transportReason !== this.lastNativeTransportReason) {
       this.lastNativeTransportReason = ev.transportReason;
@@ -958,6 +981,11 @@ class PlanadayMusicPlayerStore {
       });
     }
 
+    if (this.isNativeWindowed() && nativeTrackChanged) this.refreshNativeWindow();
+    if (this.isNativeWindowed() && ended && ev.playWhenReady && this.wantsPlayback && !this.state.error) {
+      const nextIndex = this.getNextTrackIndex();
+      if (nextIndex >= 0) void this.replayQueue(nextIndex, true, 0);
+    }
     this.emit();
   }
 
@@ -1825,6 +1853,9 @@ class PlanadayMusicPlayerStore {
     const opSeq = ++this.queueOpSeq;
     this.transportIntent++;
     this.wantsPlayback = autoPlay;
+    this.nativeWindowEntries.clear();
+    this.nativeWindowRequest++;
+    this.nativeWindowAnchor = -1;
     if (!opts.preserveRenewalAttempt) this.nativeRenewalAttempt = null;
     this.nativeNeedsReload = false;
     const safeIdx = Math.max(0, Math.min(tracks.length - 1, startIndex));
@@ -1879,6 +1910,7 @@ class PlanadayMusicPlayerStore {
       this.currentQuality = leadQuality;
       this.state.pipelineInfo = formatTrackPipelineInfo(leadTrack, leadOffline, this.effectiveAudioConfig(), undefined, leadQuality);
       try {
+        const windowed = this.isNativeWindowed();
         const appliedSeek = this.seekIntent;
         const appliedIntent = this.transportIntent;
         const result = await native.setQueue({
@@ -1888,9 +1920,9 @@ class PlanadayMusicPlayerStore {
           autoPlay: this.wantsPlayback,
           volume: this.state.volume * this.state.duckFactor,
           playbackSpeed: this.effectiveSpeed(),
-          repeatMode: this.state.repeatMode,
+          repeatMode: windowed && this.state.repeatMode === 'all' ? 'off' : this.state.repeatMode,
           revision: opSeq,
-          order: this.getQueueEntryOrder(),
+          order: windowed ? [payload.queueEntryId!] : this.getQueueEntryOrder(),
         });
         if (opSeq !== this.queueOpSeq) return;
         if (!result.ok) throw new Error('Native Android Media3 did not load the playback queue.');
@@ -1902,12 +1934,15 @@ class PlanadayMusicPlayerStore {
         const nativeState = await native.getState().catch(() => null);
         if (opSeq !== this.queueOpSeq) return;
         this.pendingNativeLoad = null;
-        this.syncNativeQueueOrder();
+        if (payload.queueEntryId) this.nativeWindowEntries.add(payload.queueEntryId);
+        if (!windowed) this.syncNativeQueueOrder();
         this.applyVolumeToBackend();
         // The media service may have started just now, after the settings were first sent.
         this.applyAudioProcessing();
         if (this.effectiveSpeed() !== 1.0) void native.setPlaybackSpeed({ speed: this.effectiveSpeed() }).catch(() => undefined);
-        if (this.state.repeatMode !== 'off') void native.setRepeatMode({ mode: this.state.repeatMode }).catch(() => undefined);
+        if (this.state.repeatMode === 'one' || (!windowed && this.state.repeatMode === 'all')) {
+          void native.setRepeatMode({ mode: this.state.repeatMode }).catch(() => undefined);
+        }
         this.state.playing = this.wantsPlayback && Boolean(nativeState?.playing);
         this.state.buffering = this.wantsPlayback && Boolean(!nativeState?.ended && !this.state.playing && (nativeState?.playWhenReady ?? autoPlay));
         void this.refreshCoverArtForTrack(leadTrack);
@@ -1932,7 +1967,9 @@ class PlanadayMusicPlayerStore {
         }
 
         // Progressively hydrate remaining tracks in background without blocking initial audio start!
-        if (native.appendQueueItems && this.state.queue.length > 1) {
+        if (windowed) {
+          this.refreshNativeWindow(true);
+        } else if (native.appendQueueItems && this.state.queue.length > 1) {
           const index = this.state.queue.findIndex(track => track.queueEntryId === leadTrack.queueEntryId);
           if (index >= 0) void this.hydrateRemainingNativeQueue(opSeq, this.state.queue, index, index + 1).catch(() => undefined);
         }
@@ -1949,6 +1986,45 @@ class PlanadayMusicPlayerStore {
 
     await this.loadWebTrackAtIndex(safeIdx, autoPlay, startPositionSec);
     this.persistStateNow();
+  }
+
+  private isNativeWindowed(): boolean {
+    return (this.state.queue.length > 32 || this.nativeWindowAnchor >= 0) && Boolean(getNativeMediaPlugin()?.retainQueueWindow);
+  }
+
+  private refreshNativeWindow(force = false): void {
+    const native = getNativeMediaPlugin();
+    const index = this.state.currentIndex;
+    const entryId = this.state.currentTrack?.queueEntryId;
+    if (!native?.retainQueueWindow || this.pendingNativeLoad !== null || !entryId || index < 0 ||
+        (!force && Math.abs(index - this.nativeWindowAnchor) < 6)) return;
+    this.nativeWindowAnchor = index;
+    const queue = this.state.queue;
+    const start = Math.max(0, index - 4);
+    const nearby = queue.slice(start, index + 25);
+    const request = ++this.nativeWindowRequest;
+    const revision = this.queueOpSeq;
+    const isCurrent = () => revision === this.queueOpSeq && request === this.nativeWindowRequest;
+    void mapWithConcurrency(nearby, 3, async (track, offset) => {
+      if (!track.queueEntryId || !isCurrent() || this.nativeWindowEntries.has(track.queueEntryId)) return null;
+      return (await this.resolveNativePayload(track, start + offset).catch(() => null))?.payload ?? null;
+    }).then(async resolved => {
+      if (!isCurrent()) return;
+      if (entryId !== this.state.currentTrack?.queueEntryId) {
+        this.refreshNativeWindow(true);
+        return;
+      }
+      const available = nearby.map((track, offset) => Boolean(resolved[offset] || this.nativeWindowEntries.has(track.queueEntryId ?? '')));
+      const center = index - start;
+      let first = center;
+      let last = center + 1;
+      while (first > 0 && available[first - 1]) first--;
+      while (last < nearby.length && available[last]) last++;
+      const order = nearby.slice(first, last).map(track => track.queueEntryId!);
+      const items = resolved.slice(first, last).filter((item): item is NativeMediaItemPayload => item !== null);
+      const result = await native.retainQueueWindow!({ items, revision, order, currentEntryId: entryId });
+      if (isCurrent() && result.ok) this.nativeWindowEntries = new Set(order);
+    }).catch(() => undefined);
   }
 
   private async hydrateRemainingNativeQueue(opSeq: number, tracks: NavidromeTrack[], safeIdx: number, immediateEnd: number): Promise<void> {
@@ -2397,6 +2473,9 @@ class PlanadayMusicPlayerStore {
     this.readyQueueScope = null;
     this.nativeRenewalAttempt = null;
     this.nativeNeedsReload = false;
+    this.nativeWindowEntries.clear();
+    this.nativeWindowRequest++;
+    this.nativeWindowAnchor = -1;
     document.documentElement.removeAttribute('data-now-playing-open');
     this.hydratedScope = null;
     this.emit();
@@ -2412,14 +2491,14 @@ class PlanadayMusicPlayerStore {
     if (native) {
       const index = this.getNextTrackIndex(false);
       if (index < 0) return;
-      if (this.pendingNativeLoad !== null) {
+      if (this.pendingNativeLoad !== null || this.nativeNeedsReload) {
         await this.replayQueue(index, this.wantsPlayback, 0);
         return;
       }
       this.pendingNativeTrackReason = 'manual_skip';
       const operation = this.queueOpSeq;
       const result = await native.next({ entryId: this.state.queue[index]?.queueEntryId }).catch(() => null);
-      if (operation === this.queueOpSeq && result && !result.ok && this.state.queue[index]) {
+      if (operation === this.queueOpSeq && !result?.ok && this.state.queue[index]) {
         await this.replayQueue(index, this.wantsPlayback || this.state.playing, 0);
       }
       return;
@@ -2445,14 +2524,14 @@ class PlanadayMusicPlayerStore {
         await this.seekTo(0);
         return;
       }
-      if (this.pendingNativeLoad !== null) {
+      if (this.pendingNativeLoad !== null || this.nativeNeedsReload) {
         await this.replayQueue(prevIdx, this.wantsPlayback, 0);
         return;
       }
       this.pendingNativeTrackReason = 'manual_skip';
       const operation = this.queueOpSeq;
       const result = await native.previous({ entryId: this.state.queue[prevIdx]?.queueEntryId }).catch(() => null);
-      if (operation === this.queueOpSeq && result && !result.ok && this.state.queue[prevIdx]) {
+      if (operation === this.queueOpSeq && !result?.ok && this.state.queue[prevIdx]) {
         await this.replayQueue(prevIdx, this.wantsPlayback || this.state.playing, 0);
       }
       return;
@@ -2750,7 +2829,7 @@ class PlanadayMusicPlayerStore {
     const next = order[(order.indexOf(this.state.repeatMode) + 1) % order.length];
     this.state.repeatMode = next;
     const native = getNativeMediaPlugin();
-    if (native) void native.setRepeatMode({ mode: next }).catch(() => undefined);
+    if (native) void native.setRepeatMode({ mode: this.isNativeWindowed() && next === 'all' ? 'off' : next }).catch(() => undefined);
     this.emit();
     this.persistStateNow();
   }
@@ -2783,7 +2862,7 @@ class PlanadayMusicPlayerStore {
     this.emit();
     this.persistStateNow();
     const native = getNativeMediaPlugin();
-    if (native?.appendQueueItems) {
+    if (native?.appendQueueItems && !this.isNativeWindowed()) {
       const operation = this.queueOpSeq;
       void this.resolveNativePayload(track, insertAt).then(({ payload }) => {
         if (payload) void this.appendNativeQueueItems(operation, [payload]);
@@ -2805,7 +2884,7 @@ class PlanadayMusicPlayerStore {
     this.emit();
     this.persistStateNow();
     const native = getNativeMediaPlugin();
-    if (native?.appendQueueItems) {
+    if (native?.appendQueueItems && !this.isNativeWindowed()) {
       const operation = this.queueOpSeq;
       void mapWithConcurrency(list, 6, (t, index) => this.resolveNativePayload(t, firstNewIndex + index)).then((resolved) => {
         const items = resolved.map((r) => r.payload).filter((p): p is NativeMediaItemPayload => Boolean(p));
@@ -2834,6 +2913,10 @@ class PlanadayMusicPlayerStore {
   }
 
   private syncNativeQueueOrder(fromIndex = -1, toIndex = -1) {
+    if (this.isNativeWindowed()) {
+      this.refreshNativeWindow(true);
+      return;
+    }
     void getNativeMediaPlugin()?.moveQueueItem?.({
       fromIndex, toIndex, revision: this.queueOpSeq, order: this.getQueueEntryOrder(),
     }).catch(() => undefined);
@@ -3014,6 +3097,9 @@ class PlanadayMusicPlayerStore {
     this.drainingNativeJournal.clear();
     this.nativeRenewalAttempt = null;
     this.nativeNeedsReload = false;
+    this.nativeWindowEntries.clear();
+    this.nativeWindowRequest++;
+    this.nativeWindowAnchor = -1;
     if (this.nativePollTimer !== null) window.clearInterval(this.nativePollTimer);
     this.nativePollTimer = null;
     this.unshuffledQueue = [];

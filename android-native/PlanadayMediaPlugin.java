@@ -116,14 +116,28 @@ public class PlanadayMediaPlugin extends Plugin {
         });
     }
 
-    public static void emitError(String message, String code) {
+    public static void emitError(androidx.media3.common.PlaybackException error) {
         PlanadayMediaPlugin inst = activeInstance;
         if (inst == null) return;
         PlanadayMediaService svc = PlanadayMediaService.getInstance();
         JSObject ev = svc != null && svc.getPlayer() != null ? buildStateObject(svc, svc.getPlayer()) : new JSObject();
-        ev.put("error", message);
-        ev.put("code", code);
+        addPlaybackError(ev, error);
+        android.util.Log.w("PlanadayMedia", "Playback failed: " + error.getErrorCodeName()
+                + (ev.has("httpStatus") ? " HTTP " + ev.optInt("httpStatus") : ""));
         inst.notifyListeners("mediaError", ev, false);
+    }
+
+    private static void addPlaybackError(JSObject state, androidx.media3.common.PlaybackException error) {
+        state.put("code", error.getErrorCodeName());
+        state.put("errorCode", error.getErrorCodeName());
+        Throwable cause = error.getCause();
+        while (cause != null) {
+            if (cause instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                state.put("httpStatus", ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) cause).responseCode);
+                break;
+            }
+            cause = cause.getCause();
+        }
     }
 
     public static void emitCustomAction(String action) {
@@ -161,7 +175,7 @@ public class PlanadayMediaPlugin extends Plugin {
         state.put("codecInfo", svc.describeAudioFormat());
         state.put("transitionReason", svc.getLastTransitionReason());
         state.put("transportReason", svc.getLastTransportReason());
-        if (p.getPlayerError() != null) state.put("errorCode", p.getPlayerError().getErrorCodeName());
+        if (p.getPlayerError() != null) addPlaybackError(state, p.getPlayerError());
         byte[] artBytes = cur != null ? cur.mediaMetadata.artworkData : null;
         boolean hasArtBytes = artBytes != null && artBytes.length > 0;
         boolean hasArtUri = cur != null && cur.mediaMetadata.artworkUri != null;
@@ -269,6 +283,20 @@ public class PlanadayMediaPlugin extends Plugin {
                 else svc.applyQueueOrder(revision, order, list);
             }
             call.resolve(new JSObject().put("ok", svc != null).put("count", list.size()));
+        });
+    }
+
+    @PluginMethod
+    public void retainQueueWindow(PluginCall call) {
+        List<MediaItem> items = parseItems(getContext(), call.getArray("items"));
+        List<String> order = parseOrder(call);
+        int revision = call.getInt("revision", 0);
+        String currentEntryId = call.getString("currentEntryId", "");
+        mainHandler.post(() -> {
+            PlanadayMediaService service = PlanadayMediaService.getInstance();
+            boolean applied = service != null && order != null && !currentEntryId.isEmpty() &&
+                    service.retainQueueWindow(revision, order, items, currentEntryId);
+            call.resolve(new JSObject().put("ok", applied));
         });
     }
 

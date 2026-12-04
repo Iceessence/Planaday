@@ -2,6 +2,7 @@
 
 | Checkpoint | Status | Application source |
 | --- | --- | --- |
+| Phase 01 sub-prompt 1.10D | Android recovery and responsive Now Playing implemented. Recovered a reproducible offline transition failure and verified live FLAC, 17,340-track playback, and deployed 5.0.23 compatibility. Physical Android and unified distribution evidence remain open. | 5.0.24 candidate. [Phase record](phases/01.md#prompt-110d-music-playback-recovery-and-mobile-player) |
 | Master Development Program Initialization | Complete, November 30, 2026 | Planaday `5.0.0` at `0345fd29a6dc9ec5b25ce4deff0ed1f50fad9dd2` |
 | Consolidated Prompt 01 | Windows, signed Android and Docker 5.0.3 prerelease published. Server backup repair and device renaming passed browser and server upgrade/rollback checks. The owner's deployed 5.0.2 endpoints and manual TrueNAS snapshot were verified. Live 5.0.3 acceptance, full phase acceptance, and merge remain open. | [v5.0.3-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.3-rc.1) at `878ece2167d88e44023d098658664b77d60e1d9a`. [Phase record](phases/01.md) |
 | Universal development initialization (Step 00B) | Complete, December 1, 2026. Documentation only. | 5.0.3 at `34613412dd91b39c6f6a36f2d22964e8da838fff` |

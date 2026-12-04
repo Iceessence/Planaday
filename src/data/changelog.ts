@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.24',
+    date: '2026-12-03',
+    title: 'Music playback recovery and compact Now Playing',
+    highlights: ['Now Playing keeps seek, playback and navigation controls within reach while the artwork adapts to the space available.'],
+    bugFixes: ['Android prepares playback again when you skip away from a failed track. Playback errors show the failure category and offer a retry.'],
+    performanceAndSync: ['Android loads the selected track first and prepares a limited window of nearby tracks for large queues.'],
+    mobileAndUx: ['Choose Compact, Balanced, Artwork Focused or Advanced in Audio & Player Settings. Ratings, artwork editing and song statistics remain available.'],
+    storageAndData: ['The saved playback queue, connections, downloads and listening history use their existing storage.'],
+    knownLimitations: ['The Android visualizer requires access to real audio samples. Original AIFF playback is unavailable in the bundled Media3 engine.'],
+  },
+  {
     version: '5.0.23',
     date: '2026-12-03',
     title: 'Software updates and the verified release channel',

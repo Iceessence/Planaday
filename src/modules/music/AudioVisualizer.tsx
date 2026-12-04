@@ -35,7 +35,6 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
 
     let visible = true;
     let rafId: number | null = null;
-    let phase = 0;
 
     const stopLoop = () => {
       if (rafId !== null) {
@@ -54,22 +53,20 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       ctx.clearRect(0, 0, w, h);
 
       const analyser = musicPlayer.getAnalyserNode();
+      if (!analyser) {
+        rafId = null;
+        return;
+      }
       const count = 32;
       const values = new Uint8Array(count);
-      if (analyser) {
-        const freq = new Uint8Array(analyser.frequencyBinCount);
-        analyser.getByteFrequencyData(freq);
-        for (let i = 0; i < count; i++) {
-          values[i] = freq[Math.min(freq.length - 1, Math.floor((i * freq.length) / count))] || 0;
-        }
-      } else {
-        // Gentle reactive motion when native Media3 plays outside browser Web Audio AnalyserNode
-        phase += 0.08;
-        for (let i = 0; i < count; i++) {
-          const wave = Math.sin(phase + i * 0.42) * 0.5 + 0.5;
-          const mod = Math.cos(phase * 0.65 - i * 0.25) * 0.5 + 0.5;
-          values[i] = Math.round(35 + wave * mod * 155);
-        }
+      const freq = new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteFrequencyData(freq);
+      for (let i = 0; i < count; i++) {
+        values[i] = freq[Math.min(freq.length - 1, Math.floor((i * freq.length) / count))] || 0;
+      }
+      if (!values.some(value => value > 0)) {
+        rafId = requestAnimationFrame(drawFrame);
+        return;
       }
 
       ctx.fillStyle = accentColor;
@@ -147,6 +144,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
 
     return () => {
       stopLoop();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       document.removeEventListener('visibilitychange', onVisibility);
       wrap.removeEventListener('contentvisibilityautostatechange', onAutoState);
       io?.disconnect();
@@ -155,7 +153,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
 
   return (
     <div ref={wrapRef} className="dp-music-visualizer-wrap" aria-label="Audio visualizer">
-      <canvas ref={canvasRef} width={440} height={86} style={{ width: '100%', height: 86, display: 'block' }} />
+      <canvas ref={canvasRef} width={440} height={86} style={{ width: '100%', display: 'block' }} />
     </div>
   );
 };

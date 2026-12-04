@@ -1749,6 +1749,18 @@ export interface MusicEqCustomPreset {
 }
 
 export interface MusicConfig {
+  playerDisplay?: {
+    layout?: 'compact' | 'balanced' | 'artwork' | 'advanced';
+    showVolume?: boolean;
+    showRating?: boolean;
+    showAlbum?: boolean;
+    showQuality?: boolean;
+    showActions?: boolean;
+    artworkSize?: 'small' | 'medium' | 'large';
+    controlSize?: 'standard' | 'large';
+    showElapsed?: boolean;
+    showRemaining?: boolean;
+  };
   enabled: boolean;
   servers: NavidromeServerConfig[];
   activeServerId: string | null;
