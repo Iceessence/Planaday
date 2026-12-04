@@ -4,6 +4,11 @@ import path from 'node:path';
 export function prepareServerStorage(dataDir: string, requireExisting: boolean) {
   const databasePath = path.join(dataDir, 'dayplana.sqlite');
   const blobDir = path.join(dataDir, 'blobs');
+  // Prompt 1.12: a restore that did not finish leaves its journal here. Starting now would create a new, empty server
+  // with a new identity, so refuse until the restore is completed (rerun it) or deliberately discarded.
+  if (fs.existsSync(path.join(dataDir, '.planaday-restore.json'))) {
+    throw new Error('A database restore into this data directory did not finish. Run the restore again before starting the server.');
+  }
   const existing = fs.statSync(databasePath, { throwIfNoEntry: false });
   if (!existing) {
     const previousDatabase = ['-wal', '-shm', '-journal'].some(suffix => fs.existsSync(databasePath + suffix));

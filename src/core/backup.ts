@@ -1,8 +1,37 @@
 import { strToU8, zip, zipSync } from 'fflate';
 import { PLANADAY_RELEASE } from './releaseInfo';
 import { blobToArrayBuffer, db, getOrInitSettings, mergeSettingsObject, sha256Hex } from './db';
+import { buildNativeStateBackupSection, type NativeStateBackupSection } from './nativeStateBackup';
 import { restoreBackupFile, type RestoreCategory, type RestoreReport } from './restore';
-import type { AppSettings, LifeRecord, RevisionRecord, TimeLedgerEntry } from './types';
+import { extractReferencedBlobHashes } from './sync';
+import type { persistedTimeState } from './stopwatchService';
+import type { AppSettings, LifeRecord, OutboxOp, RevisionRecord, TimeLedgerEntry } from './types';
+
+export const PORTABLE_OUTBOX_SCHEMA = 1;
+
+export interface PortableOutboxEntry {
+  opId: string;
+  recordId: string;
+  operation: 'upsert' | 'delete';
+  record?: LifeRecord;
+  baseRev: number;
+  createdAt: string;
+  attempts: number;
+  originServerId: string | null;
+  originUserId: string | null;
+  originWorkspaceId: string | null;
+  originDeviceId: string | null;
+  referencedBlobHashes: string[];
+  sequenceIndex: number;
+}
+
+export interface PortableOutboxSection {
+  schema: typeof PORTABLE_OUTBOX_SCHEMA;
+  originServerId: string | null;
+  originUserId: string | null;
+  exportedAt: string;
+  operations: PortableOutboxEntry[];
+}
 
 export interface DayplanaBackupPayload {
   format: 'dayplana-backup-v2';
@@ -18,10 +47,15 @@ export interface DayplanaBackupPayload {
   blobsMeta: Array<{ hash: string; mimeType: string; name: string; size: number; createdAt: string }>;
   /** Prompt 1.8: music listening history, ratings, attribution, migration state and pending music changes. */
   musicData?: unknown;
+  /** Prompt 1.12: pending offline synchronization operations with preserved operation IDs and ownership metadata. */
+  pendingOutbox?: PortableOutboxSection;
+  /** Prompt 1.12: logical native state (stopwatches, laps, pinned zones, timers, alarm & custom sound summaries). */
+  nativeState?: NativeStateBackupSection;
 }
 
 export interface BackupIntegrityManifest {
   formatVersion: 3;
+  backupFormat?: 'dayplana-backup-v2';
   appVersion: string;
   schemaVersion: number;
   exportedAt: string;
@@ -31,9 +65,55 @@ export interface BackupIntegrityManifest {
   /** Prompt 1.8: counts of the music section (absent in older backups). */
   musicEventCount?: number;
   musicRatingCount?: number;
+  /** Prompt 1.12: explicit contents, pending outbox, native state, encryption status, compatibility and exclusions. */
+  outboxOpCount?: number;
+  nativeStateIncluded?: boolean;
+  stopwatchCount?: number;
+  activeTimerCount?: number;
+  customSoundBlobCount?: number;
+  categories?: string[];
+  encrypted?: boolean;
+  compatibility?: {
+    minAppVersion: string;
+    indexedDbSchemaVersion: number;
+    musicSchemaVersion: number;
+  };
+  accountOwnership?: {
+    hasSignedInAccount: boolean;
+    serverIdHint: string | null;
+    workspaceCount: number;
+  };
+  exclusions?: string[];
   dataSha256: string;
   blobChecksums: Record<string, { size: number; mimeType: string; name: string }>;
 }
+
+export interface BackupContentsSummary {
+  records: number;
+  revisions: number;
+  timeLedger: number;
+  blobs: number;
+  blobBytes: number;
+  pendingOutboxOps: number;
+  stopwatches: number;
+  activeTimers: number;
+  alarms: number;
+  customSoundBlobs: number;
+  musicEvents: number;
+  musicRatings: number;
+  musicSmartPlaylists: number;
+  excludedOfflineDownloads: number;
+  excludedOfflineDownloadBytes: number;
+  exclusions: string[];
+}
+
+export const BACKUP_EXCLUSIONS: readonly string[] = [
+  'Sign-in tokens, device credentials, passwords, API keys, and Android Keystore / Windows DPAPI keys',
+  'Offline downloaded music audio files (re-download from your music server to keep backups compact)',
+  'Regenerable music catalog and provider artwork caches (manual cover overrides ARE included)',
+  'Android PendingIntents, AlarmManager handles, monotonic boot clocks, and OS permission grants',
+  'Ephemeral local search indexes, undo/redo stacks, and diagnostic logs',
+];
 
 function currentPlatform(): string {
   if (typeof window === 'undefined') return 'web';
@@ -44,24 +124,78 @@ function currentPlatform(): string {
   return 'web';
 }
 
+function buildPortableOutboxSection(
+  outboxOps: OutboxOp[],
+  settings: AppSettings,
+  exportedAt: string
+): PortableOutboxSection {
+  const originServerId = settings.signedInServerId ?? settings.lastSyncServerId ?? null;
+  const originUserId = settings.signedInUserId ?? null;
+  const ordered = [...outboxOps].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.opId.localeCompare(b.opId));
+  return {
+    schema: PORTABLE_OUTBOX_SCHEMA,
+    originServerId,
+    originUserId,
+    exportedAt,
+    operations: ordered.map((op, index) => {
+      const fromRecord = op.record ? extractReferencedBlobHashes(op.record) : [];
+      const combinedBlobs = [...new Set([...(op.referencedBlobHashes ?? []), ...fromRecord])].sort();
+      return {
+        opId: op.opId,
+        recordId: op.recordId,
+        operation: op.operation,
+        ...(op.record ? { record: op.record } : {}),
+        baseRev: op.baseRev,
+        createdAt: op.createdAt,
+        attempts: op.attempts,
+        originServerId: op.originServerId ?? originServerId,
+        originUserId: op.originUserId ?? op.record?.ownerUserId ?? originUserId,
+        originWorkspaceId: op.originWorkspaceId ?? op.record?.workspaceId ?? null,
+        originDeviceId: op.originDeviceId ?? op.record?.deviceId ?? null,
+        referencedBlobHashes: combinedBlobs,
+        sequenceIndex: index,
+      };
+    }),
+  };
+}
+
 async function readBackupSnapshot() {
   const initialized = await getOrInitSettings();
-  const [settings, records, revisions, timeLedger, blobs] = await db.transaction('r', [db.settings, db.records, db.revisions, db.timeLedger, db.blobs], () => Promise.all([
-    db.settings.get('app-settings'),
-    db.records.toArray(),
-    db.revisions.toArray(),
-    db.timeLedger.toArray(),
-    db.blobs.toArray(),
-  ]));
+  const [settings, stopwatchDoc, records, revisions, timeLedger, blobs, outbox] = await db.transaction(
+    'r',
+    [db.settings, db.records, db.revisions, db.timeLedger, db.blobs, db.outbox],
+    () =>
+      Promise.all([
+        db.settings.get('app-settings'),
+        db.settings.get('device-stopwatches') as Promise<{ state?: typeof persistedTimeState } | undefined>,
+        db.records.toArray(),
+        db.revisions.toArray(),
+        db.timeLedger.toArray(),
+        db.blobs.toArray(),
+        db.outbox.toArray(),
+      ])
+  );
   if (!settings) throw new Error('Settings unavailable during backup');
+
+  const mergedSettings = mergeSettingsObject(initialized, settings);
+  const exportedAt = new Date().toISOString();
+  const platform = currentPlatform();
+  const pendingOutbox = buildPortableOutboxSection(outbox, mergedSettings, exportedAt);
+  const nativeState = buildNativeStateBackupSection({
+    exportedAt,
+    records,
+    settings: mergedSettings,
+    stopwatchEntry: stopwatchDoc,
+    platform,
+  });
 
   const payload: DayplanaBackupPayload = {
     format: 'dayplana-backup-v2',
     appVersion: PLANADAY_RELEASE.version,
     schemaVersion: PLANADAY_RELEASE.indexedDbSchemaVersion,
-    exportedAt: new Date().toISOString(),
-    exportedFrom: { platform: currentPlatform() },
-    settings: { ...mergeSettingsObject(initialized, settings), syncAuthToken: undefined, aiApiKey: '', ntfyPushUrl: '',
+    exportedAt,
+    exportedFrom: { platform },
+    settings: { ...mergedSettings, syncAuthToken: undefined, aiApiKey: '', ntfyPushUrl: '',
       credentialRefs: undefined, credentialRotatedAt: undefined, legacySignInMayBeExposed: undefined,
       legacyNotificationMayBeExposed: undefined,
       entitlement: settings.entitlement ? { ...settings.entitlement, purchaseToken: undefined } : undefined },
@@ -75,6 +209,8 @@ async function readBackupSnapshot() {
       size: b.size,
       createdAt: b.createdAt,
     })),
+    pendingOutbox,
+    nativeState,
   };
 
   // The music database is separate from the planner database; its module loads on demand.
@@ -88,13 +224,83 @@ async function readBackupSnapshot() {
   return { payload, blobs };
 }
 
+/** Read-only live summary of what an export will include and exclude (Section 11 pre-export summary). */
+export async function summarizeBackupContents(): Promise<BackupContentsSummary> {
+  const [settings, stopwatchDoc, records, revisions, timeLedger, blobs, outbox] = await db.transaction(
+    'r',
+    [db.settings, db.records, db.revisions, db.timeLedger, db.blobs, db.outbox],
+    () =>
+      Promise.all([
+        db.settings.get('app-settings'),
+        db.settings.get('device-stopwatches') as Promise<{ state?: typeof persistedTimeState } | undefined>,
+        db.records.toArray(),
+        db.revisions.count(),
+        db.timeLedger.count(),
+        db.blobs.toArray(),
+        db.outbox.count(),
+      ])
+  );
+  const native = buildNativeStateBackupSection({
+    exportedAt: new Date().toISOString(),
+    records,
+    settings: settings ?? null,
+    stopwatchEntry: stopwatchDoc,
+    platform: currentPlatform(),
+  });
+  const hasPrimarySw =
+    native.stopwatches.primary.running ||
+    native.stopwatches.primary.elapsedAtExportMs > 0 ||
+    native.stopwatches.primary.laps.length > 0;
+
+  let musicEvents = 0;
+  let musicRatings = 0;
+  let musicSmartPlaylists = 0;
+  let excludedOfflineDownloads = 0;
+  let excludedOfflineDownloadBytes = 0;
+  try {
+    const { offlineMusicDb } = await import('./offlineMusic');
+    const [evCount, ratCount, spCount, downloads] = await Promise.all([
+      offlineMusicDb.listeningEvents.count(),
+      offlineMusicDb.ratings.count(),
+      offlineMusicDb.smartPlaylists.count(),
+      offlineMusicDb.downloads.toArray(),
+    ]);
+    musicEvents = evCount;
+    musicRatings = ratCount;
+    musicSmartPlaylists = spCount;
+    excludedOfflineDownloads = downloads.length;
+    excludedOfflineDownloadBytes = downloads.reduce((sum, d) => sum + (typeof d.sizeBytes === 'number' ? d.sizeBytes : 0), 0);
+  } catch {
+    // optional music store unavailable
+  }
+
+  return {
+    records: records.length,
+    revisions,
+    timeLedger,
+    blobs: blobs.length,
+    blobBytes: blobs.reduce((sum, b) => sum + (b.size || 0), 0),
+    pendingOutboxOps: outbox,
+    stopwatches: (hasPrimarySw ? 1 : 0) + native.stopwatches.extras.length,
+    activeTimers: native.timers.length,
+    alarms: native.alarms.length,
+    customSoundBlobs: native.customSoundBlobHashes.length,
+    musicEvents,
+    musicRatings,
+    musicSmartPlaylists,
+    excludedOfflineDownloads,
+    excludedOfflineDownloadBytes,
+    exclusions: [...BACKUP_EXCLUSIONS],
+  };
+}
+
 export async function exportFullJsonBackup(): Promise<string> {
   return JSON.stringify((await readBackupSnapshot()).payload, null, 2);
 }
 
 /**
- * 1-click full ZIP export including ALL records, revisions, time ledger, settings,
- * binary blobs, AND a verified SHA-256 integrity manifest (Phase 1 / PF-42).
+ * 1-click full ZIP export including ALL records, revisions, time ledger, pending outbox,
+ * logical native state, settings, binary blobs, AND a verified SHA-256 integrity manifest (Phase 1 / PF-42).
  */
 export async function exportFullZipBackup(): Promise<Blob> {
   const { payload: parsed, blobs } = await readBackupSnapshot();
@@ -119,16 +325,49 @@ export async function exportFullZipBackup(): Promise<Blob> {
     blobChecksums[b.hash] = { size: ab.byteLength, mimeType: b.mimeType, name: b.name };
   }
 
+  const musicData = parsed.musicData as { listeningEvents?: unknown[]; ratings?: unknown[]; smartPlaylists?: unknown[] } | undefined;
+  const sw = parsed.nativeState?.stopwatches;
+  const stopwatchCount =
+    (sw && (sw.primary.running || sw.primary.elapsedAtExportMs > 0 || sw.primary.laps.length > 0) ? 1 : 0) +
+    (sw?.extras.length ?? 0);
+  const categories = ['records', 'settings'];
+  if (blobs.length > 0) categories.push('attachments');
+  if ((parsed.pendingOutbox?.operations.length ?? 0) > 0) categories.push('outbox');
+  if (parsed.nativeState) categories.push('native_state');
+  if (parsed.records.some((r) => r.type === 'music_artwork_override')) categories.push('music_artwork');
+  if (musicData && ((musicData.listeningEvents?.length ?? 0) + (musicData.ratings?.length ?? 0) + (musicData.smartPlaylists?.length ?? 0)) > 0) {
+    categories.push('music_data');
+  }
+
   const manifest: BackupIntegrityManifest = {
     formatVersion: 3,
+    backupFormat: 'dayplana-backup-v2',
     appVersion: PLANADAY_RELEASE.version,
     schemaVersion: PLANADAY_RELEASE.indexedDbSchemaVersion,
     exportedAt: parsed.exportedAt,
     recordCount: parsed.records.length,
     revisionCount: parsed.revisions.length,
     blobCount: blobs.length,
-    musicEventCount: (parsed.musicData as { listeningEvents?: unknown[] } | undefined)?.listeningEvents?.length,
-    musicRatingCount: (parsed.musicData as { ratings?: unknown[] } | undefined)?.ratings?.length,
+    musicEventCount: musicData?.listeningEvents?.length,
+    musicRatingCount: musicData?.ratings?.length,
+    outboxOpCount: parsed.pendingOutbox?.operations.length ?? 0,
+    nativeStateIncluded: Boolean(parsed.nativeState),
+    stopwatchCount,
+    activeTimerCount: parsed.nativeState?.timers.length ?? 0,
+    customSoundBlobCount: parsed.nativeState?.customSoundBlobHashes.length ?? 0,
+    categories,
+    encrypted: false,
+    compatibility: {
+      minAppVersion: '5.0.12',
+      indexedDbSchemaVersion: PLANADAY_RELEASE.indexedDbSchemaVersion,
+      musicSchemaVersion: 7,
+    },
+    accountOwnership: {
+      hasSignedInAccount: Boolean(parsed.settings.signedInUserId),
+      serverIdHint: parsed.settings.signedInServerId ?? parsed.settings.lastSyncServerId ?? null,
+      workspaceCount: parsed.settings.workspaces?.length ?? 0,
+    },
+    exclusions: [...BACKUP_EXCLUSIONS],
     dataSha256,
     blobChecksums,
   };

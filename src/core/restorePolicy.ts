@@ -16,10 +16,17 @@ export type SettingsRestoreCategory =
 /** device: identity, sign-in, licence and sync cursor state of this installation. secret: credentials. */
 export type SettingsKeyClass = SettingsRestoreCategory | 'device' | 'secret';
 
-export type RestoreCategory = 'records' | 'attachments' | 'music_artwork' | 'music_data' | SettingsRestoreCategory;
+export type RestoreCategory = 'records' | 'attachments' | 'outbox' | 'native_state' | 'music_artwork' | 'music_data' | SettingsRestoreCategory;
 
 /** Restore categories that carry data rather than settings keys. */
-export const DATA_RESTORE_CATEGORIES: ReadonlySet<RestoreCategory> = new Set<RestoreCategory>(['records', 'attachments', 'music_artwork', 'music_data']);
+export const DATA_RESTORE_CATEGORIES: ReadonlySet<RestoreCategory> = new Set<RestoreCategory>([
+  'records',
+  'attachments',
+  'outbox',
+  'native_state',
+  'music_artwork',
+  'music_data',
+]);
 
 export const SETTINGS_KEY_CLASS: Record<keyof AppSettings, SettingsKeyClass> = {
   id: 'device',
@@ -174,8 +181,10 @@ export interface RestoreCategoryInfo {
 export const RESTORE_CATEGORIES: readonly RestoreCategoryInfo[] = [
   { id: 'records', label: 'Planner records', description: 'Tasks, events, notes, chores and every other planner item, with their revision history and time ledger.', defaultSelected: true, sensitive: false },
   { id: 'attachments', label: 'Attachments', description: 'Photos, documents and other files saved in the backup (ZIP backups only).', defaultSelected: true, sensitive: false },
+  { id: 'outbox', label: 'Pending offline changes (outbox)', description: 'Unsynchronized edits, deletions and attachment uploads created while offline. Preserves original operation IDs to prevent duplicate sync effects, verifies account ownership, and never overwrites newer data.', defaultSelected: true, sensitive: false },
+  { id: 'native_state', label: 'Stopwatches, timers & alarm state', description: 'Stopwatches with lap history, pinned world clocks, paused or running timers, and imported custom alarm sound links. Stale Android schedules and monotonic clocks are never copied; valid schedules rebuild safely on this device.', defaultSelected: true, sensitive: false },
   { id: 'music_artwork', label: 'Manual music covers', description: 'User-selected album and track cover overrides and their custom cover images. Regenerable provider caches are not backed up.', defaultSelected: true, sensitive: false },
-  { id: 'music_data', label: 'Music listening history and ratings', description: 'Listening history with device attribution, exact ratings and rating history, device-specific ratings, migration summaries and music changes still waiting to sync. Merged with this device: nothing here is replaced or deleted, and another account\'s music data is never restored.', defaultSelected: true, sensitive: false },
+  { id: 'music_data', label: 'Music listening history, ratings & playlists', description: 'Listening history with device attribution, exact ratings and rating history, device-specific ratings, smart playlists, saved queues, track annotations, duplicate exclusions, migration summaries and music changes still waiting to sync. Merged with this device: nothing here is replaced or deleted, and another account\'s music data is never restored.', defaultSelected: true, sensitive: false },
   { id: 'appearance', label: 'Appearance', description: 'Theme, paper, fonts, density and clock style.', defaultSelected: true, sensitive: false },
   { id: 'preferences', label: 'Planner preferences', description: 'Date, time, calendar, diary and planning preferences.', defaultSelected: true, sensitive: false },
   { id: 'modules', label: 'Modules and navigation', description: 'Enabled modules, tabs, widgets and navigation layout.', defaultSelected: true, sensitive: false },
@@ -188,11 +197,11 @@ export const RESTORE_CATEGORIES: readonly RestoreCategoryInfo[] = [
 
 /** Parts of a device that a backup never carries, reported in every preview and result. */
 export const NEVER_RESTORED: readonly { id: string; label: string; reason: string }[] = [
-  { id: 'credentials', label: 'Sign-in tokens, passwords and API keys', reason: 'Never written to backups. This device keeps its current sign-in.' },
-  { id: 'device-identity', label: 'Device identity and server binding', reason: 'Stays with this installation.' },
-  { id: 'sync-state', label: 'Sync position and pending changes', reason: 'This device keeps its own queue; restored records are reconciled at the next sync.' },
-  { id: 'native-configuration', label: 'Native alarm schedule and audio routing', reason: 'Rebuilt on this device from the restored records. Restored alarms stay off until you turn them on.' },
-  { id: 'regenerable-music-cache', label: 'Offline audio files and regenerable artwork caches', reason: 'Re-downloaded or repaired from your music server on this device. Custom covers are backed up separately.' },
+  { id: 'credentials', label: 'Sign-in tokens, passwords and API keys', reason: 'Never written to unencrypted backups. Device-bound Android Keystore and Windows DPAPI secrets stay on this device.' },
+  { id: 'device-identity', label: 'Device identity and server binding', reason: 'Stays with this installation; replacement devices authorize separately.' },
+  { id: 'sync-cursor', label: 'Sync sequence cursor and acknowledgement state', reason: 'This device keeps its own server sync position. Pending offline operations restore safely with their original operation IDs.' },
+  { id: 'native-os-handles', label: 'Android PendingIntents, monotonic clocks & OS permissions', reason: 'Rebuilt safely from restored logical records and stopwatches. Restored alarms stay off until you turn them on, and OS permissions are checked live.' },
+  { id: 'regenerable-music-cache', label: 'Offline audio downloads and regenerable artwork/catalog caches', reason: 'Re-downloaded or repaired from your music server to keep backups compact. Custom covers, listening history, ratings and smart playlists are backed up.' },
 ];
 
 export function settingsKeysFor(category: SettingsRestoreCategory): Array<keyof AppSettings> {

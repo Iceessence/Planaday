@@ -155,6 +155,8 @@ const record = (id, title, extra = {}) => {
 };
 const push = (token, ...records) => api('POST', '/api/sync/push', { token, body: { deviceId, operations: records.map(item => ({
   opId: crypto.randomUUID(), recordId: item.id, operation: 'upsert', record: item, baseRev: item.rev - 1, createdAt: item.updatedAt, attempts: 0 })) } });
+const pushOps = (token, ops) => api('POST', '/api/sync/push', { token, body: { deviceId, operations: ops.map(([opId, item]) => ({
+  opId, recordId: item.id, operation: 'upsert', record: item, baseRev: item.rev - 1, createdAt: item.updatedAt, attempts: 0 })) } });
 const pull = async token => {
   const { data } = await api('GET', '/api/sync/pull?since=0', { token });
   return new Map((data.records ?? []).map(item => [item.id, item]));
@@ -407,6 +409,94 @@ async function runtimeScenario(labels, rollbackBaseline) {
     context.baseline = null;
   }
   down();
+  await disasterRecoveryScenario(rollbackBaseline);
+}
+
+// Prompt 1.12: combined disaster recovery with the image's own tools. Backup on a live server, loss of the database
+// volume and the attachment storage, staged restore into new disposable storage, the same server identity and sign-in,
+// pending-change replay without duplicates, rollback to the previous release on the restored data, a test copy with its
+// own identity, and refusal to start after an unfinished restore. Every volume and directory here is disposable.
+const DR = 'disaster recovery';
+const drCli = (mounts, ...args) => JSON.parse(run('docker', ['run', '--rm', ...mounts.flatMap(m => ['-v', m]), candidate, 'node', 'dist-server/disasterRecoveryCli.js', ...args]));
+async function disasterRecoveryScenario(rollbackBaseline) {
+  context.scenario = 'disaster-recovery';
+  context.baseline = null;
+  const source = createStorage('dr');
+  const { token, state } = await seed(candidate, source);
+  const before = record('dr_before', 'Written before the backup');
+  await pushOps(token, [['dr-op-before', before]]);
+  check(`${DR}: manual artwork override write`, await seedManualArtwork(token));
+  await seedMusicHistory(DR, token);
+  check(`${DR}: anonymous backup request refused`, (await api('POST', '/api/storage/backup/combined')).status === 401);
+  const made = await api('POST', '/api/storage/backup/combined', { token });
+  check(`${DR}: combined backup created on the live server`, made.status === 200 && made.data.ok === true, `HTTP ${made.status}`);
+  check(`${DR}: backup holds the database and every referenced attachment`,
+    made.data.complete === true && made.data.attachments >= 2 && made.data.missingReferences === 0 && made.data.serverId === state.serverId, JSON.stringify(made.data).slice(0, 300));
+  const setName = made.data.name;
+  const verified = JSON.parse(docker('exec', 'dayplana', 'node', 'dist-server/disasterRecoveryCli.js', 'verify', `/data/blobs/db-backups/combined/${setName}`));
+  check(`${DR}: backup verifies with the image's recovery tool`, verified.ok === true && verified.serverId === state.serverId, JSON.stringify(verified.problems ?? []));
+  const manifestText = docker('exec', 'dayplana', 'cat', `/data/blobs/db-backups/combined/${setName}/manifest.json`);
+  check(`${DR}: manifest holds no passphrase or credential`, !manifestText.includes('fixture-passphrase-1') && JSON.parse(manifestText).secrets?.included === false);
+  // Written after the backup: lost with the volume, recovered only by the client replaying it.
+  const after = record('dr_after', 'Written after the backup');
+  await pushOps(token, [['dr-op-after', after]]);
+  down();
+
+  // An off-host copy of the set, as the owner would keep it. Then the database volume and attachments are both gone.
+  const offsite = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-verify-offsite-'));
+  created.dirs.push(offsite);
+  docker('run', '--rm', '--user', '0:0', '--entrypoint', 'sh', '-v', `${source.blobs}:/from:ro`, '-v', `${offsite}:/to`, candidate,
+    '-c', `cp -a "/from/db-backups/combined/${setName}" /to/ && chown -R 3000:3000 /to`);
+  const replacement = createStorage('dr-replacement');
+  const restored = drCli([`${replacement.volume}:/data`, `${replacement.blobs}:/data/blobs`, `${offsite}:/backup:ro`], 'restore', `/backup/${setName}`, '--target', '/data');
+  check(`${DR}: staged restore into new storage`, restored.ok === true && restored.serverId === state.serverId && restored.identityChanged === false && restored.attachments?.restored >= 2,
+    JSON.stringify(restored).slice(0, 300));
+  const refused = spawnSync('docker', ['run', '--rm', '-v', `${replacement.volume}:/data`, '-v', `${replacement.blobs}:/data/blobs`, '-v', `${offsite}:/backup:ro`, candidate,
+    'node', 'dist-server/disasterRecoveryCli.js', 'restore', `/backup/${setName}`, '--target', '/data'], { encoding: 'utf8' });
+  check(`${DR}: restore refuses to overwrite an existing database`, refused.status !== 0 && /TARGET_NOT_EMPTY/.test(refused.stdout));
+
+  up(candidate, replacement);
+  await verifyData(`${DR}: replacement server`, token, state);
+  check(`${DR}: replacement server container health check`, await containerHealthy());
+  await verifyManualArtwork(`${DR}: replacement server`, token);
+  await verifyMusicHistory(`${DR}: replacement server`, token);
+  check(`${DR}: change made after the backup is not invented`, !(await pull(token)).has('dr_after'));
+  const replay = await pushOps(token, [['dr-op-before', { ...before, title: 'Replayed twice' }], ['dr-op-after', after]]);
+  check(`${DR}: pending changes replay once`, replay.status === 200 && replay.data.conflicts?.length === 0 &&
+    JSON.stringify([...(replay.data.acceptedOpIds ?? [])].sort()) === JSON.stringify(['dr-op-after', 'dr-op-before']));
+  const replayed = await pull(token);
+  check(`${DR}: no duplicate or overwritten records after replay`, replayed.get('dr_before')?.title === 'Written before the backup' && replayed.has('dr_after') &&
+    [...replayed.keys()].filter(id => id === 'dr_before').length === 1);
+
+  if (rollbackBaseline) {
+    context.scenario = 'disaster-recovery-rollback';
+    context.baseline = rollbackBaseline;
+    up(rollbackBaseline, replacement);
+    await verifyData(`${DR}: previous release on restored data`, token, state);
+    check(`${DR}: previous release keeps the replayed change`, (await pull(token)).has('dr_after'));
+    up(candidate, replacement);
+    await verifyData(`${DR}: upgraded again after rollback`, token, state);
+    context.scenario = 'disaster-recovery';
+    context.baseline = null;
+  }
+  down();
+
+  // A test copy gets its own identity, so clients bound to the real server never treat it as theirs.
+  const testCopy = createStorage('dr-test-copy');
+  const copy = drCli([`${testCopy.volume}:/data`, `${testCopy.blobs}:/data/blobs`, `${offsite}:/backup:ro`], 'restore', `/backup/${setName}`, '--target', '/data', '--new-identity');
+  up(candidate, testCopy);
+  const copyState = await health();
+  check(`${DR}: test copy has its own server identity`, copy.identityChanged === true && copyState.serverId === copy.serverId && copyState.serverId !== state.serverId &&
+    copyState.syncEpoch === state.syncEpoch + 1);
+  down();
+
+  // An unfinished restore leaves its journal; the server must refuse to start as a new, empty server.
+  const unfinished = createStorage('dr-unfinished');
+  docker('run', '--rm', '--user', '0:0', '--entrypoint', 'sh', '-v', `${unfinished.volume}:/data`, candidate,
+    '-c', 'echo {} > /data/.planaday-restore.json && chown 3000:3000 /data/.planaday-restore.json');
+  const start = spawnSync('docker', ['run', '--rm', '-v', `${unfinished.volume}:/data`, '-v', `${unfinished.blobs}:/data/blobs`, '-e', 'PLANADAY_AUTH_REQUIRED=true', candidate],
+    { encoding: 'utf8', timeout: 60_000 });
+  check(`${DR}: server refuses to start after an unfinished restore`, start.status !== 0 && /did not finish/.test(`${start.stdout}${start.stderr}`), `exit ${start.status}`);
 }
 
 // One previous image: upgrade, rollback, re-upgrade, cold backup and restore, snapshot restore, on its own storage.

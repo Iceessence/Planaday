@@ -17,8 +17,11 @@ import {
   importJsonBackup,
   importZipBackup,
   saveDirectToDiskFolder,
+  summarizeBackupContents,
   triggerBrowserDownload,
+  type BackupContentsSummary,
 } from '../../core/backup';
+import { formatByteSize } from '../../core/storageDiagnostics';
 import {
   fetchServerStorageInfo,
   describeSyncAddress,
@@ -492,6 +495,15 @@ export const SettingsView: React.FC = () => {
   const runtimeInfo = useMemo(() => detectRuntimePlatform(), []);
   const [audioDiag, setAudioDiag] = useState<NativeAudioDiagnostics | null>(null);
   const [testingAudioCat, setTestingAudioCat] = useState<string>('');
+  const [exportSummary, setExportSummary] = useState<BackupContentsSummary | null>(null);
+  useEffect(() => {
+    if (tab !== 'export') return;
+    let active = true;
+    void summarizeBackupContents().then((summary) => {
+      if (active) setExportSummary(summary);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [tab, records.length]);
   const np = settings.notificationPrefs;
 
   const updateNotif = (patch: Partial<typeof np>) => {
@@ -3497,8 +3509,30 @@ export const SettingsView: React.FC = () => {
             <h4>Portable Export Center (Works Across All 3 Operating Modes)</h4>
             {localBackupBusy && <p role="status" className="dp-muted">Working on backup…</p>}
             <p className="dp-muted" style={{ margin: 0, fontSize: '0.86rem' }}>
-              Export or restore your entire database—including long notes, revisions, time logs, and binary blobs.
+              Export or restore your entire database—including records, revisions, time logs, pending offline sync changes, stopwatches, alarms/timers, music history/ratings/smart playlists, and binary blobs.
             </p>
+            {exportSummary && (
+              <div className="dp-card dp-stack" style={{ padding: 10, gap: 4, background: 'var(--dp-surface-2)', fontSize: '0.82rem' }}>
+                <strong>What this backup will include</strong>
+                <span>
+                  {exportSummary.records} record(s) · {exportSummary.revisions} revision(s) · {exportSummary.timeLedger} time entries ·{' '}
+                  {exportSummary.blobs} attachment blob(s) ({formatByteSize(exportSummary.blobBytes)}) ·{' '}
+                  <strong>{exportSummary.pendingOutboxOps}</strong> pending offline sync op(s)
+                </span>
+                <span>
+                  Native state: {exportSummary.stopwatches} stopwatch(es), {exportSummary.activeTimers} active/paused timer(s), {exportSummary.alarms} alarm(s)
+                  {exportSummary.customSoundBlobs ? ` (${exportSummary.customSoundBlobs} custom sound blob(s))` : ''} ·{' '}
+                  Music: {exportSummary.musicEvents} listen(s), {exportSummary.musicRatings} rating(s), {exportSummary.musicSmartPlaylists} smart playlist(s)
+                </span>
+                <span className="dp-muted">
+                  Excluded by design: credentials/tokens/device keys, OS handles/monotonic clocks, and{' '}
+                  {exportSummary.excludedOfflineDownloads > 0
+                    ? `${exportSummary.excludedOfflineDownloads} offline music audio download(s) (${formatByteSize(exportSummary.excludedOfflineDownloadBytes)})`
+                    : 'offline music audio downloads & regenerable caches'}{' '}
+                  (re-downloaded from your music server to keep backups portable).
+                </span>
+              </div>
+            )}
             <div className="dp-row">
               <button
                 type="button"

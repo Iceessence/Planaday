@@ -1178,6 +1178,15 @@ export interface OutboxOp {
   createdAt: string;
   attempts: number;
   lastError?: string;
+  /** Prompt 1.12: portable outbox provenance & dependency metadata (optional on older queues). */
+  originServerId?: string | null;
+  originUserId?: string | null;
+  originWorkspaceId?: string | null;
+  originDeviceId?: string | null;
+  referencedBlobHashes?: string[];
+  restoredFromBackupAt?: string | null;
+  /** True when restored onto a different server than originServerId and awaiting explicit confirmation. */
+  requiresServerConfirmation?: boolean;
 }
 
 export interface UndoEntry {

@@ -6,6 +6,7 @@ import {
   formatSanitizedDiagnosticsReport,
   type StorageDiagnosticsSnapshot,
 } from '../../core/storageDiagnostics';
+import { openNativeExactAlarmSettings, requestAlarmNotificationPermission } from '../../core/nativeAlarms';
 import type { ServerStorageInfo } from '../../core/sync';
 
 export interface StorageDiagnosticsPanelProps {
@@ -238,13 +239,20 @@ export const StorageDiagnosticsPanel: React.FC<StorageDiagnosticsPanelProps> = (
               </div>
               <div>
                 <span className="dp-muted">Attachments &amp; history: </span>
-                {snapshot.counts.blobs} blobs ({snapshot.counts.unsyncedBlobs} unsynced) · {snapshot.counts.revisions}{' '}
+                {snapshot.counts.blobs} blobs ({snapshot.counts.unsyncedBlobs} unsynced
+                {snapshot.counts.missingAttachmentRefs > 0 ? `, ${snapshot.counts.missingAttachmentRefs} missing ref(s)` : ''}) · {snapshot.counts.revisions}{' '}
                 revisions · {snapshot.counts.timeLedger} time entries · {snapshot.counts.drafts} drafts
               </div>
               <div>
                 <span className="dp-muted">Pending unsynchronized operations: </span>
-                <strong>{snapshot.counts.pendingOutboxOps}</strong> queued outbox op(s) ·{' '}
+                <strong>{snapshot.counts.pendingOutboxOps}</strong> queued outbox op(s)
+                {snapshot.counts.outboxAwaitingConfirmation > 0 ? ` (${snapshot.counts.outboxAwaitingConfirmation} awaiting server confirmation)` : ''}
+                {snapshot.counts.outboxBlockedOtherAccount > 0 ? ` (${snapshot.counts.outboxBlockedOtherAccount} blocked — other account)` : ''} ·{' '}
                 <strong>{snapshot.counts.unresolvedConflicts}</strong> unresolved conflict(s)
+              </div>
+              <div>
+                <span className="dp-muted">Timers &amp; stopwatches: </span>
+                {snapshot.counts.activeTimers} active timer(s) · {snapshot.counts.pausedTimers} paused · {snapshot.counts.stopwatches} stopwatch(es)
               </div>
               <div>
                 <span className="dp-muted">Offline music store: </span>
@@ -261,9 +269,13 @@ export const StorageDiagnosticsPanel: React.FC<StorageDiagnosticsPanelProps> = (
             </div>
 
             <div className="dp-card dp-stack" style={{ padding: 10, gap: 4, background: 'var(--dp-surface-2)' }}>
-              <strong>Backups &amp; Active Remote Server</strong>
+              <strong>Backups, Verification &amp; Active Remote Server</strong>
               <div>
-                <span className="dp-muted">Last successful local backup: </span>
+                <span className="dp-muted">Backup format: </span>
+                <code>{snapshot.backups.backupFormatVersion}</code>
+              </div>
+              <div>
+                <span className="dp-muted">Last local backup created: </span>
                 {snapshot.backups.lastLocalBackupAt ? (
                   <>
                     {new Date(snapshot.backups.lastLocalBackupAt).toLocaleString()}
@@ -275,6 +287,34 @@ export const StorageDiagnosticsPanel: React.FC<StorageDiagnosticsPanelProps> = (
                   <span className="dp-muted">None recorded on this device</span>
                 )}
               </div>
+              <div>
+                <span className="dp-muted">Last verified backup: </span>
+                {snapshot.backups.lastVerifiedBackupAt ? (
+                  <>
+                    {new Date(snapshot.backups.lastVerifiedBackupAt).toLocaleString()}
+                    {snapshot.backups.lastVerifiedBackupSummary ? ` · ${snapshot.backups.lastVerifiedBackupSummary}` : ''}
+                  </>
+                ) : (
+                  <span className="dp-muted">Not yet verified (use Verify Backup File in Backup &amp; Export)</span>
+                )}
+              </div>
+              <div>
+                <span className="dp-muted">Last restore: </span>
+                {snapshot.backups.lastRestoreAt ? (
+                  <>
+                    {new Date(snapshot.backups.lastRestoreAt).toLocaleString()} (
+                    {snapshot.backups.lastRestoreVerified ? 'verified ✓' : 'review report'})
+                    {snapshot.backups.lastRestoreSummary ? ` · ${snapshot.backups.lastRestoreSummary}` : ''}
+                  </>
+                ) : (
+                  <span className="dp-muted">None recorded on this device</span>
+                )}
+              </div>
+              {snapshot.backups.pendingRestoreJournal && (
+                <div role="alert" style={{ color: 'var(--dp-danger, #b3261e)' }}>
+                  <strong>Interrupted restore detected:</strong> phase <code>{snapshot.backups.pendingRestoreJournal.phase}</code> (started {new Date(snapshot.backups.pendingRestoreJournal.startedAt).toLocaleString()}). Open Backup &amp; Export to recover or undo without resetting data.
+                </div>
+              )}
               <div>
                 <span className="dp-muted">Last successful server SQLite backup: </span>
                 {snapshot.backups.lastServerBackupAt ? (
@@ -337,12 +377,30 @@ export const StorageDiagnosticsPanel: React.FC<StorageDiagnosticsPanelProps> = (
                 {snapshot.migration.syncEpoch !== null ? ` (epoch ${snapshot.migration.syncEpoch})` : ''}
               </div>
               <div>
-                <span className="dp-muted">Alarm scheduling: </span>
+                <span className="dp-muted">Alarm scheduling &amp; permissions: </span>
                 {snapshot.migration.alarmScheduling.enabledAlarms} enabled ·{' '}
+                {snapshot.migration.alarmScheduling.lastReconciledAt
+                  ? `reconciled ${new Date(snapshot.migration.alarmScheduling.lastReconciledAt).toLocaleTimeString()}`
+                  : 'not yet reconciled'} ·{' '}
                 {snapshot.migration.alarmScheduling.nativeAvailable ? 'native scheduler available' : 'native scheduler not available here'}
                 {snapshot.migration.alarmScheduling.notificationsEnabled === false ? ' · notifications blocked' : ''}
                 {snapshot.migration.alarmScheduling.exactAlarmsAllowed === false ? ' · exact alarms not allowed' : ''}
+                {snapshot.migration.alarmScheduling.inexactAlarmCount > 0 ? ` · ${snapshot.migration.alarmScheduling.inexactAlarmCount} inexact alarm warning(s)` : ''}
               </div>
+              {(snapshot.migration.alarmScheduling.exactAlarmsAllowed === false || snapshot.migration.alarmScheduling.notificationsEnabled === false) && (
+                <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  {snapshot.migration.alarmScheduling.exactAlarmsAllowed === false && (
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => void openNativeExactAlarmSettings()}>
+                      Open Exact Alarm Settings
+                    </button>
+                  )}
+                  {snapshot.migration.alarmScheduling.notificationsEnabled === false && (
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => void requestAlarmNotificationPermission()}>
+                      Request Notification Permission
+                    </button>
+                  )}
+                </div>
+              )}
               <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {snapshot.migration.recoveryOptions.map(option => <li key={option}>{option}</li>)}
               </ul>

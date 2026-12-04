@@ -1347,6 +1347,50 @@ async function applyRemoteConflict(local: LifeRecord, remote: LifeRecord, device
     baseRev: remote.rev, createdAt: new Date().toISOString(), attempts: 0 });
 }
 
+function toWireOutboxOp(op: OutboxOp) {
+  return {
+    opId: op.opId,
+    recordId: op.recordId,
+    operation: op.operation,
+    ...(op.record !== undefined ? { record: op.record } : {}),
+    baseRev: op.baseRev,
+    createdAt: op.createdAt,
+    attempts: op.attempts,
+  };
+}
+
+/**
+ * Prompt 1.12: Explicitly approve replaying restored pending offline operations onto the currently
+ * bound replacement server (clears `requiresServerConfirmation` and updates `originServerId`).
+ */
+export async function confirmRestoredOutboxForCurrentServer(): Promise<number> {
+  const settings = await getOrInitSettings();
+  const targetServerId = settings.signedInServerId ?? settings.lastSyncServerId ?? null;
+  // Approval binds the held changes to a specific server identity; without one there is nothing to approve.
+  if (!targetServerId) return 0;
+  let updated = 0;
+  await db.transaction('rw', db.outbox, async () => {
+    const ops = await db.outbox.toArray();
+    for (const op of ops) {
+      if (!op.requiresServerConfirmation) continue;
+      if (settings.signedInUserId && op.originUserId && op.originUserId !== settings.signedInUserId) continue;
+      await db.outbox.put({
+        ...op,
+        originServerId: targetServerId,
+        requiresServerConfirmation: false,
+        lastError: undefined,
+      });
+      updated++;
+    }
+  });
+  return updated;
+}
+
+/** Prompt 1.12: restored pending operations held until the user approves replay to the current server. */
+export async function countOutboxAwaitingServerConfirmation(): Promise<number> {
+  return db.outbox.filter(op => Boolean(op.requiresServerConfirmation)).count();
+}
+
 async function pushPendingOperations(
   base: string,
   settings: Awaited<ReturnType<typeof getOrInitSettings>>,
@@ -1364,7 +1408,7 @@ async function pushPendingOperations(
       headers: buildAuthHeaders(settings.syncAuthToken, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         deviceId: settings.deviceId,
-        operations: chunk,
+        operations: chunk.map(toWireOutboxOp),
       }),
     });
     if (!pushRes.ok) {
@@ -1415,6 +1459,34 @@ async function syncAgainstBase(
   let filteredOps = selectiveSet
     ? pendingOps.filter((op) => !op.record?.workspaceId || selectiveSet.has(op.record.workspaceId))
     : pendingOps;
+
+  // Prompt 1.12: enforce outbox ownership and replacement-server confirmation before replay.
+  const boundServerId = settings.signedInServerId ?? settings.lastSyncServerId ?? null;
+  const heldRecordIds = new Set<string>();
+  const eligibleOps: OutboxOp[] = [];
+  for (const op of filteredOps) {
+    if (settings.signedInUserId && op.originUserId && op.originUserId !== settings.signedInUserId) {
+      heldRecordIds.add(op.recordId);
+      await db.outbox.update(op.opId, { lastError: 'Blocked: pending operation belongs to another account.' }).catch(() => undefined);
+      continue;
+    }
+    if (op.requiresServerConfirmation) {
+      if (boundServerId && op.originServerId && boundServerId === op.originServerId) {
+        const cleared: OutboxOp = { ...op, requiresServerConfirmation: false, lastError: undefined };
+        await db.outbox.put(cleared).catch(() => undefined);
+        eligibleOps.push(cleared);
+      } else {
+        heldRecordIds.add(op.recordId);
+        await db.outbox.update(op.opId, {
+          lastError: 'Awaiting explicit confirmation before replaying restored offline changes to a different server.',
+        }).catch(() => undefined);
+      }
+      continue;
+    }
+    eligibleOps.push(op);
+  }
+  filteredOps = eligibleOps;
+
   if (filteredOps.some((op) => op.record?.type === 'music_artist_credit')) {
     const info = await fetchImpl(`${base}/api/music/sync/info`, { headers: buildAuthHeaders(settings.syncAuthToken) })
       .then(async (response) => response.ok ? await response.json() as { artistCreditVersion?: number } : null)
@@ -1484,9 +1556,17 @@ async function syncAgainstBase(
     const reconcileOps: OutboxOp[] = [];
 
     for (const loc of localRecords) {
+      if (heldRecordIds.has(loc.id)) continue;
       if (loc.type === 'music_artist_credit' && (pullJson.artistCreditVersion !== 1 || loc.ownerUserId !== settings.signedInUserId)) continue;
       if (selectiveSet && !selectiveSet.has(loc.workspaceId)) continue;
       const rem = remoteById.get(loc.id);
+      // Prompt 1.12: never resurrect a server-deleted record silently during restored-backup reconciliation.
+      if (rem && rem.deletedAt && !loc.deletedAt && settings.restoredFromBackupAt) {
+        await db.transaction('rw', [db.records, db.syncConflicts], async () => {
+          await applyRemoteConflict(loc, rem, settings.deviceId);
+        });
+        continue;
+      }
       if (!rem || loc.rev > rem.rev) {
         reconcileOps.push({
           opId: createId('rebind'),

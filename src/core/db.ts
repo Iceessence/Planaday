@@ -1012,6 +1012,13 @@ export interface DeviceLocalPrefs {
   sidebarCollapsed?: boolean;
   lastLocalBackupAt?: string | null;
   lastLocalBackupFormat?: 'zip' | 'json' | 'folder' | null;
+  /** Prompt 1.12: recorded separately from backup creation after standalone archive validation succeeds. */
+  lastVerifiedBackupAt?: string | null;
+  lastVerifiedBackupSummary?: string | null;
+  /** Prompt 1.12: recorded after a verified restore completes on this device. */
+  lastRestoreAt?: string | null;
+  lastRestoreVerified?: boolean | null;
+  lastRestoreSummary?: string | null;
 }
 
 export async function getDevicePrefs(): Promise<DeviceLocalPrefs> {

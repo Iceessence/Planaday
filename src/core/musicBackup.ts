@@ -11,9 +11,13 @@ import {
   describeLegacyEventAttribution,
   isAccountProfileScope,
   offlineMusicDb,
+  type CustomSmartPlaylistRecord,
   type DeviceTrackRatingRecord,
+  type ExcludedDuplicateRecord,
   type ListeningSessionEvent,
+  type MusicEntityAnnotationRecord,
   type MusicSyncMetaRecord,
+  type SavedPlaybackQueueRecord,
   type TrackRatingHistoryItem,
   type TrackRatingRecord,
 } from './offlineMusic';
@@ -35,6 +39,11 @@ export interface MusicBackupSection {
   deviceRatings: DeviceTrackRatingRecord[];
   /** Migration summaries only. Sync cursors and the installation identity stay with the installation. */
   meta: MusicSyncMetaRecord[];
+  /** Prompt 1.12: additive local music organization metadata (smart playlists, saved queues, annotations, duplicate exclusions). */
+  smartPlaylists?: CustomSmartPlaylistRecord[];
+  savedQueues?: SavedPlaybackQueueRecord[];
+  trackAnnotations?: MusicEntityAnnotationRecord[];
+  excludedDuplicates?: ExcludedDuplicateRecord[];
 }
 
 export interface MusicBackupPreview {
@@ -42,6 +51,10 @@ export interface MusicBackupPreview {
   newEvents: number;
   ratings: number;
   deviceRatings: number;
+  smartPlaylists?: number;
+  savedQueues?: number;
+  trackAnnotations?: number;
+  excludedDuplicates?: number;
   pendingOperations: number;
   otherAccountRows: number;
   invalid: number;
@@ -55,6 +68,10 @@ export interface MusicRestoreResult {
   ratingsKeptOnDevice: number;
   deviceRatingsAdded: number;
   deviceRatingsUpdated: number;
+  smartPlaylistsRestored?: number;
+  savedQueuesRestored?: number;
+  trackAnnotationsRestored?: number;
+  excludedDuplicatesRestored?: number;
   migrationStateRestored: number;
   skippedOtherAccount: number;
   queuedForSync: number;
@@ -65,23 +82,41 @@ export interface MusicRestoreResult {
 // ---------------------------------------------------------------- export
 
 export async function exportMusicBackupSection(): Promise<MusicBackupSection> {
-  const [listeningEvents, ratings, deviceRatings, meta] = await offlineMusicDb.transaction(
-    'r',
-    [offlineMusicDb.listeningEvents, offlineMusicDb.ratings, offlineMusicDb.deviceRatings, offlineMusicDb.musicSyncMeta],
-    () =>
-      Promise.all([
-        offlineMusicDb.listeningEvents.toArray(),
-        offlineMusicDb.ratings.toArray(),
-        offlineMusicDb.deviceRatings.toArray(),
-        offlineMusicDb.musicSyncMeta.toArray(),
-      ])
-  );
+  const [listeningEvents, ratings, deviceRatings, meta, smartPlaylists, savedQueues, trackAnnotations, excludedDuplicates] =
+    await offlineMusicDb.transaction(
+      'r',
+      [
+        offlineMusicDb.listeningEvents,
+        offlineMusicDb.ratings,
+        offlineMusicDb.deviceRatings,
+        offlineMusicDb.musicSyncMeta,
+        offlineMusicDb.smartPlaylists,
+        offlineMusicDb.savedQueues,
+        offlineMusicDb.trackAnnotations,
+        offlineMusicDb.excludedDuplicates,
+      ],
+      () =>
+        Promise.all([
+          offlineMusicDb.listeningEvents.toArray(),
+          offlineMusicDb.ratings.toArray(),
+          offlineMusicDb.deviceRatings.toArray(),
+          offlineMusicDb.musicSyncMeta.toArray(),
+          offlineMusicDb.smartPlaylists.toArray(),
+          offlineMusicDb.savedQueues.toArray(),
+          offlineMusicDb.trackAnnotations.toArray(),
+          offlineMusicDb.excludedDuplicates.toArray(),
+        ])
+    );
   return {
     schema: MUSIC_BACKUP_SCHEMA,
     listeningEvents,
     ratings,
     deviceRatings,
     meta: meta.filter((row) => typeof row.id === 'string' && row.id.startsWith('migration:')),
+    smartPlaylists,
+    savedQueues,
+    trackAnnotations,
+    excludedDuplicates,
   };
 }
 
@@ -283,6 +318,44 @@ function cleanMeta(raw: unknown): MusicSyncMetaRecord | null {
   return row;
 }
 
+function cleanSmartPlaylist(raw: unknown): CustomSmartPlaylistRecord | null {
+  if (!isObj(raw)) return null;
+  const id = str(raw.id, 200);
+  const profileScope = str(raw.profileScope, 200);
+  const name = str(raw.name, 200);
+  if (!id || !profileScope || !name) return null;
+  return { ...(raw as unknown as CustomSmartPlaylistRecord), id, profileScope, name };
+}
+
+function cleanSavedQueue(raw: unknown): SavedPlaybackQueueRecord | null {
+  if (!isObj(raw)) return null;
+  const id = str(raw.id, 200);
+  const profileScope = str(raw.profileScope, 200);
+  const name = str(raw.name, 200);
+  if (!id || !profileScope || !name || !Array.isArray(raw.trackIds)) return null;
+  return { ...(raw as unknown as SavedPlaybackQueueRecord), id, profileScope, name };
+}
+
+function cleanTrackAnnotation(raw: unknown): MusicEntityAnnotationRecord | null {
+  if (!isObj(raw)) return null;
+  const key = str(raw.key, 400);
+  const profileScope = str(raw.profileScope, 200);
+  const serverId = str(raw.serverId, 200);
+  const entityId = str(raw.entityId, 300);
+  if (!key || !profileScope || !serverId || !entityId) return null;
+  return { ...(raw as unknown as MusicEntityAnnotationRecord), key, profileScope, serverId, entityId };
+}
+
+function cleanExcludedDuplicate(raw: unknown): ExcludedDuplicateRecord | null {
+  if (!isObj(raw)) return null;
+  const key = str(raw.key, 400);
+  const profileScope = str(raw.profileScope, 200);
+  const serverId = str(raw.serverId, 200);
+  const trackId = str(raw.trackId, 300);
+  if (!key || !profileScope || !serverId || !trackId) return null;
+  return { ...(raw as unknown as ExcludedDuplicateRecord), key, profileScope, serverId, trackId };
+}
+
 export interface ValidatedMusicBackup {
   section: MusicBackupSection;
   invalid: number;
@@ -318,6 +391,10 @@ export function validateMusicBackupSection(raw: unknown): ValidatedMusicBackup |
       ratings: take(raw.ratings, MUSIC_BACKUP_LIMITS.maxRatings, 'ratings', cleanRating),
       deviceRatings: take(raw.deviceRatings, MUSIC_BACKUP_LIMITS.maxDeviceRatings, 'device ratings', cleanDeviceRating),
       meta: take(raw.meta, MUSIC_BACKUP_LIMITS.maxMeta, 'migration records', cleanMeta),
+      smartPlaylists: take(raw.smartPlaylists, 5_000, 'smart playlists', cleanSmartPlaylist),
+      savedQueues: take(raw.savedQueues, 5_000, 'saved queues', cleanSavedQueue),
+      trackAnnotations: take(raw.trackAnnotations, 100_000, 'track annotations', cleanTrackAnnotation),
+      excludedDuplicates: take(raw.excludedDuplicates, 100_000, 'duplicate exclusions', cleanExcludedDuplicate),
     },
     invalid,
     issues,
@@ -346,12 +423,20 @@ export async function previewMusicBackupSection(validated: ValidatedMusicBackup,
   const otherAccountRows =
     section.listeningEvents.length - allowedEvents.length +
     section.ratings.filter((r) => !scopeAllowed(r.profileScope, prefix)).length +
-    section.deviceRatings.filter((r) => !scopeAllowed(r.profileScope, prefix)).length;
+    section.deviceRatings.filter((r) => !scopeAllowed(r.profileScope, prefix)).length +
+    (section.smartPlaylists ?? []).filter((r) => !scopeAllowed(r.profileScope, prefix)).length +
+    (section.savedQueues ?? []).filter((r) => !scopeAllowed(r.profileScope, prefix)).length +
+    (section.trackAnnotations ?? []).filter((r) => !scopeAllowed(r.profileScope, prefix)).length +
+    (section.excludedDuplicates ?? []).filter((r) => !scopeAllowed(r.profileScope, prefix)).length;
   return {
     events: section.listeningEvents.length,
     newEvents: allowedEvents.length - present,
     ratings: section.ratings.length,
     deviceRatings: section.deviceRatings.length,
+    smartPlaylists: (section.smartPlaylists ?? []).length,
+    savedQueues: (section.savedQueues ?? []).length,
+    trackAnnotations: (section.trackAnnotations ?? []).length,
+    excludedDuplicates: (section.excludedDuplicates ?? []).length,
     pendingOperations:
       section.listeningEvents.filter((ev) => ev.syncState === 0).length +
       section.ratings.filter((r) => r.syncState === 0 || r.favoritePendingProvider).length +
@@ -526,6 +611,48 @@ export async function applyMusicBackupSection(validated: ValidatedMusicBackup, s
     await offlineMusicDb.musicSyncMeta.put({ ...row, restoredAt: new Date().toISOString() });
     result.migrationStateRestored++;
   }
+
+  // Prompt 1.12: idempotent merge of smart playlists, saved queues, track annotations, and duplicate exclusions.
+  let smartPlaylistsRestored = 0;
+  for (const sp of section.smartPlaylists ?? []) {
+    if (!scopeAllowed(sp.profileScope, prefix)) { result.skippedOtherAccount++; continue; }
+    const existing = await offlineMusicDb.smartPlaylists.get(sp.id);
+    if (!existing || (sp.updatedAt && existing.updatedAt && sp.updatedAt > existing.updatedAt)) {
+      await offlineMusicDb.smartPlaylists.put(sp);
+      smartPlaylistsRestored++;
+    }
+  }
+  let savedQueuesRestored = 0;
+  for (const q of section.savedQueues ?? []) {
+    if (!scopeAllowed(q.profileScope, prefix)) { result.skippedOtherAccount++; continue; }
+    const existing = await offlineMusicDb.savedQueues.get(q.id);
+    if (!existing || (q.updatedAt && existing.updatedAt && q.updatedAt > existing.updatedAt)) {
+      await offlineMusicDb.savedQueues.put(q);
+      savedQueuesRestored++;
+    }
+  }
+  let trackAnnotationsRestored = 0;
+  for (const ann of section.trackAnnotations ?? []) {
+    if (!scopeAllowed(ann.profileScope, prefix)) { result.skippedOtherAccount++; continue; }
+    const existing = await offlineMusicDb.trackAnnotations.get(ann.key);
+    if (!existing || (ann.updatedAt && existing.updatedAt && ann.updatedAt > existing.updatedAt)) {
+      await offlineMusicDb.trackAnnotations.put(ann);
+      trackAnnotationsRestored++;
+    }
+  }
+  let excludedDuplicatesRestored = 0;
+  for (const dup of section.excludedDuplicates ?? []) {
+    if (!scopeAllowed(dup.profileScope, prefix)) { result.skippedOtherAccount++; continue; }
+    const existing = await offlineMusicDb.excludedDuplicates.get(dup.key);
+    if (!existing) {
+      await offlineMusicDb.excludedDuplicates.put(dup);
+      excludedDuplicatesRestored++;
+    }
+  }
+  if (smartPlaylistsRestored) result.smartPlaylistsRestored = smartPlaylistsRestored;
+  if (savedQueuesRestored) result.savedQueuesRestored = savedQueuesRestored;
+  if (trackAnnotationsRestored) result.trackAnnotationsRestored = trackAnnotationsRestored;
+  if (excludedDuplicatesRestored) result.excludedDuplicatesRestored = excludedDuplicatesRestored;
 
   // Read back every restored event and rating key.
   for (let i = 0; i < events.length; i += INSERT_CHUNK) {

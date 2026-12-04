@@ -9,6 +9,7 @@ import fastifyStatic from '@fastify/static';
 import { SyncDatabase, validateIncomingSyncPayload, type IncomingOp, type ServerLifeRecord } from './db.js';
 import { BlobStorageError, ServerBlobStore } from './blobs.js';
 import { createSqliteBackup, listSqliteBackups } from './sqliteBackup.js';
+import { auditServerStorage, COMBINED_DIRECTORY, createCombinedServerBackup, listCombinedBackups, verifyCombinedServerBackup } from './disasterRecovery.js';
 import { fetchAndParseRecipeUrl } from './recipeProxy.js';
 import { fetchRemoteIcs, lookupBarcodeOpenFoodFacts } from './icsProxy.js';
 import { ServerAlarmScheduler } from './alarmScheduler.js';
@@ -297,6 +298,14 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
 
   const startedAtMs = Date.now();
   const backupsDir = path.join(dataDir, 'blobs', 'db-backups');
+
+  const combinedBackupsDir = path.join(backupsDir, COMBINED_DIRECTORY);
+  let activeCombinedBackup: ReturnType<typeof createCombinedServerBackup> | undefined;
+  function runCombinedBackup() {
+    activeCombinedBackup ??= createCombinedServerBackup({ dataDir, directory: combinedBackupsDir, version: PLANADAY_SERVER_VERSION })
+      .finally(() => { activeCombinedBackup = undefined; });
+    return activeCombinedBackup;
+  }
 
   function runSqliteBackup() {
     activeBackup ??= createSqliteBackup({
@@ -820,6 +829,43 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     } catch (err) {
       return reply.code(500).send({ ok: false, error: err instanceof Error ? err.message : 'Backup failed' });
     }
+  });
+
+  // Prompt 1.12: combined database + attachment backups (owner only). Sets are verified before publication.
+  app.get('/api/storage/backup/combined', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, true))) return;
+    return reply.send({ ok: true, backups: await listCombinedBackups(combinedBackupsDir).catch(() => []) });
+  });
+
+  app.post('/api/storage/backup/combined', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, true))) return;
+    try {
+      const result = await runCombinedBackup();
+      const { manifest } = result;
+      return reply.send({ ok: true, name: result.name, complete: manifest.complete, createdAt: manifest.createdAt, serverId: manifest.serverId,
+        syncEpoch: manifest.syncEpoch, records: manifest.stats.records, attachments: manifest.blobs.length, attachmentBytes: manifest.blobBytes,
+        missingReferences: manifest.references.missing.length, damagedLeftOut: manifest.references.corruptedInSource.length, placement: manifest.blobPlacement });
+    } catch (err) {
+      const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : 'BACKUP_FAILED';
+      return reply.code(code === 'INSUFFICIENT_STORAGE' ? 507 : 500).send({ ok: false, code, error: err instanceof Error ? err.message : 'Backup failed' });
+    }
+  });
+
+  app.post('/api/storage/backup/verify', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, true))) return;
+    const name = (req.body as { name?: unknown } | undefined)?.name;
+    const sets = await listCombinedBackups(combinedBackupsDir).catch(() => []);
+    const set = typeof name === 'string' ? sets.find(entry => entry.name === name) : sets[0];
+    if (!set) return reply.code(404).send({ ok: false, error: 'No such backup.' });
+    const result = await verifyCombinedServerBackup(path.join(combinedBackupsDir, set.name));
+    return reply.send({ ok: result.ok, name: set.name, problems: result.problems, warnings: result.warnings, createdAt: result.manifest?.createdAt ?? null });
+  });
+
+  app.get('/api/storage/audit', async (req, reply) => {
+    if (!(await requireAuthGuard(req, reply, true))) return;
+    const audit = await auditServerStorage(dataDir);
+    return reply.send({ ok: audit.missing.length === 0 && audit.corrupted.length === 0, referenced: audit.referenced.length,
+      present: audit.present.length, missing: audit.missing, corrupted: audit.corrupted, unreferenced: audit.unreferenced.length });
   });
 
   const blobRecordLookup = (hash: string) => ({

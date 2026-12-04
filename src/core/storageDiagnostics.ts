@@ -1,8 +1,10 @@
 import { db, getStorageHealth, LOCAL_DATABASE_NAME, type DeviceLocalPrefs, type StorageHealth } from './db';
+import { getAlarmDiagnostics } from './alarmAuthority';
 import { detectRuntimePlatform, type NativeBridgeInfo } from './nativeAlarms';
 import { offlineMusicDb } from './offlineMusic';
 import { PLANADAY_RELEASE } from './releaseInfo';
-import type { ServerStorageInfo, SyncStateSnapshot } from './sync';
+import { extractReferencedBlobHashes, type ServerStorageInfo, type SyncStateSnapshot } from './sync';
+import type { persistedTimeState } from './stopwatchService';
 import type { AppSettings } from './types';
 
 export type RuntimePlatform = NativeBridgeInfo['platform'];
@@ -60,6 +62,8 @@ export interface MigrationDiagnostics {
     notificationsEnabled: boolean | null;
     exactAlarmsAllowed: boolean | null;
     enabledAlarms: number;
+    lastReconciledAt: string | null;
+    inexactAlarmCount: number;
   };
   recoveryOptions: string[];
 }
@@ -110,14 +114,27 @@ export interface StorageDiagnosticsSnapshot {
     timeLedger: number;
     drafts: number;
     pendingOutboxOps: number;
+    outboxAwaitingConfirmation: number;
+    outboxBlockedOtherAccount: number;
+    missingAttachmentRefs: number;
+    activeTimers: number;
+    pausedTimers: number;
+    stopwatches: number;
     unresolvedConflicts: number;
     offlineMusicDownloads: number | null;
     offlineMusicRatings: number | null;
     offlineMusicEvents: number | null;
   };
   backups: {
+    backupFormatVersion: string;
     lastLocalBackupAt: string | null;
     lastLocalBackupFormat: 'zip' | 'json' | 'folder' | null;
+    lastVerifiedBackupAt: string | null;
+    lastVerifiedBackupSummary: string | null;
+    lastRestoreAt: string | null;
+    lastRestoreVerified: boolean | null;
+    lastRestoreSummary: string | null;
+    pendingRestoreJournal: { phase: string; startedAt: string; lastError: string | null } | null;
     lastServerBackupAt: string | null;
     lastServerBackupName: string | null;
     lastServerBackupCount: number | null;
@@ -151,14 +168,18 @@ const FIELD_LABEL: Record<string, string> = {
 };
 
 async function collectMigrationDiagnostics(settings: AppSettings): Promise<MigrationDiagnostics> {
-  const [{ readReleaseHistory }, { getCredentialStorageSnapshot }, { getRestoreCheckpointSummary }] = await Promise.all([
+  const [{ readReleaseHistory }, { getCredentialStorageSnapshot }, { getRestoreCheckpointSummary, getPendingRestoreJournal }] = await Promise.all([
     import('./releaseHistory'), import('./credentialStore'), import('./restore'),
   ]);
   const history = readReleaseHistory();
   const credentials = getCredentialStorageSnapshot(db.name);
-  const checkpoint = await getRestoreCheckpointSummary().catch(() => null);
+  const [checkpoint, journal] = await Promise.all([
+    getRestoreCheckpointSummary().catch(() => null),
+    getPendingRestoreJournal().catch(() => null),
+  ]);
   const enabledAlarms = await db.records.where('type').equals('alarm')
     .filter(record => !record.deletedAt && (record.payload as { enabled?: boolean })?.enabled !== false).count().catch(() => 0);
+  const alarmDiag = getAlarmDiagnostics();
   let alarm: { nativeAvailable: boolean; notificationsEnabled?: boolean; canScheduleExactAlarms?: boolean } = { nativeAvailable: false };
   try {
     const { audioCoordinator } = await import('./audioCoordinator');
@@ -170,6 +191,7 @@ async function collectMigrationDiagnostics(settings: AppSettings): Promise<Migra
     alarm = { nativeAvailable: false };
   }
   const recoveryOptions: string[] = [];
+  if (journal) recoveryOptions.push(`An interrupted restore (${journal.phase}) was detected. Open Backup & Export to undo or review without resetting data.`);
   if (credentials.fields.syncAuthToken === 'unreadable') recoveryOptions.push('Sign in again to resume sync. Planner data and settings on this device are kept.');
   if (credentials.status === 'fallback') recoveryOptions.push('An older credential could not migrate. Reopen Planaday to retry protected storage.');
   if (credentials.legacySignInMayBeExposed) recoveryOptions.push('Replace this device’s sign-in from Sync settings. Existing system backups may still contain the old value.');
@@ -201,6 +223,8 @@ async function collectMigrationDiagnostics(settings: AppSettings): Promise<Migra
       notificationsEnabled: typeof alarm.notificationsEnabled === 'boolean' ? alarm.notificationsEnabled : null,
       exactAlarmsAllowed: typeof alarm.canScheduleExactAlarms === 'boolean' ? alarm.canScheduleExactAlarms : null,
       enabledAlarms,
+      lastReconciledAt: alarmDiag.lastSuccessAt ?? null,
+      inexactAlarmCount: alarmDiag.inexactAlarms.length,
     },
     recoveryOptions,
   };
@@ -400,26 +424,28 @@ export async function collectStorageDiagnostics(input: {
 
   // Lightweight on-demand IndexedDB counts (never modifies records or settings)
   const [
-    totalRecords,
-    trashedRecords,
-    blobs,
+    allRecords,
+    blobKeys,
     unsyncedBlobs,
     revisions,
     timeLedger,
     drafts,
-    pendingOutboxOps,
+    allOutboxOps,
     unresolvedConflicts,
+    stopwatchDoc,
+    restoreJournal,
     storageEstimateResult,
   ] = await Promise.all([
-    db.records.count(),
-    db.records.filter((r) => Boolean(r.deletedAt)).count(),
-    db.blobs.count(),
+    db.records.toArray(),
+    db.blobs.toCollection().primaryKeys(),
     db.blobs.filter((b) => !b.synced).count(),
     db.revisions.count(),
     db.timeLedger.count(),
     db.drafts.count(),
-    db.outbox.count(),
+    db.outbox.toArray(),
     db.syncConflicts.filter((c) => !c.resolved).count(),
+    db.settings.get('device-stopwatches') as Promise<{ state?: typeof persistedTimeState } | undefined>,
+    import('./restore').then((m) => m.getPendingRestoreJournal()).catch(() => null),
     (async (): Promise<StorageHealth | null> => {
       if (typeof navigator === 'undefined' || !navigator.storage?.estimate) {
         return input.fallbackStorageHealth ?? null;
@@ -427,6 +453,41 @@ export async function collectStorageDiagnostics(input: {
       return getStorageHealth();
     })(),
   ]);
+  const totalRecords = allRecords.length;
+  const trashedRecords = allRecords.filter((r) => Boolean(r.deletedAt)).length;
+  const blobs = blobKeys.length;
+  const pendingOutboxOps = allOutboxOps.length;
+  const outboxAwaitingConfirmation = allOutboxOps.filter((op) => Boolean(op.requiresServerConfirmation)).length;
+  const outboxBlockedOtherAccount = allOutboxOps.filter(
+    (op) => Boolean(input.settings.signedInUserId && op.originUserId && op.originUserId !== input.settings.signedInUserId)
+  ).length;
+  const presentBlobSet = new Set(blobKeys.map((k) => String(k).toLowerCase()));
+  const missingBlobRefs = new Set<string>();
+  let activeTimers = 0;
+  let pausedTimers = 0;
+  for (const r of allRecords) {
+    if (r.deletedAt) continue;
+    for (const h of extractReferencedBlobHashes(r)) {
+      if (!presentBlobSet.has(h.toLowerCase())) missingBlobRefs.add(h.toLowerCase());
+    }
+    if (r.type === 'timer' && r.status === 'active') {
+      const p = r.payload as { kind?: string; targetEndMs?: number | null } | undefined;
+      if (p?.kind !== 'stopwatch') {
+        if (p?.targetEndMs === null || p?.targetEndMs === undefined) pausedTimers++;
+        else activeTimers++;
+      }
+    }
+  }
+  for (const op of allOutboxOps) {
+    for (const h of op.referencedBlobHashes ?? []) {
+      if (!presentBlobSet.has(h.toLowerCase())) missingBlobRefs.add(h.toLowerCase());
+    }
+  }
+  const missingAttachmentRefs = missingBlobRefs.size;
+  const swState = stopwatchDoc?.state;
+  const stopwatches =
+    (swState && (swState.swRunning || swState.swBaseMs > 0 || (swState.swLaps?.length ?? 0) > 0) ? 1 : 0) +
+    (swState?.extraStopwatches?.length ?? 0);
 
   let offlineMusicDownloads: number | null = null;
   let offlineMusicRatings: number | null = null;
@@ -532,14 +593,29 @@ export async function collectStorageDiagnostics(input: {
       timeLedger,
       drafts,
       pendingOutboxOps,
+      outboxAwaitingConfirmation,
+      outboxBlockedOtherAccount,
+      missingAttachmentRefs,
+      activeTimers,
+      pausedTimers,
+      stopwatches,
       unresolvedConflicts,
       offlineMusicDownloads,
       offlineMusicRatings,
       offlineMusicEvents,
     },
     backups: {
+      backupFormatVersion: 'dayplana-backup-v2 (ZIP manifest v3)',
       lastLocalBackupAt: input.devicePrefs?.lastLocalBackupAt ?? null,
       lastLocalBackupFormat: input.devicePrefs?.lastLocalBackupFormat ?? null,
+      lastVerifiedBackupAt: input.devicePrefs?.lastVerifiedBackupAt ?? null,
+      lastVerifiedBackupSummary: input.devicePrefs?.lastVerifiedBackupSummary ?? null,
+      lastRestoreAt: input.devicePrefs?.lastRestoreAt ?? null,
+      lastRestoreVerified: typeof input.devicePrefs?.lastRestoreVerified === 'boolean' ? input.devicePrefs.lastRestoreVerified : null,
+      lastRestoreSummary: input.devicePrefs?.lastRestoreSummary ?? null,
+      pendingRestoreJournal: restoreJournal
+        ? { phase: restoreJournal.phase, startedAt: restoreJournal.startedAt, lastError: restoreJournal.lastError ?? null }
+        : null,
       lastServerBackupAt: latestServerBackup?.modifiedAt ?? null,
       lastServerBackupName: latestServerBackup?.name ?? null,
       lastServerBackupCount: input.serverStorage ? input.serverStorage.backups.length : null,
@@ -606,18 +682,33 @@ export function formatSanitizedDiagnosticsReport(snapshot: StorageDiagnosticsSna
         ? `${formatByteSize(snapshot.storageHealth.usageBytes)} / ${formatByteSize(snapshot.storageHealth.quotaBytes)} (${(snapshot.storageHealth.percentUsed ?? 0).toFixed(2)}%)`
         : 'Unavailable'
     }`,
-    `Records: ${snapshot.counts.totalRecords} total (${snapshot.counts.activeRecords} active, ${snapshot.counts.trashedRecords} trashed) | Blobs: ${snapshot.counts.blobs} (${snapshot.counts.unsyncedBlobs} unsynced) | Revisions: ${snapshot.counts.revisions} | Time ledger: ${snapshot.counts.timeLedger} | Drafts: ${snapshot.counts.drafts}`,
-    `Pending unsynchronized operations: ${snapshot.counts.pendingOutboxOps} outbox ops | Unresolved conflicts: ${snapshot.counts.unresolvedConflicts}`,
+    `Records: ${snapshot.counts.totalRecords} total (${snapshot.counts.activeRecords} active, ${snapshot.counts.trashedRecords} trashed) | Blobs: ${snapshot.counts.blobs} (${snapshot.counts.unsyncedBlobs} unsynced, ${snapshot.counts.missingAttachmentRefs} missing refs) | Revisions: ${snapshot.counts.revisions} | Time ledger: ${snapshot.counts.timeLedger} | Drafts: ${snapshot.counts.drafts}`,
+    `Pending unsynchronized operations: ${snapshot.counts.pendingOutboxOps} outbox ops (${snapshot.counts.outboxAwaitingConfirmation} awaiting server confirmation, ${snapshot.counts.outboxBlockedOtherAccount} blocked other-account) | Unresolved conflicts: ${snapshot.counts.unresolvedConflicts}`,
+    `Native timers & stopwatches: ${snapshot.counts.activeTimers} active timer(s), ${snapshot.counts.pausedTimers} paused timer(s), ${snapshot.counts.stopwatches} stopwatch(es)`,
     `Offline music metadata: ${
       snapshot.counts.offlineMusicDownloads !== null
         ? `${snapshot.counts.offlineMusicDownloads} downloads, ${snapshot.counts.offlineMusicRatings ?? 0} ratings, ${snapshot.counts.offlineMusicEvents ?? 0} listening events`
         : 'Unavailable'
     }`,
+    `Backup format: ${snapshot.backups.backupFormatVersion}`,
     `Last local backup: ${
       snapshot.backups.lastLocalBackupAt
         ? `${snapshot.backups.lastLocalBackupAt}${snapshot.backups.lastLocalBackupFormat ? ` (${snapshot.backups.lastLocalBackupFormat.toUpperCase()})` : ''}`
         : 'None recorded on this device'
     }`,
+    `Last verified backup: ${
+      snapshot.backups.lastVerifiedBackupAt
+        ? `${snapshot.backups.lastVerifiedBackupAt}${snapshot.backups.lastVerifiedBackupSummary ? ` (${snapshot.backups.lastVerifiedBackupSummary})` : ''}`
+        : 'None verified on this device'
+    }`,
+    `Last restore: ${
+      snapshot.backups.lastRestoreAt
+        ? `${snapshot.backups.lastRestoreAt} (${snapshot.backups.lastRestoreVerified ? 'verified' : 'had issues'}${snapshot.backups.lastRestoreSummary ? ` — ${snapshot.backups.lastRestoreSummary}` : ''})`
+        : 'None recorded on this device'
+    }`,
+    ...(snapshot.backups.pendingRestoreJournal
+      ? [`Interrupted restore journal: phase=${snapshot.backups.pendingRestoreJournal.phase}, started=${snapshot.backups.pendingRestoreJournal.startedAt}`]
+      : []),
     `Last server SQLite backup: ${
       snapshot.backups.lastServerBackupAt
         ? `${snapshot.backups.lastServerBackupAt} (${snapshot.backups.lastServerBackupCount ?? 0} saved)`
@@ -639,7 +730,7 @@ export function formatSanitizedDiagnosticsReport(snapshot: StorageDiagnosticsSna
       `Credential migration: ${m.credentialStorage.migratedAt ?? 'No migration needed this session'}${m.credentialStorage.lastError ? ` | Last error: ${m.credentialStorage.lastError}` : ''}`,
       `Previous backup exposure: ${m.credentialStorage.legacySignInMayBeExposed ? 'Replace this device’s sign-in' : 'Review older authorizations as needed'} | Relay review: ${m.credentialStorage.legacyNotificationMayBeExposed ? 'Recommended' : 'No legacy topic detected'}`,
       `Bound sync server: ${m.boundServer ?? 'None'}${m.syncEpoch !== null ? ` (epoch ${m.syncEpoch})` : ''}`,
-      `Alarm scheduling: ${m.alarmScheduling.enabledAlarms} enabled alarm(s) | Native scheduler: ${m.alarmScheduling.nativeAvailable ? 'Available' : 'Not available on this platform'}${m.alarmScheduling.notificationsEnabled === null ? '' : ` | Notifications: ${m.alarmScheduling.notificationsEnabled ? 'Allowed' : 'Blocked'}`}${m.alarmScheduling.exactAlarmsAllowed === null ? '' : ` | Exact alarms: ${m.alarmScheduling.exactAlarmsAllowed ? 'Allowed' : 'Not allowed'}`}`,
+      `Alarm scheduling: ${m.alarmScheduling.enabledAlarms} enabled alarm(s) | Last reconciled: ${m.alarmScheduling.lastReconciledAt ?? 'Not yet'} | Inexact warnings: ${m.alarmScheduling.inexactAlarmCount} | Native scheduler: ${m.alarmScheduling.nativeAvailable ? 'Available' : 'Not available on this platform'}${m.alarmScheduling.notificationsEnabled === null ? '' : ` | Notifications: ${m.alarmScheduling.notificationsEnabled ? 'Allowed' : 'Blocked'}`}${m.alarmScheduling.exactAlarmsAllowed === null ? '' : ` | Exact alarms: ${m.alarmScheduling.exactAlarmsAllowed ? 'Allowed' : 'Not allowed'}`}`,
       `Last restore checkpoint: ${m.restoreCheckpointAt ?? 'None'}`,
       `Recovery options: ${m.recoveryOptions.join(' / ')}`,
     );

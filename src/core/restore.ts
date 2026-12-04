@@ -13,6 +13,15 @@ import { quietRestoredAlarm } from './alarmSchedule';
 import { PLANADAY_RELEASE } from './releaseInfo';
 import { compareArtistCreditChanges, encodeArtistCreditPolicy, LEGACY_ARTIST_POLICY, readArtistCreditRecord } from './musicArtistCredits';
 import {
+  buildRestoredStopwatchDoc,
+  reconcileNativeStateAfterRestore,
+  sanitizeRestoredTimerRecord,
+  validateNativeStateBackup,
+  type NativeStateRestoreOutcome,
+  type PersistedStopwatchDoc,
+  type ValidatedNativeState,
+} from './nativeStateBackup';
+import {
   blobToArrayBuffer,
   createDefaultSettings,
   createId,
@@ -20,6 +29,7 @@ import {
   getOrInitSettings,
   legacyBlobHash,
   mergeSettingsObject,
+  saveDevicePrefs,
   sha256Hex,
 } from './db';
 import {
@@ -32,7 +42,9 @@ import {
   type RestoreCategory,
   type SettingsRestoreCategory,
 } from './restorePolicy';
-import type { AppSettings, BlobRecord, LifeRecord, RecordType, RevisionRecord, TimeLedgerEntry } from './types';
+import { extractReferencedBlobHashes } from './sync';
+import type { persistedTimeState } from './stopwatchService';
+import type { AppSettings, BlobRecord, LifeRecord, OutboxOp, RecordType, RevisionRecord, SyncConflict, TimeLedgerEntry } from './types';
 import type { MusicBackupPreview, MusicRestoreResult, ValidatedMusicBackup } from './musicBackup';
 
 export type { RestoreCategory } from './restorePolicy';
@@ -49,12 +61,15 @@ export const RESTORE_LIMITS = Object.freeze({
   maxRecordBytes: 4 * 1024 * 1024,
   maxRevisions: 500_000,
   maxLedgerEntries: 500_000,
+  maxOutboxOps: 100_000,
   maxIssuesReported: 50,
 });
 
 const SUPPORTED_FORMAT = 'dayplana-backup-v2';
 const SUPPORTED_MANIFEST_VERSION = 3;
 const RESTORE_CHECKPOINT_ID = 'restore-checkpoint-v1';
+const RESTORE_JOURNAL_ID = 'restore-journal-v1';
+const DEVICE_STOPWATCH_ID = 'device-stopwatches';
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const VALID_ID_RE = /^[^\u0000-\u001f\u007f]{1,200}$/;
 const VALID_WORKSPACE_ID_RE = /^[a-zA-Z0-9._:-]{1,120}$/;
@@ -100,10 +115,81 @@ export class RestoreError extends Error {
 }
 
 export interface RestoreIssue {
-  kind: 'record' | 'revision' | 'timeLedger' | 'attachment' | 'setting' | 'archive';
+  kind: 'record' | 'revision' | 'timeLedger' | 'attachment' | 'setting' | 'archive' | 'outbox' | 'nativeState';
   /** Record id, settings key name, or archive entry name. Never a settings value. */
   ref?: string;
   reason: string;
+}
+
+export interface OutboxBackupPreview {
+  total: number;
+  valid: number;
+  newToQueue: number;
+  alreadyQueued: number;
+  staleOrSuperseded: number;
+  conflicting: number;
+  unauthorized: number;
+  missingAttachmentDeps: number;
+  missingAttachmentHashes: string[];
+  originServerId: string | null;
+  originUserId: string | null;
+  serverMismatch: boolean;
+}
+
+export interface OutboxRestoreResult {
+  restored: number;
+  alreadyQueued: number;
+  skippedStale: number;
+  skippedUnauthorized: number;
+  conflictsRecorded: number;
+  missingAttachmentDeps: number;
+  awaitingServerConfirmation: number;
+}
+
+export interface NativeStateBackupPreview {
+  stopwatchCount: number;
+  runningStopwatchCount: number;
+  lapCount: number;
+  pinnedZoneCount: number;
+  activeTimersInBackup: number;
+  pausedTimersInBackup: number;
+  expiredTimersOnThisDevice: number;
+  alarmsInBackup: number;
+  customSoundBlobCount: number;
+  missingCustomSoundBlobCount: number;
+  clockSkewDetected: boolean;
+}
+
+export interface RestoreRecoveryJournal {
+  id: typeof RESTORE_JOURNAL_ID;
+  restoreId: string;
+  startedAt: string;
+  updatedAt: string;
+  phase: 'planner_commit' | 'music_merge' | 'native_reconcile' | 'verify' | 'completed' | 'failed';
+  mode: RestoreMergeMode;
+  categories: RestoreCategory[];
+  checkpointCreatedAt: string | null;
+  completedSteps: string[];
+  lastError?: string | null;
+}
+
+export interface BackupVerificationResult {
+  ok: boolean;
+  verifiedAt: string;
+  fileKind: 'zip' | 'json';
+  formatVersion: string;
+  manifestVersion: number | null;
+  appVersion: string | null;
+  schemaVersion: number | null;
+  dataDigestVerified: boolean;
+  attachmentsVerified: number;
+  missingAttachments: number;
+  invalidAttachments: number;
+  recordCount: number;
+  outboxOpCount: number;
+  nativeStateIncluded: boolean;
+  warnings: string[];
+  problems: string[];
 }
 
 export interface BackupPreview {
@@ -160,6 +246,12 @@ export interface BackupPreview {
   };
   /** Prompt 1.8: music history and ratings in the backup (null when the backup has none). */
   musicData: MusicBackupPreview | null;
+  /** Prompt 1.12: pending offline synchronization operations in the backup (null when absent). */
+  outbox: OutboxBackupPreview | null;
+  /** Prompt 1.12: logical native stopwatch, timer and alarm state in the backup (null when absent). */
+  nativeState: NativeStateBackupPreview | null;
+  /** Prompt 1.12: explicit exclusions reported by the backup manifest (when present). */
+  exclusions: string[];
   settings: Array<{ id: SettingsRestoreCategory; keysInBackup: number; keysDiffering: number }>;
   categories: Array<{ id: RestoreCategory; label: string; description: string; defaultSelected: boolean; sensitive: boolean; available: boolean }>;
   neverRestored: typeof NEVER_RESTORED;
@@ -193,6 +285,10 @@ interface StagedBackup {
   attachments: StagedAttachment[];
   dataBytes: number;
   music: ValidatedMusicBackup | null;
+  outboxOps: OutboxOp[];
+  outboxOriginServerId: string | null;
+  outboxOriginUserId: string | null;
+  nativeState: ValidatedNativeState | null;
   targetServerId?: string;
   targetUserId?: string;
 }
@@ -224,6 +320,10 @@ export interface RestoreReport {
   attachments: { added: number; alreadyPresent: number; missing: number; invalid: number; inertContent: number };
   /** Prompt 1.8: music history and ratings merged by this restore (null when not restored). */
   musicData: MusicRestoreResult | null;
+  /** Prompt 1.12: portable pending outbox operations merged by this restore (null when not restored). */
+  outbox: OutboxRestoreResult | null;
+  /** Prompt 1.12: logical native state reconciliation outcome (null when not run). */
+  nativeState: NativeStateRestoreOutcome | null;
   settingsKeysChanged: string[];
   credentials: string;
   connection: string;
@@ -243,6 +343,10 @@ interface RestoreCheckpoint {
   replacedRecords: Array<{ previous: LifeRecord; restoredRev: number; expectedStamp?: string }>;
   /** Ids and restored revisions of records the restore added. */
   addedRecords: Array<{ id: string; rev: number; expectedStamp?: string }>;
+  /** Prompt 1.12: outbox opIds added during restore (for clean undo). */
+  addedOutboxOpIds?: string[];
+  /** Prompt 1.12: previous device-stopwatches state before restore (for clean undo). */
+  previousStopwatches?: PersistedStopwatchDoc | null;
   /** Previous values of non-secret settings keys the restore changed. */
   previousSettings: Partial<AppSettings>;
   restoredSettings: Partial<AppSettings>;
@@ -295,6 +399,59 @@ function isZip(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05);
 }
 
+/**
+ * Scan raw ZIP Central Directory headers before unzipSync because fflate merges duplicate entry names
+ * silently. Rejects any ZIP containing duplicate paths (Section 12 archive integrity protection).
+ */
+function scanZipDuplicateEntries(bytes: Uint8Array): void {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const len = bytes.byteLength;
+  const minEocd = Math.max(0, len - 65_557);
+  let eocdOffset = -1;
+  for (let i = len - 22; i >= minEocd; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  const seen = new Set<string>();
+  const checkName = (rawName: string) => {
+    const normalized = rawName.replace(/\\/g, '/').replace(/^\.\//, '');
+    const key = (normalized === 'dayplana-data.json' || normalized === 'manifest.json')
+      ? normalized.toLowerCase()
+      : normalized;
+    if (seen.has(key)) {
+      throw new RestoreError(`The backup ZIP contains a duplicate archive entry (${safeRef(rawName) ?? 'entry'}) and was rejected.`, 'DUPLICATE_ZIP_ENTRY');
+    }
+    seen.add(key);
+  };
+
+  if (eocdOffset >= 0) {
+    const cdSize = view.getUint32(eocdOffset + 12, true);
+    const cdOffset = view.getUint32(eocdOffset + 16, true);
+    if (cdOffset !== 0xffffffff && cdSize !== 0xffffffff && cdOffset + cdSize <= len) {
+      let pos = cdOffset;
+      const end = cdOffset + cdSize;
+      let count = 0;
+      while (pos + 46 <= end) {
+        if (view.getUint32(pos, true) !== 0x02014b50) break;
+        count++;
+        if (count > RESTORE_LIMITS.maxZipEntries) {
+          throw new RestoreError('The backup contains too many files.', 'TOO_MANY_ENTRIES');
+        }
+        const nameLen = view.getUint16(pos + 28, true);
+        const extraLen = view.getUint16(pos + 30, true);
+        const commentLen = view.getUint16(pos + 32, true);
+        if (pos + 46 + nameLen > end) break;
+        const name = strFromU8(bytes.subarray(pos + 46, pos + 46 + nameLen));
+        checkName(name);
+        pos += 46 + nameLen + extraLen + commentLen;
+      }
+      return;
+    }
+  }
+}
+
 function describeZipEntryName(name: string): string {
   if (/(^|[\\/])\.\.([\\/]|$)/.test(name)) return 'path traversal';
   if (/^[\\/]/.test(name) || /^[a-z]:/i.test(name)) return 'absolute path';
@@ -327,6 +484,8 @@ async function readArchive(file: Blob, maxExpandedBytes: number): Promise<Parsed
       dataDigestVerified: false, legacyDigest: false, zipBlobs: new Map(), archiveIssues, removedKeys: 0,
     };
   }
+
+  scanZipDuplicateEntries(bytes);
 
   let entries = 0;
   let declaredBytes = 0;
@@ -453,6 +612,65 @@ function validateLedgerEntry(raw: unknown): TimeLedgerEntry | string {
   if (typeof raw.activeSeconds !== 'number' || !Number.isFinite(raw.activeSeconds) || raw.activeSeconds < 0) return 'Invalid duration';
   if (typeof raw.date !== 'string' || raw.date.length > 32) return 'Invalid date';
   return raw as unknown as TimeLedgerEntry;
+}
+
+function validateOutboxEntry(
+  raw: unknown,
+  sectionDefaults: { originServerId: string | null; originUserId: string | null }
+): { op?: OutboxOp; reason?: string } {
+  if (!isPlainObject(raw)) return { reason: 'Outbox entry is not an object' };
+  const opId = typeof raw.opId === 'string' ? raw.opId : '';
+  if (!VALID_ID_RE.test(opId) || opId.trim() !== opId) return { reason: 'Invalid outbox opId' };
+  const recordId = typeof raw.recordId === 'string' ? raw.recordId : '';
+  if (!VALID_ID_RE.test(recordId) || recordId.trim() !== recordId) return { reason: 'Invalid outbox recordId' };
+  const operation = raw.operation;
+  if (operation !== 'upsert' && operation !== 'delete') return { reason: 'Invalid outbox operation type' };
+  if (typeof raw.baseRev !== 'number' || !Number.isInteger(raw.baseRev) || raw.baseRev < 0) return { reason: 'Invalid outbox baseRev' };
+  if (!isValidTimestamp(raw.createdAt)) return { reason: 'Invalid outbox createdAt timestamp' };
+  const attempts = typeof raw.attempts === 'number' && Number.isInteger(raw.attempts) && raw.attempts >= 0 ? Math.min(raw.attempts, 1000) : 0;
+
+  let record: LifeRecord | undefined;
+  if (raw.record !== undefined && raw.record !== null) {
+    const validated = validateRecord(raw.record);
+    if (!validated.record) return { reason: validated.reason ?? `Unsupported outbox record (${validated.unsupported ?? 'unknown'})` };
+    if (validated.record.id !== recordId) return { reason: 'Outbox record.id does not match recordId' };
+    record = validated.record;
+  } else if (operation === 'upsert') {
+    return { reason: 'Upsert outbox operation is missing its record payload' };
+  }
+
+  const originServerId = typeof raw.originServerId === 'string' && raw.originServerId.trim() ? raw.originServerId.slice(0, 120) : sectionDefaults.originServerId;
+  const originUserId = typeof raw.originUserId === 'string' && raw.originUserId.trim()
+    ? raw.originUserId.slice(0, 180)
+    : record?.ownerUserId ?? sectionDefaults.originUserId;
+  const originWorkspaceId = typeof raw.originWorkspaceId === 'string' && VALID_WORKSPACE_ID_RE.test(raw.originWorkspaceId)
+    ? raw.originWorkspaceId
+    : record?.workspaceId ?? null;
+  const originDeviceId = typeof raw.originDeviceId === 'string' && raw.originDeviceId.trim()
+    ? raw.originDeviceId.slice(0, 180)
+    : record?.deviceId ?? null;
+  const rawRefs = Array.isArray(raw.referencedBlobHashes)
+    ? raw.referencedBlobHashes.filter((h): h is string => typeof h === 'string' && BLOB_HASH_RE.test(h)).map(h => h.toLowerCase())
+    : [];
+  const extractedRefs = record ? extractReferencedBlobHashes(record) : [];
+  const referencedBlobHashes = [...new Set([...rawRefs, ...extractedRefs])].sort();
+
+  return {
+    op: {
+      opId,
+      recordId,
+      operation,
+      ...(record ? { record } : {}),
+      baseRev: raw.baseRev,
+      createdAt: raw.createdAt,
+      attempts,
+      originServerId,
+      originUserId,
+      originWorkspaceId,
+      originDeviceId,
+      referencedBlobHashes,
+    },
+  };
 }
 
 function settingTypeMatches(value: unknown, reference: unknown): boolean {
@@ -744,6 +962,165 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
     if (musicPreview?.otherAccountRows) warnings.push(`${musicPreview.otherAccountRows} music history entr${musicPreview.otherAccountRows === 1 ? 'y belongs' : 'ies belong'} to another account and will not be restored.`);
   }
 
+  // Prompt 1.12: portable pending outbox validation and preview (read-only).
+  const availableBlobHashes = new Set<string>(attachments.map(blob => blob.hash.toLowerCase()));
+  const localBlobKeys = (await db.blobs.toCollection().primaryKeys()).map(k => String(k).toLowerCase());
+  for (const k of localBlobKeys) availableBlobHashes.add(k);
+
+  const stagedOutboxOps: OutboxOp[] = [];
+  let outboxPreview: OutboxBackupPreview | null = null;
+  let outboxOriginServerId: string | null = null;
+  let outboxOriginUserId: string | null = null;
+  if (payload.pendingOutbox !== undefined && payload.pendingOutbox !== null) {
+    if (!isPlainObject(payload.pendingOutbox) || !Array.isArray(payload.pendingOutbox.operations)) {
+      issues.push({ kind: 'outbox', reason: 'Pending outbox section is not valid' });
+    } else {
+      const rawOps = payload.pendingOutbox.operations;
+      if (rawOps.length > RESTORE_LIMITS.maxOutboxOps) {
+        throw new RestoreError('The backup contains more pending sync operations than can be restored at once.', 'TOO_MANY_OUTBOX_OPS');
+      }
+      outboxOriginServerId = typeof payload.pendingOutbox.originServerId === 'string' && payload.pendingOutbox.originServerId.trim()
+        ? payload.pendingOutbox.originServerId.slice(0, 120)
+        : (isPlainObject(payload.settings) && typeof payload.settings.signedInServerId === 'string' ? payload.settings.signedInServerId : null);
+      outboxOriginUserId = typeof payload.pendingOutbox.originUserId === 'string' && payload.pendingOutbox.originUserId.trim()
+        ? payload.pendingOutbox.originUserId.slice(0, 180)
+        : (isPlainObject(payload.settings) && typeof payload.settings.signedInUserId === 'string' ? payload.settings.signedInUserId : null);
+
+      const seenOpIds = new Set<string>();
+      for (let i = 0; i < rawOps.length; i++) {
+        const validated = validateOutboxEntry(rawOps[i], { originServerId: outboxOriginServerId, originUserId: outboxOriginUserId });
+        if (!validated.op) {
+          issues.push({ kind: 'outbox', ref: safeRef((rawOps[i] as { opId?: unknown })?.opId) ?? `#${i + 1}`, reason: validated.reason ?? 'Invalid outbox operation' });
+          continue;
+        }
+        if (seenOpIds.has(validated.op.opId)) continue;
+        seenOpIds.add(validated.op.opId);
+        stagedOutboxOps.push(validated.op);
+      }
+
+      const [existingOutbox, localTargetRecords] = await Promise.all([
+        stagedOutboxOps.length ? db.outbox.bulkGet(stagedOutboxOps.map(op => op.opId)) : Promise.resolve([]),
+        stagedOutboxOps.length ? db.records.bulkGet(stagedOutboxOps.map(op => op.recordId)) : Promise.resolve([]),
+      ]);
+      const allowedWorkspaces = new Set([
+        ...(current?.workspaces ?? []).map(ws => ws.id),
+        ...(current?.activeWorkspaceId ? [current.activeWorkspaceId] : []),
+      ]);
+      const currentServerId = current?.signedInServerId ?? current?.lastSyncServerId ?? null;
+      let newToQueue = 0;
+      let alreadyQueued = 0;
+      let staleOrSuperseded = 0;
+      let outboxConflicting = 0;
+      let outboxUnauthorized = 0;
+      const missingDepHashes = new Set<string>();
+
+      stagedOutboxOps.forEach((op, idx) => {
+        const inQueue = existingOutbox[idx];
+        const localRec = localTargetRecords[idx];
+        const opWs = op.originWorkspaceId ?? op.record?.workspaceId ?? null;
+        if (current?.signedInUserId && (
+          (op.originUserId && op.originUserId !== current.signedInUserId) ||
+          (op.record?.ownerUserId && op.record.ownerUserId !== current.signedInUserId) ||
+          (opWs && allowedWorkspaces.size > 0 && !allowedWorkspaces.has(opWs)) ||
+          (localRec?.ownerUserId && localRec.ownerUserId !== current.signedInUserId)
+        )) {
+          outboxUnauthorized++;
+          return;
+        }
+        if (inQueue) {
+          alreadyQueued++;
+          return;
+        }
+        if (localRec) {
+          if (op.operation === 'upsert' && op.record) {
+            if (localRec.deletedAt && !op.record.deletedAt) {
+              if (Date.parse(op.record.updatedAt) > Date.parse(localRec.updatedAt)) outboxConflicting++;
+              else staleOrSuperseded++;
+              return;
+            }
+            const ord = recordOrder(op.record, localRec);
+            if (ord < 0) {
+              staleOrSuperseded++;
+              return;
+            }
+            if (ord === 0 && !sameRecord(op.record, localRec)) {
+              outboxConflicting++;
+              return;
+            }
+          } else if (op.operation === 'delete') {
+            if (localRec.deletedAt && localRec.rev >= op.baseRev + 1) {
+              staleOrSuperseded++;
+              return;
+            }
+            if (!localRec.deletedAt && localRec.rev > op.baseRev && Date.parse(localRec.updatedAt) > Date.parse(op.createdAt)) {
+              outboxConflicting++;
+              return;
+            }
+          }
+        }
+        newToQueue++;
+        for (const h of op.referencedBlobHashes ?? []) {
+          if (!availableBlobHashes.has(h.toLowerCase())) missingDepHashes.add(h.toLowerCase());
+        }
+      });
+
+      const serverMismatch = Boolean(outboxOriginServerId && currentServerId && outboxOriginServerId !== currentServerId);
+      outboxPreview = {
+        total: rawOps.length,
+        valid: stagedOutboxOps.length,
+        newToQueue,
+        alreadyQueued,
+        staleOrSuperseded,
+        conflicting: outboxConflicting,
+        unauthorized: outboxUnauthorized,
+        missingAttachmentDeps: missingDepHashes.size,
+        missingAttachmentHashes: [...missingDepHashes].slice(0, RESTORE_LIMITS.maxIssuesReported),
+        originServerId: outboxOriginServerId,
+        originUserId: outboxOriginUserId,
+        serverMismatch,
+      };
+      if (outboxUnauthorized) {
+        warnings.push(`${outboxUnauthorized} pending sync operation(s) belong to another account or unauthorized workspace and will not be restored.`);
+      }
+      if (missingDepHashes.size) {
+        warnings.push(`${missingDepHashes.size} attachment file(s) referenced by pending offline changes are not available in this backup or on this device.`);
+      }
+      if (serverMismatch && newToQueue > 0) {
+        warnings.push('Pending offline changes in this backup were created for a different sync server and will wait for explicit confirmation before replaying.');
+      }
+    }
+  }
+
+  // Prompt 1.12: logical native state validation and preview (stopwatches, active timers, alarms, custom sounds).
+  const validatedNativeState = validateNativeStateBackup(payload.nativeState, {
+    records,
+    settings,
+    availableBlobHashes,
+  });
+  let nativeStatePreview: NativeStateBackupPreview | null = null;
+  if (validatedNativeState) {
+    for (const w of validatedNativeState.warnings) warnings.push(w);
+    for (const bad of validatedNativeState.invalidEntries) {
+      issues.push({ kind: 'nativeState', ref: bad.ref, reason: bad.reason });
+    }
+    nativeStatePreview = {
+      stopwatchCount: validatedNativeState.stopwatchCount,
+      runningStopwatchCount: validatedNativeState.runningStopwatchCount,
+      lapCount: validatedNativeState.lapCount,
+      pinnedZoneCount: validatedNativeState.pinnedZoneCount,
+      activeTimersInBackup: validatedNativeState.activeTimersInBackup,
+      pausedTimersInBackup: validatedNativeState.pausedTimersInBackup,
+      expiredTimersOnThisDevice: validatedNativeState.expiredTimersOnThisDevice,
+      alarmsInBackup: validatedNativeState.alarmsInBackup,
+      customSoundBlobCount: validatedNativeState.customSoundBlobHashes.length,
+      missingCustomSoundBlobCount: validatedNativeState.missingCustomSoundBlobHashes.length,
+      clockSkewDetected: validatedNativeState.clockSkewDetected,
+    };
+  }
+  const exclusions = Array.isArray(archive.manifest?.exclusions)
+    ? (archive.manifest!.exclusions as unknown[]).filter((s): s is string => typeof s === 'string').slice(0, 20)
+    : [];
+
   const settingsSummary = RESTORE_CATEGORIES.filter(c => !DATA_RESTORE_CATEGORIES.has(c.id)).map(category => {
     const keys = (Object.keys(settings) as Array<keyof AppSettings>).filter(key => SETTINGS_KEY_CLASS[key] === category.id);
     const differing = keys.filter(key => JSON.stringify(settings[key]) !== JSON.stringify(current?.[key])).length;
@@ -783,11 +1160,35 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
   const sufficient = availableBytes === null ? null : availableBytes >= Math.ceil(estimatedBytes * 1.2);
   if (sufficient === false) warnings.push('This device may not have enough free storage for this restore.');
 
+  const hasNativeStateData = Boolean(
+    validatedNativeState && (
+      validatedNativeState.stopwatchCount > 0 ||
+      validatedNativeState.pinnedZoneCount > 0 ||
+      validatedNativeState.activeTimersInBackup > 0 ||
+      validatedNativeState.pausedTimersInBackup > 0 ||
+      validatedNativeState.expiredTimersOnThisDevice > 0 ||
+      validatedNativeState.alarmsInBackup > 0 ||
+      validatedNativeState.customSoundBlobHashes.length > 0
+    )
+  );
+  const hasMusicData = Boolean(
+    musicPreview &&
+    musicPreview.events +
+      musicPreview.ratings +
+      musicPreview.deviceRatings +
+      (musicPreview.smartPlaylists ?? 0) +
+      (musicPreview.savedQueues ?? 0) +
+      (musicPreview.trackAnnotations ?? 0) +
+      (musicPreview.excludedDuplicates ?? 0) > 0
+  );
+
   const available = (id: RestoreCategory) => {
     if (id === 'records') return plannerRecords.length > 0 || revisions.length > 0 || timeLedger.length > 0;
     if (id === 'attachments') return plannerAttachments.length > 0;
+    if (id === 'outbox') return stagedOutboxOps.length > 0;
+    if (id === 'native_state') return hasNativeStateData;
     if (id === 'music_artwork') return artworkOverrideRecords.length > 0;
-    if (id === 'music_data') return Boolean(musicPreview && musicPreview.events + musicPreview.ratings + musicPreview.deviceRatings > 0);
+    if (id === 'music_data') return hasMusicData;
     return settingsSummary.some(entry => entry.id === id && entry.keysInBackup > 0);
   };
   const preview: BackupPreview = {
@@ -823,6 +1224,9 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
       assetsBytes: artworkAssets.reduce((sum, blob) => sum + blob.size, 0),
     },
     musicData: musicPreview,
+    outbox: outboxPreview,
+    nativeState: nativeStatePreview,
+    exclusions,
     settings: settingsSummary,
     categories: RESTORE_CATEGORIES.map(category => ({ ...category, available: available(category.id) })),
     neverRestored: NEVER_RESTORED,
@@ -838,15 +1242,17 @@ export async function prepareBackupRestore(file: Blob, options: { maxExpandedByt
     canRestore: true,
     blockingReason: null,
   };
-  const hasMusic = Boolean(musicPreview && musicPreview.events + musicPreview.ratings + musicPreview.deviceRatings > 0);
-  if (!records.length && !Object.keys(settings).length && !attachments.length && !revisions.length && !timeLedger.length && !hasMusic) {
+  if (!records.length && !Object.keys(settings).length && !attachments.length && !revisions.length && !timeLedger.length && !hasMusicData && !stagedOutboxOps.length && !hasNativeStateData) {
     preview.canRestore = false;
     preview.blockingReason = 'The backup contains nothing this version can restore.';
   }
   return {
     preview,
-    staged: { records, revisions, timeLedger, settings, attachments, dataBytes: archive.dataBytes, music,
-      targetServerId: current?.signedInServerId ?? undefined, targetUserId: current?.signedInUserId ?? undefined },
+    staged: {
+      records, revisions, timeLedger, settings, attachments, dataBytes: archive.dataBytes, music,
+      outboxOps: stagedOutboxOps, outboxOriginServerId, outboxOriginUserId, nativeState: validatedNativeState,
+      targetServerId: current?.signedInServerId ?? undefined, targetUserId: current?.signedInUserId ?? undefined,
+    },
   };
 }
 
@@ -927,7 +1333,7 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
   const skipped: RestoreReport['categoriesSkipped'] = [];
   const warnings = [...preview.warnings];
 
-  if (preview.accountMismatch && (requested.has('records') || requested.has('attachments') || requested.has('music_artwork'))) {
+  if (preview.accountMismatch && (requested.has('records') || requested.has('attachments') || requested.has('music_artwork') || requested.has('outbox'))) {
     throw new RestoreError('Sign in to the account that created this backup before restoring it.', 'ACCOUNT_MISMATCH');
   }
   const artworkBlobHashes = new Set<string>();
@@ -983,25 +1389,43 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
   const records: RestoreReport['records'] = { added: 0, updated: 0, replaced: 0, keptNewerOnDevice: 0,
     unchanged: 0, conflictsKeptLocal: 0, alarmsKeptOff: 0, unauthorized: 0 };
   const attachments = { added: 0, alreadyPresent: 0, missing: preview.attachments.missing, invalid: preview.attachments.invalid, inertContent: 0 };
+  const outboxBox: { value: OutboxRestoreResult | null } = { value: null };
+  let stopwatchesRestored = false;
+  let clockSkewClamped = false;
+  let expiredTimersMarkedDone = 0;
+  let pausedTimersPreserved = 0;
   let revisionsAdded = 0;
   let timeLedgerAdded = 0;
   const written: LifeRecord[] = [];
+  const writtenOutboxOpIds: string[] = [];
   let settingsKeysChanged: string[] = [];
   let expectedSettings: Partial<AppSettings> = {};
   let checkpointCreatedAt: string | null = null;
+  const restoreId = createId('rst');
   const hasPlannerRecords = staged.records.some(r => r.type !== 'music_artwork_override') || staged.revisions.length > 0 || staged.timeLedger.length > 0;
   const hasArtworkOverrides = staged.records.some(r => r.type === 'music_artwork_override');
   const restoreAnyRecords = selectedRecords.length > 0 || (requested.has('records') && (staged.revisions.length > 0 || staged.timeLedger.length > 0));
   const restoreAttachments = selectedAttachments.length > 0;
+  const restoreOutbox = requested.has('outbox') && staged.outboxOps.length > 0;
+  const restoreNativeState = requested.has('native_state') && Boolean(staged.nativeState);
   if (requested.has('attachments') && !staged.attachments.some(b => !artworkBlobHashes.has(b.hash.toLowerCase()) || plannerBlobRefs.has(b.hash.toLowerCase()))) {
     skipped.push({ id: 'attachments', reason: 'The backup contains no attachment files.' });
   }
   if (requested.has('music_artwork') && !hasArtworkOverrides) {
     skipped.push({ id: 'music_artwork', reason: 'The backup contains no manual music covers.' });
   }
+  if (requested.has('outbox') && staged.outboxOps.length === 0) {
+    skipped.push({ id: 'outbox', reason: 'The backup contains no pending offline changes.' });
+  }
+  if (requested.has('native_state') && !staged.nativeState) {
+    skipped.push({ id: 'native_state', reason: 'The backup contains no native stopwatch or timer state.' });
+  }
 
-  await db.transaction('rw', [db.records, db.revisions, db.timeLedger, db.settings, db.outbox, db.blobs], async () => {
-    const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const needsPostCommitSteps = requested.has('music_data') || restoreNativeState || restoreAnyRecords;
+
+  await db.transaction('rw', [db.records, db.revisions, db.timeLedger, db.settings, db.outbox, db.blobs, db.syncConflicts], async () => {
+    const now = new Date(nowMs).toISOString();
     const current = await getOrInitSettings();
     if ((current.signedInServerId ?? undefined) !== staged.targetServerId || (current.signedInUserId ?? undefined) !== staged.targetUserId) {
       throw new RestoreError('The signed-in account changed. Preview the backup again in the current account.', 'ACCOUNT_MISMATCH');
@@ -1011,15 +1435,15 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     }
     const checkpoint: RestoreCheckpoint = {
       id: RESTORE_CHECKPOINT_ID, createdAt: now, appVersion: PLANADAY_RELEASE.version,
-      replacedRecords: [], addedRecords: [], previousSettings: {}, restoredSettings: {},
+      replacedRecords: [], addedRecords: [], addedOutboxOpIds: [], previousSettings: {}, restoredSettings: {},
     };
+    const allowedWorkspaces = new Set(current.workspaces.map(workspace => workspace.id));
+    allowedWorkspaces.add(current.activeWorkspaceId);
 
     if (restoreAnyRecords) {
       const existing = selectedRecords.length ? await db.records.bulkGet(selectedRecords.map(record => record.id)) : [];
       const toWrite: LifeRecord[] = [];
       const priorRecords = new Map(existing.filter(record => record !== undefined).map(record => [record.id, record]));
-      const allowedWorkspaces = new Set(current.workspaces.map(workspace => workspace.id));
-      allowedWorkspaces.add(current.activeWorkspaceId);
       const unauthorized = new Set<string>();
       selectedRecords.forEach((backupRecord, index) => {
         const local = existing[index];
@@ -1085,7 +1509,10 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
         if (!next) return;
         const quiet = quietRestoredAlarm(next, local);
         if (quiet !== next) records.alarmsKeptOff++;
-        toWrite.push(quiet);
+        const timerChecked = sanitizeRestoredTimerRecord(quiet, nowMs);
+        if (timerChecked.disposition === 'expired_done') expiredTimersMarkedDone++;
+        else if (timerChecked.disposition === 'paused_preserved') pausedTimersPreserved++;
+        toWrite.push(timerChecked.record);
       });
       for (let i = 0; i < toWrite.length; i += 128) {
         const batch = toWrite.slice(i, i + 128);
@@ -1133,6 +1560,177 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
       attachments.added = fresh.length;
     }
 
+    // Prompt 1.12: portable outbox restoration preserving exact opId, ordering, ownership & conflict safety.
+    if (restoreOutbox) {
+      const outboxResult: OutboxRestoreResult = {
+        restored: 0,
+        alreadyQueued: 0,
+        skippedStale: 0,
+        skippedUnauthorized: 0,
+        conflictsRecorded: 0,
+        missingAttachmentDeps: 0,
+        awaitingServerConfirmation: 0,
+      };
+      outboxBox.value = outboxResult;
+      const currentServerId = current.signedInServerId ?? current.lastSyncServerId ?? null;
+      const existingOutbox = await db.outbox.bulkGet(staged.outboxOps.map(op => op.opId));
+      const existingByRecord = new Map<string, OutboxOp>();
+      for (const row of await db.outbox.toArray()) existingByRecord.set(row.recordId, row);
+      const writtenById = new Map<string, LifeRecord>(written.map(r => [r.id, r]));
+      const missingDepSet = new Set<string>();
+      const opsToPut: OutboxOp[] = [];
+      const blobsToMarkUnsynced = new Set<string>();
+      const conflictsToPut: SyncConflict[] = [];
+
+      for (let i = 0; i < staged.outboxOps.length; i++) {
+        const op = staged.outboxOps[i];
+        const localRec = writtenById.get(op.recordId) ?? (await db.records.get(op.recordId));
+        const opWs = op.originWorkspaceId ?? op.record?.workspaceId ?? null;
+        if (current.signedInUserId && (
+          (op.originUserId && op.originUserId !== current.signedInUserId) ||
+          (op.record?.ownerUserId && op.record.ownerUserId !== current.signedInUserId) ||
+          (opWs && !allowedWorkspaces.has(opWs)) ||
+          (localRec?.ownerUserId && localRec.ownerUserId !== current.signedInUserId)
+        )) {
+          outboxResult.skippedUnauthorized++;
+          continue;
+        }
+        if (existingOutbox[i]) {
+          outboxResult.alreadyQueued++;
+          continue;
+        }
+        // If another outbox op already exists locally for this recordId with same or newer state, keep it idempotently.
+        const existingLocalForRec = existingByRecord.get(op.recordId);
+        if (existingLocalForRec && existingLocalForRec.createdAt >= op.createdAt && existingLocalForRec.opId !== op.opId) {
+          outboxResult.skippedStale++;
+          continue;
+        }
+        if (localRec) {
+          if (op.operation === 'upsert' && op.record) {
+            if (localRec.deletedAt && !op.record.deletedAt) {
+              // Never resurrect a deleted record silently! Preserve deletion and record conflict if edit is newer.
+              if (Date.parse(op.record.updatedAt) > Date.parse(localRec.updatedAt)) {
+                conflictsToPut.push({
+                  id: createId('conf'),
+                  recordId: op.recordId,
+                  localRecord: localRec,
+                  remoteRecord: op.record,
+                  createdAt: now,
+                  resolved: false,
+                });
+                outboxResult.conflictsRecorded++;
+              } else {
+                outboxResult.skippedStale++;
+              }
+              continue;
+            }
+            const ord = recordOrder(op.record, localRec);
+            if (ord < 0) {
+              outboxResult.skippedStale++;
+              continue;
+            }
+            if (ord === 0 && !sameRecord(op.record, localRec)) {
+              conflictsToPut.push({
+                id: createId('conf'),
+                recordId: op.recordId,
+                localRecord: localRec,
+                remoteRecord: op.record,
+                createdAt: now,
+                resolved: false,
+              });
+              outboxResult.conflictsRecorded++;
+              continue;
+            }
+          } else if (op.operation === 'delete') {
+            if (localRec.deletedAt && localRec.rev >= op.baseRev + 1) {
+              outboxResult.skippedStale++;
+              continue;
+            }
+            if (!localRec.deletedAt && localRec.rev > op.baseRev && Date.parse(localRec.updatedAt) > Date.parse(op.createdAt)) {
+              conflictsToPut.push({
+                id: createId('conf'),
+                recordId: op.recordId,
+                localRecord: localRec,
+                remoteRecord: op.record ?? { ...localRec, deletedAt: op.createdAt, updatedAt: op.createdAt },
+                createdAt: now,
+                resolved: false,
+              });
+              outboxResult.conflictsRecorded++;
+              continue;
+            }
+          }
+        }
+
+        const opOriginServer = op.originServerId ?? staged.outboxOriginServerId;
+        const requiresServerConfirmation = Boolean(opOriginServer && currentServerId && opOriginServer !== currentServerId);
+        if (requiresServerConfirmation) outboxResult.awaitingServerConfirmation++;
+
+        const sanitizedOpRecord = op.record
+          ? sanitizeRestoredTimerRecord(quietRestoredAlarm(op.record, localRec), nowMs).record
+          : undefined;
+        const restoredOp: OutboxOp = {
+          opId: op.opId,
+          recordId: op.recordId,
+          operation: op.operation,
+          ...(sanitizedOpRecord ? { record: sanitizedOpRecord } : {}),
+          baseRev: op.baseRev,
+          createdAt: op.createdAt,
+          attempts: 0,
+          originServerId: opOriginServer,
+          originUserId: op.originUserId ?? staged.outboxOriginUserId,
+          originWorkspaceId: opWs,
+          originDeviceId: op.originDeviceId ?? null,
+          referencedBlobHashes: op.referencedBlobHashes ?? [],
+          restoredFromBackupAt: now,
+          ...(requiresServerConfirmation ? { requiresServerConfirmation: true } : {}),
+        };
+        opsToPut.push(restoredOp);
+        writtenOutboxOpIds.push(op.opId);
+        checkpoint.addedOutboxOpIds!.push(op.opId);
+        outboxResult.restored++;
+
+        for (const h of restoredOp.referencedBlobHashes ?? []) {
+          const presentBlob = await db.blobs.get(h);
+          if (presentBlob) {
+            if (presentBlob.synced) blobsToMarkUnsynced.add(h);
+          } else {
+            missingDepSet.add(h);
+          }
+        }
+
+        // If `records` wasn't restored or didn't contain this pending record yet, keep local DB consistent with the pending op.
+        if (sanitizedOpRecord && (!localRec || recordOrder(sanitizedOpRecord, localRec) > 0)) {
+          await db.records.put(sanitizedOpRecord);
+          if (!writtenById.has(sanitizedOpRecord.id)) {
+            written.push(sanitizedOpRecord);
+            writtenById.set(sanitizedOpRecord.id, sanitizedOpRecord);
+          }
+        }
+      }
+
+      if (opsToPut.length) await db.outbox.bulkPut(opsToPut);
+      if (conflictsToPut.length) await db.syncConflicts.bulkPut(conflictsToPut);
+      for (const h of blobsToMarkUnsynced) {
+        const b = await db.blobs.get(h);
+        if (b && b.synced) await db.blobs.put({ ...b, synced: false });
+      }
+      outboxResult.missingAttachmentDeps = missingDepSet.size;
+      if (outboxResult.conflictsRecorded > 0) {
+        warnings.push(`${outboxResult.conflictsRecorded} pending offline operation(s) conflicted with newer local changes or deletions and were saved to Sync Conflicts for review.`);
+      }
+    }
+
+    // Prompt 1.12: restore stopwatches & pinned zones inside the same atomic planner transaction.
+    if (restoreNativeState && staged.nativeState) {
+      const prevSw = (await db.settings.get(DEVICE_STOPWATCH_ID)) as unknown as PersistedStopwatchDoc | undefined;
+      checkpoint.previousStopwatches = prevSw ? structuredClone(prevSw) : null;
+      const reconstructed = buildRestoredStopwatchDoc(staged.nativeState.section, prevSw, mode, nowMs);
+      clockSkewClamped = reconstructed.clockSkewClamped;
+      for (const w of reconstructed.warnings) warnings.push(w);
+      await db.settings.put(reconstructed.doc as unknown as AppSettings);
+      stopwatchesRestored = true;
+    }
+
     const patch: Partial<AppSettings> = { ...buildSettingsPatch(staged.settings, current, requested), ...connectionPatch };
     for (const key of Object.keys(patch) as Array<keyof AppSettings>) {
       if (JSON.stringify(patch[key]) === JSON.stringify(current[key])) delete patch[key];
@@ -1142,7 +1740,7 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
       (checkpoint.previousSettings as Record<string, unknown>)[key] = current[key];
     }
     checkpoint.restoredSettings = patch;
-    const dataChanged = written.length > 0 || attachments.added > 0;
+    const dataChanged = written.length > 0 || attachments.added > 0 || writtenOutboxOpIds.length > 0 || stopwatchesRestored;
     if (settingsKeysChanged.length || dataChanged) {
       const next = mergeSettingsObject(current, {
         ...patch,
@@ -1152,11 +1750,36 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
       expectedSettings = Object.fromEntries(settingsKeysChanged.map(key => [key, next[key as keyof AppSettings]]));
       await db.settings.put(next);
     }
-    if (written.length || settingsKeysChanged.length) {
+    if (written.length || settingsKeysChanged.length || writtenOutboxOpIds.length || stopwatchesRestored) {
       await db.settings.put(checkpoint as unknown as AppSettings);
       checkpointCreatedAt = now;
     }
+    if (needsPostCommitSteps && dataChanged) {
+      const journal: RestoreRecoveryJournal = {
+        id: RESTORE_JOURNAL_ID,
+        restoreId,
+        startedAt,
+        updatedAt: now,
+        phase: requested.has('music_data') ? 'music_merge' : 'native_reconcile',
+        mode,
+        categories: [...requested],
+        checkpointCreatedAt,
+        completedSteps: ['planner_commit'],
+        lastError: null,
+      };
+      await db.settings.put(journal as unknown as AppSettings);
+    }
   });
+
+  const updateJournal = async (patch: Partial<RestoreRecoveryJournal>) => {
+    try {
+      const existing = (await db.settings.get(RESTORE_JOURNAL_ID)) as unknown as RestoreRecoveryJournal | undefined;
+      if (!existing || existing.restoreId !== restoreId) return;
+      await db.settings.put({ ...existing, ...patch, updatedAt: new Date().toISOString() } as unknown as AppSettings);
+    } catch {
+      // non-fatal
+    }
+  };
 
   for (const category of requested) {
     if (skipped.some(entry => entry.id === category)) continue;
@@ -1176,18 +1799,52 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
   const verificationProblems: string[] = [];
   if (requested.has('music_data')) {
     const section = staged.music;
-    if (!section || !(section.section.listeningEvents.length + section.section.ratings.length + section.section.deviceRatings.length)) {
+    const totalMusicItems = section
+      ? section.section.listeningEvents.length +
+        section.section.ratings.length +
+        section.section.deviceRatings.length +
+        (section.section.smartPlaylists?.length ?? 0) +
+        (section.section.savedQueues?.length ?? 0) +
+        (section.section.trackAnnotations?.length ?? 0) +
+        (section.section.excludedDuplicates?.length ?? 0)
+      : 0;
+    if (!section || totalMusicItems === 0) {
       skipped.push({ id: 'music_data', reason: 'The backup contains no music listening history or ratings.' });
     } else {
-      const musicBackup = await import('./musicBackup');
-      const settingsNow = await getOrInitSettings();
-      musicData = await musicBackup.applyMusicBackupSection(section, settingsNow);
-      if (musicData.skippedOtherAccount) warnings.push(`${musicData.skippedOtherAccount} music entr${musicData.skippedOtherAccount === 1 ? 'y' : 'ies'} from another account were not restored.`);
-      warnings.push('Music history and ratings were merged with this device. Undo restore does not remove them; earlier ratings stay in each song\'s rating history.');
-      if (musicData.missingAfterRestore) {
-        verificationProblems.push(`${musicData.missingAfterRestore} restored music entr${musicData.missingAfterRestore === 1 ? 'y' : 'ies'} did not read back from the music database.`);
+      try {
+        const musicBackup = await import('./musicBackup');
+        const settingsNow = await getOrInitSettings();
+        musicData = await musicBackup.applyMusicBackupSection(section, settingsNow);
+        if (musicData.skippedOtherAccount) warnings.push(`${musicData.skippedOtherAccount} music entr${musicData.skippedOtherAccount === 1 ? 'y' : 'ies'} from another account were not restored.`);
+        warnings.push('Music history and ratings were merged with this device. Undo restore does not remove them; earlier ratings stay in each song\'s rating history.');
+        if (musicData.missingAfterRestore) {
+          verificationProblems.push(`${musicData.missingAfterRestore} restored music entr${musicData.missingAfterRestore === 1 ? 'y' : 'ies'} did not read back from the music database.`);
+        }
+        await updateJournal({ phase: 'native_reconcile', completedSteps: ['planner_commit', 'music_merge'] });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Music database restore failed.';
+        await updateJournal({ phase: 'failed', lastError: msg });
+        throw err;
       }
     }
+  }
+
+  // Prompt 1.12: post-restore native alarm, timer, stopwatch & permission reconciliation.
+  let nativeStateOutcome: NativeStateRestoreOutcome | null = null;
+  if (restoreNativeState || written.some(r => r.type === 'alarm' || r.type === 'timer')) {
+    nativeStateOutcome = await reconcileNativeStateAfterRestore({
+      writtenRecords: written,
+      stopwatchesRestored,
+      clockSkewClamped,
+      expiredTimersMarkedDone,
+      pausedTimersPreserved,
+      missingCustomSoundBlobs: staged.nativeState?.missingCustomSoundBlobHashes ?? [],
+      nowMs,
+    });
+    for (const w of nativeStateOutcome.warnings) {
+      if (!warnings.includes(w)) warnings.push(w);
+    }
+    await updateJournal({ phase: 'verify', completedSteps: ['planner_commit', 'music_merge', 'native_reconcile'] });
   }
 
   // Verify by reading back what was written.
@@ -1195,6 +1852,11 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     const stored = await db.records.bulkGet(written.map(record => record.id));
     const wrong = stored.filter((record, index) => !record || !sameRecord(record, written[index])).length;
     if (wrong) verificationProblems.push(`${wrong} restored record(s) did not read back as written.`);
+  }
+  if (writtenOutboxOpIds.length) {
+    const storedOps = await db.outbox.bulkGet(writtenOutboxOpIds);
+    const missingOps = storedOps.filter(op => !op).length;
+    if (missingOps) verificationProblems.push(`${missingOps} restored pending outbox operation(s) did not read back as written.`);
   }
   if (attachments.added) {
     const blobs = await db.blobs.bulkGet(selectedAttachments.map(blob => blob.hash));
@@ -1211,12 +1873,27 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     if (differs.length) verificationProblems.push(`${differs.length} restored setting(s) did not read back as written.`);
   }
 
+  const finishedAt = new Date().toISOString();
+  const verified = verificationProblems.length === 0;
+  if (verified) {
+    await db.settings.delete(RESTORE_JOURNAL_ID).catch(() => undefined);
+  } else {
+    await updateJournal({ phase: 'failed', lastError: verificationProblems.join(' ') });
+  }
+
   const categoriesRestored = [...requested].filter(category => !skipped.some(entry => entry.id === category));
+  const finalOutbox = outboxBox.value;
+  await saveDevicePrefs({
+    lastRestoreAt: finishedAt,
+    lastRestoreVerified: verified,
+    lastRestoreSummary: `${records.added + records.updated + records.replaced} record(s), ${attachments.added} attachment(s)${finalOutbox ? `, ${finalOutbox.restored} outbox op(s)` : ''}`,
+  }).catch(() => undefined);
+
   return {
-    ok: verificationProblems.length === 0,
+    ok: verified,
     mode,
     startedAt,
-    finishedAt: new Date().toISOString(),
+    finishedAt,
     categoriesRestored,
     categoriesSkipped: skipped,
     records,
@@ -1224,6 +1901,8 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     timeLedgerAdded,
     attachments,
     musicData,
+    outbox: finalOutbox,
+    nativeState: nativeStateOutcome,
     settingsKeysChanged,
     credentials: preview.credentials.includedInBackup
       ? 'The backup contained credential fields from an older release. They were ignored; this device kept its own sign-in.'
@@ -1232,10 +1911,73 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
     invalidEntryCount: preview.invalidEntryCount,
     invalidEntries: preview.invalidEntries,
     warnings,
-    verified: verificationProblems.length === 0,
+    verified,
     verificationProblems,
     checkpointCreatedAt,
   };
+}
+
+/**
+ * Validate a backup archive without modifying user records or settings, and record a separate
+ * verification receipt in device-local preferences (distinguishing creation from verification).
+ */
+export async function verifyBackupArchive(
+  file: Blob,
+  options: { maxExpandedBytes?: number; recordReceipt?: boolean } = {}
+): Promise<BackupVerificationResult> {
+  const verifiedAt = new Date().toISOString();
+  const problems: string[] = [];
+  const prepared = await prepareBackupRestore(file, { maxExpandedBytes: options.maxExpandedBytes });
+  const p = prepared.preview;
+  if (p.fileKind === 'zip' && p.integrity.manifestPresent && !p.integrity.dataDigestVerified && !p.integrity.legacyDigest) {
+    problems.push('Backup data checksum was not verified.');
+  }
+  if (p.attachments.missing > 0) {
+    problems.push(`${p.attachments.missing} listed attachment(s) are missing from the archive.`);
+  }
+  if (p.attachments.invalid > 0) {
+    problems.push(`${p.attachments.invalid} attachment(s) failed checksum or size verification.`);
+  }
+  if (p.invalidEntryCount > 0) {
+    problems.push(`${p.invalidEntryCount} invalid entry/entries found inside backup data.`);
+  }
+  if (!p.canRestore) {
+    problems.push(p.blockingReason ?? 'Backup contains no restorable data.');
+  }
+  const ok = problems.length === 0;
+  if (options.recordReceipt !== false && ok) {
+    await saveDevicePrefs({
+      lastVerifiedBackupAt: verifiedAt,
+      lastVerifiedBackupSummary: `${p.fileKind.toUpperCase()} · ${p.records.valid} record(s), ${p.attachments.included} attachment(s)${p.outbox ? `, ${p.outbox.valid} outbox op(s)` : ''}`,
+    }).catch(() => undefined);
+  }
+  return {
+    ok,
+    verifiedAt,
+    fileKind: p.fileKind,
+    formatVersion: p.formatVersion,
+    manifestVersion: p.manifestVersion,
+    appVersion: p.appVersion,
+    schemaVersion: p.schemaVersion,
+    dataDigestVerified: p.integrity.dataDigestVerified,
+    attachmentsVerified: p.integrity.attachmentsVerified,
+    missingAttachments: p.attachments.missing,
+    invalidAttachments: p.attachments.invalid,
+    recordCount: p.records.valid,
+    outboxOpCount: p.outbox?.valid ?? 0,
+    nativeStateIncluded: Boolean(p.nativeState),
+    warnings: p.warnings,
+    problems,
+  };
+}
+
+export async function getPendingRestoreJournal(): Promise<RestoreRecoveryJournal | null> {
+  const doc = (await db.settings.get(RESTORE_JOURNAL_ID)) as unknown as RestoreRecoveryJournal | undefined;
+  return doc && doc.id === RESTORE_JOURNAL_ID ? doc : null;
+}
+
+export async function clearRestoreJournal(): Promise<void> {
+  await db.settings.delete(RESTORE_JOURNAL_ID);
 }
 
 export async function restoreBackupFile(file: Blob, selection: RestoreSelection & { maxExpandedBytes?: number } = {}): Promise<{ preview: BackupPreview; report: RestoreReport }> {
@@ -1304,9 +2046,19 @@ export async function undoLastRestore(): Promise<{ recordsReverted: number; reco
     else recordsTrashed++;
   }
   const revert: Partial<AppSettings> = {};
-  await db.transaction('rw', db.settings, async () => {
+  await db.transaction('rw', [db.settings, db.outbox], async () => {
     const latest = await db.settings.get(RESTORE_CHECKPOINT_ID) as unknown as RestoreCheckpoint | undefined;
     if (latest?.createdAt !== checkpoint.createdAt) return;
+    if (Array.isArray(checkpoint.addedOutboxOpIds) && checkpoint.addedOutboxOpIds.length > 0) {
+      await db.outbox.bulkDelete(checkpoint.addedOutboxOpIds);
+    }
+    if (checkpoint.previousStopwatches !== undefined) {
+      if (checkpoint.previousStopwatches === null) {
+        await db.settings.delete(DEVICE_STOPWATCH_ID);
+      } else {
+        await db.settings.put(checkpoint.previousStopwatches as unknown as AppSettings);
+      }
+    }
     const current = await getOrInitSettings();
     for (const key of Object.keys(checkpoint.previousSettings) as Array<keyof AppSettings>) {
       const category = SETTINGS_KEY_CLASS[key];
@@ -1323,7 +2075,12 @@ export async function undoLastRestore(): Promise<{ recordsReverted: number; reco
     }
     if (Object.keys(revert).length) await db.settings.put(mergeSettingsObject(current, revert));
     await db.settings.delete(RESTORE_CHECKPOINT_ID);
+    await db.settings.delete(RESTORE_JOURNAL_ID);
   });
+  if (checkpoint.previousStopwatches !== undefined) {
+    const { loadStopwatches } = await import('./stopwatchService');
+    await loadStopwatches().catch(() => undefined);
+  }
   if ((recordsReverted > 0 || recordsTrashed > 0) && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('planaday:artwork-restored'));
   }
@@ -1331,3 +2088,4 @@ export async function undoLastRestore(): Promise<{ recordsReverted: number; reco
 }
 
 export const RESTORE_CHECKPOINT_KEY = RESTORE_CHECKPOINT_ID;
+export const RESTORE_JOURNAL_KEY = RESTORE_JOURNAL_ID;

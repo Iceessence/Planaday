@@ -20,7 +20,7 @@ export const COMPOSE_PATH = 'docs/deployment/dockge.compose.yml';
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 const SCENARIOS = ['upgrade', 'rollback', 're-upgrade', 'cold-restore', 'snapshot-restore'];
-const RUNTIME_SCENARIOS = new Set(['new-install', 'isolation', 'lifecycle', 'credential-rotation', 'rotation-rollback']);
+const RUNTIME_SCENARIOS = new Set(['new-install', 'isolation', 'lifecycle', 'credential-rotation', 'rotation-rollback', 'disaster-recovery', 'disaster-recovery-rollback']);
 const UPGRADE_SCENARIOS = new Set(SCENARIOS);
 
 export const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
@@ -189,6 +189,7 @@ export function aggregateResults({ plan, inventory, results, expected }) {
       assertions += inventory.runtime.length + inventory.rotationRollback.length;
       const rb = checks.filter(c => c.scenario === 'rotation-rollback');
       if (rb.some(c => c.baseline !== plan.rollbackBaseline)) bad(`${where}: rotation rollback ran against a different image.`);
+      if (checks.some(c => c.scenario === 'disaster-recovery-rollback' && c.baseline !== plan.rollbackBaseline)) bad(`${where}: disaster recovery rollback ran against a different image.`);
     } else if (runtimeNames.length) bad(`${where}: runtime assertions in an upgrade-only shard.`);
     const unknownScenario = checks.filter(c => c.scenario !== 'candidate-identity' && !RUNTIME_SCENARIOS.has(c.scenario) && !UPGRADE_SCENARIOS.has(c.scenario));
     if (unknownScenario.length) bad(`${where}: assertions with unknown scenarios (${[...new Set(unknownScenario.map(c => c.scenario))].join(', ')}).`);
