@@ -205,21 +205,23 @@ if (!/shrinkResources\s+true/.test(gradle)) {
   gradle = gradle.replace(/minifyEnabled\s+true/, 'minifyEnabled true\n            shrinkResources true');
 }
 
-// Add Google Play Billing v8 and Jetpack Media3 ExoPlayer & MediaSession dependencies
+// Keep the directly used Media3 modules on a single version, including when reconfiguring a build.
+const media3Version = '1.11.1';
+const media3Modules = ['common', 'database', 'datasource', 'datasource-okhttp', 'exoplayer', 'extractor', 'session'];
 const depsToInject = [];
 if (gradle.includes('com.android.billingclient:billing')) {
   gradle = gradle.replace(/com\.android\.billingclient:billing:[^'"]+/, 'com.android.billingclient:billing:8.0.0');
 } else {
   depsToInject.push("    implementation 'com.android.billingclient:billing:8.0.0'");
 }
-if (!gradle.includes('androidx.media3:media3-exoplayer')) {
-  depsToInject.push("    implementation 'androidx.media3:media3-exoplayer:1.5.1'");
-}
-if (!gradle.includes('androidx.media3:media3-session')) {
-  depsToInject.push("    implementation 'androidx.media3:media3-session:1.5.1'");
-}
-if (!gradle.includes('androidx.media3:media3-datasource-okhttp')) {
-  depsToInject.push("    implementation 'androidx.media3:media3-datasource-okhttp:1.5.1'");
+for (const module of media3Modules) {
+  const dependency = `androidx.media3:media3-${module}`;
+  const declaration = new RegExp(`${dependency}:[^'"]+`, 'g');
+  if (declaration.test(gradle)) {
+    gradle = gradle.replace(declaration, `${dependency}:${media3Version}`);
+  } else {
+    depsToInject.push(`    implementation '${dependency}:${media3Version}'`);
+  }
 }
 if (depsToInject.length) {
   gradle = gradle.replace(/dependencies\s*\{/, `dependencies {\n${depsToInject.join('\n')}`);

@@ -184,8 +184,9 @@ public class PlanadayMediaService extends MediaSessionService {
     private final class AudioLoadControl extends DefaultLoadControl {
         private static final int BYTE_LIMIT = 32 * 1024 * 1024;
         AudioLoadControl() {
-            super(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), 8000, 32000,
-                    250, 650, BYTE_LIMIT, false, 6000, false);
+            // Media3 now takes separate network and local thresholds. Preserve the existing policy for both.
+            super(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE), 8000, 8000, 32000, 32000,
+                    250, 250, 650, 650, BYTE_LIMIT, false, false, 6000, false);
         }
         @Override public boolean shouldStartPlayback(LoadControl.Parameters parameters) {
             int startup = streamCache.settings().startupMs;
@@ -201,7 +202,7 @@ public class PlanadayMediaService extends MediaSessionService {
                 min = Math.min(config.maxBufferMs, min + 6000);
             }
             if (parameters.bufferedDurationUs >= config.maxBufferMs * 1000L
-                    || getAllocator().getTotalBytesAllocated() >= BYTE_LIMIT) return false;
+                    || getAllocator(parameters.playerId).getTotalBytesAllocated() >= BYTE_LIMIT) return false;
             if (parameters.bufferedDurationUs < min * 1000L) return true;
             return super.shouldContinueLoading(parameters);
         }
