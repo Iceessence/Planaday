@@ -1,0 +1,36 @@
+{
+  "version": "5.0.27",
+  "summary": [
+    "Android now compiles with API 37 and plays through Media3 1.11.1.",
+    "Windows 11 x64 uses Electron 45.6.1. Storage Diagnostics shows the installed runtime versions.",
+    "The companion Docker build updates static-file delivery and pins the Node 24 LTS base by digest."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": ["5.0.26"],
+      "windows": ["5.0.26"],
+      "docker": ["5.0.24", "5.0.25", "5.0.26"]
+    },
+    "notes": [
+      "The signed Android APK installed in place over 5.0.26 and retained the original installation time. The Windows portable retained the 5.0.26 fixture at its existing origin.",
+      "The running 5.0.26 server passed health, authenticated sync and original-format audio proxy checks. Upgrade the server separately to receive its dependency changes."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": ["The package, storage origins and cache identity are preserved."]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": ["Keep your normal device backup and make a database and volume backup before changing the Docker image."]
+  },
+  "limitations": [
+    "This prerelease remains pending promotion. Downloaded startup, cache startup, seek and switch medians were longer on the tested Android 17 emulator than on the corresponding 5.0.26 source build.",
+    "Android uses compile SDK 37, target SDK 36 and minimum SDK 23. The API 37 LAN permission flow requires acceptance.",
+    "Physical Android audio output, Bluetooth codecs, USB DAC behavior, battery and cellular transitions remain pending."
+  ]
+}

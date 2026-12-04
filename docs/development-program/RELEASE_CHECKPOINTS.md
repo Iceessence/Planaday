@@ -11,9 +11,10 @@ How to resume: read the latest entry, confirm it against `git log origin/main`, 
 | Recovery baseline | `668bcdc` on `main`; verified 5.0.26 from `1bde748`, Android 5132, channel sequence 3. |
 | Candidate | Media3-only checkpoint `b4c284b`; 5.0.27 release source `97685c703e5c81b9810293dc430679415fd6c3dc`. [Acceptance ledger](PROMPT_1.10F_ACCEPTANCE.md) · [Performance](PERFORMANCE_BASELINE.md#prompt-110f-android-17-playback-timing) |
 | Native artifacts | [Signed native build](https://github.com/Iceessence/Planaday/actions/runs/47365199319) passed. Android 5136 installed over the signed 5.0.26 APK on an API 37 AOSP emulator and retained the original first-install time. Windows portable profile acceptance passed. |
-| Docker | [Image workflow](https://github.com/Iceessence/Planaday/actions/runs/47365204861) is testing from the same source commit. |
-| Verified channel | Production trust verified 5.0.26 sequence 3 and matched its release attachment. The candidate's emulator timing regression requires further acceptance before this channel advances. |
-| Next step | Complete the Docker gate, publish the prerelease if the assets verify, and record all acceptance limits. |
+| Public prerelease | [v5.0.27-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.27-rc.1). The tag resolves to the release source. All six assets downloaded anonymously and matched the local manifest or its recorded checksum. [Provenance](https://github.com/Iceessence/Planaday/releases/download/v5.0.27-rc.1/provenance.json) |
+| Docker | [Image workflow](https://github.com/Iceessence/Planaday/actions/runs/47365204861) passed 1,954/1,954 isolated checks. The public `:5.0.27` and `:sha-97685c7` tags resolve to `ghcr.io/iceessence/planaday@sha256:5163ac9a48274d20541ecaf2affc2719ef348f47efec5113c6cf8724945184f3`. |
+| Verified channel | Production trust verified 5.0.26 sequence 3 and matched its release attachment. The 5.0.27 emulator timing regression requires further acceptance before this channel advances. |
+| Next step | Finish the post-publication checks and continue the pending 1.10F acceptance. Prompt 1.11 requires separate authorization. |
 
 ## Prompt 1.10E completion — 5.0.26
 
