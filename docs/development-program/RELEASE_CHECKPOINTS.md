@@ -13,7 +13,7 @@ How to resume: read the latest entry, confirm it against `git log origin/main`, 
 | Android and Windows | [Native build](https://github.com/Iceessence/Planaday/actions/runs/47281117672). Signed build 5129 retained the 5.0.24 emulator fixture and first-install time. Windows portable retained the installed-version fixture at the established origin in hosted tests. |
 | Docker | [Image publication](https://github.com/Iceessence/Planaday/actions/runs/47281118383) passed 1,798/1,798 disposable checks. Image `ghcr.io/iceessence/planaday@sha256:e623864c27e21198cfe1cb0fee6ccdfc2b010da52c5c19156e8063532efad578`. The deployed 5.0.24 server remains compatible. |
 | Live integration | [Verification](TESTING_AND_VERIFICATION.md#prompt-110e-verification) covers production Navidrome, Planaday, the HTTPS proxy and the Android emulator. The Windows portable's live playback check remains open. |
-| Verified channel | Prerelease promotion is pending the outstanding live Windows portable check. |
+| Verified channel | The [dry run](https://github.com/Iceessence/Planaday/actions/runs/47283215361) built, signed and verified sequence 3 for 5.0.25. The live channel serves 5.0.24 at sequence 2. Promotion is pending the outstanding live Windows portable check. |
 | Next step | Run the signed Windows package in a disposable profile against the existing live services when its fixed origin is available. Complete physical verification when device access is available. Keep Prompt 1.11 separate. |
 
 ## Prompt 1.10D — 5.0.24
