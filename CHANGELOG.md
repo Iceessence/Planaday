@@ -4,6 +4,16 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.26] — December 3, 2026 — Player menus, cache controls and playback measurements
+
+- The mini player adds Download and a keyboard-accessible More menu. Each action can be shown, hidden or placed in the menu, and actions that do not fit a narrow window move to the menu.
+- Add to Playlist opens the shared playlist panel from search results, albums, playlists, the library and the queue. Multi-select album and artist additions keep the full playlist manager.
+- Play shows Buffering immediately and Playing only after the platform reports audio.
+- Playback Performance reports startup and transition medians and 95th percentiles on every platform. Android adds a stage breakdown, the AudioTrack output format, the mixer rate, bit-perfect USB availability and gapless transition counters.
+- The temporary audio cache offers preset sizes from 256 MB to 25 GB, a custom size, or Unlimited with 1 GB kept free. It reports hit rate, transferred and reused data and storage use. Clearing the cache or unpinned artwork never removes offline downloads.
+- The layout editor accepts touch and pen drag in the live preview, with move buttons as the keyboard alternative.
+- Client-only changes. The existing Docker deployment and sync protocol remain compatible.
+
 ## [5.0.25] — December 3, 2026 — Playback performance and custom player layouts
 
 - Android keeps its playback session ready for track changes and can preload original audio into an account-scoped temporary cache. Buffer policy, preload limits and cache retention have their own settings.

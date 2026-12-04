@@ -54,6 +54,7 @@ import { loadArtistAttribution, type ArtistAttribution } from '../../core/musicA
 import { ArtistCreditSettings, useArtistCreditRevision } from './MusicArtistCreditControls';
 import { AudioDiagnosticsDetails, MusicSoundSettings } from './MusicSoundSettings';
 import { managedMusicPlaylists, managedPlaylistTracks } from '../../core/musicPlaylists';
+import { openPlaylistPanel } from '../../core/musicPlaylistPanel';
 import { loadExcludedDuplicateIds } from '../../core/musicDiagnostics';
 import {
   computePlaylistStatistics,
@@ -1192,7 +1193,7 @@ export const MusicView: React.FC = () => {
               <button type="button" className="dp-btn dp-btn-sm" title="Track Radio" aria-label={`Track Radio for ${t.title}`} onClick={() => void handleStartRadio({ kind: 'track', label: `${t.title} Radio`, trackId: t.id, trackTitle: t.title, artistName: t.artist, genre: t.genre })}>
                 <Radio size={13} aria-hidden="true" />
               </button>
-              <button type="button" className="dp-btn dp-btn-sm" title="Add to Playlist" aria-label={`Add ${t.title} to playlist`} onClick={() => setPlaylistModalState({ open: true, tracks: [t], defaultName: t.title })}>
+              <button type="button" className="dp-btn dp-btn-sm" title="Add to Playlist" aria-label={`Add ${t.title} to playlist`} onClick={() => openPlaylistPanel(t)}>
                 <ListPlus size={13} aria-hidden="true" />
               </button>
               <button type="button" className="dp-btn dp-btn-sm" title="Play Next" onClick={() => { musicPlayer.playNext(t); pushToast(`Queued "${t.title}" next`); }}>

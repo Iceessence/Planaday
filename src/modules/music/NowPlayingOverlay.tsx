@@ -37,6 +37,7 @@ import { useApp } from '../../core/AppContext';
 import { musicPlayer } from '../../core/musicPlayer';
 import { AudioModeSwitch, AudioProcessingStages, AudioQualityPanel, EqualizerEditor } from './MusicSoundSettings';
 import { MusicPerformanceSettings, PlaybackPerformance } from './MusicPerformanceSettings';
+import { openPlaylistPanel } from '../../core/musicPlaylistPanel';
 import { currentPlayerLayout, playerButtonElements, playerElements, playerLayoutStyle, type PlayerElement, type PlayerSurface } from '../../core/musicPlayerLayouts';
 import { musicArtworkManager } from '../../core/musicArtwork';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
@@ -537,7 +538,7 @@ export const NowPlayingOverlay: React.FC = () => {
     setActiveView('settings');
   };
   const transcoded = !snap.playingOffline && snap.pipelineInfo.startsWith('Transcoded (');
-  const openPlaylist = () => window.dispatchEvent(new CustomEvent('planaday:music-playlist', { detail: track }));
+  const openPlaylist = () => openPlaylistPanel(track);
   const sourceLabel = snap.buffering ? 'Buffering' : snap.playingOffline ? 'Downloaded' : 'Navidrome';
   const layoutPlayer = tab === 'player' ? layout : undefined;
 
@@ -1129,6 +1130,9 @@ export const NowPlayingOverlay: React.FC = () => {
                         onClick={() => musicPlayer.moveQueueItem(idx, idx + 1)}
                       >
                         <ArrowDown size={13} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="dp-btn dp-btn-sm" aria-label={`Add ${qt.title} to playlist`} onClick={() => openPlaylistPanel(qt)}>
+                        <ListPlus size={13} aria-hidden="true" />
                       </button>
                       <button type="button" className="dp-btn dp-btn-sm" aria-label="Remove from queue" onClick={() => musicPlayer.removeQueueItem(idx)}>
                         <Trash2 size={13} aria-hidden="true" />

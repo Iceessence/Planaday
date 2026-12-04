@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, Play } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, MoreHorizontal, Play } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { musicPlayer } from '../../core/musicPlayer';
 import {
-  currentPlayerLayout, defaultPlayerLayout, miniElements, normalizePlayerLayout, playerButtonElements, playerElements,
-  playerLayoutKey, playerLayoutStyle, playerSurfaces, savedSyncedPlayerLayout, syncPlayerLayout, type PlayerElement, type PlayerLayout, type PlayerSurface,
+  currentPlayerLayout, defaultPlayerLayout, miniElements, miniInlineCapacity, normalizePlayerLayout, playerButtonElements, playerElements,
+  playerLayoutKey, playerLayoutStyle, playerSurfaces, savedSyncedPlayerLayout, splitMiniPlayerParts, syncPlayerLayout,
+  type PlayerElement, type PlayerLayout, type PlayerSurface,
 } from '../../core/musicPlayerLayouts';
 import type { MusicConfig } from '../../core/types';
 
@@ -25,6 +26,8 @@ export function MusicPlayerCustomization({ musicCfg, onPatch }: { musicCfg: Musi
   const [insets, setInsets] = useState(0);
   const previewRef = useRef<HTMLDivElement>(null);
   const dragging = useRef<PlayerElement | null>(null);
+  const pointerDrag = useRef<{ id: PlayerElement; x: number; y: number; moved: boolean; pointer: number } | null>(null);
+  const [dragState, setDragState] = useState<{ id: PlayerElement; over: PlayerElement | null } | null>(null);
   const pref = musicCfg.playerLayouts ?? {};
   const presets = pref.presets ?? [];
   const saved = presets.find(preset => preset.id === selected);
@@ -70,6 +73,13 @@ export function MusicPlayerCustomization({ musicCfg, onPatch }: { musicCfg: Musi
   }
 
   const selectedComponents = draft.components.filter(item => item.visible);
+  const miniSplit = surface === 'mini' ? splitMiniPlayerParts(draft.components, miniInlineCapacity(Math.min(viewport.width, 450), draft.buttons, draft.spacing)) : null;
+  const previewComponents = miniSplit ? miniSplit.inline : selectedComponents;
+  const partAt = (x: number, y: number): PlayerElement | null => {
+    const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-part]');
+    const id = element && previewRef.current?.contains(element) ? element.dataset.part as PlayerElement : null;
+    return id && Object.hasOwn(playerElements, id) ? id : null;
+  };
   const viewportWidth = surface === 'phone' ? Math.min(430, viewport.width) : surface === 'landscape' ? Math.max(640, viewport.width) : viewport.width;
   const viewportHeight = surface === 'landscape' ? Math.min(420, viewport.height) : viewport.height;
   const previewWidth = Math.min(viewportWidth, 450);
@@ -94,11 +104,38 @@ export function MusicPlayerCustomization({ musicCfg, onPatch }: { musicCfg: Musi
       <div className="dp-custom-preview dp-custom-player" ref={previewRef} aria-label="Player layout preview" data-background={draft.background}
         data-captions={draft.captions} data-scroll={draft.scrolling}
         style={{ ...playerLayoutStyle(draft), maxWidth: previewWidth, maxHeight: Math.min(previewHeight, 510) }}>
-        {selectedComponents.map(item => <div key={item.id} className={`dp-custom-item${playerButtonElements.includes(item.id) ? ' dp-custom-action' : ''}`} data-part={item.id}
-          style={{ '--player-part-scale': item.size / 100 } as React.CSSProperties}>
+        {previewComponents.map(item => <div key={item.id} className={`dp-custom-item${playerButtonElements.includes(item.id) ? ' dp-custom-action' : ''}`} data-part={item.id}
+          data-dragging={dragState?.id === item.id} data-drop-target={dragState?.over === item.id && dragState.id !== item.id}
+          style={{ '--player-part-scale': item.size / 100 } as React.CSSProperties}
+          onPointerDown={event => {
+            if (event.button !== 0) return;
+            pointerDrag.current = { id: item.id, x: event.clientX, y: event.clientY, moved: false, pointer: event.pointerId };
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+          }}
+          onPointerMove={event => {
+            const drag = pointerDrag.current;
+            if (!drag || drag.pointer !== event.pointerId) return;
+            if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 8) return;
+            drag.moved = true;
+            setDragState({ id: drag.id, over: partAt(event.clientX, event.clientY) });
+          }}
+          onPointerUp={event => {
+            const drag = pointerDrag.current;
+            pointerDrag.current = null;
+            setDragState(null);
+            if (!drag?.moved || drag.pointer !== event.pointerId) return;
+            const target = partAt(event.clientX, event.clientY);
+            if (target) reorder(drag.id, target);
+          }}
+          onPointerCancel={() => { pointerDrag.current = null; setDragState(null); }}>
           {item.id === 'artwork' ? <div className="dp-custom-preview-art" aria-label="Artwork position" /> : item.id === 'play' ? <Play size={20} /> : playerElements[item.id]}
         </div>)}
+        {!!miniSplit?.overflow.length && <div className="dp-custom-item dp-custom-action" data-part="more"
+          title={`More menu: ${miniSplit.overflow.map(item => playerElements[item.id]).join(', ')}`}>
+          <MoreHorizontal size={18} aria-hidden="true" /> More ({miniSplit.overflow.length})
+        </div>}
       </div>
+      <small className="dp-muted">Drag parts in the preview to reorder them, or use the move buttons under Components and quick actions.{surface === 'mini' ? ' Actions that do not fit on a narrow screen move to the More menu automatically.' : ''}</small>
       {estimated > previewHeight && surface !== 'mini' && <p role="status" className="dp-muted">This layout may exceed the available screen height. Reduce artwork or spacing, use Fit to screen, or enable scrolling.</p>}
       <div className="dp-row dp-playlist-quick-actions">
         <button type="button" className="dp-btn" onClick={() => setLayout({ ...draft, autoFit: true, scrolling: false, artwork: Math.min(draft.artwork, 165), spacing: 3, padding: 4 })}>Fit to screen</button>
@@ -138,6 +175,9 @@ export function MusicPlayerCustomization({ musicCfg, onPatch }: { musicCfg: Musi
             <GripVertical size={15} aria-hidden="true" />
             <label><input type="checkbox" checked={item.visible} disabled={item.id === 'play'} onChange={event => setLayout({ ...draft,
               components: draft.components.map(part => part.id === item.id ? { ...part, visible: event.target.checked } : part) })} /> {playerElements[item.id]}</label>
+            {surface === 'mini' && playerButtonElements.includes(item.id) && item.id !== 'play' && <label className="dp-muted">
+              <input type="checkbox" checked={Boolean(item.overflow)} disabled={!item.visible} onChange={event => setLayout({ ...draft,
+                components: draft.components.map(part => part.id === item.id ? { ...part, overflow: event.target.checked } : part) })} /> In More menu</label>}
             <input type="range" min={75} max={150} step={5} value={item.size} aria-label={`${playerElements[item.id]} size`}
               onChange={event => setLayout({ ...draft, components: draft.components.map(part => part.id === item.id ? { ...part, size: Number(event.target.value) } : part) })} />
             <button type="button" className="dp-music-icon-btn" disabled={index === 0} aria-label={`Move ${playerElements[item.id]} up`}

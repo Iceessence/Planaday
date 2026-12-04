@@ -288,12 +288,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $baselineDir = Join-Path $env:RUNNER_TEMP 'planaday-portable-baseline'
-          gh release download v5.0.24-rc.1 --repo Iceessence/Planaday --dir $baselineDir --pattern '*Windows*Portable.exe' --pattern SHA256SUMS.txt
+          gh release download v5.0.25-rc.1 --repo Iceessence/Planaday --dir $baselineDir --pattern '*Windows*Portable.exe' --pattern SHA256SUMS.txt
           $exe = Get-ChildItem -LiteralPath $baselineDir -Filter '*.exe' | Select-Object -First 1
           $checksum = (Select-String -LiteralPath (Join-Path $baselineDir 'SHA256SUMS.txt') -SimpleMatch $exe.Name).Line.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)[0]
           if ((Get-FileHash -LiteralPath $exe.FullName).Hash -ine $checksum) { throw 'Windows baseline checksum mismatch.' }
           $env:PLANADAY_WINDOWS_SMOKE_BASELINE = $exe.FullName
-          $env:PLANADAY_WINDOWS_SMOKE_BASELINE_VERSION = '5.0.24'
+          $env:PLANADAY_WINDOWS_SMOKE_BASELINE_VERSION = '5.0.25'
           node scripts/verify-desktop-package.mjs desktop/release --smoke
 
       - name: Upload Downloadable Windows Desktop App (.exe)

@@ -476,6 +476,30 @@ export interface AudioQualityInput {
   /** Web: true only when the browser reports Windows, where Chromium always uses the shared-mode mixer. */
   windowsHost?: boolean;
   outputDevice?: string | null;
+  /** Android: the mixer's native sample rate, when the device reports it. */
+  mixerSampleRate?: number | null;
+  /** Android: the AudioTrack Media3 created for the current audio. */
+  outputTrack?: { sampleRate?: number; channels?: number; encoding?: string; offload?: boolean } | null;
+  /** Android 14+: whether the USB route offers or uses a bit-perfect mixer. */
+  bitPerfect?: string | null;
+}
+
+/** Prompt 1.10E: Android's output stage, described only from values the platform reported. */
+export function describeAndroidOutput(input: Pick<AudioQualityInput, 'mixerSampleRate' | 'outputTrack' | 'bitPerfect' | 'track'>): { text: string; measured: boolean } {
+  const track = input.outputTrack;
+  const parts: string[] = [];
+  if (track?.sampleRate) {
+    parts.push(`Planaday's audio output: ${[track.encoding, `${track.sampleRate.toLocaleString()} Hz`, track.channels ? `${track.channels} ch` : '']
+      .filter(Boolean).join(' · ')}${track.offload ? ' (hardware offload)' : ''}.`);
+  }
+  if (input.mixerSampleRate) {
+    const resampled = track?.sampleRate && track.sampleRate !== input.mixerSampleRate;
+    parts.push(`The Android mixer runs at ${input.mixerSampleRate.toLocaleString()} Hz${resampled ? ', so Android resamples this audio before the output device' : ''}.`);
+  }
+  if (input.bitPerfect === 'active') parts.push('Android reports a bit-perfect USB route for media. Planaday cannot confirm every sample reaches the DAC unchanged.');
+  else if (input.bitPerfect === 'available') parts.push('This USB device offers a bit-perfect mode, which Planaday does not select.');
+  if (!parts.length) return { text: 'Android audio mixer. The device has not reported its output format yet.', measured: false };
+  return { text: parts.join(' '), measured: true };
 }
 
 export function describeAudioQualityLayers(input: AudioQualityInput): AudioQualityLayer[] {
@@ -505,8 +529,9 @@ export function describeAudioQualityLayers(input: AudioQualityInput): AudioQuali
   const processing = input.chain.mode === 'pure'
     ? 'Pure Audio: no equalizer, loudness gain, compression, limiting or crossfade'
     : [loudnessNote, ...active.filter((s) => s.id !== 'loudness').map((s) => `${s.label}: ${s.detail}`)].filter(Boolean).join('; ') || 'None active';
-  const os = input.platform === 'android'
-    ? 'Android audio mixer. The device chooses the output sample rate and does not report it to apps.'
+  const android = input.platform === 'android' ? describeAndroidOutput(input) : null;
+  const os = android
+    ? android.text
     : input.windowsHost
       ? `Windows shared-mode audio mixer${input.graphSampleRate ? ` at ${input.graphSampleRate.toLocaleString()} Hz` : ''}. Exclusive mode is not used.`
       : `The browser hands audio to the operating system's mixer${input.graphSampleRate ? ` at ${input.graphSampleRate.toLocaleString()} Hz` : ''}. Exclusive output is not used.`;
@@ -518,7 +543,7 @@ export function describeAudioQualityLayers(input: AudioQualityInput): AudioQuali
     { id: 'delivery', label: 'Streamed or downloaded', value: delivery, basis: input.offline ? 'measured' : 'requested' },
     { id: 'decoded', label: 'Decoded audio', value: decoded, basis: input.decoderFormat || input.graphSampleRate ? 'measured' : 'not_available' },
     { id: 'processing', label: 'Planaday processing', value: processing, basis: 'measured' },
-    { id: 'os', label: 'Operating-system output', value: os, basis: input.platform === 'web' && input.graphSampleRate ? 'measured' : 'not_available' },
+    { id: 'os', label: 'Operating-system output', value: os, basis: android?.measured || (input.platform === 'web' && input.graphSampleRate) ? 'measured' : 'not_available' },
     { id: 'hardware', label: 'Output device', value: hardware, basis: input.outputDevice ? 'measured' : 'not_available' },
   ];
 }

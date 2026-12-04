@@ -1,13 +1,14 @@
 import React, { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Heart, ListMusic, ListPlus, Music2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Star } from 'lucide-react';
+import { BarChart3, CheckCircle2, Download, Heart, ListMusic, ListPlus, MoreHorizontal, Music2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Star } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { musicPlayer } from '../../core/musicPlayer';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { getServersForActiveProfile, type NavidromeTrack } from '../../core/navidrome';
 import { flushProviderPlaylists, loadProviderPlaylists } from '../../core/musicPlaylists';
-import { currentPlayerLayout, playerElements, playerLayoutStyle, type PlayerElement } from '../../core/musicPlayerLayouts';
-import { getOfflineProfileScope } from '../../core/offlineMusic';
+import { MUSIC_PLAYLIST_PANEL_EVENT, openPlaylistPanel } from '../../core/musicPlaylistPanel';
+import { currentPlayerLayout, miniInlineCapacity, playerElements, playerLayoutStyle, splitMiniPlayerParts, type PlayerElement } from '../../core/musicPlayerLayouts';
+import { getOfflineProfileScope, offlineMusicManager } from '../../core/offlineMusic';
 import type { MusicConfig, NavView } from '../../core/types';
 import { MusicArtwork } from '../../modules/music/MusicArtwork';
 import '../../styles/music.css';
@@ -20,9 +21,7 @@ const LazyQuickRateModal = lazy(() =>
 );
 const LazyPlaylistPanel = lazy(() => import('../../modules/music/PlaylistQuickPanel').then(m => ({ default: m.PlaylistQuickPanel })));
 
-function openPlaylist(track: NavidromeTrack) {
-  window.dispatchEvent(new CustomEvent('planaday:music-playlist', { detail: track }));
-}
+const openPlaylist = openPlaylistPanel;
 
 export const miniPlayerControlOptions = [
   ['artwork', 'Artwork'],
@@ -33,6 +32,77 @@ export const miniPlayerControlOptions = [
   ['repeat', 'Repeat'],
   ['queue', 'Queue'],
 ] as const;
+
+type MenuAction = { id: string; label: string; icon: React.ReactNode; action: () => void; pressed?: boolean };
+
+/** Prompt 1.10E: the mini player's More menu. Keyboard: arrows move, Escape closes and returns focus. */
+export const MiniOverflowMenu: React.FC<{ actions: MenuAction[] }> = ({ actions }) => {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement | null>(null);
+  const menu = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"], [role="menuitemcheckbox"]')?.focus();
+    const outside = (event: PointerEvent) => {
+      if (!menu.current?.contains(event.target as Node) && !toggle.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  if (!actions.length) return null;
+  const close = () => { setOpen(false); toggle.current?.focus(); };
+  return <div className="dp-mini-more">
+    <button ref={toggle} type="button" className="dp-music-icon-btn" aria-label="More actions" aria-haspopup="menu" aria-expanded={open}
+      onClick={() => setOpen(value => !value)}><MoreHorizontal size={18} aria-hidden="true" /></button>
+    {open && <div ref={menu} className="dp-card dp-mini-more-menu" role="menu" aria-label="More mini player actions" onKeyDown={event => {
+      const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+      const index = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.key === 'Escape') { event.preventDefault(); close(); }
+      else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+      } else if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        items[event.key === 'Home' ? 0 : items.length - 1]?.focus();
+      }
+    }}>
+      {actions.map(item => <button key={item.id} type="button" role={item.pressed === undefined ? 'menuitem' : 'menuitemcheckbox'}
+        aria-checked={item.pressed} onClick={() => { setOpen(false); item.action(); }}>
+        {item.icon}<span>{item.label}</span>
+      </button>)}
+    </div>}
+  </div>;
+};
+
+/** Whether the current song is saved for offline listening, and an action that saves it. */
+function useCurrentDownload(track: NavidromeTrack | null, profileScope: string) {
+  const { settings, pushToast } = useApp();
+  const [offline, setOffline] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setOffline(false);
+    if (track) void offlineMusicManager.getOfflineRecord(profileScope, track.serverId, track.id).then(record => { if (live) setOffline(Boolean(record)); });
+    return () => { live = false; };
+  }, [track?.serverId, track?.id, profileScope]);
+  const download = async () => {
+    if (!track || busy) return;
+    if (offline) { pushToast('Already saved for offline listening.'); return; }
+    const music = settings.musicConfig;
+    const server = getServersForActiveProfile(music?.servers ?? [], settings.activeProfileId).find(item => item.id === track.serverId);
+    if (!server) { pushToast('The music server for this song is not configured.'); return; }
+    setBusy(true);
+    try {
+      const result = await offlineMusicManager.downloadTrack(track, server, {
+        profileScope, quality: music?.downloadQuality ?? 'original', wifiOnly: music?.wifiOnlyDownloads ?? true,
+        maxStorageMb: music?.maxOfflineStorageMb ?? 2048, settings,
+      });
+      if (result.ok) setOffline(true);
+      pushToast(result.ok ? result.alreadyDownloaded ? 'Already saved for offline listening.' : `Downloaded "${track.title}" for offline playback.` : result.error || 'Download failed.');
+    } finally { setBusy(false); }
+  };
+  return { offline, busy, download };
+}
 
 export const defaultMiniPlayerControls: NonNullable<MusicConfig['miniPlayerControls']> =
   miniPlayerControlOptions.map(([control]) => control);
@@ -57,8 +127,8 @@ export const NowPlayingPortal: React.FC = React.memo(() => {
 
   useEffect(() => {
     const open = (event: Event) => setPlaylistTrack((event as CustomEvent<NavidromeTrack>).detail);
-    window.addEventListener('planaday:music-playlist', open);
-    return () => window.removeEventListener('planaday:music-playlist', open);
+    window.addEventListener(MUSIC_PLAYLIST_PANEL_EVENT, open);
+    return () => window.removeEventListener(MUSIC_PLAYLIST_PANEL_EVENT, open);
   }, []);
 
   useEffect(() => {
@@ -164,6 +234,13 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
   const custom = currentPlayerLayout(settings, records, 'mini');
   const profileScope = getOfflineProfileScope(settings);
   const track = snap.currentTrack;
+  const currentDownload = useCurrentDownload(track, profileScope);
+  const [width, setWidth] = useState(() => typeof window === 'undefined' ? 1024 : window.innerWidth);
+  useEffect(() => {
+    const resize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
   const sidebarFallback = position === 'sidebar' && slot === 'bottom';
   const hidden = position === 'hidden' && slot === 'topbar';
   const visible = Boolean(track) && !snap.nowPlayingOpen && (slot === position || sidebarFallback || hidden);
@@ -232,16 +309,51 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
       shuffle: button('shuffle', <Shuffle size={16} />, () => musicPlayer.toggleShuffle(), 'Shuffle', snap.shuffle),
       repeat: button('repeat', snap.repeatMode === 'one' ? <Repeat1 size={16} /> : <Repeat size={16} />, () => musicPlayer.cycleRepeatMode(), `Repeat ${snap.repeatMode}`),
       queue: button('queue', <ListMusic size={16} />, () => musicPlayer.setNowPlayingOpen(true, 'queue'), 'Open playback queue'),
+      download: button('download', currentDownload.offline ? <CheckCircle2 size={16} /> : <Download size={16} />, () => void currentDownload.download(),
+        currentDownload.offline ? 'Available offline' : 'Download song', currentDownload.offline),
     };
+    const menuEntry = (id: PlayerElement): MenuAction | null => {
+      switch (id) {
+        case 'playlist': return { id, label: 'Add to Playlist', icon: <ListPlus size={16} aria-hidden="true" />, action: () => openPlaylist(track) };
+        case 'previous': return { id, label: 'Previous track', icon: <SkipBack size={16} aria-hidden="true" />, action: () => void musicPlayer.previous() };
+        case 'next': return { id, label: 'Next track', icon: <SkipForward size={16} aria-hidden="true" />, action: () => void musicPlayer.next() };
+        case 'favorite': return { id, label: 'Favorite song', icon: <Heart size={16} aria-hidden="true" />, action: () => void toggleFavorite(), pressed: Boolean(track.starred) };
+        case 'rating': return { id, label: halfStars ? `Rate song, currently ${formatHalfStars(halfStars)}` : 'Rate song', icon: <Star size={16} aria-hidden="true" />, action: () => musicPlayer.setQuickRateOpen(true) };
+        case 'download': return { id, label: currentDownload.offline ? 'Available offline' : 'Download song', icon: currentDownload.offline ? <CheckCircle2 size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />, action: () => void currentDownload.download() };
+        case 'shuffle': return { id, label: 'Shuffle', icon: <Shuffle size={16} aria-hidden="true" />, action: () => musicPlayer.toggleShuffle(), pressed: snap.shuffle };
+        case 'repeat': return { id, label: `Repeat ${snap.repeatMode}`, icon: snap.repeatMode === 'one' ? <Repeat1 size={16} aria-hidden="true" /> : <Repeat size={16} aria-hidden="true" />, action: () => musicPlayer.cycleRepeatMode() };
+        case 'queue': return { id, label: 'Open playback queue', icon: <ListMusic size={16} aria-hidden="true" />, action: () => musicPlayer.setNowPlayingOpen(true, 'queue') };
+        default: return null;
+      }
+    };
+    const { inline, overflow } = splitMiniPlayerParts(custom.components.filter(item => parts[item.id]), slot === 'bottom'
+      ? miniInlineCapacity(width, custom.buttons, custom.spacing) : Number.POSITIVE_INFINITY);
+    const menu = overflow.map(item => menuEntry(item.id)).filter((item): item is MenuAction => Boolean(item));
     return <div ref={region} className={`dp-music-miniplayer dp-mini-custom pos-${slot}${sidebarFallback ? ' mobile-sidebar-fallback' : ''}`}
       style={playerLayoutStyle(custom)} data-background={custom.background} data-captions={custom.captions} role="region" aria-label="Music mini-player">
-      {custom.components.filter(item => item.visible && parts[item.id]).map(item => <div className="dp-custom-item" key={item.id} data-part={item.id}
+      {inline.map(item => <div className="dp-custom-item" key={item.id} data-part={item.id}
         style={{ '--player-part-scale': item.size / 100 } as React.CSSProperties}>{parts[item.id]}</div>)}
+      {!!menu.length && <div className="dp-custom-item" data-part="more"><MiniOverflowMenu actions={menu} /></div>}
       {!custom.components.some(item => item.visible && (item.id === 'title' || item.id === 'artwork')) &&
         button('details', <Music2 size={17} />, open, 'Open Now Playing')}
     </div>;
   }
 
+  const shown = (id: string) => layout !== 'collapsed' && controls.includes(id as never);
+  const legacyMenu: MenuAction[] = [
+    { id: 'download', label: currentDownload.offline ? 'Available offline' : 'Download song',
+      icon: currentDownload.offline ? <CheckCircle2 size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />, action: () => void currentDownload.download() },
+    ...(layout === 'collapsed' ? [
+      { id: 'previous', label: 'Previous track', icon: <SkipBack size={16} aria-hidden="true" />, action: () => void musicPlayer.previous() },
+      { id: 'next', label: 'Next track', icon: <SkipForward size={16} aria-hidden="true" />, action: () => void musicPlayer.next() },
+    ] : []),
+    ...(!shown('favorite') ? [{ id: 'favorite', label: 'Favorite song', icon: <Heart size={16} aria-hidden="true" />, action: () => void toggleFavorite(), pressed: Boolean(track.starred) }] : []),
+    ...(!shown('rating') ? [{ id: 'rating', label: halfStars ? `Rate song, currently ${formatHalfStars(halfStars)}` : 'Rate song', icon: <Star size={16} aria-hidden="true" />, action: () => musicPlayer.setQuickRateOpen(true) }] : []),
+    ...(!shown('shuffle') ? [{ id: 'shuffle', label: 'Shuffle', icon: <Shuffle size={16} aria-hidden="true" />, action: () => musicPlayer.toggleShuffle(), pressed: snap.shuffle }] : []),
+    ...(!shown('repeat') ? [{ id: 'repeat', label: `Repeat ${snap.repeatMode}`, icon: <Repeat size={16} aria-hidden="true" />, action: () => musicPlayer.cycleRepeatMode() }] : []),
+    ...(!shown('queue') ? [{ id: 'queue', label: 'Open playback queue', icon: <ListMusic size={16} aria-hidden="true" />, action: () => musicPlayer.setNowPlayingOpen(true, 'queue') }] : []),
+    { id: 'details', label: 'Details & Stats', icon: <BarChart3 size={16} aria-hidden="true" />, action: () => musicPlayer.setNowPlayingOpen(true, 'details') },
+  ];
   return (
     <div ref={region} className={`dp-music-miniplayer pos-${slot} layout-${layout}${sidebarFallback ? ' mobile-sidebar-fallback' : ''}`}
       role="region" aria-label="Music mini-player">
@@ -262,6 +374,7 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
           {isPlaying ? <Pause size={18} /> : <Play size={18} />}
         </button>
         {layout !== 'collapsed' && <button type="button" className="dp-music-icon-btn" aria-label="Next track" onClick={() => void musicPlayer.next()}><SkipForward size={17} /></button>}
+        {layout === 'collapsed' && <MiniOverflowMenu actions={legacyMenu} />}
       </div>
       {layout !== 'collapsed' && controls.includes('progress') && <MiniPlayerProgress />}
       {layout !== 'collapsed' && <div className="dp-mini-options">
@@ -273,6 +386,7 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
           {snap.repeatMode === 'one' ? <Repeat1 size={16} /> : <Repeat size={16} />}
         </button>}
         {controls.includes('queue') && <button type="button" className="dp-music-icon-btn" aria-label="Open playback queue" onClick={() => musicPlayer.setNowPlayingOpen(true, 'queue')}><ListMusic size={16} /></button>}
+        <MiniOverflowMenu actions={legacyMenu} />
       </div>}
     </div>
   );

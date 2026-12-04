@@ -35,6 +35,7 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.LoadControl;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
+import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.upstream.DefaultAllocator;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.datasource.DataSource;
@@ -240,6 +241,8 @@ public class PlanadayMediaService extends MediaSessionService {
 
     void configurePerformance(JSONObject config) { streamCache.configure(config); }
     void markPlaybackRequest(String kind) { performance.request(kind); }
+    void recordClientTiming(long sentWallMs, long receivedWallMs, long appMs) { performance.client(sentWallMs, receivedWallMs, appMs); }
+    JSObject outputConfiguration() { return performance.output(); }
     void cancelAudioPreload() { streamCache.cancelPreload(); }
     JSObject performanceSnapshot() {
         return performance.snapshot(player == null ? 0 : player.getTotalBufferedDuration(), streamCache);
@@ -267,6 +270,7 @@ public class PlanadayMediaService extends MediaSessionService {
                 .readTimeout(9, TimeUnit.SECONDS)
                 .build();
         streamCache = PlanadayStreamCache.get(this);
+        streamCache.setOpenListener(performance::sourceOpened);
         DataSource.Factory upstream = new DefaultDataSource.Factory(this, audioHttpFactory(streamClient));
         preloadUpstream = audioHttpFactory(streamClient.newBuilder()
                 .readTimeout(3, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS).build());
@@ -295,6 +299,9 @@ public class PlanadayMediaService extends MediaSessionService {
             }
             @Override public void onAudioDecoderInitialized(EventTime time, String decoder, long initializedAt, long elapsedMs) {
                 performance.decoder(decoder, elapsedMs);
+            }
+            @Override public void onAudioTrackInitialized(EventTime time, AudioSink.AudioTrackConfig config) {
+                performance.audioTrack(config.sampleRate, config.channelConfig, config.encoding, config.bufferSize, config.offload);
             }
             @Override public void onAudioPositionAdvancing(EventTime time, long playoutStartSystemTimeMs) {
                 if (player != null && player.getPlayWhenReady()) performance.advancing();
@@ -381,6 +388,7 @@ public class PlanadayMediaService extends MediaSessionService {
                 activeLocal = !PlanadayStreamCache.remote(mediaItem);
                 activeSourceKbps = Math.max(64, identity(mediaItem).getInt("bitRateKbps", 1000));
                 boolean autoEnded = (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT);
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) performance.autoTransition();
                 boolean manualSeek = (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK);
                 lastTransitionReason = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ? "auto"
                         : reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ? "repeat"
@@ -729,7 +737,10 @@ public class PlanadayMediaService extends MediaSessionService {
 
     @Override
     public void onDestroy() {
-        if (streamCache != null) streamCache.cancelPreload();
+        if (streamCache != null) {
+            streamCache.cancelPreload();
+            streamCache.setOpenListener(null);
+        }
         mainHandler.removeCallbacks(playbackCheckpoint);
         if (player != null) capturePlayback(player.getCurrentPosition());
         finalizeNativeTelemetry(false, false);

@@ -752,6 +752,35 @@ class MusicArtworkManager {
    * Strictly evicts ONLY unpinned (`pinned === false && refKeys.length === 0`) provider cache entries;
    * NEVER evicts pinned offline download covers or active manual overrides!
    */
+  /** Prompt 1.10E: storage used by covers kept for downloads or manual covers, and by the disposable cover cache. */
+  public async getStorageUsage(): Promise<{ pinnedBytes: number; cachedBytes: number; cachedCount: number }> {
+    let pinnedBytes = 0;
+    let cachedBytes = 0;
+    let cachedCount = 0;
+    for (const asset of await offlineMusicDb.artworkAssets.toArray()) {
+      if (asset.pinned || asset.refKeys?.length) pinnedBytes += asset.sizeBytes || 0;
+      else { cachedBytes += asset.sizeBytes || 0; cachedCount++; }
+    }
+    return { pinnedBytes, cachedBytes, cachedCount };
+  }
+
+  /**
+   * Prompt 1.10E: clears the disposable cover cache only. Covers for offline downloads and manual covers are pinned or
+   * referenced, so they stay.
+   */
+  public async clearUnreferencedArtwork(): Promise<{ evictedCount: number; evictedBytes: number }> {
+    let evictedCount = 0;
+    let evictedBytes = 0;
+    for (const asset of await offlineMusicDb.artworkAssets.toArray()) {
+      if (asset.pinned || asset.refKeys?.length) continue;
+      await this.deleteAssetFromStorage(asset);
+      evictedCount++;
+      evictedBytes += asset.sizeBytes || 0;
+    }
+    if (evictedCount) this.emit();
+    return { evictedCount, evictedBytes };
+  }
+
   public async enforceUnpinnedCacheBudget(): Promise<{ evictedCount: number; evictedBytes: number }> {
     const all = await offlineMusicDb.artworkAssets.toArray();
     const unpinned = all

@@ -29,6 +29,7 @@ import type { NavidromeTrack } from '../../core/navidrome';
 import type { MusicConfig, MusicSavedLibraryView, NavidromeServerConfig } from '../../core/types';
 import { MusicArtwork } from './MusicArtwork';
 import { StarRatingControl } from './StarRatingControl';
+import { openPlaylistPanel } from '../../core/musicPlaylistPanel';
 
 function fmtDur(sec: number): string {
   const s = Math.max(0, Math.floor(sec || 0));
@@ -810,7 +811,7 @@ export const MusicLibraryView: React.FC<MusicLibraryViewProps> = ({
                         <button type="button" className="dp-btn dp-btn-sm" title="Track Radio" aria-label={`Start Track Radio for ${t.title}`} onClick={() => onStartTrackRadio(t)}>
                           <Radio size={12} aria-hidden="true" />
                         </button>
-                        <button type="button" className="dp-btn dp-btn-sm" title="Add to Playlist" aria-label={`Add ${t.title} to playlist`} onClick={() => onOpenPlaylistModal([t], t.title)}>
+                        <button type="button" className="dp-btn dp-btn-sm" title="Add to Playlist" aria-label={`Add ${t.title} to playlist`} onClick={() => openPlaylistPanel(t)}>
                           <ListPlus size={12} aria-hidden="true" />
                         </button>
                         <button type="button" className="dp-btn dp-btn-sm" title="Download Offline" aria-label={`Download ${t.title}`} onClick={() => onDownloadTracks([t], t.title)}>
@@ -886,7 +887,7 @@ export const MusicLibraryView: React.FC<MusicLibraryViewProps> = ({
                 <button type="button" className="dp-btn dp-btn-sm" aria-label={`Track Radio for ${t.title}`} onClick={() => onStartTrackRadio(t)}>
                   <Radio size={13} aria-hidden="true" />
                 </button>
-                <button type="button" className="dp-btn dp-btn-sm" aria-label={`Add ${t.title} to playlist`} onClick={() => onOpenPlaylistModal([t], t.title)}>
+                <button type="button" className="dp-btn dp-btn-sm" aria-label={`Add ${t.title} to playlist`} onClick={() => openPlaylistPanel(t)}>
                   <ListPlus size={13} aria-hidden="true" />
                 </button>
               </div>

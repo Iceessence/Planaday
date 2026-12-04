@@ -33,7 +33,7 @@ import { musicAccountKey, resolveMusicInstallationId, setMusicInstallationIdenti
 import { buildShuffledTracks, markTrackPlayedInNoRepeatDeck } from './musicShuffle';
 import { generateRadioTracks, type RadioSeed } from './musicRadio';
 import { PlaybackQueueStore } from './musicQueueStore';
-import { musicPerformanceSettings, originalStreamCacheKey, type NativeMusicPerformanceSettings } from './musicPerformance';
+import { musicPerformanceSettings, originalStreamCacheKey, PlaybackLatencyWindow, type NativeMusicPerformanceSettings } from './musicPerformance';
 import type { AppSettings, MusicConfig, MusicShuffleMode, MusicStreamQuality, NavidromeServerConfig } from './types';
 import { WebAudioProcessingGraph, type TrackStrip } from './musicAudioGraph';
 import {
@@ -54,6 +54,14 @@ type NativeAudioOutputInfo = {
   pureAudio?: boolean;
   decoderFormat?: string;
   outputDevice?: string;
+  /** Android mixer properties, when the device reports them. */
+  mixerSampleRate?: number;
+  mixerFramesPerBuffer?: number;
+  /** Android 14+ USB bit-perfect route: active, available, unavailable, not_usb, unsupported_android or unknown. */
+  bitPerfect?: string;
+  /** The AudioTrack Media3 last created for this session. */
+  output?: { sampleRate?: number; channels?: number; encoding?: string; bufferMs?: number; offload?: boolean;
+    audioTrackInits?: number; autoTransitions?: number; reconfiguredTransitions?: number; transitionUnderruns?: number };
 };
 
 export interface MusicPlayerSnapshot {
@@ -192,6 +200,9 @@ interface NativeMediaPlugin {
     revision?: number;
     order?: string[];
     performance?: NativeMusicPerformanceSettings;
+    /** Prompt 1.10E: Planaday's processing time before the call, and the wall-clock send time, for the latency breakdown. */
+    appMs?: number;
+    sentAtMs?: number;
   }): Promise<{ ok: boolean; count?: number }>;
   appendQueueItems?(opts: { items: NativeMediaItemPayload[]; insertAt?: number; revision?: number; order?: string[] }): Promise<{ ok: boolean }>;
   retainQueueWindow?(opts: { items: NativeMediaItemPayload[]; revision: number; order: string[]; currentEntryId: string }): Promise<{ ok: boolean }>;
@@ -225,15 +236,15 @@ interface NativeMediaPlugin {
       endedAtMs: number;
     }>;
   }>;
-  play(opts?: { profileScope: string; entryId: string }): Promise<{ ok: boolean; playing?: boolean; playWhenReady?: boolean; mediaItemCount?: number }>;
+  play(opts?: { profileScope: string; entryId: string; sentAtMs?: number; appMs?: number }): Promise<{ ok: boolean; playing?: boolean; playWhenReady?: boolean; mediaItemCount?: number }>;
   configurePerformance?(options: NativeMusicPerformanceSettings): Promise<{ ok: boolean }>;
   getPerformance?(): Promise<Record<string, number | string>>;
   clearStreamCache?(): Promise<{ ok: boolean }>;
   pause(): Promise<{ ok: boolean }>;
   stop(): Promise<{ ok: boolean }>;
-  next(opts?: { entryId?: string; profileScope?: string; play?: boolean }): Promise<{ ok: boolean }>;
+  next(opts?: { entryId?: string; profileScope?: string; play?: boolean; sentAtMs?: number; appMs?: number }): Promise<{ ok: boolean }>;
   previous(opts?: { entryId?: string }): Promise<{ ok: boolean }>;
-  seekTo(opts: { positionMs: number }): Promise<{ ok: boolean }>;
+  seekTo(opts: { positionMs: number; sentAtMs?: number }): Promise<{ ok: boolean }>;
   setVolume(opts: { volume: number; replayGainScale?: number }): Promise<{ ok: boolean }>;
   setPlaybackSpeed(opts: { speed: number }): Promise<{ ok: boolean }>;
   setRepeatMode(opts: { mode: 'off' | 'all' | 'one' }): Promise<{ ok: boolean }>;
@@ -416,6 +427,8 @@ class PlanadayMusicPlayerStore {
   private windowAbort: AbortController | null = null;
   private appliedPerformance = '';
   private queueInitMs = 0;
+  /** Prompt 1.10E: browser and Windows request-to-playing timing. Android reports its own. */
+  private webLatency = new PlaybackLatencyWindow();
   private hydratedScope: string | null = null;
   private readyQueueScope: string | null = null;
   private queueStore = new PlaybackQueueStore();
@@ -550,7 +563,7 @@ class PlanadayMusicPlayerStore {
     }
     return {
       ...this.getPlaybackDiagnostics(),
-      performance: { bufferMs, ...sampled, queueInitMs: this.queueInitMs },
+      performance: { bufferMs, ...(native ? sampled : this.webLatency.snapshot()), queueInitMs: this.queueInitMs },
     };
   }
 
@@ -882,7 +895,8 @@ class PlanadayMusicPlayerStore {
       const operation = this.queueOpSeq;
       const intent = ++this.transportIntent;
       this.wantsPlayback = true;
-      const result = await native.next({ entryId: track.queueEntryId, profileScope: this.profileScope, play: true }).catch(() => null);
+      const result = await native.next({ entryId: track.queueEntryId, profileScope: this.profileScope, play: true, sentAtMs: Date.now(), appMs: 0 })
+        .catch(() => null);
       if (operation !== this.queueOpSeq || intent !== this.transportIntent || result?.ok) return;
     }
     await this.replayQueue(index, true, 0);
@@ -1368,6 +1382,9 @@ class PlanadayMusicPlayerStore {
     const el = new Audio();
     el.crossOrigin = 'anonymous';
     el.preload = 'auto';
+    el.addEventListener('seeked', () => {
+      if (el === this.htmlAudio && !el.paused && this.webLatency.pendingKind() === 'seek') this.webLatency.complete();
+    });
     el.addEventListener('timeupdate', () => {
       if (el !== this.htmlAudio) return;
       if (!this.webTrackEntry || this.webTrackEntry !== this.state.currentTrack?.queueEntryId || el.seeking) return;
@@ -1390,6 +1407,7 @@ class PlanadayMusicPlayerStore {
         el.pause();
         return;
       }
+      this.webLatency.complete();
       this.state.playing = true;
       this.state.buffering = false;
       this.state.error = null;
@@ -2020,6 +2038,8 @@ class PlanadayMusicPlayerStore {
           revision: opSeq,
           order: windowed ? [payload.queueEntryId!] : this.getQueueEntryOrder(),
           performance: musicPerformanceSettings(this.activeSettings?.musicConfig?.performance),
+          appMs: Math.round(performance.now() - started),
+          sentAtMs: Date.now(),
         });
         if (opSeq !== this.queueOpSeq) return;
         if (!result.ok) throw new Error('Native Android Media3 did not load the playback queue.');
@@ -2220,6 +2240,8 @@ class PlanadayMusicPlayerStore {
     if (!track) return false;
     const sequence = ++this.webLoadSequence;
     this.wantsPlayback = autoPlay;
+    if (autoPlay && !renewing) this.webLatency.request(previousEndReason === 'replaced' ? 'startup' : 'transition');
+    else if (!autoPlay) this.webLatency.cancel();
     this.webLoadInFlight = true;
     this.webTrackEntry = undefined;
     // Prompt 1.10B: a crossfade keeps the outgoing element playing under its fade; every other load stops it.
@@ -2440,11 +2462,16 @@ class PlanadayMusicPlayerStore {
     }
     const native = getNativeMediaPlugin();
     if (native) {
+      // Prompt 1.10E: acknowledge the tap at once. Buffering is shown until Media3 reports that audio is playing.
+      if (!this.state.playing && this.state.currentTrack) {
+        this.state.buffering = true;
+        this.emit();
+      }
       try {
         const scope = this.profileScope;
         const entryId = this.state.currentTrack?.queueEntryId;
         if (native.configurePerformance && entryId && !this.nativeNeedsReload) {
-          const resumed = await native.play({ profileScope: scope, entryId }).catch(() => null);
+          const resumed = await native.play({ profileScope: scope, entryId, sentAtMs: Date.now(), appMs: 0 }).catch(() => null);
           if (scope !== this.profileScope || intent !== this.transportIntent) return;
           if (resumed?.ok) {
             this.state.playing = Boolean(resumed.playing);
@@ -2467,6 +2494,7 @@ class PlanadayMusicPlayerStore {
           if (intent !== this.transportIntent) return;
           if (!this.state.queue.length || !this.state.currentTrack) {
             this.state.playing = false;
+            this.state.buffering = false;
             this.state.error = 'Queue is empty — select a song, album, or playlist to play.';
             this.emit();
             return;
@@ -2486,6 +2514,7 @@ class PlanadayMusicPlayerStore {
       } catch {
         if (intent !== this.transportIntent) return;
         this.state.playing = false;
+        this.state.buffering = false;
         this.state.error = 'Unable to resume native audio playback.';
         this.emit();
       }
@@ -2519,6 +2548,7 @@ class PlanadayMusicPlayerStore {
       await this.audioCtx.resume().catch(() => undefined);
     }
     if (intent !== this.transportIntent) return;
+    if (this.htmlAudio!.paused) this.webLatency.request('resume');
     try {
       await this.htmlAudio!.play();
       if (intent !== this.transportIntent) return;
@@ -2615,7 +2645,7 @@ class PlanadayMusicPlayerStore {
       }
       this.pendingNativeTrackReason = 'manual_skip';
       const operation = this.queueOpSeq;
-      const result = await native.next({ entryId: this.state.queue[index]?.queueEntryId }).catch(() => null);
+      const result = await native.next({ entryId: this.state.queue[index]?.queueEntryId, sentAtMs: Date.now(), appMs: 0 }).catch(() => null);
       if (operation === this.queueOpSeq && !result?.ok && this.state.queue[index]) {
         await this.replayQueue(index, this.wantsPlayback || this.state.playing, 0);
       }
@@ -2675,8 +2705,9 @@ class PlanadayMusicPlayerStore {
     this.completeFadeIn();
     const native = getNativeMediaPlugin();
     if (native && this.pendingNativeLoad === null) {
-      await native.seekTo({ positionMs: Math.round(clamped * 1000) }).catch(() => undefined);
+      await native.seekTo({ positionMs: Math.round(clamped * 1000), sentAtMs: Date.now() }).catch(() => undefined);
     } else if (this.htmlAudio && this.webTrackEntry === this.state.currentTrack?.queueEntryId && this.htmlAudio.readyState > 0) {
+      if (!this.htmlAudio.paused) this.webLatency.request('seek');
       this.htmlAudio.currentTime = clamped;
     }
     this.lastProgressEmission = 0;
@@ -2852,6 +2883,9 @@ class PlanadayMusicPlayerStore {
       graphSampleRate: native ? null : this.audioCtx?.sampleRate ?? null,
       windowsHost: !native && typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent),
       outputDevice: native ? this.nativeAudioInfo?.outputDevice || null : null,
+      mixerSampleRate: native ? this.nativeAudioInfo?.mixerSampleRate || null : null,
+      outputTrack: native && this.nativeAudioInfo?.output?.sampleRate ? this.nativeAudioInfo.output : null,
+      bitPerfect: native ? this.nativeAudioInfo?.bitPerfect || null : null,
     });
   }
 
@@ -3201,6 +3235,7 @@ class PlanadayMusicPlayerStore {
 
   public __resetForTests() {
     this.cancelSourceResolution();
+    this.webLatency = new PlaybackLatencyWindow();
     this.appliedPerformance = '';
     if (this.crossfadeTail) clearTimeout(this.crossfadeTail.timer);
     this.crossfadeTail = null;

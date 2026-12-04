@@ -36,6 +36,10 @@ import java.util.regex.Pattern;
 final class PlanadayStreamCache {
     static final long MB = 1024L * 1024L;
     private static final long FREE_RESERVE = 128 * MB;
+    /** Unlimited stops filling the cache while less than this much device storage remains free. */
+    private static final long UNLIMITED_RESERVE = 1024 * MB;
+
+    interface OpenListener { void opened(long durationMs, String kind); }
     private static final Pattern KEY = Pattern.compile("planaday-audio-v1:[0-9a-f]{64}");
     private static PlanadayStreamCache instance;
 
@@ -48,7 +52,7 @@ final class PlanadayStreamCache {
 
     static final class Settings {
         final int nextTracks, previousTracks, preloadSeconds, startupMs, minBufferMs, maxBufferMs;
-        final boolean cellular, tailscale, chargingOnly, fullTrack;
+        final boolean cellular, tailscale, chargingOnly, fullTrack, unlimited;
         final long cacheBytes, preloadBytes;
 
         Settings(JSONObject config) {
@@ -58,13 +62,16 @@ final class PlanadayStreamCache {
             startupMs = bounded(config, "startupMs", 250, 100, 2500);
             minBufferMs = bounded(config, "minBufferMs", 8000, 3000, 30000);
             maxBufferMs = bounded(config, "maxBufferMs", 32000, minBufferMs, 90000);
-            cacheBytes = bounded(config, "cacheMb", 512, 0, 25600) * MB;
+            unlimited = config.optBoolean("cacheUnlimited");
+            cacheBytes = unlimited ? Long.MAX_VALUE / 4 : bounded(config, "cacheMb", 512, 0, 25600) * MB;
             preloadBytes = bounded(config, "preloadBudgetMb", 12, 1, 64) * MB;
             cellular = config.optBoolean("preloadOnCellular");
             tailscale = config.optBoolean("preloadOnTailscale");
             chargingOnly = config.optBoolean("preloadWhenCharging");
             fullTrack = config.optBoolean("fullTrackCache");
         }
+
+        long reserve() { return unlimited ? UNLIMITED_RESERVE : FREE_RESERVE; }
 
         private static int bounded(JSONObject config, String name, int fallback, int min, int max) {
             return Math.min(max, Math.max(min, config.optInt(name, fallback)));
@@ -80,6 +87,7 @@ final class PlanadayStreamCache {
     private volatile SimpleCache cache;
     private volatile Settings settings = new Settings(new JSONObject());
     private volatile int preloadCount;
+    private volatile OpenListener openListener;
     private int generation;
     private boolean workerBusy;
     private CacheWriter writer;
@@ -99,6 +107,7 @@ final class PlanadayStreamCache {
     }
 
     Settings settings() { return settings; }
+    void setOpenListener(OpenListener listener) { openListener = listener; }
     long storedBytes() { return cache == null ? 0 : cache.getCacheSpace(); }
     long freeBytes() { return directory.getUsableSpace(); }
     long reusedBytes() { return reused.get(); }
@@ -155,12 +164,21 @@ final class PlanadayStreamCache {
         @Override public void addTransferListener(TransferListener listener) { listeners.add(listener); }
         @Override public long open(DataSpec spec) throws IOException {
             SimpleCache ready = cache;
-            boolean useCache = ready != null && settings.cacheBytes > 0 && validKey(spec.key) && isHttp(spec.uri)
-                    && freeBytes() >= FREE_RESERVE;
+            long started = android.os.SystemClock.elapsedRealtime();
+            boolean http = isHttp(spec.uri);
+            boolean useCache = ready != null && settings.cacheBytes > 0 && validKey(spec.key) && http
+                    && freeBytes() >= settings.reserve();
+            boolean cached = useCache && ready.isCached(spec.key, spec.position, 1);
             active = useCache ? cachedFactory(ready, upstream, true).createDataSource() : upstream.createDataSource();
             active.addTransferListener(bytesListener);
             for (TransferListener listener : listeners) active.addTransferListener(listener);
-            return active.open(spec);
+            long length = active.open(spec);
+            OpenListener listener = openListener;
+            if (listener != null) {
+                listener.opened(android.os.SystemClock.elapsedRealtime() - started,
+                        !http ? "file" : cached ? "cache" : useCache ? "network, cached for reuse" : "network");
+            }
+            return length;
         }
         @Override public int read(byte[] buffer, int offset, int length) throws IOException { return active.read(buffer, offset, length); }
         @Override public Uri getUri() { return active == null ? null : active.getUri(); }
@@ -188,14 +206,14 @@ final class PlanadayStreamCache {
     synchronized void prefetch(List<MediaItem> nearby, DataSource.Factory upstream) {
         SimpleCache ready = cache;
         Settings selected = settings;
-        if (ready == null || workerBusy || selected.cacheBytes == 0 || nearby.isEmpty() || freeBytes() < FREE_RESERVE) return;
+        if (ready == null || workerBusy || selected.cacheBytes == 0 || nearby.isEmpty() || freeBytes() < selected.reserve()) return;
         workerBusy = true;
         int request = generation;
         worker.execute(() -> {
             try {
                 long allowance = Math.min(selected.preloadBytes, selected.cacheBytes / 8);
                 for (MediaItem item : nearby) {
-                    if (allowance < 64 * 1024 || !current(request) || freeBytes() < FREE_RESERVE) break;
+                    if (allowance < 64 * 1024 || !current(request) || freeBytes() < selected.reserve()) break;
                     MediaItem.LocalConfiguration local = item.localConfiguration;
                     if (local == null || !validKey(local.customCacheKey) || !isHttp(local.uri)) continue;
                     long declared = PlanadayMediaService.identity(item).getLong("sourceBytes");
@@ -282,7 +300,8 @@ final class PlanadayStreamCache {
             synchronized (cache) { trim(cache, 0); }
         }
         private void trim(Cache cache, long incoming) {
-            long allowed = Math.min(settings.cacheBytes, size + Math.max(0, freeBytes() - FREE_RESERVE));
+            Settings current = settings;
+            long allowed = Math.min(current.cacheBytes, size + Math.max(0, freeBytes() - current.reserve()));
             while (size + incoming > allowed && !oldest.isEmpty()) {
                 cache.removeSpan(oldest.first());
             }

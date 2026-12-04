@@ -236,6 +236,9 @@ public class PlanadayMediaPlugin extends Plugin {
 
     @PluginMethod
     public void setQueue(PluginCall call) {
+        long received = System.currentTimeMillis();
+        long sentAt = call.getData().optLong("sentAtMs", 0L);
+        long appMs = call.getData().optLong("appMs", -1L);
         List<MediaItem> list = parseItems(getContext(), call.getArray("items"));
         int startIndex = call.getInt("startIndex", 0);
         long startPositionMs = call.getData().optLong("startPositionMs", 0L);
@@ -256,8 +259,10 @@ public class PlanadayMediaPlugin extends Plugin {
                     return;
                 }
                 if (performance != null) svc.configurePerformance(performance);
-                svc.setQueueItems(list, startIndex, startPositionMs, autoPlay && transport == transportRequest,
+                boolean starting = autoPlay && transport == transportRequest;
+                svc.setQueueItems(list, startIndex, startPositionMs, starting,
                         volume, speed, repeat, revision, order);
+                if (starting) svc.recordClientTiming(sentAt, received, appMs);
                 call.resolve(new JSObject().put("ok", true).put("count", list.size()));
             };
             ensureServiceSession();
@@ -480,6 +485,9 @@ public class PlanadayMediaPlugin extends Plugin {
 
     @PluginMethod
     public void play(PluginCall call) {
+        long received = System.currentTimeMillis();
+        long sentAt = call.getData().optLong("sentAtMs", 0L);
+        long appMs = call.getData().optLong("appMs", -1L);
         ensureServiceSession();
         String entryId = call.getString("entryId", "");
         String scope = call.getString("profileScope", "");
@@ -492,7 +500,10 @@ public class PlanadayMediaPlugin extends Plugin {
                 boolean sameEntry = entryId.isEmpty() || entryId.equals(identity.getString("queueEntryId"));
                 boolean sameScope = scope.isEmpty() || scope.equals(identity.getString("profileScope"));
                 if (count > 0 && sameEntry && sameScope && p.getPlayerError() == null) {
-                    if (!p.isPlaying()) svc.markPlaybackRequest("resume");
+                    if (!p.isPlaying()) {
+                        svc.markPlaybackRequest("resume");
+                        svc.recordClientTiming(sentAt, received, appMs);
+                    }
                     if (p.getPlaybackState() == Player.STATE_ENDED) p.seekToDefaultPosition();
                     if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare();
                     p.play();
@@ -564,6 +575,9 @@ public class PlanadayMediaPlugin extends Plugin {
 
     @PluginMethod
     public void next(PluginCall call) {
+        long received = System.currentTimeMillis();
+        long sentAt = call.getData().optLong("sentAtMs", 0L);
+        long appMs = call.getData().optLong("appMs", -1L);
         String entryId = call.getString("entryId", "");
         String scope = call.getString("profileScope", "");
         boolean play = Boolean.TRUE.equals(call.getBoolean("play", false));
@@ -577,6 +591,7 @@ public class PlanadayMediaPlugin extends Plugin {
                     svc.markPlaybackRequest("transition");
                     svc.getPlayer().play();
                 }
+                if (ok && svc.getPlayer().getPlayWhenReady()) svc.recordClientTiming(sentAt, received, appMs);
                 call.resolve(new JSObject().put("ok", ok));
                 return;
             }
@@ -610,12 +625,16 @@ public class PlanadayMediaPlugin extends Plugin {
 
     @PluginMethod
     public void seekTo(PluginCall call) {
+        long received = System.currentTimeMillis();
         long posMs = Math.max(0L, call.getData().optLong("positionMs", 0L));
         mainHandler.post(() -> {
             PlanadayMediaService svc = PlanadayMediaService.getInstance();
             if (svc != null && svc.getPlayer() != null) {
                 svc.cancelAudioPreload();
-                if (svc.getPlayer().getPlayWhenReady()) svc.markPlaybackRequest("seek");
+                if (svc.getPlayer().getPlayWhenReady()) {
+                    svc.markPlaybackRequest("seek");
+                    svc.recordClientTiming(call.getData().optLong("sentAtMs", 0L), received, -1L);
+                }
                 svc.getPlayer().seekTo(posMs);
             }
             call.resolve(new JSObject().put("ok", true));
@@ -723,8 +742,52 @@ public class PlanadayMediaPlugin extends Plugin {
             out.put("pureAudio", svc != null && svc.isPureAudio());
             out.put("decoderFormat", svc == null ? "" : svc.describeAudioFormat());
             out.put("outputDevice", describeOutputDevice());
+            AudioManager audio = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            out.put("mixerSampleRate", mixerProperty(audio, AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE));
+            out.put("mixerFramesPerBuffer", mixerProperty(audio, AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER));
+            out.put("bitPerfect", bitPerfectStatus(audio));
+            if (svc != null) out.put("output", svc.outputConfiguration());
             call.resolve(out);
         });
+    }
+
+    private static int mixerProperty(AudioManager audio, String name) {
+        try {
+            String value = audio == null ? null : audio.getProperty(name);
+            return value == null ? 0 : Integer.parseInt(value.trim());
+        } catch (RuntimeException unavailable) {
+            return 0;
+        }
+    }
+
+    /**
+     * Prompt 1.10E: Android 14 can route media to a USB device without mixing when the device offers a bit-perfect
+     * mixer configuration. Planaday reports whether the current route offers or uses one. It does not select it.
+     */
+    private static String bitPerfectStatus(AudioManager audio) {
+        if (Build.VERSION.SDK_INT < 34) return "unsupported_android";
+        if (audio == null) return "unknown";
+        try {
+            android.media.AudioAttributes attrs = new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build();
+            List<AudioDeviceInfo> devices = audio.getAudioDevicesForAttributes(attrs);
+            if (devices == null || devices.isEmpty()) return "unknown";
+            AudioDeviceInfo device = devices.get(0);
+            int type = device.getType();
+            if (type != AudioDeviceInfo.TYPE_USB_DEVICE && type != AudioDeviceInfo.TYPE_USB_HEADSET) return "not_usb";
+            android.media.AudioMixerAttributes preferred = audio.getPreferredMixerAttributes(attrs, device);
+            if (preferred != null && preferred.getMixerBehavior() == android.media.AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) {
+                return "active";
+            }
+            for (android.media.AudioMixerAttributes option : audio.getSupportedMixerAttributes(device)) {
+                if (option.getMixerBehavior() == android.media.AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) return "available";
+            }
+            return "unavailable";
+        } catch (RuntimeException unavailable) {
+            return "unknown";
+        }
     }
 
     private String describeOutputDevice() {

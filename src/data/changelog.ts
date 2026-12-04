@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.26',
+    date: '2026-12-03',
+    title: 'Player menus, cache controls and playback measurements',
+    highlights: ['The mini player adds Download and an accessible More menu. Actions that do not fit move to the menu instead of being hidden.'],
+    bugFixes: ['Add to Playlist opens the same panel from search results, albums, playlists, the library and the queue. Play shows Buffering at once and Playing only when audio starts.'],
+    performanceAndSync: ['Playback Performance reports startup and transition medians and 95th percentiles, a stage breakdown on Android, the Android output format and gapless transition evidence.'],
+    mobileAndUx: ['The layout editor accepts drag and drop by touch or pen in the live preview. Each mini player action can be placed in the More menu.'],
+    storageAndData: ['The temporary audio cache offers 256 MB to 25 GB, a custom size or Unlimited with 1 GB kept free, and reports hit rate and storage use. Clearing it never removes offline downloads.'],
+    knownLimitations: ['Android bit-perfect USB output is detected but not selected. Windows exclusive output is not available in the desktop app. Device, Bluetooth and DAC latency require hardware measurement.'],
+  },
+  {
     version: '5.0.25',
     date: '2026-12-03',
     title: 'Playback performance and custom player layouts',

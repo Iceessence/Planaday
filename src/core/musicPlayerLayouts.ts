@@ -15,7 +15,8 @@ export const playerElements = {
 export type PlayerElement = keyof typeof playerElements;
 export const playerSurfaces = { mini: 'Mini Player', phone: 'Expanded Now Playing', desktop: 'Desktop Player', tablet: 'Tablet Player', landscape: 'Landscape Player' } as const;
 export type PlayerSurface = keyof typeof playerSurfaces;
-export type PlayerComponent = { id: PlayerElement; visible: boolean; size: number };
+/** `overflow` places a visible action in the mini player's More menu instead of its row of buttons. */
+export type PlayerComponent = { id: PlayerElement; visible: boolean; size: number; overflow?: boolean };
 export interface PlayerLayout {
   components: PlayerComponent[];
   artwork: number;
@@ -30,6 +31,8 @@ export interface PlayerLayout {
   scrolling: boolean;
   autoFit: boolean;
   quickRows: number;
+  /** Written by 5.0.26 and later. Earlier mini player layouts could not offer Download. */
+  revision?: number;
 }
 type PresetName = 'compact' | 'balanced' | 'artwork' | 'advanced';
 export interface PlayerLayoutPreferences {
@@ -40,7 +43,11 @@ export interface PlayerLayoutPreferences {
 
 const expanded: PlayerElement[] = ['artwork', 'title', 'artist', 'album', 'quality', 'favorite', 'playlist', 'rating', 'download', 'visualizer',
   'progress', 'elapsed', 'remaining', 'shuffle', 'previous', 'play', 'next', 'repeat', 'volume', 'queue', 'lyrics', 'details'];
-export const miniElements: PlayerElement[] = ['artwork', 'title', 'artist', 'playlist', 'previous', 'play', 'next', 'progress', 'favorite', 'rating', 'shuffle', 'repeat', 'queue'];
+/** Prompt 1.10E completion: the layout format revision that added Download to the mini player. */
+export const playerLayoutRevision = 2;
+export const miniElements: PlayerElement[] = ['artwork', 'title', 'artist', 'playlist', 'previous', 'play', 'next', 'progress', 'favorite', 'rating', 'download', 'shuffle', 'repeat', 'queue'];
+/** Mini player actions that start in its More menu, so the default row stays one line on a phone. */
+const miniOverflowDefaults: PlayerElement[] = ['rating', 'download', 'shuffle', 'repeat', 'queue'];
 export const playerButtonElements: PlayerElement[] = ['favorite', 'playlist', 'rating', 'download', 'editArt', 'statistics', 'shuffle', 'previous', 'play', 'next', 'repeat',
   'equalizer', 'audio', 'performance', 'queue', 'lyrics', 'details', 'diagnostics'];
 
@@ -48,10 +55,10 @@ export function defaultPlayerLayout(surface: PlayerSurface, preset: PresetName =
   const visible = surface === 'mini' ? miniElements : [...expanded, ...(preset === 'advanced' ? ['connection', 'buffer', 'diagnostics'] as const : [])];
   return {
     components: [...visible, ...(Object.keys(playerElements) as PlayerElement[]).filter(id => !visible.includes(id))]
-      .map(id => ({ id, visible: visible.includes(id), size: 100 })),
+      .map(id => ({ id, visible: visible.includes(id), size: 100, ...(surface === 'mini' && miniOverflowDefaults.includes(id) ? { overflow: true } : {}) })),
     artwork: surface === 'mini' ? 40 : preset === 'compact' ? 164 : preset === 'artwork' ? 320 : 235,
     buttons: 44, spacing: 5, padding: 8, rounding: 10, align: 'center', vertical: 'center', background: 'theme', captions: false,
-    scrolling: false, autoFit: true, quickRows: 2,
+    scrolling: false, autoFit: true, quickRows: 2, revision: playerLayoutRevision,
   };
 }
 
@@ -66,12 +73,16 @@ export function normalizePlayerLayout(input: unknown, surface: PlayerSurface): P
     typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
   const seen = new Set<PlayerElement>();
   const components: PlayerComponent[] = [];
+  // A mini layout saved before Download was a mini action stored it as hidden without the user choosing that.
+  const legacyMini = surface === 'mini' && !(typeof raw.revision === 'number' && raw.revision >= playerLayoutRevision);
   for (const entry of Array.isArray(raw.components) ? raw.components.slice(0, 80) : []) {
     const item = object(entry);
     const id = item.id as PlayerElement;
-    if (typeof id !== 'string' || !Object.hasOwn(playerElements, id) || seen.has(id) || (surface === 'mini' && !miniElements.includes(id))) continue;
+    if (typeof id !== 'string' || !Object.hasOwn(playerElements, id) || seen.has(id) || (surface === 'mini' && !miniElements.includes(id))
+      || (legacyMini && id === 'download')) continue;
     seen.add(id);
-    components.push({ id, visible: id === 'play' || item.visible === true, size: size(item.size, 100, 75, 150) });
+    const overflow = item.overflow === true && id !== 'play' && playerButtonElements.includes(id);
+    components.push({ id, visible: id === 'play' || item.visible === true, size: size(item.size, 100, 75, 150), ...(overflow ? { overflow } : {}) });
   }
   components.push(...defaults.components.filter(item => !seen.has(item.id)));
   return {
@@ -83,6 +94,7 @@ export function normalizePlayerLayout(input: unknown, surface: PlayerSurface): P
     background: raw.background === 'dim' || raw.background === 'artwork' ? raw.background : 'theme',
     captions: raw.captions === true, scrolling: raw.scrolling === true, autoFit: raw.autoFit !== false,
     quickRows: size(raw.quickRows, defaults.quickRows, 1, 4),
+    revision: playerLayoutRevision,
   };
 }
 
@@ -128,4 +140,30 @@ export function playerLayoutStyle(layout: PlayerLayout): CSSProperties {
     '--player-custom-radius': `${layout.rounding}px`, '--player-custom-align': layout.align,
     '--player-custom-vertical': layout.vertical, '--player-custom-rows': layout.quickRows,
   } as CSSProperties;
+}
+
+/** Prompt 1.10E: how many action buttons fit beside the mini player's title at this width. */
+export function miniInlineCapacity(width: number, buttonSize: number, gap: number): number {
+  const usable = Number.isFinite(width) ? width - 150 : 360;
+  return Math.max(3, Math.floor(usable / Math.max(44, buttonSize + gap)));
+}
+
+/**
+ * Prompt 1.10E: splits visible mini player parts into the row and the More menu. Chosen overflow actions always go to the
+ * menu; when the row is still too wide, the last actions in the user's order follow them. Play stays in the row.
+ */
+export function splitMiniPlayerParts(components: PlayerComponent[], capacity: number) {
+  const visible = components.filter(item => item.visible);
+  const overflow = new Set(visible.filter(item => item.overflow && item.id !== 'play').map(item => item.id));
+  const row = visible.filter(item => playerButtonElements.includes(item.id) && !overflow.has(item.id));
+  let inRow = row.length;
+  for (let index = row.length - 1; index >= 0 && inRow > capacity; index--) {
+    if (row[index].id === 'play') continue;
+    overflow.add(row[index].id);
+    inRow--;
+  }
+  return {
+    inline: visible.filter(item => !overflow.has(item.id)),
+    overflow: visible.filter(item => overflow.has(item.id)),
+  };
 }
