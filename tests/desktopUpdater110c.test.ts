@@ -83,7 +83,7 @@ function updater(overrides: Record<string, unknown> = {}) {
     userDataDir: () => userData,
     loadVerifier: () => ({ ...security, UPDATE_TRUST: trust() }),
     quit: () => quits.push(1),
-    env: { PORTABLE_EXECUTABLE_FILE: target, SystemRoot: process.env.SystemRoot || 'C:\\Windows', ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '--x', PATH: 'p' },
+    env: { PORTABLE_EXECUTABLE_FILE: target, SystemRoot: process.env.SystemRoot || 'C:\\Windows', ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '--x', PATH: 'p', PSModulePath: 'C:\\Program Files\\PowerShell\\7\\Modules', PSMODULEPATH: 'C:\\ps7' },
     now: () => FIXED_NOW,
     platform: 'win32',
     arch: 'x64',
@@ -303,6 +303,12 @@ describe('Update & Restart', () => {
     expect(call.options.env).not.toHaveProperty('ELECTRON_RUN_AS_NODE');
     expect(call.options.env).not.toHaveProperty('PORTABLE_EXECUTABLE_FILE');
     expect(call.options.env).not.toHaveProperty('NODE_OPTIONS');
+    // Windows PowerShell 5.1 must build its own module path; a PowerShell 7 one breaks module commands.
+    expect(call.options.env).not.toHaveProperty('PSModulePath');
+    expect(call.options.env).not.toHaveProperty('PSMODULEPATH');
+    expect(call.options.env.PATH).toBe('p');
+    // The whole command line, including the encoded helper, stays below the Windows limit of 32,767 characters.
+    expect([call.file, ...call.args].join(' ').length).toBeLessThan(30_000);
     await new Promise((r) => setTimeout(r, 400));
     expect(quits).toHaveLength(1);
     // A second install while the helper owns the lock is refused.
@@ -444,12 +450,27 @@ if (${JSON.stringify(behaviour)} === 'confirm') {
     return { updates, plan };
   }
 
+  // Emulates a Planaday started from a PowerShell 7 terminal (as on GitHub's Windows runners): the inherited module path
+  // offers a Microsoft.PowerShell.Utility that Windows PowerShell 5.1 cannot load. The helper must not depend on it.
+  function powershell7ChildEnv() {
+    const dir = path.join(tmp, 'ps7-modules');
+    const mod = path.join(dir, 'Microsoft.PowerShell.Utility');
+    fs.mkdirSync(mod, { recursive: true });
+    fs.writeFileSync(path.join(mod, 'Microsoft.PowerShell.Utility.psd1'),
+      "@{ ModuleVersion = '7.0.0.0'; GUID = '1da87e53-152b-403e-98dc-74d7b4d63d59'; PowerShellVersion = '3.0'; CompatiblePSEditions = @('Core'); FunctionsToExport = @(); " +
+      "CmdletsToExport = @('ConvertFrom-Json', 'ConvertTo-Json', 'Get-Date', 'Get-FileHash'); NestedModules = @('Microsoft.PowerShell.Commands.Utility.dll') }\n");
+    // Drop every casing of the variable first: Vitest workers hold it as PSMODULEPATH, and Windows keeps only one.
+    const inherited = Object.entries(process.env).find(([k]) => /^psmodulepath$/i.test(k))?.[1];
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^psmodulepath$/i.test(k)));
+    return { ...env, PSModulePath: [dir, inherited].filter(Boolean).join(';') };
+  }
+
   function runPlan(updates: string, plan: Record<string, unknown>) {
     const planPath = path.join(updates, 'plan.json');
     fs.writeFileSync(planPath, JSON.stringify(plan));
     return new Promise<{ code: number | null; result: Record<string, string> | null; stderr: string }>((resolve) => {
       const child = spawn(powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(HELPER_PS1)], {
-        env: { ...process.env, PLANADAY_UPDATE_PLAN: planPath }, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+        env: { ...powershell7ChildEnv(), PLANADAY_UPDATE_PLAN: planPath }, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
       });
       let stderr = '';
       child.stderr?.on('data', (c) => { stderr += c; });

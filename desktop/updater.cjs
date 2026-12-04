@@ -127,6 +127,14 @@ function Test-Inside([string]$p) {
   $dir = [IO.Path]::GetFullPath([IO.Path]::GetDirectoryName($p)).TrimEnd('\') + '\'
   return $dir.StartsWith($updates, [StringComparison]::OrdinalIgnoreCase)
 }
+# .NET hashing: Get-FileHash is a module script function that Windows PowerShell 5.1 cannot load when it inherits
+# PowerShell 7's PSModulePath (for example when Planaday was started from a pwsh terminal).
+function Get-Sha256([string]$p) {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $stream = [IO.File]::Open($p, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+  try { return ([BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant() }
+  finally { $stream.Dispose(); $sha.Dispose() }
+}
 function Assert-Plain([string]$p) {
   $item = Get-Item -LiteralPath $p -Force
   if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing a link or junction: $p" }
@@ -152,10 +160,10 @@ try {
     while ((Get-Process -Id $procId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
   }
   Assert-Plain $target; Assert-Plain ([IO.Path]::GetDirectoryName($target)); Assert-Plain $plan.stagedExe
-  if ((Get-FileHash -LiteralPath $plan.stagedExe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $plan.expectedSha256) {
+  if ((Get-Sha256 $plan.stagedExe) -ne $plan.expectedSha256) {
     Write-Result 'failed' 'The staged update no longer matches its verified checksum. Nothing was changed.'; Start-Planaday $target | Out-Null; exit 5
   }
-  if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -eq $plan.expectedSha256) {
+  if ((Get-Sha256 $target) -eq $plan.expectedSha256) {
     Remove-Item -LiteralPath $plan.stagedExe -Force -ErrorAction SilentlyContinue
     Write-Result 'success' ('Planaday ' + $plan.toVersion + ' was already in place.'); Start-Planaday $target | Out-Null; exit 0
   }
@@ -168,7 +176,7 @@ try {
   }
   try {
     Copy-Item -LiteralPath $plan.stagedExe -Destination $partial -Force
-    if ((Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash.ToLowerInvariant() -ne $plan.expectedSha256) { throw 'The copied program did not match its checksum.' }
+    if ((Get-Sha256 $partial) -ne $plan.expectedSha256) { throw 'The copied program did not match its checksum.' }
     Move-Item -LiteralPath $partial -Destination $target
   } catch {
     $reason = $_.Exception.Message
@@ -430,11 +438,22 @@ function createDesktopUpdater(options) {
     });
   }
 
+  /** Environment for Windows PowerShell 5.1 children: no Electron or portable-stub variables, and no inherited
+   *  PSModulePath, which may point at PowerShell 7 modules that 5.1 cannot load. */
+  function powershellEnv(extra) {
+    const out = {};
+    for (const [k, val] of Object.entries(env)) {
+      if (/^(ELECTRON_|PORTABLE_EXECUTABLE_|NODE_OPTIONS$|PSModulePath$)/i.test(k)) continue;
+      out[k] = val;
+    }
+    return { ...out, ...extra };
+  }
+
   function verifyAuthenticode(file) {
     return new Promise((resolve) => {
       const script = `(Get-AuthenticodeSignature -LiteralPath $env:PLANADAY_AUTHENTICODE_FILE).Status.ToString()`;
       const child = spawnImpl(powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(script)], {
-        windowsHide: true, env: { ...env, PLANADAY_AUTHENTICODE_FILE: file },
+        windowsHide: true, env: powershellEnv({ PLANADAY_AUTHENTICODE_FILE: file }),
       });
       let out = '';
       child.stdout?.on('data', (c) => { out += c; });
@@ -577,12 +596,7 @@ function createDesktopUpdater(options) {
       await fsp.rm(f.ok, { force: true });
       await fsp.rm(f.result, { force: true });
       writeJsonAtomic(f.plan, plan);
-      const childEnv = {};
-      for (const [k, val] of Object.entries(env)) {
-        if (/^(ELECTRON_|PORTABLE_EXECUTABLE_|NODE_OPTIONS$)/i.test(k)) continue;
-        childEnv[k] = val;
-      }
-      childEnv.PLANADAY_UPDATE_PLAN = f.plan;
+      const childEnv = powershellEnv({ PLANADAY_UPDATE_PLAN: f.plan });
       const child = spawnImpl(powershell, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encodePowerShell(HELPER_PS1)], {
         detached: true, stdio: 'ignore', windowsHide: true, env: childEnv,
       });
