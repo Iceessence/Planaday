@@ -14,7 +14,7 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
-    version: '5.0.28',
+    version: '5.0.29',
     date: '2026-12-04',
     title: 'Android 17 target SDK, Local Network permission and Media3 latency recovery',
     highlights: [

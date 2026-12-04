@@ -4,8 +4,9 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
-## [5.0.28] — December 4, 2026 — Android 17 target SDK, Local Network permission and Media3 latency recovery
+## [5.0.29] — December 4, 2026 — Android 17 target SDK, Local Network permission and Media3 latency recovery
 
+- Supersedes unpublished candidate `5.0.28` (`0e20bc2`, whose CI APK verification still expected `targetSdkVersion:'36'`); updates native and promotion workflow checks to `targetSdkVersion:'37'`, `ACCESS_LOCAL_NETWORK`, and Build Tools `37.0.0`.
 - Android targets API 37 (Android 17) alongside compile SDK 37 and declares `ACCESS_LOCAL_NETWORK` with runtime permission checks, rationale, denial and revocation handling, Android Settings recovery, offline continuity, and automatic remote Tailscale/HTTPS fallback in Connection Manager and Android Permissions settings.
 - Media3 1.11.1 now uses an audio-only `RenderersFactory`, restores adaptive 4x `DefaultAudioTrackBufferSizeProvider` PCM buffering (363 ms on the API 37 test device instead of 500 ms), sets an Android 12+ 100 ms `AudioTrack` start threshold for non-offloaded linear PCM, restores audio-only `MediaCodecRenderer.isReadyForDecoding()` readiness, avoids redundant pause/audio-focus cycling on autoplay queue changes, and removes ineffective Media3 local-file sample preloading while retaining persistent HTTP stream-cache preloading.
 - Native playback diagnostics report both `firstAudioMs` (callback arrival) and `playoutStartMs` (Media3 `playoutStartSystemTimeMs`) alongside `bufferMs` and `startThresholdMs`.

@@ -29,8 +29,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Upgrade baselines. Add each published release here before the next one. The digest 7cb02b34… is the
-  # superseded 5.0.21 candidate image: it is tested as an upgrade source only and is never promoted.
+  # Upgrade baselines. Add each published release here before the next one. The digests 7cb02b34… (5.0.21) and
+  # 0519e68f… (5.0.28) are superseded unpublished candidate images: tested as upgrade sources only, never promoted.
   PREVIOUS_IMAGES: >-
     ghcr.io/iceessence/planaday@sha256:7c0002fcb0c189c53c42db1554b222407095cf2871a048f3ced3ef6f436e3179
     ghcr.io/iceessence/planaday@sha256:afef50728f1f85c1721a55d87813afc74d51762a7ffe13edcad6b5cdb5b46df5
@@ -57,6 +57,7 @@ env:
     ghcr.io/iceessence/planaday@sha256:e623864c27e21198cfe1cb0fee6ccdfc2b010da52c5c19156e8063532efad578
     ghcr.io/iceessence/planaday@sha256:65927cf677b38ee20d59634b99e3f366436d442c6f33b7e5b33921a7130a409b
     ghcr.io/iceessence/planaday@sha256:5163ac9a48274d20541ecaf2affc2719ef348f47efec5113c6cf8724945184f3
+    ghcr.io/iceessence/planaday@sha256:0519e68f406eb9b9d8f62f12df1986569657b04458a5cdac4bf6f87d1165b92d
 
 jobs:
   docker:

@@ -130,9 +130,13 @@ jobs:
           expected_name="$(node -p 'require("./package.json").version')"
           grep -F "package: name='com.dayplana.planner' versionCode='$ANDROID_VERSION_CODE' versionName='$expected_name'" "$RUNNER_TEMP/apk-badging.txt"
           grep -F "compileSdkVersion='37'" "$RUNNER_TEMP/apk-badging.txt"
-          grep -Fx "targetSdkVersion:'36'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/apk-badging.txt"
           # Prompt 1.10C: the directly distributed APK carries the in-app updater (Android confirms every install).
           "$build_tools/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions.txt"
+          if ! grep -q "android.permission.ACCESS_LOCAL_NETWORK" "$RUNNER_TEMP/apk-permissions.txt"; then
+            echo "::error::The targetSdk 37 APK must declare ACCESS_LOCAL_NETWORK for Android 17 LAN services."
+            exit 1
+          fi
           if ! grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$RUNNER_TEMP/apk-permissions.txt"; then
             echo "::error::The direct APK must declare REQUEST_INSTALL_PACKAGES for the in-app updater."
             exit 1
