@@ -7,8 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  accessDenied,
   auditServerStorage,
   createCombinedServerBackup,
+  isAccessError,
   listCombinedBackups,
   restoreCombinedServerBackup,
   verifyCombinedServerBackup,
@@ -214,7 +216,47 @@ describe('Prompt 1.12 combined server disaster recovery', () => {
 
     const second = await restoreCombinedServerBackup({ setDir, targetDataDir: target });
     expect(second.attachments).toMatchObject({ alreadyPresent: 2, restored: 0 });
+    expect(second.resumed).toBe(true);
     expect(() => prepareServerStorage(target, false)).not.toThrow();
+  });
+
+  // Prompt 1.12 CI failure: the recovery tool ran as a user that could not read the backup or write the target. The
+  // refusal looked like a missing manifest. A permission problem is now named as one, with what to do.
+  it('names permission refusals as such and tells the owner which user to run as', () => {
+    const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    const readOnly = Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' });
+    expect(isAccessError(denied)).toBe(true);
+    expect(isAccessError(Object.assign(new Error('gone'), { code: 'ENOENT' }))).toBe(false);
+    expect(accessDenied('The backup', denied)).toMatchObject({ code: 'PERMISSION_DENIED', message: expect.stringMatching(/--user 3000:3000/) });
+    expect(accessDenied('The restore target', readOnly)).toMatchObject({ code: 'READ_ONLY_TARGET' });
+  });
+
+  it('stops on a permission refusal part-way, keeps the server from starting, and finishes when rerun with access', async () => {
+    const { path: setDir } = await createCombinedServerBackup({ dataDir: live.dir, version: 'test' });
+    const target = path.join(root, 'permission');
+    const refusal = Object.assign(new Error('EACCES: permission denied, open blobs'), { code: 'EACCES' });
+    await expect(restoreCombinedServerBackup({ setDir, targetDataDir: target, afterPhase: async phase => { if (phase === 'attachments') throw refusal; } }))
+      .rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect(fsSync.existsSync(path.join(target, 'dayplana.sqlite'))).toBe(false);
+    expect(() => prepareServerStorage(target, false)).toThrow(/did not finish/);
+    const rerun = await restoreCombinedServerBackup({ setDir, targetDataDir: target });
+    expect(rerun).toMatchObject({ resumed: true, identityChanged: false });
+    expect(() => prepareServerStorage(target, false)).not.toThrow();
+  });
+
+  it('restores without writing to the backup copy, so the copy may sit on a read-only mount', async () => {
+    const { path: setDir } = await createCombinedServerBackup({ dataDir: live.dir, version: 'test' });
+    const before = new Map<string, string>();
+    for (const entry of await fs.readdir(setDir, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) before.set(path.join(entry.parentPath, entry.name), sha256(await fs.readFile(path.join(entry.parentPath, entry.name))));
+    }
+    const result = await restoreCombinedServerBackup({ setDir, targetDataDir: path.join(root, 'from-read-only') });
+    expect(result.resumed).toBe(false);
+    const after = new Map<string, string>();
+    for (const entry of await fs.readdir(setDir, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) after.set(path.join(entry.parentPath, entry.name), sha256(await fs.readFile(path.join(entry.parentPath, entry.name))));
+    }
+    expect(after).toEqual(before);
   });
 
   it('repairs a damaged attachment on a surviving attachment volume without deleting it', async () => {

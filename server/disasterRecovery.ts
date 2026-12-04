@@ -43,6 +43,32 @@ export class DisasterRecoveryError extends Error {
   }
 }
 
+/** File-system refusals that mean "this user may not do that here", as opposed to missing or damaged data. */
+const ACCESS_ERROR_CODES = new Set(['EACCES', 'EPERM', 'EROFS']);
+
+export function isAccessError(error: unknown): boolean {
+  return ACCESS_ERROR_CODES.has(String((error as NodeJS.ErrnoException | null)?.code ?? ''));
+}
+
+function currentUser(): string {
+  return typeof process.getuid === 'function' ? `uid ${process.getuid()}` : 'this user';
+}
+
+/**
+ * Prompt 1.12 recovery correction: a permission problem is reported as one, with what to do, instead of looking like
+ * missing or damaged data. The recovery commands must run as the user that owns the data directory: the `user:` of the
+ * compose file (3000:3000 in the published Dockge stack), e.g. `docker run --user 3000:3000 …`.
+ */
+export function accessDenied(what: string, error: unknown): DisasterRecoveryError {
+  const readOnly = (error as NodeJS.ErrnoException | null)?.code === 'EROFS';
+  return new DisasterRecoveryError(
+    readOnly
+      ? `${what} is on a read-only mount. Restore into writable storage; the backup itself may stay read-only.`
+      : `${what} is not accessible to ${currentUser()}. Run the recovery command as the user that owns the Planaday data (the compose file's user, for example docker run --user 3000:3000).`,
+    readOnly ? 'READ_ONLY_TARGET' : 'PERMISSION_DENIED',
+  );
+}
+
 export interface CombinedBlobEntry {
   hash: string;
   size: number;
@@ -390,6 +416,8 @@ export interface CombinedVerification {
   problems: string[];
   warnings: string[];
   manifest: CombinedBackupManifest | null;
+  /** True when verification could not read the backup because of permissions, not because it is damaged. */
+  accessDenied?: boolean;
 }
 
 /** Full verification of a backup set: manifest, database digest and integrity, identity and every attachment digest. */
@@ -399,9 +427,20 @@ export async function verifyCombinedServerBackup(setDir: string, options: { veri
   let manifest: CombinedBackupManifest;
   try {
     manifest = JSON.parse(await fs.readFile(path.join(setDir, 'manifest.json'), 'utf8')) as CombinedBackupManifest;
-  } catch {
+  } catch (error) {
+    if (isAccessError(error)) return { ok: false, problems: [accessDenied('The backup', error).message], warnings, manifest: null, accessDenied: true };
     return { ok: false, problems: ['The backup manifest is missing or unreadable.'], warnings, manifest: null };
   }
+  try {
+    return await verifyContents(setDir, manifest, options, problems, warnings);
+  } catch (error) {
+    if (!isAccessError(error)) throw error;
+    return { ok: false, problems: [...problems, accessDenied('Part of the backup', error).message], warnings, manifest, accessDenied: true };
+  }
+}
+
+async function verifyContents(setDir: string, manifest: CombinedBackupManifest, options: { verifyBlobs?: boolean },
+  problems: string[], warnings: string[]): Promise<CombinedVerification> {
   if (manifest.format !== COMBINED_BACKUP_FORMAT || manifest.formatVersion !== COMBINED_BACKUP_FORMAT_VERSION) {
     return { ok: false, problems: ['The backup uses a format this version does not recognise.'], warnings, manifest: null };
   }
@@ -418,7 +457,8 @@ export async function verifyCombinedServerBackup(setDir: string, options: { veri
       if (check.length !== 1 || check[0].quick_check !== 'ok') problems.push('The database failed its integrity check.');
       const facts = readSnapshotFacts(copy);
       if (facts.serverId !== manifest.serverId || facts.syncEpoch !== manifest.syncEpoch) problems.push('The database identity does not match the manifest.');
-    } catch {
+    } catch (error) {
+      if (isAccessError(error)) throw error;
       problems.push('The database could not be opened.');
     } finally {
       copy.close();
@@ -453,6 +493,8 @@ export interface RestoreCombinedResult {
   serverId: string;
   syncEpoch: number;
   identityChanged: boolean;
+  /** True when this run finished a restore that an earlier, interrupted run had started. */
+  resumed: boolean;
   attachments: { restored: number; alreadyPresent: number; quarantined: number };
   records: number;
   warnings: string[];
@@ -460,13 +502,34 @@ export interface RestoreCombinedResult {
 
 export async function restoreCombinedServerBackup(options: RestoreCombinedOptions): Promise<RestoreCombinedResult> {
   const verification = await verifyCombinedServerBackup(options.setDir);
+  if (verification.accessDenied) {
+    throw new DisasterRecoveryError(verification.problems.join(' '), 'PERMISSION_DENIED');
+  }
   if (!verification.ok || !verification.manifest) {
     throw new DisasterRecoveryError(`The backup failed verification: ${verification.problems.join(' ')}`, 'BACKUP_INVALID');
   }
   const manifest = verification.manifest;
   const target = options.targetDataDir;
+  try {
+    return await restoreVerified(options, verification, manifest, target);
+  } catch (error) {
+    // Anything already written stays where it is, journal included: the server refuses to start until the same restore
+    // runs again with the right permissions and finishes.
+    if (isAccessError(error)) throw accessDenied('The restore target', error);
+    throw error;
+  }
+}
+
+async function restoreVerified(options: RestoreCombinedOptions, verification: CombinedVerification, manifest: CombinedBackupManifest,
+  target: string): Promise<RestoreCombinedResult> {
   const dbPath = path.join(target, DATABASE_FILE);
   await fs.mkdir(target, { recursive: true });
+  // Before anything is written: the data directory and, if it already exists (a separate attachment mount), the
+  // attachment directory must both be writable by this user. A refusal here leaves the target exactly as it was.
+  for (const dir of [target, path.join(target, 'blobs')]) {
+    if (!(await fs.stat(dir).catch(() => null))) continue;
+    await fs.access(dir, fsConstants.W_OK | fsConstants.X_OK);
+  }
   for (const suffix of ['', '-wal', '-shm', '-journal']) {
     if (await fs.stat(dbPath + suffix).catch(() => null)) {
       throw new DisasterRecoveryError('The target already contains a database. Restore into a new, empty data volume; existing data is never overwritten.', 'TARGET_NOT_EMPTY');
@@ -554,6 +617,7 @@ export async function restoreCombinedServerBackup(options: RestoreCombinedOption
       serverId: facts.serverId,
       syncEpoch: facts.syncEpoch,
       identityChanged: Boolean(options.newIdentity),
+      resumed: Boolean(existingJournal),
       attachments,
       records: facts.tables.records ?? 0,
       warnings: verification.warnings,

@@ -48,6 +48,10 @@ if (!process.env.CI && process.env.PLANADAY_DISPOSABLE_DOCKER !== 'yes') {
 
 const root = path.resolve(import.meta.dirname, '..');
 const compose = path.join(root, 'docs/deployment/dockge.compose.yml');
+// The service user of the published stack. Disposable storage is owned by it, and every command that touches that
+// storage (the server and the recovery tool alike) runs as it, exactly as on the owner's server.
+const SERVICE_USER = /^\s*user:\s*"?(\d+:\d+)"?\s*$/m.exec(fs.readFileSync(compose, 'utf8'))?.[1];
+if (!SERVICE_USER) throw new Error('The Dockge compose file names no service user.');
 const base = 'http://127.0.0.1:3000';
 const LOCK = 'planaday-verify-lock';
 const results = [];
@@ -86,7 +90,7 @@ function createStorage(label) {
   docker('volume', 'create', volume);
   // Same ownership the deployment guide asks for.
   docker('run', '--rm', '--user', '0:0', '--entrypoint', 'sh', '-v', `${volume}:/data`, '-v', `${blobs}:/blobs`, candidate,
-    '-c', 'chown -R 3000:3000 /data /blobs');
+    '-c', `chown -R ${SERVICE_USER} /data /blobs`);
   return { volume, blobs };
 }
 
@@ -417,7 +421,25 @@ async function runtimeScenario(labels, rollbackBaseline) {
 // pending-change replay without duplicates, rollback to the previous release on the restored data, a test copy with its
 // own identity, and refusal to start after an unfinished restore. Every volume and directory here is disposable.
 const DR = 'disaster recovery';
-const drCli = (mounts, ...args) => JSON.parse(run('docker', ['run', '--rm', ...mounts.flatMap(m => ['-v', m]), candidate, 'node', 'dist-server/disasterRecoveryCli.js', ...args]));
+// The recovery tool prints one JSON document on stdout, also when it fails. Keep it, the exit status and stderr, so a
+// failure names its cause instead of only the command line (the Prompt 1.12 CI failure hid a permission refusal).
+function drCliRaw(mounts, args, { user = SERVICE_USER } = {}) {
+  const result = spawnSync('docker', ['run', '--rm', ...(user ? ['--user', user] : []), ...mounts.flatMap(m => ['-v', m]), candidate,
+    'node', 'dist-server/disasterRecoveryCli.js', ...args], { encoding: 'utf8', timeout: 120_000 });
+  let json = null;
+  try { json = JSON.parse(result.stdout); } catch { /* reported below */ }
+  return { status: result.status, json, stdout: String(result.stdout ?? '').slice(-600), stderr: String(result.stderr ?? '').slice(-600) };
+}
+function drCli(mounts, ...args) {
+  const result = drCliRaw(mounts, args);
+  if (result.status !== 0 || !result.json) {
+    throw new Error(`Recovery tool ${args[0]} exited ${result.status}: ${result.stdout.trim() || '(no output)'}${result.stderr.trim() ? ` | stderr: ${result.stderr.trim()}` : ''}`);
+  }
+  return result.json;
+}
+// What a data volume holds, read as root so the answer never depends on the permissions under test.
+const volumeEntries = volume => docker('run', '--rm', '--user', '0:0', '--entrypoint', 'sh', '-v', `${volume}:/data`, candidate,
+  '-c', 'ls -A /data').split(/\s+/).filter(Boolean);
 async function disasterRecoveryScenario(rollbackBaseline) {
   context.scenario = 'disaster-recovery';
   context.baseline = null;
@@ -446,14 +468,22 @@ async function disasterRecoveryScenario(rollbackBaseline) {
   const offsite = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-verify-offsite-'));
   created.dirs.push(offsite);
   docker('run', '--rm', '--user', '0:0', '--entrypoint', 'sh', '-v', `${source.blobs}:/from:ro`, '-v', `${offsite}:/to`, candidate,
-    '-c', `cp -a "/from/db-backups/combined/${setName}" /to/ && chown -R 3000:3000 /to`);
+    '-c', `cp -a "/from/db-backups/combined/${setName}" /to/ && chown -R ${SERVICE_USER} /to`);
   const replacement = createStorage('dr-replacement');
+  const replacementMounts = [`${replacement.volume}:/data`, `${replacement.blobs}:/data/blobs`, `${offsite}:/backup:ro`];
+  // Regression for the Prompt 1.12 CI failure: run as the image's default user, which owns none of this storage, the
+  // tool must say so plainly and write nothing (no database, no journal), so a rerun as the right user starts clean.
+  const wrongUser = drCliRaw(replacementMounts, ['restore', `/backup/${setName}`, '--target', '/data'], { user: null });
+  check(`${DR}: restore as a user without access fails closed`, wrongUser.status !== 0 && wrongUser.json?.ok === false && wrongUser.json?.code === 'PERMISSION_DENIED',
+    `exit ${wrongUser.status} ${wrongUser.stdout.trim().slice(0, 240)}`);
+  check(`${DR}: refused restore wrote nothing`, !volumeEntries(replacement.volume).some(name => /dayplana\.sqlite|planaday-restore/.test(name)),
+    volumeEntries(replacement.volume).join(' '));
   const restored = drCli([`${replacement.volume}:/data`, `${replacement.blobs}:/data/blobs`, `${offsite}:/backup:ro`], 'restore', `/backup/${setName}`, '--target', '/data');
   check(`${DR}: staged restore into new storage`, restored.ok === true && restored.serverId === state.serverId && restored.identityChanged === false && restored.attachments?.restored >= 2,
     JSON.stringify(restored).slice(0, 300));
-  const refused = spawnSync('docker', ['run', '--rm', '-v', `${replacement.volume}:/data`, '-v', `${replacement.blobs}:/data/blobs`, '-v', `${offsite}:/backup:ro`, candidate,
-    'node', 'dist-server/disasterRecoveryCli.js', 'restore', `/backup/${setName}`, '--target', '/data'], { encoding: 'utf8' });
-  check(`${DR}: restore refuses to overwrite an existing database`, refused.status !== 0 && /TARGET_NOT_EMPTY/.test(refused.stdout));
+  const refused = drCliRaw(replacementMounts, ['restore', `/backup/${setName}`, '--target', '/data']);
+  check(`${DR}: restore refuses to overwrite an existing database`, refused.status !== 0 && refused.json?.code === 'TARGET_NOT_EMPTY',
+    `exit ${refused.status} ${refused.json?.code ?? refused.stdout.trim().slice(0, 120)}`);
 
   up(candidate, replacement);
   await verifyData(`${DR}: replacement server`, token, state);
@@ -490,13 +520,22 @@ async function disasterRecoveryScenario(rollbackBaseline) {
     copyState.syncEpoch === state.syncEpoch + 1);
   down();
 
-  // An unfinished restore leaves its journal; the server must refuse to start as a new, empty server.
+  // An interrupted restore leaves its journal: the server must refuse to start as a new, empty server, and running the
+  // same restore again must finish it with the original identity.
   const unfinished = createStorage('dr-unfinished');
-  docker('run', '--rm', '--user', '0:0', '--entrypoint', 'sh', '-v', `${unfinished.volume}:/data`, candidate,
-    '-c', 'echo {} > /data/.planaday-restore.json && chown 3000:3000 /data/.planaday-restore.json');
-  const start = spawnSync('docker', ['run', '--rm', '-v', `${unfinished.volume}:/data`, '-v', `${unfinished.blobs}:/data/blobs`, '-e', 'PLANADAY_AUTH_REQUIRED=true', candidate],
-    { encoding: 'utf8', timeout: 60_000 });
+  const manifest = JSON.parse(manifestText);
+  const journal = JSON.stringify({ setName, serverId: manifest.serverId, sqliteSha256: manifest.sqlite.sha256, startedAt: new Date().toISOString(), phase: 'attachments' });
+  docker('run', '--rm', '--user', '0:0', '--entrypoint', 'sh', '-e', `JOURNAL=${journal}`, '-v', `${unfinished.volume}:/data`, candidate,
+    '-c', `printf '%s' "$JOURNAL" > /data/.planaday-restore.json && chown ${SERVICE_USER} /data/.planaday-restore.json`);
+  const start = spawnSync('docker', ['run', '--rm', '--user', SERVICE_USER, '-v', `${unfinished.volume}:/data`, '-v', `${unfinished.blobs}:/data/blobs`,
+    '-e', 'PLANADAY_AUTH_REQUIRED=true', candidate], { encoding: 'utf8', timeout: 60_000 });
   check(`${DR}: server refuses to start after an unfinished restore`, start.status !== 0 && /did not finish/.test(`${start.stdout}${start.stderr}`), `exit ${start.status}`);
+  const resumed = drCli([`${unfinished.volume}:/data`, `${unfinished.blobs}:/data/blobs`, `${offsite}:/backup:ro`], 'restore', `/backup/${setName}`, '--target', '/data');
+  check(`${DR}: rerunning the interrupted restore finishes it`, resumed.ok === true && resumed.resumed === true && resumed.serverId === state.serverId,
+    JSON.stringify(resumed).slice(0, 200));
+  up(candidate, unfinished);
+  await verifyData(`${DR}: resumed restore`, token, state);
+  down();
 }
 
 // One previous image: upgrade, rollback, re-upgrade, cold backup and restore, snapshot restore, on its own storage.
@@ -565,7 +604,7 @@ async function upgradeScenario(image, entry) {
   // The built-in snapshot alone, with the attachments, also opens as a server database.
   context.scenario = 'snapshot-restore';
   const fromSnapshot = createStorage('snapshot');
-  run('sh', ['-c', `docker run --rm --user 0:0 --entrypoint sh -v '${storage.blobs}:/from:ro' -v '${fromSnapshot.volume}:/data' -v '${fromSnapshot.blobs}:/blobs' '${candidate}' -c 'cp "/from/db-backups/${path.posix.basename(snapshot)}" /data/dayplana.sqlite && cp -a /from/. /blobs/ && chown -R 3000:3000 /data /blobs'`]);
+  run('sh', ['-c', `docker run --rm --user 0:0 --entrypoint sh -v '${storage.blobs}:/from:ro' -v '${fromSnapshot.volume}:/data' -v '${fromSnapshot.blobs}:/blobs' '${candidate}' -c 'cp "/from/db-backups/${path.posix.basename(snapshot)}" /data/dayplana.sqlite && cp -a /from/. /blobs/ && chown -R ${SERVICE_USER} /data /blobs'`]);
   up(candidate, fromSnapshot);
   await verifyData(`${from} snapshot restore`, token, state);
   await verifyManualArtwork(`${from} snapshot restore`, token);
