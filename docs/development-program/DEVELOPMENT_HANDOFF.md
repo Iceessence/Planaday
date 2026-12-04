@@ -2,7 +2,7 @@
 
 ## Active handoff
 
-**Prompt 1.10E prepares 5.0.25 from the verified [5.0.24 baseline](https://github.com/Iceessence/Planaday/releases/tag/v5.0.24-rc.1).** See the [phase record](phases/01.md#prompt-110e-music-performance-and-player-customization) and [verification](TESTING_AND_VERIFICATION.md#prompt-110e-verification) for measured results and open hardware checks. Prompt 1.11 and later batches require separate owner authorization. Keep `S01.04` open for Prompt 1.12. The superseded 5.0.21 candidate remains excluded from publication and promotion.
+**Prompt 1.10E is published as [5.0.25 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.25-rc.1).** The [release checkpoint](RELEASE_CHECKPOINTS.md#prompt-110e--5025), [phase record](phases/01.md#prompt-110e-music-performance-and-player-customization) and [verification](TESTING_AND_VERIFICATION.md#prompt-110e-verification) record the Windows live acceptance gate and measured results. Prompt 1.11 and later batches require separate owner authorization. Keep `S01.04` open for Prompt 1.12. The superseded 5.0.21 candidate remains excluded from publication and promotion.
 
 ## Prompt 1.10C checkpoint
 

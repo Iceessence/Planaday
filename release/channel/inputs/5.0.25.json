@@ -1,0 +1,36 @@
+{
+  "version": "5.0.25",
+  "summary": [
+    "Android uses a bounded original-stream cache with adaptive buffering and measured playback diagnostics.",
+    "Android decodes AIFF PCM directly. Windows and web can convert supported AIFF PCM to WAV locally.",
+    "Customize the mini, expanded, desktop, tablet and landscape player layouts. Open Add to Playlist from either player."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.23",
+    "minClientVersion": "5.0.23",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": ["5.0.24"],
+      "windows": ["5.0.24"],
+      "docker": ["5.0.24"]
+    },
+    "notes": [
+      "The Android package, permanent signer and established storage origins are preserved.",
+      "Deployed 5.0.24 accepted live playlist and layout test records and original FLAC range requests. A server update is optional."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": ["New preferences use existing settings. Managed playlists and opted-in layouts use existing sync records. Temporary streaming audio is stored separately from downloads."]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": ["Keep your normal device backup. Back up the database and volumes before an optional Docker upgrade."]
+  },
+  "limitations": [
+    "Performance varies by device and connection. Several emulator startup and switch measurements exceeded their targets.",
+    "Native preloading and streamed audio caching are Android features. Android acoustic gapless, Bluetooth and bit-perfect output require hardware checks.",
+    "The emulator's direct MagicDNS route failed. LAN and Tailscale IP playback passed."
+  ]
+}

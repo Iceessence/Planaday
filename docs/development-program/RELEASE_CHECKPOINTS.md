@@ -4,6 +4,18 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 1.10E — 5.0.25
+
+| Field | State |
+| --- | --- |
+| Baseline and source | 5.0.24 at `b6390fbbea801a5b35ad3c9f6f43a9d7c170f588`. 5.0.25 source `0276327445b1ce149129227f7bbab6248038bf79`. |
+| Public prerelease | [v5.0.25-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.25-rc.1). All six release assets downloaded anonymously and every listed checksum matched. [Provenance](https://github.com/Iceessence/Planaday/releases/download/v5.0.25-rc.1/provenance.json) |
+| Android and Windows | [Native build](https://github.com/Iceessence/Planaday/actions/runs/47281117672). Signed build 5129 retained the 5.0.24 emulator fixture and first-install time. Windows portable retained the installed-version fixture at the established origin in hosted tests. |
+| Docker | [Image publication](https://github.com/Iceessence/Planaday/actions/runs/47281118383) passed 1,798/1,798 disposable checks. Image `ghcr.io/iceessence/planaday@sha256:e623864c27e21198cfe1cb0fee6ccdfc2b010da52c5c19156e8063532efad578`. The deployed 5.0.24 server remains compatible. |
+| Live integration | [Verification](TESTING_AND_VERIFICATION.md#prompt-110e-verification) covers production Navidrome, Planaday, the HTTPS proxy and the Android emulator. The Windows portable's live playback check remains open. |
+| Verified channel | Prerelease promotion is pending the outstanding live Windows portable check. |
+| Next step | Run the signed Windows package in a disposable profile against the existing live services when its fixed origin is available. Complete physical verification when device access is available. Keep Prompt 1.11 separate. |
+
 ## Prompt 1.10D — 5.0.24
 
 | Field | State |
