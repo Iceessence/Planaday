@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Prompt 1.10G CI performance record. Reads real GitHub Actions timings (never estimates) and prints, per run: wall
 // time, queue time, the longest job chain, runner minutes and the slowest steps; then medians per workflow and event.
 //   npm run ci:timings -- [--workflow docker-publish.yml] [--runs 15] [--run <id>] [--json <file>]

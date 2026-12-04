@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Prompt 1.10G release preflight. Fast checks that run before any expensive build, so a configuration mismatch (such
 // as the 5.0.28 workflow that still expected target SDK 36) stops the release before any platform publishes.
 //

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Prompt 1.10G. Checks a built APK's `aapt2 dump badging` output against release/release-config.json: package, SDK
 // levels and permissions. The native workflow checks the same facts at build time; the promotion workflow runs this on
 // the published APK, so a release whose APK drifted from the configuration is refused before it reaches the channel.

@@ -101,6 +101,17 @@ function down() {
   try { run('docker', ['rm', '-f', 'dayplana'], { stdio: 'ignore' }); } catch { /* nothing running */ }
 }
 
+// The server (uid 3000) owns what it wrote into a blob directory, and /tmp is sticky, so this user cannot delete it
+// directly. Hand the tree back with the same image (as createStorage chowned it), then delete it. Cleanup is best
+// effort: a leftover temporary directory must never replace the verification result or stop the results file.
+function removeDirectory(dir) {
+  if (typeof process.getuid === 'function') {
+    spawnSync('docker', ['run', '--rm', '--user', '0:0', '--entrypoint', 'sh', '-v', `${dir}:/blobs`, candidate,
+      '-c', `chown -R ${process.getuid()}:${process.getgid()} /blobs`], { stdio: 'ignore' });
+  }
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (error) { console.warn(`CLEANUP left ${dir} (${error?.code ?? error})`); }
+}
+
 // Readiness conditions, not fixed waits: the same overall limits as before (60 s and 90 s), polled more often.
 async function health() {
   const deadline = Date.now() + 60_000;
@@ -514,7 +525,7 @@ try {
 } finally {
   down();
   for (const volume of created.volumes) spawnSync('docker', ['volume', 'rm', '-f', volume], { stdio: 'ignore' });
-  for (const dir of created.dirs) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of created.dirs) removeDirectory(dir);
   if (locked) spawnSync('docker', ['rm', '-f', LOCK], { stdio: 'ignore' });
   report.finishedAt = new Date().toISOString();
   report.seconds = (Date.now() - started) / 1000;

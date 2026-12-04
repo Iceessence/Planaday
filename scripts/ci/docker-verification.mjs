@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Prompt 1.10G. Plans and checks the sharded Docker server verification.
 //
 //   plan       Read release/docker-baselines.json, pick the baselines for a candidate, balance them over N workers by

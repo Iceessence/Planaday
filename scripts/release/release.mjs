@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Prompt 1.10G release controller. Deterministic steps for the unified release, so a developer (human or AI) runs
 // commands instead of re-deriving the procedure, and an interrupted release resumes from GitHub's real state.
 //
