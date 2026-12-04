@@ -3,8 +3,9 @@
 // Usage: node scripts/verify-desktop-package.mjs [releaseDir]   (default desktop/release)
 import { createRequire } from 'node:module';
 import { readdirSync, statSync } from 'node:fs';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -50,21 +51,25 @@ console.log(`Packaged app contains ${REQUIRED.length} required files with produc
 
 if (process.argv.includes('--smoke')) {
   const origin = 'http://127.0.0.1:41932';
-  const portable = readdirSync(releaseDir).find(name => name.endsWith('-Portable.exe'));
+  const portable = readdirSync(releaseDir, { withFileTypes: true })
+    .find(entry => entry.isFile() && entry.name.toLowerCase().endsWith('.exe'))?.name;
   assert.ok(portable, 'Windows portable installer was built');
   const profile = await mkdtemp(path.join(os.tmpdir(), 'planaday-portable-smoke-'));
   const fixture = 'Disposable Windows portable verification';
   const version = JSON.parse(asar.extractFile(archive, 'package.json').toString('utf8')).version;
 
   async function launchAndCheck(executable, expectedVersion, writeFixture) {
-    const child = spawn(executable, [`--user-data-dir=${profile}`, '--remote-debugging-port=0'], { windowsHide: true, stdio: 'ignore' });
+    const listener = net.createServer();
+    await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
+    const port = listener.address().port;
+    await new Promise(resolve => listener.close(resolve));
+    const child = spawn(executable, [`--user-data-dir=${profile}`, `--remote-debugging-port=${port}`], { windowsHide: true, stdio: 'ignore' });
     const exited = new Promise(resolve => child.once('exit', resolve));
     let socket;
     try {
       let page;
       for (let attempt = 0; !page && child.exitCode === null && attempt < 90; attempt++) {
         try {
-          const [port] = (await readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split(/\r?\n/);
           const targets = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(800) }).then(response => response.json());
           page = targets.find(target => target.type === 'page' && new URL(target.url).origin === origin);
         } catch { /* Electron is still extracting or binding its origin. */ }
@@ -99,7 +104,14 @@ if (process.argv.includes('--smoke')) {
               const table = tx.objectStore('settings');
               const current = await req(table.get('app-settings'));
               if (!current) { db.close(); await wait(200); continue; }
-              if (${writeFixture}) await req(table.put({ ...current, plannerTitle: ${JSON.stringify(fixture)} }));
+              if (${writeFixture}) {
+                const written = new Promise((resolve, reject) => {
+                  tx.oncomplete = resolve;
+                  tx.onabort = () => reject(tx.error);
+                });
+                await req(table.put({ ...current, plannerTitle: ${JSON.stringify(fixture)} }));
+                await written;
+              }
               db.close();
               const manifest = await fetch('/offline-manifest.json').then(response => response.json());
               return { origin: location.origin, version: manifest.version, marker: current.plannerTitle };
