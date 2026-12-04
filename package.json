@@ -16,7 +16,16 @@
     "start": "node dist-server/index.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "release:status": "node scripts/release/release.mjs status",
+    "release:preflight": "node scripts/release/preflight.mjs",
+    "release:start": "node scripts/release/release.mjs start",
+    "release:wait": "node scripts/release/release.mjs wait",
+    "release:assemble": "node scripts/release/release.mjs assemble",
+    "release:publish": "node scripts/release/release.mjs publish",
+    "release:verify": "node scripts/release/release.mjs verify",
+    "release:checkpoint": "node scripts/release/release.mjs checkpoint",
+    "ci:timings": "node scripts/ci/workflow-timings.mjs"
   },
   "dependencies": {
     "@fastify/cors": "^11.0.1",

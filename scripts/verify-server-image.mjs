@@ -1,14 +1,47 @@
 // Isolated acceptance test for a Planaday server image. Runs on a disposable Docker host (the Docker workflow).
 // It starts the checked-in Dockge Compose file on fixture storage, upgrades from each previous image, rolls back, and
-// restores backups. Usage: node scripts/verify-server-image.mjs <candidate> <expected-version> <previous-image...>
-import { execFileSync } from 'node:child_process';
+// restores backups.
+//
+// Usage: node scripts/verify-server-image.mjs <candidate> <expected-version> [previous-image...] [options]
+//   With no options it runs everything in one process, in the original order (the sequential recovery route).
+//   --no-runtime                Skip the new-install, lifecycle and credential-rotation scenario (an upgrade-only shard).
+//   --rollback-baseline <image> Image for the rotation rollback. Default: the last previous image. The Docker
+//                               workflow always passes the newest required baseline, so sharding never changes it.
+//   --results <file>            Write structured results (every assertion with its scenario and baseline).
+//   --shard <id>                Shard name recorded in the results.
+//   --lock-probe                Only try to take the host lock and report; used by the isolation self-test.
+// One verifier runs per Docker host: it takes an exclusive lock (a container named planaday-verify-lock) because the
+// Compose file fixes the container name and port. The workflow gives each shard its own hosted runner.
+import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const [candidate, expectedVersion, ...previous] = process.argv.slice(2);
-if (!candidate || !expectedVersion) throw new Error('Pass the candidate image and expected version.');
+const args = process.argv.slice(2);
+const option = name => {
+  const at = args.indexOf(name);
+  if (at === -1) return undefined;
+  const value = args[at + 1];
+  if (!value || value.startsWith('--')) throw new Error(`${name} needs a value.`);
+  args.splice(at, 2);
+  return value;
+};
+const flag = name => {
+  const at = args.indexOf(name);
+  if (at === -1) return false;
+  args.splice(at, 1);
+  return true;
+};
+const resultsFile = option('--results');
+const shard = option('--shard') ?? 'all';
+const rollbackOption = option('--rollback-baseline');
+const runRuntime = !flag('--no-runtime');
+const lockProbe = flag('--lock-probe');
+const unknown = args.find(item => item.startsWith('--'));
+if (unknown) throw new Error(`Unknown option ${unknown}.`);
+const [candidate, expectedVersion, ...previous] = args;
+if (!candidate || (!expectedVersion && !lockProbe)) throw new Error('Pass the candidate image and expected version.');
 if (!process.env.CI && process.env.PLANADAY_DISPOSABLE_DOCKER !== 'yes') {
   throw new Error('This test uses the container name and port of a real stack. Run it on a disposable Docker host only.');
 }
@@ -16,19 +49,40 @@ if (!process.env.CI && process.env.PLANADAY_DISPOSABLE_DOCKER !== 'yes') {
 const root = path.resolve(import.meta.dirname, '..');
 const compose = path.join(root, 'docs/deployment/dockge.compose.yml');
 const base = 'http://127.0.0.1:3000';
+const LOCK = 'planaday-verify-lock';
 const results = [];
+const context = { scenario: 'candidate-identity', baseline: null };
 const run = (cmd, args, options = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...options });
 const docker = (...args) => run('docker', args);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 function check(name, ok, detail = '') {
-  results.push([name, Boolean(ok)]);
+  results.push({ scenario: context.scenario, baseline: context.baseline, name, ok: Boolean(ok), detail: String(detail) });
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
   if (!ok) process.exitCode = 1;
 }
 
+// Exclusive per-host lock: `docker create --name` fails when the name exists, so two verifiers cannot share a daemon.
+function takeLock() {
+  const made = spawnSync('docker', ['create', '--name', LOCK, '--label', 'planaday.verify.lock=1', '--entrypoint', 'true', candidate],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  return made.status === 0;
+}
+if (lockProbe) {
+  if (takeLock()) {
+    spawnSync('docker', ['rm', '-f', LOCK], { stdio: 'ignore' });
+    console.log('LOCK acquired');
+    process.exit(0);
+  }
+  console.log('LOCK refused');
+  process.exit(3);
+}
+
+const created = { volumes: [], dirs: [] };
 function createStorage(label) {
   const volume = `planaday-verify-${label}-${crypto.randomBytes(4).toString('hex')}`;
   const blobs = fs.mkdtempSync(path.join(os.tmpdir(), `planaday-verify-${label}-`));
+  created.volumes.push(volume);
+  created.dirs.push(blobs);
   docker('volume', 'create', volume);
   // Same ownership the deployment guide asks for.
   docker('run', '--rm', '--user', '0:0', '--entrypoint', 'sh', '-v', `${volume}:/data`, '-v', `${blobs}:/blobs`, candidate,
@@ -47,23 +101,27 @@ function down() {
   try { run('docker', ['rm', '-f', 'dayplana'], { stdio: 'ignore' }); } catch { /* nothing running */ }
 }
 
+// Readiness conditions, not fixed waits: the same overall limits as before (60 s and 90 s), polled more often.
 async function health() {
-  for (let i = 0; i < 60; i++) {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
     try {
-      const response = await fetch(`${base}/api/health`);
+      const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(5_000) });
       if (response.ok) return await response.json();
     } catch { /* starting */ }
-    await sleep(1000);
+    await sleep(200);
   }
   throw new Error('The disposable server did not become healthy. Inspect its local container logs for startup details.');
 }
 
+// The image's own Docker HEALTHCHECK decides; this only reads its state.
 async function containerHealthy() {
-  for (let i = 0; i < 60; i++) {
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
     const state = docker('inspect', 'dayplana', '--format', '{{.State.Health.Status}}').trim();
     if (state === 'healthy') return true;
     if (state === 'unhealthy') return false;
-    await sleep(1500);
+    await sleep(250);
   }
   return false;
 }
@@ -233,57 +291,6 @@ async function verifyData(label, token, identity) {
   return state;
 }
 
-down();
-const labels = JSON.parse(docker('image', 'inspect', candidate, '--format', '{{json .Config.Labels}}'));
-const platform = docker('image', 'inspect', candidate, '--format', '{{.Os}}/{{.Architecture}}').trim();
-check('image platform', platform === 'linux/amd64', platform);
-check('image version label', labels['org.opencontainers.image.version'] === expectedVersion, labels['org.opencontainers.image.version']);
-check('image revision label', !process.env.EXPECTED_REVISION || labels['org.opencontainers.image.revision'] === process.env.EXPECTED_REVISION, labels['org.opencontainers.image.revision']);
-
-// A new installation.
-const fresh = createStorage('fresh');
-const freshSeed = await seed(candidate, fresh);
-check('new install: reported version', freshSeed.state.version === expectedVersion, freshSeed.state.version);
-check('new install: running revision matches image label', freshSeed.state.revision === labels['org.opencontainers.image.revision']);
-check('new install: required storage ready', freshSeed.state.ready && freshSeed.state.databaseAvailable && freshSeed.state.storageAvailable);
-check('new install: container health check', await containerHealthy());
-check('new install: runs as the documented user', docker('exec', 'dayplana', 'id', '-u').trim() === '3000');
-await verifyData('new install', freshSeed.token, freshSeed.state);
-check('new install: upload manual artwork override', await seedManualArtwork(freshSeed.token));
-const regOther = await api('POST', '/api/users/register', {
-  token: freshSeed.token,
-  body: { username: 'verifyother', displayName: 'Verify Other', passphrase: 'VerifyOtherPass99!' },
-});
-const signOther = await api('POST', '/api/users/signin', {
-  body: { username: 'verifyother', passphrase: 'VerifyOtherPass99!', deviceId: 'verify-other-dev', deviceLabel: 'Other Device' },
-});
-const otherToken = regOther.status === 200 && signOther.status === 200 ? signOther.data.token : null;
-check('new install: second user created for artwork ACL check', Boolean(otherToken));
-await verifyManualArtwork('new install', freshSeed.token, otherToken);
-await seedMusicHistory('new install', freshSeed.token);
-await verifyMusicHistory('new install', freshSeed.token, otherToken);
-
-const stream = await fetch(`${base}/api/sync/events?deviceId=fixture-observer`, {
-  headers: { Authorization: `Bearer ${freshSeed.token}`, Origin: 'http://127.0.0.1:41932' },
-  signal: AbortSignal.timeout(15_000),
-});
-const reader = stream.body?.getReader();
-const firstChunk = await reader?.read();
-check('new install: authenticated SSE opens with Windows origin', stream.headers.get('access-control-allow-origin') === 'http://127.0.0.1:41932' &&
-  Buffer.from(firstChunk?.value ?? []).toString().includes('event: connected'));
-docker('stop', '--time', '10', 'dayplana');
-check('SIGTERM drains SSE and exits cleanly', (await reader?.read())?.done === true &&
-  docker('inspect', 'dayplana', '--format', '{{.State.ExitCode}}').trim() === '0');
-docker('start', 'dayplana');
-await verifyData('restart after graceful shutdown', freshSeed.token, freshSeed.state);
-await verifyManualArtwork('restart after graceful shutdown', freshSeed.token, otherToken);
-docker('update', '--restart=no', 'dayplana');
-docker('kill', '--signal', 'KILL', 'dayplana');
-check('simulated process failure exits with SIGKILL', docker('inspect', 'dayplana', '--format', '{{.State.ExitCode}}').trim() === '137');
-docker('start', 'dayplana');
-await verifyData('restart after process failure', freshSeed.token, freshSeed.state);
-await verifyManualArtwork('restart after process failure', freshSeed.token, otherToken);
-
 async function rotationStep(step, token, rotationId) {
   const script = `
     import { readFileSync } from 'node:fs';
@@ -299,41 +306,106 @@ async function rotationStep(step, token, rotationId) {
   }));
 }
 
-const firstRotationId = crypto.randomBytes(24).toString('hex');
-const pending = await rotationStep('start', freshSeed.token, firstRotationId);
-check('rotation: start returns a replacement', pending.status === 200 && typeof pending.data.token === 'string');
-if (!pending.data.token) throw new Error('Rotation could not proceed.');
-check('rotation: pending credential has no data access', (await api('GET', '/api/sync/pull', { token: pending.data.token })).status === 401);
-check('rotation: previous credential stays active until confirmation', (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 200);
-docker('restart', 'dayplana');
-await health();
-const resumed = await rotationStep('start', freshSeed.token, firstRotationId);
-check('rotation: interrupted issuance resumes after restart', resumed.status === 200 && resumed.data.token === pending.data.token);
-const confirmed = await rotationStep('confirm', pending.data.token, firstRotationId);
-check('rotation: confirms the stored replacement', confirmed.status === 200);
-const repeated = await rotationStep('confirm', pending.data.token, firstRotationId);
-check('rotation: a lost confirmation can be retried', repeated.status === 200);
-check('rotation: previous credential refused at once', (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 401);
-await verifyData('rotation: new credential', pending.data.token, freshSeed.state);
-docker('restart', 'dayplana');
-await health();
-check('rotation: previous credential still refused after restart', (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 401);
-await verifyData('rotation: new credential after restart', pending.data.token, freshSeed.state);
-if (previous.length) {
-  up(previous.at(-1), fresh);
-  await health();
-  check('rotation: rollback with current data does not resurrect the previous credential',
-    (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 401);
-  await verifyData('rotation: rollback retains replacement', pending.data.token, freshSeed.state);
-  up(candidate, fresh);
-  await verifyData('rotation: re-upgrade keeps the same authorization', pending.data.token, freshSeed.state);
-}
-down();
+// New installation, lifecycle and credential rotation. The rotation rollback uses `rollbackBaseline`: by default the
+// last previous image, and in the Docker workflow always the newest required baseline from release/docker-baselines.json.
+async function runtimeScenario(labels, rollbackBaseline) {
+  context.scenario = 'new-install';
+  const fresh = createStorage('fresh');
+  const freshSeed = await seed(candidate, fresh);
+  check('new install: reported version', freshSeed.state.version === expectedVersion, freshSeed.state.version);
+  check('new install: running revision matches image label', freshSeed.state.revision === labels['org.opencontainers.image.revision']);
+  check('new install: required storage ready', freshSeed.state.ready && freshSeed.state.databaseAvailable && freshSeed.state.storageAvailable);
+  check('new install: container health check', await containerHealthy());
+  check('new install: runs as the documented user', docker('exec', 'dayplana', 'id', '-u').trim() === '3000');
+  await verifyData('new install', freshSeed.token, freshSeed.state);
+  check('new install: upload manual artwork override', await seedManualArtwork(freshSeed.token));
+  const regOther = await api('POST', '/api/users/register', {
+    token: freshSeed.token,
+    body: { username: 'verifyother', displayName: 'Verify Other', passphrase: 'VerifyOtherPass99!' },
+  });
+  const signOther = await api('POST', '/api/users/signin', {
+    body: { username: 'verifyother', passphrase: 'VerifyOtherPass99!', deviceId: 'verify-other-dev', deviceLabel: 'Other Device' },
+  });
+  const otherToken = regOther.status === 200 && signOther.status === 200 ? signOther.data.token : null;
+  check('new install: second user created for artwork ACL check', Boolean(otherToken));
+  await verifyManualArtwork('new install', freshSeed.token, otherToken);
+  await seedMusicHistory('new install', freshSeed.token);
+  await verifyMusicHistory('new install', freshSeed.token, otherToken);
 
-for (const image of previous) {
+  const stream = await fetch(`${base}/api/sync/events?deviceId=fixture-observer`, {
+    headers: { Authorization: `Bearer ${freshSeed.token}`, Origin: 'http://127.0.0.1:41932' },
+    signal: AbortSignal.timeout(15_000),
+  });
+  const reader = stream.body?.getReader();
+  const firstChunk = await reader?.read();
+  check('new install: authenticated SSE opens with Windows origin', stream.headers.get('access-control-allow-origin') === 'http://127.0.0.1:41932' &&
+    Buffer.from(firstChunk?.value ?? []).toString().includes('event: connected'));
+
+  context.scenario = 'lifecycle';
+  docker('stop', '--time', '10', 'dayplana');
+  check('SIGTERM drains SSE and exits cleanly', (await reader?.read())?.done === true &&
+    docker('inspect', 'dayplana', '--format', '{{.State.ExitCode}}').trim() === '0');
+  docker('start', 'dayplana');
+  await verifyData('restart after graceful shutdown', freshSeed.token, freshSeed.state);
+  await verifyManualArtwork('restart after graceful shutdown', freshSeed.token, otherToken);
+  docker('update', '--restart=no', 'dayplana');
+  docker('kill', '--signal', 'KILL', 'dayplana');
+  check('simulated process failure exits with SIGKILL', docker('inspect', 'dayplana', '--format', '{{.State.ExitCode}}').trim() === '137');
+  docker('start', 'dayplana');
+  await verifyData('restart after process failure', freshSeed.token, freshSeed.state);
+  await verifyManualArtwork('restart after process failure', freshSeed.token, otherToken);
+
+  // Isolation self-test: a second verifier on this Docker host must be refused without touching the running stack.
+  context.scenario = 'isolation';
+  const startedAt = docker('inspect', 'dayplana', '--format', '{{.State.StartedAt}}').trim();
+  const probe = spawnSync(process.execPath, [import.meta.filename, candidate, '--lock-probe'], { encoding: 'utf8', env: process.env });
+  check('isolation: a second verifier on the same Docker host is refused', probe.status === 3 &&
+    docker('inspect', 'dayplana', '--format', '{{.State.Running}} {{.State.StartedAt}}').trim() === `true ${startedAt}`, `exit ${probe.status}`);
+
+  context.scenario = 'credential-rotation';
+  const firstRotationId = crypto.randomBytes(24).toString('hex');
+  const pending = await rotationStep('start', freshSeed.token, firstRotationId);
+  check('rotation: start returns a replacement', pending.status === 200 && typeof pending.data.token === 'string');
+  if (!pending.data.token) throw new Error('Rotation could not proceed.');
+  check('rotation: pending credential has no data access', (await api('GET', '/api/sync/pull', { token: pending.data.token })).status === 401);
+  check('rotation: previous credential stays active until confirmation', (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 200);
+  docker('restart', 'dayplana');
+  await health();
+  const resumed = await rotationStep('start', freshSeed.token, firstRotationId);
+  check('rotation: interrupted issuance resumes after restart', resumed.status === 200 && resumed.data.token === pending.data.token);
+  const confirmed = await rotationStep('confirm', pending.data.token, firstRotationId);
+  check('rotation: confirms the stored replacement', confirmed.status === 200);
+  const repeated = await rotationStep('confirm', pending.data.token, firstRotationId);
+  check('rotation: a lost confirmation can be retried', repeated.status === 200);
+  check('rotation: previous credential refused at once', (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 401);
+  await verifyData('rotation: new credential', pending.data.token, freshSeed.state);
+  docker('restart', 'dayplana');
+  await health();
+  check('rotation: previous credential still refused after restart', (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 401);
+  await verifyData('rotation: new credential after restart', pending.data.token, freshSeed.state);
+  if (rollbackBaseline) {
+    context.scenario = 'rotation-rollback';
+    context.baseline = rollbackBaseline;
+    up(rollbackBaseline, fresh);
+    await health();
+    check('rotation: rollback with current data does not resurrect the previous credential',
+      (await api('GET', '/api/sync/pull', { token: freshSeed.token })).status === 401);
+    await verifyData('rotation: rollback retains replacement', pending.data.token, freshSeed.state);
+    up(candidate, fresh);
+    await verifyData('rotation: re-upgrade keeps the same authorization', pending.data.token, freshSeed.state);
+    context.baseline = null;
+  }
+  down();
+}
+
+// One previous image: upgrade, rollback, re-upgrade, cold backup and restore, snapshot restore, on its own storage.
+async function upgradeScenario(image, entry) {
+  context.baseline = image;
+  context.scenario = 'upgrade';
   const storage = createStorage('upgrade');
   const { token, state } = await seed(image, storage);
   const from = state.version;
+  entry.reportedVersion = from;
   console.log(`--- ${from} to ${expectedVersion}`);
   await verifyData(`${from} before`, token, state);
 
@@ -357,19 +429,23 @@ for (const image of previous) {
   const digest = docker('exec', 'dayplana', 'sha256sum', snapshot).split(' ')[0];
   check(`${from} upgraded: backup matches its manifest`, JSON.stringify(manifest).includes(digest));
 
+  context.scenario = 'rollback';
   up(image, storage);
   const rolled = await verifyData(`rollback to ${from}`, token, state);
   check(`rollback to ${from}: version`, rolled.version === from, rolled.version);
   check(`rollback to ${from}: later write kept`, (await pull(token)).has('verify_after'));
   await verifyManualArtwork(`rollback to ${from}`, token);
+  context.scenario = 're-upgrade';
   up(candidate, storage);
   await verifyData(`${from} upgraded again`, token, state);
   await verifyManualArtwork(`${from} upgraded again`, token);
   await verifyMusicHistory(`${from} upgraded again (music history survives a rollback)`, token);
 
   // Cold backup and restore from the deployment guide, into separate storage.
+  context.scenario = 'cold-restore';
   docker('stop', 'dayplana');
   const archive = fs.mkdtempSync(path.join(os.tmpdir(), 'planaday-verify-archive-'));
+  created.dirs.push(archive);
   for (const [name, mount] of [['database', `type=volume,source=${storage.volume},target=/source,readonly`], ['blobs', `type=bind,source=${storage.blobs},target=/source,readonly`]]) {
     run('sh', ['-c', `docker run --rm --user 0:0 --entrypoint sh --mount '${mount}' '${candidate}' -c 'tar -C /source -czf - .' > '${archive}/${name}.tgz'`]);
   }
@@ -386,6 +462,7 @@ for (const image of previous) {
   down();
 
   // The built-in snapshot alone, with the attachments, also opens as a server database.
+  context.scenario = 'snapshot-restore';
   const fromSnapshot = createStorage('snapshot');
   run('sh', ['-c', `docker run --rm --user 0:0 --entrypoint sh -v '${storage.blobs}:/from:ro' -v '${fromSnapshot.volume}:/data' -v '${fromSnapshot.blobs}:/blobs' '${candidate}' -c 'cp "/from/db-backups/${path.posix.basename(snapshot)}" /data/dayplana.sqlite && cp -a /from/. /blobs/ && chown -R 3000:3000 /data /blobs'`]);
   up(candidate, fromSnapshot);
@@ -393,10 +470,59 @@ for (const image of previous) {
   await verifyManualArtwork(`${from} snapshot restore`, token);
   await verifyMusicHistory(`${from} snapshot restore`, token);
   down();
+  context.baseline = null;
 }
 
-const failed = results.filter(item => !item[1]);
-console.log(`RESULT ${results.length - failed.length}/${results.length}`);
+const started = Date.now();
+const report = {
+  schema: 1, tool: 'scripts/verify-server-image.mjs',
+  verifierSha256: crypto.createHash('sha256').update(fs.readFileSync(import.meta.filename)).digest('hex'),
+  shard, runtime: runRuntime, rollbackBaseline: null, expectedVersion,
+  candidate: { ref: candidate, imageId: null, version: null, revision: null, platform: null },
+  run: { sourceCommit: process.env.EXPECTED_REVISION ?? null, workflowCommit: process.env.GITHUB_SHA ?? null,
+    runId: process.env.GITHUB_RUN_ID ?? null, runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null },
+  baselines: previous.map(ref => ({ ref, reportedVersion: null, seconds: null })),
+  checks: results, completed: false, error: null, startedAt: new Date(started).toISOString(), finishedAt: null, seconds: null,
+};
+let locked = false;
+try {
+  if (!takeLock()) throw new Error(`Another verifier holds ${LOCK} on this Docker host. Run shards on separate hosts; remove a stale lock only after confirming nothing is running.`);
+  locked = true;
+  down();
+  const labels = JSON.parse(docker('image', 'inspect', candidate, '--format', '{{json .Config.Labels}}'));
+  const platform = docker('image', 'inspect', candidate, '--format', '{{.Os}}/{{.Architecture}}').trim();
+  report.candidate = { ref: candidate, imageId: docker('image', 'inspect', candidate, '--format', '{{.Id}}').trim(),
+    version: labels['org.opencontainers.image.version'] ?? null, revision: labels['org.opencontainers.image.revision'] ?? null, platform };
+  check('image platform', platform === 'linux/amd64', platform);
+  check('image version label', labels['org.opencontainers.image.version'] === expectedVersion, labels['org.opencontainers.image.version']);
+  check('image revision label', !process.env.EXPECTED_REVISION || labels['org.opencontainers.image.revision'] === process.env.EXPECTED_REVISION, labels['org.opencontainers.image.revision']);
+
+  if (runRuntime) {
+    report.rollbackBaseline = rollbackOption ?? previous.at(-1) ?? null;
+    await runtimeScenario(labels, report.rollbackBaseline);
+  }
+  for (const entry of report.baselines) {
+    const t0 = Date.now();
+    await upgradeScenario(entry.ref, entry);
+    entry.seconds = (Date.now() - t0) / 1000;
+  }
+  report.completed = true;
+} catch (error) {
+  report.error = String(error?.message ?? error).slice(0, 500);
+  console.error(`INCOMPLETE ${report.error}`);
+  process.exitCode = 1;
+} finally {
+  down();
+  for (const volume of created.volumes) spawnSync('docker', ['volume', 'rm', '-f', volume], { stdio: 'ignore' });
+  for (const dir of created.dirs) fs.rmSync(dir, { recursive: true, force: true });
+  if (locked) spawnSync('docker', ['rm', '-f', LOCK], { stdio: 'ignore' });
+  report.finishedAt = new Date().toISOString();
+  report.seconds = (Date.now() - started) / 1000;
+  if (resultsFile) fs.writeFileSync(resultsFile, `${JSON.stringify(report, null, 1)}\n`);
+}
+
+const failed = results.filter(item => !item.ok);
+console.log(`RESULT ${results.length - failed.length}/${results.length}${report.completed ? '' : ' (incomplete)'}`);
 if (process.env.GITHUB_STEP_SUMMARY) {
-  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Isolated image test\n\n${results.length - failed.length} of ${results.length} checks passed. Upgraded from ${previous.length} previous image(s), rolled back and restored.\n${failed.map(item => `\n- FAILED ${item[0]}`).join('')}\n`);
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Isolated image test (${shard})\n\n${results.length - failed.length} of ${results.length} checks passed${report.completed ? '' : ', INCOMPLETE'}. ${runRuntime ? 'New install, lifecycle and rotation; ' : ''}upgraded from ${previous.length} previous image(s), rolled back and restored.\n${failed.map(item => `\n- FAILED ${item.name}`).join('')}\n`);
 }

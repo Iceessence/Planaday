@@ -1,0 +1,400 @@
+{
+  "schema": 1,
+  "description": "Source of truth for the Docker server upgrade baselines. Every image here is tested as an upgrade source for each new candidate (upgrade, rollback, re-upgrade, cold restore, snapshot restore). Append each published server image after its release; never remove or replace an entry. Superseded candidates stay as upgrade sources.",
+  "repository": "ghcr.io/iceessence/planaday",
+  "runtimeScenarioSeconds": 60,
+  "baselines": [
+    {
+      "version": "5.0.2",
+      "digest": "sha256:7c0002fcb0c189c53c42db1554b222407095cf2871a048f3ced3ef6f436e3179",
+      "classification": "release",
+      "setupCodeRequired": false,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 35
+    },
+    {
+      "version": "5.0.3",
+      "digest": "sha256:afef50728f1f85c1721a55d87813afc74d51762a7ffe13edcad6b5cdb5b46df5",
+      "classification": "release",
+      "setupCodeRequired": false,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 35
+    },
+    {
+      "version": "5.0.4",
+      "digest": "sha256:fc101d4f45373b4130de8b6d2d5c507ead0637694b16023851d31f41ce7be0bb",
+      "classification": "release",
+      "setupCodeRequired": false,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 35
+    },
+    {
+      "version": "5.0.5",
+      "digest": "sha256:cd7a31db6642050ee017a5fb178aed35a52494ff5b5bf6ba9b093f53068402f9",
+      "classification": "release",
+      "setupCodeRequired": false,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 35
+    },
+    {
+      "version": "5.0.6",
+      "digest": "sha256:9670c5a7b07dc404ea3c3eedf65a148a4851455e659afa4491fe371302eb7367",
+      "classification": "release",
+      "setupCodeRequired": false,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 35
+    },
+    {
+      "version": "5.0.7",
+      "digest": "sha256:2976997eec9cc10191142021a310fd6145518f973a8dbb742475559d9e27b9d2",
+      "classification": "release",
+      "setupCodeRequired": false,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 35
+    },
+    {
+      "version": "5.0.8",
+      "digest": "sha256:e1935f9f5db809de6181f81f1b13f874aa4d2c4f1244777a474da833d923721c",
+      "classification": "release",
+      "setupCodeRequired": false,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 35
+    },
+    {
+      "version": "5.0.9",
+      "digest": "sha256:91a332f68bf3b3546551378c94722dd2344a052e62ebed90643f58a89fc8523e",
+      "classification": "release",
+      "setupCodeRequired": false,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 35
+    },
+    {
+      "version": "5.0.10",
+      "digest": "sha256:d87b76241d74b96ee5009e1504d6185e449148167bb93b5b669025c944afa483",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.11",
+      "digest": "sha256:395a9ff2b9483a1a05536986a4eeb8ef0baff4e155f8b0db94c74e7700607864",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.12",
+      "digest": "sha256:106f163028a939db4a3d76f06bc47526e8458d99ad19d86cd44e69e266bb4e3b",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.13",
+      "digest": "sha256:582b35930705564750cb18009e7f0a0d03887a93b072fb87f9db617fddbca22d",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.15",
+      "digest": "sha256:b007eb27524b3d0384f40cdf3ff1e4b19d267e50db3586a97a7faced49ae9d00",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.16",
+      "digest": "sha256:fca1265deee88adc6381beaa4298e230358245d044bd89e11b3bddf44d015051",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.17",
+      "digest": "sha256:2205f097886218304849ade45ed7168d3b410bbb733a063827de9f980623f4de",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.18",
+      "digest": "sha256:51a1bb777449c4fcfc20d84853862b6ec129c8862a762f5984e36a95130a6795",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.19",
+      "digest": "sha256:76e34e06832fc2af3af83d76ff6991f7ea32bf9afbed5d238f85a2a523634736",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.20",
+      "digest": "sha256:3ae5fcd05764d61e61deabd293492cfea17f11fc5c9c7e8776907094acef3560",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.21",
+      "digest": "sha256:7cb02b34ad3196f73a284da8f92bf6377efc168de391fb058ea88ab616910ad2",
+      "classification": "superseded-candidate",
+      "note": "Superseded 5.0.21 candidate image; the version tag exists but no GitHub release was published. Kept as an upgrade source.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.22",
+      "digest": "sha256:a520eab64c33448582b548578fff9dc0ed8ed9b70ed87de3eb8f431f8ec68dd8",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.23",
+      "digest": "sha256:a59a5ba6886ca9162a84a6586f3fc3aec3b889c164dcd9044608df7a18f24c79",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.24",
+      "digest": "sha256:4cef1558d086e748c5e41b733043d1ed07081bb8d6f5f59cc31b079657b0762b",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.25",
+      "digest": "sha256:e623864c27e21198cfe1cb0fee6ccdfc2b010da52c5c19156e8063532efad578",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.26",
+      "digest": "sha256:65927cf677b38ee20d59634b99e3f366436d442c6f33b7e5b33921a7130a409b",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.27",
+      "digest": "sha256:5163ac9a48274d20541ecaf2affc2719ef348f47efec5113c6cf8724945184f3",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.28",
+      "digest": "sha256:0519e68f406eb9b9d8f62f12df1986569657b04458a5cdac4bf6f87d1165b92d",
+      "classification": "superseded-candidate",
+      "note": "Superseded 5.0.28 candidate image (Prompt 1.10F); published before the native build failed, never released or promoted. Kept as an upgrade source.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    },
+    {
+      "version": "5.0.29",
+      "digest": "sha256:97eabec69972ad2025a427d7db70ab04b4d3aedb9d581a56dc6daef302ba65b0",
+      "classification": "release",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 15
+    }
+  ],
+  "excluded": [
+    {
+      "version": "5.0.0",
+      "digest": "sha256:efd94429b3404cd7e8012d9d84b5995379c9fc3f72ecd1c277b53410b8cba770",
+      "reason": "The original image that Docker latest still names. It has never been part of the required upgrade-baseline set."
+    },
+    {
+      "version": "5.0.14",
+      "digest": "sha256:00609d9666da00c2f6098d0384de1d5ac8c55a1138b2942f33d1a94e3d07af45",
+      "reason": "Withdrawn candidate halted before release (Prompt 1.7). Never recommend, republish or reuse it."
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "description": "Single source of release expectations (Prompt 1.10G). scripts/configure-android.mjs takes the SDK levels from here, the native workflow checks the built APK against it, and scripts/release/preflight.mjs validates the repository against it before any expensive build. Change a value here, never in a workflow.",
+  "repository": "Iceessence/Planaday",
+  "android": {
+    "applicationId": "com.dayplana.planner",
+    "compileSdk": 37,
+    "targetSdk": 37,
+    "minSdk": 23,
+    "buildTools": "37.0.0",
+    "platform": "android-37.0",
+    "javaVersion": "21",
+    "versionCodeBase": 5000,
+    "requiredPermissions": [
+      "android.permission.ACCESS_LOCAL_NETWORK",
+      "android.permission.REQUEST_INSTALL_PACKAGES"
+    ],
+    "forbiddenPermissions": [
+      "android.permission.INSTALL_PACKAGES",
+      "android.permission.DELETE_PACKAGES"
+    ],
+    "signerCertificateVariable": "ANDROID_SIGNING_CERT_SHA256",
+    "signingSecrets": ["ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"],
+    "signedArtifact": "Planaday-Android-Signed-Release-APK",
+    "releaseFile": "Planaday-{version}-Android-{versionCode}.apk"
+  },
+  "windows": {
+    "architecture": "x64",
+    "storageOrigin": "http://127.0.0.1:41932",
+    "electron": "45.6.1",
+    "artifact": "Planaday-Windows-Desktop-App",
+    "releaseFile": "Planaday-{version}-Windows-x64-Portable.exe",
+    "upgradeBaseline": { "tag": "v5.0.26-rc.1", "version": "5.0.26" }
+  },
+  "server": {
+    "image": "ghcr.io/iceessence/planaday",
+    "platform": "linux/amd64",
+    "syncProtocolVersion": 2,
+    "labels": ["org.opencontainers.image.title", "org.opencontainers.image.version", "org.opencontainers.image.revision", "org.opencontainers.image.source"]
+  },
+  "node": "24",
+  "release": {
+    "tagPattern": "v{version}-rc.{n}",
+    "assets": [
+      "Planaday-{version}-Android-{versionCode}.apk",
+      "Planaday-{version}-Windows-x64-Portable.exe",
+      "android-build-info.txt",
+      "docker-image.txt",
+      "provenance.json",
+      "SHA256SUMS.txt"
+    ],
+    "nativeWorkflow": "Build Native Phone (Android APK) & Windows Desktop Apps",
+    "dockerWorkflow": "Build and Publish Dayplana Docker Image",
+    "promotionWorkflow": "Promote Verified Update Channel"
+  }
+}

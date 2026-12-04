@@ -50,8 +50,15 @@ const variables = readFileSync(variablesPath, 'utf8');
 if (!/compileSdkVersion\s*=\s*\d+/.test(variables) || !/targetSdkVersion\s*=\s*\d+/.test(variables)) {
   throw new Error('Android SDK settings are missing in the generated Gradle variables.');
 }
-const compileSdk = 37;
-const targetSdk = 37;
+// Prompt 1.10G: SDK levels come from release/release-config.json, the same file the workflow checks the APK against.
+const releaseConfig = JSON.parse(readFileSync(new URL('../release/release-config.json', import.meta.url), 'utf8')).android;
+const { compileSdk, targetSdk, minSdk } = releaseConfig;
+if (![compileSdk, targetSdk, minSdk].every(Number.isInteger)) throw new Error('release/release-config.json needs whole-number Android SDK levels.');
+// The built APK's minimum SDK is checked again from its badging in the workflow and at promotion.
+const generatedMinSdk = /minSdkVersion\s*=\s*(\d+)/.exec(variables)?.[1];
+if (generatedMinSdk !== undefined && Number(generatedMinSdk) !== minSdk) {
+  throw new Error(`The Android template sets minSdkVersion ${generatedMinSdk}; release/release-config.json expects ${minSdk}.`);
+}
 writeFileSync(variablesPath, variables
   .replace(/(compileSdkVersion\s*=\s*)\d+/, (_, prefix) => `${prefix}${compileSdk}`)
   .replace(/(targetSdkVersion\s*=\s*)\d+/, (_, prefix) => `${prefix}${targetSdk}`));

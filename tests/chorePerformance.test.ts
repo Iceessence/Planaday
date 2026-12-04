@@ -57,7 +57,10 @@ describe('Prompt 1.3A: chore scale', () => {
       });
       expect(overdue).toBeGreaterThan(0);
       expect(ms).toBeLessThan(limitMs);
-    });
+      // Prompt 1.10G: the measured budget above is the gate. Vitest's default 5 s timeout was shorter than the 6 s budget
+      // for 10,000 chores, so a loaded Windows runner failed on the timeout before the budget could decide. The timeout
+      // now covers the budget plus fixture generation; the timed assertion itself is unchanged.
+    }, limitMs + 10_000);
   }
 
   it('adds a completion to a chore with ten years of daily history quickly', () => {

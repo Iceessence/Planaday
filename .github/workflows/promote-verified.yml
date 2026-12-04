@@ -51,12 +51,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout release tools
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
 
@@ -178,13 +178,14 @@ jobs:
         if: steps.mode.outputs.mode == 'promote'
         run: |
           set -euo pipefail
-          # Match the native build's Build Tools 37.0.0; scripts/release/verified-channel.mjs parses per-scheme signers.
-          build_tools="$ANDROID_HOME/build-tools/37.0.0"
+          # Match the native build's Build Tools (release/release-config.json); scripts/release/verified-channel.mjs parses per-scheme signers.
+          tools_version="$(node -p 'require("./release/release-config.json").android.buildTools')"
+          build_tools="$ANDROID_HOME/build-tools/$tools_version"
           if [ ! -x "$build_tools/apksigner" ]; then
             sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
             test -n "$sdkmanager"
             yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
-            "$sdkmanager" "build-tools;37.0.0" > /dev/null
+            "$sdkmanager" "build-tools;$tools_version" > /dev/null
           fi
           apk="$(find "$RUNNER_TEMP/assets" -name 'Planaday-*-Android-*.apk' | head -n 1)"
           test -n "$apk"
@@ -193,7 +194,9 @@ jobs:
           # Public facts only (certificate digests and the APK's identity), kept in the log for audit.
           echo "apksigner from $(basename "$build_tools"):"
           grep -v '^WARNING' "$RUNNER_TEMP/certs.txt" || true
-          grep -E "^(package|sdkVersion|minSdkVersion|native-code):" "$RUNNER_TEMP/badging.txt" || true
+          grep -E "^(package|sdkVersion|minSdkVersion|targetSdkVersion|native-code):" "$RUNNER_TEMP/badging.txt" || true
+          # Prompt 1.10G: package, SDK levels and permissions must match release/release-config.json.
+          node scripts/release/apk-policy.mjs --badging "$RUNNER_TEMP/badging.txt"
 
       - name: Cross-check the release files
         if: steps.mode.outputs.mode == 'promote'
@@ -386,7 +389,7 @@ jobs:
 
       - name: Keep the signed document as a checkpoint
         if: steps.signed.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verified-channel-sequence-${{ steps.signed.outputs.sequence }}
           path: |

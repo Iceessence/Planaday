@@ -1,12 +1,25 @@
 name: Build and Publish Dayplana Docker Image
 
-# Pushes verify only. Publishing is a manual step for one version and one commit, and never moves a version tag or `latest`.
+# Prompt 1.10G. Build once, test that exact image in parallel shards, aggregate fail-closed, publish the same bytes.
+#
+#   plan ──┬─ test (typecheck, suite, builds, bundle check)                                   ─┐
+#          ├─ build (BuildKit with GitHub cache, committed files only) ─ verify ×N ─ aggregate ─┼─ publish (manual)
+#          └─ native-gate (publish only: the signed native run for this commit succeeded)       ─┘
+#
+# The historical upgrade baselines live in release/docker-baselines.json and the required assertions in
+# release/verification/docker-assertions.json. Pushes verify only. Publishing is a manual step for one version and one
+# commit; it never moves a version tag, `latest` or `verified`. workers=1 runs the original single-process verifier
+# order (the sequential recovery route).
 on:
   push:
     branches: ["main"]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
+    # Editorial documents do not need the image test, but the deployment files, release policy and manifests do.
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**/*.md"
+      - "docs/deployment/**"
+      - "release/**"
   workflow_dispatch:
     inputs:
       publish:
@@ -19,95 +32,111 @@ on:
         required: false
         default: ""
         type: string
+      workers:
+        description: "Parallel verification workers (1 = the original sequential order)"
+        required: false
+        default: "8"
+        type: string
+      native_run:
+        description: "Publish only: the successful signed native run (Android and Windows) for the same commit"
+        required: false
+        default: ""
+        type: string
+      reuse_run:
+        description: "Publish only: an earlier successful run of this workflow whose verified candidate to publish"
+        required: false
+        default: ""
+        type: string
+      candidate_image:
+        description: "Verify only: test this published immutable image instead of building (needs source_ref)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
-  group: planaday-docker-${{ github.event_name == 'workflow_dispatch' && inputs.publish && 'publish' || github.run_id }}
-  cancel-in-progress: false
+  group: planaday-docker-${{ github.event_name == 'push' && 'push' || (inputs.publish && 'publish' || github.run_id) }}
+  # A newer push supersedes an older push's verification. Manual runs and publication are never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
-  # Upgrade baselines. Add each published release here before the next one. The digests 7cb02b34… (5.0.21) and
-  # 0519e68f… (5.0.28) are superseded unpublished candidate images: tested as upgrade sources only, never promoted.
-  PREVIOUS_IMAGES: >-
-    ghcr.io/iceessence/planaday@sha256:7c0002fcb0c189c53c42db1554b222407095cf2871a048f3ced3ef6f436e3179
-    ghcr.io/iceessence/planaday@sha256:afef50728f1f85c1721a55d87813afc74d51762a7ffe13edcad6b5cdb5b46df5
-    ghcr.io/iceessence/planaday@sha256:fc101d4f45373b4130de8b6d2d5c507ead0637694b16023851d31f41ce7be0bb
-    ghcr.io/iceessence/planaday@sha256:cd7a31db6642050ee017a5fb178aed35a52494ff5b5bf6ba9b093f53068402f9
-    ghcr.io/iceessence/planaday@sha256:9670c5a7b07dc404ea3c3eedf65a148a4851455e659afa4491fe371302eb7367
-    ghcr.io/iceessence/planaday@sha256:2976997eec9cc10191142021a310fd6145518f973a8dbb742475559d9e27b9d2
-    ghcr.io/iceessence/planaday@sha256:e1935f9f5db809de6181f81f1b13f874aa4d2c4f1244777a474da833d923721c
-    ghcr.io/iceessence/planaday@sha256:91a332f68bf3b3546551378c94722dd2344a052e62ebed90643f58a89fc8523e
-    ghcr.io/iceessence/planaday@sha256:d87b76241d74b96ee5009e1504d6185e449148167bb93b5b669025c944afa483
-    ghcr.io/iceessence/planaday@sha256:395a9ff2b9483a1a05536986a4eeb8ef0baff4e155f8b0db94c74e7700607864
-    ghcr.io/iceessence/planaday@sha256:106f163028a939db4a3d76f06bc47526e8458d99ad19d86cd44e69e266bb4e3b
-    ghcr.io/iceessence/planaday@sha256:582b35930705564750cb18009e7f0a0d03887a93b072fb87f9db617fddbca22d
-    ghcr.io/iceessence/planaday@sha256:b007eb27524b3d0384f40cdf3ff1e4b19d267e50db3586a97a7faced49ae9d00
-    ghcr.io/iceessence/planaday@sha256:fca1265deee88adc6381beaa4298e230358245d044bd89e11b3bddf44d015051
-    ghcr.io/iceessence/planaday@sha256:2205f097886218304849ade45ed7168d3b410bbb733a063827de9f980623f4de
-    ghcr.io/iceessence/planaday@sha256:51a1bb777449c4fcfc20d84853862b6ec129c8862a762f5984e36a95130a6795
-    ghcr.io/iceessence/planaday@sha256:76e34e06832fc2af3af83d76ff6991f7ea32bf9afbed5d238f85a2a523634736
-    ghcr.io/iceessence/planaday@sha256:3ae5fcd05764d61e61deabd293492cfea17f11fc5c9c7e8776907094acef3560
-    ghcr.io/iceessence/planaday@sha256:7cb02b34ad3196f73a284da8f92bf6377efc168de391fb058ea88ab616910ad2
-    ghcr.io/iceessence/planaday@sha256:a520eab64c33448582b548578fff9dc0ed8ed9b70ed87de3eb8f431f8ec68dd8
-    ghcr.io/iceessence/planaday@sha256:a59a5ba6886ca9162a84a6586f3fc3aec3b889c164dcd9044608df7a18f24c79
-    ghcr.io/iceessence/planaday@sha256:4cef1558d086e748c5e41b733043d1ed07081bb8d6f5f59cc31b079657b0762b
-    ghcr.io/iceessence/planaday@sha256:e623864c27e21198cfe1cb0fee6ccdfc2b010da52c5c19156e8063532efad578
-    ghcr.io/iceessence/planaday@sha256:65927cf677b38ee20d59634b99e3f366436d442c6f33b7e5b33921a7130a409b
-    ghcr.io/iceessence/planaday@sha256:5163ac9a48274d20541ecaf2affc2719ef348f47efec5113c6cf8724945184f3
-    ghcr.io/iceessence/planaday@sha256:0519e68f406eb9b9d8f62f12df1986569657b04458a5cdac4bf6f87d1165b92d
-    ghcr.io/iceessence/planaday@sha256:97eabec69972ad2025a427d7db70ab04b4d3aedb9d581a56dc6daef302ba65b0
+  CANDIDATE: planaday-candidate:verify
 
 jobs:
-  docker:
+  plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.pkg.outputs.version }}
+      revision: ${{ steps.pkg.outputs.revision }}
+      short: ${{ steps.pkg.outputs.short }}
+      image: ${{ steps.pkg.outputs.image }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      policy: ${{ steps.plan.outputs.policy }}
+      candidate_id: ${{ steps.existing.outputs.image_id }}
     steps:
-      - name: Checkout application source
-        uses: actions/checkout@v4
+      - name: Checkout release tools from this workflow's commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout the source version
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.source_ref || github.sha }}
+          path: source
           persist-credentials: false
-
-      - name: Checkout release tools from this workflow's commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          path: .release-tools
-          persist-credentials: false
-          sparse-checkout: |
-            scripts
-            docs/deployment
+          sparse-checkout: package.json
+          sparse-checkout-cone-mode: false
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+          package-manager-cache: false
 
-      - name: Read the source version and commit
+      - name: Check the inputs and read the source version and commit
         id: pkg
         env:
           SOURCE_REF: ${{ inputs.source_ref }}
           PUBLISH: ${{ inputs.publish }}
+          WORKERS: ${{ inputs.workers || '8' }}
+          NATIVE_RUN: ${{ inputs.native_run }}
+          REUSE_RUN: ${{ inputs.reuse_run }}
+          CANDIDATE_IMAGE: ${{ inputs.candidate_image }}
         run: |
-          if [ -n "$SOURCE_REF" ] && ! [[ "$SOURCE_REF" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::source_ref must be a full commit."
-            exit 1
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          if [ -n "$SOURCE_REF" ] && ! [[ "$SOURCE_REF" =~ ^[0-9a-f]{40}$ ]]; then fail "source_ref must be a full commit."; fi
+          [[ "$WORKERS" =~ ^([1-9]|[12][0-9]|3[0-2])$ ]] || fail "workers must be 1 to 32."
+          [ -z "$NATIVE_RUN" ] || [[ "$NATIVE_RUN" =~ ^[0-9]{1,15}$ ]] || fail "native_run must be a run number."
+          [ -z "$REUSE_RUN" ] || [[ "$REUSE_RUN" =~ ^[0-9]{1,15}$ ]] || fail "reuse_run must be a run number."
+          if [ -n "$CANDIDATE_IMAGE" ]; then
+            [[ "$CANDIDATE_IMAGE" =~ ^ghcr\.io/iceessence/planaday@sha256:[0-9a-f]{64}$ ]] || fail "candidate_image must be an immutable Planaday digest."
+            [ "$PUBLISH" != true ] || fail "A published image cannot be published again."
+            [ -n "$SOURCE_REF" ] || fail "candidate_image needs the source_ref it was built from."
           fi
-          revision="$(git rev-parse HEAD)"
-          version="$(node -p "require('./package.json').version")"
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Unexpected version."
-            exit 1
+          if [ "$PUBLISH" = true ]; then
+            [ -n "$NATIVE_RUN" ] || fail "Publishing needs native_run: the signed Android and Windows run for the same commit."
+          else
+            [ -z "$REUSE_RUN" ] || fail "reuse_run only applies when publishing."
           fi
+          revision="$(git -C source rev-parse HEAD)"
+          version="$(node -p "require('./source/package.json').version")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Unexpected version."
           image="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
           {
             echo "version=$version"
             echo "revision=$revision"
             echo "short=${revision:0:7}"
             echo "image=$image"
+            echo "workers=$WORKERS"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Release preflight (configuration, versions, manifests)
+        run: node scripts/release/preflight.mjs
 
       - name: Refuse to reuse a published tag
         if: github.event_name == 'workflow_dispatch' && inputs.publish
@@ -116,19 +145,67 @@ jobs:
           VERSION: ${{ steps.pkg.outputs.version }}
           SHORT: ${{ steps.pkg.outputs.short }}
         run: |
-          repository="${IMAGE#ghcr.io/}"
-          token="$(curl -fsS "https://ghcr.io/token?scope=repository:${repository}:pull" | node -p 'JSON.parse(require("fs").readFileSync(0)).token')"
+          set -euo pipefail
           for tag in "$VERSION" "sha-$SHORT"; do
-            status="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
-              -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json' \
-              "https://ghcr.io/v2/${repository}/manifests/${tag}")"
-            if [ "$status" != 404 ]; then
-              echo "::error::Tag $tag is already published or could not be checked (HTTP $status). Published tags are never moved."
+            if ! digest="$(node -e "import('./scripts/release/preflight.mjs').then(m => m.registryDigest(process.argv[1], process.argv[2])).then(d => console.log(d ?? ''))" "$IMAGE" "$tag")"; then
+              echo "::error::Tag $tag could not be checked. Published tags are never moved."
+              exit 1
+            fi
+            if [ -n "$digest" ]; then
+              echo "::error::Tag $tag is already published ($digest). Published tags are never moved."
               exit 1
             fi
           done
 
-      - name: Typecheck, test & build before Docker publish
+      - name: Identify the published candidate (verify-only runs)
+        id: existing
+        if: inputs.candidate_image != ''
+        env:
+          CANDIDATE_IMAGE: ${{ inputs.candidate_image }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          docker pull --quiet "$CANDIDATE_IMAGE"
+          echo "image_id=$(docker image inspect "$CANDIDATE_IMAGE" --format '{{.Id}}')" >> "$GITHUB_OUTPUT"
+
+      - name: Plan the shards from the baseline manifest
+        id: plan
+        env:
+          VERSION: ${{ steps.pkg.outputs.version }}
+          WORKERS: ${{ steps.pkg.outputs.workers }}
+          CANDIDATE_IMAGE: ${{ inputs.candidate_image }}
+        run: |
+          set -euo pipefail
+          digest=()
+          if [ -n "$CANDIDATE_IMAGE" ]; then digest=(--candidate-digest "${CANDIDATE_IMAGE#*@}"); fi
+          node scripts/ci/docker-verification.mjs plan --candidate-version "$VERSION" --workers "$WORKERS" "${digest[@]}" --out "$RUNNER_TEMP/plan.json"
+
+      - name: Keep the plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-plan
+          path: ${{ runner.temp }}/plan.json
+          retention-days: 90
+
+  test:
+    needs: plan
+    if: inputs.reuse_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout application source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Typecheck, test, build and check the production bundle
         run: |
           npm ci
           npm run typecheck
@@ -136,75 +213,402 @@ jobs:
           npm run build
           npm run verify:bundle
 
-      - name: Build the image once
-        env:
-          IMAGE: ${{ steps.pkg.outputs.image }}
-          VERSION: ${{ steps.pkg.outputs.version }}
-          REVISION: ${{ steps.pkg.outputs.revision }}
-        run: |
-          # The tests above write build output and evidence. Build from the committed files only.
-          git archive --format=tar "$REVISION" | docker build --platform linux/amd64 --tag planaday-candidate:verify --build-arg "PLANADAY_BUILD_REVISION=$REVISION" \
-            --label "org.opencontainers.image.title=Planaday" \
-            --label "org.opencontainers.image.version=$VERSION" \
-            --label "org.opencontainers.image.revision=$REVISION" \
-            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -
+  build:
+    needs: plan
+    if: inputs.reuse_run == '' && inputs.candidate_image == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      image_id: ${{ steps.identity.outputs.image_id }}
+      archive_sha256: ${{ steps.identity.outputs.archive_sha256 }}
+    steps:
+      - name: Checkout application source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+          persist-credentials: false
 
-      - name: Test the image on disposable storage (upgrade, rollback, restore)
+      - name: Extract the committed files only
         env:
-          VERSION: ${{ steps.pkg.outputs.version }}
-          EXPECTED_REVISION: ${{ steps.pkg.outputs.revision }}
+          REVISION: ${{ needs.plan.outputs.revision }}
         run: |
-          for previous in $PREVIOUS_IMAGES; do docker pull --quiet "$previous"; done
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          mkdir -p "$RUNNER_TEMP/context"
+          git archive --format=tar "$REVISION" | tar -x -C "$RUNNER_TEMP/context"
+
+      # The runner's default builder (Docker driver, containerd image store), as the earlier plain docker build used:
+      # it keeps the same image shape (OCI index with a minimal provenance attestation) and loads it directly.
+      - name: Build the image once (layer cache from earlier builds)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ runner.temp }}/context
+          platforms: linux/amd64
+          load: true
+          push: false
+          provenance: mode=min
+          sbom: false
+          tags: ${{ env.CANDIDATE }}
+          build-args: PLANADAY_BUILD_REVISION=${{ needs.plan.outputs.revision }}
+          labels: |
+            org.opencontainers.image.title=Planaday
+            org.opencontainers.image.version=${{ needs.plan.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.plan.outputs.revision }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=planaday-server
+          cache-to: type=gha,mode=max,scope=planaday-server
+
+      - name: Record the candidate identity and save it once
+        id: identity
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          REVISION: ${{ needs.plan.outputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect "$CANDIDATE" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$REVISION"
+          test "$(docker image inspect "$CANDIDATE" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" = "$VERSION"
+          test "$(docker image inspect "$CANDIDATE" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          image_id="$(docker image inspect "$CANDIDATE" --format '{{.Id}}')"
+          docker image inspect "$CANDIDATE" --format 'Descriptor: {{json .Descriptor}}' || true
+          docker info --format 'Storage driver: {{.Driver}} {{json .DriverStatus}}' || true
+          mkdir -p "$RUNNER_TEMP/candidate"
+          start=$(date +%s.%N)
+          docker save "$CANDIDATE" | zstd -q -T0 -3 -o "$RUNNER_TEMP/candidate/candidate.tar.zst"
+          archive_sha256="$(sha256sum "$RUNNER_TEMP/candidate/candidate.tar.zst" | cut -d' ' -f1)"
+          printf '{"imageId":"%s","archiveSha256":"%s","version":"%s","revision":"%s","platform":"linux/amd64","imageBytes":%s,"archiveBytes":%s,"saveSeconds":%s}\n' \
+            "$image_id" "$archive_sha256" "$VERSION" "$REVISION" "$(docker image inspect "$CANDIDATE" --format '{{.Size}}')" \
+            "$(stat -c %s "$RUNNER_TEMP/candidate/candidate.tar.zst")" "$(awk -v s="$start" -v e="$(date +%s.%N)" 'BEGIN{printf "%.1f", e - s}')" > "$RUNNER_TEMP/candidate/identity.json"
+          cat "$RUNNER_TEMP/candidate/identity.json"
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+          echo "archive_sha256=$archive_sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the exact candidate to the verification workers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-candidate
+          path: ${{ runner.temp }}/candidate
+          compression-level: 0
+          retention-days: 14
+
+  verify:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build.result == 'success' || (inputs.candidate_image != '' && needs.build.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: verify (${{ matrix.shard }})
+    steps:
+      - name: Checkout the verifier and fixtures from this workflow's commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            docs/deployment
+            release
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Receive the built candidate
+        if: inputs.candidate_image == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docker-candidate
+          path: ${{ runner.temp }}/candidate
+
+      - name: Load the candidate and confirm its identity; pull this shard's baselines by digest
+        env:
+          EXPECTED_ID: ${{ needs.build.outputs.image_id || needs.plan.outputs.candidate_id }}
+          ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
+          CANDIDATE_IMAGE: ${{ inputs.candidate_image }}
+          BASELINES: ${{ matrix.baselines }}
+          ROLLBACK: ${{ matrix.rollback }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          if [ -n "$CANDIDATE_IMAGE" ]; then
+            docker pull --quiet "$CANDIDATE_IMAGE"
+            docker tag "$CANDIDATE_IMAGE" "$CANDIDATE"
+          else
+            echo "$ARCHIVE_SHA256  $RUNNER_TEMP/candidate/candidate.tar.zst" | sha256sum -c -
+            zstd -q -d -c "$RUNNER_TEMP/candidate/candidate.tar.zst" | docker load
+          fi
+          actual="$(docker image inspect "$CANDIDATE" --format '{{.Id}}')"
+          if [ "$actual" != "$EXPECTED_ID" ]; then
+            echo "::error::Received image $actual, not the candidate $EXPECTED_ID."
+            exit 1
+          fi
+          # Immutable digests only, a few at a time.
+          refs="$(printf '%s\n' $BASELINES $ROLLBACK | sort -u)"
+          for ref in $refs; do [[ "$ref" =~ ^ghcr\.io/iceessence/planaday@sha256:[0-9a-f]{64}$ ]] || { echo "::error::Baseline $ref is not an immutable digest."; exit 1; }; done
+          printf '%s\n' $refs | xargs -r -P 4 -n 1 docker pull --quiet > /dev/null
+          for ref in $refs; do docker image inspect "$ref" --format '{{.Id}}' > /dev/null; done
+          echo "Pulled $(printf '%s\n' $refs | grep -c .) baseline image(s)."
+
+      - name: Run this shard
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          EXPECTED_REVISION: ${{ needs.plan.outputs.revision }}
+          SHARD: ${{ matrix.shard }}
+          RUNTIME: ${{ matrix.runtime }}
+          BASELINES: ${{ matrix.baselines }}
+          ROLLBACK: ${{ matrix.rollback }}
+        run: |
+          set -euo pipefail
+          options=(--shard "$SHARD" --results "$RUNNER_TEMP/results/$SHARD.results.json")
+          if [ "$RUNTIME" = true ]; then options+=(--rollback-baseline "$ROLLBACK"); else options+=(--no-runtime); fi
+          mkdir -p "$RUNNER_TEMP/results"
           # shellcheck disable=SC2086
-          node .release-tools/scripts/verify-server-image.mjs planaday-candidate:verify "$VERSION" $PREVIOUS_IMAGES
+          node scripts/verify-server-image.mjs "$CANDIDATE" "$VERSION" $BASELINES "${options[@]}"
+
+      - name: Keep this shard's results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-results-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+          retention-days: 90
+
+  aggregate:
+    needs: [plan, build, verify]
+    if: ${{ always() && needs.plan.result == 'success' && inputs.reuse_run == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout the gate from this workflow's commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            docs/deployment
+            release
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Collect the plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docker-plan
+          path: ${{ runner.temp }}/gate
+
+      - name: Collect every shard's results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: docker-results-*
+          path: ${{ runner.temp }}/gate/results
+
+      - name: Fail closed unless every required assertion passed on the candidate
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          IMAGE_ID: ${{ needs.build.outputs.image_id || needs.plan.outputs.candidate_id }}
+          ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          REVISION: ${{ needs.plan.outputs.revision }}
+        run: |
+          set -euo pipefail
+          status=0
+          node scripts/ci/docker-verification.mjs aggregate --plan "$RUNNER_TEMP/gate/plan.json" --results "$RUNNER_TEMP/gate/results" \
+            --image-id "${IMAGE_ID:-missing}" --version "$VERSION" --source "$REVISION" --workflow-commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" --archive-sha256 "${ARCHIVE_SHA256:-none}" --out "$RUNNER_TEMP/gate/summary.json" || status=$?
+          if [ "$VERIFY_RESULT" != success ]; then
+            echo "::error::The verification matrix finished as $VERIFY_RESULT."
+            status=1
+          fi
+          exit "$status"
+
+      - name: Keep the verification summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-verification-summary
+          path: |
+            ${{ runner.temp }}/gate/summary.json
+            ${{ runner.temp }}/gate/plan.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  native-gate:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for the signed native run of the same commit (bounded, backing off)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE_RUN: ${{ inputs.native_run }}
+          REVISION: ${{ needs.plan.outputs.revision }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 80); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" > run.json
+            [ "$(jq -r .status run.json)" = completed ] && break
+            sleep $(( attempt < 6 ? 20 : 45 ))
+          done
+          problems=()
+          [ "$(jq -r .status run.json)" = completed ] || problems+=("did not finish in time")
+          [ "$(jq -r .conclusion run.json)" = success ] || problems+=("finished as $(jq -r .conclusion run.json)")
+          [ "$(jq -r .name run.json)" = "Build Native Phone (Android APK) & Windows Desktop Apps" ] || problems+=("is not the native workflow")
+          [ "$(jq -r .path run.json)" = ".github/workflows/build-apps.yml" ] || problems+=("ran another workflow file")
+          [ "$(jq -r .head_sha run.json)" = "$REVISION" ] || problems+=("built $(jq -r .head_sha run.json), not $REVISION")
+          [ "$(jq -r .head_branch run.json)" = main ] || problems+=("did not run on main")
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/artifacts" --jq '.artifacts[].name')"
+          grep -qx 'Planaday-Android-Signed-Release-APK' <<< "$artifacts" || problems+=("has no signed APK")
+          grep -qx 'Planaday-Windows-Desktop-App' <<< "$artifacts" || problems+=("has no Windows program")
+          if [ "${#problems[@]}" -gt 0 ]; then
+            echo "::error::Native run $NATIVE_RUN ${problems[*]}. Nothing is published, so no version tag is used up."
+            exit 1
+          fi
+          echo "Native run $NATIVE_RUN succeeded for $REVISION with a signed APK and the Windows program." >> "$GITHUB_STEP_SUMMARY"
+
+  reuse:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.reuse_run != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      image_id: ${{ steps.check.outputs.image_id }}
+      archive_sha256: ${{ steps.check.outputs.archive_sha256 }}
+    steps:
+      - name: Validate the earlier run's evidence before reusing its candidate
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_RUN: ${{ inputs.reuse_run }}
+          REVISION: ${{ needs.plan.outputs.revision }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          POLICY: ${{ needs.plan.outputs.policy }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::Run $REUSE_RUN cannot be reused: $1. Run a full verification instead."; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_RUN" > earlier.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > current.json
+          [ "$(jq -r .workflow_id earlier.json)" = "$(jq -r .workflow_id current.json)" ] || fail "it is another workflow"
+          [ "$(jq -r .conclusion earlier.json)" = success ] || fail "it finished as $(jq -r .conclusion earlier.json)"
+          [ "$(jq -r .head_branch earlier.json)" = main ] || fail "it did not run on main"
+          for sha in "$(jq -r .head_sha earlier.json)" "$GITHUB_SHA"; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/docker-publish.yml?ref=$sha" --jq .sha
+          done > workflow-blobs.txt
+          [ "$(sort -u workflow-blobs.txt | wc -l)" = 1 ] || fail "the workflow changed since"
+          mkdir summary candidate
+          gh run download "$REUSE_RUN" --repo "$GITHUB_REPOSITORY" -n docker-verification-summary -D summary
+          gh run download "$REUSE_RUN" --repo "$GITHUB_REPOSITORY" -n docker-candidate -D candidate
+          s() { jq -r "$1" summary/summary.json; }
+          [ "$(s .ok)" = true ] || fail "its aggregation gate did not pass"
+          [ "$(s .candidate.sourceCommit)" = "$REVISION" ] || fail "it verified $(s .candidate.sourceCommit)"
+          [ "$(s .candidate.version)" = "$VERSION" ] || fail "it verified version $(s .candidate.version)"
+          [ "$(s .policy.policySha256)" = "$POLICY" ] || fail "the verifier, baselines, assertions or Compose file changed since"
+          [ "$(s .runId)" = "$REUSE_RUN" ] || fail "its summary belongs to another run"
+          [ "$(s .failed)" = 0 ] && [ "$(s .problems)" = 0 ] || fail "it recorded failures"
+          [ "$(jq -r .imageId candidate/identity.json)" = "$(s .candidate.imageId)" ] || fail "its candidate differs from the verified image"
+          echo "$(s .candidate.archiveSha256)  candidate/candidate.tar.zst" | sha256sum -c - || fail "its candidate archive differs"
+          echo "image_id=$(s .candidate.imageId)" >> "$GITHUB_OUTPUT"
+          echo "archive_sha256=$(s .candidate.archiveSha256)" >> "$GITHUB_OUTPUT"
+          echo "Reusing the candidate verified by run $REUSE_RUN ($(s .executed) assertions, policy ${POLICY:0:16})." >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: [plan, test, build, aggregate, native-gate, reuse]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.publish && needs.plan.result == 'success' && needs.native-gate.result == 'success' &&
+      ((inputs.reuse_run == '' && needs.test.result == 'success' && needs.build.result == 'success' && needs.aggregate.result == 'success') ||
+       (inputs.reuse_run != '' && needs.reuse.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - name: Receive the verified candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docker-candidate
+          path: ${{ runner.temp }}/candidate
+          run-id: ${{ inputs.reuse_run || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Load it and confirm it is the image that passed the gate
+        env:
+          EXPECTED_ID: ${{ needs.reuse.outputs.image_id || needs.build.outputs.image_id }}
+          ARCHIVE_SHA256: ${{ needs.reuse.outputs.archive_sha256 || needs.build.outputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          echo "$ARCHIVE_SHA256  $RUNNER_TEMP/candidate/candidate.tar.zst" | sha256sum -c -
+          zstd -q -d -c "$RUNNER_TEMP/candidate/candidate.tar.zst" | docker load
+          test "$(docker image inspect "$CANDIDATE" --format '{{.Id}}')" = "$EXPECTED_ID"
 
       - name: Publish the tested image
         id: push
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
-          IMAGE: ${{ steps.pkg.outputs.image }}
-          VERSION: ${{ steps.pkg.outputs.version }}
-          SHORT: ${{ steps.pkg.outputs.short }}
+          IMAGE: ${{ needs.plan.outputs.image }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHORT: ${{ needs.plan.outputs.short }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           for tag in "sha-$SHORT" "$VERSION"; do
-            docker tag planaday-candidate:verify "$IMAGE:$tag"
+            docker tag "$CANDIDATE" "$IMAGE:$tag"
             docker push "$IMAGE:$tag"
           done
           docker logout ghcr.io
-          digest="$(docker image inspect planaday-candidate:verify --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$IMAGE@" | head -n 1 | cut -d@ -f2)"
+          digest="$(docker image inspect "$CANDIDATE" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$IMAGE@" | head -n 1 | cut -d@ -f2)"
           test -n "$digest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Pull the published image without signing in
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
-          IMAGE: ${{ steps.pkg.outputs.image }}
-          VERSION: ${{ steps.pkg.outputs.version }}
-          SHORT: ${{ steps.pkg.outputs.short }}
-          REVISION: ${{ steps.pkg.outputs.revision }}
+          IMAGE: ${{ needs.plan.outputs.image }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHORT: ${{ needs.plan.outputs.short }}
+          REVISION: ${{ needs.plan.outputs.revision }}
           DIGEST: ${{ steps.push.outputs.digest }}
+          EXPECTED_ID: ${{ needs.reuse.outputs.image_id || needs.build.outputs.image_id }}
+          VERIFIED_RUN: ${{ inputs.reuse_run || github.run_id }}
         run: |
-          candidate_id="$(docker image inspect planaday-candidate:verify --format '{{.Id}}')"
-          docker image rm -f "$IMAGE:$VERSION" "$IMAGE:sha-$SHORT" planaday-candidate:verify > /dev/null
+          set -euo pipefail
+          docker image rm -f "$IMAGE:$VERSION" "$IMAGE:sha-$SHORT" "$CANDIDATE" > /dev/null
           export DOCKER_CONFIG="$(mktemp -d)"
           docker pull "$IMAGE@$DIGEST"
           docker pull "$IMAGE:$VERSION"
           docker pull "$IMAGE:sha-$SHORT"
           for reference in "$IMAGE@$DIGEST" "$IMAGE:$VERSION" "$IMAGE:sha-$SHORT"; do
-            test "$(docker image inspect "$reference" --format '{{.Id}}')" = "$candidate_id"
+            test "$(docker image inspect "$reference" --format '{{.Id}}')" = "$EXPECTED_ID"
             test "$(docker image inspect "$reference" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$REVISION"
           done
+          mkdir -p "$RUNNER_TEMP/facts"
+          printf '{"image":"%s@%s","digest":"%s","versionTag":"%s:%s","commitTag":"%s:sha-%s","sourceCommit":"%s","platform":"linux/amd64","imageId":"%s","verifiedRun":"%s","publishRun":"%s","anonymousPull":"verified","latestModified":false}\n' \
+            "$IMAGE" "$DIGEST" "$DIGEST" "$IMAGE" "$VERSION" "$IMAGE" "$SHORT" "$REVISION" "$EXPECTED_ID" "$VERIFIED_RUN" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/facts/docker-release-facts.json"
           {
             echo "### Planaday Docker image published"
             echo ""
             echo "- **Version:** \`$VERSION\`"
             echo "- **Commit:** \`$REVISION\`"
+            echo "- **Verified by run:** $VERIFIED_RUN"
             echo "- **Anonymous pull:** verified"
             echo "- **\`PLANADAY_IMAGE\`:** \`$IMAGE@$DIGEST\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Record verification without publishing
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish) }}
-        run: echo "Image built and tested. Nothing was published." >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the publication facts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-release-facts
+          path: ${{ runner.temp }}/facts/docker-release-facts.json
+          retention-days: 90

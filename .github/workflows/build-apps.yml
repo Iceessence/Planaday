@@ -1,11 +1,16 @@
 name: Build Native Phone (Android APK) & Windows Desktop Apps
 
+# Prompt 1.10G: the Linux and Windows test suites run beside packaging instead of in front of it. Expectations (SDK
+# levels, Build Tools, permissions, the Windows upgrade baseline) come from release/release-config.json via the
+# preflight job; a release run succeeds only when every job, including both test suites, passes.
 on:
   push:
     branches: ["main"]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**/*.md"
+      - "release/**"
   workflow_dispatch:
     inputs:
       require_signed_apk:
@@ -19,28 +24,101 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: read
+
+concurrency:
+  group: planaday-native-${{ github.event_name == 'push' && 'push' || github.run_id }}
+  # A newer push supersedes an older push's build. Manual (release) runs are never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 env:
   VITE_PLANADAY_BUILD_REVISION: ${{ github.sha }}
 
 jobs:
-  android-apk:
+  preflight:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.config.outputs.version }}
+      application_id: ${{ steps.config.outputs.application_id }}
+      compile_sdk: ${{ steps.config.outputs.compile_sdk }}
+      target_sdk: ${{ steps.config.outputs.target_sdk }}
+      min_sdk: ${{ steps.config.outputs.min_sdk }}
+      build_tools: ${{ steps.config.outputs.build_tools }}
+      android_platform: ${{ steps.config.outputs.android_platform }}
+      java_version: ${{ steps.config.outputs.java_version }}
+      version_code_base: ${{ steps.config.outputs.version_code_base }}
+      required_permissions: ${{ steps.config.outputs.required_permissions }}
+      forbidden_permissions: ${{ steps.config.outputs.forbidden_permissions }}
+      windows_baseline_tag: ${{ steps.config.outputs.windows_baseline_tag }}
+      windows_baseline_version: ${{ steps.config.outputs.windows_baseline_version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+          package-manager-cache: false
 
-      - name: Setup Java 21 (for Android Gradle build)
-        uses: actions/setup-java@v5
+      - name: Release preflight (versions, Android expectations, workflows, manifests)
+        id: config
+        run: node scripts/release/preflight.mjs --github-output
+
+  linux-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Typecheck and run the complete suite on Linux
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+  android-apk:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Setup Java (for Android Gradle build)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: ${{ needs.preflight.outputs.java_version }}
+
+      - name: Setup Gradle (wrapper and dependency cache, written only from main)
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Verify pre-installed Android SDK & accept licenses
+        env:
+          ANDROID_PLATFORM: ${{ needs.preflight.outputs.android_platform }}
+          BUILD_TOOLS: ${{ needs.preflight.outputs.build_tools }}
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
@@ -50,27 +128,26 @@ jobs:
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           fi
-          if [ ! -f "$SDK_ROOT/platforms/android-37.0/android.jar" ] || [ ! -x "$SDK_ROOT/build-tools/37.0.0/apksigner" ]; then
+          if [ ! -f "$SDK_ROOT/platforms/$ANDROID_PLATFORM/android.jar" ] || [ ! -x "$SDK_ROOT/build-tools/$BUILD_TOOLS/apksigner" ]; then
             test -n "$SDKMANAGER"
-            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+            "$SDKMANAGER" "platforms;$ANDROID_PLATFORM" "build-tools;$BUILD_TOOLS"
           fi
 
-      - name: Install web deps, run verification gate & build Planaday PWA
+      - name: Install web deps, build Planaday PWA and check the production bundle
         run: |
           npm ci
-          npm run typecheck
-          npm test
           npm run build:client
           npm run verify:bundle
 
       - name: Generate and configure Planaday Android (Monotonic Version Code)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          VERSION_CODE_BASE: ${{ needs.preflight.outputs.version_code_base }}
         run: |
           npm install --save-exact @capacitor/core@7.6.10 @capacitor/cli@7.6.10 @capacitor/android@7.6.10 @capacitor/local-notifications@7.0.7
           npx cap add android
           npx cap sync android
-          export ANDROID_VERSION_CODE="$((5000 + GITHUB_RUN_NUMBER))"
+          export ANDROID_VERSION_CODE="$((VERSION_CODE_BASE + GITHUB_RUN_NUMBER))"
           echo "ANDROID_VERSION_CODE=$ANDROID_VERSION_CODE" >> "$GITHUB_ENV"
           node scripts/configure-android.mjs . "$ANDROID_VERSION_CODE"
 
@@ -121,30 +198,40 @@ jobs:
           SIGNED: ${{ steps.android_apk.outputs.signed }}
           ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
           ANDROID_MINIMUM_INSTALLED_VERSION_CODE: ${{ vars.ANDROID_MINIMUM_INSTALLED_VERSION_CODE }}
+          APPLICATION_ID: ${{ needs.preflight.outputs.application_id }}
+          COMPILE_SDK: ${{ needs.preflight.outputs.compile_sdk }}
+          TARGET_SDK: ${{ needs.preflight.outputs.target_sdk }}
+          MIN_SDK: ${{ needs.preflight.outputs.min_sdk }}
+          BUILD_TOOLS: ${{ needs.preflight.outputs.build_tools }}
+          REQUIRED_PERMISSIONS: ${{ needs.preflight.outputs.required_permissions }}
+          FORBIDDEN_PERMISSIONS: ${{ needs.preflight.outputs.forbidden_permissions }}
         run: |
-          build_tools="$ANDROID_SDK_ROOT/build-tools/37.0.0"
+          # Expectations come from release/release-config.json (preflight job); the built APK is inspected independently.
+          build_tools="$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS"
           apk="$APK"
           test -f "$apk"
           "$build_tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/apk-signing.txt"
           "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
           expected_name="$(node -p 'require("./package.json").version')"
-          grep -F "package: name='com.dayplana.planner' versionCode='$ANDROID_VERSION_CODE' versionName='$expected_name'" "$RUNNER_TEMP/apk-badging.txt"
-          grep -F "compileSdkVersion='37'" "$RUNNER_TEMP/apk-badging.txt"
-          grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='$APPLICATION_ID' versionCode='$ANDROID_VERSION_CODE' versionName='$expected_name'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "compileSdkVersion='$COMPILE_SDK'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fx "targetSdkVersion:'$TARGET_SDK'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Ex "(min)?sdkVersion:'$MIN_SDK'" "$RUNNER_TEMP/apk-badging.txt"
           # Prompt 1.10C: the directly distributed APK carries the in-app updater (Android confirms every install).
+          # Android 17 (target SDK 37) needs ACCESS_LOCAL_NETWORK for LAN services.
           "$build_tools/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions.txt"
-          if ! grep -q "android.permission.ACCESS_LOCAL_NETWORK" "$RUNNER_TEMP/apk-permissions.txt"; then
-            echo "::error::The targetSdk 37 APK must declare ACCESS_LOCAL_NETWORK for Android 17 LAN services."
-            exit 1
-          fi
-          if ! grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$RUNNER_TEMP/apk-permissions.txt"; then
-            echo "::error::The direct APK must declare REQUEST_INSTALL_PACKAGES for the in-app updater."
-            exit 1
-          fi
-          if grep -Eq "name='android.permission.(INSTALL_PACKAGES|DELETE_PACKAGES)'" "$RUNNER_TEMP/apk-permissions.txt"; then
-            echo "::error::The APK must not request privileged package-installation permissions."
-            exit 1
-          fi
+          for permission in $REQUIRED_PERMISSIONS; do
+            if ! grep -q "name='$permission'" "$RUNNER_TEMP/apk-permissions.txt"; then
+              echo "::error::The APK must declare $permission (release/release-config.json)."
+              exit 1
+            fi
+          done
+          for permission in $FORBIDDEN_PERMISSIONS; do
+            if grep -q "name='$permission'" "$RUNNER_TEMP/apk-permissions.txt"; then
+              echo "::error::The APK must not request $permission."
+              exit 1
+            fi
+          done
           # Build Tools 37 labels certificates by signature scheme. Require a single digest across all reported schemes.
           actual_cert="$(sed -nE 's/^(Signer #1|V[0-9]+(\.[0-9]+)? Signer( #1)?:) certificate SHA-256 digest: ([[:xdigit:]]{64})$/\4/p' "$RUNNER_TEMP/apk-signing.txt" | tr 'A-F' 'a-f' | sort -u)"
           if ! [[ "$actual_cert" =~ ^[[:xdigit:]]{64}$ ]] || ! grep -Fxq 'Number of signers: 1' "$RUNNER_TEMP/apk-signing.txt"; then
@@ -170,12 +257,12 @@ jobs:
           fi
           apk_dir="$(dirname "$apk")"
           (cd "$apk_dir" && sha256sum "$(basename "$apk")") > "$apk_dir/SHA256SUMS"
-          printf 'ApplicationId=com.dayplana.planner\nVersionName=%s\nVersionCode=%s\nCertificateSHA256=%s\nReleaseSigned=%s\nSourceCommit=%s\nBuild=%s.%s\n' \
-            "$expected_name" "$ANDROID_VERSION_CODE" "$actual_cert" "$SIGNED" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$apk_dir/build-info.txt"
+          printf 'ApplicationId=%s\nVersionName=%s\nVersionCode=%s\nCertificateSHA256=%s\nReleaseSigned=%s\nSourceCommit=%s\nBuild=%s.%s\n' \
+            "$APPLICATION_ID" "$expected_name" "$ANDROID_VERSION_CODE" "$actual_cert" "$SIGNED" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$apk_dir/build-info.txt"
           cat "$apk_dir/build-info.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Downloadable Android APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.android_apk.outputs.artifact_name }}
           if-no-files-found: error
@@ -220,23 +307,27 @@ jobs:
 
       - name: Upload Signed Android App Bundle (.aab)
         if: inputs.build_release_aab
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Planaday-Android-Release-AAB
           path: android/app/build/outputs/bundle/release/app-release.aab
 
-  desktop-windows:
+  windows-tests:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+          cache: npm
 
-      - name: Run verification gate & build Planaday web bundle
+      - name: Typecheck and run the complete suite on Windows (with the update-helper integration tests)
         shell: pwsh
         env:
           # Prompt 1.10C: also run the real Windows PowerShell update-helper tests on this Windows runner.
@@ -249,6 +340,41 @@ jobs:
           npm run typecheck
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  desktop-windows:
+    needs: preflight
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - name: Restore the Electron download cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
+
+      - name: Build Planaday web bundle and check it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run build:client
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -291,20 +417,22 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          BASELINE_TAG: ${{ needs.preflight.outputs.windows_baseline_tag }}
+          BASELINE_VERSION: ${{ needs.preflight.outputs.windows_baseline_version }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $baselineDir = Join-Path $env:RUNNER_TEMP 'planaday-portable-baseline'
-          gh release download v5.0.26-rc.1 --repo Iceessence/Planaday --dir $baselineDir --pattern '*Windows*Portable.exe' --pattern SHA256SUMS.txt
+          gh release download $env:BASELINE_TAG --repo Iceessence/Planaday --dir $baselineDir --pattern '*Windows*Portable.exe' --pattern SHA256SUMS.txt
           $exe = Get-ChildItem -LiteralPath $baselineDir -Filter '*.exe' | Select-Object -First 1
           $checksum = (Select-String -LiteralPath (Join-Path $baselineDir 'SHA256SUMS.txt') -SimpleMatch $exe.Name).Line.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)[0]
           if ((Get-FileHash -LiteralPath $exe.FullName).Hash -ine $checksum) { throw 'Windows baseline checksum mismatch.' }
           $env:PLANADAY_WINDOWS_SMOKE_BASELINE = $exe.FullName
-          $env:PLANADAY_WINDOWS_SMOKE_BASELINE_VERSION = '5.0.26'
+          $env:PLANADAY_WINDOWS_SMOKE_BASELINE_VERSION = $env:BASELINE_VERSION
           node scripts/verify-desktop-package.mjs desktop/release --smoke
 
       - name: Upload Downloadable Windows Desktop App (.exe)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Planaday-Windows-Desktop-App
           path: desktop/release/*.exe
