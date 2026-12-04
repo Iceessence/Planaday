@@ -189,6 +189,7 @@ interface NativeMediaPlugin {
   }): Promise<{ ok: boolean; count?: number }>;
   appendQueueItems?(opts: { items: NativeMediaItemPayload[]; insertAt?: number; revision?: number; order?: string[] }): Promise<{ ok: boolean }>;
   retainQueueWindow?(opts: { items: NativeMediaItemPayload[]; revision: number; order: string[]; currentEntryId: string }): Promise<{ ok: boolean }>;
+  getViewportInsets?(): Promise<Partial<Record<'top' | 'right' | 'bottom' | 'left', number>>>;
   moveQueueItem?(opts: { fromIndex: number; toIndex: number; revision?: number; order?: string[] }): Promise<{ ok: boolean }>;
   removeQueueItem?(opts: { index: number; entryId?: string; revision?: number }): Promise<{ ok: boolean }>;
   keepCurrentQueueItem?(): Promise<{ ok: boolean }>;
@@ -540,6 +541,10 @@ class PlanadayMusicPlayerStore {
     return this.analyser;
   }
 
+  public getViewportInsets() {
+    return getNativeMediaPlugin()?.getViewportInsets?.().catch(() => undefined);
+  }
+
   public setContext(
     server: NavidromeServerConfig | null,
     settings: (Pick<
@@ -850,8 +855,9 @@ class PlanadayMusicPlayerStore {
     const code = typeof event.code === 'string' && /^ERROR_CODE_[A-Z0-9_]+$/.test(event.code) ? event.code : '';
     const status = typeof event.httpStatus === 'number' && event.httpStatus >= 100 && event.httpStatus <= 599 ? event.httpStatus : null;
     const ioFailure = code.startsWith('ERROR_CODE_IO_');
+    const interruptedContainer = !event.offline && code === 'ERROR_CODE_PARSING_CONTAINER_MALFORMED';
     this.recordDiagnostic(`Media3: ${code || 'unknown playback error'}${status ? ` (HTTP ${status})` : ''}`);
-    const retry = (ioFailure || event.offline || code.startsWith('ERROR_CODE_AUDIO_TRACK_')) &&
+    const retry = (ioFailure || interruptedContainer || event.offline || code.startsWith('ERROR_CODE_AUDIO_TRACK_')) &&
       event.playWhenReady && this.wantsPlayback && track &&
       attemptKey !== this.nativeRenewalAttempt;
     this.state.buffering = Boolean(retry);
@@ -870,7 +876,7 @@ class PlanadayMusicPlayerStore {
       this.nativeRenewalAttempt = attemptKey;
       const operation = this.queueOpSeq;
       const intent = this.transportIntent;
-      if (server && ioFailure) {
+      if (server && (ioFailure || interruptedContainer)) {
         const profile = buildNavidromeServiceProfile(server, this.activeSettings ?? {});
         const prevUrl = connectionManager.getActiveEndpointUrl(makeServiceId('navidrome', server.id));
         if (prevUrl && !event.offline && (status === null || status >= 500)) {

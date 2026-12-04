@@ -527,6 +527,10 @@
 /* Fullscreen Now Playing Overlay — Native Top-Layer <dialog> with 100% Opaque Theme Surface */
 dialog.dp-now-playing-dialog,
 .dp-now-playing-backdrop {
+  --dp-player-safe-top: max(env(safe-area-inset-top, 0px), var(--dp-player-native-top, 0px));
+  --dp-player-safe-right: max(env(safe-area-inset-right, 0px), var(--dp-player-native-right, 0px));
+  --dp-player-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--dp-player-native-bottom, 0px));
+  --dp-player-safe-left: max(env(safe-area-inset-left, 0px), var(--dp-player-native-left, 0px));
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -573,8 +577,8 @@ dialog.dp-now-playing-dialog::backdrop {
   grid-template-columns: auto minmax(0, 1fr) minmax(0, 10rem);
   align-items: center;
   gap: 0.5rem;
-  padding: max(0.25rem, env(safe-area-inset-top, 0px)) max(0.75rem, env(safe-area-inset-right, 0px))
-    0.25rem max(0.75rem, env(safe-area-inset-left, 0px));
+  padding: max(0.25rem, var(--dp-player-safe-top)) max(0.75rem, var(--dp-player-safe-right))
+    0.25rem max(0.75rem, var(--dp-player-safe-left));
 }
 
 .dp-now-playing-source {
@@ -615,8 +619,8 @@ dialog.dp-now-playing-dialog::backdrop {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 0.5rem max(0.875rem, env(safe-area-inset-right, 0px))
-    0.5rem max(0.875rem, env(safe-area-inset-left, 0px));
+  padding: 0.5rem max(0.875rem, var(--dp-player-safe-right))
+    0.5rem max(0.875rem, var(--dp-player-safe-left));
 }
 
 .dp-now-playing-inner {
@@ -726,8 +730,8 @@ dialog.dp-now-playing-dialog::backdrop {
   flex: 0 0 auto;
   width: min(100%, 36rem);
   margin-inline: auto;
-  padding: 0 max(0.75rem, env(safe-area-inset-right, 0px)) max(0.25rem, env(safe-area-inset-bottom, 0px))
-    max(0.75rem, env(safe-area-inset-left, 0px));
+  padding: 0 max(0.75rem, var(--dp-player-safe-right)) max(0.25rem, var(--dp-player-safe-bottom))
+    max(0.75rem, var(--dp-player-safe-left));
 }
 
 .dp-now-playing-time {
@@ -779,6 +783,8 @@ dialog.dp-now-playing-dialog::backdrop {
   .dp-now-playing-art-wrap {
     width: clamp(2rem, min(32cqw, 100cqh), var(--player-art-cap));
   }
+
+  .dp-now-playing-quality-details { display: none; }
 
   .dp-now-playing-footer {
     width: min(100%, 56rem);

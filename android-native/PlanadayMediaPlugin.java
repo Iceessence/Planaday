@@ -10,8 +10,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
@@ -297,6 +301,34 @@ public class PlanadayMediaPlugin extends Plugin {
             boolean applied = service != null && order != null && !currentEntryId.isEmpty() &&
                     service.retainQueueWindow(revision, order, items, currentEntryId);
             call.resolve(new JSObject().put("ok", applied));
+        });
+    }
+
+    @PluginMethod
+    public void getViewportInsets(PluginCall call) {
+        mainHandler.post(() -> {
+            View web = getBridge() == null ? null : getBridge().getWebView();
+            View decor = getActivity() == null ? null : getActivity().getWindow().getDecorView();
+            WindowInsetsCompat insets = decor == null ? null : ViewCompat.getRootWindowInsets(decor);
+            if (web == null || insets == null) {
+                call.resolve(new JSObject());
+                return;
+            }
+            Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            int[] windowPosition = new int[2];
+            int[] webPosition = new int[2];
+            decor.getLocationOnScreen(windowPosition);
+            web.getLocationOnScreen(webPosition);
+            int left = webPosition[0] - windowPosition[0];
+            int top = webPosition[1] - windowPosition[1];
+            int right = decor.getWidth() - left - web.getWidth();
+            int bottom = decor.getHeight() - top - web.getHeight();
+            float density = web.getResources().getDisplayMetrics().density;
+            call.resolve(new JSObject()
+                    .put("top", (int) Math.ceil(Math.max(0, safe.top - top) / density))
+                    .put("right", (int) Math.ceil(Math.max(0, safe.right - right) / density))
+                    .put("bottom", (int) Math.ceil(Math.max(0, safe.bottom - bottom) / density))
+                    .put("left", (int) Math.ceil(Math.max(0, safe.left - left) / density)));
         });
     }
 

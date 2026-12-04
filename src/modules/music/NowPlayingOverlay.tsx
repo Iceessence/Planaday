@@ -193,6 +193,7 @@ export const NowPlayingOverlay: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const positions = useRef<Partial<Record<PlayerTab, number>>>({});
   const [volumeOpen, setVolumeOpen] = useState(false);
+  const [nativeInsets, setNativeInsets] = useState<Awaited<ReturnType<typeof musicPlayer.getViewportInsets>>>();
   const [tab, setTab] = useState<PlayerTab>(
     snap.queueDrawerOpen ? 'queue' : snap.nowPlayingDetails ? 'details' : 'player'
   );
@@ -225,6 +226,23 @@ export const NowPlayingOverlay: React.FC = () => {
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = positions.current[tab] ?? 0;
   }, [tab, snap.nowPlayingOpen]);
+
+  useEffect(() => {
+    if (!snap.nowPlayingOpen) return;
+    let active = true;
+    let revision = 0;
+    const update = async () => {
+      const request = ++revision;
+      const insets = await musicPlayer.getViewportInsets();
+      if (active && request === revision) setNativeInsets(insets);
+    };
+    void update();
+    window.addEventListener('resize', update);
+    return () => {
+      active = false;
+      window.removeEventListener('resize', update);
+    };
+  }, [snap.nowPlayingOpen]);
 
   useEffect(() => {
     if (snap.queueDrawerOpen) {
@@ -507,7 +525,13 @@ export const NowPlayingOverlay: React.FC = () => {
       ref={dialogRef}
       className="dp-now-playing-dialog dp-now-playing-backdrop"
       aria-label="Now Playing"
-      style={artAccentHex ? ({ '--dp-music-accent': artAccentHex } as React.CSSProperties) : undefined}
+      style={{
+        '--dp-music-accent': artAccentHex || undefined,
+        '--dp-player-native-top': `${nativeInsets?.top ?? 0}px`,
+        '--dp-player-native-right': `${nativeInsets?.right ?? 0}px`,
+        '--dp-player-native-bottom': `${nativeInsets?.bottom ?? 0}px`,
+        '--dp-player-native-left': `${nativeInsets?.left ?? 0}px`,
+      } as React.CSSProperties}
       onCancel={(e) => {
         e.preventDefault();
         musicPlayer.setNowPlayingOpen(false);
@@ -553,9 +577,11 @@ export const NowPlayingOverlay: React.FC = () => {
                   {display.showQuality !== false && track.suffix && <button type="button" className="dp-badge dp-now-playing-quality"
                     onClick={() => setTab('details')}>
                     {transcoded ? 'Transcoded audio' : track.suffix.toUpperCase()}
-                    {!transcoded && display.layout !== 'compact' && /^(flac|alac|wav|aif|aiff)$/i.test(track.suffix) && ' · Lossless'}
-                    {!transcoded && display.layout !== 'compact' && track.bitDepth && track.samplingRate
-                      ? ` · ${track.bitDepth}-bit / ${Number((track.samplingRate / 1000).toFixed(1))} kHz` : ''}
+                    {!transcoded && display.layout !== 'compact' && <span className="dp-now-playing-quality-details">
+                      {/^(flac|alac|wav|aif|aiff)$/i.test(track.suffix) && ' · Lossless'}
+                      {track.bitDepth && track.samplingRate
+                        ? ` · ${track.bitDepth}-bit / ${Number((track.samplingRate / 1000).toFixed(1))} kHz` : ''}
+                    </span>}
                   </button>}
                   {display.showRating !== false && <button type="button" className="dp-music-icon-btn" aria-label="Rate track"
                     title={formatHalfStars(halfStars)} onClick={() => musicPlayer.setQuickRateOpen(true)}>

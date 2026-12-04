@@ -148,6 +148,45 @@ describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player &
     }));
   });
 
+  it('renews a malformed live stream once and resumes the same entry at the saved position', async () => {
+    const handlers = new Map<string, (event: Record<string, unknown>) => void>();
+    const server = {
+      id: 'fixture', name: 'Fixture', localUrl: 'http://127.0.0.1:4533', remoteUrl: '',
+      username: 'fixture', authMode: 'token' as const, useServerProxy: false,
+    };
+    vi.spyOn(navidrome, 'navidromeCall').mockResolvedValue({ ok: true });
+    vi.spyOn(navidrome, 'resolveNavidromeMediaUrl')
+      .mockResolvedValueOnce('http://127.0.0.1:4533/original')
+      .mockResolvedValue('http://127.0.0.1:4533/renewed');
+    vi.spyOn(offlineMusicManager, 'resolveOfflinePlayableUrl').mockResolvedValue('');
+    const replaceCurrentSource = vi.fn().mockResolvedValue({ ok: true });
+    (window as unknown as { Capacitor: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: { PlanadayMedia: {
+        setQueue: vi.fn().mockResolvedValue({ ok: true }),
+        getState: vi.fn().mockResolvedValue({ playing: true }),
+        addListener: (name: string, callback: (event: Record<string, unknown>) => void) => {
+          handlers.set(name, callback);
+          return { remove: async () => undefined };
+        },
+        replaceCurrentSource,
+        pause: vi.fn().mockResolvedValue({ ok: true }),
+        setVolume: vi.fn().mockResolvedValue({ ok: true }),
+      } },
+    };
+    musicPlayer.setContext(server, createDefaultSettings(), 'local_primary');
+    await musicPlayer.playQueue([{ id: 'first', serverId: server.id, title: 'Song', artist: 'Artist', album: '', durationSec: 300 }]);
+    const entryId = musicPlayer.getSnapshot().currentTrack?.queueEntryId;
+    const error = { code: 'ERROR_CODE_PARSING_CONTAINER_MALFORMED', queueEntryId: entryId, positionMs: 210_000, playWhenReady: true };
+    handlers.get('mediaError')?.(error);
+    await vi.waitFor(() => expect(replaceCurrentSource).toHaveBeenCalledWith({
+      entryId, uri: 'http://127.0.0.1:4533/renewed', offline: false, positionMs: 210_000, play: true,
+    }));
+    handlers.get('mediaError')?.(error);
+    expect(replaceCurrentSource).toHaveBeenCalledTimes(1);
+    expect(musicPlayer.getSnapshot()).toMatchObject({ positionSec: 210, error: 'This audio format could not be decoded.' });
+  });
+
   it('replays a finished track from the beginning when the user chooses Play after a cold start', async () => {
     const track = { id: 'finished', serverId: 'test', title: 'Finished song', artist: 'Test', album: '', durationSec: 60 };
     await offlineMusicDb.playerState.put({
