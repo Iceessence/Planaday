@@ -60,10 +60,12 @@ import java.util.concurrent.ConcurrentLinkedQueue;
                 @Permission(alias = "camera", strings = {Manifest.permission.CAMERA}),
                 @Permission(alias = "location_coarse", strings = {Manifest.permission.ACCESS_COARSE_LOCATION}),
                 @Permission(alias = "location_fine", strings = {Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION}),
-                @Permission(alias = "notifications", strings = {"android.permission.POST_NOTIFICATIONS"})
+                @Permission(alias = "notifications", strings = {"android.permission.POST_NOTIFICATIONS"}),
+                @Permission(alias = "local_network", strings = {"android.permission.ACCESS_LOCAL_NETWORK"})
         }
 )
 public class PlanadayAlarmAudioPlugin extends Plugin {
+    static final String PERM_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
     private static final String PREFS_PERM_ASKED = "planaday_perm_asked";
     private static volatile PlanadayAlarmAudioPlugin activeInstance = null;
     private static final ConcurrentLinkedQueue<JSObject> pendingEvents = new ConcurrentLinkedQueue<>();
@@ -105,6 +107,21 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         return runtimeState;
     }
 
+    /**
+     * Android 17 (API 37) Local Network Protection requires ACCESS_LOCAL_NETWORK at runtime when both
+     * device API and targetSdkVersion are 37+. Older OS versions and targetSdk < 37 inherit LAN access from INTERNET.
+     */
+    static boolean isLocalNetworkPermissionRequired(int sdkInt, int targetSdk) {
+        return sdkInt >= 37 && targetSdk >= 37;
+    }
+
+    static String localNetworkState(int sdkInt, int targetSdk, boolean granted, boolean askedBefore, boolean canAskAgain) {
+        if (!isLocalNetworkPermissionRequired(sdkInt, targetSdk)) return "not_applicable";
+        if (granted) return "granted";
+        if (askedBefore && !canAskAgain) return "permanently_denied";
+        return askedBefore ? "denied" : "prompt";
+    }
+
     @PluginMethod
     public void getDeviceDiagnostics(PluginCall call) {
         Context context = getContext();
@@ -129,12 +146,17 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         boolean cameraGranted = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
         boolean coarseGranted = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         boolean fineGranted = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        int targetSdk = context.getApplicationInfo().targetSdkVersion;
+        boolean localNetworkRequired = isLocalNetworkPermissionRequired(Build.VERSION.SDK_INT, targetSdk);
+        String localNetworkState = runtimePermissionState(PERM_LOCAL_NETWORK, !localNetworkRequired);
+        boolean localNetworkGranted = !localNetworkRequired || "granted".equals(localNetworkState);
 
         JSObject permissionStates = new JSObject()
                 .put("camera", runtimePermissionState(Manifest.permission.CAMERA, false))
                 .put("approximateLocation", runtimePermissionState(Manifest.permission.ACCESS_COARSE_LOCATION, false))
                 .put("preciseLocation", runtimePermissionState(Manifest.permission.ACCESS_FINE_LOCATION, false))
                 .put("notifications", notificationState(notifEnabled, notificationRuntime))
+                .put("localNetwork", localNetworkState)
                 .put("exactAlarms", Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                         ? "not_applicable"
                         : (canExact ? "granted" : "denied"))
@@ -182,6 +204,8 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                 .put("approximateLocation", coarseGranted)
                 .put("preciseLocation", fineGranted)
                 .put("notifications", notifEnabled)
+                .put("localNetwork", localNetworkGranted)
+                .put("localNetworkPermissionRequired", localNetworkRequired)
                 .put("exactAlarms", canExact)
                 .put("fullScreenAlarms", canUseFullScreen)
                 .put("permissionStates", permissionStates)
@@ -259,6 +283,14 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                 alias = "notifications";
                 manifestPerm = "android.permission.POST_NOTIFICATIONS";
                 break;
+            case "local_network":
+                if (!isLocalNetworkPermissionRequired(Build.VERSION.SDK_INT, getContext().getApplicationInfo().targetSdkVersion)) {
+                    call.resolve(new JSObject().put("status", "not_applicable"));
+                    return;
+                }
+                alias = "local_network";
+                manifestPerm = PERM_LOCAL_NETWORK;
+                break;
             default:
                 call.reject("Unsupported runtime permission: " + which);
                 return;
@@ -288,6 +320,13 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                 break;
             case "notifications":
                 manifestPerm = "android.permission.POST_NOTIFICATIONS";
+                break;
+            case "local_network":
+                if (!isLocalNetworkPermissionRequired(Build.VERSION.SDK_INT, getContext().getApplicationInfo().targetSdkVersion)) {
+                    call.resolve(new JSObject().put("status", "not_applicable"));
+                    return;
+                }
+                manifestPerm = PERM_LOCAL_NETWORK;
                 break;
             default:
                 call.resolve(new JSObject().put("status", "denied"));

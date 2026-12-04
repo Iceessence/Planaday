@@ -60,7 +60,7 @@ type NativeAudioOutputInfo = {
   /** Android 14+ USB bit-perfect route: active, available, unavailable, not_usb, unsupported_android or unknown. */
   bitPerfect?: string;
   /** The AudioTrack Media3 last created for this session. */
-  output?: { sampleRate?: number; channels?: number; encoding?: string; bufferMs?: number; offload?: boolean;
+  output?: { sampleRate?: number; channels?: number; encoding?: string; bufferMs?: number; startThresholdMs?: number; offload?: boolean;
     audioTrackInits?: number; autoTransitions?: number; reconfiguredTransitions?: number; transitionUnderruns?: number };
 };
 

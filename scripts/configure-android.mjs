@@ -50,9 +50,8 @@ const variables = readFileSync(variablesPath, 'utf8');
 if (!/compileSdkVersion\s*=\s*\d+/.test(variables) || !/targetSdkVersion\s*=\s*\d+/.test(variables)) {
   throw new Error('Android SDK settings are missing in the generated Gradle variables.');
 }
-// Target 36 until the Android 17 local-network permission flow passes integration and upgrade tests.
 const compileSdk = 37;
-const targetSdk = 36;
+const targetSdk = 37;
 writeFileSync(variablesPath, variables
   .replace(/(compileSdkVersion\s*=\s*)\d+/, (_, prefix) => `${prefix}${compileSdk}`)
   .replace(/(targetSdkVersion\s*=\s*)\d+/, (_, prefix) => `${prefix}${targetSdk}`));
@@ -82,6 +81,7 @@ writeFileSync(resolve(valuesDir, 'planaday_build_sdk.xml'),
 const permissions = [
   'INTERNET',
   'ACCESS_NETWORK_STATE',
+  'ACCESS_LOCAL_NETWORK',
   'POST_NOTIFICATIONS',
   'SCHEDULE_EXACT_ALARM',
   'USE_FULL_SCREEN_INTENT',

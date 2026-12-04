@@ -33,6 +33,7 @@ import {
   DEFAULT_ENDPOINT_PRIORITY_ORDER,
   endpointTypeLabel,
   formatConnectionIndicator,
+  isLanEndpointType,
   moveServiceEndpoint,
   promoteServiceEndpoint,
   redactEndpointForDiagnostics,
@@ -41,8 +42,13 @@ import {
   sortServiceEndpoints,
   updateServiceEndpoint,
   validateEndpointUrl,
+  type AndroidLocalNetworkStatus,
   type ServiceRuntimeDiagnostics,
 } from '../../core/connectionManager';
+import {
+  openNativeAppPermissionSettings,
+  requestNativeRuntimePermission,
+} from '../../core/nativeAlarms';
 import { prepareSyncAddressChange } from '../../core/sync';
 import { collectKnownConnectionSecrets, mapWithConcurrency, testConnectionEndpoint } from '../../core/connectionEndpointTest';
 import type {
@@ -99,6 +105,10 @@ export const ConnectionManagerPanel: React.FC = () => {
   const baseId = useId();
 
   const [diagTick, setDiagTick] = useState(0);
+  const [localNetworkStatus, setLocalNetworkStatus] = useState<AndroidLocalNetworkStatus>(() =>
+    connectionManager.getAndroidLocalNetworkStatus()
+  );
+  const [requestingLocalNetwork, setRequestingLocalNetwork] = useState(false);
   const [selectedServiceId, setSelectedServiceId] = useState<string>('planaday_sync');
   const [testingKey, setTestingKey] = useState<string | null>(null);
   const [testingAll, setTestingAll] = useState(false);
@@ -125,10 +135,50 @@ export const ConnectionManagerPanel: React.FC = () => {
 
   useEffect(() => {
     connectionManager.installNetworkListeners();
-    return connectionManager.subscribe(() => setDiagTick((t) => t + 1));
+    void connectionManager.refreshAndroidLocalNetworkStatus().then(setLocalNetworkStatus);
+    return connectionManager.subscribe(() => {
+      setDiagTick((t) => t + 1);
+      setLocalNetworkStatus(connectionManager.getAndroidLocalNetworkStatus());
+    });
   }, []);
 
   const profiles = useMemo(() => buildServiceProfilesFromSettings(settings), [settings]);
+  const configuredLanServices = useMemo(
+    () => profiles.filter((p) => p.endpoints.some((ep) => ep.enabled !== false && isLanEndpointType(ep.type))),
+    [profiles]
+  );
+
+  const handleRequestLocalNetworkPermission = useCallback(async () => {
+    setRequestingLocalNetwork(true);
+    setErrorMessage('');
+    try {
+      const result = await requestNativeRuntimePermission('local_network');
+      const updated = await connectionManager.refreshAndroidLocalNetworkStatus();
+      setLocalNetworkStatus(updated);
+      if (result === 'granted' || updated.granted) {
+        const msg = 'Android Local Network permission granted. Local LAN routes are active again.';
+        setStatusMessage(msg);
+        pushToast(msg);
+      } else if (result === 'permanently_denied') {
+        const msg = 'Local Network access is blocked in Android settings. Open Android App Settings to allow it.';
+        setErrorMessage(msg);
+        pushToast(msg, { tone: 'warn' });
+      } else if (result === 'denied') {
+        const msg = 'Local Network permission denied. Offline data, downloaded music, and remote Tailscale/HTTPS routes remain available.';
+        setStatusMessage(msg);
+        pushToast(msg, { tone: 'warn' });
+      }
+    } finally {
+      setRequestingLocalNetwork(false);
+    }
+  }, [pushToast]);
+
+  const handleOpenLocalNetworkSettings = useCallback(async () => {
+    const opened = await openNativeAppPermissionSettings();
+    if (!opened) {
+      setStatusMessage('Open Android Settings → Apps → Planaday → Permissions → Nearby devices / Local network.');
+    }
+  }, []);
   const diagnosticsMap = useMemo(() => {
     void diagTick;
     const map = new Map<string, ServiceRuntimeDiagnostics>();
@@ -395,6 +445,68 @@ export const ConnectionManagerPanel: React.FC = () => {
             Failback Cooldown: {Math.round((settings.connectionManagerConfig?.defaultFailbackCooldownMs ?? DEFAULT_CONNECTION_TIMEOUTS.failbackCooldownMs) / 1000)}s
           </span>
         </div>
+
+        {localNetworkStatus.required && (
+          <div
+            role={localNetworkStatus.granted ? 'status' : 'alert'}
+            className="dp-card dp-stack"
+            style={{
+              padding: '10px 12px',
+              gap: 6,
+              borderColor: localNetworkStatus.granted ? 'var(--dp-ok)' : 'var(--dp-warn, #b47438)',
+              background: 'var(--dp-surface-2)',
+              fontSize: '0.82rem',
+            }}
+          >
+            <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <strong>
+                {localNetworkStatus.granted
+                  ? 'Android 17 Local Network Access: Granted'
+                  : localNetworkStatus.state === 'permanently_denied'
+                    ? 'Android 17 Local Network Access: Blocked in Android Settings'
+                    : localNetworkStatus.state === 'denied'
+                      ? 'Android 17 Local Network Access: Denied'
+                      : 'Android 17 Local Network Access: Permission Required for LAN'}
+              </strong>
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                {!localNetworkStatus.granted && localNetworkStatus.state !== 'permanently_denied' && (
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-primary dp-btn-sm"
+                    disabled={requestingLocalNetwork}
+                    onClick={() => void handleRequestLocalNetworkPermission()}
+                  >
+                    {requestingLocalNetwork ? 'Requesting…' : 'Allow Local Network'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={() => void handleOpenLocalNetworkSettings()}
+                >
+                  Open Android Settings
+                </button>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={() => void connectionManager.refreshAndroidLocalNetworkStatus().then(setLocalNetworkStatus)}
+                >
+                  Re-check
+                </button>
+              </div>
+            </div>
+            <p className="dp-muted" style={{ margin: 0 }}>
+              {localNetworkStatus.granted
+                ? 'Local LAN endpoints for Planaday Sync, Navidrome music, Home Assistant, local AI/GPU services, and local discovery are allowed on this Android 17 device.'
+                : 'Android 17 requires Local Network permission before Planaday can reach local LAN addresses (Planaday Sync, Navidrome, Home Assistant, local AI/GPU, and local discovery). While denied or revoked, offline data and downloaded music continue working and Planaday automatically prioritizes remote Tailscale or HTTPS routes.'}
+            </p>
+            {!localNetworkStatus.granted && configuredLanServices.length > 0 && (
+              <p className="dp-muted" style={{ margin: 0 }}>
+                Affected configured LAN services: {configuredLanServices.map((s) => s.name).join(', ')}.
+              </p>
+            )}
+          </div>
+        )}
 
         {statusMessage && (
           <div role="status" aria-live="polite" className="dp-card" style={{ padding: '8px 10px', background: 'var(--dp-surface-2)', fontSize: '0.82rem' }}>

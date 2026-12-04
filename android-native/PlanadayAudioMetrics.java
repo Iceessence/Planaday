@@ -18,6 +18,7 @@ final class PlanadayAudioMetrics {
     private final ArrayDeque<Long> recent = new ArrayDeque<>();
     private final ArrayDeque<Long> transitions = new ArrayDeque<>();
     private long requestedAt = -1;
+    private long requestedWallAt = -1;
     private long awaitingOutputAt = -1;
     private long bufferingAt = -1;
     private long totalBufferingMs;
@@ -45,6 +46,7 @@ final class PlanadayAudioMetrics {
     private long stageAudioTrackMs = -1;
     private long stageReadyMs = -1;
     private long stageFirstAudioMs = -1;
+    private long stagePlayoutStartMs = -1;
     private volatile long sourceOpenMs = -1;
     private volatile String sourceKind = "";
 
@@ -54,6 +56,7 @@ final class PlanadayAudioMetrics {
     private int outputChannels;
     private String outputEncoding = "";
     private long outputBufferMs = -1;
+    private long outputStartThresholdMs = -1;
     private boolean outputOffload;
     private long lastTrackInitAt = -1;
     private long pendingAutoAt = -1;
@@ -65,12 +68,13 @@ final class PlanadayAudioMetrics {
     void request(String kind) {
         operation = kind;
         requestedAt = SystemClock.elapsedRealtime();
+        requestedWallAt = System.currentTimeMillis();
         awaitingOutputAt = requestedAt;
         firstOutputMs = -1;
         stageStart = requestedAt;
         stageKind = kind;
         appMs = bridgeMs = mainThreadMs = -1;
-        stageSourceMs = stageDecoderMs = stageAudioTrackMs = stageReadyMs = stageFirstAudioMs = -1;
+        stageSourceMs = stageDecoderMs = stageAudioTrackMs = stageReadyMs = stageFirstAudioMs = stagePlayoutStartMs = -1;
         sourceOpenMs = -1;
         sourceKind = "";
     }
@@ -100,12 +104,20 @@ final class PlanadayAudioMetrics {
     }
 
     /** Startup, switching, seek and recovery times end when the audio clock first advances. */
-    void advancing() {
+    void advancing(long playoutStartSystemTimeMs) {
         if (awaitingOutputAt < 0) return;
         long now = SystemClock.elapsedRealtime();
+        long wallNow = System.currentTimeMillis();
         firstOutputMs = now - awaitingOutputAt;
         awaitingOutputAt = -1;
-        if (stageStart >= 0 && stageFirstAudioMs < 0) stageFirstAudioMs = now - stageStart;
+        if (stageStart >= 0 && stageFirstAudioMs < 0) {
+            stageFirstAudioMs = now - stageStart;
+            if (playoutStartSystemTimeMs > 0 && requestedWallAt > 0
+                    && playoutStartSystemTimeMs <= wallNow + 5
+                    && playoutStartSystemTimeMs >= requestedWallAt) {
+                stagePlayoutStartMs = Math.min(stageFirstAudioMs, playoutStartSystemTimeMs - requestedWallAt);
+            }
+        }
         if (requestedAt >= 0 && !"resume".equals(operation)) completed(now - requestedAt);
     }
 
@@ -151,6 +163,10 @@ final class PlanadayAudioMetrics {
         stageSourceMs = SystemClock.elapsedRealtime() - start;
         sourceOpenMs = durationMs;
         sourceKind = kind;
+    }
+
+    void audioTrackStartThreshold(int frames, int sampleRate) {
+        outputStartThresholdMs = frames > 0 && sampleRate > 0 ? Math.round(1000.0 * frames / sampleRate) : -1;
     }
 
     void audioTrack(int sampleRate, int channelConfig, int encoding, int bufferBytes, boolean offload) {
@@ -267,6 +283,7 @@ final class PlanadayAudioMetrics {
         stages.put("audioTrackMs", stageAudioTrackMs);
         stages.put("readyMs", stageReadyMs);
         stages.put("firstAudioMs", stageFirstAudioMs);
+        stages.put("playoutStartMs", stagePlayoutStartMs);
         value.put("stages", stages);
         value.put("output", output());
         return value;
@@ -279,6 +296,7 @@ final class PlanadayAudioMetrics {
         output.put("channels", outputChannels);
         output.put("encoding", outputEncoding);
         output.put("bufferMs", outputBufferMs);
+        output.put("startThresholdMs", outputStartThresholdMs);
         output.put("offload", outputOffload);
         output.put("autoTransitions", autoTransitions);
         output.put("reconfiguredTransitions", reconfiguredTransitions);

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { reconcileAlarms } from '../../core/alarmAuthority';
+import { connectionManager } from '../../core/connectionManager';
 import {
   checkNativeExactAlarmStatus,
   detectRuntimePlatform,
@@ -15,6 +16,7 @@ interface PermissionStates {
   approximateLocation?: string;
   preciseLocation?: string;
   notifications?: string;
+  localNetwork?: string;
   exactAlarms?: string;
   fullScreenAlarms?: string;
 }
@@ -22,6 +24,7 @@ interface PermissionStates {
 interface DeviceDiagnostics {
   packageName: string;
   androidApi: number;
+  targetSdk?: number;
   versionName?: string;
   versionCode?: number;
   signingCertificates?: string[];
@@ -29,6 +32,8 @@ interface DeviceDiagnostics {
   approximateLocation: boolean;
   preciseLocation: boolean;
   notifications: boolean;
+  localNetwork?: boolean;
+  localNetworkPermissionRequired?: boolean;
   exactAlarms: boolean;
   fullScreenAlarms: boolean;
   permissionStates?: PermissionStates;
@@ -81,6 +86,27 @@ export function AndroidReliabilityPanel() {
     try {
       const result = await diagnosticsBridge()?.getDeviceDiagnostics?.();
       setData(result ?? null);
+      if (result) {
+        const required = Boolean(
+          result.localNetworkPermissionRequired ??
+          (result.androidApi >= 37 && (result.targetSdk ?? 0) >= 37)
+        );
+        const rawState = result.permissionStates?.localNetwork;
+        const state = !required
+          ? 'not_applicable'
+          : rawState === 'granted' || rawState === 'prompt' || rawState === 'denied' || rawState === 'permanently_denied' || rawState === 'not_applicable'
+            ? rawState
+            : result.localNetwork
+              ? 'granted'
+              : 'unknown';
+        connectionManager.setAndroidLocalNetworkStatus({
+          required,
+          granted: !required || Boolean(result.localNetwork) || state === 'granted',
+          state,
+          androidApi: result.androidApi,
+          targetSdk: result.targetSdk,
+        });
+      }
       setMessage(result ? '' : 'Run a current Android package for device diagnostics.');
     } catch {
       setMessage('Android did not return permission information.');
@@ -109,12 +135,14 @@ export function AndroidReliabilityPanel() {
   };
 
   const requestRuntime = async (
-    key: 'camera' | 'location_coarse' | 'location_fine' | 'notifications',
+    key: 'camera' | 'location_coarse' | 'location_fine' | 'notifications' | 'local_network',
     label: string
   ) => {
     const status = await requestNativeRuntimePermission(key);
     if (status === 'granted') {
       setMessage(`${label} granted.`);
+    } else if (status === 'not_applicable') {
+      setMessage(`${label} is not required on this Android version.`);
     } else if (status === 'permanently_denied') {
       setMessage(`${label} is blocked by Android. Open Android app settings to enable it.`);
     } else if (status === 'denied') {
@@ -127,12 +155,19 @@ export function AndroidReliabilityPanel() {
   };
 
   const permissions: Array<{
-    key: keyof Pick<DeviceDiagnostics, 'camera' | 'approximateLocation' | 'preciseLocation' | 'notifications' | 'exactAlarms' | 'fullScreenAlarms'>;
+    key: keyof Pick<DeviceDiagnostics, 'camera' | 'approximateLocation' | 'preciseLocation' | 'notifications' | 'localNetwork' | 'exactAlarms' | 'fullScreenAlarms'>;
     title: string;
     description: string;
     deniedGuidance: string;
-    runtimeKey?: 'camera' | 'location_coarse' | 'location_fine' | 'notifications';
+    runtimeKey?: 'camera' | 'location_coarse' | 'location_fine' | 'notifications' | 'local_network';
   }> = [
+    {
+      key: 'localNetwork',
+      title: 'Local network access (Android 17+)',
+      description: 'Allows Planaday to connect to local LAN services: Planaday Sync Server, Navidrome music, Home Assistant, local AI/GPU services, and local discovery.',
+      deniedGuidance: 'Local LAN connections are blocked by Android until allowed. Offline data and downloaded music continue working, and remote Tailscale or HTTPS endpoints remain available.',
+      runtimeKey: 'local_network',
+    },
     {
       key: 'notifications',
       title: 'Notifications',
@@ -193,6 +228,11 @@ export function AndroidReliabilityPanel() {
               APK certificate SHA-256 <code>{fingerprint}</code>
             </p>
           ))}
+          {data.localNetworkPermissionRequired && !data.localNetwork && (
+            <p role="alert" style={{ margin: 0 }}>
+              <strong>Local LAN access blocked by Android 17:</strong> Local Planaday Sync, Navidrome, Home Assistant, and local GPU/AI routes cannot connect until Local network access is allowed. Offline data, downloaded music, and remote Tailscale/HTTPS routes still work.
+            </p>
+          )}
           {!data.exactAlarms && (
             <p role="alert" style={{ margin: 0 }}>
               <strong>Degraded alarm timing:</strong> Exact alarm access is off. Android may defer alarms into inexact idle windows (minutes late). Open <strong>Alarms &amp; reminders</strong> to allow exact alarms.

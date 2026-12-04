@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.media.AudioTrack;
 import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.Equalizer;
 import android.net.Uri;
@@ -30,17 +31,26 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
-import androidx.media3.common.Timeline;
 import androidx.media3.common.util.UnstableApi;
-import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.common.util.Util;
 import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.LoadControl;
+import androidx.media3.exoplayer.Renderer;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
+import androidx.media3.exoplayer.audio.AudioRendererEventListener;
 import androidx.media3.exoplayer.audio.AudioSink;
-import androidx.media3.exoplayer.upstream.DefaultAllocator;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider;
+import androidx.media3.exoplayer.audio.DefaultAudioTrackProvider;
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
+import androidx.media3.exoplayer.metadata.MetadataOutput;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
-import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId;
-import androidx.media3.exoplayer.analytics.PlayerId;
+import androidx.media3.exoplayer.text.TextOutput;
+import androidx.media3.exoplayer.upstream.DefaultAllocator;
+import androidx.media3.exoplayer.video.VideoRendererEventListener;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
@@ -209,36 +219,99 @@ public class PlanadayMediaService extends MediaSessionService {
             if (parameters.bufferedDurationUs < min * 1000L) return true;
             return super.shouldContinueLoading(parameters);
         }
-
-        @Override public boolean shouldContinuePreloading(PlayerId playerId, Timeline timeline,
-                MediaPeriodId periodId, long bufferedDurationUs) {
-            MediaItem eligible = nativePreloadItem;
-            if (eligible == null || getAllocator(playerId).getTotalBytesAllocated() >= BYTE_LIMIT) return false;
-            int period = timeline.getIndexOfPeriod(periodId.periodUid);
-            if (period == C.INDEX_UNSET) return false;
-            int window = timeline.getPeriod(period, new Timeline.Period()).windowIndex;
-            return eligible.equals(timeline.getWindow(window, new Timeline.Window()).mediaItem)
-                    && super.shouldContinuePreloading(playerId, timeline, periodId, bufferedDurationUs);
-        }
     }
 
-    private static final int NATIVE_PRELOAD_MS = 2000;
-    private static final ExoPlayer.PreloadConfiguration LOCAL_PRELOAD =
-            new ExoPlayer.PreloadConfiguration(NATIVE_PRELOAD_MS * 1000L);
-    private volatile MediaItem nativePreloadItem;
-    private boolean disableNativePreload;
-    private int underrunsWhilePreloading;
+    /**
+     * Audio-only renderers factory tuned for Media3 1.11.1 music playback:
+     * 1. Skips unused video, text, metadata, camera-motion and image renderers.
+     * 2. Restores adaptive 4x minBufferSize PCM buffering (250-750 ms) instead of Media3 1.11.1's fixed 500 ms target.
+     * 3. On Android 12+ (API 31+), lowers AudioTrack startThresholdInFrames for non-offloaded PCM so audio starts
+     *    promptly while preserving the full ring buffer for background/screen-off underrun resilience and effects.
+     * 4. Restores immediate audio-only codec readiness (MediaCodecRenderer.isReadyForDecoding) so AudioTrack.play()
+     *    does not stall behind an extra render cycle waiting for audioSink.hasPendingData().
+     */
+    private static final int DEFAULT_AUDIO_START_THRESHOLD_MS = 100;
+    private volatile int audioStartThresholdMs = DEFAULT_AUDIO_START_THRESHOLD_MS;
 
-    private void setNativePreloadItem(@Nullable MediaItem next) {
-        boolean enabled = nativePreloadItem != null;
-        nativePreloadItem = next;
-        if (player != null && enabled != (next != null)) {
-            player.setPreloadConfiguration(next == null ? ExoPlayer.PreloadConfiguration.DEFAULT : LOCAL_PRELOAD);
+    private final class AudioOnlyRenderersFactory extends DefaultRenderersFactory {
+        AudioOnlyRenderersFactory(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void buildVideoRenderers(Context context, int extensionRendererMode,
+                MediaCodecSelector mediaCodecSelector, boolean enableDecoderFallback, Handler eventHandler,
+                VideoRendererEventListener eventListener, long allowedVideoJoiningTimeMs, ArrayList<Renderer> out) {}
+
+        @Override
+        protected void buildTextRenderers(Context context, TextOutput output, Looper outputLooper,
+                int extensionRendererMode, ArrayList<Renderer> out) {}
+
+        @Override
+        protected void buildMetadataRenderers(Context context, MetadataOutput output, Looper outputLooper,
+                int extensionRendererMode, ArrayList<Renderer> out) {}
+
+        @Override
+        protected void buildCameraMotionRenderers(Context context, int extensionRendererMode, ArrayList<Renderer> out) {}
+
+        @Override
+        protected void buildImageRenderers(ArrayList<Renderer> out) {}
+
+        @Override
+        protected void buildImageRenderers(Context context, ArrayList<Renderer> out) {}
+
+        @Override
+        protected void buildAudioRenderers(Context context, int extensionRendererMode,
+                MediaCodecSelector mediaCodecSelector, boolean enableDecoderFallback, AudioSink audioSink,
+                Handler eventHandler, AudioRendererEventListener eventListener, ArrayList<Renderer> out) {
+            out.add(new MediaCodecAudioRenderer(context, getCodecAdapterFactory(), mediaCodecSelector,
+                    enableDecoderFallback, eventHandler, eventListener, audioSink) {
+                @Override
+                public boolean isReady() {
+                    return super.isReady() || isReadyForDecoding();
+                }
+            });
+        }
+
+        @Override
+        protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput,
+                boolean enableAudioOutputPlaybackParameters) {
+            DefaultAudioTrackBufferSizeProvider bufferSizeProvider = new DefaultAudioTrackBufferSizeProvider.Builder()
+                    .setPcmBufferMultiplicationFactor(4)
+                    .build();
+            DefaultAudioTrackProvider defaultTrackProvider = new DefaultAudioTrackProvider();
+            DefaultAudioSink.AudioTrackProvider trackProvider = (config, attrs, sessionId, deviceContext) -> {
+                AudioTrack track = defaultTrackProvider.getAudioTrack(config, attrs, sessionId, deviceContext);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        && !config.offload
+                        && !config.tunneling
+                        && Util.isEncodingLinearPcm(config.encoding)
+                        && config.sampleRate > 0) {
+                    int targetMs = audioStartThresholdMs;
+                    int bufferFrames = track.getBufferSizeInFrames();
+                    if (targetMs > 0 && bufferFrames > 0) {
+                        int targetFrames = (int) Math.max(1L, ((long) config.sampleRate * targetMs) / 1000L);
+                        int applied = track.setStartThresholdInFrames(Math.max(1, Math.min(bufferFrames, targetFrames)));
+                        performance.audioTrackStartThreshold(applied > 0 ? applied : track.getStartThresholdInFrames(),
+                                config.sampleRate);
+                    } else {
+                        performance.audioTrackStartThreshold(track.getStartThresholdInFrames(), config.sampleRate);
+                    }
+                } else {
+                    performance.audioTrackStartThreshold(-1, 0);
+                }
+                return track;
+            };
+            return new DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                    .setAudioTrackBufferSizeProvider(bufferSizeProvider)
+                    .setAudioTrackProvider(trackProvider)
+                    .build();
         }
     }
 
     private void stopPredictivePreparation() {
-        setNativePreloadItem(null);
         streamCache.cancelPreload();
     }
 
@@ -247,13 +320,6 @@ public class PlanadayMediaService extends MediaSessionService {
         PlanadayStreamCache.Settings settings = streamCache.settings();
         int current = player.getCurrentMediaItemIndex();
         int next = player.getNextMediaItemIndex();
-        MediaItem localNext = !disableNativePreload && settings.preloadSeconds > 0 && settings.nextTracks > 0
-                && player.getRepeatMode() != Player.REPEAT_MODE_ONE && next != C.INDEX_UNSET && next != current
-                ? player.getMediaItemAt(next) : null;
-        // Stream candidates use the persistent byte-cache worker. Media3 only buffers the next authorized file.
-        setNativePreloadItem(localNext != null && localNext.localConfiguration != null
-                && "file".equals(localNext.localConfiguration.uri.getScheme())
-                && identity(localNext).getBoolean("offline") ? localNext : null);
         if (settings.nextTracks + settings.previousTracks == 0 || settings.cacheBytes == 0) return;
         if (!activeLocal && player.isLoading() && player.getTotalBufferedDuration() < settings.minBufferMs + 1500) return;
         long estimate = performance.throughputBps();
@@ -283,16 +349,17 @@ public class PlanadayMediaService extends MediaSessionService {
 
     void configurePerformance(JSONObject config) {
         streamCache.configure(config);
-        setNativePreloadItem(null);
+        if (config != null && config.has("outputStartMs")) {
+            int requested = config.optInt("outputStartMs", DEFAULT_AUDIO_START_THRESHOLD_MS);
+            audioStartThresholdMs = requested <= 0 ? 0 : Math.min(250, Math.max(20, requested));
+        }
     }
     void markPlaybackRequest(String kind) { performance.request(kind); }
     void recordClientTiming(long sentWallMs, long receivedWallMs, long appMs) { performance.client(sentWallMs, receivedWallMs, appMs); }
     JSObject outputConfiguration() { return performance.output(); }
     void cancelAudioPreload() { stopPredictivePreparation(); }
     JSObject performanceSnapshot() {
-        return performance.snapshot(player == null ? 0 : player.getTotalBufferedDuration(), streamCache)
-                .put("nativePreloadTargetMs", nativePreloadItem == null ? 0 : NATIVE_PRELOAD_MS)
-                .put("nativePreloadSuppressed", disableNativePreload);
+        return performance.snapshot(player == null ? 0 : player.getTotalBufferedDuration(), streamCache);
     }
 
     @Override
@@ -334,7 +401,8 @@ public class PlanadayMediaService extends MediaSessionService {
                 return all;
             }
         };
-        player = new ExoPlayer.Builder(this, new DefaultMediaSourceFactory(streamCache.route(upstream), extractors))
+        player = new ExoPlayer.Builder(this, new AudioOnlyRenderersFactory(this))
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(streamCache.route(upstream), extractors))
                 .setLoadControl(new AudioLoadControl())
                 .setAudioAttributes(mediaAttrs, /* handleAudioFocus= */ true)
                 .setHandleAudioBecomingNoisy(true)
@@ -351,21 +419,15 @@ public class PlanadayMediaService extends MediaSessionService {
                 performance.audioTrack(config.sampleRate, config.channelConfig, config.encoding, config.bufferSize, config.offload);
             }
             @Override public void onAudioPositionAdvancing(EventTime time, long playoutStartSystemTimeMs) {
-                if (player != null && player.getPlayWhenReady()) performance.advancing();
+                if (player != null && player.getPlayWhenReady()) performance.advancing(playoutStartSystemTimeMs);
             }
             @Override public void onAudioUnderrun(EventTime time, int bufferSize, long bufferSizeMs, long elapsedSinceLastFeedMs) {
                 performance.underrun();
-                if (nativePreloadItem != null && ++underrunsWhilePreloading >= 2) disableNativePreload = true;
                 stopPredictivePreparation();
             }
         });
 
         player.addListener(new Player.Listener() {
-            @Override public void onEvents(@NonNull Player source, @NonNull Player.Events events) {
-                if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
-                        Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) setNativePreloadItem(null);
-            }
-
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
                 if (isPlaying) {
@@ -466,7 +528,6 @@ public class PlanadayMediaService extends MediaSessionService {
             @Override
             public void onPlayerError(@NonNull PlaybackException error) {
                 performance.error();
-                if (nativePreloadItem != null) disableNativePreload = true;
                 stopPredictivePreparation();
                 MediaItem failed = player.getCurrentMediaItem();
                 if (failed != null && failed.localConfiguration != null && error.getErrorCodeName().startsWith("ERROR_CODE_PARSING_")) {
@@ -793,7 +854,6 @@ public class PlanadayMediaService extends MediaSessionService {
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN && streamCache != null) {
-            disableNativePreload = true;
             stopPredictivePreparation();
         }
     }
@@ -842,7 +902,7 @@ public class PlanadayMediaService extends MediaSessionService {
         loadedEntries.clear();
         for (MediaItem item : items) loadedEntries.add(queueEntryId(item));
         cancelAlertResume();
-        player.pause();
+        if (!autoPlay) player.pause();
         userVolume = Math.max(0f, Math.min(1f, volume));
         replayGainScale = identity(items.get(index)).getFloat("gainScale", 1f);
         trackLoudnessDb = resolveLoudnessDb(identity(items.get(index)));
@@ -878,9 +938,6 @@ public class PlanadayMediaService extends MediaSessionService {
     public boolean seekToQueueEntry(String entryId) {
         int index = findQueueEntry(entryId);
         if (index < 0) return false;
-        if (nativePreloadItem != null && !nativePreloadItem.equals(player.getMediaItemAt(index))) {
-            setNativePreloadItem(null);
-        }
         streamCache.cancelPreload();
         if (player.getPlayWhenReady()) markPlaybackRequest("transition");
         player.seekTo(index, 0);

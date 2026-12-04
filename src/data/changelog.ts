@@ -14,6 +14,32 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.28',
+    date: '2026-12-04',
+    title: 'Android 17 target SDK, Local Network permission and Media3 latency recovery',
+    highlights: [
+      'Android now targets API 37 (Android 17) with a complete runtime Local Network permission flow for LAN sync, Navidrome, Home Assistant, local AI/GPU services and local discovery.',
+      'Optimized Media3 1.11.1 audio-only playback recovers startup, seek and track-switch responsiveness while preserving the adaptive 363 ms ring buffer, DynamicsProcessing effects and gapless transitions.',
+    ],
+    bugFixes: [
+      'Removed Media3 local-file sample preloading after interleaved trials confirmed zero startup benefit and added switch overhead; persistent HTTP stream-cache preloading remains active.',
+      'Improved large-library shuffle performance with batched CSPRNG generation and an O(N) separation pass.',
+    ],
+    performanceAndSync: [
+      'Audio-only Media3 renderer configuration restores immediate codec readiness and configures an Android 12+ 100 ms AudioTrack start threshold on top of the 4x adaptive PCM buffer, reporting both callback arrival and Media3 playout start in diagnostics.',
+      'Connection Manager automatically prioritizes Tailscale and HTTPS fallback routes when Android 17 Local Network access is denied or revoked, and restores LAN priority immediately when granted.',
+    ],
+    mobileAndUx: [
+      'Settings → Connections and Settings → Android Permissions explain Local Network access, support one-tap permission requests and Android App Settings recovery, and keep offline data and downloaded music available when denied.',
+    ],
+    storageAndData: [
+      'Preserves Android package com.dayplana.planner, signing lineage, http://localhost and http://127.0.0.1:41932 storage origins, offline downloads, artwork cache and SQLite/IndexedDB schemas across in-place upgrades.',
+    ],
+    knownLimitations: [
+      'Physical Android 17 hardware output latency, Bluetooth codecs, USB DAC routing, battery/thermal behavior and Wi-Fi kernel Local Network enforcement require testing on a connected phone.',
+    ],
+  },
+  {
     version: '5.0.27',
     date: '2026-12-04',
     title: 'Android 17 SDK and Windows 11 runtime',

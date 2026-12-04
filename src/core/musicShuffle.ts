@@ -43,22 +43,33 @@ export const DEFAULT_SHUFFLE_WEIGHTS: MusicShuffleWeights = {
   albumSeparationGap: 2,
 };
 
-function secureRandomFloat(): number {
-  if (typeof globalThis.crypto?.getRandomValues === 'function') {
-    const arr = new Uint32Array(1);
-    globalThis.crypto.getRandomValues(arr);
-    return arr[0] / 0x1_0000_0000;
+const CRYPTO_MAX_UINT32_CHUNK = 16_384; // 65,536 bytes — Web Crypto getRandomValues per-call quota
+
+function createSecureRandomFloatGenerator(count: number): () => number {
+  const cryptoObj = globalThis.crypto;
+  if (typeof cryptoObj?.getRandomValues === 'function' && count > 0) {
+    const bufSize = Math.min(CRYPTO_MAX_UINT32_CHUNK, count);
+    const buf = new Uint32Array(bufSize);
+    let offset = bufSize;
+    return () => {
+      if (offset >= buf.length) {
+        cryptoObj.getRandomValues(buf);
+        offset = 0;
+      }
+      return buf[offset++] / 0x1_0000_0000;
+    };
   }
-  return Math.random();
+  return () => Math.random();
 }
 
 /**
- * True unbiased Fisher-Yates shuffle (O(N), works cleanly on 100,000+ tracks in ~15ms).
+ * True unbiased Fisher-Yates shuffle (O(N), batched CSPRNG so 100,000+ tracks shuffle in milliseconds).
  */
 export function fisherYatesShuffle<T>(items: readonly T[]): T[] {
   const out = [...items];
+  const nextRand = createSecureRandomFloatGenerator(Math.max(0, out.length - 1));
   for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(secureRandomFloat() * (i + 1));
+    const j = Math.floor(nextRand() * (i + 1));
     const tmp = out[i];
     out[i] = out[j];
     out[j] = tmp;
@@ -70,9 +81,10 @@ export function fisherYatesShuffle<T>(items: readonly T[]): T[] {
  * Weighted random permutation (Efraimidis-Spirakis algorithm: O(N log N) without replacement).
  */
 function weightedPermutation<T>(items: readonly T[], weightFn: (item: T) => number): T[] {
+  const nextRand = createSecureRandomFloatGenerator(items.length);
   const keyed = items.map((item) => {
     const w = Math.max(0.05, weightFn(item));
-    const u = Math.max(1e-9, secureRandomFloat());
+    const u = Math.max(1e-9, nextRand());
     // Key = u^(1/w) -> higher weight produces keys closer to 1.0
     return { item, key: Math.pow(u, 1 / w) };
   });
@@ -81,33 +93,51 @@ function weightedPermutation<T>(items: readonly T[], weightFn: (item: T) => numb
 }
 
 /**
- * Greedy bounded lookahead separation pass (O(N * lookahead)) that keeps consecutive
- * tracks from sharing the same artist or album whenever alternatives exist.
+ * Greedy bounded lookahead separation pass (true O(N * lookahead) via linked index array)
+ * that keeps consecutive tracks from sharing the same artist or album whenever alternatives exist.
  */
 function applySeparationPass(
   tracks: NavidromeTrack[],
   keyFn: (t: NavidromeTrack) => string,
   minGap: number
 ): NavidromeTrack[] {
-  if (tracks.length <= 2 || minGap <= 0) return tracks;
-  const pool = [...tracks];
-  const out: NavidromeTrack[] = [];
+  const n = tracks.length;
+  if (n <= 2 || minGap <= 0) return tracks;
+  const keys = new Array<string>(n);
+  const next = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    keys[i] = keyFn(tracks[i]);
+    next[i] = i + 1;
+  }
+  next[n - 1] = -1;
+
+  const out = new Array<NavidromeTrack>(n);
   const recent: string[] = [];
   const lookahead = Math.min(48, Math.max(12, minGap * 6));
+  let head = 0;
+  let outIdx = 0;
 
-  while (pool.length > 0) {
-    let pickIdx = 0;
-    const limit = Math.min(pool.length, lookahead);
-    for (let i = 0; i < limit; i++) {
-      const k = keyFn(pool[i]);
-      if (!recent.includes(k)) {
-        pickIdx = i;
+  while (head !== -1) {
+    let pick = head;
+    let pickPrev = -1;
+    let prev = -1;
+    let curr = head;
+    for (let step = 0; step < lookahead && curr !== -1; step++) {
+      if (!recent.includes(keys[curr])) {
+        pick = curr;
+        pickPrev = prev;
         break;
       }
+      prev = curr;
+      curr = next[curr];
     }
-    const [chosen] = pool.splice(pickIdx, 1);
-    out.push(chosen);
-    recent.push(keyFn(chosen));
+    if (pickPrev === -1) {
+      head = next[pick];
+    } else {
+      next[pickPrev] = next[pick];
+    }
+    out[outIdx++] = tracks[pick];
+    recent.push(keys[pick]);
     if (recent.length > minGap) recent.shift();
   }
   return out;

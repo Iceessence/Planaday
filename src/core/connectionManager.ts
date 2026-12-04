@@ -233,9 +233,33 @@ export function classifyEndpointType(rawUrl: string): EndpointNetworkType {
   }
 }
 
+export function isLanEndpointType(type: EndpointNetworkType): boolean {
+  return type === 'lan_ip' || type === 'lan_host';
+}
+
+export function isLanEndpointUrl(rawUrl: string): boolean {
+  return isLanEndpointType(classifyEndpointType(rawUrl));
+}
+
 export function isLocalOrTailscaleEndpoint(rawUrl: string): boolean {
   const type = classifyEndpointType(rawUrl);
   return type === 'lan_ip' || type === 'lan_host' || type === 'tailscale_ip' || type === 'tailscale_magicdns';
+}
+
+export type AndroidLocalNetworkPermissionState =
+  | 'granted'
+  | 'prompt'
+  | 'denied'
+  | 'permanently_denied'
+  | 'not_applicable'
+  | 'unknown';
+
+export interface AndroidLocalNetworkStatus {
+  required: boolean;
+  granted: boolean;
+  state: AndroidLocalNetworkPermissionState;
+  androidApi?: number;
+  targetSdk?: number;
 }
 
 export function endpointTypeLabel(type: EndpointNetworkType): string {
@@ -1241,6 +1265,119 @@ class UnifiedConnectionManager {
   private lastPersistedSerialized: string | null = null;
   /** Increments on every network or foreground change. Identity checks are valid only within one epoch. */
   private networkEpoch = 0;
+  private androidLocalNetworkStatus: AndroidLocalNetworkStatus = {
+    required: false,
+    granted: true,
+    state: 'not_applicable',
+  };
+
+  public getAndroidLocalNetworkStatus(): AndroidLocalNetworkStatus {
+    return { ...this.androidLocalNetworkStatus };
+  }
+
+  public isLocalNetworkBlockedByAndroid(): boolean {
+    return this.androidLocalNetworkStatus.required && !this.androidLocalNetworkStatus.granted;
+  }
+
+  public setAndroidLocalNetworkStatus(next: AndroidLocalNetworkStatus): void {
+    const prevBlocked = this.isLocalNetworkBlockedByAndroid();
+    const prev = this.androidLocalNetworkStatus;
+    const changed =
+      prev.required !== next.required ||
+      prev.granted !== next.granted ||
+      prev.state !== next.state ||
+      prev.androidApi !== next.androidApi ||
+      prev.targetSdk !== next.targetSdk;
+    this.androidLocalNetworkStatus = { ...next };
+    const nowBlocked = this.isLocalNetworkBlockedByAndroid();
+
+    if (prevBlocked && !nowBlocked) {
+      // Permission granted after denial/upgrade: clear LAN cooldowns and re-enable immediate LAN failback.
+      this.markNetworkChanged('local_network_granted');
+      return;
+    }
+
+    if (!prevBlocked && nowBlocked) {
+      // Permission revoked or newly enforced after targetSdk 37 upgrade: release active LAN routes so
+      // requests immediately fall back to Tailscale / HTTPS or offline mode without waiting for LAN timeouts.
+      const nowIso = new Date().toISOString();
+      for (const st of this.services.values()) {
+        if (st.activeUrl !== null && (st.activeType ? isLanEndpointType(st.activeType) : isLanEndpointUrl(st.activeUrl))) {
+          st.previousActiveUrl = st.activeUrl;
+          st.previousActiveType = st.activeType;
+          st.activeEndpointId = null;
+          st.activeUrl = null;
+          st.activeType = null;
+          st.indicator = 'offline';
+          st.lastError = 'Android 17 Local Network permission is required for LAN endpoints.';
+          this.pushEvent(
+            st,
+            {
+              kind: 'offline',
+              fromUrl: st.previousActiveUrl,
+              fromType: st.previousActiveType ?? undefined,
+              reason: 'Android 17 Local Network permission revoked or not granted',
+            },
+            nowIso
+          );
+        }
+      }
+      this.emit();
+      return;
+    }
+
+    if (changed) this.emit();
+  }
+
+  public async refreshAndroidLocalNetworkStatus(): Promise<AndroidLocalNetworkStatus> {
+    if (typeof window === 'undefined') return this.getAndroidLocalNetworkStatus();
+    const cap = (window as unknown as {
+      Capacitor?: {
+        isNativePlatform?: () => boolean;
+        Plugins?: {
+          PlanadayAlarmAudio?: {
+            getDeviceDiagnostics?: () => Promise<{
+              androidApi?: number;
+              targetSdk?: number;
+              localNetwork?: boolean;
+              localNetworkPermissionRequired?: boolean;
+              permissionStates?: { localNetwork?: string };
+            }>;
+          };
+        };
+      };
+    }).Capacitor;
+    const getDiag = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayAlarmAudio?.getDeviceDiagnostics : undefined;
+    if (!getDiag) return this.getAndroidLocalNetworkStatus();
+    try {
+      const diag = await getDiag();
+      const androidApi = typeof diag?.androidApi === 'number' ? diag.androidApi : undefined;
+      const targetSdk = typeof diag?.targetSdk === 'number' ? diag.targetSdk : undefined;
+      const required = Boolean(
+        diag?.localNetworkPermissionRequired ??
+        (typeof androidApi === 'number' && typeof targetSdk === 'number' && androidApi >= 37 && targetSdk >= 37)
+      );
+      const rawState = diag?.permissionStates?.localNetwork;
+      const state: AndroidLocalNetworkPermissionState = !required
+        ? 'not_applicable'
+        : rawState === 'granted' || rawState === 'prompt' || rawState === 'denied' || rawState === 'permanently_denied' || rawState === 'not_applicable'
+          ? rawState
+          : diag?.localNetwork
+            ? 'granted'
+            : 'unknown';
+      const status: AndroidLocalNetworkStatus = {
+        required,
+        granted: !required || Boolean(diag?.localNetwork) || state === 'granted',
+        state,
+        androidApi,
+        targetSdk,
+      };
+      this.setAndroidLocalNetworkStatus(status);
+      return status;
+    } catch {
+      return this.getAndroidLocalNetworkStatus();
+    }
+  }
 
   public registerDiagnosticsStore(store: ConnectionDiagnosticsStore | null): void {
     this.diagnosticsStore = store;
@@ -1396,8 +1533,10 @@ class UnifiedConnectionManager {
     const onVisible = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         this.markNetworkChanged('foreground_resume');
+        void this.refreshAndroidLocalNetworkStatus();
       }
     };
+    void this.refreshAndroidLocalNetworkStatus();
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     const conn = (navigator as Navigator & { connection?: EventTarget }).connection;
@@ -1848,20 +1987,30 @@ class UnifiedConnectionManager {
       const until = st.endpoints.get(u)?.cooldownUntilMs;
       return Boolean(until && until > nowMs);
     };
+    const isBlockedLan = (u: string) => {
+      if (!this.isLocalNetworkBlockedByAndroid()) return false;
+      const epType = profile.endpoints.find((e) => e.url === u)?.type ?? st.endpoints.get(u)?.type ?? classifyEndpointType(u);
+      return isLanEndpointType(epType);
+    };
+    const sortByAvailability = (urls: readonly string[]) => [
+      ...urls.filter((u) => !isBlockedLan(u) && !cooling(u)),
+      ...urls.filter((u) => !isBlockedLan(u) && cooling(u)),
+      ...urls.filter((u) => isBlockedLan(u)),
+    ];
     const failbackProbeUrls = new Set<string>();
-    if (route && unique.includes(route.url)) {
+    if (route && unique.includes(route.url) && !isBlockedLan(route.url)) {
       const idx = unique.indexOf(route.url);
-      const higher = route.shouldCheckHigherPriority ? unique.slice(0, idx) : [];
+      const higher = route.shouldCheckHigherPriority ? unique.slice(0, idx).filter((u) => !isBlockedLan(u)) : [];
       for (const u of higher) failbackProbeUrls.add(u);
       const rest = unique.filter((u) => u !== route.url && !failbackProbeUrls.has(u));
       return {
-        ordered: [...higher, route.url, ...rest.filter((u) => !cooling(u)), ...rest.filter(cooling)],
+        ordered: [...higher, route.url, ...sortByAvailability(rest)],
         failbackProbeUrls,
         cachedUrl: route.url,
       };
     }
     return {
-      ordered: [...unique.filter((u) => !cooling(u)), ...unique.filter(cooling)],
+      ordered: sortByAvailability(unique),
       failbackProbeUrls,
       cachedUrl: null,
     };
@@ -2309,6 +2458,7 @@ class UnifiedConnectionManager {
       generatedAt: new Date().toISOString(),
       operatingMode: settings.operatingMode ?? 'unknown',
       online: typeof navigator !== 'undefined' ? navigator.onLine : true,
+      androidLocalNetwork: this.getAndroidLocalNetworkStatus(),
       services: this.getAllDiagnostics(settings),
     };
     // Whole-document scrub without truncation, so the copied report stays complete, valid JSON.
@@ -2326,6 +2476,7 @@ class UnifiedConnectionManager {
     this.listeners.clear();
     this.networkListeners.clear();
     this.lastPersistedSerialized = null;
+    this.androidLocalNetworkStatus = { required: false, granted: true, state: 'not_applicable' };
     // Advance rather than reset, so verification cached against an earlier epoch can never match again.
     this.networkEpoch += 1;
     void this.diagnosticsStore?.clear?.().catch(() => undefined);

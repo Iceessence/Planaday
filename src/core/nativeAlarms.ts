@@ -90,12 +90,25 @@ interface CapacitorGlobal {
       cancel: (opts: { notifications: Array<{ id: number }> }) => Promise<void>;
     };
     PlanadayAlarmAudio?: {
-      getDeviceDiagnostics?: () => Promise<{ exactAlarms?: boolean; fullScreenAlarms?: boolean; notifications?: boolean }>;
+      getDeviceDiagnostics?: () => Promise<{
+        androidApi?: number;
+        targetSdk?: number;
+        exactAlarms?: boolean;
+        fullScreenAlarms?: boolean;
+        notifications?: boolean;
+        localNetwork?: boolean;
+        localNetworkPermissionRequired?: boolean;
+        permissionStates?: {
+          localNetwork?: string;
+          [key: string]: string | undefined;
+        };
+      }>;
+      openAppPermissionSettings?: () => Promise<{ ok?: boolean }>;
       openExactAlarmSettings?: () => Promise<{ ok?: boolean }>;
       openFullScreenIntentSettings?: () => Promise<{ ok?: boolean }>;
       openNotificationSettings?: () => Promise<{ ok?: boolean }>;
       openBatteryOptimizationSettings?: () => Promise<{ ok?: boolean }>;
-      requestRuntimePermission?: (opts: { permission: 'camera' | 'location_coarse' | 'location_fine' | 'notifications' }) => Promise<{ status: string }>;
+      requestRuntimePermission?: (opts: { permission: 'camera' | 'location_coarse' | 'location_fine' | 'notifications' | 'local_network' }) => Promise<{ status: string }>;
     };
     PlanadayChronometer?: {
       upsertChronometer: (opts: NativeChronometerPayload) => Promise<{ ok: boolean; notificationId?: number }>;
@@ -318,8 +331,65 @@ export async function openNativeBatteryOptimizationSettings(): Promise<boolean> 
   }
 }
 
+export async function openNativeAppPermissionSettings(): Promise<boolean> {
+  const cap = getCapacitor();
+  const alarmAudio = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayAlarmAudio : null;
+  if (!alarmAudio?.openAppPermissionSettings) return false;
+  try {
+    await alarmAudio.openAppPermissionSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type NativeLocalNetworkPermissionState =
+  | 'granted'
+  | 'prompt'
+  | 'denied'
+  | 'permanently_denied'
+  | 'not_applicable'
+  | 'unknown';
+
+export interface NativeLocalNetworkPermissionStatus {
+  required: boolean;
+  granted: boolean;
+  state: NativeLocalNetworkPermissionState;
+  androidApi?: number;
+  targetSdk?: number;
+}
+
+export async function getNativeLocalNetworkPermissionStatus(): Promise<NativeLocalNetworkPermissionStatus> {
+  const cap = getCapacitor();
+  const alarmAudio = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayAlarmAudio : null;
+  if (!alarmAudio?.getDeviceDiagnostics) {
+    return { required: false, granted: true, state: 'not_applicable' };
+  }
+  try {
+    const diag = await alarmAudio.getDeviceDiagnostics();
+    const androidApi = typeof diag?.androidApi === 'number' ? diag.androidApi : undefined;
+    const targetSdk = typeof diag?.targetSdk === 'number' ? diag.targetSdk : undefined;
+    const required = Boolean(
+      diag?.localNetworkPermissionRequired ??
+      (typeof androidApi === 'number' && typeof targetSdk === 'number' && androidApi >= 37 && targetSdk >= 37)
+    );
+    const rawState = diag?.permissionStates?.localNetwork;
+    const state: NativeLocalNetworkPermissionState = !required
+      ? 'not_applicable'
+      : rawState === 'granted' || rawState === 'prompt' || rawState === 'denied' || rawState === 'permanently_denied' || rawState === 'not_applicable'
+        ? rawState
+        : diag?.localNetwork
+          ? 'granted'
+          : 'unknown';
+    const granted = !required || Boolean(diag?.localNetwork) || state === 'granted';
+    return { required, granted, state, androidApi, targetSdk };
+  } catch {
+    return { required: false, granted: true, state: 'unknown' };
+  }
+}
+
 export async function requestNativeRuntimePermission(
-  permission: 'camera' | 'location_coarse' | 'location_fine' | 'notifications'
+  permission: 'camera' | 'location_coarse' | 'location_fine' | 'notifications' | 'local_network'
 ): Promise<'granted' | 'denied' | 'permanently_denied' | 'not_applicable' | 'unsupported'> {
   const cap = getCapacitor();
   const alarmAudio = cap?.isNativePlatform?.() ? cap.Plugins?.PlanadayAlarmAudio : null;

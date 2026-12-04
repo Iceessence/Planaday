@@ -44,6 +44,7 @@ import {
   subscribeSyncState,
   type SyncStateSnapshot,
 } from './sync';
+import { connectionManager } from './connectionManager';
 import {
   cancelNativeChronometerGroupSummary,
   cancelNativeChronometerNotification,
@@ -572,6 +573,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         const health = await getStorageHealth();
         if (mounted) setStorageHealth(health);
       });
+      connectionManager.installNetworkListeners();
       await startSyncDaemon();
     })();
     return () => {
@@ -971,7 +973,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         patch.syncAuthToken !== undefined ||
         patch.syncPolicy !== undefined
       ) {
-        await startSyncDaemon();
+        connectionManager.installNetworkListeners();
+      await startSyncDaemon();
       }
 
     } catch (err) {

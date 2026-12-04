@@ -2,7 +2,13 @@
 // - Planaday addresses get the same identity check as sync (server ID plus proof of the device token).
 // - The sync token is attached only to an address that passed that check, never to a GPU or third-party endpoint.
 // - A test records endpoint health. It never makes the tested endpoint the active route.
-import { connectionManager, DEFAULT_CONNECTION_TIMEOUTS, redactSensitiveConnectionText } from './connectionManager';
+import {
+  classifyEndpointType,
+  connectionManager,
+  DEFAULT_CONNECTION_TIMEOUTS,
+  isLanEndpointType,
+  redactSensitiveConnectionText,
+} from './connectionManager';
 import { verifySyncEndpointNow } from './sync';
 import type { AppSettings, ConnectionEndpoint, ConnectionServiceProfile } from './types';
 
@@ -36,6 +42,13 @@ export async function testConnectionEndpoint(
 ): Promise<EndpointTestOutcome> {
   const started = Date.now();
   const kind = profile.serviceKind;
+  const endpointType = ep.type || classifyEndpointType(ep.url);
+  if (isLanEndpointType(endpointType) && connectionManager.isLocalNetworkBlockedByAndroid()) {
+    const message =
+      'Android 17 Local Network permission is not granted. Allow Local Network access in Settings to connect to local LAN services, or use a Tailscale or HTTPS route.';
+    connectionManager.recordProbeHealth(profile, ep.url, { ok: false, error: message });
+    return { ok: false, message };
+  }
   try {
     if (kind === 'planaday_sync' || kind === 'planaday_storage' || kind === 'notifications_ntfy') {
       const check = await verifySyncEndpointNow(settings, ep.url, fetchImpl);
