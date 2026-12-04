@@ -15,6 +15,8 @@ import { apkPolicyProblems } from '../scripts/release/apk-policy.mjs';
 const ROOT = path.resolve(__dirname, '..');
 const read = (p: string) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
 const manifest = read('release/docker-baselines.json');
+const [latestMajor, latestMinor, latestPatch] = (manifest.baselines.at(-1).version as string).split('.').map(Number);
+const candidateVersion = `${latestMajor}.${latestMinor}.${latestPatch + 1}`;
 const inventory = read('release/verification/docker-assertions.json');
 const config = read('release/release-config.json');
 const policy = policyFor(ROOT);
@@ -22,12 +24,12 @@ const IMAGE_ID = `sha256:${'a'.repeat(64)}`;
 const SOURCE = 'b'.repeat(40);
 const WORKFLOW = 'c'.repeat(40);
 const RUN = '4242';
-const expected = { imageId: IMAGE_ID, version: '5.0.30', sourceCommit: SOURCE, workflowCommit: WORKFLOW, runId: RUN };
+const expected = { imageId: IMAGE_ID, version: candidateVersion, sourceCommit: SOURCE, workflowCommit: WORKFLOW, runId: RUN };
 
 type Check = { scenario: string; baseline: string | null; name: string; ok: boolean; detail: string; skipped?: boolean };
 type Result = Record<string, any>;
 
-const plan = (workers = 8, extra = {}) => planVerification({ manifest, inventory, candidateVersion: '5.0.30', workers, policy, ...extra });
+const plan = (workers = 8, extra = {}) => planVerification({ manifest, inventory, candidateVersion, workers, policy, ...extra });
 
 /** The results a correct verifier run would produce for a plan. */
 function perfectResults(p: any): Result[] {
@@ -45,9 +47,9 @@ function perfectResults(p: any): Result[] {
       names.forEach((name: string, i: number) => checks.push({ scenario: scenarios[Math.min(4, Math.floor((i * 5) / names.length))], baseline: ref, name, ok: true, detail: '' }));
     }
     return {
-      schema: 1, shard: shard.id, runtime: shard.runtime, rollbackBaseline: shard.rollbackBaseline, expectedVersion: '5.0.30',
+      schema: 1, shard: shard.id, runtime: shard.runtime, rollbackBaseline: shard.rollbackBaseline, expectedVersion: p.candidateVersion,
       verifierSha256: policy.verifierSha256,
-      candidate: { ref: 'planaday-candidate:verify', imageId: IMAGE_ID, version: '5.0.30', revision: SOURCE, platform: 'linux/amd64' },
+      candidate: { ref: 'planaday-candidate:verify', imageId: IMAGE_ID, version: p.candidateVersion, revision: SOURCE, platform: 'linux/amd64' },
       run: { sourceCommit: SOURCE, workflowCommit: WORKFLOW, runId: RUN, runAttempt: '1' },
       baselines: shard.baselines.map((ref: string) => ({ ref, reportedVersion: (info.get(ref) as any).version, seconds: 12 })),
       checks, completed: true, error: null, seconds: 60,
@@ -101,7 +103,7 @@ describe('Prompt 1.10G Docker verification plan', () => {
     const m = structuredClone(manifest);
     mutate(m);
     expect(validateManifest(m).join('\n')).toMatch(message);
-    expect(() => planVerification({ manifest: m, inventory, candidateVersion: '5.0.30', workers: 4, policy })).toThrow(message);
+    expect(() => planVerification({ manifest: m, inventory, candidateVersion, workers: 4, policy })).toThrow(message);
   });
 
   it('refuses a candidate older than a baseline and an invalid worker count', () => {
