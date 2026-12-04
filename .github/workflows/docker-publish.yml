@@ -239,7 +239,10 @@ jobs:
 
       # The runner's default builder (Docker driver, containerd image store), as the earlier plain docker build used:
       # it keeps the same image shape (OCI index with a minimal provenance attestation) and loads it directly.
-      - name: Build the image once (layer cache from earlier builds)
+      # No layer cache: measured in Prompt 1.10G, fetching the cached dependency layers from the Actions cache took
+      # longer than running both npm installs in parallel (about 7 s), and the web build that dominates the time
+      # changes with every commit. The uncached build is faster cold and warm. See PERFORMANCE_BASELINE.md.
+      - name: Build the image once
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ runner.temp }}/context
@@ -255,8 +258,6 @@ jobs:
             org.opencontainers.image.version=${{ needs.plan.outputs.version }}
             org.opencontainers.image.revision=${{ needs.plan.outputs.revision }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=planaday-server
-          cache-to: type=gha,mode=max,scope=planaday-server
 
       - name: Record the candidate identity and save it once
         id: identity
