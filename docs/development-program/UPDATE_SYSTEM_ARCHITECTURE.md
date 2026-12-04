@@ -123,15 +123,16 @@ To add Beta or Experimental later (separately authorized): create a key set vers
 1. Build the production verifier and read the current channel (anonymously) and the current `:verified` digest.
 2. Refuse a draft release, resolve the tag's commit, download every asset anonymously, check `SHA256SUMS.txt`, read the APK's package, version code and signer (aapt2, apksigner), and confirm the provenance names the same commit.
 3. Confirm the native and Docker workflow runs for that commit succeeded, and read the image's digest, version and source labels anonymously from GHCR.
-4. Refuse to move backward (channel version or `:verified` version label).
+4. Refuse to move backward (channel version or `:verified` version label). A release that both the channel and `:verified` already name is not signed or moved again; only step 11 runs.
 5. Build the manifest with sequence + 1, sign it with the release key, assemble it with the newest key set, and verify it with the same production verifier the clients use (including the sequence and replay floors).
 6. Check every download URL and size. Upload the signed document as a workflow artifact (checkpoint).
 7. Stop here on a dry run.
 8. Point `:verified` at the immutable digest (`docker buildx imagetools create`, skipped when already equal; never `latest`).
 9. Commit `channels/verified.json` and `channels/history/verified-<sequence>-<version>.json` to `update-channel` (fast-forward only).
 10. Read the public URL until it serves the new document, verify it again, and confirm `:verified` resolves to the manifest's digest.
+11. Attach the signed document to the release as `planaday-verified-channel-<sequence, 8 digits>.json` with `gh release upload` (never `--clobber`), download it back anonymously, compare and verify it. An identical existing asset is accepted; a different one with the same name stops the run, because release files are never replaced.
 
-Every step is idempotent: rerunning the same tag after any interruption repeats checks, skips the tag move if it is already done, and signs a fresh sequence.
+Every step is idempotent: rerunning the same tag after any interruption repeats checks, skips the tag move if it is already done, and signs a fresh sequence. Once both channels name the release, a rerun only completes a missing attachment.
 
 ### Partial promotion: detect, reconcile, resume
 
@@ -141,6 +142,7 @@ Every step is idempotent: rerunning the same tag after any interruption repeats 
 | Native release published, manifest not published | Release exists; channel still shows the previous version | Rerun the promotion for the tag. |
 | Signed but stopped before publishing | Checkpoint artifact exists; channel unchanged | Rerun; a new sequence is signed. Signed-but-unpublished documents are harmless. |
 | `:verified` advanced, channel not updated | The promotion warns that `:verified` and the channel disagree | Rerun the promotion for the same tag; it skips the tag move and publishes the channel. Until then, Dockge users may already receive the new server while clients still see the previous release; both are verified releases. |
+| Channel and `:verified` published, attachment missing | The release has no `planaday-verified-channel-*.json` | Rerun the promotion for the same tag; it attaches the channel's current signed document and changes nothing else. |
 | Developer stopped mid-promotion | Run log and `RELEASE_CHECKPOINTS.md` | Read the last run, then rerun for the same tag. |
 
 The weekly refresh refuses to run while `:verified` and the channel disagree, so an inconsistent state is reported rather than hidden. GitHub releases, GHCR and the channel branch are independent systems; publication across them is ordered and verified, not atomic.

@@ -1,5 +1,14 @@
 # Known issues and verification gaps
 
+Prompt 1.10C (5.0.23) limits:
+- 5.0.23 is the first version with the updater. Every device installs it once by hand ([instructions](../deployment/SOFTWARE_UPDATES.md#getting-the-updater-the-first-time)); 5.0.22 and earlier cannot discover it.
+- Android always shows its own installation confirmation and, the first time, asks to allow **Install unknown apps** for Planaday. Silent installation is not possible. A device whose policy blocks unknown sources must use the manual download.
+- The Windows program is not Authenticode-signed. SmartScreen may warn about a manually downloaded copy; in-app updates are checked against the signed SHA-256. In-app replacement works only for the portable program in a folder the user can write to.
+- Weekly re-signing runs as a scheduled GitHub workflow. GitHub disables scheduled workflows in a public repository after 60 days without repository activity. The signed channel then expires 30 days after its last signature: apps keep working and report expired release information instead of offering updates, until someone runs **Promote Verified Update Channel** by hand.
+- Losing or exposing the offline root key needs a client release to recover ([procedure](UPDATE_SYSTEM_ARCHITECTURE.md#8-key-rotation-and-compromise-recovery)). The release key can be replaced without one.
+- The end-to-end updates ran on an API 36 emulator and in isolated Windows profiles, with debug-signed or unsigned test builds and disposable test keys. The first production-signed update through the live channel happens with the release after 5.0.23. Owner acceptance remains for the owner's phone and computer, and for the one-time Dockge change and first **Update** on the owner's server (verified in an isolated Dockge 1.5.0 only).
+- The `update-channel` branch has no branch protection yet. Writes come only from the promotion workflow (serialized, never forced); the owner may add a rule that refuses force-pushes and deletion.
+
 Prompt 1.10B (5.0.22) limits:
 - Android has no crossfade (classified as not supported in 1.10B to preserve single-ExoPlayer session/focus/journal authority; carried to Phase 04/15 for a Media3 `AudioProcessor` mixer). Media3 plays songs back to back with gapless playback.
 - Browser and Windows gapless playback preloads the next song, which shortens the gap but is not sample-accurate.

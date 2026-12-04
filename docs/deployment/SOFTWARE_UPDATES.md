@@ -8,6 +8,14 @@ Planaday follows one release channel, **Verified**. A release reaches it only af
 
 Verified is not the same as a commercially stable release. Phase 01 versions are prereleases (`vX.Y.Z-rc.N`). Beta, Experimental and Stable channels are not offered yet; when they are, Verified stays the default and nobody is moved to another channel without choosing it.
 
+## Getting the updater the first time
+
+5.0.23 is the first version with the updater. Planaday 5.0.22 and earlier cannot find updates, so install 5.0.23 by hand once, from its [GitHub release](https://github.com/Iceessence/Planaday/releases/tag/v5.0.23-rc.1). Later versions then arrive through Settings → Software Updates.
+
+- **Android:** download `Planaday-5.0.23-Android-<build>.apk` on the phone and open it. Android installs it over the existing app (same package and signing key), so data, sign-in and settings stay. Do not uninstall the old app first: that would erase its data.
+- **Windows:** close Planaday, then put `Planaday-5.0.23-Windows-x64-Portable.exe` where your current program is (replace it, or keep the same file name your shortcut uses). Start it the same way as before, with the same profile, so your data stays.
+- **Docker server:** make the [one-time Dockge change](#one-time-change) below. After that, Dockge's **Update** button installs each verified release.
+
 ## Settings → Software Updates
 
 Open **Settings → Software Updates**, or tap the version label at the top of Settings. The page shows:

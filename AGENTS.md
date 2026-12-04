@@ -1,8 +1,12 @@
 # Planaday development
 
-This is the shared instruction file for OpenAI Codex, Anthropic Claude Code and Google Antigravity. All three have the same responsibilities and standards, and any of them may implement any authorized task. Only one works at a time, in the same local checkout and GitHub repository. [CLAUDE.md](CLAUDE.md) imports this file. Codex and Antigravity read it directly. Do not add a competing `GEMINI.md`, `AGENTS.override.md` or rules folder.
+This is the shared instruction file for OpenAI Codex, Anthropic Claude Code and Google Antigravity, and for any other AI developer the owner selects. All have the same responsibilities and standards, and any of them may implement any authorized task. Only one works at a time, in the same local checkout and GitHub repository. [CLAUDE.md](CLAUDE.md) imports this file. Codex and Antigravity read it directly. Do not add a competing `GEMINI.md`, `AGENTS.override.md` or rules folder.
 
 Start with the [development handoff](docs/development-program/DEVELOPMENT_HANDOFF.md), [prompt index](docs/development-program/PROMPT_INDEX.md) and [GitHub and release procedure](docs/development-program/GITHUB_RELEASE_MANAGEMENT.md). These records govern the 45 implementation batches (Phase 01 as prompts 1.1–1.14, then 02–32), later verification, bug fixes, and future updates.
+
+## Developer selection
+
+The owner selects the developer for each authorized task. There is no rotation and no fixed model order: no model is assigned particular batches, and no model's work automatically needs review by another named model. Base independent review on actual risk, complexity, open findings and the audits the records already require. Every required audit and security gate stays. Do not switch models, hand a task to another model or start a competing implementation. Do not claim knowledge of the owner's model usage.
 
 ## Branch
 
@@ -37,6 +41,8 @@ The GitHub repository is public. Detailed review findings, unresolved vulnerabil
 After every verified implementation batch, bug fix or update that changes the application, publish Android, Windows and the Docker server together as a public GitHub prerelease, following [the release procedure](docs/development-program/GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure). Do this even when the change mainly affects one platform. Use a new version and a higher Android version code, keep the permanent signing certificate, and build all three from one commit. Documentation-only changes need no release. If an artifact cannot be published safely, report the exact blocker. Never skip one silently.
 
 Never move a published version tag, overwrite a release or its files, publish Docker `latest`, or deploy to the owner's server. The owner updates the server from the published instructions.
+
+Apps and Dockge find updates through the signed **verified** channel. Only the Promote Verified Update Channel workflow advances it (`ghcr.io/iceessence/planaday:verified` and the `update-channel` branch), after a published release passes every gate: run it as a dry run first. Never edit `update-channel` or move `:verified` by hand. The update-signing key lives only in its Actions secret and the root key only offline with the owner. Never put either in the repository, an app, an image or a log. See [the update system](docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md).
 
 ## After every task
 

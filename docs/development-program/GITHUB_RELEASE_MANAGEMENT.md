@@ -46,9 +46,17 @@ Owner policy from December 1, 2026. It applies to Codex, Claude Code and Antigra
 | 6. Release | Create `vX.Y.Z-rc.N` with `--target <release commit> --prerelease`. Attach `Planaday-X.Y.Z-Android-<code>.apk`, `Planaday-X.Y.Z-Windows-x64-Portable.exe`, `android-build-info.txt`, `docker-image.txt`, `provenance.json` and `SHA256SUMS.txt`. |
 | 7. Release notes | Changes, downloads, image digest, certificate, update order, Dockge steps with the digest, Windows steps, Android steps, compatibility and rollback, verification by level, known limits. Use [v5.0.4-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.4-rc.1) as the template. Keep unresolved review detail out. |
 | 8. Verify publication | Download every asset without signing in and check `SHA256SUMS.txt`. Confirm the tag resolves to the release commit and the registry digest matches. |
-| 9. Records | Add the new digest to `PREVIOUS_IMAGES` in the Docker workflow for the next upgrade test. Update the phase record, progress ledger, handoff and prompt index. |
+| 9. Channel input | Commit `release/channel/inputs/X.Y.Z.json` with the reviewed summary, compatibility, tested upgrade paths, migration, backup and limitations ([format](../../release/channel/README.md)). List only upgrade paths that were actually tested. |
+| 10. Promote | Run **Promote Verified Update Channel** with the tag and `dry_run=true`, review the summary and the `verified-channel-sequence-N` artifact, then run it again with `dry_run=false`. It re-checks the release, signs the manifest with the release key, advances `ghcr.io/iceessence/planaday:verified` to the release digest, publishes `channels/verified.json` on the `update-channel` branch, verifies both anonymously and attaches the signed document to the release. A promotion never builds, never moves a version tag or `latest` and never deploys. |
+| 11. Records | Add the new digest to `PREVIOUS_IMAGES` in the Docker workflow for the next upgrade test. Update the phase record, progress ledger, handoff, prompt index and [release checkpoints](RELEASE_CHECKPOINTS.md). |
 
-Never move a published tag, delete or replace release files, or publish Docker `latest`. A release never deploys anything. The owner updates the server.
+Never move a published version tag, delete or replace release files, or publish Docker `latest`. A release never deploys anything. The owner updates the server.
+
+### Release assets and updater metadata
+
+Every release carries the **six standard assets**: the signed Android APK, the Windows x64 portable executable, `android-build-info.txt`, `docker-image.txt`, `provenance.json` and `SHA256SUMS.txt`. `SHA256SUMS.txt` lists the other five.
+
+A promoted release also carries **updater metadata**, added by the promotion workflow and never by hand: `planaday-verified-channel-<sequence, 8 digits>.json`. It is the signed channel document that promoted the release, with the release-key signature over the manifest and the root-key signature over the key set (DSSE, Ed25519). It is not listed in `SHA256SUMS.txt` because it is signed, and the promotion check ignores it. Apps read the live copy from `https://raw.githubusercontent.com/Iceessence/Planaday/update-channel/channels/verified.json`; earlier documents stay in `channels/history/` on that branch. The public key set is committed at `release/update-keys/`. Private keys are never published. Recovery from an interrupted promotion: [update system](UPDATE_SYSTEM_ARCHITECTURE.md#9-promotion-workflow-and-recovery).
 
 ### Release separation
 
@@ -57,8 +65,9 @@ Never move a published tag, delete or replace release files, or publish Docker `
 | Source synchronization | Pushes to the active branch. No publishing. |
 | Automated verification | Pushes to `main` run tests, builds and the isolated image test. Documentation-only pushes skip the image job. Nothing is published. |
 | Verified prerelease | Manual workflow runs for one commit, then a GitHub prerelease. Authorized by the owner for every verified application change. |
-| Stable promotion | Not automatic. Marking a release stable or moving Docker `latest` needs the owner's explicit instruction. No promotion job exists yet. |
-| Production deployment | Owner only, from the release instructions. The documented stack pins an image digest and uses `pull_policy: never`. |
+| Verified channel | After a prerelease passes every gate, **Promote Verified Update Channel** (manual, dry run first) advances `:verified` and the signed `channels/verified.json`. Apps offer that release in Settings → Software Updates, and Dockge's Update button pulls `:verified`. Weekly, the same workflow re-signs the current channel so it does not expire. |
+| Stable promotion | Not automatic. Marking a release stable or moving Docker `latest` needs the owner's explicit instruction. |
+| Production deployment | Owner only. The documented Dockge stack uses `ghcr.io/iceessence/planaday:verified` without a pull policy, so the owner's Update button applies the verified release. Releases and promotions never deploy. |
 
 ## Publishing safeguards
 
