@@ -70,6 +70,8 @@ export interface DesktopUpdatesBridge {
   install(): Promise<{ ok: true } | DesktopUpdateFailure>;
   openReleasePage(url: string): Promise<void>;
   takeLastResult(): Promise<{ status: 'success' | 'rolled_back' | 'failed'; version: string | null; message: string | null } | null>;
+  /** Tells a waiting update helper that this version started and rendered (absent before 5.0.23). */
+  confirmStartup?(): Promise<boolean>;
   onProgress(callback: (progress: DownloadProgress) => void): () => void;
 }
 

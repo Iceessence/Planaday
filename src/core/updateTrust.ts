@@ -3,10 +3,12 @@
  *
  * The root key signs key sets only; its private half is kept offline by the owner. Release keys come from the signed key
  * set inside each channel document, so they can be rotated or revoked without a client change. The Windows main process
- * keeps an identical copy in desktop/updateTrust.cjs (checked by tests/softwareUpdate110c.test.ts).
+ * uses this same file: scripts/build-desktop-updater.mjs bundles it with updateSecurity.ts into desktop/updateVerifier.cjs
+ * (parity checked by tests/desktopUpdater110c.test.ts).
  *
- * Test packages may replace these values at build time through VITE_PLANADAY_UPDATE_TEST_TRUST. Such builds show
- * "Test update trust" in Settings → Software Updates. The release workflow refuses to build with that variable set.
+ * Test packages may replace these values at build time through VITE_PLANADAY_UPDATE_TEST_TRUST, and only together with
+ * PLANADAY_ALLOW_TEST_UPDATE_TRUST=1. Such builds show "Test update trust" in Settings → Software Updates. Release builds
+ * refuse them: scripts/verify-production-bundle.mjs, scripts/build-desktop-updater.mjs and the Windows CI job all fail.
  */
 import { RELEASE_DOWNLOAD_PREFIX, type TrustedKey, type UpdateChannelId } from './updateSecurity';
 

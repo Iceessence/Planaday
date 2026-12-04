@@ -4,8 +4,9 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog, safeStorage, session } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, dialog, safeStorage, session, shell } = require('electron');
 const { createDesktopVault } = require('./secureVault.cjs');
+const { createDesktopUpdater } = require('./updater.cjs');
 const {
   LOCAL_HOST,
   LOCAL_PORT,
@@ -626,6 +627,43 @@ if (!gotSingleInstanceLock) {
     ipcMain.handle('planaday:vault-read', vaultHandler('read'));
     ipcMain.handle('planaday:vault-write', vaultHandler('write'));
     ipcMain.handle('planaday:vault-remove', vaultHandler('remove'));
+
+    // Prompt 1.10C: verified portable self-update. Only Planaday's own origin may use it; the renderer passes the signed
+    // channel document, which the main process verifies again with the bundled verifier before downloading anything.
+    const desktopUpdater = createDesktopUpdater({
+      app,
+      shell,
+      userDataDir: () => app.getPath('userData'),
+      loadVerifier: () => require('./updateVerifier.cjs'),
+      quit: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    });
+    const updateHandler = (channel, handler) => {
+      ipcMain.handle(channel, async (event, input) => {
+        if (!fromPlanaday(event)) throw new Error('Update access refused');
+        return handler(event, input);
+      });
+    };
+    updateHandler('planaday:update-info', () => desktopUpdater.info());
+    updateHandler('planaday:update-environment', () => desktopUpdater.environment());
+    updateHandler('planaday:update-download', (event, input) => desktopUpdater.download(input, (progress) => {
+      if (!event.sender.isDestroyed()) event.sender.send('planaday:update-progress', progress);
+    }));
+    updateHandler('planaday:update-cancel', () => desktopUpdater.cancel());
+    updateHandler('planaday:update-staged', () => desktopUpdater.staged());
+    updateHandler('planaday:update-discard', () => desktopUpdater.discard());
+    updateHandler('planaday:update-install', () => desktopUpdater.install({
+      // Relaunch with the same profile the user started, so the new version opens the same data.
+      relaunchArguments: app.commandLine.hasSwitch('user-data-dir')
+        ? [`--user-data-dir=${app.commandLine.getSwitchValue('user-data-dir')}`]
+        : [],
+    }));
+    updateHandler('planaday:update-open-release', (_event, url) => desktopUpdater.openReleasePage(url));
+    updateHandler('planaday:update-last-result', () => desktopUpdater.takeLastResult());
+    // The renderer confirms once Planaday has actually rendered; without it the helper restores the previous program.
+    updateHandler('planaday:update-confirm-startup', () => desktopUpdater.confirmStartup());
 
     ipcMain.handle('planaday:new-window', async () => {
       await openAdditionalWindow(appIcon);

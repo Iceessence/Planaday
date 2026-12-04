@@ -22,6 +22,24 @@ contextBridge.exposeInMainWorld('dayplanaDesktop', {
     ipcRenderer.on('planaday:open-file', listener);
     return () => ipcRenderer.removeListener('planaday:open-file', listener);
   },
+  updates: {
+    info: () => ipcRenderer.invoke('planaday:update-info'),
+    environment: () => ipcRenderer.invoke('planaday:update-environment'),
+    download: (input) => ipcRenderer.invoke('planaday:update-download', input),
+    cancel: () => ipcRenderer.invoke('planaday:update-cancel'),
+    staged: () => ipcRenderer.invoke('planaday:update-staged'),
+    discard: () => ipcRenderer.invoke('planaday:update-discard'),
+    install: () => ipcRenderer.invoke('planaday:update-install'),
+    openReleasePage: (url) => ipcRenderer.invoke('planaday:update-open-release', url),
+    takeLastResult: () => ipcRenderer.invoke('planaday:update-last-result'),
+    confirmStartup: () => ipcRenderer.invoke('planaday:update-confirm-startup'),
+    onProgress: (callback) => {
+      if (typeof callback !== 'function') return () => {};
+      const listener = (_event, payload) => callback(payload);
+      ipcRenderer.on('planaday:update-progress', listener);
+      return () => ipcRenderer.removeListener('planaday:update-progress', listener);
+    },
+  },
   music: {
     downloadTrack: (opts) => ipcRenderer.invoke('planaday:music-download', opts),
     cancelDownload: (opts) => ipcRenderer.invoke('planaday:music-cancel', opts),

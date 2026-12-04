@@ -4,9 +4,11 @@
 // such as a circular import between chunks that leaves a binding uninitialised (the 5.0.14 defect). This script serves
 // the built `dist` folder exactly as a static host would, opens it in headless Chrome or Edge, and fails unless:
 //   1. the application renders (non-empty #root with visible text),
-//   2. no uncaught exception, unhandled rejection or console error occurs during start-up, and
+//   2. no uncaught exception, unhandled rejection or console error occurs during start-up,
 //   3. every JavaScript chunk in dist/assets evaluates without error when loaded after start-up (lazy views,
-//      music, artwork, statistics and other on-demand code).
+//      music, artwork, statistics and other on-demand code), and
+//   4. no chunk embeds disposable software-update test trust (Prompt 1.10C), unless PLANADAY_ALLOW_TEST_UPDATE_TRUST=1
+//      marks a disposable test build.
 // Usage: node scripts/verify-production-bundle.mjs [distDir]   (CHROME_PATH selects the browser binary)
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -212,6 +214,21 @@ await access(path.join(dist, 'index.html')).catch(() => {
   throw new Error(`No production build at ${dist}. Run the Vite build first.`);
 });
 const chunks = (await readdir(path.join(dist, 'assets'))).filter((name) => /\.m?js$/.test(name)).sort();
+
+// Test trust arrives as a JSON string (VITE_PLANADAY_UPDATE_TEST_TRUST), so its keys appear quoted in the bundle.
+// Production code only ever uses channelUrls as an unquoted property name.
+const TEST_TRUST_MARKER = /\\?["'`]channelUrls\\?["'`]\s*:/;
+const trustChunks = [];
+for (const name of chunks) {
+  if (TEST_TRUST_MARKER.test(await readFile(path.join(dist, 'assets', name), 'utf8'))) trustChunks.push(name);
+}
+if (trustChunks.length && process.env.PLANADAY_ALLOW_TEST_UPDATE_TRUST !== '1') {
+  fail(`update trust: ${trustChunks.join(', ')} embeds software-update TEST trust; a release bundle must use production keys only`);
+} else if (trustChunks.length) {
+  console.log(`WARN update trust: disposable TEST trust embedded in ${trustChunks.join(', ')} (allowed by PLANADAY_ALLOW_TEST_UPDATE_TRUST=1)`);
+} else {
+  pass('update trust: production keys only (no embedded test trust)');
+}
 const browserPath = await findBrowser();
 const server = await serveDist();
 const appOrigin = `http://127.0.0.1:${server.address().port}`;

@@ -2,7 +2,7 @@
 // Settings → Software Updates (Prompt 1.10C). Renders nothing.
 import { useEffect } from 'react';
 import { useApp } from '../../core/AppContext';
-import { getSoftwareUpdateManager, OPEN_SOFTWARE_UPDATES_EVENT } from '../../core/softwareUpdatePlatforms';
+import { desktopUpdatesBridge, getSoftwareUpdateManager, OPEN_SOFTWARE_UPDATES_EVENT } from '../../core/softwareUpdatePlatforms';
 
 /** Delay so the first check never competes with start-up, sync or alarm scheduling. */
 export const UPDATE_START_DELAY_MS = 8000;
@@ -10,6 +10,8 @@ export const UPDATE_START_DELAY_MS = 8000;
 export default function SoftwareUpdateBootstrap() {
   const { setActiveView } = useApp();
   useEffect(() => {
+    // Windows: Planaday has rendered, so a just-applied update is confirmed and the helper keeps it (no rollback).
+    try { void desktopUpdatesBridge()?.confirmStartup?.().catch(() => undefined); } catch { /* ignore */ }
     const timer = window.setTimeout(() => {
       try { void getSoftwareUpdateManager().start(); } catch { /* updates must never break Planaday */ }
     }, UPDATE_START_DELAY_MS);
