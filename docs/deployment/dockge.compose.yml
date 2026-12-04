@@ -1,7 +1,20 @@
+# Planaday server stack for Dockge (Prompt 1.10C).
+#
+# One-click updates: set PLANADAY_IMAGE=ghcr.io/iceessence/planaday:verified in the stack .env, then press Update in
+# Dockge when you choose. Update runs "docker compose pull" and "docker compose up -d", which pulls the newest verified
+# image and recreates only the containers whose image changed. Start and Restart do not pull.
+#
+# Leave pull_policy unset on this service. Verified with Dockge 1.5.0 / Compose 2.34.0
+# (scripts/verify-dockge-update.mjs): "always" also pulls on every Start, while "missing" and "never" make Update keep
+# the old image.
+#
+# Services in this stack whose image is built locally (for example a GPU worker with "build:") need
+# "pull_policy: never"; without it, Dockge's Update stops because the registry has no such image.
+#
+# To pin an exact release instead (rollback), set PLANADAY_IMAGE=ghcr.io/iceessence/planaday@sha256:<digest>.
 services:
   dayplana:
     image: "${PLANADAY_IMAGE:?Set PLANADAY_IMAGE in the stack .env}"
-    pull_policy: never
     container_name: dayplana
     restart: unless-stopped
     user: "3000:3000"

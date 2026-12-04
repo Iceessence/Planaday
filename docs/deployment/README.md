@@ -17,12 +17,14 @@ These instructions cover the clients for the existing port 3000 deployment. Thei
 
 ## Routine update from a published release
 
+From 5.0.23, the stack can follow the verified channel: set `PLANADAY_IMAGE=ghcr.io/iceessence/planaday:verified`, remove `pull_policy: never` from the Planaday service once, and press **Update** in Dockge when you choose. See [Docker and Dockge](SOFTWARE_UPDATES.md#docker-and-dockge) for the one-time change, what was verified, and rollback. The pinned-digest procedure below still works, and is the way to pin or roll back to one exact release.
+
 Planaday releases from 5.0.4 onward provide a tested server image. Each release includes the commands, digest, checksums, Windows and Android steps, and rollback details. The current prerelease is [v5.0.20-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.20-rc.1).
 
 1. Find the stack, its storage and the current health. Note `serverId` and `syncEpoch`.
-2. `docker pull ghcr.io/iceessence/planaday@<digest from the release>`. The stack uses `pull_policy: never`, so pull first.
+2. `docker pull ghcr.io/iceessence/planaday@<digest from the release>`. If the stack still has `pull_policy: never`, pull first; otherwise Dockge's **Update** pulls it.
 3. Back up the database volume and blob folder with the app stopped. Verify the archive listings and hashes before deployment. [Cold backup procedure](#stop-the-app-briefly-and-back-up-the-live-data)
-4. Change only the image. Set `PLANADAY_IMAGE=ghcr.io/iceessence/planaday@<digest>` in the stack `.env`, or replace the literal `image:` line if your stack has one. Keep everything else. Deploy.
+4. Change only the image. Set `PLANADAY_IMAGE=ghcr.io/iceessence/planaday@<digest>` in the stack `.env`, or replace the literal `image:` line if your stack has one. Keep everything else. Save, then **Update** (or **Deploy**).
 5. Check that health reports the new version, the same `serverId` and `syncEpoch`, `authEnabled: true` and a healthy container. Sync one device.
 6. To roll back, put the previous image back and deploy. The release notes say whether the data changed and what was tested.
 
