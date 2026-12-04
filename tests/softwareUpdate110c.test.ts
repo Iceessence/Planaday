@@ -323,6 +323,31 @@ describe('Prompt 1.10C update manager', () => {
     expect((await store.loadState()).lastDocument).toBeNull();
   });
 
+  it('uses a stored download only if it is exactly the file the current signed manifest names', async () => {
+    // Found in the Windows end-to-end test: a download kept from an earlier build of the same version was offered for
+    // installation although the signed manifest now named a different SHA-256.
+    let clock = FIXED_NOW;
+    const h = harness({ now: () => clock });
+    const stale = { version: '5.0.23', versionCode: 5105, tag: 'v5.0.23-rc.1', sha256: 'f'.repeat(64), size: 6_100_000, verifiedAt: iso(FIXED_NOW) };
+    h.adapter.staged = stale;
+    await start(h);
+    expect(h.adapter.calls.discard).toBe(1);
+    expect(h.manager.getSnapshot()).toMatchObject({ phase: 'available', staged: null });
+    h.adapter.staged = stale;
+    expect(await h.manager.install()).toBe(false);
+    expect(h.adapter.calls.install).toBe(0);
+    expect(h.manager.getSnapshot().error?.kind).toBe('unsupported');
+    // The file the manifest names is kept and offered.
+    const decision = h.manager.getSnapshot().decision;
+    expect(decision).toMatchObject({ kind: 'available', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    h.adapter.staged = { ...stale, sha256: (decision as { sha256: string }).sha256 };
+    clock += DAY / 24;
+    await h.manager.check({ manual: true });
+    expect(h.manager.getSnapshot()).toMatchObject({ phase: 'downloaded', staged: { sha256: (decision as { sha256: string }).sha256 } });
+    expect(await h.manager.install()).toBe(true);
+    expect(h.adapter.calls.install).toBe(1);
+  });
+
   it('honours skip, remind-later and storage limits, and serializes operations', async () => {
     const h = await start(harness());
     await h.manager.skipVersion();

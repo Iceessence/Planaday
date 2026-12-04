@@ -280,7 +280,8 @@ export function normalizePreferences(input: unknown): UpdatePreferences {
 }
 
 export type UpdateDecision =
-  | { kind: 'available'; version: string; versionCode: number | null; sizeBytes: number | null; tag: string }
+  // sha256: the artifact the signed manifest names. A stored download counts only if it is exactly that file.
+  | { kind: 'available'; version: string; versionCode: number | null; sizeBytes: number | null; tag: string; sha256: string }
   | { kind: 'up_to_date'; version: string; newerInstalled: boolean }
   | { kind: 'incompatible'; version: string; errorKind: UpdateErrorKind; message: string }
   | { kind: 'self_update_unavailable'; version: string; message: string }
@@ -326,7 +327,7 @@ export function decideUpdate(manifest: ReleaseManifest, installed: InstalledApp)
     if (!installed.canSelfUpdate) {
       return { kind: 'self_update_unavailable', version, message: installed.selfUpdateBlockedReason ?? 'In-app installation is not available.' };
     }
-    return { kind: 'available', version, versionCode: apk.versionCode, sizeBytes: apk.size, tag };
+    return { kind: 'available', version, versionCode: apk.versionCode, sizeBytes: apk.size, tag, sha256: apk.sha256.toLowerCase() };
   }
   const exe = manifest.windows;
   if (!exe) return incompatible('wrong_platform', 'This release does not include a Windows package.');
@@ -338,7 +339,7 @@ export function decideUpdate(manifest: ReleaseManifest, installed: InstalledApp)
   if (!installed.canSelfUpdate) {
     return { kind: 'self_update_unavailable', version, message: installed.selfUpdateBlockedReason ?? 'In-app replacement is not available.' };
   }
-  return { kind: 'available', version, versionCode: null, sizeBytes: exe.size, tag };
+  return { kind: 'available', version, versionCode: null, sizeBytes: exe.size, tag, sha256: exe.sha256.toLowerCase() };
 }
 
 export interface ServerAdvice { level: 'info' | 'warning'; message: string; serverFirst: boolean }

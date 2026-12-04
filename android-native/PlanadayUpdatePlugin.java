@@ -116,6 +116,23 @@ public class PlanadayUpdatePlugin extends Plugin {
         return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
     }
 
+    /**
+     * A whole, non-negative JSON number from the call, or -1. Capacitor's getLong() returns its default for every number
+     * that JSON parsing stored as an Integer (any size or version code below 2^31), so it cannot be used here.
+     */
+    static long wholeNumber(PluginCall call, String name) {
+        Object value = call.getData().opt(name);
+        if (value instanceof Integer || value instanceof Long) {
+            long n = ((Number) value).longValue();
+            return n >= 0 ? n : -1L;
+        }
+        if (value instanceof Double) {
+            double d = (Double) value;
+            if (d >= 0 && d <= 9007199254740991d && d == Math.rint(d)) return (long) d;
+        }
+        return -1L;
+    }
+
     @SuppressWarnings("deprecation")
     private static int signatureFlags() {
         return Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
@@ -355,8 +372,8 @@ public class PlanadayUpdatePlugin extends Plugin {
     public void download(PluginCall call) {
         final String url = call.getString("url", "");
         final String sha256 = call.getString("sha256", "").toLowerCase(Locale.ROOT);
-        final long size = call.getLong("size", -1L) == null ? -1L : call.getLong("size", -1L);
-        final long versionCode = call.getLong("versionCode", -1L) == null ? -1L : call.getLong("versionCode", -1L);
+        final long size = wholeNumber(call, "size");
+        final long versionCode = wholeNumber(call, "versionCode");
         final String packageId = call.getString("packageId", "");
         final String cert = call.getString("certificateSha256", "").toLowerCase(Locale.ROOT);
         final String version = call.getString("version", "");

@@ -113,6 +113,17 @@ describe('Prompt 1.10C Android native updater safeguards', () => {
     expect(plugin).not.toMatch(/getExternal|FileProvider|MODE_WORLD_READABLE/);
   });
 
+  it('reads sizes and version codes from the call as whole numbers of any JSON width', () => {
+    // Capacitor's PluginCall.getLong() returns its default for numbers stored as Integer (found by the emulator
+    // end-to-end test: every APK size and version code then read as -1 and every download was refused).
+    expect(plugin).not.toMatch(/call\.getLong\(/);
+    expect(plugin).toContain('final long size = wholeNumber(call, "size");');
+    expect(plugin).toContain('final long versionCode = wholeNumber(call, "versionCode");');
+    const helper = plugin.slice(plugin.indexOf('static long wholeNumber('), plugin.indexOf('static long wholeNumber(') + 700);
+    expect(helper).toMatch(/value instanceof Integer \|\| value instanceof Long/);
+    expect(helper).toMatch(/d == Math\.rint\(d\)/);
+  });
+
   it('uses PackageInstaller with Android confirmation and a private mutable result intent', () => {
     expect(plugin).toContain('PackageInstaller.SessionParams.MODE_FULL_INSTALL');
     expect(plugin).not.toMatch(/setRequireUserAction\(\s*PackageInstaller\.SessionParams\.USER_ACTION_NOT_REQUIRED/);

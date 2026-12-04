@@ -16,6 +16,11 @@ import {
 import { compareReleaseVersions, verifyChannelDocument, type ReleaseManifest } from './updateSecurity';
 import { UPDATE_TRUST, type UpdateTrustConfig } from './updateTrust';
 
+/** A stored download counts only if it is exactly the artifact the current signed manifest names (version and SHA-256). */
+function stagedMatches(staged: StagedUpdate | null | undefined, decision: UpdateDecision | null | undefined): staged is StagedUpdate {
+  return !!staged && decision?.kind === 'available' && staged.version === decision.version && staged.sha256.toLowerCase() === decision.sha256;
+}
+
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const ms = (iso: string | null | undefined) => {
@@ -319,11 +324,12 @@ export class SoftwareUpdateManager {
     if (!this.adapter) return;
     const staged = await this.adapter.stagedUpdate().catch(() => null);
     const decision = this.snapshot.decision;
-    if (staged && decision?.kind === 'available' && staged.version === decision.version) {
+    if (staged && stagedMatches(staged, decision)) {
       const keep = OPERATION_PHASES.has(this.snapshot.phase) || ['installed', 'permission_required', 'failed'].includes(this.snapshot.phase);
       this.set(keep ? { staged } : { staged, phase: 'downloaded' });
     } else if (staged && decision) {
-      // A staged file for any other version is useless now; remove it so it cannot be installed by mistake.
+      // A staged file for any other version or another file of the same version is useless now; remove it so it cannot
+      // be installed by mistake.
       await this.adapter.discardStaged().catch(() => undefined);
       this.set({ staged: null });
     }
@@ -342,7 +348,7 @@ export class SoftwareUpdateManager {
   }
 
   private phaseFor(decision: UpdateDecision): UpdatePhase {
-    if (decision.kind === 'available') return this.snapshot.staged?.version === decision.version ? 'downloaded' : 'available';
+    if (decision.kind === 'available') return stagedMatches(this.snapshot.staged, decision) ? 'downloaded' : 'available';
     if (decision.kind === 'incompatible') return 'incompatible';
     if (decision.kind === 'up_to_date') return 'up_to_date';
     return 'available';
@@ -509,7 +515,7 @@ export class SoftwareUpdateManager {
           this.set({ progress, phase: done ? 'verifying' : 'downloading' });
         },
       );
-      if (staged.version !== decision.version) throw new SoftwareUpdateError('version_mismatch', 'The verified file is for a different version.');
+      if (!stagedMatches(staged, decision)) throw new SoftwareUpdateError('version_mismatch', 'The verified file is not the one the release information names.');
       this.history({
         event: 'verify', outcome: 'ok', availableVersion: staged.version, releaseTag: staged.tag, sourceCommit: verified.manifest.release.sourceCommit,
         decision: 'available', errorKind: null, message: `Downloaded ${formatBytes(staged.size)}; SHA-256 and package identity verified.`,
@@ -546,7 +552,7 @@ export class SoftwareUpdateManager {
       return false;
     }
     const staged = this.snapshot.staged ?? (await this.adapter.stagedUpdate().catch(() => null));
-    if (!staged || staged.version !== decision.version) {
+    if (!stagedMatches(staged, decision)) {
       this.set({ phase: 'available', staged: null, error: { kind: 'unsupported', message: 'Download and verify the update first.' } });
       return false;
     }
@@ -589,7 +595,7 @@ export class SoftwareUpdateManager {
 
   async downloadAndInstall() {
     const decision = this.snapshot.decision;
-    const ready = decision?.kind === 'available' && this.snapshot.staged?.version === decision.version;
+    const ready = stagedMatches(this.snapshot.staged, decision);
     if (ready || (await this.download())) await this.install();
   }
 
