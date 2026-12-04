@@ -1,0 +1,80 @@
+name: Verify Dockge Update (isolated)
+
+# Prompt 1.10C, Part 10. Runs the real Dockge web UI on this disposable runner and clicks its Update button for a stack
+# built from docs/deployment/dockge.compose.yml, with a local registry standing in for ghcr.io/iceessence/planaday:verified.
+# Nothing here touches the owner's server, GHCR tags or releases.
+on:
+  workflow_dispatch:
+    inputs:
+      old_image:
+        description: "Planaday image the stack starts on"
+        required: false
+        default: "ghcr.io/iceessence/planaday@sha256:3ae5fcd05764d61e61deabd293492cfea17f11fc5c9c7e8776907094acef3560"
+        type: string
+      new_image:
+        description: "Planaday image the verified tag advances to"
+        required: false
+        default: "ghcr.io/iceessence/planaday@sha256:a520eab64c33448582b548578fff9dc0ed8ed9b70ed87de3eb8f431f8ec68dd8"
+        type: string
+      dockge_image:
+        description: "Dockge image to test"
+        required: false
+        default: "louislam/dockge:1"
+        type: string
+  push:
+    branches: ["main"]
+    paths:
+      - "scripts/verify-dockge-update.mjs"
+      - "docs/deployment/dockge.compose.yml"
+      - ".github/workflows/verify-dockge-update.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dockge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Click Update in an isolated Dockge and run the pull-policy matrix
+        env:
+          OLD_IMAGE: ${{ inputs.old_image || 'ghcr.io/iceessence/planaday@sha256:3ae5fcd05764d61e61deabd293492cfea17f11fc5c9c7e8776907094acef3560' }}
+          NEW_IMAGE: ${{ inputs.new_image || 'ghcr.io/iceessence/planaday@sha256:a520eab64c33448582b548578fff9dc0ed8ed9b70ed87de3eb8f431f8ec68dd8' }}
+          DOCKGE_IMAGE: ${{ inputs.dockge_image || 'louislam/dockge:1' }}
+        run: |
+          set -euo pipefail
+          for ref in "$OLD_IMAGE" "$NEW_IMAGE"; do
+            if ! [[ "$ref" =~ ^ghcr\.io/iceessence/planaday@sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Images must be immutable Planaday digests."
+              exit 1
+            fi
+          done
+          if ! [[ "$DOCKGE_IMAGE" =~ ^louislam/dockge(:[A-Za-z0-9._-]+|@sha256:[0-9a-f]{64})$ ]]; then
+            echo "::error::Unexpected Dockge image."
+            exit 1
+          fi
+          node scripts/verify-dockge-update.mjs "$OLD_IMAGE" "$NEW_IMAGE" "$RUNNER_TEMP/dockge-results.json"
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dockge-update-results
+          path: ${{ runner.temp }}/dockge-results.json
+          if-no-files-found: warn
+
+      - name: Dockge logs on failure
+        if: failure()
+        run: |
+          docker logs dockge 2>&1 | tail -n 80 || true
+          docker logs dayplana 2>&1 | tail -n 40 || true

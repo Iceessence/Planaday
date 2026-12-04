@@ -1,0 +1,472 @@
+name: Promote Verified Update Channel
+
+# Prompt 1.10C. Advances the signed "verified" update channel to one published, fully verified release, or re-issues
+# the current channel so clients keep accepting it (weekly). It never builds anything, never moves a version tag or
+# `latest`, never touches a release's files and never deploys. Every step re-reads the real GitHub and registry state.
+#
+# Promotion order (recoverable; re-running continues where an earlier run stopped):
+#   1. check the release, its assets, runs, APK signer and image   4. advance ghcr.io/iceessence/planaday:verified
+#   2. build and sign the manifest, verify it like a client         5. publish channels/verified.json (update-channel branch)
+#   3. upload the signed document as a checkpoint artifact          6. verify both moving references anonymously
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published release tag to promote (vX.Y.Z-rc.N). Leave empty to re-issue the current channel."
+        required: false
+        default: ""
+        type: string
+      dry_run:
+        description: "Check, build and sign only. Change no Docker tag and publish no channel."
+        required: false
+        default: true
+        type: boolean
+  schedule:
+    # Weekly re-issue. Signed channel information expires after 30 days, so a missed week is harmless.
+    - cron: "23 7 * * 1"
+
+permissions:
+  contents: write
+  packages: write
+  actions: read
+
+# One channel writer at a time; a queued run waits instead of racing.
+concurrency:
+  group: planaday-verified-channel
+  cancel-in-progress: false
+
+env:
+  CHANNEL_BRANCH: update-channel
+  CHANNEL_FILE: channels/verified.json
+  IMAGE: ghcr.io/iceessence/planaday
+  RAW_CHANNEL_URL: https://raw.githubusercontent.com/Iceessence/Planaday/update-channel/channels/verified.json
+  NATIVE_WORKFLOW: "Build Native Phone (Android APK) & Windows Desktop Apps"
+  DOCKER_WORKFLOW: "Build and Publish Dayplana Docker Image"
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout release tools
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Decide what this run does
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "schedule" ]; then
+            mode=refresh; dry=false; TAG=""
+          elif [ -z "$TAG" ]; then
+            mode=refresh; dry="${DRY_RUN:-true}"
+          else
+            mode=promote; dry="${DRY_RUN:-true}"
+            if ! [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[0-9]+)?$ ]]; then
+              echo "::error::The tag must look like v5.0.23-rc.1."
+              exit 1
+            fi
+            echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "dry=$dry" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Verified channel: $mode${TAG:+ $TAG}"
+            echo ""
+            echo "- Dry run: \`$dry\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the production verifier (no test trust)
+        run: |
+          set -euo pipefail
+          if [ -n "${VITE_PLANADAY_UPDATE_TEST_TRUST:-}" ] || [ -n "${PLANADAY_ALLOW_TEST_UPDATE_TRUST:-}" ]; then
+            echo "::error::Test update trust must never reach the verified channel."
+            exit 1
+          fi
+          npm ci
+          node scripts/build-desktop-updater.mjs "$RUNNER_TEMP/verifier.cjs"
+          node -e "const v=require(process.argv[1]); if (v.UPDATE_TRUST.testTrust) process.exit(1)" "$RUNNER_TEMP/verifier.cjs"
+
+      - name: Read the published channel and registry state
+        id: current
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/current"
+          mkdir -p "$work"
+          if git ls-remote --exit-code --heads "https://github.com/$GITHUB_REPOSITORY.git" "$CHANNEL_BRANCH" > /dev/null; then
+            git init -q "$work/repo"
+            git -C "$work/repo" fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$CHANNEL_BRANCH"
+            git -C "$work/repo" show "FETCH_HEAD:$CHANNEL_FILE" > "$work/verified.json"
+            node scripts/release/verified-channel.mjs verify --verifier "$RUNNER_TEMP/verifier.cjs" --channel "$work/verified.json" --allow-expired > "$work/summary.json"
+            cat "$work/summary.json"
+            read_field() { node -p "require(process.argv[1])[process.argv[2]] ?? ''" "$work/summary.json" "$1"; }
+            {
+              echo "exists=true"
+              echo "version=$(read_field version)"
+              echo "sequence=$(read_field sequence)"
+              echo "sha=$(read_field manifestSha256)"
+              echo "digest=$(read_field dockerDigest)"
+              echo "expired=$(read_field expired)"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "No $CHANNEL_BRANCH branch yet: this would be the first publication."
+            { echo "exists=false"; echo "sequence=0"; } >> "$GITHUB_OUTPUT"
+          fi
+          export DOCKER_CONFIG="$(mktemp -d)"
+          if verified="$(docker buildx imagetools inspect "$IMAGE:verified" --format '{{json .Manifest}}' 2> /dev/null)"; then
+            echo "verified_digest=$(printf '%s' "$verified" | node -p 'JSON.parse(require("fs").readFileSync(0)).digest')" >> "$GITHUB_OUTPUT"
+          else
+            echo "verified_digest=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report a partially completed earlier promotion
+        if: steps.current.outputs.verified_digest != '' && steps.current.outputs.exists == 'true' && steps.current.outputs.verified_digest != steps.current.outputs.digest
+        env:
+          VERIFIED: ${{ steps.current.outputs.verified_digest }}
+          CHANNEL: ${{ steps.current.outputs.digest }}
+        run: |
+          echo "::warning::$IMAGE:verified ($VERIFIED) differs from the signed channel ($CHANNEL). An earlier promotion stopped between its Docker and channel steps; promoting that release again completes it."
+          echo "- **Inconsistent channel state found:** \`:verified\` is \`$VERIFIED\`, the signed channel names \`$CHANNEL\`." >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------------------------------------------------------------------------------------------------------------
+      # Promotion: check everything about the release before anything is signed.
+
+      - name: Download the release without signing in
+        if: steps.mode.outputs.mode == 'promote'
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.mode.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,publishedAt,assets > "$RUNNER_TEMP/release.json"
+          node -e "
+            const r = require(process.argv[1]);
+            if (r.isDraft) { console.error('A draft release cannot be promoted.'); process.exit(1); }
+            if (r.tagName !== process.argv[2]) process.exit(1);
+            for (const a of r.assets) if (!/^[A-Za-z0-9._-]+\$/.test(a.name)) { console.error('Unexpected asset name.'); process.exit(1); }
+          " "$RUNNER_TEMP/release.json" "$TAG"
+          ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")"
+          type="$(printf '%s' "$ref" | node -p 'JSON.parse(require("fs").readFileSync(0)).object.type')"
+          sha="$(printf '%s' "$ref" | node -p 'JSON.parse(require("fs").readFileSync(0)).object.sha')"
+          if [ "$type" = "tag" ]; then
+            sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .object.sha)"
+          fi
+          echo "tag_commit=$sha" >> "$GITHUB_OUTPUT"
+          echo "published_at=$(node -p "require('$RUNNER_TEMP/release.json').publishedAt")" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$(node -p "require('$RUNNER_TEMP/release.json').isPrerelease")" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/assets"
+          for name in $(node -p "require('$RUNNER_TEMP/release.json').assets.map((a) => a.name).join(' ')"); do
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/assets/$name" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$name"
+          done
+          ls -l "$RUNNER_TEMP/assets"
+
+      - name: Check the APK itself (package, version, minimum SDK, single permanent signer)
+        if: steps.mode.outputs.mode == 'promote'
+        run: |
+          set -euo pipefail
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          apk="$(find "$RUNNER_TEMP/assets" -name 'Planaday-*-Android-*.apk' | head -n 1)"
+          test -n "$apk"
+          "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          "$build_tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt"
+
+      - name: Cross-check the release files
+        if: steps.mode.outputs.mode == 'promote'
+        id: facts
+        env:
+          TAG: ${{ steps.mode.outputs.tag }}
+          TAG_COMMIT: ${{ steps.release.outputs.tag_commit }}
+        run: |
+          set -euo pipefail
+          node scripts/release/verified-channel.mjs collect --tag "$TAG" --dir "$RUNNER_TEMP/assets" \
+            --badging "$RUNNER_TEMP/badging.txt" --certs "$RUNNER_TEMP/certs.txt" --out "$RUNNER_TEMP/facts.json"
+          field() { node -p "const f=require('$RUNNER_TEMP/facts.json'); $1"; }
+          source="$(field 'f.sourceCommit')"
+          if [ "$source" != "$TAG_COMMIT" ]; then
+            echo "::error::The release tag points to $TAG_COMMIT, but its files were built from $source."
+            exit 1
+          fi
+          {
+            echo "source=$source"
+            echo "version=$(field 'f.version')"
+            echo "digest=$(field 'f.docker.digest')"
+            echo "native_run=$(field 'f.provenance.nativeRun.split("/").pop()')"
+            echo "docker_run=$(field 'f.provenance.dockerRun.split("/").pop()')"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check the workflow runs that built the release
+        if: steps.mode.outputs.mode == 'promote'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ steps.facts.outputs.source }}
+          NATIVE_RUN: ${{ steps.facts.outputs.native_run }}
+          DOCKER_RUN: ${{ steps.facts.outputs.docker_run }}
+        run: |
+          set -euo pipefail
+          check() {
+            gh run view "$1" --repo "$GITHUB_REPOSITORY" --json conclusion,headSha,workflowName,status > "$RUNNER_TEMP/run-$1.json"
+            node -e "
+              const r = require(process.argv[1]);
+              const [name, sha] = [process.argv[2], process.argv[3]];
+              const problems = [];
+              if (r.status !== 'completed' || r.conclusion !== 'success') problems.push('did not succeed');
+              if (r.workflowName !== name) problems.push('is not ' + name);
+              if (sha && r.headSha !== sha) problems.push('built ' + r.headSha + ' instead of the release commit');
+              if (problems.length) { console.error('Run ' + process.argv[4] + ' ' + problems.join(', ') + '.'); process.exit(1); }
+            " "$RUNNER_TEMP/run-$1.json" "$2" "$3" "$1"
+          }
+          check "$NATIVE_RUN" "$NATIVE_WORKFLOW" "$SOURCE"
+          # The Docker run builds source_ref, so its head may differ; the image label below proves the source.
+          check "$DOCKER_RUN" "$DOCKER_WORKFLOW" ""
+
+      - name: Check the published image anonymously
+        if: steps.mode.outputs.mode == 'promote'
+        env:
+          VERSION: ${{ steps.facts.outputs.version }}
+          SOURCE: ${{ steps.facts.outputs.source }}
+          DIGEST: ${{ steps.facts.outputs.digest }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          tagged="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | node -p 'JSON.parse(require("fs").readFileSync(0)).digest')"
+          if [ "$tagged" != "$DIGEST" ]; then
+            echo "::error::$IMAGE:$VERSION is $tagged, not the released $DIGEST."
+            exit 1
+          fi
+          docker pull --quiet "$IMAGE@$DIGEST"
+          test "$(docker image inspect "$IMAGE@$DIGEST" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$SOURCE"
+          test "$(docker image inspect "$IMAGE@$DIGEST" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" = "$VERSION"
+
+      - name: Refuse to move either channel backward
+        if: steps.mode.outputs.mode == 'promote'
+        env:
+          VERSION: ${{ steps.facts.outputs.version }}
+          CURRENT: ${{ steps.current.outputs.version }}
+          VERIFIED_DIGEST: ${{ steps.current.outputs.verified_digest }}
+        run: |
+          set -euo pipefail
+          compare() { node -e "process.stdout.write(String(require(process.argv[1]).compareReleaseVersions(process.argv[2], process.argv[3])))" "$RUNNER_TEMP/verifier.cjs" "$1" "$2"; }
+          if [ -n "$CURRENT" ] && [ "$(compare "$VERSION" "$CURRENT")" != "1" ]; then
+            echo "::error::The verified channel already offers $CURRENT. Only a newer release can be promoted."
+            exit 1
+          fi
+          if [ -n "$VERIFIED_DIGEST" ]; then
+            export DOCKER_CONFIG="$(mktemp -d)"
+            docker pull --quiet "$IMAGE@$VERIFIED_DIGEST"
+            at_verified="$(docker image inspect "$IMAGE@$VERIFIED_DIGEST" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')"
+            if [ "$(compare "$VERSION" "$at_verified")" = "-1" ]; then
+              echo "::error::$IMAGE:verified already points to $at_verified, which is newer than $VERSION."
+              exit 1
+            fi
+          fi
+
+      - name: Build the release manifest from the checked facts
+        if: steps.mode.outputs.mode == 'promote'
+        env:
+          VERSION: ${{ steps.facts.outputs.version }}
+          SEQUENCE: ${{ steps.current.outputs.sequence }}
+          PUBLISHED_AT: ${{ steps.release.outputs.published_at }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          input="release/channel/inputs/$VERSION.json"
+          if [ ! -f "$input" ]; then
+            echo "::error::$input is missing. Commit the reviewed channel input for $VERSION first."
+            exit 1
+          fi
+          node scripts/release/verified-channel.mjs build --facts "$RUNNER_TEMP/facts.json" --input "$input" \
+            --sequence "$((SEQUENCE + 1))" --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --published-at "$PUBLISHED_AT" \
+            --prerelease "$PRERELEASE" --out "$RUNNER_TEMP/manifest.json"
+
+      # ---------------------------------------------------------------------------------------------------------------
+      # Refresh: the same release, re-issued with the next sequence.
+
+      - name: Re-issue the current manifest
+        if: steps.mode.outputs.mode == 'refresh' && steps.current.outputs.exists == 'true'
+        env:
+          VERIFIED_DIGEST: ${{ steps.current.outputs.verified_digest }}
+          CHANNEL_DIGEST: ${{ steps.current.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if [ "$VERIFIED_DIGEST" != "$CHANNEL_DIGEST" ]; then
+            echo "::error::$IMAGE:verified and the signed channel disagree. Complete or repeat the last promotion before refreshing."
+            exit 1
+          fi
+          node scripts/release/verified-channel.mjs refresh --channel "$RUNNER_TEMP/current/verified.json" \
+            --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --out "$RUNNER_TEMP/manifest.json"
+
+      - name: Nothing to refresh yet
+        if: steps.mode.outputs.mode == 'refresh' && steps.current.outputs.exists != 'true'
+        run: echo "- No verified channel has been published yet. Nothing was changed." >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------------------------------------------------------------------------------------------------------------
+      # Sign, verify like a client, and keep a checkpoint.
+
+      - name: Sign and verify the channel document
+        if: steps.mode.outputs.mode == 'promote' || steps.current.outputs.exists == 'true'
+        id: signed
+        env:
+          PLANADAY_UPDATE_SIGNING_KEY: ${{ secrets.PLANADAY_UPDATE_SIGNING_KEY }}
+          LAST_SEQUENCE: ${{ steps.current.outputs.sequence }}
+          LAST_SHA: ${{ steps.current.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PLANADAY_UPDATE_SIGNING_KEY" ]; then
+            echo "::error::The PLANADAY_UPDATE_SIGNING_KEY secret is not available."
+            exit 1
+          fi
+          keyset="$(ls release/update-keys/keyset-v*.dsse.json | sort -V | tail -n 1)"
+          node scripts/release/update-signing.mjs sign-manifest "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/manifest.dsse.json"
+          unset PLANADAY_UPDATE_SIGNING_KEY
+          node scripts/release/update-signing.mjs assemble "$keyset" "$RUNNER_TEMP/manifest.dsse.json" "$RUNNER_TEMP/verified.json"
+          node scripts/release/verified-channel.mjs verify --verifier "$RUNNER_TEMP/verifier.cjs" --channel "$RUNNER_TEMP/verified.json" \
+            --last-sequence "${LAST_SEQUENCE:-0}" ${LAST_SHA:+--last-sha "$LAST_SHA"} > "$RUNNER_TEMP/signed-summary.json"
+          cat "$RUNNER_TEMP/signed-summary.json"
+          field() { node -p "require('$RUNNER_TEMP/signed-summary.json').$1"; }
+          {
+            echo "sequence=$(field sequence)"
+            echo "version=$(field version)"
+            echo "digest=$(field dockerDigest)"
+            echo "android_url=$(field androidUrl)"
+            echo "windows_url=$(field windowsUrl)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check every download the manifest names, without signing in
+        if: steps.signed.outcome == 'success'
+        env:
+          ANDROID_URL: ${{ steps.signed.outputs.android_url }}
+          WINDOWS_URL: ${{ steps.signed.outputs.windows_url }}
+        run: |
+          set -euo pipefail
+          for url in "$ANDROID_URL" "$WINDOWS_URL"; do
+            expected="$(node -e "
+              const m = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
+              const a = [m.android, m.windows].find((x) => x && x.url === process.argv[2]);
+              process.stdout.write(String(a.size));
+            " "$RUNNER_TEMP/manifest.json" "$url")"
+            size="$(curl -fsSIL --retry 3 "$url" | tr -d '\r' | awk 'tolower($1)=="content-length:" {n=$2} END {print n}')"
+            if [ "$size" != "$expected" ]; then
+              echo "::error::$url is not available with the signed size ($size, expected $expected)."
+              exit 1
+            fi
+          done
+
+      - name: Keep the signed document as a checkpoint
+        if: steps.signed.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-channel-sequence-${{ steps.signed.outputs.sequence }}
+          path: |
+            ${{ runner.temp }}/manifest.json
+            ${{ runner.temp }}/verified.json
+            ${{ runner.temp }}/signed-summary.json
+          if-no-files-found: error
+
+      - name: Stop here for a dry run
+        if: steps.signed.outcome == 'success' && steps.mode.outputs.dry == 'true'
+        env:
+          SEQUENCE: ${{ steps.signed.outputs.sequence }}
+          VERSION: ${{ steps.signed.outputs.version }}
+        run: echo "- **Dry run:** sequence $SEQUENCE for $VERSION was built, signed and verified. Nothing was published." >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------------------------------------------------------------------------------------------------------------
+      # Publication. Docker first, then the client channel; each step is a no-op when already done.
+
+      - name: Advance ghcr.io/iceessence/planaday:verified
+        if: steps.signed.outcome == 'success' && steps.mode.outputs.dry != 'true' && steps.mode.outputs.mode == 'promote'
+        env:
+          DIGEST: ${{ steps.signed.outputs.digest }}
+          VERIFIED_DIGEST: ${{ steps.current.outputs.verified_digest }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$VERIFIED_DIGEST" = "$DIGEST" ]; then
+            echo "- \`:verified\` already points to \`$DIGEST\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          export DOCKER_CONFIG="$(mktemp -d)"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # A carbon copy of the released manifest: the moving tag has exactly the immutable digest.
+          docker buildx imagetools create --prefer-index=false --tag "$IMAGE:verified" "$IMAGE@$DIGEST"
+          docker logout ghcr.io
+          echo "- \`:verified\` advanced to \`$DIGEST\`." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the signed channel document
+        if: steps.signed.outcome == 'success' && steps.mode.outputs.dry != 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          SEQUENCE: ${{ steps.signed.outputs.sequence }}
+          VERSION: ${{ steps.signed.outputs.version }}
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          set -euo pipefail
+          repo="$RUNNER_TEMP/channel-repo"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git init -q "$repo"
+          cd "$repo"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://github.com/$GITHUB_REPOSITORY.git"
+          if git -c http.extraheader="$auth" fetch -q "$remote" "refs/heads/$CHANNEL_BRANCH" 2> /dev/null; then
+            git checkout -q -b "$CHANNEL_BRANCH" FETCH_HEAD
+          else
+            git checkout -q --orphan "$CHANNEL_BRANCH"
+            printf '%s\n' "# Planaday update channels" "" \
+              "Signed release information for Planaday's in-app updater. Written only by the Promote Verified Update Channel" \
+              "workflow; never edited by hand. See docs/deployment/SOFTWARE_UPDATES.md on the main branch." > README.md
+          fi
+          mkdir -p channels/history
+          cp "$RUNNER_TEMP/verified.json" "$CHANNEL_FILE"
+          cp "$RUNNER_TEMP/verified.json" "channels/history/verified-$(printf '%08d' "$SEQUENCE")-$VERSION.json"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "- The channel already holds this document." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git commit -q -m "verified channel: $MODE $VERSION (sequence $SEQUENCE)"
+          # Never forced: a concurrent writer makes this push fail instead of being overwritten.
+          git -c http.extraheader="$auth" push -q "$remote" "HEAD:refs/heads/$CHANNEL_BRANCH"
+          echo "- Channel sequence $SEQUENCE for $VERSION published on \`$CHANNEL_BRANCH\`." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify the moving references as a client would
+        if: steps.signed.outcome == 'success' && steps.mode.outputs.dry != 'true'
+        env:
+          SEQUENCE: ${{ steps.signed.outputs.sequence }}
+          DIGEST: ${{ steps.signed.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # raw.githubusercontent.com caches for a few minutes; wait for the new document.
+          for attempt in $(seq 1 40); do
+            if curl -fsSL -H 'Cache-Control: no-cache' -o "$RUNNER_TEMP/published.json" "$RAW_CHANNEL_URL?attempt=$attempt" \
+              && cmp -s "$RUNNER_TEMP/published.json" "$RUNNER_TEMP/verified.json"; then
+              break
+            fi
+            if [ "$attempt" = 40 ]; then
+              echo "::error::The published channel did not appear at $RAW_CHANNEL_URL."
+              exit 1
+            fi
+            sleep 15
+          done
+          node scripts/release/verified-channel.mjs verify --verifier "$RUNNER_TEMP/verifier.cjs" --channel "$RUNNER_TEMP/published.json"
+          export DOCKER_CONFIG="$(mktemp -d)"
+          verified="$(docker buildx imagetools inspect "$IMAGE:verified" --format '{{json .Manifest}}' | node -p 'JSON.parse(require("fs").readFileSync(0)).digest')"
+          if [ "$verified" != "$DIGEST" ]; then
+            echo "::error::$IMAGE:verified is $verified, but the channel names $DIGEST."
+            exit 1
+          fi
+          {
+            echo "- **Anonymous check:** channel sequence $SEQUENCE verifies with the production keys; \`:verified\` = \`$DIGEST\`."
+            echo "- **Channel URL:** $RAW_CHANNEL_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
