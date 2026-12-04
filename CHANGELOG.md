@@ -4,6 +4,16 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.23] — December 3, 2026 — Phase 01 prerelease, software updates and the verified channel
+
+- **Settings → Software Updates:** Shows the installed version and platform, the connected server, the newest verified release with its summary, limitations, data-upgrade and backup notes, and the last and next check. Check, download, install, cancel, retry, remind later, skip, manual download, preferences and per-device update history.
+- **Signed release information:** One channel document on the `update-channel` branch describes Android, Windows and Docker for the verified release. It is signed with Ed25519 (DSSE) by a release key that an offline root key authorizes, expires after 30 days, and is refused when older, replayed, for another channel, or signed by a revoked key. See `docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md`.
+- **Android:** Downloads into app storage, checks size, SHA-256, package `com.dayplana.planner`, version code and signing certificate, then opens the Android installer. Android always asks. Data, sign-in and storage origin are kept.
+- **Windows:** The portable program downloads and checks the new program, replaces itself after closing, keeps `<program>.exe.previous`, and restores it if the new version does not confirm start-up (unless the release upgrades data). No administrator rights. Profile and storage origin are kept.
+- **Docker and Dockge:** `ghcr.io/iceessence/planaday:verified` points at the newest verified image by digest. With the Planaday service's `pull_policy` removed once, Dockge's Update button moves the stack to it, verified in an isolated Dockge 1.5.0. Start and Restart do not pull, and locally built GPU services are left alone. See `docs/deployment/SOFTWARE_UPDATES.md`.
+- **Release automation:** `promote-verified.yml` checks the published release, assets, checksums, APK identity, workflow runs and image digest before signing and promoting, refuses to move the channel backward, and refreshes the signature weekly.
+- **Fixes:** Text being edited is saved before an update restarts Planaday.
+
 ## [5.0.22] — December 3, 2026 — Phase 01 prerelease, sound settings and role-weighted credit
 
 - **Pure Audio and Custom Audio:** Pure Audio requests the original file and plays it at 1x without equalizer, ReplayGain, normalization, preamp, compressor, limiter or crossfade, while keeping gapless playback. Custom Audio keeps its settings and restores them without reloading the song. Planaday makes no bit-perfect claim.

@@ -14,6 +14,37 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.23',
+    date: '2026-12-03',
+    title: 'Software updates and the verified release channel',
+    highlights: [
+      'Settings → Software Updates shows the installed version, the newest verified release, what changed, and whether it upgrades data or needs a newer server. Tap the version label in Settings to open it.',
+      'The Android app downloads, checks and hands verified updates to the Android installer. Android always asks you to confirm.',
+      'The portable Windows program replaces itself with Update & Restart, keeps the previous program, and restores it if the new version does not start.',
+      'Docker stacks can follow ghcr.io/iceessence/planaday:verified and update when you press Update in Dockge.',
+    ],
+    bugFixes: [
+      'Text you are still editing is saved before Planaday closes for an update, and the update screen warns while an edit is unsaved.',
+    ],
+    performanceAndSync: [
+      'An update check is one small, signed request to GitHub that costs almost nothing when nothing changed. Release files are downloaded only when you choose, or when you turn on automatic downloads.',
+      'Planaday keeps working offline or when GitHub is unavailable, and tells you why a check failed.',
+    ],
+    mobileAndUx: [
+      'Automatic checks, check interval, quiet once-per-version notifications, Remind Me Later, Skip This Version and an update history on each device.',
+      'Automatic downloads are off by default and, when turned on, wait for Wi-Fi or Ethernet, enough battery and free storage.',
+    ],
+    storageAndData: [
+      'Release information is signed with Ed25519 and checked before Planaday trusts any download address, size or checksum. Older or replayed release information is refused.',
+      'No database schema change. Update preferences and history are kept in their own local store on each device.',
+    ],
+    knownLimitations: [
+      'This first updater-enabled version is installed manually. Later verified versions can be installed from Settings → Software Updates.',
+      'The Windows program is not Authenticode-signed; updates are checked against the signed SHA-256 instead. Only the portable program updates itself.',
+      'Moving a Dockge stack to the verified channel needs a one-time edit of the stack. Beta and Experimental channels are not offered.',
+    ],
+  },
+  {
     version: '5.0.22',
     date: '2026-12-03',
     title: 'Sound settings, Pure Audio and role-weighted artist credit',
