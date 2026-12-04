@@ -2,7 +2,7 @@
 
 ## Active handoff
 
-**Prompt 1.11** publishes [5.0.31](https://github.com/Iceessence/Planaday/releases/tag/v5.0.31-rc.1) from `64f7b91` (Android 5152). Smart Home navigation, vault and preference continuity, and Home Assistant Green read-only acceptance passed. The deployed Planaday 5.0.26 proxy stays compatible with the configured instance. The verified channel remains on 5.0.26 sequence 3. Physical Android 17 acceptance and owner approval are required before promotion. Prompt 1.12 requires separate authorization. [Phase record](phases/01.md#prompt-111-smart-home) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-111--5031)
+**Prompt 1.11** publishes [5.0.31](https://github.com/Iceessence/Planaday/releases/tag/v5.0.31-rc.1) from `64f7b91` (Android 5152). Smart Home navigation, vault and preference continuity, and Home Assistant Green read-only acceptance passed. The deployed Planaday 5.0.26 proxy stays compatible with the configured instance. The sequence 4 promotion dry run passed. The verified channel remains on 5.0.26 sequence 3. Physical Android 17 acceptance and owner approval are required before promotion. Prompt 1.12 requires separate authorization. [Phase record](phases/01.md#prompt-111-smart-home) · [Release checkpoint](RELEASE_CHECKPOINTS.md#prompt-111--5031)
 
 **Prompt 1.10G** completed CI performance and release engineering without an application release.
 
