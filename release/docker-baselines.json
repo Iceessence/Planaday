@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "description": "Source of truth for the Docker server upgrade baselines. Every image here is tested as an upgrade source for each new candidate (upgrade, rollback, re-upgrade, cold restore, snapshot restore). Append each published server image after its release; never remove or replace an entry. Superseded candidates stay as upgrade sources. measuredSeconds and runtimeScenarioSeconds are shard-balancing weights taken from the verifier's own per-baseline timing on a hosted runner (run 47407599621); they never select or skip a check.",
+  "description": "Source of truth for the Docker server upgrade baselines. Every image here is tested as an upgrade source for each new candidate (upgrade, rollback, re-upgrade, cold restore, snapshot restore). Append each published server image after its release; never remove or replace an entry. Superseded candidates stay as upgrade sources. measuredSeconds and runtimeScenarioSeconds are shard-balancing weights taken from the verifier's own per-baseline timing on a hosted runner (run 47407599621); they never select or skip a check. runtimeScenarioSeconds was re-measured in run 47449282104 after the Prompt 1.12 disaster recovery scenario joined the runtime shard (shard time minus its baselines).",
   "repository": "ghcr.io/iceessence/planaday",
-  "runtimeScenarioSeconds": 20,
+  "runtimeScenarioSeconds": 31,
   "baselines": [
     {
       "version": "5.0.2",

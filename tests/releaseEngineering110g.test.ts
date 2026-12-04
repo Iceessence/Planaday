@@ -174,6 +174,43 @@ describe('Prompt 1.10G fail-closed aggregation gate', () => {
     rs[0].completed = false;
     expect(() => inventoryFromResults(rs)).toThrow(/complete, passing/);
   });
+
+  // Prompt 1.12: the disaster recovery scenario is required release evidence. Its assertions sit in the runtime
+  // inventory next to every earlier one, and a run that stops part-way (as the first 1.12 run did) can never pass.
+  it('requires the complete disaster recovery scenario and keeps every earlier runtime assertion', () => {
+    for (const name of [
+      'disaster recovery: combined backup created on the live server',
+      'disaster recovery: restore as a user without access fails closed',
+      'disaster recovery: refused restore wrote nothing',
+      'disaster recovery: staged restore into new storage',
+      'disaster recovery: restore refuses to overwrite an existing database',
+      'disaster recovery: pending changes replay once',
+      'disaster recovery: server refuses to start after an unfinished restore',
+      'disaster recovery: rerunning the interrupted restore finishes it',
+      'disaster recovery: test copy has its own server identity',
+    ]) expect(inventory.runtime).toContain(name);
+    expect(inventory.runtime.filter((n: string) => n.startsWith('disaster recovery: previous release') || n.startsWith('disaster recovery: upgraded again')).length).toBeGreaterThan(0);
+    // The 73 runtime assertions from before Prompt 1.12, plus one more owner-setup-code check: the recovery scenario
+    // seeds its own fresh server, which must require the setup code too.
+    expect(inventory.runtime.filter((n: string) => !n.startsWith('disaster recovery')).length).toBe(74);
+    expect(inventory.runtime.filter((n: string) => n === inventory.setupCodeCheck)).toHaveLength(2);
+    expect(inventory.runtime.filter((n: string) => n.startsWith('disaster recovery'))).toHaveLength(53);
+    expect(inventory.rotationRollback).toHaveLength(15);
+    expect(inventory.baseline).toHaveLength(77);
+
+    const p = plan(8);
+    const runtimeShard = (rs: Result[]) => rs.find(r => r.runtime)!;
+    const stopped = perfectResults(p);
+    const shard = runtimeShard(stopped);
+    const cut = shard.checks.findIndex(c => c.name === 'disaster recovery: staged restore into new storage');
+    shard.checks = shard.checks.slice(0, cut);
+    shard.completed = false;
+    shard.error = 'Recovery tool restore exited 1';
+    const r = gate(p, stopped);
+    expect(r.ok).toBe(false);
+    expect(r.problems.join(' | ')).toMatch(/did not complete/);
+    expect(r.problems.join(' | ')).toMatch(/missing assertion "disaster recovery: rerunning the interrupted restore finishes it"/);
+  });
 });
 
 describe('Prompt 1.10G release preflight', () => {
