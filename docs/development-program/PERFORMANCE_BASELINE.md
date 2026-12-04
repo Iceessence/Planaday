@@ -1,5 +1,26 @@
 # Performance baseline
 
+## Prompt 1.10E music playback latency (5.0.26)
+
+Measured December 4, 2026 on an Android API 36 emulator (x86_64, 44.1 kHz FLAC from the live Navidrome library), with the app's own clocks. Thirty trials per case unless stated. "First audio" ends when Media3 reports that the audio clock first advances, which is the closest software point to sound leaving the device. It cannot include the delay of a physical DAC, Bluetooth link or speaker. No physical-device or battery measurements.
+
+| Case | First audio, median (p95) | Target | Notes |
+| --- | ---: | ---: | --- |
+| Full-library shuffle (17,340 tracks), app path | `63.5 ms` (`154 ms`) | under 100 ms | Met. Active track kept on 30 of 30 trials |
+| Warm offline startup, plugin | `142 ms` (`158 ms`) | under 100 ms | Not met. 5.0.25 reported `207 ms` by host polling until the position advanced; host polling here reads `160 ms`, ending at the first clock advance instead |
+| Cached stream startup, plugin / app path | `151.5 ms` / `178.5 ms` (`204 ms`) | — | App UI acknowledged the request in `0 ms` |
+| Cached seek, plugin / app path | `113.5 ms` (`134 ms`) / `112 ms` | under 100 ms | Not met. UI acknowledged in `14 ms`. The 5.0.25 figure of `61 ms` came from a different test (a seek to 1.5 s in a track that had just started, ending when the polled position passed the target) and is not directly comparable |
+| Cached track switch, plugin / app path | `168 ms` (`184 ms`) / `178.5 ms` (`196 ms`) | under 100 ms | Not met. 5.0.25 reported `217 ms` by host polling; host polling here reads `190 ms`. UI and title updated in `22 ms` |
+| Resume, app path | `10.5 ms` to playing | — | Reported apart from startup |
+| Uncached first play over LAN, app path | `522.5 ms` (`896 ms`) | — | Eight trials in an earlier run during this batch; source open `75.5 ms` median, `536 ms` p95 |
+| Uncached startup, plugin, LAN / Tailscale IP | `877.5 ms` / `866.5 ms` | — | No cache key. Opening the connection took about `520 ms` inside the emulator; the same request from Windows reaches its first byte in `3–24 ms` |
+
+Stage breakdown of warm offline startup: file source open `6.5 ms`, player ready `53 ms`, FLAC decoder created `49.5 ms`, AudioTrack created `60 ms`, then about `80 ms` until the output clock advances. Android's mixer ran at 48,000 Hz with 1,088-frame buffers while the track played as 44,100 Hz 16-bit PCM in a `363 ms` AudioTrack buffer, so Android resampled.
+
+What did not help: setting an AudioTrack start threshold of 0, 60 or 100 ms left offline startup at about `142 ms` and switching at about `164 ms`, so the change was removed. Media3 1.5.1 creates a new AudioTrack and FLAC decoder for each startup, switch and seek, because differing FLAC initialization data prevents codec reuse. Renderer pre-warming needs Media3 1.6 or later, a dependency upgrade outside this batch.
+
+Gapless: 5 of 5 automatic transitions had no AudioTrack reconfiguration and no underruns. Errors and underruns were 0 across the latency trials.
+
 ## Prompt 1.10C software updates (5.0.23)
 
 Measured December 3, 2026 on the Windows development host (packaged portable in an isolated profile), an API 36 emulator, and against the live channel. Download times use a loopback test server, so they show processing cost rather than internet speed. No physical-device or battery measurements.

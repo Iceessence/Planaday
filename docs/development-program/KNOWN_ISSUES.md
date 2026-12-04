@@ -1,5 +1,15 @@
 # Known issues and verification gaps
 
+Prompt 1.10E (5.0.25–5.0.26) limits:
+- Three Android latency targets are missed on the emulator: warm offline startup (`142 ms` median), cached seek (`113.5 ms`) and cached track switching (`168 ms`) against under `100 ms`. The remaining time is FLAC decoder creation and the platform's output start. Shuffle meets its target. See [the baseline](PERFORMANCE_BASELINE.md#prompt-110e-music-playback-latency-5026).
+- Renderer pre-warming needs Media3 1.6 or later. Upgrading Media3 is a separate dependency change.
+- All Android timing is from an emulator. Physical output delay, Bluetooth, USB DACs, cellular handover, hardware gapless and battery use are unmeasured until a phone is available.
+- Uncached streams take about `520 ms` to open inside the emulator although the server answers in milliseconds from Windows. Whether a phone shows the same connection cost is unverified.
+- Android resamples 44.1 kHz music to the 48 kHz mixer on the tested device. Diagnostics report this and never claim bit-perfect output.
+- An Android resume is timed to the playing state, because Media3 does not report a new audio clock advance after every resume.
+- Synthetic touch events from the test tool do not start a drag in the player editor. A real touch swipe on the emulator does, and the move buttons give the same result without dragging.
+- The emulator cannot reach the MagicDNS name directly; Windows reaches it over HTTP and through the HTTPS proxy.
+
 Prompt 1.10C (5.0.23) limits:
 - 5.0.23 is the first version with the updater. Every device installs it once by hand ([instructions](../deployment/SOFTWARE_UPDATES.md#getting-the-updater-the-first-time)); 5.0.22 and earlier cannot discover it.
 - Android always shows its own installation confirmation and, the first time, asks to allow **Install unknown apps** for Planaday. Silent installation is not possible. A device whose policy blocks unknown sources must use the manual download.

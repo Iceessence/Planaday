@@ -4,6 +4,19 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 1.10E completion — 5.0.26
+
+| Field | State |
+| --- | --- |
+| Recovery | Resumed from `543a2f7` with main equal to origin/main. The 5.0.25 prerelease and its assets were inspected and left unchanged. 5.0.25 was never promoted; the channel moves from 5.0.24 to 5.0.26. |
+| Source | `1bde748056e93b7389369ac029f6d8a66b03eb95`. Mini player Download and More menu with a one-time layout revision for 5.0.25 layouts, the shared Add to Playlist panel, cache size choices and storage details, and Android first-audio stage timing. |
+| Public prerelease | [v5.0.26-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.26-rc.1). All six release assets downloaded anonymously and every listed checksum matched. The version and commit tags resolved anonymously to the release digest. [Provenance](https://github.com/Iceessence/Planaday/releases/download/v5.0.26-rc.1/provenance.json) |
+| Android | [Signed native build](https://github.com/Iceessence/Planaday/actions/runs/47349265929). Build 5132, package `com.dayplana.planner`, single permanent signer. Installed over signed 5.0.25 (5129) on an emulator; the calendar fixture and first install time were kept. |
+| Windows | The released portable upgraded a disposable profile created by the published 5.0.25 portable and passed live playback, Download, playlist and layout persistence checks ([verification](TESTING_AND_VERIFICATION.md#prompt-110e-completion-verification-5026)). The owner's Windows Planaday was not running and was not touched. |
+| Docker | [Image publication](https://github.com/Iceessence/Planaday/actions/runs/47349270646) passed 1,876/1,876 disposable checks, including upgrades from 5.0.24 and 5.0.25. Image `ghcr.io/iceessence/planaday@sha256:65927cf677b38ee20d59634b99e3f366436d442c6f33b7e5b33921a7130a409b`, tags `:5.0.26` and `:sha-1bde748`. `:latest` unchanged. Client-only release: the deployed 5.0.24 server remains compatible and an upgrade is optional. |
+| Verified channel | Input `release/channel/inputs/5.0.26.json` lists only tested upgrades: Android and Windows from 5.0.25, Docker from 5.0.24 and 5.0.25. Promotion follows a dry run. |
+| Next step | Run the Promote Verified Update Channel dry run for `v5.0.26-rc.1`, then the real promotion, then record both. Physical Android acceptance remains for the owner's phone. Prompt 1.11 requires separate authorization. |
+
 ## Prompt 1.10E — 5.0.25
 
 | Field | State |
@@ -13,8 +26,8 @@ How to resume: read the latest entry, confirm it against `git log origin/main`, 
 | Android and Windows | [Native build](https://github.com/Iceessence/Planaday/actions/runs/47281117672). Signed build 5129 retained the 5.0.24 emulator fixture and first-install time. Windows portable retained the installed-version fixture at the established origin in hosted tests. |
 | Docker | [Image publication](https://github.com/Iceessence/Planaday/actions/runs/47281118383) passed 1,798/1,798 disposable checks. Image `ghcr.io/iceessence/planaday@sha256:e623864c27e21198cfe1cb0fee6ccdfc2b010da52c5c19156e8063532efad578`. The deployed 5.0.24 server remains compatible. |
 | Live integration | [Verification](TESTING_AND_VERIFICATION.md#prompt-110e-verification) covers production Navidrome, Planaday, the HTTPS proxy and the Android emulator. The Windows portable's live playback check remains open. |
-| Verified channel | The [dry run](https://github.com/Iceessence/Planaday/actions/runs/47283215361) built, signed and verified sequence 3 for 5.0.25. The live channel serves 5.0.24 at sequence 2. Promotion is pending the outstanding live Windows portable check. |
-| Next step | Run the signed Windows package in a disposable profile against the existing live services when its fixed origin is available. Complete physical verification when device access is available. Keep Prompt 1.11 separate. |
+| Verified channel | The [dry run](https://github.com/Iceessence/Planaday/actions/runs/47283215361) built, signed and verified sequence 3 for 5.0.25. 5.0.25 was not promoted and is superseded by 5.0.26. |
+| Next step | Superseded by the 5.0.26 entry above. |
 
 ## Prompt 1.10D — 5.0.24
 

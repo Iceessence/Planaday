@@ -1,0 +1,37 @@
+{
+  "version": "5.0.26",
+  "summary": [
+    "The mini player can show Download, and actions that do not fit move into a keyboard-accessible More menu.",
+    "Add to Playlist opens one panel from the queue, song menus, search results and albums without stopping playback.",
+    "Choose a temporary stream cache from 256 MB to 25 GB, a custom size, or Unlimited, which keeps 1 GB free. Offline downloads are never cleared with it.",
+    "Android playback timing now ends at the first audio output and shows source, decoder and output stages."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.23",
+    "minClientVersion": "5.0.23",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": ["5.0.25"],
+      "windows": ["5.0.25"],
+      "docker": ["5.0.24", "5.0.25"]
+    },
+    "notes": [
+      "The Android package, permanent signer and established storage origins are preserved.",
+      "This release changes only the apps. The deployed 5.0.24 server passed live sync, HTTPS proxy and playlist checks. A server update is optional."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": ["Mini player layouts saved by 5.0.25 gain Download once. New cache choices use existing settings."]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": ["Keep your normal device backup. Back up the database and volumes before an optional Docker upgrade."]
+  },
+  "limitations": [
+    "On the emulator, warm offline startup, cached seek and cached track switching took 113 to 168 ms, above the 100 ms target. Shuffle met its target.",
+    "Physical Android output, Bluetooth, battery use and bit-perfect output have not been measured. The test device resampled 44.1 kHz audio to 48 kHz.",
+    "The emulator's direct MagicDNS route failed. LAN, Tailscale IP and the HTTPS proxy passed."
+  ]
+}

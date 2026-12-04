@@ -2,7 +2,7 @@
 
 ## Active handoff
 
-**Prompt 1.10E is published as [5.0.25 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.25-rc.1).** The [release checkpoint](RELEASE_CHECKPOINTS.md#prompt-110e--5025), [phase record](phases/01.md#prompt-110e-music-performance-and-player-customization) and [verification](TESTING_AND_VERIFICATION.md#prompt-110e-verification) record the Windows live acceptance gate and measured results. Prompt 1.11 and later batches require separate owner authorization. Keep `S01.04` open for Prompt 1.12. The superseded 5.0.21 candidate remains excluded from publication and promotion.
+**Prompt 1.10E is complete as the [5.0.26 prerelease](https://github.com/Iceessence/Planaday/releases/tag/v5.0.26-rc.1)** from `1bde748`, which supersedes the unpromoted 5.0.25. The [release checkpoint](RELEASE_CHECKPOINTS.md#prompt-110e-completion--5026) gives the channel state and next step; the [phase record](phases/01.md#prompt-110e-music-performance-and-player-customization), [5.0.26 verification](TESTING_AND_VERIFICATION.md#prompt-110e-completion-verification-5026), [performance baseline](PERFORMANCE_BASELINE.md#prompt-110e-music-playback-latency-5026) and [known issues](KNOWN_ISSUES.md) record the missed Android latency targets and the pending physical-device acceptance. The deployed 5.0.24 server can stay; a server upgrade is optional. Prompt 1.11 and later batches require separate owner authorization. Keep `S01.04` open for Prompt 1.12. The superseded 5.0.21 candidate remains excluded from publication and promotion.
 
 ## Prompt 1.10C checkpoint
 
