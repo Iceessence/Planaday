@@ -13,7 +13,8 @@ How to resume: read the latest entry, confirm it against `git log origin/main`, 
 | Android and Windows | [Signed native build](https://github.com/Iceessence/Planaday/actions/runs/47268506130). Android 5123 same package and permanent signer, installed over 5113 on an emulator with fixture and installation time intact. Windows x64 portable retained the isolated published 5.0.23 profile at the established origin. |
 | Docker | [Image publication](https://github.com/Iceessence/Planaday/actions/runs/47268509800) passed 1,720/1,720 fixture checks. Image `ghcr.io/iceessence/planaday@sha256:4cef1558d086e748c5e41b733043d1ed07081bb8d6f5f59cc31b079657b0762b`, tags `:5.0.24` and `:sha-b6390fb`. The existing Docker deployment can remain on 5.0.23. |
 | Live verification | [Prompt 1.10D verification](TESTING_AND_VERIFICATION.md#prompt-110d-verification), including production Navidrome, sync, HTTPS and automatic Tailscale failover. |
-| Verified channel | Input prepared. Dry run and promotion results pending. |
+| Verified channel | Sequence 2 published after the [dry run](https://github.com/Iceessence/Planaday/actions/runs/47270472681) and [promotion](https://github.com/Iceessence/Planaday/actions/runs/47270651435). The live document matches the signed release attachment and the registry tag matches the release digest. The public 5.0.23 APK offered 5.0.24 on the emulator, verified the download and installed it through Android's confirmation while retaining the fixture. |
+| Post-publication CI | [Native verification](https://github.com/Iceessence/Planaday/actions/runs/47270473221) passed. [Verify-only Docker run](https://github.com/Iceessence/Planaday/actions/runs/47270473243) passed 1798/1798 with the new baseline. |
 | Owner acceptance | Physical Android audio output, accessories and off-LAN cellular transition. Prompt 1.11 requires separate authorization. |
 
 ## Prompt 1.10C — 5.0.23 (complete)
