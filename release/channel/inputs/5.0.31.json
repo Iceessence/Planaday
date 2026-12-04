@@ -1,0 +1,41 @@
+{
+  "version": "5.0.31",
+  "summary": [
+    "Smart Home has a direct module directory entry and can be shown in navigation in either interface mode.",
+    "Home Assistant connection tests keep the live route in place. Disconnection keeps saved credentials and marks cached entity states.",
+    "The configured Planaday proxy continues to support REST reads while Smart Home receives live Home Assistant updates on the approved address."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": ["5.0.26", "5.0.29"],
+      "windows": ["5.0.26", "5.0.29"],
+      "docker": ["5.0.26", "5.0.27", "5.0.28", "5.0.29", "5.0.30"]
+    },
+    "notes": [
+      "Android 17 upgrades retained the package identity, signer, installation time and Home Assistant preferences. A Local Network permission grant restored LAN access on the emulator.",
+      "Windows portable upgrades retained the established loopback storage origin, navigation pins, dashboard and encrypted vault access.",
+      "The deployed Planaday 5.0.26 proxy served the configured Home Assistant connection in packaged Windows. A server update is optional for this configuration."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "The release uses the existing IndexedDB and SQLite schemas and sync protocol. Home Assistant configuration and navigation preferences remain account-level."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your normal Planaday backups and take a database and volume backup before an optional Docker update."
+    ]
+  },
+  "limitations": [
+    "Physical Android 17 permission enforcement, off-LAN cellular handover, and physical music acceptance remain pending.",
+    "Embedded dashboard availability depends on the Home Assistant instance's browser and sign-in policy.",
+    "Profiles that require matching an instance name through a proxy need the new proxy identity response when the direct Home Assistant API cannot be reached."
+  ]
+}

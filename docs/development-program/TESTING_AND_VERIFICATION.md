@@ -507,3 +507,21 @@ Source `1bde748` (5.0.26), measured December 4, 2026 against the same live Navid
 | Docker | 1,876/1,876 disposable checks, including upgrade, rollback and restore from 5.0.24 and 5.0.25. |
 | Verified channel | Sequence 3 for 5.0.26 verified with the production verifier and matched the release attachment. The signed 5.0.26 app on the emulator read it and reported the latest verified version. |
 | Not verified | Physical Android output, Bluetooth, USB DACs, cellular handover, hardware gapless, battery use and bit-perfect output. No production service was restarted, migrated or redeployed, and no library file was changed. |
+
+## Prompt 1.11 verification
+
+Candidate 5.0.31 from `64f7b91c1f4bc04fa36ab456d82484ef68e3d247`. December 4, 2026 Pacific time.
+
+| Check | Result |
+| --- | --- |
+| Local automated tests and builds | 863 passed and six opt-in checks skipped across 89 test files. Client and server typechecks passed. The production renderer started and all 38 chunks evaluated. Smart Home regressions cover entitlement, mode and pin rules, disabled endpoints, permission denial and recovery, independent manual probes, secret redaction, and direct or proxied REST with a live subscription. |
+| Android 17 signed package | Permanent package and signer, build 5152, compile/target 37 and minimum SDK 23. In-place upgrades from builds 5132 and 5141 retained installation identity, the vault token, the configured dashboard and the saved module and entity pins. At 320 px, Android More, the bottom bar, Global Search, 4,000 fixture states, cached state, reconnect and dashboard passed. |
+| Android Local Network | The SDK 36 to SDK 37 upgrade started with permission denied. The Smart Home explanation and recovery link appeared, the UI requested permission, and the disabled route sent zero fixture requests. The emulator grant restored LAN states and subscription. The already-granted 5.0.29 upgrade retained permission. Physical Wi-Fi kernel enforcement, system-dialog acceptance on the owner's device, and off-LAN handover are pending. |
+| Windows 11 x64 portable | The package reopened isolated 5.0.26 and 5.0.29 profiles at the existing storage origin. Sidebar, Global Search, Command Palette, Integrations, module directory and a Custom Tab widget shortcut opened Smart Home. Vault access and existing pins persisted. The fixture renderer handled 320 px phone, narrow desktop and emulated landscape and tablet viewports without page overflow. |
+| Home Assistant Green | Authenticated on LAN, Tailscale IP and MagicDNS with the saved credential. REST and WebSocket states matched by entity ID across the routes. Read-only area, device, entity and dashboard registry calls passed. The requested dashboard configuration was available. WebSocket subscription, naturally occurring state events and reconnect were observed. Production tests performed reads. |
+| Packaged Windows with production services | 5.0.31 read the configured instance through the deployed Planaday 5.0.26 proxy and received live updates from Home Assistant. A representative entity state agreed with the REST response. HTTP was restricted to the authorized read-only checks for this disposable profile. |
+| Production Planaday | Deployed 5.0.26 passed health, configured identity, authenticated planner pull and private music-sync capability over LAN, Tailscale IP, MagicDNS and the configured certificate-valid HTTPS proxy. The existing Home Assistant proxy handled authenticated reads. No server update is required for the configured route. |
+| Packaged Android native smoke | On the API 37 emulator, the release delivered a disposable alarm and countdown timer. Media3 played a synthetic 48 kHz stereo WAV and advanced its playback cursor by 1,097 ms. The checks demonstrate software playback and timer delivery. Physical audio output stays in the existing device acceptance ledger. |
+| Docker and distribution | 2,288 of 2,288 assertions, 28 baselines and eight shards. The publish run reused the exact tested archive from the verification run. [Verification run](https://github.com/Iceessence/Planaday/actions/runs/47423605029) · [Publication run](https://github.com/Iceessence/Planaday/actions/runs/47424448263) |
+
+Detailed production and device evidence is stored locally. No migration of IndexedDB, SQLite or the sync protocol is required.

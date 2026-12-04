@@ -270,3 +270,26 @@ Measured December 2, 2026 with the synthetic fixtures in `tests/musicSyncPrompt1
 | Device-filtered listening report | ≈12 ms | 19 ms |
 
 Uploads are batched and acknowledged, pulls are paged by sequence number using `idx_records_ws_type_seq`, and analytics run on demand rather than per listen. Sync runs within the existing cadence and Sync Now. There is no extra polling.
+
+## Prompt 1.11 Smart Home timing
+
+Single packaged observations with 4,000 synthetic Home Assistant states in disposable profiles. Times are milliseconds from entry-point activation to the heading and the rendered inventory count. The filter targets the last entity. CDP sampling, runner load and fixture response time are included. These samples describe the tested runs and are too few for a latency trend.
+
+| Platform and package | Viewport width | Open | Entity count | Filter | Event to control update |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Android API 37 emulator, 5.0.26 | 320 | 311 | 794 | 30 | — |
+| Android API 37 emulator, 5.0.29 | 320 | 310 | 376 | 437 | — |
+| Android API 37 emulator, 5.0.31 over 5.0.26 | 320 | 1,151 | 1,996 | 27 | 65 |
+| Android API 37 emulator, 5.0.31 over 5.0.29 | 320 | 1,340 | 1,420 | 14 | 62 |
+| Windows portable, 5.0.26 | 1,344 | 345 | 355 | 7 | — |
+| Windows portable, 5.0.29 | 1,344 | 343 | 350 | 4 | — |
+| Windows portable, 5.0.31 over 5.0.26 | 1,344 | 418 | 419 | 4 | 53 |
+| Windows portable, 5.0.31 over 5.0.29 | 1,344 | 397 | 407 | 4 | 58 |
+
+The Android emulator took longer to open and load in the two candidate observations. Each list page renders at most 80 controls. Packaged clients reconnected after the fixture closed its socket. Long-duration Smart Home CPU and memory were outside the measured sample.
+
+### 5.0.31 CI and Docker publication
+
+- Docker verification took 243 s wall clock. The image build step took 53 s, the build job took 70 s, and the eight shards plus aggregation took 154 s from first shard start. The gate received 2,288 of 2,288 expected assertions from 28 historical baselines. [Verification run](https://github.com/Iceessence/Planaday/actions/runs/47423605029)
+- Docker publication reused the tested archive. The dispatch took 230 s including 148 s waiting for native success. The publication job took 50 s, including 9 s to push and 8 s to pull anonymously. [Publication run](https://github.com/Iceessence/Planaday/actions/runs/47424448263)
+- The six-job native workflow took 450 s. Android compilation took 117 s. Windows bundle building, packaging, and the isolated upgrade check took 82 s, 191 s, and 41 s. [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/47423605003)

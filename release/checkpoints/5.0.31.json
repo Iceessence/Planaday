@@ -1,0 +1,65 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-04T21:14:24.413Z",
+ "version": "5.0.31",
+ "head": "64f7b91c1f4bc04fa36ab456d82484ef68e3d247",
+ "originMain": "64f7b91c1f4bc04fa36ab456d82484ef68e3d247",
+ "dirty": true,
+ "source": "64f7b91c1f4bc04fa36ab456d82484ef68e3d247",
+ "releases": [
+  "v5.0.31-rc.1"
+ ],
+ "native": [
+  {
+   "id": 47423605003,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47423605003",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 47424448263,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47424448263",
+   "verificationSummary": false,
+   "releaseFacts": true,
+   "legacyEvidence": false
+  },
+  {
+   "id": 47423605029,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47423605029",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 47423605029,
+ "registry": {
+  "versionTag": "sha256:1bf375ed6f7203a36ec51959b1cc702159483dc65c3019849c1ff892c45d5cf1",
+  "commitTag": "sha256:1bf375ed6f7203a36ec51959b1cc702159483dc65c3019849c1ff892c45d5cf1",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.0.26",
+  "sequence": 3,
+  "expires": "2027-01-03T14:24:30Z"
+ },
+ "channelInput": true,
+ "next": "Promotion: dry run of Promote Verified Update Channel for v5.0.31-rc.1, then the real run only with the owner's approval.",
+ "ownerAuthorizationRequired": [
+  "verified-channel promotion (dry run first)",
+  "Docker latest or stable promotion",
+  "any production deployment"
+ ]
+}

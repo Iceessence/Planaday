@@ -54,6 +54,10 @@ Since Prompt 1.10G the [release controller](../../scripts/release/release.mjs) r
 
 Never move a published version tag, delete or replace release files, or publish Docker `latest`. A release never deploys anything. The owner updates the server.
 
+### First release using the optimized pipeline
+
+Prompt 1.11 used the controller to publish [5.0.31](https://github.com/Iceessence/Planaday/releases/tag/v5.0.31-rc.1) from one source commit. Release preflight caught version mismatches during preparation and rejected a historical baseline without a positive scheduling weight. The kept 5.0.30 Docker image was added to the historical matrix before publishing its replacement. The 5.0.31 publication run reused the passing workflow's image archive and assertion inventory, checked the signed native run for that source, and published the tested image. The controller assembled and anonymously re-downloaded the standard assets. Elapsed time from the corrected source CI start to public prerelease was 1,043 seconds, including local packaged and production acceptance. [Checkpoint](RELEASE_CHECKPOINTS.md#prompt-111--5031) · [CI timings](PERFORMANCE_BASELINE.md#5031-ci-and-docker-publication)
+
 ### Release assets and updater metadata
 
 Every release carries the **six standard assets**: the signed Android APK, the Windows x64 portable executable, `android-build-info.txt`, `docker-image.txt`, `provenance.json` and `SHA256SUMS.txt`. `SHA256SUMS.txt` lists the other five.

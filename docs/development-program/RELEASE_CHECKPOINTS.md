@@ -4,6 +4,18 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 1.11 — 5.0.31
+
+| Gate | Evidence |
+| --- | --- |
+| Source | Starting `99bc034`. Published 5.0.31 from `64f7b91c1f4bc04fa36ab456d82484ef68e3d247`. |
+| Published prerelease | [v5.0.31-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.31-rc.1), signed Android 5152, Windows x64 portable and Linux amd64 image. The five payloads passed anonymous checksum verification. |
+| Docker | Digest `sha256:1bf375ed6f7203a36ec51959b1cc702159483dc65c3019849c1ff892c45d5cf1`. Eight workers and 28 historical images passed 2,288/2,288 checks. The publisher revalidated the earlier archive SHA-256 and image ID and pulled the published image anonymously. [Verification](https://github.com/Iceessence/Planaday/actions/runs/47423605029) · [Publication](https://github.com/Iceessence/Planaday/actions/runs/47424448263) |
+| Native | Android compile and target SDK 37, minimum SDK 23, permanent signer and application ID. Signed APK and Windows portable upgrades from 5.0.26 and 5.0.29 passed. [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/47423605003) · [Verification record](TESTING_AND_VERIFICATION.md#prompt-111-verification) |
+| Superseded 5.0.30 image | Its Docker workflow published an immutable image before live acceptance identified the need to keep WebSocket updates while using the REST proxy. The image is retained in the baseline manifest. The GitHub prerelease and channel use 5.0.31 as the next candidate. [Build and publication](https://github.com/Iceessence/Planaday/actions/runs/47422321230) |
+| Channel | Production channel 5.0.26, sequence 3. Use the 5.0.31 channel input for the dry run. Physical Android acceptance and explicit owner approval remain required before promotion. |
+| Next step | Finish candidate channel dry run and record its result. Prompt 1.12 waits for separate authorization. |
+
 ## Prompt 1.10G — CI and release engineering (no release)
 
 | Field | State |

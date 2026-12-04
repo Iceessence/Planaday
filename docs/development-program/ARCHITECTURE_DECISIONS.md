@@ -25,6 +25,14 @@ Prompt 1.10C (5.0.23) adds one update path for every platform instead of per-pla
 - **Facts are measured, statements are reviewed.** The promotion workflow measures versions, sizes, checksums, signer, runs and the image digest from the published release; a committed input file carries only reviewed statements (summary, compatibility, migration, backup, limitations). Neither can override the other.
 - **Installers stay native and visible.** Android uses `PackageInstaller` with the system confirmation; Windows uses a detached helper started through an attached launcher so it survives the app quitting; Docker moves only when the owner presses Update in Dockge. Nothing installs silently or unattended.
 - **Compatibility.** No existing schema changes. Update state lives in a new `planaday-software-updates` IndexedDB database and in platform-private update folders. The Android package, signing certificate, Windows storage origin and server data are unchanged. [Phase record](phases/01.md#prompt-110c-software-updates-and-the-verified-release-channel) · [Design](UPDATE_SYSTEM_ARCHITECTURE.md)
+## Home Assistant connection lifecycle
+
+Smart Home uses the existing account-scoped integration settings and encrypted device vault. Connection Manager owns LAN, Tailscale and remote ordering. Manual tests read a draft or selected endpoint without choosing the live route. When configured, the Home Assistant location name is a consistency check after authentication. It cannot prove an endpoint's identity before the token is sent.
+
+A successful REST read supplies an initial entity snapshot. One foreground WebSocket subscribes on the owner-approved address, including when REST needs the Planaday proxy. Its acknowledgement and initial snapshot mark the view live. Disconnects retain the last snapshot as cached and disable entity commands until the next successful refresh. Proxy-only connections without a reachable WebSocket receive timestamped REST snapshots. A command goes to a single selected route and is never repeated after an ambiguous result.
+
+Connection, dashboard and pin settings remain account-level. Changing the active workspace keeps the existing account preferences. Separate Home Assistant instance and household permissions belong to Prompt 20.
+
 ## Application baseline
 
 | Area | Current implementation and entry points |

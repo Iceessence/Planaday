@@ -388,7 +388,7 @@
       "version": "5.0.30",
       "digest": "sha256:3c3ef359456633a452e67132400d5a359241d4f27f093e346897076ab9d03dc3",
       "classification": "superseded-candidate",
-      "note": "Prompt 1.11 first Docker candidate. Kept as an upgrade source after a packaged-client correction superseded it before prerelease. Initial shard weight uses the 5.0.29 measurement.",
+      "note": "Prompt 1.11 first Docker candidate. Kept as an upgrade source after a packaged-client correction superseded it before prerelease.",
       "setupCodeRequired": true,
       "scenarios": [
         "upgrade",
@@ -397,7 +397,22 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 13
+      "measuredSeconds": 11.467
+    },
+    {
+      "version": "5.0.31",
+      "digest": "sha256:1bf375ed6f7203a36ec51959b1cc702159483dc65c3019849c1ff892c45d5cf1",
+      "classification": "release",
+      "note": "Initial shard weight uses the 5.0.30 upgrade measurement.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 11.467
     }
   ],
   "excluded": [
