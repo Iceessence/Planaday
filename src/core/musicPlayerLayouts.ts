@@ -106,6 +106,11 @@ export function currentPlayerLayout(settings: AppSettings, records: LifeRecord[]
   return stored ? normalizePlayerLayout(stored, surface) : undefined;
 }
 
+export function savedSyncedPlayerLayout(settings: AppSettings, records: LifeRecord[], surface: PlayerSurface, mode: 'simple' | 'advanced') {
+  const existing = playerLayoutRecord(records, playerLayoutKey(settings, surface, mode));
+  return existing ? normalizePlayerLayout(existing.payload.layout, surface) : undefined;
+}
+
 export async function syncPlayerLayout(records: LifeRecord[], key: string, layout: PlayerLayout) {
   const existing = playerLayoutRecord(records, key);
   if (existing) {

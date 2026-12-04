@@ -18,15 +18,15 @@ export function PlaybackPerformance({ compact = false }: { compact?: boolean }) 
   const available = (id: string) => typeof metrics[id] === 'number' && Number.isFinite(metrics[id]) && Number(metrics[id]) >= 0;
   const show = (id: string, unit: string) => available(id) ? `${Number(metrics[id]).toLocaleString()}${unit}` : 'Unavailable';
   const storage = (id: string) => available(id) ? `${(Number(metrics[id]) / (1024 * 1024)).toFixed(1)} MiB` : 'Unavailable';
-  if (compact) return <small className="dp-muted">Buffer {show('bufferMs', ' ms')} · Preloads {show('preloadCount', '')}</small>;
+  if (compact) return <small className="dp-muted">Buffer {show('bufferMs', ' ms')} · Active preloads {show('preloadCount', '')}</small>;
   return <div className="dp-stack" aria-label="Playback performance">
     <p>{backend === 'android_media3' ? 'Android Media3' : 'Web audio'} · Buffer {show('bufferMs', ' ms')} · Queue setup {show('queueInitMs', ' ms')}</p>
     {backend === 'android_media3' && <>
       <p>Ready {show('lastStartupMs', ' ms')} · First audio clock advance {show('firstOutputMs', ' ms')} · Transition {show('lastTransitionMs', ' ms')}</p>
       <p>Seek {show('lastSeekMs', ' ms')} · Recovery {show('lastRecoveryMs', ' ms')} · Underruns {show('underruns', '')} · Errors {show('errors', '')}</p>
       <p>Startup samples {show('sampleCount', '')} · Mean {show('meanStartupMs', ' ms')} · Median {show('medianStartupMs', ' ms')} · 95th percentile {show('p95StartupMs', ' ms')}</p>
-      <p>Decoder {metrics.decoder || 'Unavailable'} · Decoder setup {show('decoderInitMs', ' ms')} · Throughput {available('throughputBps') ? `${(Number(metrics.throughputBps) * 8 / 1e6).toFixed(1)} Mbps` : 'Unavailable'}</p>
-      <p>Cache {storage('cacheBytes')} · Reused {storage('reusedBytes')} · Downloaded from stream {storage('networkBytes')} · Preloads {show('preloadCount', '')}</p>
+      <p>Decoder {metrics.decoder || 'Unavailable'} · Decoder setup {show('decoderInitMs', ' ms')} · Throughput {available('throughputBps') ? `${(Number(metrics.throughputBps) / 1e6).toFixed(1)} Mbps` : 'Unavailable'}</p>
+      <p>Cache {storage('cacheBytes')} · Reused {storage('reusedBytes')} · Stream transfer {storage('networkBytes')} · Completed preloads {show('completedPreloads', '')}</p>
       <small className="dp-muted">Device DSP, mixer resampling and DAC output are measured only when the platform exposes them. The audio clock reports software playback timing.</small>
     </>}
   </div>;

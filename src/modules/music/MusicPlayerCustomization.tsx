@@ -4,7 +4,7 @@ import { useApp } from '../../core/AppContext';
 import { musicPlayer } from '../../core/musicPlayer';
 import {
   currentPlayerLayout, defaultPlayerLayout, miniElements, normalizePlayerLayout, playerButtonElements, playerElements,
-  playerLayoutKey, playerLayoutStyle, playerSurfaces, syncPlayerLayout, type PlayerElement, type PlayerLayout, type PlayerSurface,
+  playerLayoutKey, playerLayoutStyle, playerSurfaces, savedSyncedPlayerLayout, syncPlayerLayout, type PlayerElement, type PlayerLayout, type PlayerSurface,
 } from '../../core/musicPlayerLayouts';
 import type { MusicConfig } from '../../core/types';
 
@@ -58,11 +58,13 @@ export function MusicPlayerCustomization({ musicCfg, onPatch }: { musicCfg: Musi
     setLayout({ ...draft, components });
   }
 
-  async function applyLayout(layout: PlayerLayout, sync = Boolean(pref.sync)) {
+  async function applyLayout(layout: PlayerLayout, sync = Boolean(pref.sync), adoptRemote = false) {
     const key = playerLayoutKey(settings, surface, mode);
     try {
-      if (sync) await syncPlayerLayout(records, key, layout);
-      onPatch({ playerLayouts: { ...pref, sync, local: { ...pref.local, [key]: layout } } });
+      const existing = adoptRemote ? savedSyncedPlayerLayout(settings, records, surface, mode) : undefined;
+      if (sync && !existing) await syncPlayerLayout(records, key, layout);
+      if (existing) setLayout(existing);
+      onPatch({ playerLayouts: { ...pref, sync, local: { ...pref.local, [key]: existing ?? layout } } });
       pushToast('Player layout applied.');
     } catch { pushToast('Could not save the synced layout in this workspace.'); }
   }
@@ -87,7 +89,7 @@ export function MusicPlayerCustomization({ musicCfg, onPatch }: { musicCfg: Musi
         <label>Mode <select className="dp-input" value={mode} onChange={event => switchEditor(surface, event.target.value as typeof mode)}>
           <option value="simple">Simple</option><option value="advanced">Advanced</option>
         </select></label>
-        <label><input type="checkbox" checked={Boolean(pref.sync)} onChange={event => void applyLayout(draft, event.target.checked)} /> Sync layouts through Planaday</label>
+        <label><input type="checkbox" checked={Boolean(pref.sync)} onChange={event => void applyLayout(draft, event.target.checked, event.target.checked)} /> Sync layouts through Planaday</label>
       </div>
       <div className="dp-custom-preview dp-custom-player" ref={previewRef} aria-label="Player layout preview" data-background={draft.background}
         data-captions={draft.captions} data-scroll={draft.scrolling}

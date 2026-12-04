@@ -100,6 +100,7 @@ final class PlanadayAudioMetrics {
         value.put("networkBytes", cache.networkBytes());
         value.put("reusedBytes", cache.reusedBytes());
         value.put("preloadCount", cache.preloadCount());
+        value.put("completedPreloads", cache.completedPreloads());
         value.put("memoryBytes", Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory());
         long[] sorted = new long[recent.size()];
         int index = 0;

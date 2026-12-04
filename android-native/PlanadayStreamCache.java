@@ -75,6 +75,7 @@ final class PlanadayStreamCache {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicLong reused = new AtomicLong();
     private final AtomicLong network = new AtomicLong();
+    private final AtomicLong completedPreloads = new AtomicLong();
     private final BudgetEvictor evictor = new BudgetEvictor();
     private volatile SimpleCache cache;
     private volatile Settings settings = new Settings(new JSONObject());
@@ -103,6 +104,7 @@ final class PlanadayStreamCache {
     long reusedBytes() { return reused.get(); }
     long networkBytes() { return network.get(); }
     int preloadCount() { return preloadCount; }
+    long completedPreloads() { return completedPreloads.get(); }
 
     void configure(JSONObject config) {
         Settings next = new Settings(config);
@@ -215,6 +217,7 @@ final class PlanadayStreamCache {
                     }
                     try {
                         task.cache();
+                        if (ready.isCached(local.customCacheKey, 0, bytes)) completedPreloads.incrementAndGet();
                     } catch (IOException | RuntimeException failed) {
                         break;
                     } finally {
