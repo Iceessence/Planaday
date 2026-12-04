@@ -1,5 +1,5 @@
-#!/usr/bin/env node
-// Planaday update metadata signing (Prompt 1.10C).
+// Planaday update metadata signing (Prompt 1.10C). Run it with node; it has no shebang because Windows checkouts use
+// CRLF line endings, and a CRLF shebang breaks importing this module in tests.
 //
 // Envelope: DSSE v1 (https://github.com/secure-systems-lab/dsse), Ed25519 (RFC 8032) signatures over
 // PAE(payloadType, payload). The payload bytes are signed exactly as published, so no JSON canonicalization is needed.
