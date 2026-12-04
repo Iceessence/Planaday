@@ -118,7 +118,7 @@ To add Beta or Experimental later (separately authorized): create a key set vers
 
 ## 9. Promotion workflow and recovery
 
-`.github/workflows/promote-verified.yml`, run by hand with the release tag (`dry_run` defaults to true), or weekly to refresh. It uses one concurrency group (`planaday-verified-channel`), so two promotions never run at once. In order:
+`.github/workflows/promote-verified.yml`, run with the release tag by `npm run release:promote` as part of every release (a dry run, then the real run; owner policy of Prompt 1.12, no separate approval), by hand (`dry_run` defaults to true), or weekly to refresh. It uses one concurrency group (`planaday-verified-channel`), so two promotions never run at once. In order:
 
 1. Build the production verifier and read the current channel (anonymously) and the current `:verified` digest.
 2. Refuse a draft release, resolve the tag's commit, download every asset anonymously, check `SHA256SUMS.txt`, read the APK's package, version code and signer (aapt2 and apksigner from build-tools 36.0.0, as in the native build; the parser also reads the per-scheme listing of build-tools 37 and refuses any signer line it does not recognize), and confirm the provenance names the same commit.

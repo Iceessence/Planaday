@@ -202,7 +202,7 @@ describe('Prompt 1.10G fail-closed aggregation gate', () => {
     const runtimeShard = (rs: Result[]) => rs.find(r => r.runtime)!;
     const stopped = perfectResults(p);
     const shard = runtimeShard(stopped);
-    const cut = shard.checks.findIndex(c => c.name === 'disaster recovery: staged restore into new storage');
+    const cut = shard.checks.findIndex((c: Check) => c.name === 'disaster recovery: staged restore into new storage');
     shard.checks = shard.checks.slice(0, cut);
     shard.completed = false;
     shard.error = 'Recovery tool restore exited 1';
@@ -293,11 +293,19 @@ describe('Prompt 1.10G APK policy and owner boundaries', () => {
     expect(line.test(`minSdkVersion:'${config.android.minSdk + 1}'`)).toBe(false);
   });
 
-  it('keeps promotion manual, dry run by default, and outside the release controller', () => {
+  // Owner policy of Prompt 1.12: the controller promotes every fully verified release to the verified channel, always
+  // through the workflow, always as a dry run first; the workflow still defaults to a dry run when started by hand.
+  it('promotes through the workflow with a dry run first and checks the release before anything is dispatched', () => {
     const promote = fs.readFileSync(path.join(ROOT, '.github/workflows/promote-verified.yml'), 'utf8');
     expect(promote).toMatch(/dry_run:\r?\n\s+description: [^\r\n]+\r?\n\s+required: false\r?\n\s+default: true/);
     const controller = fs.readFileSync(path.join(ROOT, 'scripts/release/release.mjs'), 'utf8');
-    expect(controller).not.toMatch(/promote-verified\.yml/);
+    expect(controller).toMatch(/const PROMOTE_WORKFLOW = 'promote-verified\.yml'/);
+    expect(controller).toMatch(/for \(const dry of dryRunOnly \? \[true\] : \[true, false\]\)/);
+    const body = controller.slice(controller.indexOf('export async function promote('), controller.indexOf('async function main()'));
+    expect(body.indexOf('verifyPublication({ tag })')).toBeGreaterThan(0);
+    expect(body.indexOf('verifyPublication({ tag })')).toBeLessThan(body.indexOf("'workflow', 'run'"));
+    expect(body).toMatch(/physicalDeviceTesting/);
+    expect(body).not.toMatch(/docker|:latest/i);
     const docker = fs.readFileSync(path.join(ROOT, '.github/workflows/docker-publish.yml'), 'utf8');
     expect(docker).not.toMatch(/:latest|:verified/);
     expect(docker).toMatch(/Publishing needs native_run/);

@@ -9,18 +9,24 @@
 //                                                          build the six release assets from the runs, checked
 //   npm run release:publish -- --dir <dir> --notes-file <md> [--dry-run]
 //   npm run release:verify -- --tag vX.Y.Z-rc.N           download every asset without signing in and cross-check
+//   npm run release:promote -- --tag vX.Y.Z-rc.N [--dry-run-only]
+//                                                          verified channel: workflow dry run, then the real run
 //   npm run release:checkpoint [-- --version X.Y.Z]        write release/checkpoints/<version>.json for a handoff
 //
-// Owner boundaries stay where they were: publishing a prerelease follows the owner's standing policy for verified
-// application changes; promotion to the verified channel needs the owner's approval and runs only through the
-// Promote Verified Update Channel workflow (dry run first); nothing here deploys to a server.
+// Owner policy (Prompt 1.12, 2026-12-04): a published release that passed every mandatory engineering gate (automated,
+// security, packaged application and applicable integration verification, plus the fail-closed Docker gate) is promoted
+// to the existing verified channel without a separate owner approval. The owner's physical-device testing follows
+// publication and is stated as pending in the release notes and the signed manifest until it has happened. Promotion
+// runs only through the Promote Verified Update Channel workflow, dry run first. A defective release is never moved or
+// replaced: revert the defect and publish a higher, corrective version. Nothing here deploys to a server, moves
+// Docker `latest` or changes a published tag or asset.
 import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { registryDigest, ROOT } from './preflight.mjs';
-import { ANDROID_CERT_SHA256, manifestFromChannel, parseKeyValue, parseSha256Sums } from './verified-channel.mjs';
+import { ANDROID_CERT_SHA256, manifestFromChannel, parseKeyValue, parseSha256Sums, readChannelInput } from './verified-channel.mjs';
 
 const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'release/release-config.json'), 'utf8'));
 const REPO = config.repository;
@@ -110,9 +116,9 @@ export async function releaseStatus({ version: wanted } = {}) {
   else if (!signedNative && !versionTag) next = 'Start the release: npm run release:start (dispatches the signed native build).';
   else if (!versionTag) next = `Publish the server image: npm run release:start (native run ${signedNative.id}${dockerVerified ? `, reusing verified Docker run ${dockerVerified.id}` : ''}).`;
   else if (!releases.length) next = `Assemble and publish the prerelease: npm run release:assemble -- --native-run ${signedNative?.id ?? '<id>'} --docker-run ${dockerPublish?.id ?? '<id>'} --prompt <n> --out <dir>, then release:publish.`;
-  else if (!channelInput) next = `Write release/channel/inputs/${version}.json (tested upgrade paths only), then run the promotion dry run.`;
-  else if (channel.version !== version) next = `Promotion: dry run of Promote Verified Update Channel for ${releases[0].tagName}, then the real run only with the owner's approval.`;
-  else next = 'Complete: the verified channel names this release.';
+  else if (!channelInput) next = `Write release/channel/inputs/${version}.json (tested upgrade paths only, physicalDeviceTesting status), push it, then npm run release:promote -- --tag ${releases[0].tagName}.`;
+  else if (channel.version !== version) next = `Promote to the verified channel: npm run release:promote -- --tag ${releases[0].tagName} (workflow dry run, then the real run; no separate owner approval under the Prompt 1.12 policy).`;
+  else next = 'Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.';
   return {
     schema: 1, generatedAt: new Date().toISOString(), version, head, originMain: remote, dirty, source,
     releases: releases.map(r => r.tagName),
@@ -127,7 +133,7 @@ export async function releaseStatus({ version: wanted } = {}) {
     reusableDockerRun: dockerVerified?.id ?? null,
     registry: { versionTag, commitTag, sameImage: Boolean(versionTag && versionTag === commitTag) },
     channel, channelInput, next,
-    ownerAuthorizationRequired: ['verified-channel promotion (dry run first)', 'Docker latest or stable promotion', 'any production deployment'],
+    ownerAuthorizationRequired: ['Docker latest or stable promotion', 'any production deployment', 'moving or replacing a published tag, release or asset'],
   };
 }
 
@@ -296,6 +302,51 @@ async function start({ dryRun }) {
   console.log('Then: npm run release:status (one call; the publish run waits for the native run itself).');
 }
 
+const PROMOTE_WORKFLOW = 'promote-verified.yml';
+const TAG_PATTERN = /^v(\d+\.\d+\.\d+)-rc\.\d+$/;
+
+/** The run a workflow_dispatch just created (dispatch returns no id). Waits up to a minute for it to be listed. */
+async function dispatchedRun(after) {
+  for (let i = 0; i < 20; i++) {
+    const runs = ghJson('run', 'list', '--repo', REPO, '--workflow', PROMOTE_WORKFLOW, '--event', 'workflow_dispatch', '--limit', '5', '--json', 'databaseId,createdAt');
+    const mine = runs.filter(r => Date.parse(r.createdAt) >= after - 5000).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    if (mine.length) return mine[0].databaseId;
+    await new Promise(resolve => setTimeout(resolve, 3000));
+  }
+  return fail('The promotion run did not appear. Check the Actions tab before dispatching again.');
+}
+
+/**
+ * Promote a published, verified release to the verified channel (owner policy of Prompt 1.12): the release files must
+ * verify anonymously, the reviewed channel input must be on GitHub main and state the physical-device testing status,
+ * then the workflow runs as a dry run and, only if that succeeds, for real. Each run is watched once.
+ */
+export async function promote({ tag, dryRunOnly = false }) {
+  const version = TAG_PATTERN.exec(tag ?? '')?.[1] ?? fail('Pass --tag vX.Y.Z-rc.N of a published release.');
+  const release = ghJson('release', 'view', tag, '--repo', REPO, '--json', 'isDraft,tagName');
+  if (release.isDraft || release.tagName !== tag) fail(`${tag} is not a published release.`);
+  const published = await verifyPublication({ tag });
+  console.log(`Release ${tag}: ${published.files.length} files verified anonymously; image ${published.digest}.`);
+  sh('git', ['fetch', '--quiet', 'origin', 'main']);
+  const inputPath = `release/channel/inputs/${version}.json`;
+  let input;
+  try { input = JSON.parse(sh('git', ['show', `origin/main:${inputPath}`])); } catch { fail(`${inputPath} is not on GitHub main. Commit and push the reviewed channel input first.`); }
+  const reviewed = readChannelInput(input, version);
+  if (!reviewed.physicalDeviceTesting) fail(`${inputPath} must state physicalDeviceTesting.status ("pending" until the owner has tested on devices).`);
+  const before = await channelState();
+  if (before.version === version) { console.log(`The verified channel already names ${version} (sequence ${before.sequence}). Nothing to do.`); return; }
+  for (const dry of dryRunOnly ? [true] : [true, false]) {
+    const at = Date.now();
+    sh('gh', ['workflow', 'run', PROMOTE_WORKFLOW, '--repo', REPO, '--ref', 'main', '-f', `tag=${tag}`, '-f', `dry_run=${dry}`]);
+    const id = await dispatchedRun(at);
+    console.log(`${dry ? 'Dry run' : 'Promotion'}: https://github.com/${REPO}/actions/runs/${id}`);
+    const watched = spawnSync('gh', ['run', 'watch', String(id), '--repo', REPO, '--exit-status', '--interval', '30', '--compact'], { stdio: 'inherit' });
+    if (watched.status !== 0) fail(`Run ${id} did not succeed; nothing further was dispatched. Read its summary, fix the cause, then run release:promote again.`);
+  }
+  if (dryRunOnly) { console.log('Dry run succeeded. Nothing was published.'); return; }
+  console.log(`Promoted ${tag}. The workflow verified the published channel and :verified anonymously. Next: npm run release:checkpoint.`);
+}
+
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const opts = parseArgs(rest);
@@ -322,6 +373,8 @@ async function main() {
     const dir = opts.dir ?? fail('Pass --dir.');
     const provenance = JSON.parse(fs.readFileSync(path.join(dir, 'provenance.json'), 'utf8'));
     const notes = opts['notes-file'] ?? fail('Pass --notes-file (reviewed release notes).');
+    // Owner policy (Prompt 1.12): every release note says where the owner's physical-device testing stands.
+    if (!/physical[- ]device testing/i.test(fs.readFileSync(notes, 'utf8'))) fail('The release notes must state the physical-device testing status (pending until the owner has tested).');
     const tags = ghJson('release', 'list', '--repo', REPO, '--limit', '200', '--json', 'tagName').map(r => r.tagName);
     if (tags.includes(provenance.tag)) fail(`${provenance.tag} already exists. Releases are never replaced.`);
     const assets = fs.readFileSync(path.join(dir, 'SHA256SUMS.txt'), 'utf8').trim().split('\n').map(l => l.split(/\s+/)[1]);
@@ -329,11 +382,13 @@ async function main() {
       '--notes-file', notes, ...assets.map(a => path.join(dir, a)), path.join(dir, 'SHA256SUMS.txt')];
     console.log(`${opts['dry-run'] ? 'Would run' : 'Running'}: gh ${args.map(a => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`);
     if (!opts['dry-run']) { sh('gh', args); console.log('Published. Next: npm run release:verify -- --tag', provenance.tag); }
+  } else if (command === 'promote') {
+    await promote({ tag: opts.tag, dryRunOnly: Boolean(opts['dry-run-only']) });
   } else if (command === 'verify') {
     const r = await verifyPublication({ tag: opts.tag ?? fail('Pass --tag.') });
     console.log(`Verified ${r.tag} without signing in: ${r.files.length} files match SHA256SUMS.txt and each other; source ${r.source.slice(0, 12)}; image ${r.digest} (${r.checks}).`);
   } else {
-    console.error('Usage: release.mjs status|checkpoint|start|wait|assemble|publish|verify [options]');
+    console.error('Usage: release.mjs status|checkpoint|start|wait|assemble|publish|verify|promote [options]');
     process.exit(2);
   }
 }

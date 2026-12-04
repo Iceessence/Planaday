@@ -61,3 +61,5 @@ export function verifyChannel(input: {
   allowExpired?: boolean;
   prefix?: string;
 }): Promise<ChannelSummary>;
+export const PHYSICAL_TESTING_PENDING: string;
+export function physicalTestingLimitations(reviewed: { physicalDeviceTesting: { status: 'pending' | 'passed'; notes: string[] } | null; limitations: string[] }): string[];

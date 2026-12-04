@@ -24,6 +24,7 @@
     "release:assemble": "node scripts/release/release.mjs assemble",
     "release:publish": "node scripts/release/release.mjs publish",
     "release:verify": "node scripts/release/release.mjs verify",
+    "release:promote": "node scripts/release/release.mjs promote",
     "release:checkpoint": "node scripts/release/release.mjs checkpoint",
     "ci:timings": "node scripts/ci/workflow-timings.mjs"
   },

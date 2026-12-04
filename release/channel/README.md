@@ -25,7 +25,8 @@ Commit the input file together with the release records, before promoting. Write
   },
   "migration": { "schemaChanges": false, "notes": [] },
   "backup": { "recommended": true, "notes": ["Plain text."] },
-  "limitations": ["Plain text."]
+  "limitations": ["Plain text."],
+  "physicalDeviceTesting": { "status": "pending", "notes": ["What the owner still has to test on devices, plain text."] }
 }
 ```
 
@@ -36,5 +37,6 @@ Rules enforced by `scripts/release/verified-channel.mjs`:
 - `verifiedUpgradeFrom` lists only versions that were actually upgraded from in testing, per platform.
 - Text is plain (no HTML, which clients never render), with bounded line counts and lengths.
 - When `migration.schemaChanges` is `true`, the Windows updater does not roll back automatically, because the previous version may not read upgraded data.
+- `physicalDeviceTesting.status` is `pending` or `passed` (owner policy, Prompt 1.12). `npm run release:promote` refuses an input without it. Use `pending` until the owner has tested the release on physical devices; it is published as the first limitation, with the notes, so the app says so. At most 19 other limitations while it is pending.
 
 The promotion workflow, signing and recovery are described in [UPDATE_SYSTEM_ARCHITECTURE.md](../../docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md).

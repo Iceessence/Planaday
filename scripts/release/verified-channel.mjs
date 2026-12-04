@@ -222,7 +222,17 @@ export function readChannelInput(input, version) {
   if (typeof c.updateServerFirst !== 'boolean') fail('The channel input needs compatibility.updateServerFirst.');
   if (!Number.isInteger(c.syncProtocolVersion)) fail('The channel input needs compatibility.syncProtocolVersion.');
   if (typeof input.migration?.schemaChanges !== 'boolean') fail('The channel input must say whether local data is upgraded (migration.schemaChanges).');
+  // Owner policy (Prompt 1.12): a release reaches the verified channel once every engineering gate passed. The owner's
+  // physical-device testing follows publication, so each input says where it stands and the app shows it while pending.
+  let physicalDeviceTesting = null;
+  if (input.physicalDeviceTesting !== undefined) {
+    const t = input.physicalDeviceTesting;
+    if (!t || (t.status !== 'pending' && t.status !== 'passed')) fail('In the channel input, physicalDeviceTesting.status must be "pending" or "passed".');
+    physicalDeviceTesting = { status: t.status, notes: textList(t.notes || [], 6, 'physical-device testing notes') };
+    if (t.status === 'pending' && (input.limitations || []).length > 19) fail('With physical-device testing pending, the channel input may list at most 19 limitations.');
+  }
   return {
+    physicalDeviceTesting,
     summary: textList(input.summary, 12, 'summary'),
     compatibility: {
       minServerVersion: c.minServerVersion, minClientVersion: c.minClientVersion, updateServerFirst: c.updateServerFirst,
@@ -237,6 +247,16 @@ export function readChannelInput(input, version) {
 }
 
 const isoSeconds = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+/** The text clients show while the owner's physical-device testing of a release is still pending. */
+export const PHYSICAL_TESTING_PENDING = 'Owner physical-device testing of this release is pending; it follows publication. Automated, security, packaged and integration verification passed.';
+
+/** Limitations as published: a pending physical-device test is always stated first, never claimed as passed. */
+export function physicalTestingLimitations(reviewed) {
+  const pending = reviewed.physicalDeviceTesting?.status === 'pending';
+  const notes = pending && reviewed.physicalDeviceTesting.notes.length ? ` Still to test: ${reviewed.physicalDeviceTesting.notes.join(' ')}` : '';
+  return pending ? [`${PHYSICAL_TESTING_PENDING}${notes}`.slice(0, 400), ...reviewed.limitations] : reviewed.limitations;
+}
 
 export function buildManifest({ facts, input, sequence, now, publishedAt, prerelease }) {
   if (!Number.isInteger(sequence) || sequence < 1) fail('The sequence must be a positive integer.');
@@ -263,7 +283,7 @@ export function buildManifest({ facts, input, sequence, now, publishedAt, prerel
     compatibility: reviewed.compatibility,
     migration: reviewed.migration,
     backup: reviewed.backup,
-    limitations: reviewed.limitations,
+    limitations: physicalTestingLimitations(reviewed),
     provenance: {
       nativeRun: facts.provenance.nativeRun, dockerRun: facts.provenance.dockerRun,
       checksumsUrl: `${base}SHA256SUMS.txt`, provenanceUrl: `${base}provenance.json`,

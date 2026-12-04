@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as security from '../src/core/updateSecurity';
 import { KEYSET_PAYLOAD_TYPE, signEnvelope } from '../scripts/release/update-signing.mjs';
 import {
-  ANDROID_CERT_SHA256, CHANNEL_ASSET, RELEASE_PREFIX, buildManifest, collectReleaseFacts, manifestBytes, manifestFromChannel, parseBadging,
+  ANDROID_CERT_SHA256, CHANNEL_ASSET, PHYSICAL_TESTING_PENDING, RELEASE_PREFIX, buildManifest, collectReleaseFacts, manifestBytes, manifestFromChannel, parseBadging,
   parseKeyValue, parseSha256Sums, parseSignerCertificates, refreshManifest, sha256, verifyChannel,
 } from '../scripts/release/verified-channel.mjs';
 import { DAY, FIXED_NOW, iso, keysetPayload, testKey, type TestKey } from './fixtures/updateChannelFixture';
@@ -199,6 +199,22 @@ describe('manifest', () => {
     expect(() => build(7, { ...INPUT, summary: ['Line\u0007bell'] })).toThrow(/plain text/);
     expect(build(7, { ...INPUT, summary: ['Faster sync (< 2 s) and 5 > 4 checks'] }).release.summary).toEqual(['Faster sync (< 2 s) and 5 > 4 checks']);
     expect(() => build(0)).toThrow(/sequence/);
+  });
+
+  // Owner policy of Prompt 1.12: releases reach the verified channel after every engineering gate; the owner's
+  // physical-device testing follows, and clients are told it is pending instead of being told it passed.
+  it('states pending physical-device testing first in the signed limitations and never claims it passed', async () => {
+    const pending = build(7, { ...INPUT, physicalDeviceTesting: { status: 'pending', notes: ['Android 17 phone in-place upgrade.'] } });
+    expect(pending.limitations[0]).toBe(`${PHYSICAL_TESTING_PENDING} Still to test: Android 17 phone in-place upgrade.`);
+    expect(pending.limitations.slice(1)).toEqual(INPUT.limitations ?? []);
+    const verified = await security.verifyChannelDocument(channel(pending), { channel: 'verified', rootKeys: [{ keyid: root.keyid, publicKey: root.publicKey }], now: FIXED_NOW });
+    expect(verified.manifest.limitations[0]).toMatch(/physical-device testing of this release is pending/);
+    const passed = build(7, { ...INPUT, physicalDeviceTesting: { status: 'passed', notes: [] } });
+    expect(passed.limitations.join(' ')).not.toMatch(/pending/);
+    expect(() => build(7, { ...INPUT, physicalDeviceTesting: { status: 'accepted' } })).toThrow(/"pending" or "passed"/);
+    expect(() => build(7, { ...INPUT, physicalDeviceTesting: { status: 'pending', notes: ['<b>x</b>'] } })).toThrow(/plain text/);
+    const twenty = Array.from({ length: 20 }, (_, i) => `Limitation ${i}.`);
+    expect(() => build(7, { ...INPUT, limitations: twenty, physicalDeviceTesting: { status: 'pending' } })).toThrow(/at most 19/);
   });
 
   it('refresh re-issues the same release with the next sequence, and clients accept it after the original', async () => {

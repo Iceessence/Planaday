@@ -6,6 +6,8 @@ How Planaday finds, checks and installs updates on Android, Windows and your Doc
 
 Planaday follows one release channel, **Verified**. A release reaches it only after the Android app, the Windows program and the Docker image were built from the same commit, passed every automated test and security gate, were published as a GitHub prerelease, and had their downloads, checksums and image digest checked again by the promotion workflow. The release information is then signed.
 
+During the current development phase, Verified means *engineering-verified*. The owner tests each release on physical devices after it is published. Until that has happened, the release notes and the details in Settings → Software Updates say that physical-device testing is pending. If a release turns out to be defective, a newer corrective release follows; Planaday never offers an older version as an update, and every earlier release stays downloadable on GitHub.
+
 Verified is not the same as a commercially stable release. Phase 01 versions are prereleases (`vX.Y.Z-rc.N`). Beta, Experimental and Stable channels are not offered yet; when they are, Verified stays the default and nobody is moved to another channel without choosing it.
 
 ## Getting the updater the first time
