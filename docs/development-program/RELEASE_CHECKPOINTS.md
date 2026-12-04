@@ -4,6 +4,18 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 1.10D — 5.0.24
+
+| Field | State |
+| --- | --- |
+| Baseline and source | Published 5.0.23 at `e06311a`. 5.0.24 source `b6390fbbea801a5b35ad3c9f6f43a9d7c170f588`. |
+| Release and provenance | [v5.0.24-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.24-rc.1), six anonymous downloads with matching checksums. [Provenance](https://github.com/Iceessence/Planaday/releases/download/v5.0.24-rc.1/provenance.json) |
+| Android and Windows | [Signed native build](https://github.com/Iceessence/Planaday/actions/runs/47268506130). Android 5123 same package and permanent signer, installed over 5113 on an emulator with fixture and installation time intact. Windows x64 portable retained the isolated published 5.0.23 profile at the established origin. |
+| Docker | [Image publication](https://github.com/Iceessence/Planaday/actions/runs/47268509800) passed 1,720/1,720 fixture checks. Image `ghcr.io/iceessence/planaday@sha256:4cef1558d086e748c5e41b733043d1ed07081bb8d6f5f59cc31b079657b0762b`, tags `:5.0.24` and `:sha-b6390fb`. The existing Docker deployment can remain on 5.0.23. |
+| Live verification | [Prompt 1.10D verification](TESTING_AND_VERIFICATION.md#prompt-110d-verification), including production Navidrome, sync, HTTPS and automatic Tailscale failover. |
+| Verified channel | Input prepared. Dry run and promotion results pending. |
+| Owner acceptance | Physical Android audio output, accessories and off-LAN cellular transition. Prompt 1.11 requires separate authorization. |
+
 ## Prompt 1.10C — 5.0.23 (complete)
 
 | Field | State |

@@ -1,0 +1,37 @@
+{
+  "version": "5.0.24",
+  "summary": [
+    "Android can play a different track after a Media3 error. Recoverable streams retry once at the saved position with the chosen quality.",
+    "Large queues keep their complete order in Planaday while Android prepares nearby tracks.",
+    "Now Playing includes four layouts and adapts around the Android status and navigation bars.",
+    "Details & Stats includes full audio information, artwork editing, rating and private playback diagnostics."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.23",
+    "minClientVersion": "5.0.23",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": ["5.0.23"],
+      "windows": ["5.0.23"],
+      "docker": ["5.0.23"]
+    },
+    "notes": [
+      "The Android package, permanent signer, local storage origins and database formats are preserved.",
+      "The deployed 5.0.23 Docker server handled live music sync and original FLAC requests. A server update is optional."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": ["The new display preferences use the existing music settings. The queue and server retain their storage formats."]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": ["Keep your regular device backup. Back up the Docker database and volumes if you choose to update the server."]
+  },
+  "limitations": [
+    "The bundled Media3 engine reported unsupported container errors on the tested AIFF originals.",
+    "The mobile visualizer is limited to engines with an audio analyser.",
+    "Physical Android playback and cellular switching remain to be accepted on the owner's phone."
+  ]
+}

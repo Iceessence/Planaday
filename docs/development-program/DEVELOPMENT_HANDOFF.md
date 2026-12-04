@@ -2,7 +2,7 @@
 
 ## Active handoff
 
-**Prompt 1.10D is the active corrective batch.** It starts from published 5.0.23 and targets 5.0.24. See the [phase record](phases/01.md#prompt-110d-music-playback-recovery-and-mobile-player) and [verification](TESTING_AND_VERIFICATION.md#prompt-110d-verification). Prompt 1.11 and later batches require separate owner authorization. Keep `S01.04` open for Prompt 1.12. The superseded 5.0.21 candidate remains excluded from publication and promotion.
+**Prompt 1.10D is published as [5.0.24](https://github.com/Iceessence/Planaday/releases/tag/v5.0.24-rc.1).** See the [release checkpoint](RELEASE_CHECKPOINTS.md#prompt-110d--5024), [phase record](phases/01.md#prompt-110d-music-playback-recovery-and-mobile-player) and [verification](TESTING_AND_VERIFICATION.md#prompt-110d-verification). Prompt 1.11 and later batches require separate owner authorization. Keep `S01.04` open for Prompt 1.12. The superseded 5.0.21 candidate remains excluded from publication and promotion.
 
 ## Prompt 1.10C checkpoint
 
