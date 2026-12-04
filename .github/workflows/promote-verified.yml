@@ -183,6 +183,10 @@ jobs:
           test -n "$apk"
           "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           "$build_tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt"
+          # Public facts only (certificate digests and the APK's identity), kept in the log for audit.
+          echo "apksigner from $(basename "$build_tools"):"
+          grep -v '^WARNING' "$RUNNER_TEMP/certs.txt" || true
+          grep -E "^(package|sdkVersion|minSdkVersion|native-code):" "$RUNNER_TEMP/badging.txt" || true
 
       - name: Cross-check the release files
         if: steps.mode.outputs.mode == 'promote'
