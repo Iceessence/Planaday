@@ -1,6 +1,6 @@
 # CUDA 12.8+ runtime is required for NVIDIA Blackwell architecture (RTX 5050 / 5060 / 5070 / 5080, sm_120)
 # while remaining backward-compatible with Ampere/Ada (RTX 30xx/40xx).
-FROM nvidia/cuda:12.8.1-runtime-ubuntu22.04
+FROM nvidia/cuda:13.5.0-runtime-ubuntu22.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
