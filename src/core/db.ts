@@ -807,6 +807,9 @@ export async function getOrInitSettings(): Promise<AppSettings> {
           ...DEFAULT_AUDIO_ROUTING_PREFS,
           ...(existing.notificationPrefs?.audioRouting ?? {}),
         },
+        categoryPrefs: {
+          ...(existing.notificationPrefs?.categoryPrefs ?? {}),
+        },
       },
       syncPolicy: {
         ...DEFAULT_SYNC_POLICY,
@@ -897,6 +900,10 @@ export function mergeSettingsObject(base: AppSettings, patch: Partial<AppSetting
               patch.notificationPrefs.audioRouting && base.notificationPrefs.audioRouting
                 ? { ...base.notificationPrefs.audioRouting, ...patch.notificationPrefs.audioRouting }
                 : patch.notificationPrefs.audioRouting ?? base.notificationPrefs.audioRouting,
+            categoryPrefs:
+              patch.notificationPrefs.categoryPrefs && base.notificationPrefs.categoryPrefs
+                ? { ...base.notificationPrefs.categoryPrefs, ...patch.notificationPrefs.categoryPrefs }
+                : patch.notificationPrefs.categoryPrefs ?? base.notificationPrefs.categoryPrefs,
           }
         : patch.notificationPrefs ?? base.notificationPrefs,
     musicConfig:

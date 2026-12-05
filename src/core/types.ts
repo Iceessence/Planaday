@@ -1308,6 +1308,26 @@ export interface AudioRoutingPreferences {
   autoResumeMusicAfterAlert: boolean; // default true (only if music was actually playing before alert!)
 }
 
+export type NotificationCategoryId =
+  | 'music'
+  | 'alarms'
+  | 'timers'
+  | 'stopwatch'
+  | 'focus'
+  | 'reminders'
+  | 'updates';
+
+export type NotificationDetailLevel = 'full' | 'compact' | 'private';
+
+export interface NotificationCategoryPrefs {
+  /** Information detail shown: full context, compact 1-line summary, or private generic copy. */
+  detailLevel?: NotificationDetailLevel;
+  /** Hide personal/sensitive details on lock screen where supported by the OS channel or notification payload. */
+  hideSensitiveOnLockScreen?: boolean;
+  /** Enabled quick actions constrained to the actions supported by this category today. */
+  enabledActions?: string[];
+}
+
 export interface NotificationPreferences {
   enabled: boolean;
   soundEnabled: boolean;
@@ -1344,6 +1364,8 @@ export interface NotificationPreferences {
   timerCompletedBehavior?: 'alert_until_dismissed' | 'auto_clear' | 'keep_summary';
   timerLockScreenVisible?: boolean;
   audioRouting?: AudioRoutingPreferences;
+  /** Prompt 2.1 (Checkpoint F): shared per-category detail, lock-screen privacy & quick-action preferences. */
+  categoryPrefs?: Partial<Record<NotificationCategoryId, NotificationCategoryPrefs>>;
 }
 
 export type CustomWidgetType =

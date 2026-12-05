@@ -45,6 +45,7 @@ import {
   type SyncStateSnapshot,
 } from './sync';
 import { connectionManager } from './connectionManager';
+import { formatNotificationContent } from './notificationCategories';
 import {
   cancelNativeChronometerGroupSummary,
   cancelNativeChronometerNotification,
@@ -531,6 +532,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             audioRouting: {
               ...DEFAULT_AUDIO_ROUTING_PREFS,
               ...(hydrated.notificationPrefs?.audioRouting ?? {}),
+            },
+            categoryPrefs: {
+              ...(hydrated.notificationPrefs?.categoryPrefs ?? {}),
             },
           },
           syncPolicy: {
@@ -1019,8 +1023,19 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           prefs,
         });
       }
-      fireLocalAlert(title, body, prefs.chimeStyle, { ...prefs, soundEnabled: false });
-      pushToast(`🔔 ${title}: ${body}`);
+      const categoryId =
+        kind === 'alarm'
+          ? 'alarms'
+          : kind === 'timer'
+            ? override?.audioCategory === 'pomodoro_completion'
+              ? 'focus'
+              : 'timers'
+            : kind === 'stopwatch'
+              ? 'stopwatch'
+              : 'reminders';
+      const formatted = formatNotificationContent(categoryId, title, body, prefs);
+      fireLocalAlert(formatted.title, formatted.body, prefs.chimeStyle, { ...prefs, soundEnabled: false });
+      pushToast(`🔔 ${formatted.title}: ${formatted.body}`);
     },
     [settings.notificationsEnabled, settings.notificationPrefs, pushToast]
   );

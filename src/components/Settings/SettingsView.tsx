@@ -107,6 +107,7 @@ import type { AdvancedFeatureKey, AppSettings, DailyNotesMode, InterfaceMode, It
 import { DEFAULT_GPU_CONFIG, DEFAULT_MOBILE_NAV_CONFIG, DEFAULT_MODULE_PREFS, DEFAULT_SYNC_POLICY } from '../../core/db';
 import { DEFAULT_MOBILE_PRIMARY_TABS, MOBILE_NAV_LABEL_MAP } from '../Shell/MobileNav';
 import { AlarmReliabilityPanel } from './AlarmReliabilityPanel';
+import { NotificationCategoriesPanel } from './NotificationCategoriesPanel';
 import { AndroidAlarmVolume } from '../Common/AndroidAlarmVolume';
 import { AndroidReliabilityPanel } from './AndroidReliabilityPanel';
 import { StorageDiagnosticsPanel } from './StorageDiagnosticsPanel';
@@ -910,6 +911,11 @@ export const SettingsView: React.FC = () => {
         <div className="dp-stack">
           <AndroidReliabilityPanel />
           <AlarmReliabilityPanel />
+          <NotificationCategoriesPanel
+            settings={settings}
+            onPatchSettings={patchSettings}
+            pushToast={pushToast}
+          />
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
             <div className="dp-between">
               <h4><Bell size={16} /> Master Notification &amp; Sound Controls</h4>
