@@ -14,7 +14,10 @@ import {
 } from './artworkValidation';
 import { extractEmbeddedArtworkFromAudioBytes } from './embeddedArtwork';
 import {
+  hasUnknownAlbumIdentity,
+  isUntrustedAlbumCover,
   makeArtworkIndexKey,
+  trustedTrackCoverArtId,
   resolveCanonicalAlbumKey,
   resolveCanonicalTrackKey,
   resolveLogicalLibraryId,
@@ -926,8 +929,12 @@ class MusicArtworkManager {
       artist: input.artistName,
       year: input.year,
     });
-    const coverArtId = (input.coverArtId || '').trim() || undefined;
-    const albumCoverArtId = (input.albumCoverArtId || '').trim() || undefined;
+    // Prompt 2.1 (MUSIC-21-17): an untagged track shares the server's unknown album, whose cover belongs to some other
+    // untagged file. Only the track's own cover may be used; without one the neutral placeholder is shown.
+    const identity = { albumId: input.albumId, album: input.albumName, albumArtist: input.albumArtist, artist: input.artistName };
+    const trustCover = (id: string | undefined) => (id && !isUntrustedAlbumCover(id, identity) ? id : undefined);
+    const coverArtId = trustCover((input.coverArtId || '').trim() || undefined);
+    const albumCoverArtId = hasUnknownAlbumIdentity(identity) ? undefined : (input.albumCoverArtId || '').trim() || undefined;
 
     const coalesceKey = [
       input.profileScope,
@@ -1039,7 +1046,12 @@ class MusicArtworkManager {
     const candidateHashes: Array<{ hash: string; source: ArtworkSourceKind; revision: string; lastSuccessAt?: string }> = [];
     const offlineIsStaleManual =
       offlineRec?.artworkSource === 'manual_track' || offlineRec?.artworkSource === 'manual_album';
-    if (offlineRec?.artworkHash && !offlineIsStaleManual) {
+    // Prompt 2.1: a cover pinned for an untagged download through its unknown album is not the file's own cover.
+    const identity = { albumId: input.albumId, album: input.albumName, albumArtist: input.albumArtist, artist: input.artistName };
+    const unknownIdentity = hasUnknownAlbumIdentity(identity);
+    const offlineHashTrusted = !unknownIdentity || offlineRec?.artworkSource === 'embedded_audio'
+      || (Boolean(offlineRec?.artworkKey?.startsWith('track_id:')) && !offlineRec?.artworkRevision?.startsWith('provider:al-'));
+    if (offlineRec?.artworkHash && !offlineIsStaleManual && offlineHashTrusted) {
       candidateHashes.push({
         hash: offlineRec.artworkHash,
         source: offlineRec.artworkSource === 'embedded_audio' ? 'embedded_audio' : 'local_pinned',
@@ -1055,6 +1067,7 @@ class MusicArtworkManager {
     for (const row of indexRows) {
       if (!row) continue;
       if (row.sourceKind === 'manual_track' || row.sourceKind === 'manual_album') continue;
+      if (unknownIdentity && row.sourceKind !== 'embedded_audio' && isUntrustedAlbumCover(row.providerCoverId, identity)) continue;
       if (row.hash) {
         if (!candidateHashes.some((c) => c.hash === row.hash)) {
           candidateHashes.push({
@@ -1436,6 +1449,8 @@ class MusicArtworkManager {
     const now = new Date().toISOString();
     const albumKey = resolveCanonicalAlbumKey(record.track);
     const trackKey = resolveCanonicalTrackKey(record.trackId);
+    // Prompt 2.1: an untagged track never adopts its unknown album's shared cover.
+    const recordCover = trustedTrackCoverArtId(record.track);
 
     // 1. Check active manual override first
     const manual = await resolveManualArtworkOverride({
@@ -1470,8 +1485,8 @@ class MusicArtworkManager {
     // 2. Reuse existing verified album/provider artwork in local store (album-level deduplication!)
     const lookupKeys = [
       albumKey ? makeArtworkIndexKey(record.profileScope, logicalLibraryId, 'album', albumKey) : null,
-      record.track.coverArt
-        ? makeArtworkIndexKey(record.profileScope, logicalLibraryId, 'provider', record.track.coverArt)
+      recordCover
+        ? makeArtworkIndexKey(record.profileScope, logicalLibraryId, 'provider', recordCover)
         : null,
     ].filter((x): x is string => Boolean(x));
 
@@ -1497,8 +1512,8 @@ class MusicArtworkManager {
     // 3. Try trusted Navidrome provider `getCoverArt`
     let lastError: string | undefined;
     let unavailableFromProvider = false;
-    if (record.track.coverArt) {
-      const fetched = await fetchNavidromeCoverArtBytes(server, record.track.coverArt, 600, {
+    if (recordCover) {
+      const fetched = await fetchNavidromeCoverArtBytes(server, recordCover, 600, {
         settings: opts.settings,
         fetchImpl: opts.fetchImpl,
       });
@@ -1515,11 +1530,11 @@ class MusicArtworkManager {
             pinned: true,
             refKey: `offline:${record.key}`,
           });
-          const rev = `provider:${record.track.coverArt}:${asset.hash.slice(0, 12)}`;
+          const rev = `provider:${recordCover}:${asset.hash.slice(0, 12)}`;
           await this.indexResolvedAsset(record.profileScope, logicalLibraryId, {
             trackKey,
             albumKey,
-            providerCoverId: record.track.coverArt,
+            providerCoverId: recordCover,
             hash: asset.hash,
             revision: rev,
             sourceKind: 'local_pinned',
@@ -1539,7 +1554,7 @@ class MusicArtworkManager {
         lastError = fetched.error;
         if (fetched.reason === 'unavailable_from_source') {
           unavailableFromProvider = true;
-          await this.recordUnavailableCover(record.profileScope, logicalLibraryId, record.track.coverArt, albumKey, fetched.error);
+          await this.recordUnavailableCover(record.profileScope, logicalLibraryId, recordCover, albumKey, fetched.error);
         }
       }
     } else {
@@ -1574,7 +1589,7 @@ class MusicArtworkManager {
       await this.indexResolvedAsset(record.profileScope, logicalLibraryId, {
         trackKey,
         albumKey,
-        providerCoverId: record.track.coverArt,
+        providerCoverId: recordCover,
         hash: asset.hash,
         revision: rev,
         sourceKind: 'embedded_audio',
@@ -1603,7 +1618,7 @@ class MusicArtworkManager {
       revision: `status:${status}`,
       now,
       lastError,
-      unavailableProviderId: unavailableFromProvider ? (record.track.coverArt || '__none__') : undefined,
+      unavailableProviderId: unavailableFromProvider ? (recordCover || '__none__') : undefined,
     });
     this.emit();
     return updated;
@@ -1695,7 +1710,7 @@ class MusicArtworkManager {
       const server = serverById.get(rec.serverId) ?? null;
       const logicalLibraryId = rec.logicalLibraryId || resolveLogicalLibraryId(server, rec.serverId);
       const albumKey = resolveCanonicalAlbumKey(rec.track);
-      const dedupeKey = `${logicalLibraryId}|${albumKey || rec.track.coverArt || rec.trackId}`;
+      const dedupeKey = `${logicalLibraryId}|${albumKey || trustedTrackCoverArtId(rec.track) || rec.trackId}`;
       const bucket = groups.get(dedupeKey) ?? { server, logicalLibraryId, records: [] };
       bucket.records.push(rec);
       groups.set(dedupeKey, bucket);
@@ -1796,7 +1811,7 @@ class MusicArtworkManager {
             if (
               !opts.forceRefresh &&
               rec.artworkStatus === 'unavailable_from_source' &&
-              rec.artworkUnavailableProviderId === (rec.track.coverArt || '__none__')
+              rec.artworkUnavailableProviderId === (trustedTrackCoverArtId(rec.track) || '__none__')
             ) {
               emitProgress({
                 processedTracks: this.repairState.processedTracks + 1,
@@ -1824,9 +1839,10 @@ class MusicArtworkManager {
 
             // 5. Check existing valid cached artwork in artworkIndex for this logical library
             const albumKey = resolveCanonicalAlbumKey(rec.track);
+            const recCover = trustedTrackCoverArtId(rec.track);
             const idxCandidates = [
               albumKey ? makeArtworkIndexKey(rec.profileScope, group.logicalLibraryId, 'album', albumKey) : null,
-              rec.track.coverArt ? makeArtworkIndexKey(rec.profileScope, group.logicalLibraryId, 'provider', rec.track.coverArt) : null,
+              recCover ? makeArtworkIndexKey(rec.profileScope, group.logicalLibraryId, 'provider', recCover) : null,
             ].filter((x): x is string => Boolean(x));
 
             if (!opts.forceRefresh) {
@@ -1845,9 +1861,9 @@ class MusicArtworkManager {
             }
 
             // 6. Try trusted Navidrome provider ONCE per album group (when online & permitted)
-            if (!sharedAsset && !fetchedGroupRemote && allowNetwork && group.server && rec.track.coverArt) {
+            if (!sharedAsset && !fetchedGroupRemote && allowNetwork && group.server && recCover) {
               fetchedGroupRemote = true;
-              const fetched = await fetchNavidromeCoverArtBytes(group.server, rec.track.coverArt, 600, {
+              const fetched = await fetchNavidromeCoverArtBytes(group.server, recCover, 600, {
                 settings: opts.settings,
                 fetchImpl: opts.fetchImpl,
               });
@@ -1865,11 +1881,11 @@ class MusicArtworkManager {
                     refKey: `offline:${rec.key}`,
                   });
                   sharedSource = 'local_pinned';
-                  sharedRevision = `provider:${rec.track.coverArt}:${sharedAsset.hash.slice(0, 12)}`;
+                  sharedRevision = `provider:${recCover}:${sharedAsset.hash.slice(0, 12)}`;
                   await this.indexResolvedAsset(rec.profileScope, group.logicalLibraryId, {
                     trackKey: resolveCanonicalTrackKey(rec.trackId),
                     albumKey,
-                    providerCoverId: rec.track.coverArt,
+                    providerCoverId: recCover,
                     hash: sharedAsset.hash,
                     revision: sharedRevision,
                     sourceKind: 'local_pinned',
@@ -1881,7 +1897,7 @@ class MusicArtworkManager {
                 groupError = fetched.error;
                 if (fetched.reason === 'unavailable_from_source') {
                   groupUnavailable = true;
-                  await this.recordUnavailableCover(rec.profileScope, group.logicalLibraryId, rec.track.coverArt, albumKey, fetched.error);
+                  await this.recordUnavailableCover(rec.profileScope, group.logicalLibraryId, recCover, albumKey, fetched.error);
                 }
               }
             }
@@ -1905,7 +1921,7 @@ class MusicArtworkManager {
                 await this.indexResolvedAsset(rec.profileScope, group.logicalLibraryId, {
                   trackKey: resolveCanonicalTrackKey(rec.trackId),
                   albumKey,
-                  providerCoverId: rec.track.coverArt,
+                  providerCoverId: recCover,
                   hash: sharedAsset.hash,
                   revision: sharedRevision,
                   sourceKind: 'embedded_audio',
@@ -1939,7 +1955,7 @@ class MusicArtworkManager {
                 continue;
               }
             } else {
-              const noCoverId = !rec.track.coverArt;
+              const noCoverId = !recCover;
               const status: OfflineArtworkStatus =
                 groupUnavailable || noCoverId
                   ? 'unavailable_from_source'
@@ -1953,7 +1969,7 @@ class MusicArtworkManager {
                 revision: `status:${status}`,
                 now,
                 lastError: groupError || (!allowNetwork ? 'Queued until connectivity / Wi-Fi returns.' : undefined),
-                unavailableProviderId: status === 'unavailable_from_source' ? (rec.track.coverArt || '__none__') : undefined,
+                unavailableProviderId: status === 'unavailable_from_source' ? (recCover || '__none__') : undefined,
               });
               emitProgress({
                 processedTracks: this.repairState.processedTracks + 1,
@@ -2345,7 +2361,7 @@ export function trackToArtworkTarget(
     albumArtist: track.albumArtist,
     artistName: track.artist,
     year: track.year,
-    coverArtId: track.coverArt,
+    coverArtId: trustedTrackCoverArtId(track),
     variant: opts.variant ?? 'card',
     settings: opts.settings,
     allowRemoteFetch: opts.allowRemoteFetch,

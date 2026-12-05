@@ -99,6 +99,10 @@ export const MusicArtwork: React.FC<MusicArtworkProps> = React.memo(
     const effYear = year ?? track?.year ?? album?.year;
     const effCoverArtId = coverArtId ?? track?.coverArt ?? album?.coverArt;
     const logicalLibraryId = resolveLogicalLibraryId(server, effServerId);
+    // Prompt 2.1 (MUSIC-21-17): a cover resolved for one song or album is shown only for that identity. When the
+    // identity changes the placeholder shows until the new cover resolves, never the previous item's cover.
+    const identityKey = [profileScope, logicalLibraryId, effServerId, effTrackId, effAlbumId, effAlbumName, effAlbumArtist, effArtistName, effCoverArtId, variant].join('|');
+    const [resolvedKey, setResolvedKey] = useState<string | null>(resolvedOverride ? identityKey : null);
 
     // Sync directly when a parent (such as musicPlayer) already supplies an authoritative ResolvedArtwork
     useEffect(() => {
@@ -156,6 +160,7 @@ export const MusicArtwork: React.FC<MusicArtworkProps> = React.memo(
         .then((art) => {
           if (cancelled || seq !== reqSeqRef.current) return;
           setResolved(art);
+          setResolvedKey(identityKey);
           setImgFailed(false);
           onResolved?.(art);
         })
@@ -190,7 +195,7 @@ export const MusicArtwork: React.FC<MusicArtworkProps> = React.memo(
       allowRemoteFetch,
     ]);
 
-    const active = resolvedOverride !== undefined ? resolvedOverride : resolved;
+    const active = resolvedOverride !== undefined ? resolvedOverride : resolvedKey === identityKey ? resolved : null;
     const validSrc = !imgFailed && active?.webUrl ? active.webUrl : '';
     const badge = showSourceBadge && validSrc ? sourceBadgeLabel(active) : null;
     const iconSize = size ? Math.max(14, Math.round(size * 0.44)) : variant === 'full' ? 64 : 34;

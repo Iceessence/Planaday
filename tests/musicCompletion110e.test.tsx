@@ -128,8 +128,10 @@ describe('Prompt 1.10E Android output description', () => {
   });
 });
 
-describe('Prompt 1.10E mini player More menu', () => {
-  it('moves focus into the menu, supports arrow keys, and returns focus on Escape', async () => {
+describe('Prompt 1.10E mini player More menu (a readable action sheet since Prompt 2.1)', () => {
+  it('opens a sheet with full labels, moves focus into it, supports arrow keys, and returns focus when it closes', async () => {
+    HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
+    HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) { this.removeAttribute('open'); };
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -139,13 +141,16 @@ describe('Prompt 1.10E mini player More menu', () => {
       { id: 'shuffle', label: 'Shuffle', icon: null, action: vi.fn(), pressed: false },
       { id: 'queue', label: 'Open playback queue', icon: null, action: vi.fn() },
     ];
-    await act(async () => { root.render(<MiniOverflowMenu actions={actions} />); });
+    await act(async () => { root.render(<MiniOverflowMenu actions={actions} subtitle="Song · Artist" />); });
     const toggle = container.querySelector<HTMLButtonElement>('button[aria-label="More actions"]')!;
-    expect(toggle.getAttribute('aria-haspopup')).toBe('menu');
+    expect(toggle.getAttribute('aria-haspopup')).toBe('dialog');
     await act(async () => { toggle.click(); });
-    const menu = container.querySelector<HTMLElement>('[role="menu"]')!;
+    // The sheet is portalled to the document so no parent width or overflow can clip it.
+    const menu = document.body.querySelector<HTMLElement>('.dp-action-sheet[role="menu"]')!;
+    expect(container.contains(menu)).toBe(false);
     const items = [...menu.querySelectorAll<HTMLButtonElement>('button')];
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(items.map(item => item.textContent)).toEqual(['Download song', 'Shuffle', 'Open playback queue']);
     expect(items.map(item => item.getAttribute('role'))).toEqual(['menuitem', 'menuitemcheckbox', 'menuitem']);
     expect(document.activeElement).toBe(items[0]);
     await act(async () => { menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
@@ -154,13 +159,14 @@ describe('Prompt 1.10E mini player More menu', () => {
     expect(document.activeElement).toBe(items[2]);
     await act(async () => { menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
     expect(document.activeElement).toBe(items[0]);
-    await act(async () => { menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-    expect(container.querySelector('[role="menu"]')).toBeNull();
+    const dialog = menu.closest('dialog')!;
+    await act(async () => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); });
+    expect(document.body.querySelector('.dp-action-sheet')).toBeNull();
     expect(document.activeElement).toBe(toggle);
     await act(async () => { toggle.click(); });
-    await act(async () => { container.querySelector<HTMLButtonElement>('[role="menu"] button')!.click(); });
+    await act(async () => { document.body.querySelector<HTMLButtonElement>('.dp-action-sheet button')!.click(); });
     expect(download).toHaveBeenCalledOnce();
-    expect(container.querySelector('[role="menu"]')).toBeNull();
+    expect(document.body.querySelector('.dp-action-sheet')).toBeNull();
     await act(async () => { root.unmount(); });
     container.remove();
   });

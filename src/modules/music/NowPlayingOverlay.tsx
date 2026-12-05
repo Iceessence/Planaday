@@ -1,7 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   BarChart3,
   Bookmark,
   CheckCircle2,
@@ -23,13 +21,11 @@ import {
   RefreshCw,
   Repeat,
   Repeat1,
-  Save,
   Shuffle,
   SkipBack,
   SkipForward,
   Star,
   Tag,
-  Trash2,
   Volume2,
   Waves,
   X,
@@ -68,6 +64,9 @@ import { AudioVisualizer } from './AudioVisualizer';
 import { ArtworkEditorModal, type ArtworkEditorTarget } from './ArtworkEditorModal';
 import { MusicArtwork } from './MusicArtwork';
 import { StarRatingControl } from './StarRatingControl';
+import { NowPlayingQueue } from './NowPlayingQueue';
+import { MusicInfoDetails } from './MusicInfoDetails';
+import { musicInfoFieldsFor, musicInfoLine, musicInfoValue, type MusicInfoContext } from '../../core/musicInfoFields';
 import '../../styles/music.css';
 
 function formatTrackTime(sec: number): string {
@@ -77,7 +76,6 @@ function formatTrackTime(sec: number): string {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
-const QUEUE_PAGE_SIZE = 50;
 const ignoreProgress = () => () => undefined;
 const compactQueueCount = new Intl.NumberFormat(undefined, { notation: 'compact' });
 type PlayerTab = 'player' | 'details' | 'stats' | 'lyrics' | 'queue' | 'audio' | 'performance' | 'speakers';
@@ -245,7 +243,7 @@ export const NowPlayingOverlay: React.FC = () => {
   const [bookmarkLabelDraft, setBookmarkLabelDraft] = useState('');
   const [savedQueues, setSavedQueues] = useState<SavedPlaybackQueueRecord[]>([]);
   const [queueNameDraft, setQueueNameDraft] = useState('');
-  const [queuePage, setQueuePage] = useState(0);
+  const [titleExpanded, setTitleExpanded] = useState(false);
   const [artworkEditorTarget, setArtworkEditorTarget] = useState<ArtworkEditorTarget | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; touchId: number; queueEntryId?: string } | null>(null);
 
@@ -261,10 +259,6 @@ export const NowPlayingOverlay: React.FC = () => {
   const servers = getServersForActiveProfile(musicCfg?.servers ?? [], settings.activeProfileId);
   const activeServer = servers.find((s) => s.id === snap.currentTrack?.serverId) ?? servers.find((s) => s.id === musicCfg?.activeServerId) ?? servers[0] ?? null;
   const track = snap.currentTrack;
-  const lastQueuePage = Math.max(0, Math.ceil(snap.queue.length / QUEUE_PAGE_SIZE) - 1);
-  const activeQueuePage = Math.min(queuePage, lastQueuePage);
-  const firstQueueIndex = activeQueuePage * QUEUE_PAGE_SIZE;
-  const currentTrackPage = Math.max(0, Math.floor(snap.currentIndex / QUEUE_PAGE_SIZE));
 
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = positions.current[tab] ?? 0;
@@ -290,11 +284,12 @@ export const NowPlayingOverlay: React.FC = () => {
   useEffect(() => {
     if (snap.queueDrawerOpen) {
       setTab('queue');
-      setQueuePage(Math.max(0, Math.floor(musicPlayer.getSnapshot().currentIndex / QUEUE_PAGE_SIZE)));
     } else if (snap.nowPlayingDetails) {
       setTab('details');
+    } else if (snap.nowPlayingView === 'stats') {
+      setTab('stats');
     }
-  }, [snap.queueDrawerOpen, snap.nowPlayingDetails]);
+  }, [snap.queueDrawerOpen, snap.nowPlayingDetails, snap.nowPlayingView]);
 
   // Promote fullscreen Now Playing into the browser Top Layer via native <dialog>.showModal()
   // so underlying content is marked inert and scroll chaining is blocked cleanly without mutating html/body overflow!
@@ -545,6 +540,18 @@ export const NowPlayingOverlay: React.FC = () => {
 
   const trackAnnotation = musicAnnotations.getCached(profileScope, track.serverId, 'track', track.id);
 
+  const handleDownloadQueue = async () => {
+    if (!activeServer || !snap.queue.length) return;
+    const res = await offlineMusicManager.downloadCollection(snap.queue, activeServer, {
+      profileScope,
+      quality: musicCfg?.downloadQuality ?? 'original',
+      wifiOnly: musicCfg?.wifiOnlyDownloads ?? true,
+      maxStorageMb: musicCfg?.maxOfflineStorageMb ?? 2048,
+      settings,
+    });
+    pushToast(`Queue download: ${res.downloaded} saved, ${res.skipped} cached${res.failed ? `, ${res.failed} failed` : ''}`);
+  };
+
   const handleSaveQueueAsPlaylist = async () => {
     if (!activeServer || !snap.queue.length) return;
     const name = `Queue · ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
@@ -569,6 +576,13 @@ export const NowPlayingOverlay: React.FC = () => {
   const transcoded = !snap.playingOffline && snap.pipelineInfo.startsWith('Transcoded (');
   const openPlaylist = () => openPlaylistPanel(track);
   const sourceLabel = snap.buffering ? 'Buffering' : snap.playingOffline ? 'Downloaded' : 'Navidrome';
+  // Prompt 2.1 (MUSIC-21-18): the information chosen for the expanded player. Unknown values are left out.
+  const infoContext: MusicInfoContext = {
+    playingOffline: snap.playingOffline, downloaded: isOfflineReady, pipeline: snap.pipelineInfo || undefined,
+    serverName: activeServer?.name, halfStars,
+  };
+  const expandedFields = musicInfoFieldsFor(musicCfg?.infoFields, 'expanded').filter(field => display.showAlbum !== false || field !== 'album');
+  const expandedSecondary = musicInfoLine(expandedFields.filter(field => field !== 'artist'), track, infoContext);
   const layoutPlayer = tab === 'player' ? layout : undefined;
 
   const renderCustomPart = (id: PlayerElement): React.ReactNode => {
@@ -686,11 +700,13 @@ export const NowPlayingOverlay: React.FC = () => {
                   alt={`${track.album} artwork`} />
               </div>
               <div className="dp-now-playing-track">
-                <h2 title={track.title}>{track.title}</h2>
-                <div className="dp-now-playing-artist" title={track.artist}>{track.artist}</div>
-                {display.showAlbum !== false && <div className="dp-muted dp-now-playing-album" title={track.album}>
-                  {track.album}{track.year ? ` · ${track.year}` : ''}
+                {/* Prompt 2.1: the full title wraps; a tap shows all of it when it is longer than three lines. */}
+                <h2 title={track.title} className="dp-now-playing-title" data-expanded={titleExpanded || undefined}
+                  onClick={() => setTitleExpanded(value => !value)}>{track.title}</h2>
+                {expandedFields.includes('artist') && <div className="dp-now-playing-artist" title={track.artist}>
+                  {musicInfoValue('artist', track, infoContext) ?? 'Unknown artist'}
                 </div>}
+                {expandedSecondary && <div className="dp-muted dp-now-playing-album" title={expandedSecondary}>{expandedSecondary}</div>}
                 <div className="dp-now-playing-track-actions">
                   <button type="button" className="dp-music-icon-btn" aria-label="Add to Playlist" onClick={openPlaylist}>
                     <ListPlus size={18} aria-hidden="true" />
@@ -738,6 +754,7 @@ export const NowPlayingOverlay: React.FC = () => {
             <div className="dp-stack" style={{ gap: '0.85rem' }}>
               {tab === 'details' && <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
                 <strong>Song Details & Technical Metadata</strong>
+                <MusicInfoDetails track={track} context={infoContext} />
                 <div className="dp-stats-kpi-grid">
                   <div className="dp-stats-kpi"><span className="dp-muted">Format</span><strong>{(track.suffix || 'Unknown').toUpperCase()}</strong></div>
                   <div className="dp-stats-kpi"><span className="dp-muted">Bitrate</span><strong>{track.bitRate ? `${track.bitRate} kbps` : '—'}</strong></div>
@@ -1010,163 +1027,16 @@ export const NowPlayingOverlay: React.FC = () => {
           )}
 
           {tab === 'queue' && (
-            <div className="dp-card dp-stack">
-              <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
-                <strong>Playback Queue ({snap.queue.length} tracks)</strong>
-                <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
-                  {activeServer && snap.queue.length > 0 && (
-                    <>
-                      <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleSaveQueueAsPlaylist()}>
-                        <ListPlus size={14} aria-hidden="true" /> Save as Playlist
-                      </button>
-                      <button
-                        type="button"
-                        className="dp-btn dp-btn-sm"
-                        onClick={async () => {
-                          const res = await offlineMusicManager.downloadCollection(snap.queue, activeServer, {
-                            profileScope,
-                            quality: musicCfg?.downloadQuality ?? 'original',
-                            wifiOnly: musicCfg?.wifiOnlyDownloads ?? true,
-                            maxStorageMb: musicCfg?.maxOfflineStorageMb ?? 2048,
-                            settings,
-                          });
-                          pushToast(`Queue download: ${res.downloaded} saved, ${res.skipped} cached${res.failed ? `, ${res.failed} failed` : ''}`);
-                        }}
-                      >
-                        <Download size={14} aria-hidden="true" /> Download Queue
-                      </button>
-                    </>
-                  )}
-                  {snap.queue.length > 1 && (
-                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => musicPlayer.clearQueue()}>
-                      Clear Upcoming
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Save / Load Playback Queues */}
-              <div className="dp-row" style={{ gap: '0.35rem', flexWrap: 'wrap' }}>
-                <input
-                  className="dp-input"
-                  style={{ flex: 1, minWidth: 160 }}
-                  placeholder="Name this playback queue to save for later…"
-                  value={queueNameDraft}
-                  onChange={(e) => setQueueNameDraft(e.target.value)}
-                />
-                <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" disabled={!snap.queue.length} onClick={() => void handleSaveQueueSnapshot()}>
-                  <Save size={13} /> Save Queue
-                </button>
-              </div>
-              {savedQueues.length > 0 && (
-                <div className="dp-stack" style={{ gap: '0.25rem', padding: '0.45rem', borderRadius: 8, background: 'var(--dp-surface-2)' }}>
-                  <strong style={{ fontSize: '0.78rem' }}>Saved Queues ({savedQueues.length})</strong>
-                  {savedQueues.map((sq) => (
-                    <div key={sq.id} className="dp-row-between" style={{ gap: '0.35rem', fontSize: '0.78rem' }}>
-                      <span>{sq.name} ({sq.tracks.length} tracks)</span>
-                      <div className="dp-row" style={{ gap: '0.25rem' }}>
-                        <button
-                          type="button"
-                          className="dp-btn dp-btn-sm"
-                          onClick={() => {
-                            void musicPlayer.playQueue(sq.tracks, sq.currentIndex, true, { startPositionSec: sq.positionSec });
-                            pushToast(`Restored saved queue "${sq.name}"`);
-                          }}
-                        >
-                          <Play size={11} /> Restore
-                        </button>
-                        <button
-                          type="button"
-                          className="dp-btn dp-btn-sm"
-                          aria-label={`Delete saved queue ${sq.name}`}
-                          onClick={async () => {
-                            await deleteSavedPlaybackQueue(sq.id);
-                            setSavedQueues((prev) => prev.filter((x) => x.id !== sq.id));
-                          }}
-                        >
-                          <Trash2 size={11} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="dp-stack" style={{ gap: '0.35rem' }}>
-                {lastQueuePage > 0 && (
-                  <div className="dp-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }} aria-label="Queue pages">
-                    <button type="button" className="dp-btn dp-btn-sm" disabled={activeQueuePage === 0}
-                      onClick={() => setQueuePage(activeQueuePage - 1)}>Previous tracks</button>
-                    <span className="dp-muted" role="status">{(firstQueueIndex + 1).toLocaleString()}–{Math.min(firstQueueIndex + QUEUE_PAGE_SIZE, snap.queue.length).toLocaleString()} of {snap.queue.length.toLocaleString()}</span>
-                    <button type="button" className="dp-btn dp-btn-sm" disabled={activeQueuePage === lastQueuePage}
-                      onClick={() => setQueuePage(activeQueuePage + 1)}>Next tracks</button>
-                    <button type="button" className="dp-btn dp-btn-sm" disabled={activeQueuePage === currentTrackPage}
-                      onClick={() => setQueuePage(currentTrackPage)}>Current track</button>
-                  </div>
-                )}
-                {snap.queue.slice(firstQueueIndex, firstQueueIndex + QUEUE_PAGE_SIZE).map((qt, offset) => {
-                  const idx = firstQueueIndex + offset;
-                  const qRating = musicRatings.getCachedHalfStars(profileScope, qt.serverId, qt.id);
-                  return (
-                    <div key={qt.queueEntryId ?? `${qt.id}_${idx}`} className={`dp-music-track-row ${idx === snap.currentIndex ? 'is-playing' : ''}`}>
-                      <MusicArtwork
-                        profileScope={profileScope}
-                        server={activeServer}
-                        settings={settings}
-                        track={qt}
-                        variant="thumb"
-                        size={34}
-                        iconKind="music"
-                      />
-                      <button
-                        type="button"
-                        className="dp-btn dp-btn-sm"
-                        style={{ flex: 1, justifyContent: 'flex-start', textAlign: 'left', minWidth: 150 }}
-                        onClick={() => void musicPlayer.playQueuedTrack(idx)}
-                      >
-                        <span>
-                          {idx === snap.currentIndex ? '▶ ' : `${idx + 1}. `}
-                          <strong>{qt.title}</strong> · <span className="dp-muted">{qt.artist}</span>
-                        </span>
-                      </button>
-                      <StarRatingControl
-                        mode="compact"
-                        halfStars={qRating}
-                        allowHalfStarMinimum={musicCfg?.allowHalfStarMinimum}
-                        showSlider={false}
-                        showQuickButtons={false}
-                        onChange={(nextH) =>
-                          void musicRatings.setRating(profileScope, qt, nextH, {
-                            source: 'planaday',
-                            allowHalfStarMinimum: musicCfg?.allowHalfStarMinimum,
-                            syncToNavidrome: musicCfg?.syncRatingsToNavidrome,
-                            server: activeServer,
-                            settings,
-                          })
-                        }
-                      />
-                      <button type="button" className="dp-btn dp-btn-sm" aria-label="Move up" disabled={idx === 0} onClick={() => musicPlayer.moveQueueItem(idx, idx - 1)}>
-                        <ArrowUp size={13} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="dp-btn dp-btn-sm"
-                        aria-label="Move down"
-                        disabled={idx === snap.queue.length - 1}
-                        onClick={() => musicPlayer.moveQueueItem(idx, idx + 1)}
-                      >
-                        <ArrowDown size={13} aria-hidden="true" />
-                      </button>
-                      <button type="button" className="dp-btn dp-btn-sm" aria-label={`Add ${qt.title} to playlist`} onClick={() => openPlaylistPanel(qt)}>
-                        <ListPlus size={13} aria-hidden="true" />
-                      </button>
-                      <button type="button" className="dp-btn dp-btn-sm" aria-label="Remove from queue" onClick={() => musicPlayer.removeQueueItem(idx)}>
-                        <Trash2 size={13} aria-hidden="true" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <NowPlayingQueue queue={snap.queue} currentIndex={snap.currentIndex} profileScope={profileScope} servers={servers}
+              activeServer={activeServer} settings={settings} musicCfg={musicCfg} scrollParent={scrollRef} pushToast={pushToast}
+              savedQueues={savedQueues} queueName={queueNameDraft} onQueueNameChange={setQueueNameDraft}
+              onSaveQueue={() => void handleSaveQueueSnapshot()}
+              onDeleteSavedQueue={async (id) => {
+                await deleteSavedPlaybackQueue(id);
+                setSavedQueues((prev) => prev.filter((x) => x.id !== id));
+              }}
+              onSaveAsPlaylist={() => void handleSaveQueueAsPlaylist()} onDownloadQueue={() => void handleDownloadQueue()}
+              onOpenDetails={() => setTab('details')} />
           )}
 
           {tab === 'audio' && musicCfg && (

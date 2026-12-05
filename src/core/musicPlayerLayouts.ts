@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { createRecord, updateRecord } from './repository';
-import type { AppSettings, LifeRecord } from './types';
+import type { AppSettings, LifeRecord, MiniPlayerLayoutId, MusicConfig } from './types';
 
 export const playerElements = {
   artwork: 'Artwork', title: 'Song title', artist: 'Artist', album: 'Album and year', quality: 'Audio quality badge',
@@ -166,4 +166,27 @@ export function splitMiniPlayerParts(components: PlayerComponent[], capacity: nu
     inline: visible.filter(item => !overflow.has(item.id)),
     overflow: visible.filter(item => overflow.has(item.id)),
   };
+}
+
+/** Prompt 2.1 (MUSIC-21-14): the built-in mini-player layouts offered in Music settings. */
+export const MINI_PLAYER_LAYOUTS: ReadonlyArray<{ id: MiniPlayerLayoutId; label: string; description: string }> = [
+  { id: 'compact', label: 'Compact', description: 'One row: artwork, title, Play, Next and More, with a thin progress line.' },
+  { id: 'standard', label: 'Standard', description: 'Compact plus a seek bar and Favorite.' },
+  { id: 'expanded', label: 'Expanded', description: 'Standard plus every control chosen below.' },
+  { id: 'collapsed', label: 'Collapsed', description: 'Title and Play only; everything else in More.' },
+];
+
+/**
+ * The mini-player layout in effect: this device's choice for the current presentation mode, then the workspace
+ * setting, then Compact. A custom layout from the layout editor still takes precedence where one is saved.
+ */
+export function resolveMiniPlayerLayout(
+  music: Pick<MusicConfig, 'miniPlayerLayout'> | undefined,
+  byMode: Partial<Record<string, MiniPlayerLayoutId>> | undefined,
+  presentationMode: string,
+): MiniPlayerLayoutId {
+  const device = byMode?.[presentationMode];
+  const known = (value: unknown): value is MiniPlayerLayoutId => MINI_PLAYER_LAYOUTS.some(layout => layout.id === value);
+  if (known(device)) return device;
+  return known(music?.miniPlayerLayout) ? music.miniPlayerLayout : 'compact';
 }

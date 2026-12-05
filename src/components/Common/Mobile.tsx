@@ -29,13 +29,28 @@ export const ActionSheet: React.FC<{
   title: string;
   subtitle?: React.ReactNode;
   actions: ReadonlyArray<SheetAction | 'separator'>;
-}> = ({ open, onClose, title, subtitle, actions }) => (
-  <ModalDialog open={open} onClose={onClose} title={title} sheet>
+}> = ({ open, onClose, title, subtitle, actions }) => {
+  const firstRef = useRef<HTMLButtonElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const firstEnabled = actions.find((action): action is SheetAction => action !== 'separator' && !action.disabled);
+  const move = (event: React.KeyboardEvent) => {
+    const items = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    const target = event.key === 'ArrowDown' ? items[(index + 1) % items.length]
+      : event.key === 'ArrowUp' ? items[(index - 1 + items.length) % items.length]
+        : event.key === 'Home' ? items[0] : event.key === 'End' ? items[items.length - 1] : undefined;
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+  };
+  return (
+  <ModalDialog open={open} onClose={onClose} title={title} sheet initialFocusRef={firstRef}>
     {subtitle && <div className="dp-sheet-subtitle">{subtitle}</div>}
-    <div className="dp-action-sheet" role="menu" aria-label={title}>
+    <div ref={listRef} className="dp-action-sheet" role="menu" aria-label={title} onKeyDown={move}>
       {actions.map((action, index) => action === 'separator'
         ? <hr key={`separator-${index}`} className="dp-action-sheet-separator" />
         : <button
+            ref={action === firstEnabled ? firstRef : undefined}
             key={action.id}
             type="button"
             role={action.pressed === undefined ? 'menuitem' : 'menuitemcheckbox'}
@@ -55,7 +70,8 @@ export const ActionSheet: React.FC<{
           </button>)}
     </div>
   </ModalDialog>
-);
+  );
+};
 
 /** Confirmation for a destructive or far-reaching operation, stating exactly what will happen. */
 export const ConfirmSheet: React.FC<{

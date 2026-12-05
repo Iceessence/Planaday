@@ -91,6 +91,8 @@ export interface MusicPlayerSnapshot {
   nowPlayingOpen: boolean;
   queueDrawerOpen: boolean;
   nowPlayingDetails?: boolean;
+  /** Prompt 2.1: the Now Playing destination requested when it was opened. */
+  nowPlayingView?: 'player' | 'details' | 'stats' | 'queue';
   quickRateOpen: boolean;
   activeRadioSeed: RadioSeed | null;
   activePlaylistId: string | null;
@@ -3337,10 +3339,11 @@ class PlanadayMusicPlayerStore {
     this.emit();
   }
 
-  public setNowPlayingOpen(open: boolean, tab: 'player' | 'details' | 'queue' = 'player'): void {
+  public setNowPlayingOpen(open: boolean, tab: 'player' | 'details' | 'stats' | 'queue' = 'player'): void {
     this.state.nowPlayingOpen = open;
     this.state.queueDrawerOpen = open && tab === 'queue';
     this.state.nowPlayingDetails = open && tab === 'details';
+    this.state.nowPlayingView = open ? tab : 'player';
     if (typeof document !== 'undefined') {
       if (open) document.documentElement.setAttribute('data-now-playing-open', 'true');
       else document.documentElement.removeAttribute('data-now-playing-open');

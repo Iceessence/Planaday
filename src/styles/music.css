@@ -452,7 +452,31 @@
 .dp-music-miniplayer .dp-music-icon-btn { min-width: 44px; min-height: 44px; }
 .dp-mini-hidden { align-self: end; margin: 0.25rem 0.75rem; min-height: 44px; }
 
-.dp-music-miniplayer.layout-collapsed { grid-template-columns: minmax(0, 1fr) auto; }
+/* Prompt 2.1 (MUSIC-21-14): Compact and Collapsed are one row with a thin progress line; Standard adds a seek row;
+   Expanded adds the chosen controls. Titles wrap to two lines instead of being cut off. */
+.dp-music-miniplayer { position: relative; }
+.dp-music-miniplayer.layout-collapsed,
+.dp-music-miniplayer.layout-compact { grid-template-columns: minmax(0, 1fr) auto; padding-block: 0.4rem 0.3rem; }
+.dp-mini-line {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: color-mix(in oklch, var(--dp-accent) 18%, transparent);
+  pointer-events: none;
+}
+.dp-mini-line > span { display: block; height: 100%; background: var(--dp-accent); transition: width 240ms linear; }
+:root[data-reduced-motion='true'] .dp-mini-line > span { transition: none; }
+.dp-music-miniplayer:is(.layout-compact, .layout-standard, .layout-collapsed) .dp-mini-track-text > strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+@media (min-width: 721px) {
+  .dp-music-miniplayer.layout-standard { grid-template-columns: minmax(7rem, 1fr) auto minmax(6rem, 1.2fr); }
+}
 .dp-music-miniplayer.layout-expanded { grid-template-columns: minmax(0, 1fr) auto auto; }
 .dp-music-miniplayer.layout-expanded .dp-mini-progress { grid-row: 2; grid-column: 1 / -1; }
 .dp-music-miniplayer.mobile-sidebar-fallback { display: none; }
@@ -480,7 +504,6 @@
   .dp-music-miniplayer.layout-expanded { grid-template-columns: minmax(0, 1fr) auto; }
   .dp-mini-progress { grid-column: 1 / -1; }
   .dp-mini-options { grid-column: 1 / -1; justify-content: center; }
-  .dp-music-miniplayer.layout-compact .dp-mini-options { justify-content: start; }
 }
 
 @media (max-height: 480px) {
@@ -488,15 +511,14 @@
     max-height: 35dvh;
     overflow-y: auto;
   }
-  .dp-music-miniplayer.layout-compact .dp-mini-options { display: none; }
   :root:not([data-mobile-layout='desktop_zoom']) .dp-main-col:has(> .pos-bottom) > .dp-content {
     padding-block-end: 0.5rem;
   }
 }
 
 @media (max-height: 480px) and (min-width: 500px) {
-  .dp-music-miniplayer.layout-compact { grid-template-columns: minmax(0, 1fr) auto minmax(5rem, 1fr); }
-  .dp-music-miniplayer.layout-compact .dp-mini-progress { grid-column: auto; }
+  .dp-music-miniplayer.layout-standard { grid-template-columns: minmax(0, 1fr) auto minmax(5rem, 1fr); }
+  .dp-music-miniplayer.layout-standard .dp-mini-progress { grid-column: auto; }
 }
 
 .dp-music-miniplayer.pos-topbar {
@@ -1639,3 +1661,144 @@ dialog.dp-quick-rate-dialog::backdrop {
 .dp-custom-preview .dp-custom-item[data-dragging='true'] { opacity: 0.45; }
 .dp-custom-preview .dp-custom-item[data-drop-target='true'] { outline: 2px dashed var(--dp-accent); outline-offset: 2px; }
 .dp-custom-preview .dp-custom-item { touch-action: none; cursor: grab; }
+
+/* Prompt 2.1 (MUSIC-21-15): the Now Playing queue. Fixed-height rows are positioned inside a spacer as tall as the
+   whole queue, so only the rows in view are rendered. */
+.dp-queue-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  font-size: 0.84rem;
+}
+.dp-queue-summary strong { font-variant-numeric: tabular-nums; }
+.dp-queue-actions,
+.dp-queue-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.45rem;
+}
+.dp-queue-save-name { flex: 1 1 14rem; gap: 0.2rem; }
+.dp-queue-save-name > span { font-size: 0.82rem; font-weight: 600; }
+.dp-queue-saved { padding: 0.45rem; border-radius: 8px; background: var(--dp-surface-2); }
+.dp-queue-saved > summary { min-height: 36px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 0.86rem; }
+.dp-queue-saved-row { display: flex; align-items: center; gap: 0.35rem; min-height: 44px; font-size: 0.84rem; }
+.dp-queue-saved-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dp-queue-list { position: relative; contain: layout; }
+.dp-queue-header,
+.dp-queue-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+}
+.dp-queue-header {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 36px;
+  padding: 0 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--dp-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-align: start;
+}
+.dp-queue-header-toggle { cursor: pointer; }
+.dp-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  height: 56px;
+  padding: 0 0.1rem;
+  border-radius: var(--dp-radius-md, 10px);
+  background: var(--dp-paper);
+  transition: transform 120ms ease;
+}
+.dp-queue-row.is-current { background: color-mix(in oklch, var(--dp-accent) 14%, var(--dp-paper)); }
+.dp-queue-row.is-history .dp-queue-row-text { opacity: 0.72; }
+.dp-queue-row.is-dragging { z-index: 2; transition: none; box-shadow: 0 6px 18px rgb(0 0 0 / 0.22); }
+:root[data-reduced-motion='true'] .dp-queue-row { transition: none; }
+.dp-queue-row-main {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 52px;
+  padding: 0 0.3rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.dp-queue-row-text { display: flex; flex-direction: column; min-width: 0; }
+.dp-queue-row-title,
+.dp-queue-row-subtitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dp-queue-row-title { font-weight: 600; }
+.dp-queue-row-subtitle { color: var(--dp-muted); font-size: 0.8rem; }
+.dp-queue-handle { touch-action: none; cursor: grab; }
+.dp-queue-row.is-dragging .dp-queue-handle { cursor: grabbing; }
+
+/* Prompt 2.1 (MUSIC-21-16): download counts, each measured and shown separately. */
+.dp-download-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.85rem;
+  margin-block: 0.2rem;
+  font-size: 0.86rem;
+}
+.dp-download-counts strong { font-variant-numeric: tabular-nums; }
+
+/* Prompt 2.1: the Now Playing title wraps instead of being cut off; a tap shows all of it. */
+.dp-now-playing-track h2.dp-now-playing-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.dp-now-playing-track h2.dp-now-playing-title[data-expanded] { -webkit-line-clamp: unset; display: block; }
+.dp-now-playing-artist,
+.dp-now-playing-album { white-space: normal; overflow-wrap: anywhere; }
+
+/* Prompt 2.1 (MUSIC-21-17, MUSIC-21-18): song information, grouped. */
+.dp-music-info { display: flex; flex-direction: column; gap: 0.6rem; }
+.dp-music-info h3 { margin: 0 0 0.3rem; font-size: 0.86rem; }
+.dp-music-info-title { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.dp-music-info-title > span { font-size: 0.78rem; }
+.dp-music-info-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: color-mix(in oklch, var(--dp-accent) 10%, var(--dp-paper));
+  font-size: 0.84rem;
+}
+.dp-music-info details > summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 0.86rem; }
+.dp-music-info-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.35rem 0.8rem;
+  margin: 0;
+}
+.dp-music-info-list > div { display: flex; flex-direction: column; min-width: 0; }
+.dp-music-info-list dt { color: var(--dp-muted); font-size: 0.76rem; }
+.dp-music-info-list dd { margin: 0; overflow-wrap: anywhere; font-size: 0.88rem; }
+.dp-music-info-list > .is-unknown dd { color: var(--dp-muted); font-style: italic; }
+.dp-music-info-footnote { font-size: 0.78rem; margin: 0.4rem 0 0; }
+.dp-music-info-choice { columns: 2 10rem; }
+.dp-music-info-choice > legend { font-weight: 600; }

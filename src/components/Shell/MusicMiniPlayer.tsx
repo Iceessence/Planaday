@@ -7,9 +7,12 @@ import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { getServersForActiveProfile, type NavidromeTrack } from '../../core/navidrome';
 import { flushProviderPlaylists, loadProviderPlaylists } from '../../core/musicPlaylists';
 import { MUSIC_PLAYLIST_PANEL_EVENT, openPlaylistPanel } from '../../core/musicPlaylistPanel';
-import { currentPlayerLayout, miniInlineCapacity, playerElements, playerLayoutStyle, splitMiniPlayerParts, type PlayerElement } from '../../core/musicPlayerLayouts';
+import { musicInfoFieldsFor, musicInfoLine } from '../../core/musicInfoFields';
+import { isPlaceholderMetadata } from '../../core/musicLibraryIdentity';
+import { currentPlayerLayout, resolveMiniPlayerLayout, miniInlineCapacity, playerElements, playerLayoutStyle, splitMiniPlayerParts, type PlayerElement } from '../../core/musicPlayerLayouts';
 import { getOfflineProfileScope, offlineMusicManager } from '../../core/offlineMusic';
 import { shellPartRef } from '../../core/shellInsets';
+import { ActionSheet } from '../Common/Mobile';
 import type { MusicConfig, NavView } from '../../core/types';
 import { MusicArtwork } from '../../modules/music/MusicArtwork';
 import '../../styles/music.css';
@@ -36,42 +39,25 @@ export const miniPlayerControlOptions = [
 
 type MenuAction = { id: string; label: string; icon: React.ReactNode; action: () => void; pressed?: boolean };
 
-/** Prompt 1.10E: the mini player's More menu. Keyboard: arrows move, Escape closes and returns focus. */
-export const MiniOverflowMenu: React.FC<{ actions: MenuAction[] }> = ({ actions }) => {
+/**
+ * Prompt 2.1 (MUSIC-21-06/07): the mini player's More actions open a readable bottom sheet (full labels and icons,
+ * one per row) instead of a narrow menu that clipped Download Song, Details and Statistics and covered controls.
+ * Arrow keys move between actions; closing returns focus to the More button. The sheet is portalled to the document
+ * so a hidden or scrolled player can never hide it.
+ */
+export const MiniOverflowMenu: React.FC<{ actions: MenuAction[]; title?: string; subtitle?: React.ReactNode }> = ({ actions, title = 'Song actions', subtitle }) => {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement | null>(null);
-  const menu = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"], [role="menuitemcheckbox"]')?.focus();
-    const outside = (event: PointerEvent) => {
-      if (!menu.current?.contains(event.target as Node) && !toggle.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [open]);
   if (!actions.length) return null;
-  const close = () => { setOpen(false); toggle.current?.focus(); };
+  const close = () => {
+    setOpen(false);
+    toggle.current?.focus();
+  };
   return <div className="dp-mini-more">
-    <button ref={toggle} type="button" className="dp-music-icon-btn" aria-label="More actions" aria-haspopup="menu" aria-expanded={open}
-      onClick={() => setOpen(value => !value)}><MoreHorizontal size={18} aria-hidden="true" /></button>
-    {open && <div ref={menu} className="dp-card dp-mini-more-menu" role="menu" aria-label="More mini player actions" onKeyDown={event => {
-      const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
-      const index = items.indexOf(document.activeElement as HTMLButtonElement);
-      if (event.key === 'Escape') { event.preventDefault(); close(); }
-      else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
-      } else if (event.key === 'Home' || event.key === 'End') {
-        event.preventDefault();
-        items[event.key === 'Home' ? 0 : items.length - 1]?.focus();
-      }
-    }}>
-      {actions.map(item => <button key={item.id} type="button" role={item.pressed === undefined ? 'menuitem' : 'menuitemcheckbox'}
-        aria-checked={item.pressed} onClick={() => { setOpen(false); item.action(); }}>
-        {item.icon}<span>{item.label}</span>
-      </button>)}
-    </div>}
+    <button ref={toggle} type="button" className="dp-music-icon-btn" aria-label="More actions" aria-haspopup="dialog" aria-expanded={open}
+      onClick={() => setOpen(true)}><MoreHorizontal size={18} aria-hidden="true" /></button>
+    {open && typeof document !== 'undefined' && createPortal(<ActionSheet open onClose={close} title={title} subtitle={subtitle}
+      actions={actions.map(item => ({ id: item.id, label: item.label, icon: item.icon, pressed: item.pressed, onSelect: item.action }))} />, document.body)}
   </div>;
 };
 
@@ -209,6 +195,13 @@ function formatTime(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
+/** Prompt 2.1: the thin, non-interactive progress line of the Compact and Collapsed layouts. */
+const MiniPlayerLine: React.FC = React.memo(() => {
+  const { durationSec, positionSec } = useSyncExternalStore(musicPlayer.subscribeProgress, musicPlayer.getSnapshot);
+  const percent = durationSec > 0 ? Math.min(100, Math.max(0, (positionSec / durationSec) * 100)) : 0;
+  return <span className="dp-mini-line" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span>;
+});
+
 const MiniPlayerProgress: React.FC = React.memo(() => {
   const { durationSec, positionSec } = useSyncExternalStore(musicPlayer.subscribeProgress, musicPlayer.getSnapshot);
   const position = Math.min(durationSec, positionSec);
@@ -224,14 +217,14 @@ const MiniPlayerProgress: React.FC = React.memo(() => {
 });
 
 export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }> = React.memo(({ slot }) => {
-  const { settings, records, pushToast } = useApp();
+  const { settings, records, pushToast, devicePrefs, presentationMode } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
   useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
   // Prompt 2.1: the bottom player reports its measured height to the canonical shell insets.
   const region = slot === 'bottom' ? shellPartRef('player') : undefined;
   const music = settings.musicConfig;
   const position = music?.miniPlayerPosition ?? 'bottom';
-  const layout = music?.miniPlayerLayout ?? 'compact';
+  const layout = resolveMiniPlayerLayout(music, devicePrefs.miniPlayerLayoutByMode, presentationMode);
   const controls = music?.miniPlayerControls ?? defaultMiniPlayerControls;
   const custom = currentPlayerLayout(settings, records, 'mini');
   const profileScope = getOfflineProfileScope(settings);
@@ -321,54 +314,63 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
     </div>;
   }
 
-  const shown = (id: string) => layout !== 'collapsed' && controls.includes(id as never);
-  const legacyMenu: MenuAction[] = [
+  // Prompt 2.1 (MUSIC-21-14): the built-in layouts. Each shows a fixed set of direct controls; every other action
+  // stays one tap away in the More sheet, so nothing is clipped or lost at any width.
+  const wide = layout === 'standard' || layout === 'expanded';
+  const inline = (id: string) => layout === 'expanded' ? controls.includes(id as never) : layout === 'standard' && id === 'favorite' && controls.includes('favorite');
+  const showArtwork = layout !== 'collapsed' && controls.includes('artwork');
+  const moreActions: MenuAction[] = [
+    ...(!wide ? [{ id: 'previous', label: 'Previous track', icon: <SkipBack size={18} aria-hidden="true" />, action: () => void musicPlayer.previous() }] : []),
+    ...(layout === 'collapsed' ? [{ id: 'next', label: 'Next track', icon: <SkipForward size={18} aria-hidden="true" />, action: () => void musicPlayer.next() }] : []),
+    ...(layout !== 'expanded' ? [{ id: 'playlist', label: 'Add to Playlist', icon: <ListPlus size={18} aria-hidden="true" />, action: () => openPlaylist(track) }] : []),
+    ...(!inline('favorite') ? [{ id: 'favorite', label: track.starred ? 'Remove from favorites' : 'Add to favorites', icon: <Heart size={18} aria-hidden="true" />, action: () => void toggleFavorite(), pressed: Boolean(track.starred) }] : []),
+    ...(!inline('rating') ? [{ id: 'rating', label: halfStars ? `Rate song (currently ${formatHalfStars(halfStars)})` : 'Rate song', icon: <Star size={18} aria-hidden="true" />, action: () => musicPlayer.setQuickRateOpen(true) }] : []),
     { id: 'download', label: currentDownload.offline ? 'Available offline' : 'Download song',
-      icon: currentDownload.offline ? <CheckCircle2 size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />, action: () => void currentDownload.download() },
-    ...(layout === 'collapsed' ? [
-      { id: 'previous', label: 'Previous track', icon: <SkipBack size={16} aria-hidden="true" />, action: () => void musicPlayer.previous() },
-      { id: 'next', label: 'Next track', icon: <SkipForward size={16} aria-hidden="true" />, action: () => void musicPlayer.next() },
-    ] : []),
-    ...(!shown('favorite') ? [{ id: 'favorite', label: 'Favorite song', icon: <Heart size={16} aria-hidden="true" />, action: () => void toggleFavorite(), pressed: Boolean(track.starred) }] : []),
-    ...(!shown('rating') ? [{ id: 'rating', label: halfStars ? `Rate song, currently ${formatHalfStars(halfStars)}` : 'Rate song', icon: <Star size={16} aria-hidden="true" />, action: () => musicPlayer.setQuickRateOpen(true) }] : []),
-    ...(!shown('shuffle') ? [{ id: 'shuffle', label: 'Shuffle', icon: <Shuffle size={16} aria-hidden="true" />, action: () => musicPlayer.toggleShuffle(), pressed: snap.shuffle }] : []),
-    ...(!shown('repeat') ? [{ id: 'repeat', label: `Repeat ${snap.repeatMode}`, icon: <Repeat size={16} aria-hidden="true" />, action: () => musicPlayer.cycleRepeatMode() }] : []),
-    ...(!shown('queue') ? [{ id: 'queue', label: 'Open playback queue', icon: <ListMusic size={16} aria-hidden="true" />, action: () => musicPlayer.setNowPlayingOpen(true, 'queue') }] : []),
-    { id: 'details', label: 'Details & Stats', icon: <BarChart3 size={16} aria-hidden="true" />, action: () => musicPlayer.setNowPlayingOpen(true, 'details') },
+      icon: currentDownload.offline ? <CheckCircle2 size={18} aria-hidden="true" /> : <Download size={18} aria-hidden="true" />, action: () => void currentDownload.download() },
+    ...(!inline('shuffle') ? [{ id: 'shuffle', label: 'Shuffle', icon: <Shuffle size={18} aria-hidden="true" />, action: () => musicPlayer.toggleShuffle(), pressed: snap.shuffle }] : []),
+    ...(!inline('repeat') ? [{ id: 'repeat', label: `Repeat: ${snap.repeatMode === 'one' ? 'this song' : snap.repeatMode === 'all' ? 'all' : 'off'}`, icon: snap.repeatMode === 'one' ? <Repeat1 size={18} aria-hidden="true" /> : <Repeat size={18} aria-hidden="true" />, action: () => musicPlayer.cycleRepeatMode() }] : []),
+    ...(!inline('queue') ? [{ id: 'queue', label: 'Queue', icon: <ListMusic size={18} aria-hidden="true" />, action: () => musicPlayer.setNowPlayingOpen(true, 'queue') }] : []),
+    { id: 'details', label: 'Details', icon: <Music2 size={18} aria-hidden="true" />, action: () => musicPlayer.setNowPlayingOpen(true, 'details') },
+    { id: 'stats', label: 'Statistics', icon: <BarChart3 size={18} aria-hidden="true" />, action: () => musicPlayer.setNowPlayingOpen(true, 'stats') },
   ];
+  const more = <MiniOverflowMenu actions={moreActions} subtitle={<>{track.title} · {track.artist}</>} />;
   return (
     <div ref={region} className={`dp-music-miniplayer pos-${slot} layout-${layout}${sidebarFallback ? ' mobile-sidebar-fallback' : ''}`}
       role="region" aria-label="Music mini-player">
+      {!wide && <MiniPlayerLine />}
       <button type="button" className="dp-mini-track" onClick={() => musicPlayer.setNowPlayingOpen(true)}
-        aria-label={`Open Now Playing for ${track.title} by ${track.artist}`}>
-        {layout !== 'collapsed' && controls.includes('artwork') && <MusicArtwork
+        aria-label={`Open Now Playing for ${track.title} by ${track.artist}`} title={`${track.title} — ${track.artist}`}>
+        {showArtwork && <MusicArtwork
           profileScope={profileScope} server={server} settings={settings} track={track}
           resolvedOverride={snap.currentArtwork} variant="thumb" size={40} iconKind="music" />}
         <span className="dp-mini-track-text">
           <strong>{track.title}</strong>
-          <span className="dp-muted">{track.artist}{snap.playingOffline ? ' · Offline' : ''}</span>
+          <span className="dp-muted">{musicInfoLine(musicInfoFieldsFor(music?.infoFields, 'mini'), track, {
+            playingOffline: snap.playingOffline, downloaded: currentDownload.offline, pipeline: snap.pipelineInfo || undefined, serverName: server?.name, halfStars,
+          }) || (isPlaceholderMetadata(track.artist) ? 'Unknown artist' : track.artist)}{snap.playingOffline ? ' · Offline' : ''}</span>
         </span>
       </button>
       <div className="dp-mini-transport">
-        <button type="button" className="dp-music-icon-btn" aria-label="Add to Playlist" onClick={() => openPlaylist(track)}><ListPlus size={18} /></button>
-        {layout !== 'collapsed' && <button type="button" className="dp-music-icon-btn" aria-label="Previous track" onClick={() => void musicPlayer.previous()}><SkipBack size={17} /></button>}
+        {layout === 'expanded' && <button type="button" className="dp-music-icon-btn" aria-label="Add to Playlist" onClick={() => openPlaylist(track)}><ListPlus size={18} /></button>}
+        {wide && <button type="button" className="dp-music-icon-btn" aria-label="Previous track" onClick={() => void musicPlayer.previous()}><SkipBack size={17} /></button>}
         <button type="button" className="dp-music-icon-btn primary" aria-label={isPlaying ? 'Pause music' : 'Play music'} onClick={() => void musicPlayer.togglePlayPause()}>
           {isPlaying ? <Pause size={18} /> : <Play size={18} />}
         </button>
         {layout !== 'collapsed' && <button type="button" className="dp-music-icon-btn" aria-label="Next track" onClick={() => void musicPlayer.next()}><SkipForward size={17} /></button>}
-        {layout === 'collapsed' && <MiniOverflowMenu actions={legacyMenu} />}
+        {layout === 'standard' && inline('favorite') && <button type="button" className="dp-music-icon-btn" aria-label="Favorite song" aria-pressed={Boolean(track.starred)} onClick={() => void toggleFavorite()}><Heart size={16} fill={track.starred ? 'currentColor' : 'none'} /></button>}
+        {layout !== 'expanded' && more}
       </div>
-      {layout !== 'collapsed' && controls.includes('progress') && <MiniPlayerProgress />}
-      {layout !== 'collapsed' && <div className="dp-mini-options">
-        {controls.includes('favorite') && <button type="button" className="dp-music-icon-btn" aria-label="Favorite song" aria-pressed={Boolean(track.starred)} onClick={() => void toggleFavorite()}><Heart size={16} fill={track.starred ? 'currentColor' : 'none'} /></button>}
-        {controls.includes('rating') && <button type="button" className="dp-music-icon-btn" aria-label={halfStars ? `Rate song, currently ${formatHalfStars(halfStars)}` : 'Rate song'}
+      {wide && controls.includes('progress') && <MiniPlayerProgress />}
+      {layout === 'expanded' && <div className="dp-mini-options">
+        {inline('favorite') && <button type="button" className="dp-music-icon-btn" aria-label="Favorite song" aria-pressed={Boolean(track.starred)} onClick={() => void toggleFavorite()}><Heart size={16} fill={track.starred ? 'currentColor' : 'none'} /></button>}
+        {inline('rating') && <button type="button" className="dp-music-icon-btn" aria-label={halfStars ? `Rate song, currently ${formatHalfStars(halfStars)}` : 'Rate song'}
           onClick={() => musicPlayer.setQuickRateOpen(true)}><Star size={16} fill={halfStars ? 'currentColor' : 'none'} />{halfStars > 0 && <span>{halfStars / 2}</span>}</button>}
-        {controls.includes('shuffle') && <button type="button" className={`dp-music-icon-btn${snap.shuffle ? ' primary' : ''}`} aria-label="Shuffle" aria-pressed={snap.shuffle} onClick={() => musicPlayer.toggleShuffle()}><Shuffle size={16} /></button>}
-        {controls.includes('repeat') && <button type="button" className={`dp-music-icon-btn${snap.repeatMode !== 'off' ? ' primary' : ''}`} aria-label={`Repeat ${snap.repeatMode}`} onClick={() => musicPlayer.cycleRepeatMode()}>
+        {inline('shuffle') && <button type="button" className={`dp-music-icon-btn${snap.shuffle ? ' primary' : ''}`} aria-label="Shuffle" aria-pressed={snap.shuffle} onClick={() => musicPlayer.toggleShuffle()}><Shuffle size={16} /></button>}
+        {inline('repeat') && <button type="button" className={`dp-music-icon-btn${snap.repeatMode !== 'off' ? ' primary' : ''}`} aria-label={`Repeat ${snap.repeatMode}`} onClick={() => musicPlayer.cycleRepeatMode()}>
           {snap.repeatMode === 'one' ? <Repeat1 size={16} /> : <Repeat size={16} />}
         </button>}
-        {controls.includes('queue') && <button type="button" className="dp-music-icon-btn" aria-label="Open playback queue" onClick={() => musicPlayer.setNowPlayingOpen(true, 'queue')}><ListMusic size={16} /></button>}
-        <MiniOverflowMenu actions={legacyMenu} />
+        {inline('queue') && <button type="button" className="dp-music-icon-btn" aria-label="Open playback queue" onClick={() => musicPlayer.setNowPlayingOpen(true, 'queue')}><ListMusic size={16} /></button>}
+        {more}
       </div>}
     </div>
   );

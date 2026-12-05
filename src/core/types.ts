@@ -1271,6 +1271,9 @@ export interface EventCategoryDef {
 
 export type ChimeStyle = 'soft' | 'bell' | 'marimba' | 'classic_alarm' | 'woodblock' | 'bright';
 
+/** Prompt 2.1 (MUSIC-21-14): the built-in mini-player layouts, from smallest to largest. */
+export type MiniPlayerLayoutId = 'collapsed' | 'compact' | 'standard' | 'expanded';
+
 export type MobileLayoutMode = 'adaptive' | 'portrait' | 'portrait_landscape' | 'desktop_zoom';
 
 export type ChronometerNotificationAction =
@@ -1826,7 +1829,10 @@ export interface MusicConfig {
   visualizerEnabled: boolean;
   visualizerStyle: 'bars' | 'wave' | 'ambient';
   miniPlayerPosition: 'bottom' | 'sidebar' | 'topbar' | 'hidden';
-  miniPlayerLayout?: 'expanded' | 'compact' | 'collapsed';
+  /** Prompt 2.1: Standard joins the built-in layouts. A device may choose its own per presentation mode (DeviceLocalPrefs). */
+  miniPlayerLayout?: MiniPlayerLayoutId;
+  /** Prompt 2.1 (MUSIC-21-18): the song information each surface shows, in order. */
+  infoFields?: Partial<Record<import('./musicInfoFields').MusicInfoSurface, import('./musicInfoFields').MusicInfoFieldId[]>>;
   miniPlayerControls?: Array<'artwork' | 'progress' | 'rating' | 'favorite' | 'shuffle' | 'repeat' | 'queue'>;
   swipeArtworkToSkip?: boolean;
   mediaNotificationDestination?: 'player' | 'track' | 'details' | 'rating' | 'music' | 'previous';

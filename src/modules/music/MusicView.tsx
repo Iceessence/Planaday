@@ -37,6 +37,9 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { defaultMiniPlayerControls, miniPlayerControlOptions } from '../../components/Shell/MusicMiniPlayer';
+import { MINI_PLAYER_LAYOUTS, resolveMiniPlayerLayout } from '../../core/musicPlayerLayouts';
+import { presentationModeDefinition } from '../../core/presentationMode';
+import { MUSIC_INFO_FIELDS, musicInfoFieldsFor } from '../../core/musicInfoFields';
 import { createId, DEFAULT_MUSIC_CONFIG } from '../../core/db';
 import { getBuildDistributionChannel, isFeatureEntitled } from '../../core/entitlements';
 import { musicActionGuard } from '../../core/musicActionGuard';
@@ -58,6 +61,7 @@ import { managedMusicPlaylists, managedPlaylistTracks } from '../../core/musicPl
 import { openPlaylistPanel } from '../../core/musicPlaylistPanel';
 import { loadExcludedDuplicateIds, loadExcludedDuplicateKeys } from '../../core/musicDiagnostics';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { ConfirmSheet } from '../../components/Common/Mobile';
 import {
   computePlaylistStatistics,
   createOrGetMusicEntityNote,
@@ -67,7 +71,7 @@ import { DEFAULT_RADIO_PREFS, generateRadioTracks, type RadioSeed } from '../../
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { loadStoredMusicSyncStatus } from '../../core/musicSync';
 import {
-  buildShuffledTracks, DEFAULT_SHUFFLE_WEIGHTS, getShuffleCycleProgress, SHUFFLE_MODE_CATALOG,
+  buildShuffledTracks, DEFAULT_SHUFFLE_WEIGHTS, getShuffleCycleProgress, loadFailedShuffleKeys, offlineDownloadSummary, SHUFFLE_MODE_CATALOG,
   type ShuffleCycleChoice, type ShuffleCycleProgress,
 } from '../../core/musicShuffle';
 import {
@@ -174,7 +178,7 @@ function fmtBytes(bytes: number): string {
 }
 
 export const MusicView: React.FC = () => {
-  const { settings, patchSettings, pushToast, records, setActiveView, setSelectedNoteId } = useApp();
+  const { settings, patchSettings, pushToast, records, setActiveView, setSelectedNoteId, devicePrefs, patchDevicePrefs, presentationMode } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
   const downloadJobs = useSyncExternalStore(offlineMusicManager.subscribe, offlineMusicManager.getJobsSnapshot);
   const activeFlights = useSyncExternalStore(musicActionGuard.subscribe, musicActionGuard.getSnapshot);
@@ -274,6 +278,24 @@ export const MusicView: React.FC = () => {
     count: 0,
     backend: 'Local Storage',
   });
+  // Prompt 2.1 (MUSIC-21-16): measured download counts and confirmation before clearing, removing or replacing.
+  const [failedOfflineKeys, setFailedOfflineKeys] = useState<Set<string>>(() => new Set());
+  const downloadSummary = useMemo(() => offlineDownloadSummary(offlineRecords, failedOfflineKeys), [offlineRecords, failedOfflineKeys]);
+  const [downloadConfirm, setDownloadConfirm] = useState<null | { title: string; message: React.ReactNode; confirmLabel: string; tone?: 'default' | 'danger'; run: () => Promise<void> }>(null);
+  const [downloadConfirmBusy, setDownloadConfirmBusy] = useState(false);
+  const setConfirmClearDownloads = (open: boolean) => setDownloadConfirm(open ? {
+    title: 'Clear all downloads for this profile?',
+    message: <>
+      <span>{downloadSummary.total.toLocaleString()} downloaded {downloadSummary.total === 1 ? 'song' : 'songs'} ({fmtBytes(offlineUsage.usedBytes)}) will be deleted from this device.</span>
+      <span className="dp-muted">Songs on your music server, playlists, ratings and listening history are not changed. You can download the songs again later.</span>
+    </>,
+    confirmLabel: `Delete ${downloadSummary.total.toLocaleString()} ${downloadSummary.total === 1 ? 'download' : 'downloads'}`,
+    run: async () => {
+      await offlineMusicManager.clearAllProfileDownloads(profileScope);
+      void refreshOffline();
+      pushToast('Cleared all offline music files for this profile.');
+    },
+  } : null);
 
   // Playlist creation & M3U import
   const [newPlaylistName, setNewPlaylistName] = useState('');
@@ -356,12 +378,14 @@ export const MusicView: React.FC = () => {
   }, [catalogVer, profileScope, activeServer?.id]);
 
   const refreshOffline = useCallback(async () => {
-    const [recs, usage] = await Promise.all([
+    const [recs, usage, failed] = await Promise.all([
       offlineMusicManager.listOfflineTracks(profileScope),
       offlineMusicManager.getProfileStorageUsageBytes(profileScope),
+      loadFailedShuffleKeys(profileScope),
     ]);
     setOfflineRecords(recs);
     setOfflineUsage(usage);
+    setFailedOfflineKeys(failed);
   }, [profileScope]);
 
   useEffect(() => {
@@ -2687,9 +2711,17 @@ export const MusicView: React.FC = () => {
         <div className="dp-card dp-stack">
           <div className="dp-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
             <div>
-              <strong>Offline Music Downloads ({offlineUsage.count} verified tracks)</strong>
+              <strong>Offline Music Downloads</strong>
+              {/* Prompt 2.1 (MUSIC-21-16): measured counts, kept apart. */}
+              <div className="dp-download-counts" role="group" aria-label="Download counts">
+                <span><strong>{downloadSummary.verified.toLocaleString()}</strong> verified</span>
+                <span><strong>{downloadSummary.playable.toLocaleString()}</strong> playable</span>
+                {downloadSummary.failedPlayback > 0 && <span><strong>{downloadSummary.failedPlayback.toLocaleString()}</strong> failed to play</span>}
+                {downloadSummary.unverified > 0 && <span><strong>{downloadSummary.unverified.toLocaleString()}</strong> incomplete</span>}
+              </div>
               <div className="dp-muted" style={{ fontSize: '0.8rem' }}>
-                Used: {fmtBytes(offlineUsage.usedBytes)} / {musicCfg.maxOfflineStorageMb} MB · Backend: {offlineUsage.backend} (excluded from Planaday backups &amp; sync!)
+                Storage: {fmtBytes(offlineUsage.usedBytes)} used of {Number(musicCfg.maxOfflineStorageMb).toLocaleString()} MB · {offlineUsage.backend}.
+                Downloaded audio stays on this device: it is not included in Planaday backups or sync.
               </div>
             </div>
             <div className="dp-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -2713,13 +2745,9 @@ export const MusicView: React.FC = () => {
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm"
-                    onClick={async () => {
-                      await offlineMusicManager.clearAllProfileDownloads(profileScope);
-                      void refreshOffline();
-                      pushToast('Cleared all offline music files for this profile.');
-                    }}
+                    onClick={() => setConfirmClearDownloads(true)}
                   >
-                    <Trash2 size={13} aria-hidden="true" /> Clear Profile Downloads
+                    <Trash2 size={13} aria-hidden="true" /> Clear Profile Downloads…
                   </button>
                 </>
               )}
@@ -2812,43 +2840,60 @@ export const MusicView: React.FC = () => {
                         <button
                           type="button"
                           className="dp-btn dp-btn-sm dp-btn-primary"
-                          onClick={async () => {
-                            const res = await musicArtworkManager.repairOfflineArtwork({
-                              profileScope,
-                              servers: profileServers,
-                              settings,
-                              forceRefresh: false,
-                              respectWifiPreference: false,
-                            });
-                            void refreshOffline();
-                            pushToast(
-                              res.cancelled
-                                ? `Artwork repair cancelled (${res.repaired} repaired, ${res.alreadyValid} already valid).`
-                                : `Artwork repair complete: ${res.repaired} repaired, ${res.alreadyValid} valid, ${res.unavailableUpstream} unavailable upstream${res.failed ? `, ${res.failed} failed` : ''}.`
-                            );
-                          }}
+                          onClick={() => setDownloadConfirm({
+                            title: 'Repair missing album covers?',
+                            message: <>
+                              <span>Planaday will look up covers for {coversMissing.toLocaleString()} downloaded {coversMissing === 1 ? 'song' : 'songs'} without a saved cover, using this device's connection even on mobile data.</span>
+                              <span className="dp-muted">Covers already saved, including ones you chose yourself, are kept. Audio files are never downloaded again or changed.</span>
+                            </>,
+                            confirmLabel: 'Repair covers',
+                            tone: 'default',
+                            run: async () => {
+                              const res = await musicArtworkManager.repairOfflineArtwork({
+                                profileScope,
+                                servers: profileServers,
+                                settings,
+                                forceRefresh: false,
+                                respectWifiPreference: false,
+                              });
+                              void refreshOffline();
+                              pushToast(
+                                res.cancelled
+                                  ? `Artwork repair cancelled (${res.repaired} repaired, ${res.alreadyValid} already valid).`
+                                  : `Artwork repair complete: ${res.repaired} repaired, ${res.alreadyValid} valid, ${res.unavailableUpstream} unavailable upstream${res.failed ? `, ${res.failed} failed` : ''}.`
+                              );
+                            },
+                          })}
                         >
-                          <RefreshCw size={13} aria-hidden="true" /> Repair Missing Album Covers
+                          <RefreshCw size={13} aria-hidden="true" /> Repair Missing Album Covers…
                         </button>
                         {selectedTracksForRefresh.length > 0 && (
                           <button
                             type="button"
                             className="dp-btn dp-btn-sm"
-                            onClick={async () => {
-                              const res = await musicArtworkManager.repairOfflineArtwork({
-                                profileScope,
-                                servers: profileServers,
-                                settings,
-                                forceRefresh: true,
-                                trackKeys: Array.from(selectedOfflineArtworkIds),
-                                respectWifiPreference: false,
-                              });
-                              setSelectedOfflineArtworkIds(new Set());
-                              void refreshOffline();
-                              pushToast(`Refreshed ${res.processedTracks} selected track cover(s): ${res.repaired} updated, ${res.failed} failed.`);
-                            }}
+                            onClick={() => setDownloadConfirm({
+                              title: 'Replace the selected covers?',
+                              message: <>
+                                <span>The saved covers of {selectedTracksForRefresh.length.toLocaleString()} selected {selectedTracksForRefresh.length === 1 ? 'song' : 'songs'} will be replaced with the cover your music server provides now.</span>
+                                <span className="dp-muted">A cover you chose yourself is replaced too. Audio files are never downloaded again or changed.</span>
+                              </>,
+                              confirmLabel: `Replace ${selectedTracksForRefresh.length.toLocaleString()} ${selectedTracksForRefresh.length === 1 ? 'cover' : 'covers'}`,
+                              run: async () => {
+                                const res = await musicArtworkManager.repairOfflineArtwork({
+                                  profileScope,
+                                  servers: profileServers,
+                                  settings,
+                                  forceRefresh: true,
+                                  trackKeys: Array.from(selectedOfflineArtworkIds),
+                                  respectWifiPreference: false,
+                                });
+                                setSelectedOfflineArtworkIds(new Set());
+                                void refreshOffline();
+                                pushToast(`Refreshed ${res.processedTracks} selected track cover(s): ${res.repaired} updated, ${res.failed} failed.`);
+                              },
+                            })}
                           >
-                            <RefreshCw size={13} aria-hidden="true" /> Refresh Selected ({selectedTracksForRefresh.length})
+                            <RefreshCw size={13} aria-hidden="true" /> Refresh Selected ({selectedTracksForRefresh.length})…
                           </button>
                         )}
                       </>
@@ -2999,10 +3044,15 @@ export const MusicView: React.FC = () => {
                       type="button"
                       className="dp-btn dp-btn-sm"
                       aria-label={`Remove offline track ${rec.track.title}`}
-                      onClick={async () => {
-                        await offlineMusicManager.removeDownloadedTrack(profileScope, rec.serverId, rec.trackId);
-                        void refreshOffline();
-                      }}
+                      onClick={() => setDownloadConfirm({
+                        title: 'Remove this download?',
+                        message: <span>“{rec.track.title}” by {rec.track.artist} will be deleted from this device. It stays on your music server and in your playlists.</span>,
+                        confirmLabel: 'Remove download',
+                        run: async () => {
+                          await offlineMusicManager.removeDownloadedTrack(profileScope, rec.serverId, rec.trackId);
+                          void refreshOffline();
+                        },
+                      })}
                     >
                       <Trash2 size={13} aria-hidden="true" />
                     </button>
@@ -3011,6 +3061,18 @@ export const MusicView: React.FC = () => {
               })}
             </div>
           )}
+          <ConfirmSheet open={Boolean(downloadConfirm)} title={downloadConfirm?.title ?? ''} message={downloadConfirm?.message}
+            confirmLabel={downloadConfirm?.confirmLabel ?? 'Confirm'} tone={downloadConfirm?.tone ?? 'danger'} busy={downloadConfirmBusy}
+            onCancel={() => setDownloadConfirm(null)}
+            onConfirm={() => {
+              const run = downloadConfirm?.run;
+              if (!run) return;
+              setDownloadConfirmBusy(true);
+              void run().catch(() => pushToast('The operation did not finish. Nothing else was changed.')).finally(() => {
+                setDownloadConfirmBusy(false);
+                setDownloadConfirm(null);
+              });
+            }} />
         </div>
       )}
 
@@ -3146,12 +3208,17 @@ export const MusicView: React.FC = () => {
 
               <label className="dp-stack">
                 <span>Mini-player layout</span>
-                <select className="dp-input" value={musicCfg.miniPlayerLayout ?? 'compact'}
-                  onChange={e => patchMusic({ miniPlayerLayout: e.target.value as MusicConfig['miniPlayerLayout'] })}>
-                  <option value="compact">Compact</option>
-                  <option value="expanded">Expanded</option>
-                  <option value="collapsed">Collapsed</option>
+                <select className="dp-input" aria-describedby="dp-mini-layout-scope"
+                  value={resolveMiniPlayerLayout(musicCfg, devicePrefs.miniPlayerLayoutByMode, presentationMode)}
+                  onChange={e => void patchDevicePrefs({ miniPlayerLayoutByMode: {
+                    ...devicePrefs.miniPlayerLayoutByMode, [presentationMode]: e.target.value as MusicConfig['miniPlayerLayout'],
+                  } })}>
+                  {MINI_PLAYER_LAYOUTS.map(layout => <option key={layout.id} value={layout.id}>{layout.label}</option>)}
                 </select>
+                <small id="dp-mini-layout-scope" className="dp-muted">
+                  {MINI_PLAYER_LAYOUTS.find(layout => layout.id === resolveMiniPlayerLayout(musicCfg, devicePrefs.miniPlayerLayoutByMode, presentationMode))?.description}{' '}
+                  Saved on this device for {presentationModeDefinition(presentationMode).label} mode; other modes and devices keep their own choice.
+                </small>
               </label>
               <label className="dp-stack">
                 <span>Audio source preference</span>
@@ -3177,6 +3244,20 @@ export const MusicView: React.FC = () => {
                   </label>;
                 })}
               </fieldset>
+              {/* Prompt 2.1 (MUSIC-21-18): the song information each surface shows. Unknown values are never filled in. */}
+              {(['mini', 'expanded', 'queue'] as const).map(surface => {
+                const chosen = musicInfoFieldsFor(musicCfg.infoFields, surface);
+                return <fieldset className="dp-stack dp-music-info-choice" key={surface}>
+                  <legend>{surface === 'mini' ? 'Mini player shows' : surface === 'expanded' ? 'Expanded player shows' : 'Queue rows show'}</legend>
+                  {MUSIC_INFO_FIELDS.map(field => <label className="dp-row" key={field.id}>
+                    <input type="checkbox" checked={chosen.includes(field.id)}
+                      onChange={e => patchMusic({ infoFields: { ...musicCfg.infoFields, [surface]: e.target.checked
+                        ? MUSIC_INFO_FIELDS.map(item => item.id).filter(id => id === field.id || chosen.includes(id))
+                        : chosen.filter(id => id !== field.id) } })} />
+                    {field.label}
+                  </label>)}
+                </fieldset>;
+              })}
               {musicPlayer.getSnapshot().backend === 'android_media3' && <label className="dp-stack">
                 <span>Tap music notification to open</span>
                 <select className="dp-input" value={musicCfg.mediaNotificationDestination ?? 'player'}

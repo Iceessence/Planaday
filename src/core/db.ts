@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import { getBuildDistributionChannel, requireCommercialFeature } from './entitlements';
 import type { PresentationModeId } from './presentationMode';
+import type { MiniPlayerLayoutId } from './types';
 import type {
   AiConfig,
   AppSettings,
@@ -1024,6 +1025,8 @@ export interface DeviceLocalPrefs {
   presentationMode?: PresentationModeId;
   /** Prompt 2.1: the user dismissed the Phone Mode recommendation on this Android device. */
   phoneModeRecommendationDismissed?: boolean;
+  /** Prompt 2.1 (MUSIC-21-14): the mini-player layout this device uses in each presentation mode. */
+  miniPlayerLayoutByMode?: Partial<Record<PresentationModeId, MiniPlayerLayoutId>>;
 }
 
 export async function getDevicePrefs(): Promise<DeviceLocalPrefs> {

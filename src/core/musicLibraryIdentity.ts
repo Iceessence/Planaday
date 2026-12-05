@@ -78,9 +78,54 @@ export function resolveArtworkAccountScope(
 }
 
 /**
+ * Prompt 2.1 (MUSIC-21-17): the names a server or Planaday shows when a file has no tag. They are not an identity:
+ * every untagged file shares them, so artwork keyed on them would show one file's cover for all of them.
+ */
+const PLACEHOLDER_METADATA = new Set(['', 'unknown', 'unknown album', 'unknown artist', 'untitled', 'untitled track', 'none', 'n/a']);
+
+export function isPlaceholderMetadata(value: string | undefined | null): boolean {
+  return PLACEHOLDER_METADATA.has(normalizeToken(value).replace(/^[[(<]+/, '').replace(/[\])>]+$/, '').trim());
+}
+
+/**
+ * Whether a track's album identity is unknown: the album tag is missing, or both artist tags are. Only names that
+ * were supplied count; an omitted name says nothing.
+ */
+export function hasUnknownAlbumIdentity(input: { album?: string | null; albumArtist?: string | null; artist?: string | null }): boolean {
+  if (input.album !== undefined && input.album !== null && isPlaceholderMetadata(input.album)) return true;
+  const artistGiven = input.artist !== undefined && input.artist !== null;
+  return artistGiven && isPlaceholderMetadata(input.artist) && isPlaceholderMetadata(input.albumArtist);
+}
+
+/**
+ * Whether a provider cover is the shared cover of an unknown album. For such a track the album's cover (Navidrome
+ * `al-…`, or the album ID itself) belongs to whichever untagged file the server picked; only the file's own cover
+ * (`mf-…` or another track-level ID) can be trusted.
+ */
+export function isUntrustedAlbumCover(
+  coverId: string | undefined | null,
+  track: { albumId?: string | null; album?: string | null; albumArtist?: string | null; artist?: string | null },
+): boolean {
+  const id = String(coverId ?? '').trim();
+  if (!id || !hasUnknownAlbumIdentity(track)) return false;
+  return id.startsWith('al-') || (Boolean(track.albumId) && id === track.albumId);
+}
+
+/** The provider cover ID a track may use, or undefined when it has none it can trust. */
+export function trustedTrackCoverArtId(track: {
+  coverArt?: string | null; albumId?: string | null; album?: string | null; albumArtist?: string | null; artist?: string | null;
+}): string | undefined {
+  const id = String(track.coverArt ?? '').trim();
+  if (!id || isUntrustedAlbumCover(id, track)) return undefined;
+  return id;
+}
+
+/**
  * Canonical album identity within a logical library.
  * Always prefers stable provider albumId; only falls back to albumArtist/artist + album name when albumId is absent.
  * Never keys solely on an album title alone (avoiding collisions across homonymous albums/editions).
+ * Prompt 2.1: a track whose album or artists are untagged has no album identity, so it never borrows another
+ * untagged file's album artwork.
  */
 export function resolveCanonicalAlbumKey(input: {
   albumId?: string | null;
@@ -89,6 +134,7 @@ export function resolveCanonicalAlbumKey(input: {
   artist?: string | null;
   year?: number | null;
 }): string | null {
+  if (hasUnknownAlbumIdentity(input)) return null;
   const id = String(input.albumId ?? '').trim();
   if (id) return `album_id:${id}`;
   const album = normalizeToken(input.album);

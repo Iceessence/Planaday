@@ -14,6 +14,7 @@ import {
 import { extractEmbeddedArtworkFromAudioBytes } from '../src/core/embeddedArtwork';
 import {
   ensureLogicalLibraryId,
+  makeArtworkIndexKey,
   resolveLogicalLibraryId,
   sanitizeArtworkDiagnosticText,
 } from '../src/core/musicLibraryIdentity';
@@ -24,6 +25,7 @@ import {
 import {
   ARTWORK_SOURCE_PRECEDENCE,
   musicArtworkManager,
+  trackToArtworkTarget,
   type ResolvedArtwork,
 } from '../src/core/musicArtwork';
 import { musicPlayer } from '../src/core/musicPlayer';
@@ -1413,5 +1415,49 @@ describe('Prompt 1.7 (MUSIC-ARTWORK-001) — Offline Artwork, Backfill, Security
     const reportText = musicArtworkManager.formatSanitizedDiagnosticsText(diag);
     expect(reportText).toContain('Planaday Artwork Diagnostics');
     expect(reportText).not.toContain('synthetic-test-pass-123');
+  });
+
+  it('Prompt 2.1 (MUSIC-21-17): an untagged song never shows the album cover of another untagged file; tagged albums still share theirs', async () => {
+    const srv = makeServer();
+    const settings = await getOrInitSettings();
+    const valid = await validateAndSanitizeArtwork(makeSyntheticPng(200, 40, 160), { skipBrowserDecode: true });
+    await musicArtworkManager.persistValidatedArtwork({
+      bytes: valid.sanitizedBytes!, mimeType: valid.mimeType!, width: valid.width!, height: valid.height!, sha256: valid.sha256!,
+      sourceKind: 'navidrome_provider', pinned: false,
+    });
+    const now = new Date().toISOString();
+    const row = (scope: 'album' | 'provider' | 'track', entityId: string, providerCoverId?: string) => ({
+      key: makeArtworkIndexKey(profileScope, srv.logicalLibraryId!, scope, entityId), profileScope, logicalLibraryId: srv.logicalLibraryId!,
+      entityScope: scope, entityId, hash: valid.sha256!, revision: `provider:${providerCoverId ?? entityId}`, sourceKind: 'navidrome_provider' as const,
+      status: 'saved' as const, providerCoverId, lastSuccessAt: now, updatedAt: now,
+    });
+    // What earlier versions stored after showing one untagged file's cover: the shared unknown album's keys, and
+    // the same cover under another untagged song's track key.
+    await offlineMusicDb.artworkIndex.bulkPut([
+      row('album', 'album_id:al_unknown', 'al-unknown'),
+      row('provider', 'al-unknown', 'al-unknown'),
+      row('track', 'track_id:tr_untagged_b', 'al-unknown'),
+      row('album', 'album_id:al_synth_1', 'cv_al_synth_1'),
+    ]);
+    const untagged = (id: string, coverArt?: string) => makeTrack(id, {
+      title: 'Holiday Song', album: '[Unknown Album]', albumId: 'al_unknown', artist: '[Unknown Artist]', albumArtist: undefined, coverArt,
+    });
+    const resolve = (track: NavidromeTrack) => musicArtworkManager.resolveArtwork(trackToArtworkTarget(track, {
+      profileScope, server: srv, allowRemoteFetch: false, settings,
+    }));
+    expect(trackToArtworkTarget(untagged('tr_untagged_a', 'al-unknown'), { profileScope, server: srv }).coverArtId).toBeUndefined();
+    const a = await resolve(untagged('tr_untagged_a', 'al-unknown'));
+    expect(a.source).toBe('placeholder');
+    expect(a.hash ?? null).toBeNull();
+    const b = await resolve(untagged('tr_untagged_b', 'al-unknown'));
+    expect(b.source).toBe('placeholder');
+    // A tagged album keeps sharing its cover across its songs.
+    const tagged = await resolve(makeTrack('tr_tagged'));
+    expect(tagged.status).toBe('saved');
+    expect(tagged.hash).toBe(valid.sha256);
+    // An untagged file with its own cover (Navidrome mf-…) still shows it.
+    await offlineMusicDb.artworkIndex.put(row('provider', 'mf-tr_untagged_c', 'mf-tr_untagged_c'));
+    const own = await resolve(untagged('tr_untagged_c', 'mf-tr_untagged_c'));
+    expect(own.status).toBe('saved');
   });
 });

@@ -528,3 +528,42 @@ export async function recordShuffleDeckEvent(
     await offlineMusicDb.shuffleDecks.put(deckForSave(deck));
   }).catch(() => undefined);
 }
+
+/**
+ * Prompt 2.1 (MUSIC-21-16): tracks whose last start failed in any shuffle of this profile. A later successful start
+ * removes a track from the list, so a recovered download is counted as playable again.
+ */
+export async function loadFailedShuffleKeys(profileScope: string): Promise<Set<string>> {
+  const decks = await offlineMusicDb.shuffleDecks.where('profileScope').equals(profileScope).toArray().catch(() => []);
+  return new Set(decks.flatMap(deck => deck.failedKeys ?? []));
+}
+
+export interface OfflineDownloadSummary {
+  /** Every download record of the profile. */
+  total: number;
+  /** Records whose file was written and verified. */
+  verified: number;
+  /** Verified records with a stored file that have not failed to play since their last successful start. */
+  playable: number;
+  /** Records still unverified (an interrupted or failed download). */
+  unverified: number;
+  /** Verified records whose last start failed. */
+  failedPlayback: number;
+}
+
+/** Prompt 2.1 (MUSIC-21-16): the counts the Downloads screen shows, each measured, none estimated. */
+export function offlineDownloadSummary(
+  records: ReadonlyArray<{ verified: boolean; sizeBytes: number; fileUri: string; track: Pick<NavidromeTrack, 'serverId' | 'id'> }>,
+  failedKeys: ReadonlySet<string> = new Set(),
+): OfflineDownloadSummary {
+  let verified = 0;
+  let playable = 0;
+  let failedPlayback = 0;
+  for (const record of records) {
+    if (!record.verified || !(record.sizeBytes > 0)) continue;
+    verified++;
+    if (failedKeys.has(shuffleTrackKey(record.track))) failedPlayback++;
+    else if (record.fileUri) playable++;
+  }
+  return { total: records.length, verified, playable, unverified: records.length - verified, failedPlayback };
+}
