@@ -90,7 +90,7 @@ const ACTIVE_CONTENT_EXT_RE = /\.(?:exe|dll|com|bat|cmd|msi|ps1|vbs|vbe|js|mjs|j
 const KNOWN_RECORD_TYPES: Record<RecordType, true> = {
   task: true, chore: true, habit: true, goal: true, routine: true, event: true, timeblock: true, note: true,
   notebook: true, thought: true, diary: true, life_event: true, countdown: true, alarm: true, timer: true,
-  interval_preset: true, recipe: true, pantry_lot: true, pantry_zone: true, meal_plan: true, food_log: true,
+  interval_preset: true, recipe: true, pantry_lot: true, pantry_zone: true, room: true, meal_plan: true, food_log: true,
   grocery_item: true, person: true, household_member: true, medication: true, workout: true, wellness_log: true,
   bill: true, budget_envelope: true, expense: true, warranty: true, wishlist_item: true, review_card: true,
   media_item: true, hobby_project: true, trip: true, packing_template: true, party: true, gift: true,

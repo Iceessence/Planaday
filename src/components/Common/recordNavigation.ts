@@ -10,6 +10,7 @@ export function recordTypeToView(type: RecordType): NavView {
     case 'task':
       return 'tasks';
     case 'chore':
+    case 'room':
       return 'chores';
     case 'note':
     case 'notebook':

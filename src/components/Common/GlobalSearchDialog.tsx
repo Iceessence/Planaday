@@ -41,7 +41,7 @@ export const GlobalSearchDialog: React.FC = () => {
     if (!em.goals) h.push('goal');
     if (!em.habits) h.push('habit', 'routine');
     if (!em.tasks) h.push('task');
-    if (!em.chores) h.push('chore');
+    if (!em.chores) h.push('chore', 'room');
     if (!em.notes) h.push('note', 'notebook');
     if (!em.thoughts) h.push('thought', 'triage_item');
     if (!em.diary) h.push('diary');

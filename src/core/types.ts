@@ -140,6 +140,7 @@ export type RecordType =
   | 'recipe'
   | 'pantry_lot'
   | 'pantry_zone'
+  | 'room'
   | 'meal_plan'
   | 'food_log'
   | 'grocery_item'
@@ -396,6 +397,8 @@ export interface ChoreDeletedCompletionEntry {
 
 export interface ChorePayload {
   room: string;
+  /** Prompt 2.1: the canonical room record (src/core/choreRooms.ts). Absent on chores saved before 5.1.2. */
+  roomId?: string | null;
   choreMode: 'after_completion' | 'fixed' | 'weekdays' | 'monthly_nth' | 'usage_counter' | 'elapsed_hours' | 'seasonal';
   intervalDays: number;
   usageTarget?: number;
