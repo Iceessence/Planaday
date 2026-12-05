@@ -4,6 +4,20 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 2.0 — 5.1.1
+
+| Gate | Evidence |
+| --- | --- |
+| Source | Started at `88352c0` (5.1.0 checkpoint). Implementation and version `b060873` (first candidate, Android 5172, rejected in packaged acceptance and never published). Correction `c71be0f76c7cdfd60767118ce32e5a85d4c66946` is the release source. Acceptance record `9600292`. Channel input `6e7628a`. `versioning.completedConsolidatedPrompt` stays 1. No database schema change. |
+| Unified prerelease | [v5.1.1-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.1.1-rc.1): signed Android 5174 (certificate `b380fd46…`), Windows x64 portable and Linux amd64 Docker, all from `c71be0f`. `release:assemble` reproduced the accepted APK and portable byte for byte; `release:verify` matched the payloads anonymously to `SHA256SUMS.txt`, the tag commit and the image digest. |
+| Candidate gates | [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/47534813818): 953 passed, 6 opt-in skipped, all builds. [Docker workflow](https://github.com/Iceessence/Planaday/actions/runs/47534815994): eight workers and 32 historical images, 2,654 of 2,654 assertions. Packaged Android 17 and Windows 11 acceptance on these exact candidates before acceptance was recorded. [Verification record](TESTING_AND_VERIFICATION.md#prompt-20-verification) |
+| Docker publication | [Accepted candidate publication](https://github.com/Iceessence/Planaday/actions/runs/47536321932) reused the verified archive without rebuilding. Digest `sha256:fdde73b87fd964d814e73f9890d56fcc7823704714c1636c8daacbf4545d2c6a`, tags `5.1.1` and `sha-c71be0f`. `latest` was not modified. |
+| Verified channel | Dry runs [47536612552](https://github.com/Iceessence/Planaday/actions/runs/47536612552) and [47536738051](https://github.com/Iceessence/Planaday/actions/runs/47536738051), then [promotion](https://github.com/Iceessence/Planaday/actions/runs/47536851689). The signed manifest names 5.1.1 at sequence 7 with `physicalDeviceTesting` pending, and `:verified` names the 5.1.1 digest. |
+| In-app update | Published 5.1.0 → 5.1.1 through Settings → Software Updates on disposable Android 17 and Windows 11 installations: Android installed 5174 through the system confirmation with its first-install time kept; Windows replaced the portable program with the published SHA-256, kept the previous copy and restarted on the same profile. Both reported 5.1.1 installed and up to date. |
+| Records CI | 5.1.1 added as the 33rd historical Docker baseline with the records. Results below. |
+| Owner acceptance | Physical-device testing of 5.1.1 is pending, together with the remaining [Phase 01 owner acceptance checklist](PHASE_01_OWNER_ACCEPTANCE_CHECKLIST.md). Approved restored alarm changes need the 5.1.1 server. Server updates and TrueNAS stay owner controlled; nothing was deployed. |
+| Next step | Stop. Prompt 2.1 needs separate owner authorization. Further releases before 2.4 use 5.1.2 onward; 5.2.0 is reserved for the completion of Prompt 02. |
+
 ## Prompt 1.14 — 5.1.0
 
 | Gate | Evidence |

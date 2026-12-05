@@ -458,6 +458,21 @@
         "snapshot-restore"
       ],
       "measuredSeconds": 11.467
+    },
+    {
+      "version": "5.1.1",
+      "digest": "sha256:fdde73b87fd964d814e73f9890d56fcc7823704714c1636c8daacbf4545d2c6a",
+      "classification": "release",
+      "note": "Prompt 2.0 corrective release. Initial scheduling weight uses the preceding release baseline estimate.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 11.467
     }
   ],
   "excluded": [

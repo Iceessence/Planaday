@@ -1,5 +1,16 @@
 # Database migrations
 
+## Prompt 2.0 corrective state (5.1.1)
+
+Planaday 5.1.1 changes no schema: `dayplana-v2` stays at v30 with the same stores and indexes, the other local databases are unchanged, and the server SQLite schema and sync protocol (2) are unchanged.
+
+- **Held restored alarm changes.** A pending operation can carry an optional `alarmRecovery` object (the local copy kept while held, the choice, the server named at approval and the submission sent). A decision leaves a resolved row with the ID `alarm-recovery:<operation>` and an `alarmRecoveryReceipt` in the existing sync conflict store, so restoring the same backup again does not reopen it. Both are device-only and are not synced.
+- **Damaged records.** Nothing is migrated or rewritten at start-up. Records that cannot be shown stay in `records` unchanged until the person repairs or trashes them; repair writes a normal revision and keeps the original in the existing History store. Damaged incoming copies are kept only in History.
+- **Server.** The push route accepts an optional `restoreAlarm` marker on a single operation and the pull response advertises `alarmRecoveryVersion: 1`. Push validation moved unchanged from `server/db.ts` to `server/syncValidation.ts`.
+- **Rollback.** 5.1.0 ignores the new optional fields. A change still held when a device returns to 5.1.0 would be sent the way 5.1.0 sends it (the KI-114-1 conflict path), and damaged records would again affect 5.1.0's views. Rollback was not exercised; restore a 5.1.0 backup instead if needed. Docker rollback to 5.1.0 is a digest change covered by the Docker matrix.
+
+Verified by the signed Android 5.1.0 → 5.1.1 and Windows portable upgrades with every store compared, and the 5.1.0 backup restored into 5.1.1. [Verification](TESTING_AND_VERIFICATION.md#prompt-20-verification)
+
 ## Prompt 1.10C update state (5.0.23)
 
 Planaday 5.0.23 changes no existing schema: `dayplana-v2` stays at v30, `planaday-offline-music-meta-v1` at v70 and `planaday-connection-diagnostics` at v10, and the server SQLite schema and sync protocol (2) are unchanged. The server code is identical to 5.0.22 apart from its version.
