@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import config from '../release/release-config.json';
+// @ts-expect-error The Node release verifier is plain JavaScript.
 import { compareVersions, planVerification } from '../scripts/ci/docker-verification.mjs';
+// @ts-expect-error The Node version policy is plain JavaScript.
 import { APP_VERSION, RELEASE_TAG, milestoneBatchProblem, nextReleaseVersion, versionPolicyProblems } from '../scripts/release/version-policy.mjs';
 import manifest from '../release/docker-baselines.json';
 import inventory from '../release/verification/docker-assertions.json';
