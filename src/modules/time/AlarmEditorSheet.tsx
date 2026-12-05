@@ -385,7 +385,7 @@ export const AlarmEditorSheet: React.FC<AlarmEditorSheetProps> = ({
                 type="time"
                 aria-label="Alarm time"
                 className="dp-input"
-                style={{ width: 148, fontWeight: 700, fontSize: '1.25rem', fontFamily: 'var(--dp-font-mono)' }}
+                style={{ minWidth: 176, width: 'auto', fontWeight: 700, fontSize: '1.2rem', fontFamily: 'var(--dp-font-mono)' }}
                 value={draft.time}
                 onChange={(e) => updateDraft({ time: e.target.value })}
               />

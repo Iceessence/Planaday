@@ -111,7 +111,7 @@ describe('Full App UI Smoke & Zero-Stub Navigation Check', () => {
       ['Notes & Graph', 'Rich Block / Live-Markdown Notes'],
       ['Thought Inbox', 'Thought Inbox & Selected-Passage Filing'],
       ['Diary & Mood', 'Diary & Personal Reflection'],
-      ['Timers & Pomodoro', 'Complete Time Suite'],
+      ['Timers & Pomodoro', 'Clock & Time Suite'],
       ['Recipes', 'Recipe Library & Smart Clipper'],
       ['Pantry Lots', 'Lot-Based Pantry'],
       ['Meal Planner', 'Weekly Meal Planner'],

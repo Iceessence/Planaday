@@ -14,6 +14,40 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.2',
+    date: '2026-12-05',
+    title: 'Music reliability, Phone Mode, native Back, redesigned Alarms & shared inputs',
+    highlights: [
+      'Offline No-Repeat Shuffle and Continuous Shuffle now cycle cleanly across full downloaded selections without premature stops or boundary repeats, and untagged tracks no longer inherit unrelated album covers.',
+      'Phone Mode joins Simple and Advanced as a per-device presentation mode with full Advanced capability, measured shell insets (no mini-player/navigation overlap), ActionSheet/ConfirmSheet/SegmentedTabs primitives, and native Android predictive Back navigation.',
+      'Clock & Time Suite features Google-Clock-style alarm cards with separate switches, tap-to-edit AlarmEditorSheet with local drafts and validation, a Focus tab (Pomodoro, Soundscapes, Intervals), and per-category notification detail/privacy/action controls.',
+      'Shared input controls eliminate silent numeric clamping ("1 → empty → 25" and zero) across Chores, Alarms, Calendar, Music and Settings, and Chores Location uses one searchable creatable room picker backed by canonical rooms.',
+    ],
+    bugFixes: [
+      'Fixed mini-player and bottom-navigation overlap after keyboard close and at forced mobile widths by measuring live bottom insets with ResizeObserver.',
+      'Fixed offline shuffle decks stopping early or looping small subsets across legacy deck records and Media3 queue windows; offline-only queues never stream missing files.',
+      'Closed three artwork identity leak paths so untagged songs show a neutral placeholder unless the file carries its own embedded or manual cover.',
+      'Fixed AlarmEditorSheet dirty drafts being lost on Back/swipe, prevented keystroke rescheduling, guarded concurrent sync edits, and disabled Save when an alarm is deleted elsewhere.',
+      'Fixed numeric inputs snapping back to defaults when cleared and replaced Chores split room/select entry with one canonical CreatableCombobox.',
+    ],
+    performanceAndSync: [
+      'Virtualized Now Playing Queue renders only visible 56px rows (tested at 20,000 tracks) with drag/keyboard reordering and shuffle-cycle totals.',
+      'Canonical Chores rooms use deterministic workspace-scoped IDs so offline creations of the same room name converge on sync and room renames preserve linked chores and history in one undo step.',
+    ],
+    mobileAndUx: [
+      'Added per-device/per-mode mini-player layouts (Compact, Standard, Expanded, Collapsed), direct Now Playing tabs, 20 customizable music info fields, and full-width ActionSheet menus.',
+      'Added Phone Mode Calendar shell (compact SegmentedTabs, inset-safe FAB, focused event detail sheet) and Nested Settings (categories, live search, Back navigation, #settings/<category> deep links) while keeping Windows desktop layouts intact.',
+      'Added per-category notification detail level, lock-screen privacy, supported quick actions within Android limits, and direct access to Android System Notification Settings.',
+    ],
+    storageAndData: [
+      'All data, sign-ins, settings, alarms, offline music and pending sync operations carry over from 5.1.1. Android package ID, permanent signer and Windows loopback storage origin are unchanged; no Dexie schema version bump was required.',
+    ],
+    knownLimitations: [
+      'Full module-wide Phone Mode and remaining legacy numeric input rollout continue in Prompt 2.2; full background notification routing for Tasks, Routines, Sync, Backup and Smart Home is deferred to Consolidated Prompt 12; merging distinct canonical room IDs is deferred to Consolidated Prompt 10.',
+      'Owner physical-device testing follows publication and is pending.',
+    ],
+  },
+  {
     version: '5.1.1',
     date: '2026-12-05',
     title: 'Safer restores and a planner that stays open',

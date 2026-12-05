@@ -358,6 +358,7 @@ export const MobileNav: React.FC = () => {
     undo,
     redo,
     pushToast,
+    presentationMode,
   } = useApp();
   const [menuQuery, setMenuQuery] = useState('');
   const [newTabName, setNewTabName] = useState('');
@@ -507,9 +508,11 @@ export const MobileNav: React.FC = () => {
     [recentViews, activeView],
   );
 
+  const hasDedicatedPhoneFab = presentationMode === 'phone' && (activeView === 'calendar' || activeView === 'alarms');
+
   return (
     <>
-      {!keyboardOpen && (
+      {!keyboardOpen && !hasDedicatedPhoneFab && (
         <button
           type="button"
           className="dp-mobile-fab"

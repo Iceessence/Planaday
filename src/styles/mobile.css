@@ -307,6 +307,10 @@ button.dp-list-row-main { cursor: pointer; }
   outline-offset: 2px;
 }
 
+:root[data-keyboard-open='true'] .dp-phone-fab {
+  display: none;
+}
+
 :root[data-presentation='phone'] .dp-calendar-shell {
   padding-bottom: calc(var(--dp-shell-bottom-inset, 72px) + 74px);
 }
