@@ -1,0 +1,60 @@
+{
+  "version": "5.1.2",
+  "summary": [
+    "Offline and online shuffle now use persistent non-repeating decks with cycle boundary protection, virtualized queues, customizable mini-player layouts and up to 20 Now Playing info fields.",
+    "Phone Mode, inset-safe navigation, native Android Back handling, Google-Clock-style alarms with an isolated bottom-sheet editor, and grouped nested Settings improve phone ergonomics while keeping desktop layouts on Windows.",
+    "Shared input controls fix numeric deletion/editing, Chores gain canonical rooms with a full-width searchable/creatable combobox, and Settings → Notifications adds per-category detail, lock-screen and quick-action controls."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.1"
+      ],
+      "windows": [
+        "5.1.1"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1"
+      ]
+    },
+    "notes": [
+      "Signed Android 17 (5.1.1 build 5174 -> 5.1.2 build 5186) and Windows 11 portable (5.1.1 -> 5.1.2) in-place upgrades preserved application identities, storage origins, settings and sentinel chores/alarms without reopening onboarding.",
+      "The fail-closed Docker gate passed 2,732 assertions across 33 historical baselines."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "Uses existing application identities, storage origins, IndexedDB/SQLite schemas and sync protocol 2. New Phone Mode, mini-player, info-field, room and notification category fields are additive."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "Distinct-room merging across renamed chore rooms is deferred to Prompt 10; Tasks, Routines, Sync, Backup and Smart Home OS notification routing are deferred to Prompt 12; full native physical-device notification verification is scheduled for Prompt 2.3.",
+    "Owner physical-device testing (overnight alarms, hardware audio accessories, physical-device IME/navigation, off-LAN connections and production server update) is pending."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "On the owner's Android 17 phone and Windows 11 PC, update via Settings → Software Updates, verify existing data, sign-ins, settings, Phone Mode, Music shuffle/artwork/media controls, Chores rooms and numeric fields, and overnight alarm delivery."
+    ]
+  }
+}
