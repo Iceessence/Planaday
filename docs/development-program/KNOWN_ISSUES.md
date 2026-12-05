@@ -3,7 +3,7 @@
 Prompt 1.13 and current acceptance:
 
 - Owner physical-device testing of 5.0.33 follows publication and is pending. Under that policy every fully verified release reaches the Verified channel before it is tested on physical devices.
-- The complete in-app 5.0.31 → 5.0.32 installation passed on disposable Android 17 and Windows 11 installations with representative settings, a record and a pending sync operation. Owner-installed profiles and live two-client alarm acceptance remain open.
+- The 5.0.31 → 5.0.32 and 5.0.32 → 5.0.33 in-app installations passed on disposable Android 17 and Windows 11 installations. The latest test also retained a fixture in each native vault. Owner-installed profiles and live two-client alarm acceptance remain open.
 - Server disaster recovery has not been performed on the owner's TrueNAS storage or production server. [DISASTER_RECOVERY.md](../deployment/DISASTER_RECOVERY.md) holds the owner acceptance checklist.
 - The 5.0.30 sequencing issue is fixed in Prompt 1.13. Docker publication uses the recorded engineering acceptance and the exact already verified candidate.
 - The stale Windows preload version in 5.0.32 is corrected in 5.0.33. Packaged preload, updater, Storage Diagnostics, user agent and application version agree.
