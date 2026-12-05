@@ -12,10 +12,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { compareVersions, validateInventory, validateManifest, MANIFEST_PATH, INVENTORY_PATH } from '../ci/docker-verification.mjs';
 import { readChannelInput, ANDROID_CERT_SHA256 } from './verified-channel.mjs';
+import { APP_VERSION, RELEASE_TAG, nextReleaseVersion, versionPolicyProblems } from './version-policy.mjs';
 
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 export const CONFIG_PATH = 'release/release-config.json';
-const SEMVER = /^\d+\.\d+\.\d+$/;
 
 /** Offline checks. Returns { problems, config, version }. */
 export function checkRepository(root = ROOT) {
@@ -35,7 +35,8 @@ export function checkRepository(root = ROOT) {
   if (config.windows?.architecture !== 'x64') problems.push('The Windows architecture must be x64.');
 
   const version = json('package.json').version;
-  if (!SEMVER.test(version ?? '')) problems.push('package.json version must be X.Y.Z.');
+  if (!APP_VERSION.test(version ?? '')) problems.push('package.json version must be canonical X.Y.Z with up to four digits per component.');
+  problems.push(...versionPolicyProblems(config.versioning, version));
   const lock = json('package-lock.json');
   const desktop = json('desktop/package.json');
   const desktopLock = json('desktop/package-lock.json');
@@ -75,7 +76,7 @@ export function checkRepository(root = ROOT) {
   const manifest = json(MANIFEST_PATH);
   for (const p of validateManifest(manifest)) problems.push(`${MANIFEST_PATH}: ${p}`);
   for (const p of validateInventory(json(INVENTORY_PATH))) problems.push(`${INVENTORY_PATH}: ${p}`);
-  const newer = (manifest.baselines ?? []).filter(b => SEMVER.test(b.version) && SEMVER.test(version ?? '') && compareVersions(b.version, version) > 0);
+  const newer = (manifest.baselines ?? []).filter(b => APP_VERSION.test(b.version) && APP_VERSION.test(version ?? '') && compareVersions(b.version, version) > 0);
   if (newer.length) problems.push(`Baselines ${newer.map(b => b.version).join(', ')} are newer than the source version ${version}.`);
 
   const inputs = path.join(root, 'release/channel/inputs');
@@ -94,27 +95,42 @@ export async function registryDigest(image, tag, fetchImpl = fetch) {
   const response = await fetchImpl(`https://ghcr.io/v2/${repository}/manifests/${tag}`, { method: 'HEAD', headers: { Authorization: `Bearer ${token}`, Accept: ACCEPT } });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Registry answered HTTP ${response.status} for ${tag}.`);
-  return response.headers.get('docker-content-digest');
+  const digest = response.headers.get('docker-content-digest');
+  if (!digest) throw new Error(`Registry did not report a digest for ${tag}.`);
+  return digest;
 }
 
-const ghJson = args => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+const ghJson = args => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 << 20 }));
 
 /** Online checks: tags, registry, manifest completeness, signer configuration. */
 export async function checkOnline({ root = ROOT, config, version, release = false, fetchImpl = fetch, gh = ghJson }) {
   const problems = [];
   const repo = config.repository;
-  const tags = gh(['release', 'list', '--repo', repo, '--limit', '200', '--json', 'tagName']).map(r => r.tagName);
-  const mine = tags.filter(t => new RegExp(`^v${version.replace(/\./g, '\\.')}-rc\\.\\d+$`).test(t));
+  const releases = gh(['api', '--paginate', '--slurp', `repos/${repo}/releases?per_page=100`]).flat().filter(r => !r.draft);
+  const tags = gh(['api', '--paginate', '--slurp', `repos/${repo}/tags?per_page=100`]).flat().map(t => t.name);
+  const mine = tags.filter(t => RELEASE_TAG.exec(t)?.[1] === version);
   const versionDigest = await registryDigest(config.server.image, version, fetchImpl);
-  if (release) {
-    if (mine.length) problems.push(`Version ${version} already has release ${mine.join(', ')}. Use the next unused version.`);
-    if (versionDigest) problems.push(`${config.server.image}:${version} is already published (${versionDigest}). Published tags are never moved; use the next unused version.`);
-  }
   const manifest = JSON.parse(fs.readFileSync(path.join(root, MANIFEST_PATH), 'utf8'));
+  const published = [...new Set(releases.map(r => RELEASE_TAG.exec(r.tag_name)?.[1]).filter(v => APP_VERSION.test(v ?? '')))];
+  if (release) {
+    if (mine.length) problems.push(`Version ${version} already has Git tag ${mine.join(', ')}. Use the next unused version.`);
+    if (versionDigest) problems.push(`${config.server.image}:${version} is already published (${versionDigest}). Published tags are never moved.`);
+    if (!mine.length && !versionDigest) {
+      const occupied = [...published, ...manifest.baselines.map(b => b.version),
+        ...tags.map(t => RELEASE_TAG.exec(t)?.[1]).filter(v => APP_VERSION.test(v ?? ''))].sort(compareVersions);
+      try {
+        const next = nextReleaseVersion(config.versioning, occupied.at(-1));
+        const nextFromPublic = nextReleaseVersion(config.versioning, published.sort(compareVersions).at(-1));
+        if (nextFromPublic.endsWith('.0') && !next.endsWith('.0')) {
+          problems.push(`Milestone ${nextFromPublic} needs its original publication completed before a patch release.`);
+        }
+        if (version !== next) problems.push(`Version ${version} must be ${next} under the milestone policy.`);
+      } catch (error) { problems.push(error.message); }
+    }
+  }
   const known = new Set([...manifest.baselines.map(b => b.digest), ...(manifest.excluded ?? []).map(e => e.digest)]);
-  for (const tag of tags) {
-    const v = /^v(\d+\.\d+\.\d+)-rc\.\d+$/.exec(tag)?.[1];
-    if (!v || v === version) continue;
+  for (const v of published) {
+    if (v === version) continue;
     const digest = await registryDigest(config.server.image, v, fetchImpl);
     if (digest && !known.has(digest)) problems.push(`Released server image ${v} (${digest}) is missing from ${MANIFEST_PATH}. Append it as a baseline.`);
   }

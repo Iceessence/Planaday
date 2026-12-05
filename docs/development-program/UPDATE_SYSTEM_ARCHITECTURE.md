@@ -1,5 +1,7 @@
 # Planaday update system architecture
 
+Application versions follow the consolidated-prompt milestone and patch policy. The app compares version components numerically. Android build codes advance separately from the version string, and the signed channel advances its own sequence on promotions and refreshes. The single Verified channel uses the existing signing keys and promotes after engineering acceptance. Owner physical-device testing follows publication. [Release and version policy](GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure)
+
 Prompt 1.10C. This record describes how Planaday discovers, authenticates, downloads and installs its own updates on Android, Windows and Docker, and how releases are promoted to the verified channel. Owner-facing instructions are in [SOFTWARE_UPDATES.md](../deployment/SOFTWARE_UPDATES.md). This file holds no key material, private addresses or security findings.
 
 ## 1. One discovery path for every platform

@@ -42,6 +42,12 @@ The GitHub repository is public. Detailed review findings, unresolved vulnerabil
 
 ## Publishing every application change
 
+### Permanent program versioning
+
+Stay on `5.0.x` until Phase 01 is complete. Prompt 1.13 uses the next unused `5.0.x` patch when it changes the application. Completing Prompt 1.14 and Consolidated Prompt 01 requires `5.1.0`. Completed Consolidated Prompts 02–31 release as `5.<prompt>.0`, ending at `5.31.0`. Prompt 32 completes the original program as `6.0.0`.
+
+Sub-prompt releases and corrective updates take the next unused patch of the most recently completed milestone. For example, after `5.1.0`, use `5.1.1`, `5.1.2` and subsequent patches until Prompt 02 is complete. Advance `versioning.completedConsolidatedPrompt` in [release configuration](release/release-config.json) with the completion release. Audit-only and documentation-only work does not bump the version. Never reuse an occupied version. Keep all historical Docker baselines. Android build codes and signed update-channel sequences advance independently of the application version. Every developer follows the [release procedure](docs/development-program/GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure).
+
 After every verified implementation batch, bug fix or update that changes the application, publish Android, Windows and the Docker server together as a public GitHub prerelease, following [the release procedure](docs/development-program/GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure). Do this even when the change mainly affects one platform. Use a new version and a higher Android version code, keep the permanent signing certificate, and build all three from one commit. Documentation-only changes need no release. If an artifact cannot be published safely, report the exact blocker. Never skip one silently.
 
 Never move a published version tag, overwrite a release or its files, publish Docker `latest`, or deploy to the owner's server. The owner updates the server from the published instructions.
@@ -52,7 +58,7 @@ Apps and Dockge find updates through the signed **verified** channel, the only u
 
 Owner policy from Prompt 1.10G, for every later prompt.
 
-- Use the release commands by default (`npm run release:status`, `release:preflight`, `release:start`, `release:wait`, `release:assemble`, `release:publish`, `release:verify`, `release:promote`, `release:checkpoint`), as [the release procedure](docs/development-program/GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure) describes. Do not re-derive the procedure. After an interruption, run `release:status` and continue from the action it names.
+- Use the release commands by default (`npm run release:status`, `release:preflight`, `release:start`, `release:wait`, `release:accept`, `release:assemble`, `release:publish`, `release:verify`, `release:promote`, `release:checkpoint`), as [the release procedure](docs/development-program/GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure) describes. Push engineering acceptance of the exact candidates before `release:start -- --publish-image`. After an interruption, run `release:status` and continue from the action it names.
 - Never weaken verification to gain speed. Do not drop scenarios, assertions or historical images, loosen timeouts to hide regressions, or retry until something passes. Parallelize independent work and reuse only immutable artifacts whose identity is checked (commit, image ID, archive checksum, verifier policy, workflow file).
 - Keep every historical upgrade path. Add each newly published image to `release/docker-baselines.json`. Change an assertion only together with `release/verification/docker-assertions.json`, and justify any consolidation in the phase record.
 - Keep Android, Windows and server settings in `release/release-config.json`, not as literals in workflows. Pin every action to a full commit SHA and update majors in reviewed batches.

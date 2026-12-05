@@ -116,6 +116,7 @@ jobs:
             {
               echo "exists=true"
               echo "version=$(read_field version)"
+              echo "android_version_code=$(read_field androidVersionCode)"
               echo "sequence=$(read_field sequence)"
               echo "sha=$(read_field manifestSha256)"
               echo "digest=$(read_field dockerDigest)"
@@ -272,6 +273,7 @@ jobs:
           VERSION: ${{ steps.facts.outputs.version }}
           DIGEST: ${{ steps.facts.outputs.digest }}
           CURRENT: ${{ steps.current.outputs.version }}
+          CURRENT_CODE: ${{ steps.current.outputs.android_version_code }}
           CHANNEL_DIGEST: ${{ steps.current.outputs.digest }}
           VERIFIED_DIGEST: ${{ steps.current.outputs.verified_digest }}
         run: |
@@ -284,6 +286,11 @@ jobs:
           fi
           if [ -n "$CURRENT" ] && [ "$(compare "$VERSION" "$CURRENT")" != "1" ]; then
             echo "::error::The verified channel already offers $CURRENT. Only a newer release can be promoted."
+            exit 1
+          fi
+          candidate_code="$(node -p 'require(process.argv[1]).android.versionCode' "$RUNNER_TEMP/facts.json")"
+          if [ -n "$CURRENT" ] && ! [[ "$CURRENT_CODE" =~ ^[1-9][0-9]*$ && "$candidate_code" =~ ^[1-9][0-9]*$ && "$candidate_code" -gt "$CURRENT_CODE" ]]; then
+            echo "::error::The Android build code must advance independently of the application version."
             exit 1
           fi
           if [ -n "$VERIFIED_DIGEST" ]; then

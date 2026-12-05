@@ -4,6 +4,12 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.33] — December 4, 2026 — Windows version reporting and release verification
+
+- The Windows desktop bridge reports the version of the running portable package.
+- Docker release tags are published only after recorded packaged-client and applicable integration acceptance of the exact candidates.
+- The release controller reserves milestone versions for completed consolidated prompts and checks numerical version ordering.
+
 ## [5.0.32] — December 4, 2026 — Portable pending changes and server disaster recovery
 
 - Device backups include sync operations that have not reached the server, with their ids, order, account, workspace and attachment dependencies. After a restore they replay once, never bring back a deletion or overwrite newer data, and wait for approval before replay to a different server.

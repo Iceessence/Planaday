@@ -1,4 +1,5 @@
 const { contextBridge, ipcRenderer } = require('electron');
+const versionArgument = process.argv.findLast(arg => arg.startsWith('--planaday-app-version='));
 
 // Exposes a strict, sandboxed desktop bridge so Planaday detects native Desktop mode,
 // opens additional windows, triggers native printing, receives OS-associated PDF/.dmtheme files,
@@ -6,7 +7,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('dayplanaDesktop', {
   isDesktop: true,
   platform: process.platform,
-  version: '5.0.23',
+  version: versionArgument?.slice('--planaday-app-version='.length) ?? null,
   getStorageIdentity: () => ipcRenderer.invoke('planaday:get-storage-identity'),
   vault: {
     status: () => ipcRenderer.invoke('planaday:vault-status'),

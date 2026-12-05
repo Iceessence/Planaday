@@ -3,7 +3,10 @@
 //
 //   npm run release:status [-- --version X.Y.Z] [--json]   where the release stands and the next required action
 //   npm run release:preflight [-- --online|--release]      configuration checks before any build
-//   npm run release:start [-- --dry-run]                   dispatch the signed native run and the Docker publish run
+//   npm run release:start [-- --dry-run]                   prepare signed native and verified Docker candidates
+//   npm run release:accept -- --native-run <id> --docker-run <id> --prompt <n> --checks <file>
+//                                                          record engineering acceptance for the candidate runs
+//   npm run release:start -- --publish-image               publish the accepted, verified Docker image
 //   npm run release:wait -- --run <id>                     one blocking watch of a run (no repeated polling)
 //   npm run release:assemble -- --native-run <id> --docker-run <id> --prompt <n> --out <dir>
 //                                                          build the six release assets from the runs, checked
@@ -26,6 +29,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { registryDigest, ROOT } from './preflight.mjs';
+import { acceptancePath, recordAcceptance, verifyAcceptance } from './acceptance.mjs';
+import { APP_VERSION, RELEASE_TAG, milestoneBatchProblem } from './version-policy.mjs';
 import { ANDROID_CERT_SHA256, manifestFromChannel, parseKeyValue, parseSha256Sums, readChannelInput } from './verified-channel.mjs';
 
 const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'release/release-config.json'), 'utf8'));
@@ -33,7 +38,7 @@ const REPO = config.repository;
 const IMAGE = config.server.image;
 const CHANNEL_URL = `https://raw.githubusercontent.com/${REPO}/update-channel/channels/verified.json`;
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], cwd: ROOT, ...opts }).trim();
+const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 << 20, cwd: ROOT, ...opts }).trim();
 const ghJson = (...args) => JSON.parse(sh('gh', args));
 const fail = message => { throw new Error(message); };
 const fileName = (pattern, values) => pattern.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? fail(`No value for {${k}}.`));
@@ -90,37 +95,50 @@ async function channelState() {
 /** Reconstruct where a release stands from Git, GitHub and the registry. Never trusts a local record. */
 export async function releaseStatus({ version: wanted } = {}) {
   const version = wanted ?? JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  if (!APP_VERSION.test(version)) fail('Pass a canonical X.Y.Z version.');
   const head = sh('git', ['rev-parse', 'HEAD']);
   sh('git', ['fetch', '--quiet', 'origin', 'main']);
   const remote = sh('git', ['rev-parse', 'origin/main']);
   const dirty = sh('git', ['status', '--porcelain', '--untracked-files=no']) !== '';
-  const releases = ghJson('release', 'list', '--repo', REPO, '--limit', '200', '--json', 'tagName,isPrerelease,publishedAt').filter(r => r.tagName.startsWith(`v${version}-rc.`));
-  let source = head;
+  const releases = ghJson('api', '--paginate', '--slurp', `repos/${REPO}/releases?per_page=100`).flat()
+    .filter(r => !r.draft && RELEASE_TAG.exec(r.tag_name)?.[1] === version)
+    .map(r => ({ tagName: r.tag_name }));
+  const acceptanceTracked = sh('git', ['ls-tree', 'origin/main', '--', acceptancePath(version)]);
+  const acceptance = acceptanceTracked ? JSON.parse(sh('git', ['show', `origin/main:${acceptancePath(version)}`])) : null;
+  let source = acceptance?.sourceCommit ?? head;
   if (releases.length) source = ghJson('api', `repos/${REPO}/commits/${releases[0].tagName}`).sha;
-  const runs = runsFor(source);
+  const acceptanceCommit = acceptance ? sh('git', ['log', '-1', '--format=%H', 'origin/main', '--', acceptancePath(version)]) : '';
+  const runs = [...new Map([source, acceptanceCommit, head].filter(Boolean)
+    .flatMap((sha, i) => (i === 0 ? runsFor(sha) : runsFor(sha).filter(r => r.event === 'workflow_dispatch' && r.name === config.release.dockerWorkflow)))
+    .map(run => [run.id, run])).values()];
   const native = runs.filter(r => r.name === config.release.nativeWorkflow);
   const docker = runs.filter(r => r.name === config.release.dockerWorkflow);
   for (const r of [...native, ...docker]) if (r.conclusion === 'success') r.artifacts = runArtifacts(r.id);
-  const signedNative = native.find(r => r.conclusion === 'success' && r.artifacts?.includes(config.android.signedArtifact) && r.artifacts?.includes(config.windows.artifact));
+  const signedNative = native.find(r => (!acceptance || r.id === acceptance.native.run) &&
+    r.conclusion === 'success' && r.artifacts?.includes(config.android.signedArtifact) && r.artifacts?.includes(config.windows.artifact));
   const dockerPublish = docker.find(r => r.conclusion === 'success' && r.artifacts?.includes('docker-release-facts'));
-  const dockerVerified = docker.find(r => r.conclusion === 'success' && r.artifacts?.includes('docker-verification-summary') && r.artifacts?.includes('docker-candidate'));
+  const dockerVerified = docker.find(r => (!acceptance || r.id === acceptance.docker.run) &&
+    r.conclusion === 'success' && r.artifacts?.includes('docker-verification-summary') && r.artifacts?.includes('docker-candidate'));
   const versionTag = await registryDigest(IMAGE, version);
   const commitTag = await registryDigest(IMAGE, `sha-${source.slice(0, 7)}`);
   const channel = await channelState();
   const channelInput = fs.existsSync(path.join(ROOT, `release/channel/inputs/${version}.json`));
-  const pending = runs.filter(r => r.status !== 'completed');
+  const pending = [...native, ...docker].filter(r => r.status !== 'completed');
   let next;
   if (dirty && !releases.length) next = 'Commit or set aside local changes first.';
   else if (!releases.length && head !== remote) next = 'Push main so the release source is on GitHub.';
   else if (pending.length) next = `Wait for ${pending.map(r => `${r.name} run ${r.id}`).join(', ')}: npm run release:wait -- --run ${pending[0].id}`;
-  else if (!signedNative && !versionTag) next = 'Start the release: npm run release:start (dispatches the signed native build).';
-  else if (!versionTag) next = `Publish the server image: npm run release:start (native run ${signedNative.id}${dockerVerified ? `, reusing verified Docker run ${dockerVerified.id}` : ''}).`;
+  else if (!versionTag && (!signedNative || !dockerVerified)) next = acceptance
+    ? 'The accepted runs are unavailable. Verify replacement candidates and refresh the acceptance record.'
+    : 'Prepare the release candidates: npm run release:start.';
+  else if (!versionTag && !acceptance) next = `Test native run ${signedNative.id} and applicable integrations, then record acceptance with npm run release:accept -- --native-run ${signedNative.id} --docker-run ${dockerVerified.id} --prompt <n> --checks <file>. Push that record.`;
+  else if (!versionTag) next = 'Publish the accepted Docker candidate: npm run release:start -- --publish-image.';
   else if (!releases.length) next = `Assemble and publish the prerelease: npm run release:assemble -- --native-run ${signedNative?.id ?? '<id>'} --docker-run ${dockerPublish?.id ?? '<id>'} --prompt <n> --out <dir>, then release:publish.`;
   else if (!channelInput) next = `Write release/channel/inputs/${version}.json (tested upgrade paths only, physicalDeviceTesting status), push it, then npm run release:promote -- --tag ${releases[0].tagName}.`;
   else if (channel.version !== version) next = `Promote to the verified channel: npm run release:promote -- --tag ${releases[0].tagName} (workflow dry run, then the real run; no separate owner approval under the Prompt 1.12 policy).`;
   else next = 'Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.';
   return {
-    schema: 1, generatedAt: new Date().toISOString(), version, head, originMain: remote, dirty, source,
+    schema: 1, generatedAt: new Date().toISOString(), version, head, originMain: remote, dirty, source, acceptance,
     releases: releases.map(r => r.tagName),
     native: native.map(({ id, event, status, conclusion, attempt, url, artifacts }) => ({ id, event, status, conclusion, attempt, url, signed: Boolean(artifacts?.includes(config.android.signedArtifact)) })),
     // These flags describe the evidence artifacts a run kept (Prompt 1.10G and later). A successful run from before 1.10G
@@ -177,6 +195,12 @@ export async function assemble({ nativeRun, dockerRun, prompt, out, tag: wantedT
     const sums = apkFiles.find(f => path.basename(f) === 'SHA256SUMS');
     const apkBytes = fs.readFileSync(apk);
     const version = info.VersionName;
+    if (!APP_VERSION.test(version)) fail('The APK build info has an invalid release version.');
+    const promptProblem = milestoneBatchProblem(config.versioning, version, prompt);
+    if (promptProblem) fail(promptProblem);
+    const acceptance = JSON.parse(sh('git', ['show', `origin/main:${acceptancePath(version)}`]));
+    if (String(prompt) !== acceptance.prompt) fail('The assembly prompt must match the reviewed acceptance record.');
+    verifyAcceptance(acceptance, { version, source, native: nativeRun, docker: acceptance.docker.run });
     if (info.ApplicationId !== config.android.applicationId) fail('build-info names another application.');
     if (info.ReleaseSigned !== 'true') fail('The native run built an unsigned APK; a release needs the permanent signer.');
     if (info.CertificateSHA256 !== ANDROID_CERT_SHA256) fail('The APK signer is not the permanent Planaday certificate.');
@@ -196,22 +220,16 @@ export async function assemble({ nativeRun, dockerRun, prompt, out, tag: wantedT
     if (platform !== config.server.platform) fail(`The published image is ${platform}.`);
     if ((await registryDigest(IMAGE, 'latest')) === versionDigest) fail('Docker latest names this image; releases never move latest.');
     let checks;
-    const dockerArtifacts = runArtifacts(dockerRun);
-    if (dockerArtifacts.includes('docker-release-facts')) {
+    if (runArtifacts(dockerRun).includes('docker-release-facts')) {
       const facts = JSON.parse(fs.readFileSync(download(dockerRun, 'docker-release-facts', path.join(tmp, 'facts')).find(f => f.endsWith('.json')), 'utf8'));
       if (facts.digest !== versionDigest || facts.sourceCommit !== source) fail('The Docker publish facts disagree with the registry.');
       const verifiedRun = facts.verifiedRun;
+      if (String(verifiedRun) !== String(acceptance.docker.run)) fail('The published image used a different Docker candidate run.');
       const summaryFile = download(verifiedRun, 'docker-verification-summary', path.join(tmp, 'summary')).find(f => path.basename(f) === 'summary.json');
       const summary = JSON.parse(fs.readFileSync(summaryFile, 'utf8'));
       if (!summary.ok || summary.candidate.sourceCommit !== source || summary.candidate.imageId !== facts.imageId) fail('The verification summary does not cover the published image.');
       checks = `${summary.passed}/${summary.executed}`;
-    } else {
-      // Runs before Prompt 1.10G: the verifier's last line is the only record of the count.
-      const log = sh('gh', ['run', 'view', String(dockerRun), '--repo', REPO, '--log'], { maxBuffer: 256 << 20 });
-      const m = [...log.matchAll(/RESULT (\d+)\/(\d+)/g)].at(-1) ?? fail('The Docker run log has no RESULT line.');
-      if (m[1] !== m[2]) fail(`The Docker run passed ${m[1]} of ${m[2]} checks.`);
-      checks = `${m[1]}/${m[2]}`;
-    }
+    } else fail('The Docker publish run has no release facts for the accepted candidate.');
 
     const tag = wantedTag ?? `v${version}-rc.1`;
     const apkName = fileName(config.android.releaseFile, { version, versionCode: info.VersionCode });
@@ -276,30 +294,35 @@ export async function verifyPublication({ tag }) {
   return { tag, version, source: tagCommit, files: [...files.keys()], digest, checks: image.IsolatedChecks };
 }
 
-async function start({ dryRun }) {
+async function start({ dryRun, publishImage }) {
   const s = await releaseStatus({});
   if (s.dirty || s.head !== s.originMain) fail('Release from a clean, pushed main.');
   if (s.releases.length) fail(`Version ${s.version} is already released (${s.releases.join(', ')}). Use the next unused version.`);
+  if (s.registry.versionTag && s.registry.sameImage) { console.log(s.next); return; }
   const pre = spawnSync(process.execPath, [path.join(ROOT, 'scripts/release/preflight.mjs'), '--release'], { encoding: 'utf8', cwd: ROOT });
   process.stdout.write(pre.stdout);
   if (pre.status !== 0) fail('Preflight failed; nothing was dispatched.');
-  const native = s.native.find(r => r.conclusion === 'success' && r.signed);
-  const inFlight = s.native.find(r => r.status !== 'completed');
   const actions = [];
-  if (!native && !inFlight) actions.push(['gh', ['workflow', 'run', 'build-apps.yml', '--repo', REPO, '--ref', 'main', '-f', 'require_signed_apk=true']]);
-  const nativeId = native?.id ?? inFlight?.id;
-  const reuse = s.reusableDockerRun;
-  if (!s.registry.versionTag && nativeId) {
+  if (publishImage) {
+    if (!s.acceptance) fail('Record and push candidate acceptance before publication.');
+    const { native, docker } = s.acceptance;
+    verifyAcceptance(s.acceptance, { version: s.version, source: s.source, native: native.run, docker: docker.run });
     actions.push(['gh', ['workflow', 'run', 'docker-publish.yml', '--repo', REPO, '--ref', 'main', '-f', 'publish=true', '-f', `source_ref=${s.source}`,
-      '-f', `native_run=${nativeId}`, ...(reuse ? ['-f', `reuse_run=${reuse}`] : [])]]);
+      '-f', `native_run=${native.run}`, '-f', `reuse_run=${docker.run}`]]);
+  } else if (!s.acceptance) {
+    if (!s.native.some(r => r.signed || r.status !== 'completed')) {
+      actions.push(['gh', ['workflow', 'run', 'build-apps.yml', '--repo', REPO, '--ref', 'main', '-f', 'require_signed_apk=true']]);
+    }
+    if (!s.reusableDockerRun && !s.docker.some(r => r.status !== 'completed')) {
+      actions.push(['gh', ['workflow', 'run', 'docker-publish.yml', '--repo', REPO, '--ref', 'main', '-f', 'publish=false', '-f', `source_ref=${s.source}`]]);
+    }
   }
   if (!actions.length) { console.log(`Nothing to dispatch. ${s.next}`); return; }
   for (const [cmd, args] of actions) {
     console.log(`${dryRun ? 'Would run' : 'Running'}: ${cmd} ${args.join(' ')}`);
     if (!dryRun) sh(cmd, args);
   }
-  if (!nativeId) console.log('The Docker publish run is dispatched once the native run exists: run release:start again after it starts.');
-  console.log('Then: npm run release:status (one call; the publish run waits for the native run itself).');
+  console.log('Then run npm run release:status.');
 }
 
 const PROMOTE_WORKFLOW = 'promote-verified.yml';
@@ -361,7 +384,21 @@ async function main() {
     printStatus(s);
     console.log(`Wrote ${path.relative(ROOT, file)} (no secrets; commit it with the records).`);
   } else if (command === 'start') {
-    await start({ dryRun: Boolean(opts['dry-run']) });
+    await start({ dryRun: Boolean(opts['dry-run']), publishImage: Boolean(opts['publish-image']) });
+  } else if (command === 'accept') {
+    const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    if (!opts.checks || !opts.prompt || !opts['native-run'] || !opts['docker-run']) {
+      fail('Pass --native-run, --docker-run, --prompt and --checks <json file>.');
+    }
+    const native = opts['native-run'];
+    if (!/^[1-9]\d{0,14}$/.test(native)) fail('Pass the native workflow run ID.');
+    const source = runInfo(native).head_sha;
+    const record = recordAcceptance({ version, source, native, docker: opts['docker-run'], prompt: opts.prompt,
+      checks: JSON.parse(fs.readFileSync(opts.checks, 'utf8')) });
+    const file = path.join(ROOT, acceptancePath(version));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
+    console.log(`Wrote ${acceptancePath(version)}. Review and push the engineering evidence, then run release:start -- --publish-image.`);
   } else if (command === 'wait') {
     if (!/^\d+$/.test(String(opts.run))) fail('Pass --run <id>.');
     const r = spawnSync('gh', ['run', 'watch', String(opts.run), '--repo', REPO, '--exit-status', '--interval', '60', '--compact'], { stdio: 'inherit' });
@@ -375,8 +412,9 @@ async function main() {
     const notes = opts['notes-file'] ?? fail('Pass --notes-file (reviewed release notes).');
     // Owner policy (Prompt 1.12): every release note says where the owner's physical-device testing stands.
     if (!/physical[- ]device testing/i.test(fs.readFileSync(notes, 'utf8'))) fail('The release notes must state the physical-device testing status (pending until the owner has tested).');
-    const tags = ghJson('release', 'list', '--repo', REPO, '--limit', '200', '--json', 'tagName').map(r => r.tagName);
-    if (tags.includes(provenance.tag)) fail(`${provenance.tag} already exists. Releases are never replaced.`);
+    if (TAG_PATTERN.exec(provenance.tag)?.[1] !== provenance.version) fail('The release tag must match the application version.');
+    const tags = ghJson('api', '--paginate', '--slurp', `repos/${REPO}/tags?per_page=100`).flat().map(t => t.name);
+    if (tags.some(tag => RELEASE_TAG.exec(tag)?.[1] === provenance.version)) fail(`Version ${provenance.version} already has a Git tag. Versions are never reused.`);
     const assets = fs.readFileSync(path.join(dir, 'SHA256SUMS.txt'), 'utf8').trim().split('\n').map(l => l.split(/\s+/)[1]);
     const args = ['release', 'create', provenance.tag, '--repo', REPO, '--target', provenance.sourceCommit, '--prerelease', '--title', opts.title ?? `Planaday ${provenance.version}`,
       '--notes-file', notes, ...assets.map(a => path.join(dir, a)), path.join(dir, 'SHA256SUMS.txt')];
@@ -388,7 +426,7 @@ async function main() {
     const r = await verifyPublication({ tag: opts.tag ?? fail('Pass --tag.') });
     console.log(`Verified ${r.tag} without signing in: ${r.files.length} files match SHA256SUMS.txt and each other; source ${r.source.slice(0, 12)}; image ${r.digest} (${r.checks}).`);
   } else {
-    console.error('Usage: release.mjs status|checkpoint|start|wait|assemble|publish|verify|promote [options]');
+    console.error('Usage: release.mjs status|checkpoint|start|accept|wait|assemble|publish|verify|promote [options]');
     process.exit(2);
   }
 }

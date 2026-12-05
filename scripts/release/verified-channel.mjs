@@ -332,6 +332,7 @@ export async function verifyChannel({ verifier, document, now = Date.now(), last
     version: m.release.version, tag: m.release.tag, sequence: result.sequence, manifestSha256: result.manifestSha256,
     keysetVersion: result.keysetVersion, keyId: result.manifestKeyId, issued: m.issued, expires: m.expires, expired,
     sourceCommit: m.release.sourceCommit, dockerDigest: m.docker?.digest ?? null, androidUrl: m.android?.url ?? null,
+    androidVersionCode: m.android?.versionCode ?? null,
     windowsUrl: m.windows?.url ?? null, testTrust: trust.testTrust === true,
   };
 }

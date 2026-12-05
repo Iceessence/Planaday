@@ -37,6 +37,22 @@ const env = (overrides: Partial<PlatformEnvironment> = {}): PlatformEnvironment 
 });
 
 describe('Prompt 1.10C update decisions', () => {
+  it.each([
+    ['5.0.33', '5.1.0'],
+    ['5.1.9', '5.1.10'],
+    ['5.1.10', '5.2.0'],
+    ['5.9.9', '5.10.0'],
+    ['5.19.9', '5.20.0'],
+    ['5.31.17', '6.0.0'],
+  ])('offers %s to %s in increasing version and build order', (from, to) => {
+    const next = manifest({ version: to, versionCode: 5201 });
+    expect(decideUpdate(next, windows({ version: from }))).toMatchObject({ kind: 'available', version: to });
+    expect(decideUpdate(next, webInstalledApp(from))).toMatchObject({ kind: 'server_update', version: to });
+    expect(decideUpdate(manifest({ version: from }), windows({ version: to }))).toMatchObject({ kind: 'up_to_date', newerInstalled: true });
+    expect(decideUpdate(next, android({ version: from, versionCode: 5200 }))).toMatchObject({ kind: 'available', versionCode: 5201 });
+    expect(decideUpdate(next, android({ version: from, versionCode: 5201 }))).toMatchObject({ kind: 'up_to_date' });
+  });
+
   it('compares Android version codes, not display versions, and enforces package, SDK, ABI and signer', () => {
     expect(decideUpdate(manifest(), android())).toMatchObject({ kind: 'available', versionCode: 5105, sizeBytes: 6_100_000 });
     expect(decideUpdate(manifest({ versionCode: 5098 }), android())).toMatchObject({ kind: 'up_to_date', newerInstalled: false });

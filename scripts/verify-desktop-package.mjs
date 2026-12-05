@@ -119,14 +119,24 @@ if (process.argv.includes('--smoke')) {
                 await written;
               }
               db.close();
-              return { origin: location.origin, marker: current.plannerTitle };
+              const bridge = window.dayplanaDesktop;
+              return {
+                origin: location.origin, marker: current.plannerTitle, preload: bridge.version,
+                updater: (await bridge.updates.info()).version,
+                diagnostics: (await bridge.getStorageIdentity()).desktopVersion,
+              };
             }
             throw new Error('Planner settings were unavailable');
           })()`,
         } }));
       });
       assert.equal(evidence.origin, origin);
-      if (!writeFixture) assert.equal(evidence.marker, fixture);
+      if (!writeFixture) {
+        assert.equal(evidence.marker, fixture);
+        assert.equal(evidence.preload, expectedVersion, 'Preload reports the packaged version');
+        assert.equal(evidence.updater, expectedVersion, 'Software Updates reports the packaged version');
+        assert.equal(evidence.diagnostics, expectedVersion, 'Storage Diagnostics reports the packaged version');
+      }
     } finally {
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: 2, method: 'Browser.close' }));
       await Promise.race([exited, delay(4000)]);

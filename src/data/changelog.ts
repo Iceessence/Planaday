@@ -14,6 +14,17 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.33',
+    date: '2026-12-04',
+    title: 'Windows version reporting and release verification',
+    highlights: [],
+    bugFixes: ['The Windows desktop bridge reports the version of the running package.'],
+    performanceAndSync: [],
+    mobileAndUx: [],
+    storageAndData: [],
+    knownLimitations: ['Owner physical-device acceptance and production recovery acceptance are pending.'],
+  },
+  {
     version: '5.0.32',
     date: '2026-12-04',
     title: 'Portable pending changes, timer recovery and server disaster recovery',

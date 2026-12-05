@@ -450,11 +450,15 @@ async function startLocalStaticServer() {
 function attachWindowSecurityGuards(win, allowedOrigin) {
   // PD-020: Restrict external window opens & unexpected top-level navigations away from local bundle
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (event, targetUrl) => {
-    if (!targetUrl.startsWith(allowedOrigin)) {
+  const guard = (event) => {
+    if (!event.isMainFrame) return;
+    const target = URL.parse(event.url);
+    if (!target || target.origin !== allowedOrigin || target.username || target.password) {
       event.preventDefault();
     }
-  });
+  };
+  win.webContents.on('will-navigate', guard);
+  win.webContents.on('will-redirect', guard);
 }
 
 async function openAdditionalWindow(appIcon) {
@@ -469,6 +473,7 @@ async function openAdditionalWindow(appIcon) {
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
+      additionalArguments: [`--planaday-app-version=${app.getVersion()}`],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -521,6 +526,7 @@ async function createWindow(appIcon) {
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
+      additionalArguments: [`--planaday-app-version=${app.getVersion()}`],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

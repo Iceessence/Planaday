@@ -43,7 +43,7 @@ on:
         default: ""
         type: string
       reuse_run:
-        description: "Publish only: an earlier successful run of this workflow whose verified candidate to publish"
+        description: "Publish only: the accepted, verified Docker candidate run"
         required: false
         default: ""
         type: string
@@ -119,13 +119,18 @@ jobs:
             [ -n "$SOURCE_REF" ] || fail "candidate_image needs the source_ref it was built from."
           fi
           if [ "$PUBLISH" = true ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] || fail "Publishing runs from main."
             [ -n "$NATIVE_RUN" ] || fail "Publishing needs native_run: the signed Android and Windows run for the same commit."
+            [ -n "$REUSE_RUN" ] || fail "Publishing needs reuse_run: the accepted, verified Docker candidate."
           else
             [ -z "$REUSE_RUN" ] || fail "reuse_run only applies when publishing."
           fi
           revision="$(git -C source rev-parse HEAD)"
           version="$(node -p "require('./source/package.json').version")"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Unexpected version."
+          if [ "$PUBLISH" = true ]; then
+            [ "$version" = "$(node -p "require('./package.json').version")" ] || fail "The publish workflow must run from the candidate's release series and version."
+          fi
           image="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
           {
             echo "version=$version"
@@ -137,25 +142,6 @@ jobs:
 
       - name: Release preflight (configuration, versions, manifests)
         run: node scripts/release/preflight.mjs
-
-      - name: Refuse to reuse a published tag
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
-        env:
-          IMAGE: ${{ steps.pkg.outputs.image }}
-          VERSION: ${{ steps.pkg.outputs.version }}
-          SHORT: ${{ steps.pkg.outputs.short }}
-        run: |
-          set -euo pipefail
-          for tag in "$VERSION" "sha-$SHORT"; do
-            if ! digest="$(node -e "import('./scripts/release/preflight.mjs').then(m => m.registryDigest(process.argv[1], process.argv[2])).then(d => console.log(d ?? ''))" "$IMAGE" "$tag")"; then
-              echo "::error::Tag $tag could not be checked. Published tags are never moved."
-              exit 1
-            fi
-            if [ -n "$digest" ]; then
-              echo "::error::Tag $tag is already published ($digest). Published tags are never moved."
-              exit 1
-            fi
-          done
 
       - name: Identify the published candidate (verify-only runs)
         id: existing
@@ -444,37 +430,26 @@ jobs:
     needs: plan
     if: github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
     permissions:
       actions: read
+      contents: read
     steps:
-      - name: Wait for the signed native run of the same commit (bounded, backing off)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Verify recorded native and integration acceptance against the candidate runs
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE_RUN: ${{ inputs.native_run }}
+          REUSE_RUN: ${{ inputs.reuse_run }}
           REVISION: ${{ needs.plan.outputs.revision }}
-        run: |
-          set -euo pipefail
-          for attempt in $(seq 1 80); do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" > run.json
-            [ "$(jq -r .status run.json)" = completed ] && break
-            sleep $(( attempt < 6 ? 20 : 45 ))
-          done
-          problems=()
-          [ "$(jq -r .status run.json)" = completed ] || problems+=("did not finish in time")
-          [ "$(jq -r .conclusion run.json)" = success ] || problems+=("finished as $(jq -r .conclusion run.json)")
-          [ "$(jq -r .name run.json)" = "Build Native Phone (Android APK) & Windows Desktop Apps" ] || problems+=("is not the native workflow")
-          [ "$(jq -r .path run.json)" = ".github/workflows/build-apps.yml" ] || problems+=("ran another workflow file")
-          [ "$(jq -r .head_sha run.json)" = "$REVISION" ] || problems+=("built $(jq -r .head_sha run.json), not $REVISION")
-          [ "$(jq -r .head_branch run.json)" = main ] || problems+=("did not run on main")
-          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/artifacts" --jq '.artifacts[].name')"
-          grep -qx 'Planaday-Android-Signed-Release-APK' <<< "$artifacts" || problems+=("has no signed APK")
-          grep -qx 'Planaday-Windows-Desktop-App' <<< "$artifacts" || problems+=("has no Windows program")
-          if [ "${#problems[@]}" -gt 0 ]; then
-            echo "::error::Native run $NATIVE_RUN ${problems[*]}. Nothing is published, so no version tag is used up."
-            exit 1
-          fi
-          echo "Native run $NATIVE_RUN succeeded for $REVISION with a signed APK and the Windows program." >> "$GITHUB_STEP_SUMMARY"
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: node scripts/release/acceptance.mjs "$VERSION" "$REVISION" "$NATIVE_RUN" "$REUSE_RUN"
 
   reuse:
     needs: plan
@@ -525,11 +500,10 @@ jobs:
           echo "Reusing the candidate verified by run $REUSE_RUN ($(s .executed) assertions, policy ${POLICY:0:16})." >> "$GITHUB_STEP_SUMMARY"
 
   publish:
-    needs: [plan, test, build, aggregate, native-gate, reuse]
+    needs: [plan, native-gate, reuse]
     if: >-
       ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.publish && needs.plan.result == 'success' && needs.native-gate.result == 'success' &&
-      ((inputs.reuse_run == '' && needs.test.result == 'success' && needs.build.result == 'success' && needs.aggregate.result == 'success') ||
-       (inputs.reuse_run != '' && needs.reuse.result == 'success')) }}
+      needs.reuse.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -542,13 +516,13 @@ jobs:
         with:
           name: docker-candidate
           path: ${{ runner.temp }}/candidate
-          run-id: ${{ inputs.reuse_run || github.run_id }}
+          run-id: ${{ inputs.reuse_run }}
           github-token: ${{ github.token }}
 
       - name: Load it and confirm it is the image that passed the gate
         env:
-          EXPECTED_ID: ${{ needs.reuse.outputs.image_id || needs.build.outputs.image_id }}
-          ARCHIVE_SHA256: ${{ needs.reuse.outputs.archive_sha256 || needs.build.outputs.archive_sha256 }}
+          EXPECTED_ID: ${{ needs.reuse.outputs.image_id }}
+          ARCHIVE_SHA256: ${{ needs.reuse.outputs.archive_sha256 }}
         run: |
           set -euo pipefail
           echo "$ARCHIVE_SHA256  $RUNNER_TEMP/candidate/candidate.tar.zst" | sha256sum -c -
@@ -562,15 +536,32 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           SHORT: ${{ needs.plan.outputs.short }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED_ID: ${{ needs.reuse.outputs.image_id }}
         run: |
           set -euo pipefail
-          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          missing=()
           for tag in "sha-$SHORT" "$VERSION"; do
+            if docker manifest inspect "$IMAGE:$tag" > /dev/null 2> registry-error.txt; then
+              docker pull --quiet "$IMAGE:$tag"
+              if [ "$(docker image inspect "$IMAGE:$tag" --format '{{.Id}}')" != "$EXPECTED_ID" ]; then
+                echo "::error::$IMAGE:$tag already names a different image."
+                exit 1
+              fi
+            elif grep -qi 'no such manifest\|manifest unknown' registry-error.txt; then
+              missing+=("$tag")
+            else
+              cat registry-error.txt >&2
+              exit 1
+            fi
+          done
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for tag in "${missing[@]}"; do
             docker tag "$CANDIDATE" "$IMAGE:$tag"
             docker push "$IMAGE:$tag"
           done
           docker logout ghcr.io
-          digest="$(docker image inspect "$CANDIDATE" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$IMAGE@" | head -n 1 | cut -d@ -f2)"
+          docker pull --quiet "$IMAGE:$VERSION"
+          digest="$(docker image inspect "$IMAGE:$VERSION" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$IMAGE@" | head -n 1 | cut -d@ -f2)"
           test -n "$digest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 

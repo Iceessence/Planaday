@@ -2,6 +2,13 @@
   "schema": 1,
   "description": "Single source of release expectations (Prompt 1.10G). scripts/configure-android.mjs takes the SDK levels from here, the native workflow checks the built APK against it, and scripts/release/preflight.mjs validates the repository against it before any expensive build. Change a value here, never in a workflow.",
   "repository": "Iceessence/Planaday",
+  "versioning": {
+    "seriesMajor": 5,
+    "completedConsolidatedPrompt": 0,
+    "phaseOneCompletionBatch": "1.14",
+    "finalPrompt": 32,
+    "finalVersion": "6.0.0"
+  },
   "android": {
     "applicationId": "com.dayplana.planner",
     "compileSdk": 37,

@@ -1,5 +1,9 @@
 # Prompt index
 
+## Release milestones
+
+Prompt 1.13 uses the next unused `5.0.x` patch if it changes the application. Prompt 1.14 completes Consolidated Prompt 01 at `5.1.0`. Each Consolidated Prompt 02–31 completes at `5.<prompt>.0` (`5.2.0` through `5.31.0`). Consolidated Prompt 32 completes the original program at `6.0.0`. Each intermediate application release uses the next unused patch on the last completed milestone, including corrective releases. Audit-only and documentation-only changes do not require a release. [Versioning and release procedure](GITHUB_RELEASE_MANAGEMENT.md#unified-release-procedure)
+
 The permanent execution index keeps the 45 original numbered batches and records owner-authorized supplements in order. Corrective batch 1.3A follows 1.3. Supplements 1.10A through 1.10E follow the completed 1.10 independent review, before 1.11. Prompts 1.1–1.14 replace executing Consolidated Prompt 01 as one task. [Consolidated Prompt 01](sources/01_critical_data_preservation_android_signing_recovery_and_connection_repairs.txt) remains as reference. The owner starts each batch separately.
 
 This table tracks batches. Requirement status lives in the linked phase records. Completing a batch does not close a requirement whose acceptance depends on another batch.
