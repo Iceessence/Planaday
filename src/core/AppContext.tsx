@@ -88,6 +88,8 @@ import { timeToMinutes } from './planActions';
 import { expandRecurrenceDates } from './recurrence';
 import { isChoreDueForReminder } from './choreEngine';
 import { partitionRenderableRecords } from './recordValidation';
+import { installBackNavigation, setBackHistory } from './backNavigation';
+import { capabilityForPresentation, presentationModeChoice, presentationModeDefinition, resolvePresentationMode, type PresentationModeId } from './presentationMode';
 import type {
   AppSettings,
   CalendarEventPayload,
@@ -166,6 +168,10 @@ interface AppContextValue {
   recentViews: NavView[];
   devicePrefs: DeviceLocalPrefs;
   patchDevicePrefs: (patch: Partial<Omit<DeviceLocalPrefs, 'id'>>) => Promise<void>;
+  /** Prompt 2.1 (PHONE-02): the presentation mode in effect on this device. */
+  presentationMode: PresentationModeId;
+  /** Saves a presentation mode for this device and the capability it implies; nothing else changes. */
+  setPresentationMode: (mode: PresentationModeId) => Promise<void>;
   inspectedRecordId: string | null;
   setInspectedRecordId: (id: string | null) => void;
   activeCustomTabId: string | null;
@@ -311,7 +317,33 @@ const SyncStateProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   return <SyncStateContext.Provider value={syncState}>{children}</SyncStateContext.Provider>;
 };
 
-export function applySettingsToDocument(settings: AppSettings) {
+/** Prompt 2.1 (NAV-02): the scroll position of the module content, kept with each module history entry. */
+function readContentScroll(): number {
+  if (typeof document === 'undefined') return 0;
+  const content = document.querySelector<HTMLElement>('.dp-content');
+  return Math.round(content && content.scrollTop > 0 ? content.scrollTop : window.scrollY || 0);
+}
+
+/** Restores a module's scroll position once its content has rendered tall enough (lazy modules load first). */
+function restoreContentScroll(top: number): void {
+  if (typeof window === 'undefined' || typeof requestAnimationFrame === 'undefined') return;
+  let frames = 0;
+  const apply = () => {
+    const content = document.querySelector<HTMLElement>('.dp-content');
+    const scroller = content && content.scrollHeight > content.clientHeight ? content : null;
+    const room = scroller ? scroller.scrollHeight - scroller.clientHeight : document.documentElement.scrollHeight - window.innerHeight;
+    if (room >= top || frames > 30) {
+      if (scroller) scroller.scrollTop = top;
+      else window.scrollTo({ top });
+      return;
+    }
+    frames++;
+    requestAnimationFrame(apply);
+  };
+  requestAnimationFrame(apply);
+}
+
+export function applySettingsToDocument(settings: AppSettings, presentation?: PresentationModeId) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const preset = THEME_PRESETS.find((t) => t.id === settings.themePresetId);
@@ -346,7 +378,10 @@ export function applySettingsToDocument(settings: AppSettings) {
   root.style.setProperty('--dp-radius-md', rMd);
   root.style.setProperty('--dp-radius-lg', rLg);
 
-  const layoutMode = settings.mobileLayoutMode ?? 'adaptive';
+  // Prompt 2.1 (PHONE-02): Phone Mode uses the mobile shell (bottom navigation, single column) at every width.
+  const mode = presentation ?? (settings.interfaceMode === 'simple' ? 'simple' : 'advanced');
+  root.dataset.presentation = mode;
+  const layoutMode = presentationModeDefinition(mode).layout === 'mobile' ? 'portrait' : settings.mobileLayoutMode ?? 'adaptive';
   root.dataset.mobileLayout = layoutMode;
   root.dataset.colorScheme = settings.colorScheme;
   root.dataset.fontPairing = settings.fontPairing;
@@ -379,7 +414,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [ready, setReady] = useState(false);
   const [activeView, setActiveViewRaw] = useState<NavView>('calendar');
   const [plannerPeriod, setPlannerPeriod] = useState<PlannerPeriod>('week');
-  const [navHistory, setNavHistory] = useState<Array<{ view: NavView; date: string; period: PlannerPeriod; customTabId: string | null }>>([]);
+  const [navHistory, setNavHistory] = useState<Array<{ view: NavView; date: string; period: PlannerPeriod; customTabId: string | null; scrollTop?: number }>>([]);
+  const navHistoryRef = React.useRef(navHistory);
+  navHistoryRef.current = navHistory;
   const [recentViews, setRecentViews] = useState<NavView[]>([]);
   const [devicePrefs, setDevicePrefs] = useState<DeviceLocalPrefs>({ id: 'device-prefs' });
   const [inspectedRecordId, setInspectedRecordId] = useState<string | null>(null);
@@ -546,8 +583,13 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
               : [],
           },
         };
-    return inFlightSettingsPatches.reduce((acc, item) => mergeSettingsObject(acc, item.patch), base);
-  }, [liveSettings, bootSettings, inFlightSettingsPatches, defaults]);
+    const merged = inFlightSettingsPatches.reduce((acc, item) => mergeSettingsObject(acc, item.patch), base);
+    // Prompt 2.1 (PHONE-02): an explicit presentation choice on this device decides the capability it implies, so
+    // Phone always has the full Advanced capability even if a restored workspace preference says Simple.
+    const capability = capabilityForPresentation(resolvePresentationMode(merged, devicePrefs.presentationMode));
+    return merged.interfaceMode === capability ? merged : { ...merged, interfaceMode: capability };
+  }, [liveSettings, bootSettings, inFlightSettingsPatches, defaults, devicePrefs.presentationMode]);
+  const presentationMode = resolvePresentationMode(settings, devicePrefs.presentationMode);
 
   const [logicalToday, setLogicalToday] = useState<string>(() =>
     computeLogicalDateIso(Date.now(), settings.dayBoundaryHour, settings.defaultTimeZone)
@@ -616,9 +658,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }, [settings.dayBoundaryHour, settings.defaultTimeZone]);
 
   // Apply theme tokens, color scheme & page title live (WCAG 2.4.2)
-  const documentSettingsKey = JSON.stringify([settings.themePresetId, settings.customTokens, settings.contrastLevel, settings.uiScalePct, settings.fontSizePx, settings.lineHeight, settings.cardRadius, settings.mobileLayoutMode, settings.colorScheme, settings.fontPairing, settings.density, settings.paperGrain, settings.bookSpineShadow, settings.binderTabs, settings.reducedMotion, settings.rtl, settings.plannerTitle]);
+  const documentSettingsKey = JSON.stringify([presentationMode, settings.themePresetId, settings.customTokens, settings.contrastLevel, settings.uiScalePct, settings.fontSizePx, settings.lineHeight, settings.cardRadius, settings.mobileLayoutMode, settings.colorScheme, settings.fontPairing, settings.density, settings.paperGrain, settings.bookSpineShadow, settings.binderTabs, settings.reducedMotion, settings.rtl, settings.plannerTitle]);
   useEffect(() => {
-    applySettingsToDocument(settings);
+    applySettingsToDocument(settings, presentationMode);
     // All document-affecting fields are represented in the signature above.
   }, [documentSettingsKey]);
 
@@ -2056,9 +2098,11 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }, [toggleTimerPause, dismissTimer, restartTimer, adjustTimer, settings.notificationPrefs.timerQuickAddSec]);
 
   const setActiveView = useCallback((nextView: NavView) => {
+    // Prompt 2.1 (NAV-02): Back returns to the same place in the previous module.
+    const scrollTop = readContentScroll();
     setActiveViewRaw((prevView) => {
       if (prevView !== nextView) {
-        setNavHistory((prev) => [...prev.slice(-19), { view: prevView, date: activeDate, period: plannerPeriod, customTabId: activeCustomTabId }]);
+        setNavHistory((prev) => [...prev.slice(-19), { view: prevView, date: activeDate, period: plannerPeriod, customTabId: activeCustomTabId, scrollTop }]);
         if (typeof window !== 'undefined' && typeof window.history?.pushState === 'function') {
           try {
             window.history.pushState({ planadayView: nextView, planadayDate: activeDate }, '');
@@ -2087,33 +2131,34 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }, [setActiveView, startCountdownTimer, pushToast]);
 
   const goBack = useCallback(() => {
-    setNavHistory((prev) => {
-      if (!prev.length) return prev;
-      const target = prev[prev.length - 1];
-      setActiveViewRaw(target.view);
-      setActiveDate(target.date);
-      setPlannerPeriod(target.period);
-      setActiveCustomTabId(target.customTabId);
-      return prev.slice(0, -1);
-    });
+    const target = navHistoryRef.current[navHistoryRef.current.length - 1];
+    if (!target) return;
+    setNavHistory((prev) => prev.slice(0, -1));
+    setActiveViewRaw(target.view);
+    setActiveDate(target.date);
+    setPlannerPeriod(target.period);
+    setActiveCustomTabId(target.customTabId);
+    restoreContentScroll(target.scrollTop ?? 0);
   }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onPopState = () => {
-      setNavHistory((prev) => {
-        if (!prev.length) return prev;
-        const target = prev[prev.length - 1];
-        setActiveViewRaw(target.view);
-        setActiveDate(target.date);
-        setPlannerPeriod(target.period);
-        setActiveCustomTabId(target.customTabId);
-        return prev.slice(0, -1);
-      });
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+    window.addEventListener('popstate', goBack);
+    return () => window.removeEventListener('popstate', goBack);
+  }, [goBack]);
+
+  // Prompt 2.1 (NAV-02): system Back, the mouse back button and Alt+Left share one dispatcher; module history is its
+  // last step before the platform's own root behavior.
+  useEffect(() => { installBackNavigation(); }, []);
+  useEffect(() => { setBackHistory(navHistory.length, goBack); }, [navHistory.length, goBack]);
+  // History from another account, workspace or profile is never offered by Back.
+  const historyScope = `${settings.signedInUserId ?? ''}|${settings.activeWorkspaceId ?? ''}|${settings.activeProfileId ?? ''}`;
+  const historyScopeRef = React.useRef(historyScope);
+  useEffect(() => {
+    if (historyScopeRef.current === historyScope) return;
+    historyScopeRef.current = historyScope;
+    setNavHistory([]);
+  }, [historyScope]);
 
   const openPeriodSpread = useCallback(
     (period: 'day' | 'week' | 'month' | 'year' | 'calendar', dateIso?: string) => {
@@ -2134,6 +2179,12 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     const saved = await saveDevicePrefs(patch);
     setDevicePrefs(saved);
   }, []);
+
+  const setPresentationMode = useCallback(async (mode: PresentationModeId) => {
+    const choice = presentationModeChoice(mode);
+    await patchDevicePrefs(choice.device);
+    await patchSettings(choice.settings);
+  }, [patchDevicePrefs, patchSettings]);
 
   const openEventInCalendar = useCallback((eventId: string, dateIso?: string) => {
     if (dateIso) setActiveDate(dateIso);
@@ -2252,6 +2303,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       recentViews,
       devicePrefs,
       patchDevicePrefs,
+      presentationMode,
+      setPresentationMode,
       inspectedRecordId,
       setInspectedRecordId,
       activeCustomTabId,
@@ -2336,6 +2389,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       recentViews,
       devicePrefs,
       patchDevicePrefs,
+      presentationMode,
+      setPresentationMode,
       inspectedRecordId,
       activeCustomTabId,
       openCustomTab,

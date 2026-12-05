@@ -17,6 +17,7 @@ import {
   Moon,
   Music2,
   SlidersHorizontal,
+  Speaker,
   Pause,
   Play,
   RefreshCw,
@@ -35,6 +36,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { musicPlayer } from '../../core/musicPlayer';
+import { setLayerBackStep } from '../../core/backNavigation';
 import { AudioModeSwitch, AudioProcessingStages, AudioQualityPanel, EqualizerEditor } from './MusicSoundSettings';
 import { MusicPerformanceSettings, PlaybackPerformance } from './MusicPerformanceSettings';
 import { openPlaylistPanel } from '../../core/musicPlaylistPanel';
@@ -78,7 +80,19 @@ function formatTrackTime(sec: number): string {
 const QUEUE_PAGE_SIZE = 50;
 const ignoreProgress = () => () => undefined;
 const compactQueueCount = new Intl.NumberFormat(undefined, { notation: 'compact' });
-type PlayerTab = 'player' | 'details' | 'lyrics' | 'queue' | 'audio' | 'performance' | 'speakers';
+type PlayerTab = 'player' | 'details' | 'stats' | 'lyrics' | 'queue' | 'audio' | 'performance' | 'speakers';
+
+/** Prompt 2.1 (MUSIC-21-11): direct destinations in place of the former "Player" dropdown. */
+const NOW_PLAYING_TABS: ReadonlyArray<{ id: PlayerTab; label: string; icon: React.ReactNode }> = [
+  { id: 'player', label: 'Now Playing', icon: <Music2 size={16} aria-hidden="true" /> },
+  { id: 'queue', label: 'Queue', icon: <ListMusic size={16} aria-hidden="true" /> },
+  { id: 'lyrics', label: 'Lyrics', icon: <Mic2 size={16} aria-hidden="true" /> },
+  { id: 'details', label: 'Details', icon: <FileText size={16} aria-hidden="true" /> },
+  { id: 'stats', label: 'Statistics', icon: <BarChart3 size={16} aria-hidden="true" /> },
+  { id: 'audio', label: 'Audio Settings', icon: <SlidersHorizontal size={16} aria-hidden="true" /> },
+  { id: 'performance', label: 'Performance', icon: <Gauge size={16} aria-hidden="true" /> },
+  { id: 'speakers', label: 'Speakers', icon: <Speaker size={16} aria-hidden="true" /> },
+];
 type PlayerDisplay = NonNullable<MusicConfig['playerDisplay']>;
 
 const PlayerSeek: React.FC<Pick<PlayerDisplay, 'showElapsed' | 'showRemaining'>> = React.memo(({ showElapsed, showRemaining }) => {
@@ -306,6 +320,21 @@ export const NowPlayingOverlay: React.FC = () => {
         }
       }
     };
+  }, [snap.nowPlayingOpen, Boolean(track)]);
+
+  // Prompt 2.1 (NAV-02): Back from Queue, Lyrics, Details, Statistics and the settings views returns to the player
+  // first; Back from the player closes Now Playing and returns to the screen it was opened from.
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el || !snap.nowPlayingOpen) return;
+    setLayerBackStep(el, () => {
+      if (tabRef.current === 'player') return false;
+      setTab('player');
+      return true;
+    });
+    return () => setLayerBackStep(el, null);
   }, [snap.nowPlayingOpen, Boolean(track)]);
 
   useEffect(() => {
@@ -563,7 +592,7 @@ export const NowPlayingOverlay: React.FC = () => {
       case 'rating': return button(<><Star size={18} />{halfStars > 0 && halfStars / 2}</>, () => musicPlayer.setQuickRateOpen(true));
       case 'download': return button(isOfflineReady ? <CheckCircle2 size={18} /> : <Download size={18} />, () => void handleDownloadCurrent(), undefined, isOfflineReady ? 'Available offline' : 'Download');
       case 'editArt': return button(<ImagePlus size={18} />, () => setArtworkEditorTarget({ initialScope: 'album', track }));
-      case 'statistics': return button(<BarChart3 size={18} />, () => setTab('details'));
+      case 'statistics': return button(<BarChart3 size={18} />, () => setTab('stats'));
       case 'visualizer':
       case 'waveform': return musicPlayer.getAnalyserNode() ? <AudioVisualizer playing={snap.playing}
         styleMode={id === 'waveform' ? 'wave' : musicCfg?.visualizerStyle ?? 'bars'} accentColor={artAccentHex || '#a97434'} /> : null;
@@ -625,17 +654,13 @@ export const NowPlayingOverlay: React.FC = () => {
           <span data-offline={Boolean(snap.error)} aria-hidden="true" />
           {sourceLabel}
         </span>
-        <select className="dp-input dp-now-playing-menu" aria-label="Now Playing views" value={tab}
-          onChange={event => setTab(event.target.value as PlayerTab)}>
-          <option value="player">Player</option>
-          <option value="details">Details &amp; Stats</option>
-          <option value="lyrics">Lyrics</option>
-          <option value="queue">Queue</option>
-          <option value="audio">Audio &amp; Player Settings</option>
-          <option value="performance">Playback Performance</option>
-          <option value="speakers">Speakers</option>
-        </select>
       </header>
+      <nav className="dp-now-playing-tabs" role="tablist" aria-label="Now Playing views">
+        {NOW_PLAYING_TABS.map(item => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id}
+          className={`dp-now-playing-tab${tab === item.id ? ' active' : ''}`} onClick={() => setTab(item.id)}>
+          {item.icon}<span>{item.label}</span>
+        </button>)}
+      </nav>
 
       <div ref={scrollRef} className={`dp-now-playing-scroll ${tab === 'player' ? 'dp-now-playing-body' : ''}`}
         onScroll={event => { positions.current[tab] = event.currentTarget.scrollTop; }}>
@@ -709,9 +734,9 @@ export const NowPlayingOverlay: React.FC = () => {
             </div>
           )}
 
-          {tab === 'details' && (
+          {(tab === 'details' || tab === 'stats') && (
             <div className="dp-stack" style={{ gap: '0.85rem' }}>
-              <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
+              {tab === 'details' && <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
                 <strong>Song Details & Technical Metadata</strong>
                 <div className="dp-stats-kpi-grid">
                   <div className="dp-stats-kpi"><span className="dp-muted">Format</span><strong>{(track.suffix || 'Unknown').toUpperCase()}</strong></div>
@@ -768,9 +793,9 @@ export const NowPlayingOverlay: React.FC = () => {
                   allowHalfStarMinimum={musicCfg?.allowHalfStarMinimum}
                   onChange={handleHalfStarRating}
                 />
-              </div>
+              </div>}
 
-              <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
+              {tab === 'stats' && <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
                 <strong>Planaday Listening Statistics — {track.title}</strong>
                 {trackMetrics ? (
                   <div className="dp-stats-kpi-grid">
@@ -801,10 +826,10 @@ export const NowPlayingOverlay: React.FC = () => {
                     ))}
                   </div>
                 ) : null}
-              </div>
+              </div>}
 
               {/* Custom Song Tags, Favorite Song Sections (Bookmarks) & Canonical Planaday Notes */}
-              <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
+              {tab === 'details' && <div className="dp-card dp-stack" style={{ gap: '0.65rem' }}>
                 <strong><Tag size={14} style={{ verticalAlign: '-2px' }} /> Custom Tags, Favorite Sections &amp; Personal Notes</strong>
 
                 {/* Personal Song, Album & Artist Notes linked with Planaday Notes */}
@@ -938,7 +963,7 @@ export const NowPlayingOverlay: React.FC = () => {
                     </div>
                   )}
                 </div>
-              </div>
+              </div>}
             </div>
           )}
 

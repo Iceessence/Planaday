@@ -3,12 +3,15 @@ import { ModalDialog } from '../Common/ModalDialog';
 import { useApp } from '../../core/AppContext';
 import { applyOnboardingPreset, ONBOARDING_PRESETS, type OnboardingPreset } from '../../data/sampleData';
 import { getBuildDistributionChannel } from '../../core/entitlements';
-import type { InterfaceMode } from '../../core/types';
+import { presentationPlatform, selectablePresentationModes, type PresentationModeId } from '../../core/presentationMode';
 
 export const OnboardingModal: React.FC = () => {
-  const { ready, settings, patchSettings, logicalToday, pushToast } = useApp();
-  const [interfaceMode, setInterfaceMode] = useState<InterfaceMode>(
-    () => (getBuildDistributionChannel() === 'play_store' ? 'simple' : (settings.interfaceMode ?? 'advanced'))
+  const { ready, settings, patchSettings, logicalToday, pushToast, setPresentationMode } = useApp();
+  // Prompt 2.1 (PHONE-02): a new Android installation starts with Phone selected as a recommendation; the user confirms
+  // or changes it here, and can switch at any time in Settings.
+  const [interfaceMode, setInterfaceMode] = useState<PresentationModeId>(
+    () => (getBuildDistributionChannel() === 'play_store' ? 'simple'
+      : presentationPlatform() === 'android' ? 'phone' : (settings.interfaceMode ?? 'advanced'))
   );
   const [selected, setSelected] = useState<OnboardingPreset['id']>('tactile-paper');
   const [loadSamples, setLoadSamples] = useState(true);
@@ -25,11 +28,11 @@ export const OnboardingModal: React.FC = () => {
     setBusy(true);
     setError('');
     try {
-      if (skip) await patchSettings({ onboardingCompleted: true, interfaceMode });
+      await setPresentationMode(interfaceMode);
+      if (skip) await patchSettings({ onboardingCompleted: true });
       else {
-        await patchSettings({ interfaceMode });
         await applyOnboardingPreset(selected, { loadSamples, dayBoundaryHour: dayBoundary, logicalToday });
-        pushToast(`Welcome to Planaday (${interfaceMode === 'simple' ? 'Simple Planner' : 'Advanced OS'} Mode)!`);
+        pushToast(`Welcome to Planaday (${interfaceMode === 'simple' ? 'Simple Planner' : interfaceMode === 'phone' ? 'Phone' : 'Advanced OS'} Mode)!`);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Setup could not finish. Please try again.';
@@ -86,6 +89,24 @@ export const OnboardingModal: React.FC = () => {
             <strong>⚡ Advanced Personal OS Mode</strong>
             <p className="dp-muted" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>
               Everything unlocked: Kitchen, Time Suite, Automations, Smart Home, PDF Studio, Laboratory, Analytics &amp; deep customization.
+            </p>
+          </button>
+          <button
+            type="button"
+            className="dp-card"
+            disabled={busy}
+            aria-pressed={interfaceMode === 'phone'}
+            style={{
+              textAlign: 'start',
+              cursor: 'pointer',
+              borderColor: interfaceMode === 'phone' ? 'var(--dp-accent)' : undefined,
+              borderWidth: interfaceMode === 'phone' ? 2 : 1,
+            }}
+            onClick={() => setInterfaceMode('phone')}
+          >
+            <strong>📱 Phone Mode{presentationPlatform() === 'android' ? ' (recommended on this phone)' : ''}</strong>
+            <p className="dp-muted" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>
+              {selectablePresentationModes().find((mode) => mode.id === 'phone')?.description}
             </p>
           </button>
         </div>

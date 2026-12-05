@@ -105,6 +105,8 @@ export const TopBar: React.FC = React.memo(() => {
     triggerInstallPwa,
     setMobileMenuOpen,
     pushToast,
+    presentationMode,
+    setPresentationMode,
   } = useApp();
 
   const [syncModalOpen, setSyncModalOpen] = useState(false);
@@ -304,16 +306,12 @@ export const TopBar: React.FC = React.memo(() => {
 
         <button
           type="button"
-          className={`dp-btn dp-btn-sm dp-desktop-only ${settings.interfaceMode === 'simple' ? 'dp-btn-primary' : ''}`}
-          onClick={() =>
-            void patchSettings({
-              interfaceMode: settings.interfaceMode === 'simple' ? 'advanced' : 'simple',
-            })
-          }
-          aria-pressed={settings.interfaceMode === 'simple'}
-          title="Switch between Simple Planner Mode and Advanced Personal OS Mode (never deletes data)"
+          className={`dp-btn dp-btn-sm dp-desktop-only ${presentationMode === 'simple' ? 'dp-btn-primary' : ''}`}
+          onClick={() => void setPresentationMode(presentationMode === 'simple' ? 'advanced' : 'simple')}
+          aria-pressed={presentationMode === 'simple'}
+          title="Switch between Simple Planner Mode and Advanced Personal OS Mode (never deletes data). More modes are in Settings."
         >
-          <span>{settings.interfaceMode === 'simple' ? '🌿 Simple' : '⚡ Advanced'}</span>
+          <span>{presentationMode === 'simple' ? '🌿 Simple' : presentationMode === 'phone' ? '📱 Phone' : '⚡ Advanced'}</span>
         </button>
 
         {settings.interfaceMode !== 'simple' && (

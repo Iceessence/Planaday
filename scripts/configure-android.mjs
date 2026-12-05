@@ -138,6 +138,10 @@ if (!manifest.includes('android:dataExtractionRules=')) {
 if (/android:allowBackup="false"/.test(manifest)) {
   throw new Error('Android backup must stay enabled; exclusions are applied by the Planaday backup rules.');
 }
+// Prompt 2.1 (NAV-02): Back reaches the app through OnBackPressedDispatcher, with predictive Back where supported.
+if (!manifest.includes('android:enableOnBackInvokedCallback=')) {
+  manifest = manifest.replace('<application', '<application android:enableOnBackInvokedCallback="true"');
+}
 if (!manifest.includes('android:usesCleartextTraffic=')) {
   manifest = manifest.replace('<application', '<application android:usesCleartextTraffic="true"');
 }
@@ -290,6 +294,7 @@ const nativeFiles = [
   'PlanadayOfflineMusicPlugin.java',
   'PlanadayUpdatePlugin.java',
   'PlanadayUpdateReceiver.java',
+  'PlanadayNavigationPlugin.java',
 ];
 for (const file of nativeFiles) {
   const src = resolve(root, 'android-native', file);
@@ -451,6 +456,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PlanadayOfflineMusicPlugin.class);
         registerPlugin(PlanadaySecureVaultPlugin.class);
         registerPlugin(PlanadayUpdatePlugin.class);
+        registerPlugin(PlanadayNavigationPlugin.class);
         super.onCreate(savedInstanceState);
         dispatchPlanadayIntent(getIntent());
     }

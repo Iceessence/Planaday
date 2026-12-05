@@ -65,6 +65,7 @@ import {
 import { useApp } from '../../core/AppContext';
 import { DEFAULT_MOBILE_NAV_CONFIG } from '../../core/db';
 import { isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
+import { shellPartRef } from '../../core/shellInsets';
 import { ModalDialog } from '../Common/ModalDialog';
 import type { MobileNavLayoutConfig, ModuleId, NavView } from '../../core/types';
 
@@ -445,16 +446,8 @@ export const MobileNav: React.FC = () => {
     else void patchSettings({ mobileNavConfig: nextCfg });
   };
 
-  // Update CSS bottom clearance height dynamically so 2-row nav never overlaps page content or FAB
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const baseRowH = navCfg.labelMode === 'icon_only' ? 46 : navCfg.iconSize === 'compact' ? 50 : navCfg.iconSize === 'large' ? 62 : 56;
-    const totalH = keyboardOpen ? 0 : showRow2 ? baseRowH * 2 + 24 : baseRowH + 14;
-    document.documentElement.style.setProperty('--dp-mobile-nav-height', `${totalH}px`);
-    return () => {
-      document.documentElement.style.removeProperty('--dp-mobile-nav-height');
-    };
-  }, [navCfg.iconSize, navCfg.labelMode, showRow2, keyboardOpen]);
+  // Prompt 2.1: the navigation's actual height (both rows, labels, font scaling and safe area included) is measured
+  // by the canonical shell insets through the ref on <nav>, never estimated here.
   useEffect(() => { if (!mobileMenuOpen) setMenuQuery(''); }, [mobileMenuOpen]);
 
   const filteredGroups = useMemo(() => {
@@ -529,6 +522,7 @@ export const MobileNav: React.FC = () => {
 
       {!keyboardOpen && (
       <nav
+        ref={shellPartRef('nav')}
         className={`dp-mobile-nav dp-mobile-nav-size-${navCfg.iconSize} ${navCfg.labelMode === 'icon_only' ? 'dp-mobile-nav-icon-only' : ''} ${showRow2 ? 'dp-mobile-nav-two-rows' : ''}`}
         aria-label="Mobile quick bar"
       >

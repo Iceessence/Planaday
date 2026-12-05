@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { getBuildDistributionChannel, requireCommercialFeature } from './entitlements';
+import type { PresentationModeId } from './presentationMode';
 import type {
   AiConfig,
   AppSettings,
@@ -1019,6 +1020,10 @@ export interface DeviceLocalPrefs {
   lastRestoreAt?: string | null;
   lastRestoreVerified?: boolean | null;
   lastRestoreSummary?: string | null;
+  /** Prompt 2.1 (PHONE-02): the presentation mode chosen on this device; absent means the workspace preference. */
+  presentationMode?: PresentationModeId;
+  /** Prompt 2.1: the user dismissed the Phone Mode recommendation on this Android device. */
+  phoneModeRecommendationDismissed?: boolean;
 }
 
 export async function getDevicePrefs(): Promise<DeviceLocalPrefs> {

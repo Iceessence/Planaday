@@ -31,6 +31,7 @@ function AlarmChallenge({ alarm, dismiss, snooze }: {
       title={`⏰ ${alarm.title}`}
       onClose={() => dismiss(false)}
       dismissible={p.challenge === 'none'}
+      backProtected
     >
       <div className="dp-stack" style={{ gap: 12 }}>
         <div

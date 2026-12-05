@@ -395,8 +395,12 @@
   flex: none;
 }
 
+/* Prompt 2.1: in every layout the main column ends where the measured bottom navigation begins, so the mini player
+   is fully visible above it (0 when no fixed navigation is shown). */
 .dp-main-col:has(> .pos-bottom:not(.mobile-sidebar-fallback)) {
   height: 100dvh;
+  padding-bottom: var(--dp-shell-nav-height, 0px);
+  box-sizing: border-box;
 }
 
 .dp-main-col:has(> .pos-bottom:not(.mobile-sidebar-fallback)) > .dp-content {
@@ -457,7 +461,7 @@
   :root:not([data-mobile-layout='desktop_zoom']) .dp-music-miniplayer.mobile-sidebar-fallback { display: grid; }
   :root:not([data-mobile-layout='desktop_zoom']) .dp-main-col:has(> .pos-bottom) {
     height: 100dvh;
-    padding-bottom: var(--dp-player-nav-height, calc(var(--dp-mobile-nav-height, 74px) + env(safe-area-inset-bottom)));
+    padding-bottom: var(--dp-shell-nav-height, calc(74px + env(safe-area-inset-bottom)));
     box-sizing: border-box;
   }
   :root:not([data-mobile-layout='desktop_zoom']) .dp-main-col:has(> .pos-bottom) > .dp-content {
@@ -467,7 +471,7 @@
     padding-bottom: 4.75rem;
   }
   :root:not([data-mobile-layout='desktop_zoom']):has(.dp-main-col > .pos-bottom) .dp-mobile-fab {
-    bottom: calc(var(--dp-player-nav-height, 74px) + var(--dp-player-height, 0px) + 0.5rem);
+    bottom: calc(var(--dp-shell-bottom-inset, 74px) + 0.5rem);
   }
 }
 
@@ -574,11 +578,48 @@ dialog.dp-now-playing-dialog::backdrop {
 .dp-now-playing-header {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 10rem);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.5rem;
   padding: max(0.25rem, var(--dp-player-safe-top)) max(0.75rem, var(--dp-player-safe-right))
     0.25rem max(0.75rem, var(--dp-player-safe-left));
+}
+
+/* Prompt 2.1 (MUSIC-21-11): direct Now Playing destinations; the row scrolls sideways instead of clipping. */
+.dp-now-playing-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 0.35rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 0 max(0.75rem, var(--dp-player-safe-right)) 0.4rem max(0.75rem, var(--dp-player-safe-left));
+}
+
+.dp-now-playing-tabs::-webkit-scrollbar { display: none; }
+
+.dp-now-playing-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--dp-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dp-paper) 80%, transparent);
+  color: var(--dp-ink);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dp-now-playing-tab.active {
+  background: var(--dp-music-accent, var(--dp-accent));
+  border-color: transparent;
+  color: var(--dp-on-accent, #fff);
 }
 
 .dp-now-playing-source {
@@ -598,13 +639,6 @@ dialog.dp-now-playing-dialog::backdrop {
 
 .dp-now-playing-source > span[data-offline='true'] {
   background: var(--dp-danger, #b54336);
-}
-
-.dp-now-playing-menu {
-  min-height: 44px;
-  min-width: 0;
-  max-width: 100%;
-  text-overflow: ellipsis;
 }
 
 .dp-row-between {

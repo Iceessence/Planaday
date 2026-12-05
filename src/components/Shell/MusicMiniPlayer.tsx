@@ -9,6 +9,7 @@ import { flushProviderPlaylists, loadProviderPlaylists } from '../../core/musicP
 import { MUSIC_PLAYLIST_PANEL_EVENT, openPlaylistPanel } from '../../core/musicPlaylistPanel';
 import { currentPlayerLayout, miniInlineCapacity, playerElements, playerLayoutStyle, splitMiniPlayerParts, type PlayerElement } from '../../core/musicPlayerLayouts';
 import { getOfflineProfileScope, offlineMusicManager } from '../../core/offlineMusic';
+import { shellPartRef } from '../../core/shellInsets';
 import type { MusicConfig, NavView } from '../../core/types';
 import { MusicArtwork } from '../../modules/music/MusicArtwork';
 import '../../styles/music.css';
@@ -226,7 +227,8 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
   const { settings, records, pushToast } = useApp();
   const snap = useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getSnapshot);
   useSyncExternalStore(musicRatings.subscribe, musicRatings.getVersion);
-  const region = useRef<HTMLDivElement | null>(null);
+  // Prompt 2.1: the bottom player reports its measured height to the canonical shell insets.
+  const region = slot === 'bottom' ? shellPartRef('player') : undefined;
   const music = settings.musicConfig;
   const position = music?.miniPlayerPosition ?? 'bottom';
   const layout = music?.miniPlayerLayout ?? 'compact';
@@ -244,26 +246,6 @@ export const MusicMiniPlayer: React.FC<{ slot: 'bottom' | 'sidebar' | 'topbar' }
   const sidebarFallback = position === 'sidebar' && slot === 'bottom';
   const hidden = position === 'hidden' && slot === 'topbar';
   const visible = Boolean(track) && !snap.nowPlayingOpen && (slot === position || sidebarFallback || hidden);
-
-  useEffect(() => {
-    const element = region.current;
-    if (slot !== 'bottom' || !visible || !element) return;
-    const root = document.documentElement;
-    const nav = document.querySelector('.dp-mobile-nav');
-    const update = () => {
-      root.style.setProperty('--dp-player-height', `${element.getBoundingClientRect().height}px`);
-      if (nav) root.style.setProperty('--dp-player-nav-height', `${nav.getBoundingClientRect().height}px`);
-    };
-    update();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
-    observer?.observe(element);
-    if (nav) observer?.observe(nav);
-    return () => {
-      observer?.disconnect();
-      root.style.removeProperty('--dp-player-height');
-      root.style.removeProperty('--dp-player-nav-height');
-    };
-  }, [slot, visible]);
 
   if (!visible || !track) return null;
   if (hidden) {

@@ -56,6 +56,7 @@ import { PLANADAY_RELEASE } from '../../core/releaseInfo';
 import { hasPendingCredentialRotation, rotateDeviceCredential } from '../../core/credentialRotation';
 import { DAILY_NOTES_MODES } from '../../core/dailyNotes';
 import { ADVANCED_FEATURE_CATALOG, enableSmartHomeNavigation, isSimpleMode, isSmartHomeInNavigation } from '../../core/interfaceMode';
+import { presentationPlatform, selectablePresentationModes, shouldRecommendPhoneMode } from '../../core/presentationMode';
 import {
   FREE_EDITION_FEATURES,
   getBuildDistributionChannel,
@@ -176,6 +177,8 @@ export const SettingsView: React.FC = () => {
   const {
     settings,
     patchSettings,
+    presentationMode,
+    setPresentationMode,
     devicePrefs,
     patchDevicePrefs,
     triggerSyncNow,
@@ -1453,30 +1456,35 @@ export const SettingsView: React.FC = () => {
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
             <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
               <div>
-                <h4 style={{ margin: 0 }}>Interface Mode: Simple Planner vs. Advanced Personal OS</h4>
+                <h4 style={{ margin: 0 }}>Interface Mode</h4>
                 <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.84rem' }}>
-                  Switching modes never deletes or hides your saved data permanently — and works for both Free and Pro/Owner users.
+                  Saved for this device. Switching modes never deletes or hides your saved data, drafts, alarms or music, and works for both Free and Pro/Owner users.
                 </p>
               </div>
-              <div className="dp-row" style={{ gap: 6 }}>
-                {(
-                  [
-                    ['simple', '🌿 Simple Mode'],
-                    ['advanced', '⚡ Advanced Mode'],
-                  ] as Array<[InterfaceMode, string]>
-                ).map(([mode, label]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className={`dp-btn dp-btn-sm ${(settings.interfaceMode ?? 'advanced') === mode ? 'dp-btn-primary' : ''}`}
-                    aria-pressed={(settings.interfaceMode ?? 'advanced') === mode}
-                    onClick={() => void patchSettings({ interfaceMode: mode })}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
             </div>
+            {/* Prompt 2.1 (PHONE-02): the delivered presentation modes; Phone has every Advanced feature in a mobile layout. */}
+            <div className="dp-presentation-modes" role="radiogroup" aria-label="Interface mode for this device">
+              {selectablePresentationModes().map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={presentationMode === mode.id}
+                  className={`dp-card dp-presentation-mode${presentationMode === mode.id ? ' active' : ''}`}
+                  onClick={() => void setPresentationMode(mode.id)}
+                >
+                  <strong>{mode.id === 'simple' ? '🌿' : mode.id === 'phone' ? '📱' : '⚡'} {mode.label}</strong>
+                  <span className="dp-muted">{mode.description}</span>
+                </button>
+              ))}
+            </div>
+            {shouldRecommendPhoneMode(presentationPlatform(), devicePrefs.presentationMode) && !devicePrefs.phoneModeRecommendationDismissed && (
+              <div className="dp-banner" role="note">
+                <span>Phone Mode is designed for this phone: every Advanced feature with bottom navigation, sheets and system Back.</span>
+                <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={() => void setPresentationMode('phone')}>Use Phone Mode</button>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => void patchDevicePrefs({ phoneModeRecommendationDismissed: true })}>Not now</button>
+              </div>
+            )}
             {(settings.interfaceMode ?? 'advanced') === 'simple' && (
               <div className="dp-stack" style={{ gap: 8, paddingTop: 8, borderTop: '1px dashed var(--dp-border)', fontSize: '0.83rem' }}>
                 <strong>Selectively Enable Individual Advanced Features While Staying in Simple Mode</strong>
