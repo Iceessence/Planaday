@@ -1,12 +1,13 @@
 # Known issues and verification gaps
 
-Prompt 1.12 (5.0.32) limits:
+Prompt 1.13 and current acceptance:
 
 - Owner physical-device testing of 5.0.32 follows publication under the owner policy and is pending. Under that policy every fully verified release reaches the Verified channel before it is tested on physical devices.
+- The complete in-app 5.0.31 → 5.0.32 installation passed on disposable Android 17 and Windows 11 installations with representative settings, a record and a pending sync operation. Owner-installed profiles and live two-client alarm acceptance remain open.
 - Server disaster recovery has not been performed on the owner's TrueNAS storage or production server. [DISASTER_RECOVERY.md](../deployment/DISASTER_RECOVERY.md) holds the owner acceptance checklist.
-- `release:start` publishes the version-tagged Docker image as soon as its own verification passes, before packaged-client tests finish. If those tests fail, that image remains as a superseded baseline and the release moves to the next version, as happened with 5.0.30. Splitting candidate verification from publication is a possible release-tooling change.
-- The desktop preload still reports the hard-coded version `5.0.23` as `window.dayplanaDesktop.version`. The user agent and the app's own release information carry the real version. No code path that decides anything reads the preload value.
-- On this workstation, the Android 17 (API 37) emulator's SurfaceFlinger and system server abort on a host color-buffer readback assertion. Packaged Android checks turn off luma sampling and the lock screen first. The problem is in the emulator's graphics stack, not in Planaday.
+- The 5.0.30 sequencing issue is fixed in Prompt 1.13. Docker publication uses the recorded engineering acceptance and the exact already verified candidate.
+- The stale Windows preload version in 5.0.32 is corrected in 5.0.33. Packaged preload, updater, Storage Diagnostics, user agent and application version agree.
+- Earlier Android 17 emulator runs showed SurfaceFlinger graphics faults. The isolated API 37 AOSP image booted with software GPU rendering for the 1.13 in-app install and the signed candidate upgrade. Owner lock-screen, real Doze and audio acceptance remain open.
 
 Prompt 1.10G (CI and release engineering; no application release) limits:
 

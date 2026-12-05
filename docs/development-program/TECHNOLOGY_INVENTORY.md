@@ -78,3 +78,8 @@ Versions are lockfile resolutions. The public npm registry stable tags and their
 | [typescript](https://www.npmjs.com/package/typescript) | 5.9.3 | 5.9.3 | 7.0.2 | 2026-07-08 | Retain verified version; review upstream changes before upgrading. |
 | [vite](https://www.npmjs.com/package/vite) | 6.4.6 | 6.4.6 | 8.4.1 | 2026-12-02 | Patched Vite 6 line; avoids a simultaneous bundler migration. |
 | [vitest](https://www.npmjs.com/package/vitest) | 3.2.7 | 3.2.7 | 5.1.2 | 2026-11-25 | Both 4.1.12 and 5.1.2 timed out in three artwork regressions. Keep the current local and CI runner with the full tests. The production image excludes it. |
+
+
+## Prompt 1.13 follow-up
+
+The accepted candidate retains Android SDK 37, Media3 1.11.1, Electron 45.6.1, and the pinned build inputs. The root runtime dependency audit reported zero advisories. GitHub's Dependabot alerts endpoint was disabled. Open major upgrades and pinned Actions proposals stay in the reviewed maintenance queue.

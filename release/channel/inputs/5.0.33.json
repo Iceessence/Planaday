@@ -1,0 +1,57 @@
+{
+  "version": "5.0.33",
+  "summary": [
+    "Windows reports the installed portable version consistently in Software Updates and Storage Diagnostics.",
+    "The Windows desktop app keeps its workspace windows on the established local origin.",
+    "The Docker release uses the exact image verified before packaged acceptance."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.0.32"
+      ],
+      "windows": [
+        "5.0.26",
+        "5.0.32"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32"
+      ]
+    },
+    "notes": [
+      "The signed Android 17 and Windows 11 portable 5.0.32 upgrades kept the isolated fixture note, planner settings and pending sync operation without reopening onboarding.",
+      "The Docker gate passed 2,498 assertions across 30 earlier images, including recovery with the configured service identity."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "This release uses the existing application identities, storage origins, database schemas and sync protocol 2."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups. If you choose to update Docker, follow the existing disaster recovery guide for backup and recovery."
+    ]
+  },
+  "limitations": [
+    "Physical-device, live cross-device alarm and production TrueNAS recovery acceptance are pending."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "On the Android 17 phone and Windows 11 computer, install from Settings → Software Updates, then check your existing data, settings, connections and queued changes. Run remaining hardware, two-client alarm and TrueNAS recovery acceptance from the Phase 01 checklist."
+    ]
+  }
+}

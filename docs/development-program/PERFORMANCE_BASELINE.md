@@ -302,3 +302,14 @@ The complete disaster recovery scenario adds 53 runtime assertions to the runtim
 - The Docker publication run took 271 s. The push run was still running, so there was no tested archive to reuse, and the publication run verified the image again in 8 shards (137 s from first shard start). The native gate waited 197 s for the signed native run, and the publish job took 29 s. [Publication run](https://github.com/Iceessence/Planaday/actions/runs/47451797164)
 - The native workflow took 265 s. Android compilation and signing took 189 s, and the Windows desktop build and package took 243 s. [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/47451636277)
 - The promotion dry run took 32 s and the real promotion 62 s.
+
+
+## Prompt 1.13 candidate and publication timing
+
+| Run | Wall time | Outcome |
+| --- | ---: | --- |
+| [Native candidate](https://github.com/Iceessence/Planaday/actions/runs/47463935934) | 266 s | Six successful jobs, including Windows portable, signed Android and the Windows update helper. |
+| [Docker candidate](https://github.com/Iceessence/Planaday/actions/runs/47463935973) | 275 s | Eight shards, 30 historical images, 2,498 of 2,498 assertions. |
+| [Accepted Docker publication](https://github.com/Iceessence/Planaday/actions/runs/47464633281) | 72 s | Candidate reuse and acceptance checks followed by immutable tag publication and anonymous pull. |
+
+Times come from `npm run ci:timings`. Packaged engineering acceptance was performed between candidate execution and Docker publication. Native audio benchmarks retained their prior endpoints and limits.
