@@ -293,3 +293,12 @@ The Android emulator took longer to open and load in the two candidate observati
 - Docker verification took 243 s wall clock. The image build step took 53 s, the build job took 70 s, and the eight shards plus aggregation took 154 s from first shard start. The gate received 2,288 of 2,288 expected assertions from 28 historical baselines. [Verification run](https://github.com/Iceessence/Planaday/actions/runs/47423605029)
 - Docker publication reused the tested archive. The dispatch took 230 s including 148 s waiting for native success. The publication job took 50 s, including 9 s to push and 8 s to pull anonymously. [Publication run](https://github.com/Iceessence/Planaday/actions/runs/47424448263)
 - The six-job native workflow took 450 s. Android compilation took 117 s. Windows bundle building, packaging, and the isolated upgrade check took 82 s, 191 s, and 41 s. [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/47423605003)
+
+## Prompt 1.12 disaster recovery gate and 5.0.32 publication
+
+The complete disaster recovery scenario adds 53 runtime assertions to the runtime shard. Measured in run 47449282104, the runtime scenario took 31 s instead of 20 s. `release/docker-baselines.json` records that figure so the shard planner balances it. The Docker gate now checks 29 historical images and 2,420 assertions.
+
+- The Docker push verification took 259 s wall clock. The build job took 87 s, and the eight shards plus aggregation took 152 s from first shard start (shards 99–142 s). [Verification run](https://github.com/Iceessence/Planaday/actions/runs/47451636228)
+- The Docker publication run took 271 s. The push run was still running, so there was no tested archive to reuse, and the publication run verified the image again in 8 shards (137 s from first shard start). The native gate waited 197 s for the signed native run, and the publish job took 29 s. [Publication run](https://github.com/Iceessence/Planaday/actions/runs/47451797164)
+- The native workflow took 265 s. Android compilation and signing took 189 s, and the Windows desktop build and package took 243 s. [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/47451636277)
+- The promotion dry run took 32 s and the real promotion 62 s.

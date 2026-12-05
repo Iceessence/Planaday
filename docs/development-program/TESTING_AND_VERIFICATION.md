@@ -526,3 +526,22 @@ Candidate 5.0.31 from `64f7b91c1f4bc04fa36ab456d82484ef68e3d247`. December 4, 20
 | Docker and distribution | 2,288 of 2,288 assertions, 28 baselines and eight shards. The publish run reused the exact tested archive from the verification run. [Verification run](https://github.com/Iceessence/Planaday/actions/runs/47423605029) · [Publication run](https://github.com/Iceessence/Planaday/actions/runs/47424448263) |
 
 Detailed production and device evidence is stored locally. No migration of IndexedDB, SQLite or the sync protocol is required.
+
+## Prompt 1.12 verification
+
+Release 5.0.32 from `27b79642117ad74fb664fe89c2025fa8b8bf66ec`. December 4, 2026 Pacific time.
+
+| Check | Result |
+| --- | --- |
+| Local automated tests | 899 passed and six opt-in checks skipped across 91 test files. Client and server typechecks passed. The disaster recovery suite (13 tests) covers interrupted and resumed restores, permission and read-only refusals that write nothing, and a restore that never writes to the backup copy. The release engineering tests prove that the Docker gate fails closed on a missing disaster recovery assertion or a stopped shard, and check the promotion order: verification, dry run, then the real run. |
+| Docker gate | Eight shards, 29 historical images and 2,420 of 2,420 assertions, including all 53 disaster recovery checks run as the Compose service user. The publication run repeated the full verification on the image it published. [Verification](https://github.com/Iceessence/Planaday/actions/runs/47451636228) · [Publication](https://github.com/Iceessence/Planaday/actions/runs/47451797164) |
+| Disaster recovery root cause | Proven in run 47449282104 by the new wrong-user check: run as the image's default user, the tool reported `PERMISSION_DENIED` against storage owned by `3000:3000`, and it wrote nothing. The same run as the service user restored, served the data and resumed an interrupted restore. |
+| Android 17 signed package | On a disposable API 37 emulator, build 5159 upgraded builds 5132 (5.0.26) and 5152 (5.0.31) in place. It kept certificate `b380fd46…` (apksigner), the signature lineage, the first-install time and the `http://localhost` origin. A seeded marker record and pending outbox operation survived each upgrade, and target SDK 37 was reported. The packaged bundle contains the portable outbox code. |
+| Windows 11 x64 portable | 5.0.32 (user agent `planaday-desktop/5.0.32`) reopened isolated 5.0.26 and 5.0.31 profiles at `http://127.0.0.1:41932`. It kept the marker record, the pending outbox operation and settings, with no exceptions or console errors. |
+| In-app update after promotion | On the Verified channel (sequence 4), an installed Windows 5.0.31 portable and an installed Android 5.0.31 (build 5152, API 37 emulator) each found 5.0.32, showed the pending physical-device testing limitation, and downloaded the update, reporting it as verified and ready to install. The final in-app install step was not run. The same packages were installed in place by hand, as above. |
+| Publication | `npm run release:verify` matched all five payloads anonymously to `SHA256SUMS.txt` and to each other, along with the source commit and the image digest. |
+| Not verified here | Physical Android and Windows devices, which follow publication under the owner policy. The owner's TrueNAS storage and production server were not accessed. The emulator's display service needed SurfaceFlinger luma sampling turned off (`debug.sf.luma_sampling 0`) and the lock screen disabled before it stayed up. This is an emulator graphics issue that is unrelated to Planaday. |
+
+After 5.0.32 became a baseline (`3e86f65`), the Docker gate checked 30 historical images and passed 2,498/2,498. Shard w03 of the first attempt failed while pulling baseline images from GHCR (connection reset by peer, before any assertion ran). One rerun of the failed jobs passed. [Run](https://github.com/Iceessence/Planaday/actions/runs/47456186269)
+
+Promotion of 5.0.32 is recorded in the [release checkpoint](RELEASE_CHECKPOINTS.md#prompt-112--5032).

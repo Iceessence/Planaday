@@ -4,6 +4,21 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 1.12 — 5.0.32
+
+| Gate | Evidence |
+| --- | --- |
+| Source | Started at `2ff1cb1`. Implementation `e1f27a4`, Docker correction `89d33b4` and `bf3d1a3`, release policy `d0bbbbc`. Published 5.0.32 from `27b79642117ad74fb664fe89c2025fa8b8bf66ec`. Channel input and baseline `3e86f65`. |
+| Docker correction | Run 47439833469 failed at the staged restore because the verifier ran the recovery tool as the image's default user. Run 47449282104 proved the cause and passed 2,420 of 2,420. The inventory was rebuilt from that complete run with no removals. bf3d1a3's test job failed on a typecheck error in a new test, and d0bbbbc fixed it. [Passing gate at d0bbbbc](https://github.com/Iceessence/Planaday/actions/runs/47450771876) |
+| Published prerelease | [v5.0.32-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.32-rc.1): signed Android 5159, Windows x64 portable and a Linux amd64 image. `release:verify` matched the five payloads anonymously. |
+| Docker | Digest `sha256:63c627c1c5db4f7b6fb94b686a120cd75f9ee88380a724c96c6edcb5e4784c2b`. Eight workers and 29 historical images passed 2,420/2,420 checks in both the push run and the publication run. `latest` was not modified. [Verification](https://github.com/Iceessence/Planaday/actions/runs/47451636228) · [Publication](https://github.com/Iceessence/Planaday/actions/runs/47451797164) |
+| Native | [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/47451636277). The signed APK on an API 37 emulator and the Windows portable on isolated profiles upgraded from 5.0.26 and 5.0.31. [Verification record](TESTING_AND_VERIFICATION.md#prompt-112-verification) |
+| Channel | Promoted under the Prompt 1.12 owner policy. The workflow dry run and the real run both passed. The Verified channel and `:verified` name 5.0.32 at sequence 4, and the signed document is attached to the release. Physical-device testing is pending in the release notes and the channel manifest. [Dry run](https://github.com/Iceessence/Planaday/actions/runs/47456200624) · [Promotion](https://github.com/Iceessence/Planaday/actions/runs/47456282200) |
+| In-app update | After promotion, installed Windows and Android 5.0.31 packages found 5.0.32 on the channel, then downloaded and verified it. [Verification record](TESTING_AND_VERIFICATION.md#prompt-112-verification) |
+| Records CI | At `3e86f65` with 5.0.32 as a baseline: 30 historical images and 2,498/2,498. After one infrastructure rerun of a shard whose GHCR pull was reset. [Docker](https://github.com/Iceessence/Planaday/actions/runs/47456186269) · [Native](https://github.com/Iceessence/Planaday/actions/runs/47456186231) |
+| Production | The production server, its storage and TrueNAS were not accessed or changed. A server update is optional: the new recovery tools need the 5.0.32 image. |
+| Next step | Owner physical-device testing of 5.0.32 and the TrueNAS acceptance checklist in [DISASTER_RECOVERY.md](../deployment/DISASTER_RECOVERY.md). Prompt 1.13 waits for owner authorization. |
+
 ## Prompt 1.11 — 5.0.31
 
 | Gate | Evidence |
