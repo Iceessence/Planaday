@@ -82,4 +82,4 @@ Versions are lockfile resolutions. The public npm registry stable tags and their
 
 ## Prompt 1.13 follow-up
 
-The accepted candidate retains Android SDK 37, Media3 1.11.1, Electron 45.6.1, and the pinned build inputs. The root runtime dependency audit reported zero advisories. GitHub's Dependabot alerts endpoint was disabled. Open major upgrades and pinned Actions proposals stay in the reviewed maintenance queue.
+The accepted candidate retains Android SDK 37, Media3 1.11.1, Electron 45.6.1, and the pinned build inputs. The root runtime dependency audit reported zero advisories. GitHub's Dependabot alerts endpoint was disabled. The complete development and desktop packaging audits recorded outstanding toolchain advisories in the local 1.13 audit. Runner qualification is assigned to 06 and packaging-chain qualification to 29. The required upstream fixes cross major versions. Open major upgrades and pinned Actions proposals stay in the reviewed maintenance queue.

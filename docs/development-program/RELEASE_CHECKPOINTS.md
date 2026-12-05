@@ -4,6 +4,19 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 1.13 — 5.0.33
+
+| Gate | Evidence |
+| --- | --- |
+| Source | Started at `0c63c38`. Candidate `bb631a856bb608b9dc0c043da1be34f86f4674e8`. Acceptance record `ba7b9f8`. Baseline and channel input `e6203f0`. |
+| Unified prerelease | [v5.0.33-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.0.33-rc.1), signed Android 5163, Windows x64 portable, and Linux amd64 Docker. The controller anonymously matched the five payloads to their SHA-256 hashes and cross-checked source and image provenance. |
+| Candidate gates | [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/47463935934) and [Docker workflow](https://github.com/Iceessence/Planaday/actions/runs/47463935973). Eight workers and 30 historical images passed all 2,498 assertions. |
+| Docker publication | [Accepted candidate publication](https://github.com/Iceessence/Planaday/actions/runs/47464633281) reused the same verified image without rebuilding. Digest `sha256:c57de7de148781228524c2851b37a3a345bde5c3de0305ee6a7e6168ecf7d6df`. |
+| Verified channel | [Dry run](https://github.com/Iceessence/Planaday/actions/runs/47465089233) and [promotion](https://github.com/Iceessence/Planaday/actions/runs/47465217756) passed. The signed public manifest names 5.0.33 at sequence 5 with the same digest as `:verified`. The signed file is attached to the release. |
+| Records CI | The 31-image Docker run passed 2,576 of 2,576 assertions after recording 5.0.33 as a baseline. [Docker](https://github.com/Iceessence/Planaday/actions/runs/47465072660) · [Native](https://github.com/Iceessence/Planaday/actions/runs/47465072731) |
+| Owner acceptance | Physical-device testing is pending. Complete the remaining cross-device and TrueNAS checks from the [1.14 acceptance inputs](phases/01.md#prompt-114-acceptance-inputs). Server updates remain owner controlled. |
+| Next milestone | Prompt 1.14 is reserved for completion of Phase 01 at 5.1.0 and needs separate authorization. |
+
 ## Prompt 1.12 — 5.0.32
 
 | Gate | Evidence |

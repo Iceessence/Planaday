@@ -1,0 +1,113 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-05T02:07:28.696Z",
+ "version": "5.0.33",
+ "head": "e6203f02f822bbebad51fb79243e913442b176a4",
+ "originMain": "e6203f02f822bbebad51fb79243e913442b176a4",
+ "dirty": true,
+ "source": "bb631a856bb608b9dc0c043da1be34f86f4674e8",
+ "acceptance": {
+  "schema": 1,
+  "version": "5.0.33",
+  "sourceCommit": "bb631a856bb608b9dc0c043da1be34f86f4674e8",
+  "prompt": "1.13",
+  "checks": {
+   "android": {
+    "status": "passed",
+    "evidence": "Run 47463935934 signed build 5163. Android 17 emulator upgraded published build 5159 in place. Verified APK checksum, permanent certificate, package and first-install identity, storage origin, a note, planner settings and the queued operation. No onboarding. Prior signed 5152 to 5159 completed through Software Updates and the Android confirmation."
+   },
+   "windows": {
+    "status": "passed",
+    "evidence": "Run 47463935934 passed the portable profile and real Windows updater helper jobs. On Windows 11 the exact candidate preserved the 5.0.32 fixture note, settings, pending operation and storage origin. Preload, updater, diagnostics, user agent and bundle version agreed. Main and workspace windows retained the approved origin. The published 5.0.31 to 5.0.32 in-app install replaced the executable with the published SHA-256 and retained the fixture."
+   },
+   "integrations": {
+    "status": "not-applicable",
+    "evidence": "No Planaday, Navidrome or Home Assistant integration implementation changes in this candidate. Isolated connector, synchronization, server recovery, Smart Home and music coverage ran with native CI and the full Docker gate. Existing authorized deployment acceptance is recorded separately."
+   }
+  },
+  "native": {
+   "run": 47463935934,
+   "attempt": 1,
+   "artifacts": {
+    "Planaday-Android-Signed-Release-APK": {
+     "id": 15908632960,
+     "digest": "sha256:29983b6a050f3aedc18c22ee9fae567e5eec6b37e74dd1fc30e1c0d42b8d422e"
+    },
+    "Planaday-Windows-Desktop-App": {
+     "id": 15908807272,
+     "digest": "sha256:7a80c82eef96082cebb87ac55583694a781d380a2c0d4de5e5ad4c097362c68f"
+    }
+   }
+  },
+  "docker": {
+   "run": 47463935973,
+   "attempt": 1,
+   "artifacts": {
+    "docker-candidate": {
+     "id": 15907873131,
+     "digest": "sha256:37528452e7ea79d4eab30bb9180a9ee53a40a0ea4daf0e4c4b0c11cb35a52df1"
+    },
+    "docker-verification-summary": {
+     "id": 15908707799,
+     "digest": "sha256:39e1d138d01f1ee59af753dfd1f36f940943353988ae7193095621578040af1a"
+    }
+   }
+  }
+ },
+ "releases": [
+  "v5.0.33-rc.1"
+ ],
+ "native": [
+  {
+   "id": 47463935934,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47463935934",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 47463935973,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47463935973",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  },
+  {
+   "id": 47464633281,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47464633281",
+   "verificationSummary": false,
+   "releaseFacts": true,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 47463935973,
+ "registry": {
+  "versionTag": "sha256:c57de7de148781228524c2851b37a3a345bde5c3de0305ee6a7e6168ecf7d6df",
+  "commitTag": "sha256:c57de7de148781228524c2851b37a3a345bde5c3de0305ee6a7e6168ecf7d6df",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.0.33",
+  "sequence": 5,
+  "expires": "2027-01-04T02:04:24Z"
+ },
+ "channelInput": true,
+ "next": "Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.",
+ "ownerAuthorizationRequired": [
+  "Docker latest or stable promotion",
+  "any production deployment",
+  "moving or replacing a published tag, release or asset"
+ ]
+}

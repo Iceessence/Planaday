@@ -31,12 +31,12 @@ import path from 'node:path';
 import { registryDigest, ROOT } from './preflight.mjs';
 import { acceptancePath, recordAcceptance, verifyAcceptance } from './acceptance.mjs';
 import { APP_VERSION, RELEASE_TAG, milestoneBatchProblem } from './version-policy.mjs';
+import { compareVersions } from '../ci/docker-verification.mjs';
 import { ANDROID_CERT_SHA256, manifestFromChannel, parseKeyValue, parseSha256Sums, readChannelInput } from './verified-channel.mjs';
 
 const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'release/release-config.json'), 'utf8'));
 const REPO = config.repository;
 const IMAGE = config.server.image;
-const CHANNEL_URL = `https://raw.githubusercontent.com/${REPO}/update-channel/channels/verified.json`;
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 << 20, cwd: ROOT, ...opts }).trim();
 const ghJson = (...args) => JSON.parse(sh('gh', args));
@@ -84,7 +84,11 @@ function runsFor(sha) {
 
 async function channelState() {
   try {
-    const doc = await (await anonymous(CHANNEL_URL, { cache: 'no-store' })).json();
+    // The public branch URL may briefly serve its previous value after promotion.
+    const commit = ghJson('api', `repos/${REPO}/git/ref/heads/update-channel`).object?.sha;
+    if (!/^[a-f0-9]{40}$/.test(commit ?? '')) fail('The Verified channel branch has no valid commit.');
+    const url = `https://raw.githubusercontent.com/${REPO}/${commit}/channels/verified.json`;
+    const doc = await (await anonymous(url, { cache: 'no-store' })).json();
     const manifest = manifestFromChannel(doc);
     return { version: manifest.release?.version ?? manifest.version ?? null, sequence: manifest.sequence ?? null, expires: manifest.expires ?? manifest.expiresAt ?? null };
   } catch (error) {
@@ -135,7 +139,10 @@ export async function releaseStatus({ version: wanted } = {}) {
   else if (!versionTag) next = 'Publish the accepted Docker candidate: npm run release:start -- --publish-image.';
   else if (!releases.length) next = `Assemble and publish the prerelease: npm run release:assemble -- --native-run ${signedNative?.id ?? '<id>'} --docker-run ${dockerPublish?.id ?? '<id>'} --prompt <n> --out <dir>, then release:publish.`;
   else if (!channelInput) next = `Write release/channel/inputs/${version}.json (tested upgrade paths only, physicalDeviceTesting status), push it, then npm run release:promote -- --tag ${releases[0].tagName}.`;
-  else if (channel.version !== version) next = `Promote to the verified channel: npm run release:promote -- --tag ${releases[0].tagName} (workflow dry run, then the real run; no separate owner approval under the Prompt 1.12 policy).`;
+  else if (channel.error) next = 'Confirm the current Verified channel before continuing promotion.';
+  else if (APP_VERSION.test(channel.version) && compareVersions(channel.version, version) > 0) {
+    next = `Historical release. The Verified channel has advanced to ${channel.version}.`;
+  } else if (channel.version !== version) next = `Promote to the verified channel: npm run release:promote -- --tag ${releases[0].tagName} (workflow dry run, then the real run; no separate owner approval under the Prompt 1.12 policy).`;
   else next = 'Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.';
   return {
     schema: 1, generatedAt: new Date().toISOString(), version, head, originMain: remote, dirty, source, acceptance,
