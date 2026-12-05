@@ -135,7 +135,9 @@ export const ChoresView: React.FC = () => {
       if (energyFilter !== 'all' && c.energy !== energyFilter) return false;
       if ((c.estimateMin ?? 15) > maxMinFilter) return false;
       if (roomFilter !== 'all' && c.payload.room !== roomFilter) return false;
-      const st = freshnessById.get(c.id)!;
+      // A chore whose schedule could not be computed is kept in the list, where its card explains the problem.
+      const st = freshnessById.get(c.id);
+      if (!st) return dueFilter === 'all';
       if (dueFilter === 'overdue' && st.status !== 'overdue') return false;
       if (dueFilter === 'due_today' && st.status !== 'due_today' && st.status !== 'overdue') return false;
       if (dueFilter === 'fresh' && st.status !== 'fresh') return false;
@@ -154,11 +156,11 @@ export const ChoresView: React.FC = () => {
         return a.title.localeCompare(b.title) * dir;
       }
       if (sortBy === 'title') return a.title.localeCompare(b.title) * dir;
-      if (sortBy === 'room') return a.payload.room.localeCompare(b.payload.room) * dir;
+      if (sortBy === 'room') return (a.payload.room ?? '').localeCompare(b.payload.room ?? '') * dir;
       if (sortBy === 'difficulty') return ((a.payload.difficulty || 1) - (b.payload.difficulty || 1)) * dir;
       if (sortBy === 'freshness') {
-        const fa = freshnessById.get(a.id)!.freshnessPct;
-        const fb = freshnessById.get(b.id)!.freshnessPct;
+        const fa = freshnessById.get(a.id)?.freshnessPct ?? 0;
+        const fb = freshnessById.get(b.id)?.freshnessPct ?? 0;
         return (fa - fb) * dir;
       }
       return (a.payload.nextDueDate || '9999').localeCompare(b.payload.nextDueDate || '9999') * dir;
@@ -761,7 +763,7 @@ export const ChoresView: React.FC = () => {
                         Last done {friendlyChoreDate(latestCompletion(c.payload.completions)?.completedDate ?? c.payload.lastCompletedDate)}
                       </span>
                     )}
-                    {showChoreAnalytics && <span className="dp-pill">{c.payload.choreMode.replace('_', ' ')}</span>}
+                    {showChoreAnalytics && <span className="dp-pill">{(c.payload.choreMode ?? 'after_completion').replace('_', ' ')}</span>}
                     {showChoreAnalytics && punctualityById.get(c.id)?.onTimePct !== null && punctualityById.get(c.id)?.onTimePct !== undefined && (
                       <span className="dp-pill highlight">
                         On-time: {punctualityById.get(c.id)!.onTimePct}% ({punctualityById.get(c.id)!.onTime}/{punctualityById.get(c.id)!.total})

@@ -975,7 +975,7 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                 {w.type === 'chores' && (() => {
                   const matched = allChores
                     .filter((c) => {
-                      if (w.filterRoom && !c.payload.room.toLowerCase().includes(w.filterRoom.toLowerCase())) return false;
+                      if (w.filterRoom && !(c.payload.room ?? '').toLowerCase().includes(w.filterRoom.toLowerCase())) return false;
                       if (w.onlySharedImportant && c.payload.nextDueDate > logicalToday) return false;
                       return true;
                     })

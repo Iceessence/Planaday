@@ -181,6 +181,34 @@ describe('Prompt 2.0 KI-114-2: the planner stays usable', () => {
     expect(view.container.textContent).toContain('Water plants');
   });
 
+  it('repairs a minimal chore into one the Advanced Chores view shows, and shows a chore without a schedule type', async () => {
+    // Found in the packaged 5.1.1 acceptance: a chore holding only a room and an interval was repaired to a valid due
+    // date, but its card still failed in Advanced mode because the schedule type was missing.
+    const settings = await getOrInitSettings();
+    await db.settings.put({ ...settings, interfaceMode: 'advanced' });
+    await db.records.put(stored('chore_minimal', 'chore', { room: 'Hall', intervalDays: 7 }, { title: 'Minimal chore' }));
+    const legacy = choreBody() as unknown as Record<string, unknown>;
+    delete legacy.choreMode;
+    delete legacy.room;
+    await db.records.put(stored('chore_legacy', 'chore', legacy, { title: 'Legacy chore' }));
+    expect(recordRenderIssue(stored('chore_mode', 'chore', choreBody({ choreMode: 5 as never })))).toBe('Invalid chore schedule type.');
+    function ReadyGate({ children }: { children: React.ReactNode }) {
+      const { ready } = useApp();
+      return ready ? <>{children}</> : null;
+    }
+    const view = await mount(<AppProvider><ReadyGate><ChoresView /></ReadyGate></AppProvider>);
+    expect(await until(view.container, () => Boolean(view.container.textContent?.includes('Legacy chore')))).toBe(true);
+    expect(view.container.textContent).not.toContain('Minimal chore');
+    expect(view.container.querySelector('[data-testid="record-error"]')).toBeNull();
+
+    await repairDamagedRecord('chore_minimal', '2026-11-20');
+    expect(await until(view.container, () => Boolean(view.container.textContent?.includes('Minimal chore')))).toBe(true);
+    expect(view.container.querySelector('[data-testid="record-error"]')).toBeNull();
+    expect((await db.records.get('chore_minimal'))?.payload).toMatchObject({
+      room: 'Hall', intervalDays: 7, nextDueDate: '2026-11-20', choreMode: 'after_completion', checklist: [], linkedSupplies: [], completions: [],
+    });
+  });
+
   it('moves a damaged item to Trash only on request, in a form other devices accept', async () => {
     await db.records.put(choreWithoutDueDate());
     const trashed = await moveDamagedRecordToTrash('chore_broken', '2026-11-20');

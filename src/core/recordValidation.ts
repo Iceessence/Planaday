@@ -59,6 +59,8 @@ function choreIssue(p: Record<string, unknown>): string | undefined {
     return 'Invalid chore detail or association.';
   }
   if (!optionalText(p.customReminderTime, isClockText)) return 'Invalid chore reminder time.';
+  // Unknown schedule types written by a newer release are kept; the engine treats them like after-completion chores.
+  if (!optional(p.choreMode, value => typeof value === 'string')) return 'Invalid chore schedule type.';
   return undefined;
 }
 
@@ -72,6 +74,26 @@ function eventIssue(p: Record<string, unknown>): string | undefined {
 function alarmIssue(p: Record<string, unknown>): string | undefined {
   if (!optional(p.repeatDays, isWeekdayList)) return 'Invalid alarm repeat days.';
   if (!optionalText(p.scheduleDate, isIsoDateValue)) return 'Invalid alarm date.';
+  return undefined;
+}
+
+const isObjectList = (value: unknown) => Array.isArray(value) && value.every(isObject);
+const isFiniteNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value);
+
+/** Fields the Thought Inbox, Recipes, Meal Planner and Physical Planner read from every item they list. */
+function listedDetailIssue(type: string, p: Record<string, unknown>): string | undefined {
+  if (type === 'thought' && typeof p.content !== 'string') return 'Missing thought text.';
+  if (type === 'recipe') {
+    if (!Array.isArray(p.ingredients) || !p.ingredients.every(entry => isObject(entry) && optional(entry.quantity, isFiniteNumber) &&
+      typeof entry.unit === 'string' && typeof entry.name === 'string')) return 'Missing or invalid recipe ingredients.';
+    if (!isObjectList(p.steps)) return 'Missing or invalid recipe steps.';
+    if (!isStringList(p.dietaryBadges) || !['mealTypes', 'allergens', 'equipment'].every(key => optional(p[key], isStringList))) {
+      return 'Invalid recipe labels.';
+    }
+  }
+  if ((type === 'meal_plan' || type === 'food_log') && !isValidIsoDate(p.date)) return 'Missing or invalid meal date.';
+  if (type === 'meal_plan' && typeof p.slot !== 'string') return 'Missing meal slot.';
+  if (type === 'planner_book' && (!isObjectList(p.pages) || !isObjectList(p.tabs))) return 'Missing or invalid planner pages.';
   return undefined;
 }
 
@@ -102,7 +124,7 @@ export function recordRenderIssue(record: unknown): string | undefined {
   if (record.type === 'chore') return choreIssue(payload);
   if (record.type === 'event') return eventIssue(payload);
   if (record.type === 'alarm') return alarmIssue(payload);
-  return undefined;
+  return listedDetailIssue(record.type, payload);
 }
 
 /** Stricter check before an alarm may be scheduled from a recovery decision. */
@@ -189,9 +211,10 @@ const dropInvalid = (target: Record<string, unknown>, key: string, valid: (value
 
 /**
  * A repaired copy of a damaged record, or null when it cannot be repaired safely without a person deciding (its
- * identity, category, workspace or owner is damaged). Only damaged fields change: a missing chore or calendar date
- * becomes `today`, a damaged optional value is removed and a damaged list keeps its valid entries. The caller keeps the
- * original in History before saving the copy.
+ * identity, category, workspace or owner is damaged). Only damaged or missing fields change: a missing chore or calendar
+ * date becomes `today`, a damaged optional value is removed, a damaged list keeps its valid entries and a chore missing
+ * its schedule type or lists gets the values a new chore starts with. The caller keeps the original in History before
+ * saving the copy.
  */
 export function proposeRecordRepair(input: unknown, today: string, now: string): Record<string, unknown> | null {
   if (!isObject(input) || !validRecordId(input.id) || typeof input.type !== 'string' || !/^[a-z0-9_.-]{1,80}$/i.test(input.type)) return null;
@@ -221,21 +244,21 @@ export function proposeRecordRepair(input: unknown, today: string, now: string):
   if (copy.type === 'chore') {
     if (!isValidIsoDate(p.nextDueDate)) p.nextDueDate = fallbackDate;
     for (const key of ['lastCompletedDate', 'snoozedUntil', 'rescheduledFrom']) dropInvalid(p, key, isIsoDateValue);
-    if (p.completions !== undefined && p.completions !== null) {
-      p.completions = (Array.isArray(p.completions) ? p.completions : [])
-        .filter(entry => isObject(entry) && isValidIsoDate(entry.completedDate))
-        .map(entry => {
-          const kept = { ...(entry as Record<string, unknown>) };
-          dropInvalid(kept, 'scheduledDueDate', isIsoDateValue);
-          dropInvalid(kept, 'completedTime', isClockText);
-          return kept;
-        });
-    }
+    if (typeof p.choreMode !== 'string') p.choreMode = 'after_completion';
+    p.completions = (Array.isArray(p.completions) ? p.completions : [])
+      .filter(entry => isObject(entry) && isValidIsoDate(entry.completedDate))
+      .map(entry => {
+        const kept = { ...(entry as Record<string, unknown>) };
+        dropInvalid(kept, 'scheduledDueDate', isIsoDateValue);
+        dropInvalid(kept, 'completedTime', isClockText);
+        return kept;
+      });
     if (!optional(p.intervalDays, value => typeof value === 'number' && Number.isFinite(value) && value >= 0)) delete p.intervalDays;
     if (!optional(p.usageCount, value => typeof value === 'number' && Number.isFinite(value))) delete p.usageCount;
-    if (!optional(p.checklist, Array.isArray)) p.checklist = [];
-    for (const key of ['linkedSupplies', 'rotationQueueIds']) {
-      if (!optional(p[key], isStringList)) p[key] = Array.isArray(p[key]) ? (p[key] as unknown[]).filter(item => typeof item === 'string') : [];
+    if (!Array.isArray(p.checklist)) p.checklist = [];
+    if (!isStringList(p.linkedSupplies)) p.linkedSupplies = Array.isArray(p.linkedSupplies) ? p.linkedSupplies.filter(item => typeof item === 'string') : [];
+    if (!optional(p.rotationQueueIds, isStringList)) {
+      p.rotationQueueIds = Array.isArray(p.rotationQueueIds) ? p.rotationQueueIds.filter(item => typeof item === 'string') : [];
     }
     if (!optional(p.room, value => typeof value === 'string')) delete p.room;
     dropInvalid(p, 'customReminderTime', isClockText);
@@ -249,6 +272,27 @@ export function proposeRecordRepair(input: unknown, today: string, now: string):
       p.repeatDays = Array.isArray(p.repeatDays) ? p.repeatDays.filter(day => isInteger(day, 0, 6)) : [];
     }
     dropInvalid(p, 'scheduleDate', isIsoDateValue);
+  } else if (copy.type === 'thought') {
+    if (typeof p.content !== 'string') p.content = typeof p.content === 'number' ? String(p.content) : '';
+  } else if (copy.type === 'recipe') {
+    p.ingredients = (Array.isArray(p.ingredients) ? p.ingredients : []).filter(isObject).map(entry => {
+      const kept = { ...(entry as Record<string, unknown>) };
+      if (!optional(kept.quantity, isFiniteNumber)) kept.quantity = 0;
+      if (typeof kept.unit !== 'string') kept.unit = '';
+      if (typeof kept.name !== 'string') kept.name = typeof kept.canonicalName === 'string' ? kept.canonicalName : '';
+      return kept;
+    });
+    p.steps = (Array.isArray(p.steps) ? p.steps : []).filter(isObject);
+    for (const key of ['mealTypes', 'dietaryBadges', 'allergens', 'equipment']) {
+      if (!isStringList(p[key])) p[key] = Array.isArray(p[key]) ? (p[key] as unknown[]).filter(item => typeof item === 'string') : [];
+    }
+  } else if (copy.type === 'meal_plan' || copy.type === 'food_log') {
+    // A meal without a date is placed on the day it was recorded.
+    const recorded = typeof copy.createdAt === 'string' ? copy.createdAt.slice(0, 10) : '';
+    if (!isValidIsoDate(p.date)) p.date = isValidIsoDate(recorded) ? recorded : today;
+    if (copy.type === 'meal_plan' && typeof p.slot !== 'string') p.slot = 'dinner';
+  } else if (copy.type === 'planner_book') {
+    for (const key of ['pages', 'tabs']) p[key] = (Array.isArray(p[key]) ? p[key] as unknown[] : []).filter(isObject);
   }
   return recordRenderIssue(copy) ? null : copy;
 }

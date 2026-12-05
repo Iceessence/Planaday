@@ -203,7 +203,7 @@ export const GameDevView: React.FC = () => {
               <label style={{ fontSize: '0.78rem' }}>Game Design Document (GDD)</label>
               <SafeTextarea
                 recordKey={`gdd:${activeGame.id}`}
-                externalValue={gPayload.gdd}
+                externalValue={gPayload.gdd ?? ''}
                 onCommit={(next) => void mutateGame((p) => ({ ...p, gdd: next }))}
                 className="dp-textarea"
                 rows={10}

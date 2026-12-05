@@ -24,6 +24,7 @@ export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
     bugFixes: [
       'For each held alarm change you can restore it as it was, restore it switched off, keep it held or discard it. A change is refused if the alarm was changed or deleted on another device since the backup.',
       'Damaged items are listed with their problem and can be repaired or moved to Trash. The damaged original is kept in History.',
+      'Chores, recipes, meal plans, food logs, thoughts and the Physical Planner no longer fail when one item is missing details. Such an item is listed for repair, and once repaired it shows in every view.',
       'If one view fails, a notice replaces only that view, with links to Home, Storage Diagnostics, Backup and Export and Software Updates.',
     ],
     performanceAndSync: [

@@ -7,7 +7,7 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 ## [5.1.1] — December 5, 2026 — Corrective hardening (Prompt 2.0)
 
 - Restored alarm changes that had not been sent yet are held for your decision in Settings → 3-Mode Sync & Storage: restore as it was, restore switched off, keep held or discard. Nothing is switched on, rung or sent before you choose, and an approved change is never applied over a newer, deleted or moved alarm.
-- A damaged stored item no longer blanks the planner. It is kept apart without being deleted and listed for repair, and navigation, Settings, Software Updates, Storage Diagnostics, Backup and Export and the other views keep working. A view that fails shows a recovery notice instead.
+- A damaged stored item no longer blanks the planner. It is kept apart without being deleted and listed for repair, and navigation, Settings, Software Updates, Storage Diagnostics, Backup and Export and the other views keep working. A view that fails shows a recovery notice instead. Chores, recipes, meal plans, food logs, thoughts and the Physical Planner also cope with items missing details, and a repaired item shows in every view.
 - A single queued change the server would refuse no longer stops everything else from syncing. It is held and listed with a choice to send this device's copy instead or discard it; both keep a copy in History.
 - Approved alarm recoveries are sent only to a 5.1.1 or later sync server. Data, sign-ins, settings, pending changes, the Android package and signer and the Windows storage origin carry over from 5.1.0. Owner physical-device testing follows publication and is pending.
 
