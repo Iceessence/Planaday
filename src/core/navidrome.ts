@@ -48,6 +48,8 @@ export interface NavidromeTrack {
   id: string;
   /** Present on playback queue copies only. Duplicate songs have different entry IDs. */
   queueEntryId?: string;
+  /** Prompt 2.1: present on shuffle queue copies only. The shuffle cycle this entry belongs to (1 = first). */
+  shuffleCycle?: number;
   serverId: string;
   title: string;
   album: string;

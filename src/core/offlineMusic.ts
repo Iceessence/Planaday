@@ -427,9 +427,24 @@ export interface ShuffleDeckRecord {
   profileScope: string;
   scopeKey: string;
   mode: MusicShuffleMode;
+  /** Legacy (before 5.1.2): bare server-local IDs, including tracks consumed when a shuffle was only prepared. */
   playedTrackIds: string[];
   remainingTrackIds: string[];
   updatedAt: string;
+  /** Prompt 2.1: version 2 decks key every track as `serverId:trackId` and count a track only once audio starts. */
+  version?: 2;
+  /** The current No-Repeat cycle, starting at 1. */
+  cycle?: number;
+  /** Every eligible track of the selection when the cycle was last prepared. */
+  memberKeys?: string[];
+  /** Tracks whose audio started in this cycle. These are the tracks the cycle has used. */
+  startedKeys?: string[];
+  /** Tracks that reached their natural end in this cycle. */
+  completedKeys?: string[];
+  /** Tracks the listener moved past after they started. */
+  skippedKeys?: string[];
+  /** Tracks that could not start. They stay unused in the cycle. */
+  failedKeys?: string[];
 }
 
 export interface PersistedPlayerState {
@@ -455,6 +470,8 @@ export interface PersistedPlayerState {
   shuffleScopeKey?: string | null;
   radioSeed?: unknown;
   wasPlaying?: boolean;
+  /** Prompt 2.1: a queue started from Offline Downloads plays local files only and never streams instead. */
+  offlineOnly?: boolean;
   updatedAt: string;
 }
 

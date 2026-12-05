@@ -32,6 +32,7 @@ import {
   Trash2,
   User,
   WifiOff,
+  InfinityIcon,
   X,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
@@ -55,7 +56,8 @@ import { ArtistCreditSettings, useArtistCreditRevision } from './MusicArtistCred
 import { AudioDiagnosticsDetails, MusicSoundSettings } from './MusicSoundSettings';
 import { managedMusicPlaylists, managedPlaylistTracks } from '../../core/musicPlaylists';
 import { openPlaylistPanel } from '../../core/musicPlaylistPanel';
-import { loadExcludedDuplicateIds } from '../../core/musicDiagnostics';
+import { loadExcludedDuplicateIds, loadExcludedDuplicateKeys } from '../../core/musicDiagnostics';
+import { ModalDialog } from '../../components/Common/ModalDialog';
 import {
   computePlaylistStatistics,
   createOrGetMusicEntityNote,
@@ -64,7 +66,10 @@ import {
 import { DEFAULT_RADIO_PREFS, generateRadioTracks, type RadioSeed } from '../../core/musicRadio';
 import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import { loadStoredMusicSyncStatus } from '../../core/musicSync';
-import { buildShuffledTracks, DEFAULT_SHUFFLE_WEIGHTS, SHUFFLE_MODE_CATALOG } from '../../core/musicShuffle';
+import {
+  buildShuffledTracks, DEFAULT_SHUFFLE_WEIGHTS, getShuffleCycleProgress, SHUFFLE_MODE_CATALOG,
+  type ShuffleCycleChoice, type ShuffleCycleProgress,
+} from '../../core/musicShuffle';
 import {
   deleteCustomSmartPlaylist,
   evaluateAutomaticRatingPlaylist,
@@ -181,6 +186,10 @@ export const MusicView: React.FC = () => {
   const artworkRepair = useSyncExternalStore(musicArtworkManager.subscribe, musicArtworkManager.getRepairProgress);
 
   const [excludedDuplicateIds, setExcludedDuplicateIds] = useState<Set<string>>(() => new Set());
+  // Prompt 2.1: a partly heard No-Repeat cycle asks whether to continue it or start a new complete cycle.
+  const [cycleChoice, setCycleChoice] = useState<{
+    tracks: NavidromeTrack[]; scopeKey: string; label: string; mode: MusicShuffleMode; progress: ShuffleCycleProgress;
+  } | null>(null);
   const [allListeningEvents, setAllListeningEvents] = useState<ListeningSessionEvent[]>([]);
   const [externalSavedViewId, setExternalSavedViewId] = useState<string | null>(null);
   const [manualSmartRefreshTick, setManualSmartRefreshTick] = useState(0);
@@ -729,12 +738,23 @@ export const MusicView: React.FC = () => {
   );
 
   const handleShuffleTracks = useCallback(
-    async (tracks: NavidromeTrack[], scopeKey: string, label: string, overrideMode?: MusicShuffleMode) => {
+    async (tracks: NavidromeTrack[], scopeKey: string, label: string, overrideMode?: MusicShuffleMode, cycle?: ShuffleCycleChoice) => {
       if (!tracks.length) {
         pushToast('No tracks available to shuffle.');
         return;
       }
       const mode = overrideMode ?? musicCfg.shuffleMode ?? 'no_repeat';
+      // Prompt 2.1: Offline Downloads plays local files only, and duplicates are matched by server and track.
+      const offlineOnly = scopeKey === 'offline';
+      const excluded = musicCfg.excludeDuplicatesFromShuffle !== false
+        ? await loadExcludedDuplicateKeys(profileScope).catch(() => undefined) : undefined;
+      if (!cycle && mode === 'no_repeat') {
+        const progress = await getShuffleCycleProgress(tracks, { profileScope, scopeKey, mode, excludedDuplicateIds: excluded });
+        if (progress.partial) {
+          setCycleChoice({ tracks, scopeKey, label, mode, progress });
+          return;
+        }
+      }
       const res = await musicActionGuard.run(
         { lane: 'playback_intent', actionKey: `shuffle:${scopeKey}:${mode}`, label: `Shuffling ${label}`, timeoutMs: 15_000, policy: 'dedupe' },
         async ({ isCurrent }) => {
@@ -743,7 +763,8 @@ export const MusicView: React.FC = () => {
             scopeKey,
             mode,
             weights: musicCfg.shuffleWeights ?? DEFAULT_SHUFFLE_WEIGHTS,
-            excludedDuplicateIds: musicCfg.excludeDuplicatesFromShuffle !== false ? excludedDuplicateIds : undefined,
+            excludedDuplicateIds: excluded,
+            cycle: cycle ?? 'continue',
           });
           if (!isCurrent() || !built.tracks.length) return null;
           await musicPlayer.playQueue(built.tracks, 0, true, {
@@ -751,18 +772,25 @@ export const MusicView: React.FC = () => {
             shuffleScopeKey: scopeKey,
             queueSource: 'shuffle',
             unshuffledSource: tracks,
+            offlineOnly,
+            shuffleCycle: built.cycle,
           });
           return built;
         }
       );
       if (res.status === 'completed' && res.value) {
-        const modeMeta = SHUFFLE_MODE_CATALOG.find((m) => m.id === res.value!.mode);
-        pushToast(`Shuffled ${label} (${res.value.totalEligible.toLocaleString()} eligible · ${modeMeta?.label ?? mode})`);
+        const built = res.value;
+        const modeMeta = SHUFFLE_MODE_CATALOG.find((m) => m.id === built.mode);
+        const duplicates = built.excludedDuplicates ? ` · ${built.excludedDuplicates} duplicate${built.excludedDuplicates === 1 ? '' : 's'} left out` : '';
+        const continuous = musicCfg.continuousShuffle ? ' · Continuous' : '';
+        pushToast(built.continuedCycle
+          ? `Continuing ${label}: ${built.tracks.length.toLocaleString()} of ${built.totalEligible.toLocaleString()} tracks left in cycle ${built.cycle}${continuous}`
+          : `Shuffled ${label}: ${built.totalEligible.toLocaleString()} tracks · ${modeMeta?.label ?? mode}${duplicates}${continuous}`);
       } else if (res.status === 'error' || res.status === 'timed_out') {
         pushToast(res.error || 'Shuffle failed.');
       }
     },
-    [musicCfg.shuffleMode, musicCfg.shuffleWeights, musicCfg.excludeDuplicatesFromShuffle, excludedDuplicateIds, profileScope, pushToast]
+    [musicCfg.shuffleMode, musicCfg.shuffleWeights, musicCfg.excludeDuplicatesFromShuffle, musicCfg.continuousShuffle, profileScope, pushToast]
   );
 
   const handleShuffleAllLibrary = useCallback(async () => {
@@ -1249,13 +1277,16 @@ export const MusicView: React.FC = () => {
             </button>
           )}
           {offlineRecords.length > 0 && (
-            <button
-              type="button"
-              className="dp-btn dp-btn-sm"
-              onClick={() => void handleShuffleTracks(offlineRecords.map((r) => r.track), 'offline', `Offline (${offlineRecords.length})`)}
-            >
-              <WifiOff size={14} aria-hidden="true" /> Shuffle Offline ({offlineRecords.length})
-            </button>
+            <>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => void handleShuffleTracks(offlineRecords.map((r) => r.track), 'offline', 'Offline Downloads')}
+              >
+                <WifiOff size={14} aria-hidden="true" /> Shuffle Offline ({offlineRecords.length})
+              </button>
+              <ContinuousShuffleToggle enabled={Boolean(musicCfg.continuousShuffle)} onChange={(enabled) => patchMusic({ continuousShuffle: enabled })} />
+            </>
           )}
           <button
             type="button"
@@ -1573,18 +1604,18 @@ export const MusicView: React.FC = () => {
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm"
-                    onClick={() =>
-                      void musicActionGuard.run(
-                        { lane: 'playback_intent', actionKey: `shuffle_artist:${selectedArtist.id}`, label: `Loading ${selectedArtist.name} songs` },
+                    onClick={async () => {
+                      // Prompt 2.1: collected songs go through the shared shuffle, with its cycle choice and counts.
+                      const artist = selectedArtist;
+                      const res = await musicActionGuard.run(
+                        { lane: 'playback_intent', actionKey: `shuffle_artist:${artist.id}`, label: `Loading ${artist.name} songs` },
                         async ({ signal, isCurrent }) => {
-                          const tracks = await collectTracksForArtists([selectedArtist.id], signal);
-                          if (!isCurrent() || !tracks.length) return;
-                          const built = await buildShuffledTracks(tracks, { profileScope, scopeKey: `artist_${selectedArtist.id}`, mode: currentShuffleMode, weights: shuffleWeights });
-                          await musicPlayer.playQueue(built.tracks, 0, true, { shuffleActive: true, unshuffledSource: tracks });
-                          pushToast(`Shuffled ${tracks.length} songs by ${selectedArtist.name}`);
+                          const tracks = await collectTracksForArtists([artist.id], signal);
+                          return isCurrent() ? tracks : null;
                         }
-                      )
-                    }
+                      );
+                      if (res.status === 'completed' && res.value?.length) await handleShuffleTracks(res.value, `artist_${artist.id}`, artist.name);
+                    }}
                   >
                     <Shuffle size={14} aria-hidden="true" /> Shuffle All Artist Songs
                   </button>
@@ -1910,18 +1941,17 @@ export const MusicView: React.FC = () => {
                 <button
                   type="button"
                   className="dp-btn dp-btn-sm dp-btn-primary"
-                  onClick={() =>
-                    void musicActionGuard.run(
-                      { lane: 'playback_intent', actionKey: `shuffle_albums:${selectedAlbumIds.size}`, label: 'Shuffling selected albums' },
+                  onClick={async () => {
+                    const count = selectedAlbumIds.size;
+                    const res = await musicActionGuard.run(
+                      { lane: 'playback_intent', actionKey: `shuffle_albums:${count}`, label: 'Loading selected albums' },
                       async ({ signal, isCurrent }) => {
                         const tracks = await collectTracksForAlbums(Array.from(selectedAlbumIds), signal);
-                        if (!isCurrent() || !tracks.length) return;
-                        const built = await buildShuffledTracks(tracks, { profileScope, scopeKey: 'selected_albums', mode: currentShuffleMode, weights: shuffleWeights });
-                        await musicPlayer.playQueue(built.tracks, 0, true, { shuffleActive: true, unshuffledSource: tracks });
-                        pushToast(`Shuffled ${tracks.length} songs from ${selectedAlbumIds.size} albums!`);
+                        return isCurrent() ? tracks : null;
                       }
-                    )
-                  }
+                    );
+                    if (res.status === 'completed' && res.value?.length) await handleShuffleTracks(res.value, 'selected_albums', `${count} selected albums`);
+                  }}
                 >
                   <Shuffle size={13} aria-hidden="true" /> Shuffle Selected Albums
                 </button>
@@ -1958,18 +1988,17 @@ export const MusicView: React.FC = () => {
                 <button
                   type="button"
                   className="dp-btn dp-btn-sm dp-btn-primary"
-                  onClick={() =>
-                    void musicActionGuard.run(
-                      { lane: 'playback_intent', actionKey: `shuffle_artists:${selectedArtistIds.size}`, label: 'Shuffling selected artists' },
+                  onClick={async () => {
+                    const count = selectedArtistIds.size;
+                    const res = await musicActionGuard.run(
+                      { lane: 'playback_intent', actionKey: `shuffle_artists:${count}`, label: 'Loading selected artists' },
                       async ({ signal, isCurrent }) => {
                         const tracks = await collectTracksForArtists(Array.from(selectedArtistIds), signal);
-                        if (!isCurrent() || !tracks.length) return;
-                        const built = await buildShuffledTracks(tracks, { profileScope, scopeKey: 'selected_artists', mode: currentShuffleMode, weights: shuffleWeights });
-                        await musicPlayer.playQueue(built.tracks, 0, true, { shuffleActive: true, unshuffledSource: tracks });
-                        pushToast(`Shuffled ${tracks.length} songs from ${selectedArtistIds.size} artists!`);
+                        return isCurrent() ? tracks : null;
                       }
-                    )
-                  }
+                    );
+                    if (res.status === 'completed' && res.value?.length) await handleShuffleTracks(res.value, 'selected_artists', `${count} selected artists`);
+                  }}
                 >
                   <Shuffle size={13} aria-hidden="true" /> Shuffle Selected Artists
                 </button>
@@ -2669,7 +2698,7 @@ export const MusicView: React.FC = () => {
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm dp-btn-primary"
-                    onClick={() => void musicPlayer.playQueue(offlineRecords.map((r) => r.track), 0, true)}
+                    onClick={() => void musicPlayer.playQueue(offlineRecords.map((r) => r.track), 0, true, { offlineOnly: true, queueSource: 'direct' })}
                   >
                     <Play size={13} aria-hidden="true" /> Play All Offline
                   </button>
@@ -2680,6 +2709,7 @@ export const MusicView: React.FC = () => {
                   >
                     <Shuffle size={13} aria-hidden="true" /> Shuffle Offline
                   </button>
+                  <ContinuousShuffleToggle enabled={Boolean(musicCfg.continuousShuffle)} onChange={(enabled) => patchMusic({ continuousShuffle: enabled })} />
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm"
@@ -3336,6 +3366,67 @@ export const MusicView: React.FC = () => {
         onSaved={() => void refreshOffline()}
         onToast={(msg) => pushToast(msg)}
       />
+
+      <ModalDialog
+        open={Boolean(cycleChoice)}
+        sheet
+        title="Continue this shuffle?"
+        onClose={() => setCycleChoice(null)}
+        footer={cycleChoice && (
+          <>
+            <button type="button" className="dp-btn" onClick={() => setCycleChoice(null)}>Cancel</button>
+            <button
+              type="button"
+              className="dp-btn"
+              onClick={() => {
+                const choice = cycleChoice;
+                setCycleChoice(null);
+                void handleShuffleTracks(choice.tracks, choice.scopeKey, choice.label, choice.mode, 'new');
+              }}
+            >
+              Start new cycle ({cycleTotalLabel(cycleChoice)})
+            </button>
+            <button
+              type="button"
+              className="dp-btn dp-btn-primary"
+              onClick={() => {
+                const choice = cycleChoice;
+                setCycleChoice(null);
+                void handleShuffleTracks(choice.tracks, choice.scopeKey, choice.label, choice.mode, 'continue');
+              }}
+            >
+              Continue cycle ({cycleChoice.progress.remaining.toLocaleString()} left)
+            </button>
+          </>
+        )}
+      >
+        {cycleChoice && (
+          <p style={{ margin: 0 }}>
+            You have heard {cycleChoice.progress.heard.toLocaleString()} of {cycleChoice.progress.total.toLocaleString()} tracks
+            in {cycleChoice.label} in No-Repeat cycle {cycleChoice.progress.cycle}. Continue plays the
+            {' '}{cycleChoice.progress.remaining.toLocaleString()} you have not heard. A new cycle plays all
+            {' '}{cycleChoice.progress.total.toLocaleString()} again.
+            {musicCfg.continuousShuffle ? ' Continuous Shuffle then carries on with new complete cycles.' : ''}
+          </p>
+        )}
+      </ModalDialog>
     </div>
   );
 };
+
+function cycleTotalLabel(choice: { progress: ShuffleCycleProgress }): string {
+  return `all ${choice.progress.total.toLocaleString()}`;
+}
+
+/** Prompt 2.1: Continuous Shuffle on or off. It is a saved preference shared by every shuffle queue on this device. */
+const ContinuousShuffleToggle: React.FC<{ enabled: boolean; onChange: (enabled: boolean) => void }> = ({ enabled, onChange }) => (
+  <button
+    type="button"
+    className={`dp-btn dp-btn-sm${enabled ? ' dp-btn-primary' : ''}`}
+    aria-pressed={enabled}
+    title="When a shuffle ends, start a new complete cycle of the same tracks. Works offline."
+    onClick={() => onChange(!enabled)}
+  >
+    <InfinityIcon size={14} aria-hidden="true" /> Continuous {enabled ? 'on' : 'off'}
+  </button>
+);

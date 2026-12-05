@@ -1850,6 +1850,11 @@ export interface MusicConfig {
   allowHalfStarMinimum?: boolean; // allow 0.5-star ratings in addition to 1.0..10.0
   shuffleMode?: MusicShuffleMode;
   shuffleWeights?: MusicShuffleWeights;
+  /**
+   * Prompt 2.1: when a shuffle queue ends, start a new complete cycle of the same selection, offline included.
+   * Off keeps a finite shuffle finite (Repeat All on a shuffle queue also continues with a new cycle).
+   */
+  continuousShuffle?: boolean;
   radioPrefs?: MusicRadioPreferences;
   statsThresholds?: MusicStatsThresholds;
   librarySortField?: string;

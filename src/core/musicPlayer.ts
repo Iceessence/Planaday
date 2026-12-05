@@ -30,7 +30,8 @@ import { musicRatings } from './musicRatings';
 import { musicAnalytics } from './musicAnalytics';
 import { readArtistCredits } from './musicArtistCredits';
 import { musicAccountKey, resolveMusicInstallationId, setMusicInstallationIdentity } from './musicDeviceIdentity';
-import { buildShuffledTracks, markTrackPlayedInNoRepeatDeck } from './musicShuffle';
+import { buildNextShuffleCycle, buildShuffledTracks, recordShuffleDeckEvent, shuffleTrackKey, type ShuffleDeckEvent } from './musicShuffle';
+import { loadExcludedDuplicateKeys } from './musicDiagnostics';
 import { generateRadioTracks, type RadioSeed } from './musicRadio';
 import { PlaybackQueueStore } from './musicQueueStore';
 import { musicPerformanceSettings, originalStreamCacheKey, PlaybackLatencyWindow, type NativeMusicPerformanceSettings } from './musicPerformance';
@@ -96,6 +97,10 @@ export interface MusicPlayerSnapshot {
   activePlaylistName: string | null;
   activeQueueSource: ListeningSessionEvent['queueSource'] | null;
   activeServerId: string | null;
+  /** Prompt 2.1: the queue plays downloaded files only (started from Offline Downloads). */
+  offlineOnly?: boolean;
+  /** Prompt 2.1: the latest track skipped because it could not play, with the reason. Cleared when a track starts. */
+  playbackNotice?: string | null;
 }
 
 interface NativeMediaItemPayload {
@@ -137,6 +142,9 @@ interface NativeMediaItemPayload {
 
 type NativeTrackIdentity = { profileScope?: string; serverId?: string; trackId?: string; queueEntryId?: string; queueIndex?: number; currentIndex?: number };
 type PlaybackDiagnostic = { time: string; event: string };
+
+/** Prompt 2.1: shown when an offline-only queue reaches a download that is missing or unreadable. */
+const OFFLINE_ONLY_MISSING = 'The downloaded file is missing or unreadable, and this queue plays downloads only.';
 
 function newQueueEntry(track: NavidromeTrack): NavidromeTrack {
   return { ...track, queueEntryId: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}` };
@@ -435,6 +443,10 @@ class PlanadayMusicPlayerStore {
   private unshuffledQueue: NavidromeTrack[] = [];
   private activeShuffleScopeKey: string | null = null;
   private extendingRadio = false;
+  /** Prompt 2.1: queue entries whose audio has started, so a later skip or natural end is recorded once. */
+  private startedEntries = new Set<string>();
+  private extendingShuffle = false;
+  private consecutiveFailures = 0;
 
   // Web Audio / HTMLAudioElement resources (strictly unused when Native Media3 is active!)
   private htmlAudio: HTMLAudioElement | null = null;
@@ -884,6 +896,7 @@ class PlanadayMusicPlayerStore {
       shuffleScopeKey: this.activeShuffleScopeKey,
       unshuffledSource: this.unshuffledQueue,
       preserveRenewalAttempt,
+      offlineOnly: Boolean(this.state.offlineOnly),
     });
   }
 
@@ -939,6 +952,12 @@ class PlanadayMusicPlayerStore {
       : 'The Android audio service could not continue playback.';
     this.state.error = retry ? null : errorMessage;
     this.emit();
+    // Prompt 2.1: a file or format that cannot play is skipped while the listener wants playback.
+    const skipWhenFailed = Boolean(event.playWhenReady) && this.wantsPlayback;
+    if (!retry && skipWhenFailed) {
+      void this.skipUnplayable(track, errorMessage);
+      return;
+    }
     if (retry) {
       this.nativeRenewalAttempt = attemptKey;
       const operation = this.queueOpSeq;
@@ -952,7 +971,9 @@ class PlanadayMusicPlayerStore {
         invalidateNavidromeUrlCaches(server.id);
         if (!event.offline) await navidromeCall(server, 'ping', {}, { settings: this.activeSettings }).catch(() => undefined);
       }
-      const resolved = await this.resolvePlayableUriForTrack(track, Boolean(event.offline && ioFailure)).catch(() => ({ uri: '', offline: false }));
+      // An offline-only queue reads the local file again instead of switching to a stream.
+      const resolved = await this.resolvePlayableUriForTrack(track, Boolean(event.offline && ioFailure) && !this.state.offlineOnly)
+        .catch(() => ({ uri: '', offline: false }));
       if (scope !== this.profileScope || operation !== this.queueOpSeq ||
           track.queueEntryId !== this.state.currentTrack?.queueEntryId || intent !== this.transportIntent) return;
       const native = getNativeMediaPlugin();
@@ -971,6 +992,7 @@ class PlanadayMusicPlayerStore {
       this.state.buffering = false;
       this.state.error = errorMessage;
       this.emit();
+      if (skipWhenFailed && this.wantsPlayback) void this.skipUnplayable(track, errorMessage);
     }
   }
 
@@ -1021,6 +1043,9 @@ class PlanadayMusicPlayerStore {
           ? 'auto_ended'
           : this.pendingNativeTrackReason ?? (transitionReason === 'seek' ? 'manual_skip' : 'auto_ended');
       this.pendingNativeTrackReason = null;
+      if (endReason !== 'replaced' && previous?.queueEntryId && this.startedEntries.has(previous.queueEntryId)) {
+        this.noteShuffleEvent(previous, endReason === 'auto_ended' ? 'completed' : 'skipped');
+      }
 
       void this.refreshCoverArtForTrack(track);
       void this.syncNativeCustomActions(track);
@@ -1037,10 +1062,8 @@ class PlanadayMusicPlayerStore {
         source: 'planaday_android_media3',
         previousEndReason: endReason,
       });
-      if (this.activeShuffleScopeKey) {
-        void markTrackPlayedInNoRepeatDeck(this.profileScope, this.activeShuffleScopeKey, track.id);
-      }
       void this.maybeExtendContinuousRadio();
+      void this.maybeExtendShuffleCycle();
       this.persistStateNow();
     } else if (ended && legacyAnalytics) {
       void musicAnalytics.finalizeActiveSession('auto_ended', Date.now(), this.state.durationSec);
@@ -1054,12 +1077,121 @@ class PlanadayMusicPlayerStore {
       });
     }
 
+    if (playing && track) this.noteEntryStarted(track);
+    if (ended && track?.queueEntryId && this.startedEntries.has(track.queueEntryId)) this.noteShuffleEvent(track, 'completed');
     if (this.isNativeWindowed() && nativeTrackChanged) this.refreshNativeWindow();
-    if (this.isNativeWindowed() && ended && ev.playWhenReady && this.wantsPlayback && !this.state.error) {
+    if (ended && ev.playWhenReady && this.wantsPlayback && !this.state.error) {
       const nextIndex = this.getNextTrackIndex();
-      if (nextIndex >= 0) void this.replayQueue(nextIndex, true, 0);
+      if (nextIndex >= 0 && this.isNativeWindowed()) void this.replayQueue(nextIndex, true, 0);
+      // Prompt 2.1: Continuous Shuffle or Repeat All on a shuffle queue continues with a new complete cycle.
+      else if (nextIndex < 0) void this.continueAfterQueueEnd();
     }
     this.emit();
+  }
+
+  /** Prompt 2.1: the audio of a queue entry started. Records it once, for the No-Repeat cycle and failure count. */
+  private noteEntryStarted(track: NavidromeTrack): void {
+    const entry = track.queueEntryId;
+    if (!entry || this.startedEntries.has(entry)) return;
+    if (this.startedEntries.size >= 2000) this.startedEntries.clear();
+    this.startedEntries.add(entry);
+    this.consecutiveFailures = 0;
+    this.noteShuffleEvent(track, 'started');
+  }
+
+  private noteShuffleEvent(track: NavidromeTrack, event: ShuffleDeckEvent): void {
+    if (!this.activeShuffleScopeKey) return;
+    void recordShuffleDeckEvent(this.profileScope, this.activeShuffleScopeKey, track, event, track.shuffleCycle);
+  }
+
+  /**
+   * Prompt 2.1, one precedence for the end of a queue: Repeat One repeats the track (handled by the next index);
+   * otherwise a shuffle queue with Continuous Shuffle or Repeat All continues with a new complete cycle of its
+   * selection; otherwise Repeat All wraps to the start; otherwise playback stops.
+   */
+  private shouldContinueShuffle(): boolean {
+    if (!this.state.shuffle || !this.activeShuffleScopeKey || this.state.repeatMode === 'one') return false;
+    return this.activeSettings?.musicConfig?.continuousShuffle === true || this.state.repeatMode === 'all';
+  }
+
+  /**
+   * Queues the next complete shuffle cycle while two or fewer tracks remain, so the native player already holds it
+   * when the current cycle ends, even with the screen off. Works offline: the selection is already local.
+   */
+  private async maybeExtendShuffleCycle(atEnd = false): Promise<boolean> {
+    if (this.extendingShuffle || !this.shouldContinueShuffle()) return false;
+    const remaining = this.state.queue.length - 1 - this.state.currentIndex;
+    if (!atEnd && remaining > 2) return false;
+    const source = this.unshuffledQueue.length ? this.unshuffledQueue : this.state.queue;
+    if (!source.length) return false;
+    const operation = this.queueOpSeq;
+    const scope = this.profileScope;
+    const queueLength = this.state.queue.length;
+    this.extendingShuffle = true;
+    try {
+      const excluded = this.activeSettings?.musicConfig?.excludeDuplicatesFromShuffle !== false
+        ? await loadExcludedDuplicateKeys(scope).catch(() => undefined) : undefined;
+      if (operation !== this.queueOpSeq || scope !== this.profileScope || queueLength !== this.state.queue.length) return false;
+      const lastCycle = this.state.queue.reduce((max, entry) => Math.max(max, entry.shuffleCycle ?? 1), 1);
+      const last = this.state.queue[this.state.queue.length - 1];
+      const next = buildNextShuffleCycle(source, {
+        profileScope: scope,
+        mode: this.state.shuffleMode,
+        weights: this.activeSettings?.musicConfig?.shuffleWeights,
+        excludedDuplicateIds: excluded,
+        previousTrackKey: last ? shuffleTrackKey(last) : null,
+      });
+      if (!next.length) return false;
+      this.appendQueueEntries(next.map(track => ({ ...newQueueEntry(track), shuffleCycle: lastCycle + 1 })), false);
+      this.recordDiagnostic(`Shuffle cycle ${lastCycle + 1} queued (${next.length} tracks)`);
+      return true;
+    } finally {
+      this.extendingShuffle = false;
+    }
+  }
+
+  private async continueAfterQueueEnd(): Promise<boolean> {
+    const operation = this.queueOpSeq;
+    if (!(await this.maybeExtendShuffleCycle(true)) || operation !== this.queueOpSeq) return false;
+    const next = this.getNextTrackIndex();
+    if (next < 0) return false;
+    if (getNativeMediaPlugin()) await this.replayQueue(next, true, 0);
+    else await this.loadWebTrackAtIndex(next, true, 0, false, 'auto_ended');
+    this.persistStateNow();
+    return true;
+  }
+
+  /**
+   * Prompt 2.1: a track that cannot play (missing or unreadable download, unsupported format, refused stream) is
+   * recorded and skipped to the next queue entry, with the reason kept in diagnostics and on the player. After ten
+   * consecutive failures, or with no other entry, playback stops and says why. Nothing is deleted or downloaded.
+   */
+  private async skipUnplayable(track: NavidromeTrack | null, reason: string): Promise<void> {
+    if (!track) return;
+    const operation = this.queueOpSeq;
+    this.noteShuffleEvent(track, 'failed');
+    this.consecutiveFailures++;
+    this.recordDiagnostic(`Skipped a track that could not play: ${reason}`);
+    const limit = Math.min(10, Math.max(1, this.state.queue.length));
+    let next = this.getNextTrackIndex(false);
+    if (next < 0 && this.consecutiveFailures < limit && await this.maybeExtendShuffleCycle(true)) next = this.getNextTrackIndex(false);
+    if (operation !== this.queueOpSeq) return;
+    if (next < 0 || next === this.state.currentIndex || this.consecutiveFailures >= limit) {
+      this.wantsPlayback = false;
+      this.state.playing = false;
+      this.state.buffering = false;
+      this.state.error = this.consecutiveFailures >= limit && next >= 0
+        ? `Playback stopped after ${this.consecutiveFailures} tracks in a row could not play. Last reason: ${reason}`
+        : `Playback stopped: ${reason} No other track in the queue can play.`;
+      this.emit();
+      this.persistStateNow();
+      return;
+    }
+    this.state.playbackNotice = `Skipped “${track.title || 'Untitled'}”: ${reason}`;
+    this.state.error = null;
+    this.emit();
+    if (getNativeMediaPlugin()) await this.replayQueue(next, true, 0);
+    else await this.loadWebTrackAtIndex(next, true, 0, false, 'replaced');
   }
 
   private async handleNativeCustomAction(action: string): Promise<void> {
@@ -1297,6 +1429,7 @@ class PlanadayMusicPlayerStore {
         this.state.activePlaylistName = saved.activePlaylistName ?? null;
         this.state.activeQueueSource = saved.queueSource ?? null;
         this.activeShuffleScopeKey = saved.shuffleScopeKey ?? null;
+        this.state.offlineOnly = Boolean(saved.offlineOnly);
         this.state.activeServerId = saved.serverId ?? this.state.activeServerId;
         this.state.activeRadioSeed = (saved.radioSeed as RadioSeed | null) ?? null;
         this.state.playing = false;
@@ -1358,6 +1491,7 @@ class PlanadayMusicPlayerStore {
         shuffleScopeKey: this.activeShuffleScopeKey,
         radioSeed: this.state.activeRadioSeed,
         wasPlaying: this.state.playing,
+        offlineOnly: Boolean(this.state.offlineOnly),
         updatedAt: new Date().toISOString(),
       }, this.state.queue, this.unshuffledQueue)
       .catch(() => undefined);
@@ -1480,7 +1614,7 @@ class PlanadayMusicPlayerStore {
       const viaProxy = /\/api\/navidrome\/media\//.test(currentSrc);
       if ((el.error?.code === 3 || (el.error?.code === 4 && !viaProxy)) && track && key && this.tryOriginalQualityFallback(track, key)) return;
       if (this.state.playingOffline && track && this.failedProxyTrack !== key && this.getServerForTrack(track) &&
-          navigator.onLine) {
+          navigator.onLine && !this.state.offlineOnly) {
         this.failedProxyTrack = key;
         void this.loadWebTrackAtIndex(this.state.currentIndex, this.wantsPlayback, this.state.positionSec, true, 'replaced', true);
         return;
@@ -1491,6 +1625,7 @@ class PlanadayMusicPlayerStore {
           : 'This stream could not be decoded. Try another format or an available download.';
         this.state.playing = this.state.buffering = false;
         this.emit();
+        if (this.wantsPlayback) void this.skipUnplayable(track, this.state.playingOffline ? 'The downloaded file could not be played.' : 'The stream could not be decoded.');
         return;
       }
       if (key && !this.state.playingOffline && this.failedProxyTrack !== key && viaProxy) {
@@ -1514,6 +1649,7 @@ class PlanadayMusicPlayerStore {
         durationSec: this.state.durationSec,
       });
       this.emit();
+      if (this.wantsPlayback) void this.skipUnplayable(track, 'The track could not be played from the server or a download.');
     });
     this.webElements.push(el);
     this.attachElementToGraph(el);
@@ -1752,6 +1888,10 @@ class PlanadayMusicPlayerStore {
       if (offlineUri?.startsWith('blob:')) URL.revokeObjectURL(offlineUri);
       return { uri: '', offline: false, quality: { decision, fallback: false } };
     }
+    // Prompt 2.1: a queue started from Offline Downloads never streams in place of a missing or unreadable file.
+    if (this.state.offlineOnly) {
+      return { uri: offlineUri ? await asLosslessPcm(offlineUri) : '', offline: Boolean(offlineUri), quality: { decision, fallback: false } };
+    }
     if (offlineUri && (this.activeSettings?.musicConfig?.playbackSource !== 'prefer_stream' || (typeof navigator !== 'undefined' && !navigator.onLine))) {
       return { uri: await asLosslessPcm(offlineUri), offline: true, quality: { decision, fallback: false } };
     }
@@ -1956,6 +2096,10 @@ class PlanadayMusicPlayerStore {
       shuffleScopeKey?: string | null;
       unshuffledSource?: NavidromeTrack[];
       preserveRenewalAttempt?: boolean;
+      /** Prompt 2.1: play downloaded files only; a missing download is skipped, never streamed. */
+      offlineOnly?: boolean;
+      /** Prompt 2.1: the shuffle cycle the new queue entries belong to. */
+      shuffleCycle?: number;
     } = {}
   ): Promise<void> {
     if (!tracks.length) return;
@@ -1975,7 +2119,14 @@ class PlanadayMusicPlayerStore {
     const safeIdx = Math.max(0, Math.min(tracks.length - 1, startIndex));
     const startPositionSec = Math.max(0, opts.startPositionSec ?? 0);
 
-    if (tracks !== this.state.queue) this.state.queue = tracks.map(newQueueEntry);
+    const replacing = tracks !== this.state.queue;
+    if (replacing) {
+      const cycle = opts.shuffleCycle;
+      this.state.queue = tracks.map(track => typeof cycle === 'number' ? { ...newQueueEntry(track), shuffleCycle: cycle } : newQueueEntry(track));
+      this.state.playbackNotice = null;
+      this.consecutiveFailures = 0;
+    }
+    this.state.offlineOnly = opts.offlineOnly ?? (replacing ? false : Boolean(this.state.offlineOnly));
     tracks = this.state.queue;
     if (!opts.unshuffledSource) this.unshuffledQueue = this.state.queue;
     else if (opts.unshuffledSource !== this.unshuffledQueue) {
@@ -2013,10 +2164,12 @@ class PlanadayMusicPlayerStore {
       if (opSeq !== this.queueOpSeq) return;
       if (!payload) {
         this.pendingNativeLoad = null;
-        this.state.error = 'No playable online or offline source is available for the selected track.';
+        this.state.error = this.state.offlineOnly ? OFFLINE_ONLY_MISSING
+          : 'No playable online or offline source is available for the selected track.';
         this.state.playing = false;
         this.state.buffering = false;
         this.emit();
+        if (autoPlay) void this.skipUnplayable(leadTrack, this.state.error);
         return;
       }
 
@@ -2238,6 +2391,11 @@ class PlanadayMusicPlayerStore {
   ): Promise<boolean> {
     const track = this.state.queue[index];
     if (!track) return false;
+    const previous = this.state.currentTrack;
+    if (!renewing && previousEndReason !== 'replaced' && previous?.queueEntryId && previous.queueEntryId !== track.queueEntryId &&
+        this.startedEntries.has(previous.queueEntryId)) {
+      this.noteShuffleEvent(previous, previousEndReason === 'auto_ended' ? 'completed' : 'skipped');
+    }
     const sequence = ++this.webLoadSequence;
     this.wantsPlayback = autoPlay;
     if (autoPlay && !renewing) this.webLatency.request(previousEndReason === 'replaced' ? 'startup' : 'transition');
@@ -2285,11 +2443,13 @@ class PlanadayMusicPlayerStore {
     }
     if (!resolved.uri) {
       this.webLoadInFlight = false;
-      this.state.error = skipOffline ? 'The downloaded file could not be played and an online stream was unavailable.'
+      this.state.error = this.state.offlineOnly ? OFFLINE_ONLY_MISSING
+        : skipOffline ? 'The downloaded file could not be played and an online stream was unavailable.'
         : 'Server unreachable and track is not downloaded for offline playback.';
       this.state.playing = false;
       this.state.buffering = false;
       this.emit();
+      if (autoPlay && !renewing) void this.skipUnplayable(track, this.state.error);
       return false;
     }
     if (resolved.uri.startsWith('blob:')) {
@@ -2370,10 +2530,9 @@ class PlanadayMusicPlayerStore {
         this.state.playing = true;
         this.state.buffering = false;
         if (!renewing) {
-          if (this.activeShuffleScopeKey) {
-            void markTrackPlayedInNoRepeatDeck(this.profileScope, this.activeShuffleScopeKey, track.id);
-          }
+          this.noteEntryStarted(track);
           void this.maybeExtendContinuousRadio();
+          void this.maybeExtendShuffleCycle();
         }
         this.emit();
         return true;
@@ -2433,7 +2592,10 @@ class PlanadayMusicPlayerStore {
 
   private async handleTrackEnded() {
     const nextIdx = this.getNextTrackIndex();
+    if (nextIdx < 0 && await this.continueAfterQueueEnd()) return;
     if (nextIdx < 0) {
+      const ended = this.state.currentTrack;
+      if (ended?.queueEntryId && this.startedEntries.has(ended.queueEntryId)) this.noteShuffleEvent(ended, 'completed');
       void musicAnalytics.finalizeActiveSession('auto_ended', Date.now(), this.state.durationSec);
       this.wantsPlayback = false;
       this.state.playing = false;
@@ -2615,9 +2777,11 @@ class PlanadayMusicPlayerStore {
       currentArtwork: null, currentArtworkStatus: 'missing', currentArtworkSource: 'placeholder',
       positionSec: 0, durationSec: 0, playing: false, buffering: false, playingOffline: false, activeServerId: null,
       activePlaylistId: null, activePlaylistName: null, activeQueueSource: null, activeRadioSeed: null,
-      pipelineInfo: '', error: null, quickRateOpen: false, nowPlayingOpen: false };
+      pipelineInfo: '', error: null, quickRateOpen: false, nowPlayingOpen: false, offlineOnly: false, playbackNotice: null };
     this.unshuffledQueue = [];
     this.activeShuffleScopeKey = null;
+    this.startedEntries.clear();
+    this.consecutiveFailures = 0;
     this.readyQueueScope = null;
     this.nativeRenewalAttempt = null;
     this.nativeNeedsReload = false;
@@ -2980,8 +3144,17 @@ class PlanadayMusicPlayerStore {
         this.persistStateNow();
       });
     } else if (!nextEnabled && this.unshuffledQueue.length > 0) {
-      this.state.queue = [...this.unshuffledQueue];
-      this.state.currentIndex = current ? this.state.queue.findIndex(t => t.queueEntryId === current.queueEntryId) : 0;
+      const restored = [...this.unshuffledQueue];
+      let index = current ? restored.findIndex(t => t.queueEntryId === current.queueEntryId) : 0;
+      if (current && index < 0) {
+        // Prompt 2.1: the current entry belongs to a later shuffle cycle. Keep it playing in its original place.
+        index = restored.findIndex(t => shuffleTrackKey(t) === shuffleTrackKey(current));
+        if (index >= 0) restored[index] = current;
+        else restored.unshift(current);
+        index = Math.max(0, index);
+      }
+      this.state.queue = restored;
+      this.state.currentIndex = index;
       this.syncNativeQueueOrder();
     }
 
@@ -3042,9 +3215,19 @@ class PlanadayMusicPlayerStore {
       void this.playQueue(list, 0, true);
       return;
     }
+    this.appendQueueEntries(list, true);
+  }
+
+  /**
+   * Appends entries to the queue and to the native player. Added tracks join the selection a shuffle cycles
+   * through; a new cycle of that selection (Prompt 2.1) does not.
+   */
+  private appendQueueEntries(list: NavidromeTrack[], joinSelection: boolean): void {
     const firstNewIndex = this.state.queue.length;
     this.state.queue = [...this.state.queue, ...list];
-    this.unshuffledQueue = this.state.shuffle ? [...this.unshuffledQueue, ...list] : this.state.queue;
+    if (joinSelection || !this.state.shuffle) {
+      this.unshuffledQueue = this.state.shuffle ? [...this.unshuffledQueue, ...list] : this.state.queue;
+    }
     this.syncNativeQueueOrder();
     this.emit();
     this.persistStateNow();
@@ -3272,6 +3455,9 @@ class PlanadayMusicPlayerStore {
     this.nativePollTimer = null;
     this.unshuffledQueue = [];
     this.activeShuffleScopeKey = null;
+    this.startedEntries.clear();
+    this.extendingShuffle = false;
+    this.consecutiveFailures = 0;
     this.queueOpSeq = 0;
     this.webLoadSequence = 0;
     this.coverRequestSeq = 0;

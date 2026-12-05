@@ -119,6 +119,7 @@ describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player &
     15_000,
   );
 
+  // Prompt 2.1: a track that cannot play is skipped automatically to the next playable entry (5.1.1 waited for Next).
   it('opens a freshly prepared offline source when skipping away from a Media3 failure', async () => {
     const handlers = new Map<string, (event: Record<string, unknown>) => void>();
     vi.spyOn(offlineMusicManager, 'resolveOfflinePlayableUrl').mockResolvedValue('file:///music/sample.flac');
@@ -140,12 +141,13 @@ describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player &
     const first = { id: 'first', serverId: 'test', title: 'First song', artist: 'Test', album: '', durationSec: 60 };
     await musicPlayer.playQueue([first, { ...first, id: 'next' }]);
     handlers.get('mediaError')?.({ code: 'ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED', positionMs: 12000, playWhenReady: true });
-    expect(musicPlayer.getSnapshot()).toMatchObject({ positionSec: 12, error: 'This audio format could not be decoded.' });
-    await musicPlayer.next();
-    expect(next).not.toHaveBeenCalled();
-    expect(setQueue).toHaveBeenLastCalledWith(expect.objectContaining({
+    await vi.waitFor(() => expect(setQueue).toHaveBeenLastCalledWith(expect.objectContaining({
       autoPlay: true, startPositionMs: 0, items: [expect.objectContaining({ id: 'next', offline: true })],
-    }));
+    })));
+    expect(next).not.toHaveBeenCalled();
+    expect(musicPlayer.getSnapshot()).toMatchObject({
+      currentIndex: 1, error: null, playbackNotice: 'Skipped “First song”: This audio format could not be decoded.',
+    });
   });
 
   it('renews a malformed live stream once and resumes the same entry at the saved position', async () => {
@@ -184,7 +186,11 @@ describe('Isolated Music Player, Native Media3 Authoritative Lock, Mini-Player &
     }));
     handlers.get('mediaError')?.(error);
     expect(replaceCurrentSource).toHaveBeenCalledTimes(1);
-    expect(musicPlayer.getSnapshot()).toMatchObject({ positionSec: 210, error: 'This audio format could not be decoded.' });
+    // Prompt 2.1: with nothing else in the queue that can play, playback stops and says why.
+    await vi.waitFor(() => expect(musicPlayer.getSnapshot()).toMatchObject({
+      positionSec: 210, playing: false,
+      error: 'Playback stopped: This audio format could not be decoded. No other track in the queue can play.',
+    }));
   });
 
   it('replays a finished track from the beginning when the user chooses Play after a cold start', async () => {

@@ -307,6 +307,15 @@ export async function loadExcludedDuplicateIds(profileScope: string): Promise<Se
   return new Set(rows.map((r) => r.trackId));
 }
 
+/**
+ * Prompt 2.1: excluded duplicates as `serverId:trackId` keys. Shuffle uses these so a distinct track on another
+ * server that happens to share a server-local ID is never excluded with the duplicate.
+ */
+export async function loadExcludedDuplicateKeys(profileScope: string): Promise<Set<string>> {
+  const rows = await offlineMusicDb.excludedDuplicates.where('profileScope').equals(profileScope).toArray();
+  return new Set(rows.map((r) => `${r.serverId ?? ''}:${r.trackId}`));
+}
+
 export async function setDuplicateExcluded(
   profileScope: string,
   track: Pick<NavidromeTrack, 'serverId' | 'id'>,
