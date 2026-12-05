@@ -4,6 +4,19 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 1.14 — 5.1.0
+
+| Gate | Evidence |
+| --- | --- |
+| Source | Started at `5a3f7b0`. Version and milestone commit `5cd1f56081cf7cebc3131c26a1e0e0027626dd66` (5.1.0, `versioning.completedConsolidatedPrompt` 1). Acceptance record `dc284cb`. Channel input `82baf51`. No application defect was corrected, so no second candidate was built. |
+| Unified prerelease | [v5.1.0-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.1.0-rc.1): signed Android 5167 (certificate `b380fd46…`), Windows x64 portable and Linux amd64 Docker, all from `5cd1f56`. `release:verify` matched the five payloads anonymously to `SHA256SUMS.txt`, the tag commit and the image digest. |
+| Candidate gates | [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/47481004387) and [Docker workflow](https://github.com/Iceessence/Planaday/actions/runs/47481004371). Eight workers and 31 historical images passed 2,576 of 2,576 assertions, including disaster recovery as the service user. The integrated engineering checks ran on these exact candidates before acceptance was recorded. [Verification record](TESTING_AND_VERIFICATION.md#prompt-114-verification) |
+| Docker publication | [Accepted candidate publication](https://github.com/Iceessence/Planaday/actions/runs/47485622282) reused the verified archive without rebuilding and pulled the image anonymously. Digest `sha256:0f643df053fd058014c69657ac816ef51f4ea96850562d514a65ca5370af92da`. `latest` was not modified. |
+| Verified channel | [Dry run](https://github.com/Iceessence/Planaday/actions/runs/47485903768) and [promotion](https://github.com/Iceessence/Planaday/actions/runs/47485958694) passed. The signed public manifest names 5.1.0 at sequence 6 (expires 2027-01-04) with the published APK, portable and image hashes, and `:verified` resolves to the same digest as `:5.1.0`. Physical-device testing is pending in the notes and the manifest. |
+| In-app update | Published 5.0.33 → 5.1.0 through Settings → Software Updates on disposable Android 17 and Windows 11 installations. Android completed the system confirmation and installed build 5167 with its first-install time kept. Windows replaced the portable program with the published SHA-256, kept the previous copy and restarted on the same profile. Both kept every data store and reopened without onboarding. [Verification record](TESTING_AND_VERIFICATION.md#prompt-114-verification) |
+| Owner acceptance | Physical-device testing is pending. Use the [Phase 01 owner acceptance checklist](PHASE_01_OWNER_ACCEPTANCE_CHECKLIST.md). Server updates and TrueNAS stay owner controlled; nothing was deployed. |
+| Next milestone | Consolidated Prompt 02 needs separate authorization. Intermediate application releases before it use 5.1.x patches. 5.2.0 is reserved for its completion. |
+
 ## Prompt 1.13 — 5.0.33
 
 | Gate | Evidence |

@@ -443,6 +443,21 @@
         "snapshot-restore"
       ],
       "measuredSeconds": 11.467
+    },
+    {
+      "version": "5.1.0",
+      "digest": "sha256:0f643df053fd058014c69657ac816ef51f4ea96850562d514a65ca5370af92da",
+      "classification": "release",
+      "note": "Phase 01 milestone. Initial scheduling weight uses the preceding release baseline estimate.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 11.467
     }
   ],
   "excluded": [

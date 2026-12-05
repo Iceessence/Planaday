@@ -1,6 +1,15 @@
 # Known issues and verification gaps
 
-Prompt 1.13 and current acceptance:
+Prompt 1.14 (5.1.0, Phase 01 milestone) and current acceptance:
+
+- **KI-114-1, restore of an unsent alarm change.** When a backup holds an unsent change to an enabled alarm, restoring it on another device saves a sync conflict for review instead of queuing the change. The restore switches restored alarms off on the new device (by design), and the outbox step then finds the backup's copy (on) and the local copy (off) different at the same revision. Nothing is lost: the record is kept, the restore summary reports the conflict, and Settings → 3-Mode Sync & Storage shows it. Keep This Device queues it switched off (verified on the packaged Windows build, and Android then removed its schedule). Keep Other Device applies the enabled copy on this device only and does not send it. Decide with the owner whether a restored unsent alarm change should be sent switched off, held, or sent as it was, then correct it in a 5.1.x patch with a regression test in `tests/outboxNativeRecovery112.test.ts`. Severity low.
+- **KI-114-2, no error boundary around the main views.** Only the studio overlays have an error boundary. If a main view throws while rendering, the whole window goes blank instead of showing a recoverable error. 1.14 found this with a hand-written fixture chore that lacked `nextDueDate` and other required fields: the chore due-date computation threw in 5.0.33 and 5.1.0 alike. Every application path that creates a chore sets these fields, so application-created, synced and restored data has not shown it. Data was intact and the fixed fixture rendered normally. Add a boundary around the active workspace view and validate record payloads on restore and sync in a 5.1.x patch or with Phases 03, 06 and 10. Severity low.
+- A pending operation without an integer revision makes the server refuse the whole push batch. Application-generated operations always carry one; this appeared only with a hand-written test fixture. Batch-level validation belongs to Phase 10.
+- All 1.14 integrated checks used an Android 17 AOSP emulator, a Windows 11 portable profile and an isolated local server. The owner's phone and PC, overnight Doze, real lock-screen and audio hardware, genuine off-LAN routes, the production server and TrueNAS were not used. See the [owner checklist](PHASE_01_OWNER_ACCEPTANCE_CHECKLIST.md).
+- No new Home Assistant credential was authorized; authenticated Smart Home evidence remains from Prompt 1.11. No Navidrome library test ran in 1.14; music data preservation was verified on fixtures.
+- The independent review's 19 deferred and 8 partially implemented findings stay assigned to their consolidated prompts in the [Phase 01 register](phases/01.md#phase-01-tracking-register).
+
+Prompt 1.13:
 
 - Owner physical-device testing of 5.0.33 follows publication and is pending. Under that policy every fully verified release reaches the Verified channel before it is tested on physical devices.
 - The 5.0.31 → 5.0.32 and 5.0.32 → 5.0.33 in-app installations passed on disposable Android 17 and Windows 11 installations. The latest test also retained a fixture in each native vault. Owner-installed profiles and live two-client alarm acceptance remain open.

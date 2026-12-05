@@ -35,6 +35,8 @@ Before you start, make a full backup on each device (Settings → Backup & Expor
 
 If a restored backup contained an unsent change to an enabled alarm, the restore saves it as a conflict in Settings → 3-Mode Sync & Storage (Sync Conflicts) instead of sending it. Choose Keep This Device to send it (switched off). This is a known limitation of 5.1.0.
 
+If the planner window ever goes blank after an update, a restore or a sync, do not uninstall Planaday or clear its data. Note what you did just before and report it. The data is kept on the device, and a missing error boundary around the main views is a known 5.1.0 gap.
+
 ## Server, Dockge and TrueNAS
 
 | # | Check | Expected |

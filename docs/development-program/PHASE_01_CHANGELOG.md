@@ -98,4 +98,4 @@ Every in-place upgrade kept the Android package and signer, the `http://localhos
 
 ## What Phase 01 leaves open
 
-Owner physical-device testing, real overnight Doze and lock-screen behavior, genuine off-LAN routes, audio accessories and the TrueNAS recovery rehearsal follow the 5.1.0 publication. The independent review assigned 19 audit findings to later consolidated prompts and recorded eight as partially implemented. See the [Phase 01 acceptance record](phases/01.md#phase-01-final-acceptance) and [known issues](KNOWN_ISSUES.md).
+Owner physical-device testing, real overnight Doze and lock-screen behavior, genuine off-LAN routes, audio accessories and the TrueNAS recovery rehearsal follow the 5.1.0 publication. The independent review assigned 19 audit findings to later consolidated prompts and recorded eight as partially implemented. Two low-severity issues found in 1.14 stay open for a 5.1.x patch: a restored, unsent change to an enabled alarm becomes a sync conflict for review, and the main views have no error boundary. See the [Phase 01 acceptance record](phases/01.md#phase-01-final-acceptance) and [known issues](KNOWN_ISSUES.md).

@@ -313,3 +313,24 @@ The complete disaster recovery scenario adds 53 runtime assertions to the runtim
 | [Accepted Docker publication](https://github.com/Iceessence/Planaday/actions/runs/47464633281) | 72 s | Candidate reuse and acceptance checks followed by immutable tag publication and anonymous pull. |
 
 Times come from `npm run ci:timings`. Packaged engineering acceptance was performed between candidate execution and Docker publication. Native audio benchmarks retained their prior endpoints and limits.
+
+## Prompt 1.14 candidate, publication and integrated timing (5.1.0)
+
+| Run | Wall time | Outcome |
+| --- | ---: | --- |
+| [Native candidate](https://github.com/Iceessence/Planaday/actions/runs/47481004387) | 249 s | Six successful jobs, 16 runner-minutes. |
+| [Docker candidate](https://github.com/Iceessence/Planaday/actions/runs/47481004371) | 265 s | Eight shards, 31 historical images, 2,576 of 2,576 assertions, 24 runner-minutes. |
+| [Accepted Docker publication](https://github.com/Iceessence/Planaday/actions/runs/47485622282) | 55 s | Reused the verified archive, then published the immutable tags and pulled anonymously. |
+| [Promotion dry run](https://github.com/Iceessence/Planaday/actions/runs/47485903768) · [Promotion](https://github.com/Iceessence/Planaday/actions/runs/47485958694) | 35 s · 38 s | Signed and verified Verified sequence 6. |
+| Records push at `82baf51` ([native](https://github.com/Iceessence/Planaday/actions/runs/47485889909) · [Docker](https://github.com/Iceessence/Planaday/actions/runs/47485889843)) | 280 s · 257 s | Both passed. The earlier push at `dc284cb` was superseded by it and cancelled by the workflow concurrency group. |
+
+Times come from `npm run ci:timings`. The Docker push median over the last ten runs is 252 s.
+
+Integrated application timing on the 5.1.0 candidates (Android 17 emulator with a software GPU, Windows 11 portable). These are engineering measurements, not physical-device baselines:
+
+- Screen-off alarm delivery after a reboot: the receiver requested the alarm audio service 49 ms after the scheduled time, the service started at 67 ms, and the full-screen alarm screen was displayed after about 1.03 s.
+- Offline replay: two queued Android alarm operations synced within 5 s of reconnecting. Failback to the primary route took about 40 s after it returned.
+- Android in-app installation of 5167 over 5163 took about 3 s from the system confirmation to the new package.
+- Mixed use on a restored Windows profile: 51 view changes across 17 screens, a median of about 20 ms and a worst case of 113 ms beyond a fixed 350 ms settle delay. JS heap 19 → 22 MB. No errors.
+
+Runtime code is unchanged from 5.0.33, so the earlier music and start-up baselines stand.
