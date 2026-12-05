@@ -27,7 +27,7 @@ const responsive = (scope = 'Existing responsive layout; dedicated mobile screen
 export const PHONE_MODULE_MATRIX: Record<NavView, PhoneModuleEntry> = {
   music: { presentation: 'dedicated', scope: 'Mini player, Now Playing with direct destinations, queue, library rows, downloads, action sheet', completes: '2.1' },
   alarms: { presentation: 'dedicated', scope: 'Alarm cards and the tap-to-edit sheet with a local draft and persistent Save/Cancel', completes: '2.1' },
-  clock: { presentation: 'dedicated', scope: 'Clock tabs: Alarms, World Clock, Timers, Stopwatch, Bedtime, Focus', completes: '2.1' },
+  clock: { presentation: 'dedicated', scope: 'Clock tabs: Alarms, Clock, Timers, Stopwatch, Focus', completes: '2.1' },
   timers: { presentation: 'dedicated', scope: 'Clock tabs', completes: '2.1' },
   stopwatch: { presentation: 'dedicated', scope: 'Clock tabs', completes: '2.1' },
   chores: { presentation: 'partial', scope: 'Location entry (searchable, creatable rooms); the full Chores layout follows in 2.2', completes: '2.2' },

@@ -48,6 +48,8 @@ const MIGRATED_FILES = [
   'src/modules/plan/ChoreActionPanels.tsx',
   'src/modules/plan/ChoresView.tsx',
   'src/modules/plan/FlowCalendarView.tsx',
+  'src/modules/time/AlarmEditorSheet.tsx',
+  'src/modules/time/TimeSuiteView.tsx',
 ] as const;
 
 /**
@@ -84,7 +86,6 @@ const PROMPT_22_ALLOWLIST: Record<string, number> = {
   'src/modules/plan/TodaySpread.tsx': 5,
   'src/modules/planner/DigitalPlannerView.tsx': 1,
   'src/modules/studio/CalculatorView.tsx': 2,
-  'src/modules/time/TimeSuiteView.tsx': 10,
 };
 
 describe('Prompt 2.1 input policy static guard', () => {

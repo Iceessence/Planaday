@@ -327,10 +327,10 @@ describe('Customizations, Click-to-Edit Titles & Full-Page Calendar Scroll', () 
       await act(async () => resetBtn.click());
       expect(getLiveStopwatchSnapshot()).toBeNull();
 
-      // Switch to Smart Alarms tab and verify Next Alarm Countdown Banner renders
-      const alarmsTab = Array.from(timeMount.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Smart Alarms')
-      )!;
+      // Switch to Alarms tab and verify Next Alarm Countdown Banner renders
+      const alarmsTab = Array.from(timeMount.container.querySelectorAll('[role="tab"]')).find((b) =>
+        b.textContent?.includes('Alarms')
+      ) as HTMLButtonElement;
       await act(async () => alarmsTab.click());
       await act(async () => {
         await vi.waitFor(() => {

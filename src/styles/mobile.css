@@ -310,3 +310,73 @@ button.dp-list-row-main { cursor: pointer; }
 :root[data-presentation='phone'] .dp-calendar-shell {
   padding-bottom: calc(var(--dp-shell-bottom-inset, 72px) + 74px);
 }
+
+/* Prompt 2.1 (Checkpoint E): Google-Clock-style Alarm cards & scrollable subpanels. */
+.dp-alarm-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--dp-radius-md);
+  border: 1px solid var(--dp-border);
+  background: var(--dp-paper);
+  transition: opacity 140ms ease, border-color 140ms ease;
+}
+
+.dp-alarm-card.paused {
+  opacity: 0.72;
+}
+
+.dp-alarm-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--dp-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.dp-alarm-card-main:hover,
+.dp-alarm-card-main:focus-visible {
+  background: var(--dp-surface-2);
+}
+
+.dp-alarm-time {
+  font-size: clamp(1.55rem, 5vw, 2.15rem);
+  line-height: 1.1;
+  font-weight: 700;
+  font-family: var(--dp-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.dp-alarm-card-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.dp-alarm-subpanel {
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius-md);
+  padding: 8px 10px;
+  background: var(--dp-surface-2);
+}
+
+.dp-alarm-subpanel[open] > div {
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-inline-end: 2px;
+}
+
+:root[data-presentation='phone'] .dp-alarms-stage {
+  padding-bottom: calc(var(--dp-shell-bottom-inset, 72px) + 74px);
+}

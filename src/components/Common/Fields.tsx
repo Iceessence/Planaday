@@ -225,10 +225,10 @@ export const NumericInput: React.FC<NumericInputProps> = props => {
               if (parsed.ok) { setError(null); report.current?.(true); }
             }
           }}
-          onBlur={() => { editing.current = false; commit(); }}
+          onBlur={event => { editing.current = false; commit(event.currentTarget.value); }}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return;
-            if (event.key === 'Enter') commit();
+            if (event.key === 'Enter') commit(event.currentTarget.value);
             else if (event.key === 'Escape' && (draft !== format(value) || error)) {
               event.stopPropagation();
               setDraft(format(value));

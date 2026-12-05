@@ -285,43 +285,56 @@ describe('ringing, one-time and restored alarms', () => {
     root = createRoot(host);
     await act(async () => { root!.render(<AppProvider><TimeSuiteView initialTab="alarms" /></AppProvider>); });
     await act(async () => { await settle(400); });
-    const box = () => host.querySelector<HTMLInputElement>('input[aria-label="Enable Switch me"]')!;
-    await act(async () => { box().click(); await settle(300); });
+    const toggle = () => host.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Enable Switch me"]')!;
+    await act(async () => { toggle().click(); await settle(300); });
     expect((await db.records.get(alarm.id))?.payload).toMatchObject({ enabled: false });
-    expect(box().checked).toBe(false);
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
     expect(android.wouldAlert(alarm.id)).toBe(false);
-    await act(async () => { box().click(); await settle(300); });
+    await act(async () => { toggle().click(); await settle(300); });
     expect((await db.records.get(alarm.id))?.payload).toMatchObject({ enabled: true });
     expect(android.isArmed(alarm.id)).toBe(true);
     host.remove();
   });
 
   it('accepts a blank volume edit, then saves zero, a custom ramp and independent vibration', async () => {
+    if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+    }
+    if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new Event('close')); };
+    }
     const host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => { root!.render(<AppProvider><TimeSuiteView initialTab="alarms" /></AppProvider>); });
     await act(async () => { await settle(400); });
-    const input = (label: string) => host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
-    const change = async (element: HTMLInputElement | HTMLSelectElement, value: string) => {
+    const addBtn = host.querySelector<HTMLButtonElement>('[data-testid="add-alarm-btn"]')!;
+    await act(async () => { addBtn.click(); await settle(100); });
+    const byLabel = (text: string) => {
+      const lbl = [...host.querySelectorAll('label')].find(l => l.textContent?.trim() === text);
+      if (lbl?.htmlFor) return document.getElementById(lbl.htmlFor) as HTMLInputElement;
+      return host.querySelector<HTMLInputElement>(`[aria-label="${text}"]`)!;
+    };
+    const change = async (element: HTMLInputElement | HTMLSelectElement, value: string, commit = false) => {
       await act(async () => {
         const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
         Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(element, value);
         element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+        if (commit) element.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
       });
     };
-    await change(input('Individual alarm volume percent'), '');
-    expect(input('Individual alarm volume percent').value).toBe('');
-    await change(input('Individual alarm volume percent'), '0');
-    expect(input('Individual alarm volume slider').value).toBe('0');
+    await change(byLabel('Individual alarm volume percent'), '');
+    expect(byLabel('Individual alarm volume percent').value).toBe('');
+    await change(byLabel('Individual alarm volume percent'), '0', true);
+    expect(host.querySelector<HTMLInputElement>('[aria-label="Individual alarm volume slider"]')!.value).toBe('0');
     await change(host.querySelector<HTMLSelectElement>('[aria-label="Gradual volume duration"]')!, 'custom');
-    await change(input('Custom alarm ramp seconds'), '5');
-    await change(input('Custom alarm ramp seconds'), '500');
-    const form = input('Individual alarm volume percent').closest('form')!;
+    await change(byLabel('Custom alarm ramp seconds'), '5', true);
+    await change(byLabel('Custom alarm ramp seconds'), '500', true);
+    const form = host.querySelector<HTMLFormElement>('#dp-alarm-editor-form')!;
     const vibrate = [...form.querySelectorAll('label')].find(label => label.textContent?.trim() === 'Vibrate')!;
     await act(async () => { vibrate.querySelector('input')!.click(); });
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      host.querySelector<HTMLButtonElement>('[data-testid="alarm-editor-save"]')!.click();
       await settle(250);
     });
     const records = await db.records.where('type').equals('alarm').toArray();
