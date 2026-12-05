@@ -1,0 +1,133 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-05T19:08:45.735Z",
+ "version": "5.1.1",
+ "head": "879bf8622cea7c58bf8650a63378c9af83307819",
+ "originMain": "879bf8622cea7c58bf8650a63378c9af83307819",
+ "dirty": false,
+ "source": "c71be0f76c7cdfd60767118ce32e5a85d4c66946",
+ "acceptance": {
+  "schema": 1,
+  "version": "5.1.1",
+  "sourceCommit": "c71be0f76c7cdfd60767118ce32e5a85d4c66946",
+  "prompt": "2.0",
+  "checks": {
+   "android": {
+    "status": "passed",
+    "evidence": "Run 47534813818 signed build 5174 with the permanent certificate, target SDK 37. On a disposable Android 17 emulator, published 5.1.0 (5167), signed in to an isolated local Planaday server built from the candidate source, was upgraded in place: first-install time and permissions kept, storage origin unchanged, every store identical apart from connection diagnostics, no onboarding, planner rendered (119 controls). With a damaged chore stored, published 5.1.0 rendered nothing (KI-114-2); the candidate rendered the planner, listed the damaged chore and a sparse thought for repair, opened all 53 modules without an error, repaired both through the interface and then showed them. The sign-in and an offline-queued task carried over; the task replayed once the server returned, and damaged items were never sent. The exact alarm stayed armed through the upgrade with the switched-off alarm unscheduled; after the restored alarm change below was approved on Windows, Android synced it and removed the schedule. No crash entries. The first candidate (b060873, build 5172) was rejected by this acceptance because a repaired chore still failed its card; the fix and a regression test covering every module are in this candidate."
+   },
+   "windows": {
+    "status": "passed",
+    "evidence": "Run 47534813818 portable 5.1.1 on Windows 11 x64 with absolute isolated profiles. Published 5.1.0, signed in and holding an unsent alarm change, was replaced in place: origin unchanged, page, preload and updater report 5.1.1, every store identical apart from connection diagnostics and the music player state, no onboarding, 144 controls, all 53 modules opened; published 5.1.0 rendered nothing with a damaged chore and the candidate listed it for repair. The protected sign-in carried over and the queued alarm change later synced without a duplicate or a conflict. A JSON backup made by 5.1.0 with that unsent alarm change was restored into a new signed-in 5.1.1 profile: the change was held for review instead of becoming a sync conflict (KI-114-1), nothing was switched on or sent, the hold survived a restart, and Restore as it was applied it once (server revision 2)."
+   },
+   "integrations": {
+    "status": "passed",
+    "evidence": "Planaday server: both packaged clients used an isolated local server built from the candidate source (restored-alarm replay, damaged-item handling, queued-operation replay, no duplicate application). Docker run 47534815994 passed 2,654 of 2,654 isolated assertions against all 32 historical baselines in 8 workers. Navidrome and Home Assistant code is unchanged and was not exercised; no new authorization was used. Owner device and production acceptance follow publication and are pending."
+   }
+  },
+  "native": {
+   "run": 47534813818,
+   "attempt": 1,
+   "artifacts": {
+    "Planaday-Android-Signed-Release-APK": {
+     "id": 15938987775,
+     "digest": "sha256:ed3864f62196a8c6f7e71132407b4e1b90a860d55ffbfa22bd8c5136fca4ccce"
+    },
+    "Planaday-Windows-Desktop-App": {
+     "id": 15938418390,
+     "digest": "sha256:ea4fd94939fd9aae5171f368a5f4a07f68b3675bac60bc43005bb1dfac67ce16"
+    }
+   }
+  },
+  "docker": {
+   "run": 47534815994,
+   "attempt": 1,
+   "artifacts": {
+    "docker-candidate": {
+     "id": 15939291560,
+     "digest": "sha256:952fd92bf5264ee9d4416f9f09e74f42aebf6425fd5a2c4f944ac0fc2f21b3a4"
+    },
+    "docker-verification-summary": {
+     "id": 15938933136,
+     "digest": "sha256:67abf2d13f2d678c6dd29c6ff84d23982fc6eebcaa9938b0666909d8b96e0411"
+    }
+   }
+  }
+ },
+ "releases": [
+  "v5.1.1-rc.1"
+ ],
+ "native": [
+  {
+   "id": 47534813818,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47534813818",
+   "signed": true
+  },
+  {
+   "id": 47534794398,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47534794398",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 47534815994,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47534815994",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  },
+  {
+   "id": 47534794400,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47534794400",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  },
+  {
+   "id": 47536321932,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47536321932",
+   "verificationSummary": false,
+   "releaseFacts": true,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 47534815994,
+ "registry": {
+  "versionTag": "sha256:fdde73b87fd964d814e73f9890d56fcc7823704714c1636c8daacbf4545d2c6a",
+  "commitTag": "sha256:fdde73b87fd964d814e73f9890d56fcc7823704714c1636c8daacbf4545d2c6a",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.1.1",
+  "sequence": 7,
+  "expires": "2027-01-04T15:33:37Z"
+ },
+ "channelInput": true,
+ "next": "Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.",
+ "ownerAuthorizationRequired": [
+  "Docker latest or stable promotion",
+  "any production deployment",
+  "moving or replacing a published tag, release or asset"
+ ]
+}

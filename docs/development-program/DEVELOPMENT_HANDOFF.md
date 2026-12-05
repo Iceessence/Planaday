@@ -8,7 +8,7 @@
 
 - **Scope.** Shared input architecture, Android keyboard root-cause analysis and the Chores searchable, creatable location selector: S25.01 (keyboard and location reproduction), S25.02, S25.03, S25.05 (architecture), S25.10 (keyboard root cause). 2.2–2.4 follow in order. The complete source mapping is in the [prompt index](PROMPT_INDEX.md#consolidated-prompt-02-sub-prompts) and the [phase record](phases/02.md#consolidated-prompt-02-sub-prompts).
 - **Versions.** The next application release is 5.1.2. `versioning.completedConsolidatedPrompt` stays 1 until 2.4 releases 5.2.0.
-- **Start state.** `main` holds the 5.1.1 records. Verified is at sequence 7. `release/docker-baselines.json` holds 33 images, 5.1.1 included. Start with `npm run release:status`.
+- **Start state.** `main` holds the 5.1.1 records and checkpoint. Verified is at sequence 7. `release/docker-baselines.json` holds 33 images, 5.1.1 included, and the gate passes 2,732 assertions. Start with `npm run release:status`.
 - **Carried work.** Owner results from the [Phase 01 owner acceptance checklist](PHASE_01_OWNER_ACCEPTANCE_CHECKLIST.md), now run on 5.1.1, can arrive at any time. Record them in the phase records and correct any defect in a 5.1.x patch.
 - **Test environment.** The Android 17 AOSP emulator's system server aborts in its software GPU path at package installs and some activity transitions. Allow for the restart and check native alarms after it ([known issues](KNOWN_ISSUES.md)).
 

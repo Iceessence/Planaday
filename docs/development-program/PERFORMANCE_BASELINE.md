@@ -334,3 +334,18 @@ Integrated application timing on the 5.1.0 candidates (Android 17 emulator with 
 - Mixed use on a restored Windows profile: 51 view changes across 17 screens, a median of about 20 ms and a worst case of 113 ms beyond a fixed 350 ms settle delay. JS heap 19 → 22 MB. No errors.
 
 Runtime code is unchanged from 5.0.33, so the earlier music and start-up baselines stand.
+
+## Prompt 2.0 candidate, publication and records timing (5.1.1)
+
+| Run | Wall time | Outcome |
+| --- | ---: | --- |
+| First candidate `b060873` ([native](https://github.com/Iceessence/Planaday/actions/runs/47532284935) · [Docker](https://github.com/Iceessence/Planaday/actions/runs/47532309944)) | 238 s · 260 s | Both passed; the candidate was rejected later in packaged acceptance. |
+| [Native candidate](https://github.com/Iceessence/Planaday/actions/runs/47534813818) | 264 s | Six successful jobs, 17 runner-minutes. |
+| [Docker candidate](https://github.com/Iceessence/Planaday/actions/runs/47534815994) | 300 s | Eight shards, 32 historical images, 2,654 of 2,654 assertions, 26 runner-minutes. Up to 81 s of runner queueing is included. |
+| [Accepted Docker publication](https://github.com/Iceessence/Planaday/actions/runs/47536321932) | 86 s | Reused the verified archive, then published the immutable tags and pulled anonymously. The push run at `9600292` was cancelled by the workflow concurrency group. |
+| Promotion dry runs [47536612552](https://github.com/Iceessence/Planaday/actions/runs/47536612552) and [47536738051](https://github.com/Iceessence/Planaday/actions/runs/47536738051) · [Promotion](https://github.com/Iceessence/Planaday/actions/runs/47536851689) | 39 s, 50 s · 41 s | Signed and verified Verified sequence 7. |
+| Records push at `879bf86` ([native](https://github.com/Iceessence/Planaday/actions/runs/47557348352) · [Docker](https://github.com/Iceessence/Planaday/actions/runs/47557348291)) | 278 s · 269 s | Both passed. 33 historical images, 2,732 of 2,732 assertions. |
+
+Times come from `npm run ci:timings`. Medians over the last six push runs: Docker 259 s (26.5 runner-minutes), native 261 s (16.5 runner-minutes). Adding the 33rd baseline added 78 assertions; the 269 s records run is within the usual run-to-run variance. CI was not re-optimized in 2.0.
+
+Prompt 2.0 adds record validation to the application context and sync. The every-category test opens all modules twice with 77 sparse records in about 22 s under jsdom. The packaged 53-module sweeps on Android and Windows checked for errors, not timing. No new performance baseline was measured; the 5.1.0 entries stand.
