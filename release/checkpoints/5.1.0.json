@@ -1,0 +1,113 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-05T06:19:47.619Z",
+ "version": "5.1.0",
+ "head": "d0de848c76c29337ab3f6cb2729bda2c7e7680e5",
+ "originMain": "d0de848c76c29337ab3f6cb2729bda2c7e7680e5",
+ "dirty": false,
+ "source": "5cd1f56081cf7cebc3131c26a1e0e0027626dd66",
+ "acceptance": {
+  "schema": 1,
+  "version": "5.1.0",
+  "sourceCommit": "5cd1f56081cf7cebc3131c26a1e0e0027626dd66",
+  "prompt": "1.14",
+  "checks": {
+   "android": {
+    "status": "passed",
+    "evidence": "Run 47481004387 signed build 5167 with the permanent certificate. On an Android 17 emulator the exact candidate upgraded published 5.0.26, 5.0.32 and 5.0.33 in place, and the chain 5.0.26 to 5.0.32 to 5.0.33 to 5.1.0, with a representative fixture: every store, attachment blob, queued operation, music data, settings, storage origin and first-install identity preserved, no onboarding. A signed-in 5.0.33 kept its session, device identity and granted permissions. Two-client alarm scenarios with Windows 5.1.0 on an isolated local server passed: remote delete, disable, skip-next, offline delete with replay and no resurrection, ring and snooze positive control, primary-route failover and failback, reboot re-arm and time-zone change. After a reboot, with the screen off, an alarm reached its receiver 49 ms after its time and displayed the full-screen alarm screen about 1 s after it; Dismiss stopped it and kept the other schedules. Paused and trashed alarms were never scheduled."
+   },
+   "windows": {
+    "status": "passed",
+    "evidence": "Run 47481004387 portable 5.1.0 on Windows 11 x64. Upgrades from published 5.0.26, 5.0.32 and 5.0.33, and the chain 5.0.26 to 5.0.32 to 5.0.33 to 5.1.0, preserved every store, the fixture, attachment, queued operation, music data, settings and storage origin. A signed-in 5.0.33 kept its protected session and replayed its queued operation. Version, server build and Software Updates agree on 5.1.0, and the newer-than-channel state is reported without offering a downgrade. A full ZIP backup with a pending operation verified, previewed and restored into a new profile without credentials, alarms stayed off, a damaged archive was refused, and sign-in afterwards produced no duplicates."
+   },
+   "integrations": {
+    "status": "not-applicable",
+    "evidence": "No Planaday server, Navidrome or Home Assistant integration code changed after 5.0.33 (runtime differs only in version and release text). Docker run 47481004371 passed every isolated check against all historical baselines, including recovery, credential rotation, Smart Home and music coverage. Authenticated Home Assistant and Navidrome evidence from Prompt 1.11 stands; no new authorization was used. Owner device and TrueNAS acceptance remain pending."
+   }
+  },
+  "native": {
+   "run": 47481004387,
+   "attempt": 1,
+   "artifacts": {
+    "Planaday-Android-Signed-Release-APK": {
+     "id": 15916021762,
+     "digest": "sha256:88c7d51637fc4fba8fc92250bab2692162e0aa6b6647025bae40a077b0007d44"
+    },
+    "Planaday-Windows-Desktop-App": {
+     "id": 15916192894,
+     "digest": "sha256:79cc94fca9b6f5713e8f3e2df19ecc99d3472d640315bcb7f6b8e203200d1fde"
+    }
+   }
+  },
+  "docker": {
+   "run": 47481004371,
+   "attempt": 1,
+   "artifacts": {
+    "docker-candidate": {
+     "id": 15916675381,
+     "digest": "sha256:696851d870166ddd896f38a7fd7331c56d67ba502e95980e4cb0332a18ed849c"
+    },
+    "docker-verification-summary": {
+     "id": 15916960115,
+     "digest": "sha256:bb21ebc85b85c2ddc5f624e03f3f9c1ed9f5406b92f42cfa371e5522d77cda97"
+    }
+   }
+  }
+ },
+ "releases": [
+  "v5.1.0-rc.1"
+ ],
+ "native": [
+  {
+   "id": 47481004387,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47481004387",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 47481004371,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47481004371",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  },
+  {
+   "id": 47485622282,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47485622282",
+   "verificationSummary": false,
+   "releaseFacts": true,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 47481004371,
+ "registry": {
+  "versionTag": "sha256:0f643df053fd058014c69657ac816ef51f4ea96850562d514a65ca5370af92da",
+  "commitTag": "sha256:0f643df053fd058014c69657ac816ef51f4ea96850562d514a65ca5370af92da",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.1.0",
+  "sequence": 6,
+  "expires": "2027-01-04T05:52:09Z"
+ },
+ "channelInput": true,
+ "next": "Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.",
+ "ownerAuthorizationRequired": [
+  "Docker latest or stable promotion",
+  "any production deployment",
+  "moving or replacing a published tag, release or asset"
+ ]
+}

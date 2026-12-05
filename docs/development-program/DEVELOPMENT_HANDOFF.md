@@ -7,7 +7,7 @@
 **Consolidated Prompt 02 handoff.** Not started. It needs separate owner authorization.
 
 - **Versions.** Any application release before Prompt 02 completes uses the next unused 5.1.x patch: 5.1.1, then 5.1.2 and onward. 5.2.0 is reserved for completion of Prompt 02. Advance `versioning.completedConsolidatedPrompt` to 2 only in that completion release. Audit and documentation work needs no release.
-- **Start state.** `main` holds the 5.1.0 records. Verified is at sequence 6 and `release/docker-baselines.json` holds 32 images, 5.1.0 included. Start with `npm run release:status`.
+- **Start state.** `main` holds the 5.1.0 records. Verified is at sequence 6 and `release/docker-baselines.json` holds 32 images, 5.1.0 included. The 32-image Docker gate passes 2,654 assertions. Start with `npm run release:status`.
 - **Carried work.** The owner checklist items can arrive while Prompt 02 runs. Record their results in the phase record and correct any defect in a 5.1.x patch.
 - **Owner decision for KI-114-1.** Decide how a restored, unsent change to an enabled alarm should sync: sent switched off, held, or sent as it was. Its fix and test belong in a 5.1.x patch.
 - **KI-114-2.** Add an error boundary around the active workspace view, and validate record payloads on restore and sync. Do this in a 5.1.x patch or with Phases 03, 06 and 10.
