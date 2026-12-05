@@ -1,0 +1,60 @@
+{
+  "version": "5.1.1",
+  "summary": [
+    "Restored alarm changes that had not been sent wait for your decision in Settings → 3-Mode Sync & Storage. Nothing is switched on, rung or sent before you choose.",
+    "A damaged stored item no longer leaves the planner blank. It is kept apart without being deleted and listed for repair.",
+    "One queued change the server would refuse no longer stops the rest of your changes from syncing."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.0"
+      ],
+      "windows": [
+        "5.1.0"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0"
+      ]
+    },
+    "notes": [
+      "Signed Android 17 and Windows 11 portable upgrades from 5.1.0 kept every data store, sign-ins, settings, unsent changes and the storage origin without reopening onboarding.",
+      "Approved alarm recoveries are sent only to a 5.1.1 or later server. With an older server the approval stays on the device until the server is updated.",
+      "The Docker gate passed 2,654 assertions across 32 earlier images."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "This release uses the existing application identities, storage origins, database schemas and sync protocol 2."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups. Update the server as well, following the existing disaster recovery guide for backup and recovery."
+    ]
+  },
+  "limitations": [
+    "A damaged item is shown again only after you repair it in Settings → 3-Mode Sync & Storage. The damaged original is kept in History.",
+    "Overnight alarms on a physical phone, off-LAN connections, audio accessories and production TrueNAS recovery acceptance are pending."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "On the Android 17 phone and Windows 11 computer, install from Settings → Software Updates, then check your existing data, sign-ins, settings, connections and queued changes. Run the remaining Phase 01 owner acceptance checklist, including overnight alarms and the TrueNAS recovery rehearsal."
+    ]
+  }
+}
