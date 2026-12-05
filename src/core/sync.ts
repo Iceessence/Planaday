@@ -28,6 +28,8 @@ import {
   sortServiceEndpoints,
 } from './connectionManager';
 import { endpointProofTokenHash, requestEndpointProof } from './syncEndpointProof';
+import { replayApprovedAlarms } from './alarmRecovery';
+import { pendingOperationIssue, preservedJson, recordRenderIssue, validRecordId } from './recordValidation';
 import type {
   AppSettings,
   ChoreCompletionEntry,
@@ -1329,23 +1331,36 @@ function keepAlarmCancellation(local: LifeRecord, remote: LifeRecord, merged: Li
   }
 }
 
+/** Prompt 2.0: a restored alarm change held for review is never removed by automatic conflict handling. */
+async function deleteReplaceableOps(recordId: string): Promise<void> {
+  await db.outbox.where('recordId').equals(recordId).filter(op => !op.alarmRecovery).delete();
+}
+
 async function applyRemoteConflict(local: LifeRecord, remote: LifeRecord, deviceId: string): Promise<void> {
-  const { merged, hasConflict } = mergeRecordsSafely(local, remote);
+  // Prompt 2.0 (KI-114-2): a damaged server copy is never merged automatically. It waits for review beside the local copy.
+  const { merged, hasConflict } = recordRenderIssue(remote) || recordRenderIssue(local)
+    ? { merged: local, hasConflict: true }
+    : mergeRecordsSafely(local, remote);
   if (hasConflict) {
     const prior = await db.syncConflicts.where('recordId').equals(local.id).toArray();
     const existing = prior.find(c => !c.resolved);
     await db.syncConflicts.put({ id: existing?.id ?? createId('conf'), recordId: local.id,
       localRecord: local, remoteRecord: remote, createdAt: existing?.createdAt ?? new Date().toISOString(), resolved: false });
     // Stop automatic retries for this conflict until the user chooses a resolution.
-    await db.outbox.where('recordId').equals(local.id).delete();
+    await deleteReplaceableOps(local.id);
     return;
   }
   const record = { ...merged, deviceId };
   await db.records.put(record);
-  await db.outbox.where('recordId').equals(local.id).delete();
+  await deleteReplaceableOps(local.id);
   await db.outbox.put({ opId: createId('op'), recordId: local.id, operation: 'upsert', record,
     baseRev: remote.rev, createdAt: new Date().toISOString(), attempts: 0 });
 }
+
+/** Label of a history entry that keeps a damaged copy received from the server (Prompt 2.0, KI-114-2). */
+export const SYNC_INVALID_REVISION_LABEL = 'Sync recovery: damaged incoming copy';
+
+const safeJson = preservedJson;
 
 function toWireOutboxOp(op: OutboxOp) {
   return {
@@ -1372,7 +1387,7 @@ export async function confirmRestoredOutboxForCurrentServer(): Promise<number> {
   await db.transaction('rw', db.outbox, async () => {
     const ops = await db.outbox.toArray();
     for (const op of ops) {
-      if (!op.requiresServerConfirmation) continue;
+      if (!op.requiresServerConfirmation || op.alarmRecovery) continue;
       if (settings.signedInUserId && op.originUserId && op.originUserId !== settings.signedInUserId) continue;
       await db.outbox.put({
         ...op,
@@ -1463,8 +1478,22 @@ async function syncAgainstBase(
   // Prompt 1.12: enforce outbox ownership and replacement-server confirmation before replay.
   const boundServerId = settings.signedInServerId ?? settings.lastSyncServerId ?? null;
   const heldRecordIds = new Set<string>();
+  for (const op of pendingOps) {
+    if (op.alarmRecovery) {
+      heldRecordIds.add(op.recordId);
+      continue;
+    }
+    // Prompt 2.0: the server refuses a whole batch for one invalid operation. Hold that operation (and later changes to
+    // the same item, to keep their order) with its data intact, and let every other item sync.
+    const issue = pendingOperationIssue(op);
+    if (issue) {
+      heldRecordIds.add(op.recordId);
+      if (op.lastError !== issue) await db.outbox.update(op.opId, { lastError: issue }).catch(() => undefined);
+    }
+  }
   const eligibleOps: OutboxOp[] = [];
   for (const op of filteredOps) {
+    if (heldRecordIds.has(op.recordId)) continue;
     if (settings.signedInUserId && op.originUserId && op.originUserId !== settings.signedInUserId) {
       heldRecordIds.add(op.recordId);
       await db.outbox.update(op.opId, { lastError: 'Blocked: pending operation belongs to another account.' }).catch(() => undefined);
@@ -1523,9 +1552,18 @@ async function syncAgainstBase(
     serverId?: string;
     syncEpoch?: number;
     artistCreditVersion?: number;
+    alarmRecoveryVersion?: number;
   };
 
   let pushedCount = push1.pushedCount;
+  if (pendingOps.some(op => op.alarmRecovery?.choice)) {
+    // Prompt 2.0 (KI-114-1): approved restored alarm changes. A failure keeps them held and never fails the planner sync.
+    pushedCount += await replayApprovedAlarms(base, settings, pendingOps, fetchImpl,
+      buildAuthHeaders(settings.syncAuthToken), pullJson.alarmRecoveryVersion).catch((error: unknown) => {
+      console.warn('Planaday: restored alarm changes stay held until the next sync', error instanceof Error ? error.name : 'error');
+      return 0;
+    });
+  }
   const failedUploads = [...up1.failed];
   const verifiedReceipts = [...up1.verified];
   let reboundReplacementServer = false;
@@ -1550,16 +1588,22 @@ async function syncAgainstBase(
     }
     pullJson = (await fullPullRes.json()) as typeof pullJson;
 
-    const remoteById = new Map((pullJson.records ?? []).map((r) => [r.id, r]));
+    const remoteById = new Map((pullJson.records ?? []).filter(r => r && typeof r === 'object' && validRecordId(r.id)).map((r) => [r.id, r]));
+    // Prompt 2.0: an alarm imported only for a restored change that was then discarded stays on this device unchanged.
+    const discarded = (await db.syncConflicts.filter(row => row.alarmRecoveryReceipt === 'discarded').toArray());
+    const discardedSnapshots = new Map(discarded.map(row => [row.recordId, JSON.stringify(row.localRecord)]));
     const localRecords = await db.records.toArray();
     const now = new Date().toISOString();
     const reconcileOps: OutboxOp[] = [];
 
     for (const loc of localRecords) {
       if (heldRecordIds.has(loc.id)) continue;
+      // Damaged local items wait for repair (Settings → 3-Mode Sync & Storage) instead of being copied to the server.
+      if (recordRenderIssue(loc) || discardedSnapshots.get(loc.id) === JSON.stringify(loc)) continue;
       if (loc.type === 'music_artist_credit' && (pullJson.artistCreditVersion !== 1 || loc.ownerUserId !== settings.signedInUserId)) continue;
       if (selectiveSet && !selectiveSet.has(loc.workspaceId)) continue;
       const rem = remoteById.get(loc.id);
+      if (rem && recordRenderIssue(rem)) continue;
       // Prompt 1.12: never resurrect a server-deleted record silently during restored-backup reconciliation.
       if (rem && rem.deletedAt && !loc.deletedAt && settings.restoredFromBackupAt) {
         await db.transaction('rw', [db.records, db.syncConflicts], async () => {
@@ -1568,7 +1612,7 @@ async function syncAgainstBase(
         continue;
       }
       if (!rem || loc.rev > rem.rev) {
-        reconcileOps.push({
+        const rebind: OutboxOp = {
           opId: createId('rebind'),
           recordId: loc.id,
           operation: 'upsert',
@@ -1576,7 +1620,8 @@ async function syncAgainstBase(
           baseRev: rem?.rev ?? 0,
           createdAt: now,
           attempts: 0,
-        });
+        };
+        if (!pendingOperationIssue(rebind)) reconcileOps.push(rebind);
       }
     }
 
@@ -1614,15 +1659,53 @@ async function syncAgainstBase(
   // 5. Apply pulled remote records safely (honoring selective workspace filter + semantic dedupe for offline-created singletons)
   const removedSharedBlobs: string[] = [];
   let pulledArtworkOverrides = false;
+  const recoveryHeld = new Set(pendingOps.filter(op => op.alarmRecovery).map(op => op.recordId));
+  let invalidIncoming = 0;
   await db.transaction('rw', [db.records, db.outbox, db.syncConflicts, db.blobs, db.drafts, db.revisions,
     db.searchIndex, db.undoStack, db.redoStack], async () => {
-  for (const remoteRec of pullJson.records ?? []) {
+  for (const [index, remoteRec] of (pullJson.records ?? []).entries()) {
+    if (!remoteRec || typeof remoteRec !== 'object') continue;
     // Prompt 1.8: bulk music history never enters the planner database (an older server can still send it).
     if (remoteRec.type === 'music_listen' || remoteRec.type === 'music_rating') continue;
     if (remoteRec.type === 'music_artist_credit' && (pullJson.artistCreditVersion !== 1 || remoteRec.ownerUserId !== settings.signedInUserId ||
         remoteRec.sharePermission === 'read' || remoteRec.sharePermission === 'edit')) continue;
     if (remoteRec.deviceId === settings.deviceId) continue;
     if (selectiveSet && remoteRec.workspaceId && !selectiveSet.has(remoteRec.workspaceId)) continue;
+    if (recordRenderIssue(remoteRec)) {
+      // Prompt 2.0 (KI-114-2): a damaged incoming copy never replaces a usable local one and never reaches the views.
+      // Its full content is kept in the item's history, and an item this device did not have is stored for repair.
+      if (!validRecordId(remoteRec.id)) {
+        invalidIncoming++;
+        const revisionId = `sync-invalid:${pullJson.seq}:${index}`;
+        if (!(await db.revisions.get(revisionId))) {
+          await db.revisions.put({ id: revisionId, recordId: revisionId, timestamp: new Date().toISOString(),
+            title: 'Damaged item received from sync', content: safeJson(remoteRec), label: SYNC_INVALID_REVISION_LABEL });
+        }
+        continue;
+      }
+      const existingLocal = await db.records.get(remoteRec.id);
+      if (!existingLocal) {
+        await db.records.put(remoteRec);
+      } else if (!recordRenderIssue(existingLocal)) {
+        invalidIncoming++;
+        const revisionId = `sync-invalid:${remoteRec.id}:${typeof remoteRec.rev === 'number' ? remoteRec.rev : 'x'}`;
+        if (!(await db.revisions.get(revisionId))) {
+          await db.revisions.put({ id: revisionId, recordId: remoteRec.id, timestamp: new Date().toISOString(),
+            title: typeof remoteRec.title === 'string' ? remoteRec.title : 'Damaged item received from sync',
+            content: safeJson(remoteRec), label: SYNC_INVALID_REVISION_LABEL });
+        }
+      } else if ((typeof remoteRec.rev === 'number' ? remoteRec.rev : -1) >= (typeof existingLocal.rev === 'number' ? existingLocal.rev : 0)) {
+        await db.records.put(remoteRec);
+      }
+      continue;
+    }
+    if (recoveryHeld.has(remoteRec.id)) {
+      const local = await db.records.get(remoteRec.id);
+      // An authoritative deletion or disablement may quiet an existing alarm while its recovered edit stays held.
+      if (local && remoteRec.type === 'alarm' && (remoteRec.deletedAt || remoteRec.payload.enabled === false) &&
+        remoteRec.rev >= local.rev && remoteRec.workspaceId === local.workspaceId) await db.records.put(remoteRec);
+      continue;
+    }
     if (remoteRec.type === 'music_artwork_override') pulledArtworkOverrides = true;
     const localRec = await db.records.get(remoteRec.id);
     if (!localRec) {
@@ -1753,6 +1836,7 @@ async function syncAgainstBase(
 
   });
   for (const hash of removedSharedBlobs) blobUrlCache.invalidateHash(hash);
+  if (invalidIncoming > 0) console.warn(`Planaday: kept ${invalidIncoming} damaged incoming item(s) in history for review`);
 
   if (Array.isArray(pullJson.revokedRecordIds) && pullJson.revokedRecordIds.length > 0) {
     try {
@@ -2161,7 +2245,7 @@ export async function resolveConflict(
   if (!conflict || conflict.resolved) return;
   const latest = await db.records.get(conflict.recordId);
   if (latest && JSON.stringify(latest) !== JSON.stringify(conflict.localRecord)) throw new Error('Local record changed after this conflict. Refresh the conflict before resolving.');
-  await db.outbox.where('recordId').equals(conflict.recordId).delete();
+  await deleteReplaceableOps(conflict.recordId);
   const now = new Date().toISOString();
 
   if (choice === 'keep-local') {

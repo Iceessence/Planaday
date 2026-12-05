@@ -17,7 +17,7 @@ import {
 } from '../../core/nativeAlarms';
 
 const REASONS: Record<AlarmIneligibleReason, string> = {
-  missing: 'Not found', trashed: 'In Trash. Will not ring.', disabled: 'Off. Will not ring.', archived: 'Archived. Will not ring.',
+  missing: 'Not found', damaged: 'Stored data is damaged. Will not ring until repaired in 3-Mode Sync & Storage.', trashed: 'In Trash. Will not ring.', disabled: 'Off. Will not ring.', archived: 'Archived. Will not ring.',
   other_account: 'Belongs to another account. Will not ring.', conflict: 'Cancelled on another device. Resolve the sync conflict to decide.',
   notifications_off: 'Alarm notifications are off. Will not ring.',
 };

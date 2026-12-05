@@ -3,23 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export interface ServerLifeRecord {
-  id: string;
-  workspaceId: string;
-  ownerProfileId?: string | null;
-  ownerUserId?: string | null;
-  sharedWithUserIds?: string[];
-  sharePermission?: 'owner' | 'edit' | 'read';
-  type: string;
-  title: string;
-  status: string;
-  createdAt: string;
-  updatedAt: string;
-  deletedAt: string | null;
-  rev: number;
-  deviceId: string;
-  [key: string]: unknown;
-}
+import type { IncomingOp, ServerLifeRecord } from './syncValidation.js';
+export { validateIncomingSyncPayload, type IncomingOp, type ServerLifeRecord } from './syncValidation.js';
 
 function computeServerDedupeKey(rec: ServerLifeRecord): string | null {
   if (rec.deletedAt) return null;
@@ -45,173 +30,10 @@ function computeServerDedupeKey(rec: ServerLifeRecord): string | null {
   return null;
 }
 
-export interface IncomingOp {
-  opId: string;
-  recordId: string;
-  operation: 'upsert' | 'delete';
-  record?: ServerLifeRecord;
-  baseRev: number;
-}
-
 export interface PushResult {
   acceptedOpIds: string[];
   conflicts: Array<{ recordId: string; serverRecord: ServerLifeRecord }>;
   seq: number;
-}
-
-export interface SyncValidationResult {
-  ok: true;
-  operations: IncomingOp[];
-}
-
-export interface SyncValidationError {
-  ok: false;
-  code: string;
-  error: string;
-}
-
-const VALID_ID_RE = /^[^\u0000-\u001f\u007f]{1,200}$/;
-const VALID_WORKSPACE_ID_RE = /^[a-zA-Z0-9._:-]{1,120}$/;
-const VALID_RECORD_TYPE_RE = /^[a-z0-9_.-]{1,80}$/i;
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isValidOptionalTimestamp(value: unknown): boolean {
-  if (value === undefined || value === null) return true;
-  if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
-  return trimmed.length > 0 && trimmed.length <= 64 && Number.isFinite(Date.parse(trimmed));
-}
-
-/**
- * Canonical server-side validation for incoming /api/sync/push payloads.
- * Preserves backward compatibility with older-format records that omit optional newer fields
- * (e.g. tags, links, deletedAt, fieldUpdatedAt, ownerProfileId, ownerUserId).
- */
-export function validateIncomingSyncPayload(body: unknown): SyncValidationResult | SyncValidationError {
-  if (!isPlainObject(body)) {
-    return { ok: false, code: 'INVALID_SYNC_PAYLOAD', error: 'Sync push payload must be a JSON object.' };
-  }
-  const rawOps = body.operations;
-  if (!Array.isArray(rawOps)) {
-    return { ok: false, code: 'INVALID_SYNC_PAYLOAD', error: 'Sync push payload requires an operations array.' };
-  }
-  if (rawOps.length > 500) {
-    return { ok: false, code: 'INVALID_SYNC_PAYLOAD', error: 'Sync push batch exceeds maximum allowed size (500 operations).' };
-  }
-  if (body.deviceId !== undefined && (typeof body.deviceId !== 'string' || body.deviceId.length > 200)) {
-    return { ok: false, code: 'INVALID_SYNC_PAYLOAD', error: 'Invalid deviceId in sync push payload.' };
-  }
-
-  const normalized: IncomingOp[] = [];
-  for (let i = 0; i < rawOps.length; i++) {
-    const raw = rawOps[i];
-    if (!isPlainObject(raw)) {
-      return { ok: false, code: 'INVALID_OPERATION', error: `Operation at index ${i} must be an object.` };
-    }
-    const opId = typeof raw.opId === 'string' ? raw.opId.trim() : '';
-    const recordId = typeof raw.recordId === 'string' ? raw.recordId.trim() : '';
-    const operation = raw.operation;
-    const baseRev = raw.baseRev;
-
-    if (!opId || !VALID_ID_RE.test(opId)) {
-      return { ok: false, code: 'INVALID_OPERATION', error: `Operation at index ${i} is missing a valid opId.` };
-    }
-    if (!recordId || !VALID_ID_RE.test(recordId)) {
-      return { ok: false, code: 'INVALID_OPERATION', error: `Operation "${opId}" is missing a valid recordId.` };
-    }
-    if (operation !== 'upsert' && operation !== 'delete') {
-      return { ok: false, code: 'INVALID_OPERATION', error: `Operation "${opId}" has unsupported operation type.` };
-    }
-    if (typeof baseRev !== 'number' || !Number.isInteger(baseRev) || baseRev < 0) {
-      return { ok: false, code: 'INVALID_OPERATION', error: `Operation "${opId}" must include a non-negative integer baseRev.` };
-    }
-
-    if (operation === 'upsert' && raw.record === undefined) {
-      return { ok: false, code: 'INVALID_OPERATION', error: `Upsert operation "${opId}" requires a record object.` };
-    }
-
-    let validatedRecord: ServerLifeRecord | undefined;
-    if (raw.record !== undefined && raw.record !== null) {
-      if (!isPlainObject(raw.record)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Operation "${opId}" record must be an object.` };
-      }
-      const rec = raw.record;
-      const id = typeof rec.id === 'string' ? rec.id.trim() : '';
-      if (!id || !VALID_ID_RE.test(id)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Operation "${opId}" record has an invalid id.` };
-      }
-      if (id !== recordId) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Operation "${opId}" recordId does not match record.id.` };
-      }
-      if (rec.workspaceId !== undefined && typeof rec.workspaceId !== 'string') {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" must have a valid workspaceId.` };
-      }
-      const workspaceId = typeof rec.workspaceId === 'string' ? rec.workspaceId.trim() : '';
-      if (workspaceId && !VALID_WORKSPACE_ID_RE.test(workspaceId)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" must have a valid workspaceId.` };
-      }
-      const type = typeof rec.type === 'string' ? rec.type.trim() : '';
-      if (!type || !VALID_RECORD_TYPE_RE.test(type)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" must have a valid type.` };
-      }
-      if (rec.title !== undefined && (typeof rec.title !== 'string' || rec.title.length > 20_000)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" has an invalid title.` };
-      }
-      if (rec.status !== undefined && (typeof rec.status !== 'string' || rec.status.trim().length === 0 || rec.status.length > 64)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" has an invalid status.` };
-      }
-      if (typeof rec.rev !== 'number' || !Number.isInteger(rec.rev) || rec.rev < 0) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" must have a non-negative integer rev.` };
-      }
-      if (!isValidOptionalTimestamp(rec.createdAt) || !isValidOptionalTimestamp(rec.updatedAt) || !isValidOptionalTimestamp(rec.deletedAt)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" contains an invalid timestamp.` };
-      }
-      if (rec.payload !== undefined && !isPlainObject(rec.payload)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" payload must be an object.` };
-      }
-      if (rec.tags !== undefined && !Array.isArray(rec.tags)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" tags must be an array.` };
-      }
-      if (rec.links !== undefined && !Array.isArray(rec.links)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" links must be an array.` };
-      }
-      if (rec.ownerUserId !== undefined && rec.ownerUserId !== null && (typeof rec.ownerUserId !== 'string' || rec.ownerUserId.length > 180)) {
-        return { ok: false, code: 'INVALID_RECORD', error: `Record "${id}" has an invalid ownerUserId.` };
-      }
-      if (type === 'chore' && isPlainObject(rec.payload)) {
-        const chorePayload = rec.payload;
-        if (chorePayload.completions !== undefined && !Array.isArray(chorePayload.completions)) {
-          return { ok: false, code: 'INVALID_RECORD', error: `Chore "${id}" completions must be an array.` };
-        }
-        if (chorePayload.deletedCompletions !== undefined && !Array.isArray(chorePayload.deletedCompletions)) {
-          return { ok: false, code: 'INVALID_RECORD', error: `Chore "${id}" deletedCompletions must be an array.` };
-        }
-      }
-      validatedRecord = {
-        ...(rec as ServerLifeRecord),
-        id,
-        workspaceId,
-        type,
-        title: typeof rec.title === 'string' ? rec.title : '',
-        status: typeof rec.status === 'string' ? rec.status : 'active',
-        deletedAt: rec.deletedAt === undefined ? null : (rec.deletedAt as string | null),
-        payload: isPlainObject(rec.payload) ? rec.payload : {},
-      };
-    }
-
-    normalized.push({
-      opId,
-      recordId,
-      operation,
-      baseRev,
-      ...(validatedRecord ? { record: validatedRecord } : {}),
-    });
-  }
-
-  return { ok: true, operations: normalized };
 }
 
 export class SyncDatabase {
@@ -407,6 +229,16 @@ export class SyncDatabase {
       }
 
       for (const { op, allOpIds } of coalesced) {
+        if (op.restoreAlarm) {
+          const stored = this.getRecordById(op.recordId);
+          // Recovery may be replayed by the same device. Require the actual base revision even then.
+          if ((stored?.rev ?? 0) !== op.baseRev || (stored && (stored.type !== 'alarm' ||
+            stored.workspaceId !== (op.record?.workspaceId ?? stored.workspaceId) ||
+            (stored.deletedAt && op.operation !== 'delete' && !op.record?.deletedAt)))) {
+            if (stored) conflicts.push({ recordId: op.recordId, serverRecord: stored });
+            continue;
+          }
+        }
         // Explicit delete without a record body: soft-delete existing record transactionally with conflict checks.
         if (!op.record) {
           if (op.operation === 'delete') {

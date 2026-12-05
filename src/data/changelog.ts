@@ -14,6 +14,32 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.1',
+    date: '2026-12-05',
+    title: 'Safer restores and a planner that stays open',
+    highlights: [
+      'Alarm changes from a restored backup that had not been sent yet now wait for your decision in Settings → 3-Mode Sync & Storage. Nothing is switched on, rung or sent until you choose.',
+      'A damaged item can no longer leave the planner blank. It is kept apart for repair while everything else keeps working.',
+    ],
+    bugFixes: [
+      'For each held alarm change you can restore it as it was, restore it switched off, keep it held or discard it. A change is refused if the alarm was changed or deleted on another device since the backup.',
+      'Damaged items are listed with their problem and can be repaired or moved to Trash. The damaged original is kept in History.',
+      'If one view fails, a notice replaces only that view, with links to Home, Storage Diagnostics, Backup and Export and Software Updates.',
+    ],
+    performanceAndSync: [
+      "One queued change that the server would refuse no longer stops the rest of your changes from syncing. It is held and listed so you can send this device's copy instead or discard it.",
+      'Damaged copies received from another device never replace a usable copy on this device. They are kept in History.',
+    ],
+    mobileAndUx: [],
+    storageAndData: [
+      'Your data, sign-ins, settings and pending changes carry over from 5.1.0. The Android package, its signing certificate and the Windows storage location are unchanged. No database changes.',
+    ],
+    knownLimitations: [
+      'Approved alarm recoveries are sent once your sync server runs 5.1.1 or later; until then the approval is kept.',
+      'Testing on your own phone and computer follows publication and is pending.',
+    ],
+  },
+  {
     version: '5.1.0',
     date: '2026-12-05',
     title: 'Phase 01 milestone: data preservation, recovery and reliability',

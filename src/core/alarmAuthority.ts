@@ -13,6 +13,7 @@ import { alarmVolumePercent } from './alarmVolume';
 import { blobToArrayBuffer, db, DEFAULT_AUDIO_ROUTING_PREFS, getOrInitSettings } from './db';
 import { cancelNativeNotification, scheduleNativeNotification } from './nativeAlarms';
 import { isRecordVisibleForProfile } from './recordVisibility';
+import { recordRenderIssue } from './recordValidation';
 import { registerAlarmChangeHook, type AlarmChange } from './repository';
 import type { AppSettings, LifeRecord } from './types';
 
@@ -21,7 +22,7 @@ const RETRY_DELAYS_MS = [5_000, 30_000, 120_000];
 const BRIDGE_TIMEOUT_MS = 4_000;
 
 export type AlarmIneligibleReason =
-  | 'missing' | 'trashed' | 'disabled' | 'archived' | 'other_account' | 'conflict' | 'notifications_off';
+  | 'missing' | 'damaged' | 'trashed' | 'disabled' | 'archived' | 'other_account' | 'conflict' | 'notifications_off';
 
 export interface AlarmDiagnosticsState {
   lastAttemptAt: string | null;
@@ -158,6 +159,8 @@ export function alarmIneligibility(
   nowMs = Date.now()
 ): AlarmIneligibleReason | null {
   if (!record || record.type !== 'alarm') return 'missing';
+  // Prompt 2.0 (KI-114-2): a damaged alarm stays quiet and is listed for repair instead of breaking every alarm.
+  if (recordRenderIssue(record)) return 'damaged';
   if (record.deletedAt) return 'trashed';
   if (record.status !== 'active') return 'archived';
   const payload = record.payload as Record<string, unknown>;
@@ -270,27 +273,32 @@ async function runReconcile(): Promise<void> {
     const alarms: NativeAlarmRequest[] = [];
     for (const record of records) {
       if (alarmIneligibility(record, settings, conflicts, now.getTime())) continue;
-      const payload = record.payload as Record<string, unknown>;
-      const p = normalizeAlarmPayload(payload);
-      alarms.push({
-        alarmId: record.id,
-        revision: alarmScheduleRevision(payload),
-        retainOnly: !isRecordVisibleForProfile(record, settings.activeProfileId),
-        occurrences: p.enabled ? computeUpcomingAlarmOccurrences(payload, now, OCCURRENCES_PER_ALARM) : [],
-        title: `⏰ ${record.title}`.slice(0, 200),
-        body: `${p.time} (${p.profile})`.slice(0, 200),
-        usage: resolveAudioStreamForCategory('alarm', routing),
-        soundId: p.ringtone && p.ringtone !== 'default' ? p.ringtone : 'sunrise_harp',
-        volume: String(settings.notificationPrefs.soundEnabled === false ? 0 : alarmVolumePercent(p.volume) / 100),
-        configuredVolume: String(alarmVolumePercent(p.volume) / 100),
-        rampSec: String(p.volumeRampSec ?? 15),
-        loop: 'true',
-        vibrate: String(settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false),
-        musicPolicy: routing.alarmMusicPolicy,
-        duckLevel: String(Math.max(0.05, Math.min(0.8, routing.duckLevelPct / 100))),
-        autoResume: String(routing.autoResumeMusicAfterAlert),
-        snoozeMin: String(p.snoozeMin),
-      });
+      try {
+        const payload = record.payload as Record<string, unknown>;
+        const p = normalizeAlarmPayload(payload);
+        alarms.push({
+          alarmId: record.id,
+          revision: alarmScheduleRevision(payload),
+          retainOnly: !isRecordVisibleForProfile(record, settings.activeProfileId),
+          occurrences: p.enabled ? computeUpcomingAlarmOccurrences(payload, now, OCCURRENCES_PER_ALARM) : [],
+          title: `⏰ ${record.title}`.slice(0, 200),
+          body: `${p.time} (${p.profile})`.slice(0, 200),
+          usage: resolveAudioStreamForCategory('alarm', routing),
+          soundId: p.ringtone && p.ringtone !== 'default' ? p.ringtone : 'sunrise_harp',
+          volume: String(settings.notificationPrefs.soundEnabled === false ? 0 : alarmVolumePercent(p.volume) / 100),
+          configuredVolume: String(alarmVolumePercent(p.volume) / 100),
+          rampSec: String(p.volumeRampSec ?? 15),
+          loop: 'true',
+          vibrate: String(settings.notificationPrefs.vibrateEnabled !== false && p.vibrate !== false),
+          musicPolicy: routing.alarmMusicPolicy,
+          duckLevel: String(Math.max(0.05, Math.min(0.8, routing.duckLevelPct / 100))),
+          autoResume: String(routing.autoResumeMusicAfterAlert),
+          snoozeMin: String(p.snoozeMin),
+        });
+      } catch (error) {
+        // One alarm whose schedule cannot be computed must not stop every other alarm from being scheduled.
+        console.error('Planaday: an alarm could not be scheduled', error);
+      }
     }
     const plugin = nativePlugins()?.PlanadayAlarmAudio;
     if (!plugin?.reconcileAlarms) {

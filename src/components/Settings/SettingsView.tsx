@@ -77,6 +77,7 @@ import { StorageDiagnosticsPanel } from './StorageDiagnosticsPanel';
 import { SoftwareUpdatesPanel } from './SoftwareUpdatesPanel';
 import { ConnectionManagerPanel } from './ConnectionManagerPanel';
 import { RestorePanel } from './RestorePanel';
+import { AlarmRecoveryPanel, RecordRepairPanel } from './RecoveryPanels';
 import { AuthorizedDevices, type DeviceAction, type DeviceSignIn } from './AuthorizedDevices';
 import type { ChimeStyle, FamilyProfile, ModuleId, NavView, OperatingMode, SyncMode } from '../../core/types';
 
@@ -157,6 +158,17 @@ function CommitRange({ value, onCommit, ...props }: Omit<React.InputHTMLAttribut
   const flush = () => { if (pending.current !== null) { const next = pending.current; pending.current = null; commitRef.current(next); } };
   useEffect(() => () => { if (pending.current !== null) { const next = pending.current; pending.current = null; commitRef.current(next); } }, []);
   return <span className="dp-row" style={{ gap: 6, flex: 1 }}><input {...props} type="range" value={draft} onChange={(e) => { const next = Number(e.currentTarget.value); pending.current = next; setDraft(next); }} onPointerUp={flush} onPointerCancel={flush} onKeyUp={flush} onBlur={flush} /><output className="dp-muted" style={{ fontVariantNumeric: 'tabular-nums' }}>{draft}</output></span>;
+}
+
+// Prompt 2.0 (KI-114-2): a conflict row may hold a damaged copy from another device; show it without assuming shape.
+const conflictText = (value: unknown): string => (typeof value === 'string' ? value : '');
+function conflictPayloadPreview(record: unknown): string {
+  const payload = record && typeof record === 'object' ? (record as { payload?: unknown }).payload : undefined;
+  try {
+    return (JSON.stringify(payload ?? null, null, 2) ?? 'null').slice(0, 400);
+  } catch {
+    return '(this copy could not be shown)';
+  }
 }
 
 export const SettingsView: React.FC = () => {
@@ -3354,23 +3366,26 @@ export const SettingsView: React.FC = () => {
 
           <StorageDiagnosticsPanel serverStorage={serverStorage} />
 
+          <AlarmRecoveryPanel />
+          <RecordRepairPanel />
+
           {openConflicts.length > 0 && (
             <div className="dp-card dp-stack" style={{ borderColor: 'var(--dp-warn)' }}>
               <h4>Sync Conflicts ({openConflicts.length}) — Side-by-Side Merge</h4>
               {openConflicts.map((c) => (
                 <div key={c.id} className="dp-stack" style={{ padding: 12, background: 'var(--dp-surface-2)', borderRadius: 8 }}>
-                  <strong>{c.localRecord.title}</strong>
+                  <strong>{conflictText(c.localRecord?.title) || conflictText(c.remoteRecord?.title) || 'Untitled item'}</strong>
                   <div className="dp-grid-2">
                     <div>
-                      <div className="dp-pill">This Device ({c.localRecord.updatedAt.slice(0, 19)})</div>
+                      <div className="dp-pill">This Device ({conflictText(c.localRecord?.updatedAt).slice(0, 19) || 'unknown time'})</div>
                       <pre style={{ whiteSpace: 'pre-wrap', fontSize: '0.8rem' }}>
-                        {JSON.stringify(c.localRecord.payload, null, 2).slice(0, 400)}
+                        {conflictPayloadPreview(c.localRecord)}
                       </pre>
                     </div>
                     <div>
-                      <div className="dp-pill">Other Device ({c.remoteRecord.updatedAt.slice(0, 19)})</div>
+                      <div className="dp-pill">Other Device ({conflictText(c.remoteRecord?.updatedAt).slice(0, 19) || 'unknown time'})</div>
                       <pre style={{ whiteSpace: 'pre-wrap', fontSize: '0.8rem' }}>
-                        {JSON.stringify(c.remoteRecord.payload, null, 2).slice(0, 400)}
+                        {conflictPayloadPreview(c.remoteRecord)}
                       </pre>
                     </div>
                   </div>

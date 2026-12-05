@@ -1187,6 +1187,19 @@ export interface OutboxOp {
   restoredFromBackupAt?: string | null;
   /** True when restored onto a different server than originServerId and awaiting explicit confirmation. */
   requiresServerConfirmation?: boolean;
+  /** Restored alarm intent is inert until explicitly reviewed and accepted. */
+  alarmRecovery?: {
+    localSnapshot: LifeRecord;
+    importedLocally: boolean;
+    choice?: 'original' | 'disabled';
+    targetServerId?: string;
+    submission?: {
+      opId: string;
+      baseRev: number;
+      record?: LifeRecord;
+    };
+    problem?: string;
+  };
 }
 
 export interface UndoEntry {
@@ -1230,6 +1243,8 @@ export interface SyncConflict {
   remoteRecord: LifeRecord;
   createdAt: string;
   resolved: boolean;
+  /** A resolved recovery receipt prevents the same archived operation from reopening. */
+  alarmRecoveryReceipt?: 'applied' | 'discarded' | 'discarded-existing';
 }
 
 export interface WorkspaceProfile {

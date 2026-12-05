@@ -7,10 +7,12 @@ import type {
   LifeRecord,
   MealPlanPayload,
   NotePayload,
+  OutboxOp,
   PantryLotPayload,
   RecordType,
   UndoEntry,
 } from './types';
+import { pendingOperationIssue, preservedJson, proposeRecordRepair, recordRenderIssue } from './recordValidation';
 
 const MAX_UNDO_STEPS = 20;
 const TRASH_RETENTION_DAYS = 30;
@@ -94,7 +96,8 @@ async function pushUndoEntry(entry: UndoEntry): Promise<void> {
  * keeps ONLY 1 queued operation in IndexedDB (preserving the earliest baseRev for safe conflict detection).
  */
 async function enqueueOutbox(record: LifeRecord, baseRev: number): Promise<void> {
-  const existingOps = await db.outbox.where('recordId').equals(record.id).toArray();
+  const existingOps = (await db.outbox.where('recordId').equals(record.id).toArray())
+    .filter(op => !op.alarmRecovery && !pendingOperationIssue(op));
   let effectiveBaseRev = baseRev;
   if (existingOps.length > 0) {
     // Keep the lowest/earliest baseRev across any pending ops for this record
@@ -131,7 +134,7 @@ export async function compactOutbox(): Promise<{ before: number; after: number; 
   const deleteIds: string[] = [];
   const updates: typeof all = [];
   for (const list of byRec.values()) {
-    if (list.length <= 1) continue;
+    if (list.length <= 1 || list.some(op => op.alarmRecovery || pendingOperationIssue(op))) continue;
     const earliestBaseRev = list.reduce((min, o) => Math.min(min, o.baseRev), list[0].baseRev);
     const newest = list[list.length - 1];
     for (let i = 0; i < list.length - 1; i++) {
@@ -685,4 +688,111 @@ export async function wipeSampleData(): Promise<number> {
     notify();
   }
   return sampleIds.length;
+}
+
+// Prompt 2.0 (KI-114-2): explicit actions for items kept apart because their stored data is damaged, and for queued
+// changes the server would refuse. Every action first copies what it replaces into History (revisions), so nothing is
+// lost, and none of them runs without a person choosing it.
+export const REPAIR_REVISION_LABEL = 'Repair: original kept before repair';
+
+const heldInvalidOps = (ops: OutboxOp[]) => ops.filter(op => !op.alarmRecovery && Boolean(pendingOperationIssue(op)));
+
+function requireRepairAccess(record: LifeRecord, settings: Awaited<ReturnType<typeof getOrInitSettings>>): void {
+  let allowed = false;
+  try {
+    allowed = canAccessRecord(record, settings) && !isRecordReadOnly(record);
+  } catch {
+    allowed = false;
+  }
+  if (!allowed) {
+    throw new Error('This item belongs to another workspace, profile or account, or is read-only. Repair it where it belongs.');
+  }
+}
+
+async function keepInHistory(recordId: string, title: string, value: unknown, now: string): Promise<void> {
+  await db.revisions.put({ id: createId('rrev'), recordId, timestamp: now, title, content: preservedJson(value), label: REPAIR_REVISION_LABEL });
+}
+
+async function replaceDamagedRecord(id: string, today: string, trash: boolean): Promise<LifeRecord | null> {
+  return withRecordLock(id, async () => {
+    const settings = await getOrInitSettings();
+    let change: { before: LifeRecord; after: LifeRecord } | null = null;
+    await db.transaction('rw', [db.records, db.outbox, db.revisions], async () => {
+      const existing = await db.records.get(id);
+      if (!existing) throw new Error('This item no longer exists on this device.');
+      if (!recordRenderIssue(existing)) return;
+      requireRepairAccess(existing, settings);
+      const ops = await db.outbox.where('recordId').equals(id).toArray();
+      if (ops.some(op => op.alarmRecovery)) throw new Error('Decide the held restored alarm change for this alarm first.');
+      const now = new Date().toISOString();
+      const proposed = proposeRecordRepair(existing, today, now);
+      if (!proposed) {
+        throw new Error('This item cannot be repaired automatically because its identity, workspace or owner is damaged. It stays kept apart and unchanged.');
+      }
+      if (!trash && !proposed.deletedAt) requireCommercialRecordWrite(settings, proposed.type as RecordType);
+      await keepInHistory(id, trash ? 'Damaged copy before moving to Trash' : 'Damaged copy before repair', existing, now);
+      const held = heldInvalidOps(ops);
+      for (const op of held) await keepInHistory(id, 'Held change replaced by repair', op, now);
+      if (held.length) await db.outbox.bulkDelete(held.map(op => op.opId));
+      const previousRev = proposed.rev as number;
+      const baseRev = Math.min(previousRev, ...held.map(op => op.baseRev).filter(rev => Number.isInteger(rev) && rev >= 0));
+      const fieldUpdatedAt: Record<string, string> = existing.fieldUpdatedAt && typeof existing.fieldUpdatedAt === 'object' && !Array.isArray(existing.fieldUpdatedAt)
+        ? { ...existing.fieldUpdatedAt } : {};
+      const next: Record<string, unknown> = { ...proposed, ...(trash ? { deletedAt: now } : {}) };
+      for (const key of new Set([...Object.keys(existing), ...Object.keys(next)])) {
+        if (key === 'rev' || key === 'updatedAt' || key === 'fieldUpdatedAt' || key === 'deviceId') continue;
+        if (preservedJson((existing as unknown as Record<string, unknown>)[key]) !== preservedJson(next[key])) fieldUpdatedAt[key] = now;
+      }
+      const after = { ...next, rev: previousRev + 1, updatedAt: now, deviceId: settings.deviceId, fieldUpdatedAt } as unknown as LifeRecord;
+      await db.records.put(after);
+      await enqueueOutbox(after, baseRev);
+      change = { before: existing, after };
+    });
+    const applied = change as { before: LifeRecord; after: LifeRecord } | null;
+    if (applied) {
+      notify();
+      await applyAlarmChanges([applied]);
+    }
+    return applied?.after ?? null;
+  });
+}
+
+/** Saves a repaired copy of a damaged item (the damaged original stays in History) and queues it for sync. */
+export function repairDamagedRecord(id: string, today: string): Promise<LifeRecord | null> {
+  return replaceDamagedRecord(id, today, false);
+}
+
+/** Moves a damaged item to Trash in a form the other devices and the server accept. The original stays in History. */
+export function moveDamagedRecordToTrash(id: string, today: string): Promise<LifeRecord | null> {
+  return replaceDamagedRecord(id, today, true);
+}
+
+/**
+ * Resolves a queued change the server would refuse. `discard` removes it from the queue; `send-local` replaces it with
+ * this device's current copy of the item. Either way the held change is kept in History first.
+ */
+export async function resolveHeldOperation(opId: string, mode: 'discard' | 'send-local'): Promise<void> {
+  const settings = await getOrInitSettings();
+  await db.transaction('rw', [db.records, db.outbox, db.revisions], async () => {
+    const op = await db.outbox.get(opId);
+    if (!op || op.alarmRecovery) throw new Error('This held change was already resolved.');
+    if (!pendingOperationIssue(op)) throw new Error('This change is no longer held. It will be sent with the next sync.');
+    const recordId = typeof op.recordId === 'string' && op.recordId ? op.recordId : 'held-operation';
+    let local: LifeRecord | undefined;
+    if (mode === 'send-local') {
+      local = typeof op.recordId === 'string' ? await db.records.get(op.recordId) : undefined;
+      if (!local || recordRenderIssue(local)) {
+        throw new Error("This device's copy of the item is missing or damaged. Repair it first, or discard the held change.");
+      }
+      requireRepairAccess(local, settings);
+    }
+    const now = new Date().toISOString();
+    await keepInHistory(recordId, 'Held change removed from the sync queue', op, now);
+    await db.outbox.delete(op.opId);
+    if (local) {
+      const baseRev = Number.isInteger(op.baseRev) && op.baseRev >= 0 ? Math.min(op.baseRev, local.rev) : local.rev;
+      await enqueueOutbox(local, baseRev);
+    }
+  });
+  notify();
 }

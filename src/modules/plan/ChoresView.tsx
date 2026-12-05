@@ -2,6 +2,7 @@ import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { CalendarClock, CalendarPlus, Check, Copy, Download, History, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
+import { IsolatedItem } from '../../components/Common/ErrorBoundaries';
 import { NumberField } from '../../components/Common/NumberField';
 import { useApp } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
@@ -119,7 +120,15 @@ export const ChoresView: React.FC = () => {
   const punctuality = useMemo(() => computeChorePunctualityStats(chores), [chores]);
   const punctualityById = useMemo(() => new Map(punctuality.perChore.map((x) => [x.choreId, x])), [punctuality]);
 
-  const freshnessById = useMemo(() => new Map(chores.map(c => [c.id, computeChoreFreshnessAtDate(c.payload, replayDate)])), [chores, replayDate]);
+  // A chore whose schedule cannot be computed is left out of this map; its card shows a notice instead of failing the view.
+  const freshnessById = useMemo(() => new Map(chores.flatMap(c => {
+    try {
+      return [[c.id, computeChoreFreshnessAtDate(c.payload, replayDate)] as const];
+    } catch (error) {
+      console.error('Planaday: a chore schedule could not be computed', error);
+      return [];
+    }
+  })), [chores, replayDate]);
   const filtered = useMemo(() => {
     const q = choreSearch.trim().toLowerCase();
     const list = chores.filter((c) => {
@@ -611,8 +620,11 @@ export const ChoresView: React.FC = () => {
 
       {/* Chores List */}
       <div className="dp-stack">
-        {filtered.slice(0, visibleCount).map((c) => {
-          const state = freshnessById.get(c.id)!;
+        {filtered.slice(0, visibleCount).map((c) => (
+          // Prompt 2.0 (KI-114-2): one chore that fails to render is replaced by a notice; the list stays usable.
+          <IsolatedItem key={c.id} area="Chore" label={c.title ? `“${c.title}”` : 'This chore'} render={() => {
+          const state = freshnessById.get(c.id);
+          if (!state) throw new Error('The chore schedule could not be computed.');
           return (
             <div
               key={c.id}
@@ -1302,7 +1314,8 @@ export const ChoresView: React.FC = () => {
               </div>
             </div>
           );
-        })}
+        }} />
+        ))}
         {filtered.length > visibleCount && (
           <button type="button" className="dp-btn" onClick={() => setVisibleCount((n) => n + CHORE_PAGE_SIZE * 2)}>
             Show more chores ({(filtered.length - visibleCount).toLocaleString()} not shown)

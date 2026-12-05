@@ -87,6 +87,7 @@ import {
 import { timeToMinutes } from './planActions';
 import { expandRecurrenceDates } from './recurrence';
 import { isChoreDueForReminder } from './choreEngine';
+import { partitionRenderableRecords } from './recordValidation';
 import type {
   AppSettings,
   CalendarEventPayload,
@@ -139,6 +140,13 @@ export interface ReceiptLaunchRequest {
   receiptId?: string | null;
 }
 
+export interface QuarantinedRecord {
+  record: LifeRecord;
+  issue: string;
+}
+
+const EMPTY_QUARANTINE: QuarantinedRecord[] = [];
+
 interface AppContextValue {
   ready: boolean;
   settings: AppSettings;
@@ -166,6 +174,8 @@ interface AppContextValue {
   allWorkspaceRecords: LifeRecord[];
   allRecordsIncludingTrash: LifeRecord[];
   trashedRecords: LifeRecord[];
+  /** Prompt 2.0 (KI-114-2): stored items that cannot be shown safely. They are kept apart from every view until repaired. */
+  recordsNeedingRepair: QuarantinedRecord[];
   openConflicts: SyncConflict[];
   syncState: SyncStateSnapshot;
   triggerSyncNow: () => Promise<void>;
@@ -638,13 +648,17 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }, []);
 
   // Selective indexed queries from IndexedDB (eliminates global full-table toArray() fan-out across workspaces)
-  const workspaceRecordsAll =
+  const workspaceRecordsStored =
     useLiveQuery(
       () => db.records.where('workspaceId').equals(settings.activeWorkspaceId).toArray(),
       [settings.activeWorkspaceId]
     ) ?? EMPTY_RECORDS;
+  // Prompt 2.0 (KI-114-2): one damaged item must not take down the shell, reminders or every view. Items that fail the
+  // shared record check are kept apart here, listed for repair, and never deleted or rewritten automatically.
+  const workspacePartition = useMemo(() => partitionRenderableRecords(workspaceRecordsStored), [workspaceRecordsStored]);
+  const workspaceRecordsAll = workspacePartition.usable;
   // Also include records explicitly shared with this user across workspaces (server-enforced sharePermission)
-  const sharedCrossWorkspaceRecords =
+  const sharedCrossWorkspaceStored =
     useLiveQuery(
       () =>
         db.records
@@ -657,6 +671,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           .toArray(),
       [settings.activeWorkspaceId]
     ) ?? EMPTY_RECORDS;
+  const sharedPartition = useMemo(() => partitionRenderableRecords(sharedCrossWorkspaceStored), [sharedCrossWorkspaceStored]);
+  const sharedCrossWorkspaceRecords = sharedPartition.usable;
   const openConflicts = useLiveQuery(() => db.syncConflicts.filter((c) => !c.resolved).toArray(), []) ?? EMPTY_CONFLICTS;
   const allRecordsIncludingTrash = workspaceRecordsAll;
 
@@ -685,7 +701,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const activeAlarms = useStableRecordSlice(rawActiveAlarms);
 
   // Every stored alarm of this account. The visible workspace, profile or view scope does not decide what may ring.
-  const storedAlarms = useStableRecordSlice(useLiveQuery(() => db.records.where('type').equals('alarm').toArray(), []) ?? EMPTY_RECORDS);
+  const storedAlarmRows = useLiveQuery(() => db.records.where('type').equals('alarm').toArray(), []) ?? EMPTY_RECORDS;
+  const alarmPartition = useMemo(() => partitionRenderableRecords(storedAlarmRows), [storedAlarmRows]);
+  const storedAlarms = useStableRecordSlice(alarmPartition.usable);
   const rawRunnableAlarms = useMemo(
     () => storedAlarms.filter((r) => isRecordVisibleForProfile(r, settings.activeProfileId) && !alarmIneligibility(r, settings)),
     [storedAlarms, settings]
@@ -722,11 +740,23 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const trashedRecords = useStableRecordSlice(rawTrashedRecords);
 
   // Timers persisted in IndexedDB across workspaces via selective `type` index so concurrent countdowns survive switch/reload
-  const rawActiveTimerRecords =
+  const storedActiveTimerRecords =
     useLiveQuery(
       () => db.records.where('type').equals('timer').filter((r) => !r.deletedAt && r.status === 'active').toArray(),
       []
     ) ?? EMPTY_RECORDS;
+  const timerPartition = useMemo(() => partitionRenderableRecords(storedActiveTimerRecords), [storedActiveTimerRecords]);
+  const rawActiveTimerRecords = timerPartition.usable;
+  const recordsNeedingRepair = useMemo(() => {
+    const groups = [workspacePartition.quarantined, sharedPartition.quarantined, alarmPartition.quarantined, timerPartition.quarantined];
+    if (groups.every(group => group.length === 0)) return EMPTY_QUARANTINE;
+    const byId = new Map<string, QuarantinedRecord>();
+    for (const group of groups) for (const item of group) {
+      const key = typeof item.record?.id === 'string' ? item.record.id : `#${byId.size}`;
+      if (!byId.has(key)) byId.set(key, item);
+    }
+    return [...byId.values()];
+  }, [workspacePartition, sharedPartition, alarmPartition, timerPartition]);
   const stableActiveTimerRecords = useStableRecordSlice(rawActiveTimerRecords);
   const runningTimers = useMemo<RunningTimer[]>(() => {
     return stableActiveTimerRecords.map((r) => {
@@ -2230,6 +2260,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       allWorkspaceRecords,
       allRecordsIncludingTrash,
       trashedRecords,
+      recordsNeedingRepair,
       openConflicts,
       get syncState() {
         return getSyncState();
@@ -2312,6 +2343,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       allWorkspaceRecords,
       allRecordsIncludingTrash,
       trashedRecords,
+      recordsNeedingRepair,
       openConflicts,
       triggerSyncNow,
       storageHealth,

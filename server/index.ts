@@ -890,7 +890,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
   };
 
   // --- Sync Routes (Strict Server-Side Multi-User & Workspace ACLs + Server Identity) ---
-  app.post<{ Body: { deviceId?: string; operations?: IncomingOp[] } }>('/api/sync/push', async (req, reply) => {
+  app.post<{ Body: { deviceId?: string; operations?: IncomingOp[]; recoveryServerId?: string } }>('/api/sync/push', async (req, reply) => {
     if (!(await requireAuthGuard(req, reply, false))) return;
     const validated = validateIncomingSyncPayload(req.body);
     if (!validated.ok) {
@@ -898,6 +898,12 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     }
     const ops = validated.operations;
     const principal = req.principal ?? null;
+    // Prompt 2.0 (KI-114-1): an approved restored alarm change names the server it was approved for. Authentication and
+    // the record and workspace checks below apply to it exactly as to any other push.
+    const recoveryOp = ops.find(op => op.restoreAlarm);
+    if (recoveryOp && req.body.recoveryServerId !== syncDb.getServerIdentity().serverId) {
+      return reply.code(409).send({ ok: false, code: 'RECOVERY_DESTINATION_CHANGED', error: 'Review the approved destination before recovering this alarm.' });
+    }
     // AUDIT-014 (prereq): Derive authoritative deviceId from authenticated principal instead of client body.
     const effectiveDeviceId = principal
       ? principal.deviceId
@@ -1152,6 +1158,9 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
     return reply.send({
       ...result,
       acceptedOpIds: [...result.acceptedOpIds, ...musicAcknowledgedOpIds],
+      ...(recoveryOp && result.acceptedOpIds.includes(recoveryOp.opId)
+        ? { recoveredAlarm: syncDb.getRecordById(recoveryOp.recordId) }
+        : {}),
       serverId: identity.serverId,
       syncEpoch: identity.syncEpoch,
     });
@@ -1251,6 +1260,7 @@ async function configureServer(app: FastifyInstance, syncDb: SyncDatabase, stora
       artistCreditVersion: 1,
       records,
       revokedRecordIds,
+      alarmRecoveryVersion: 1,
       recordCount: principal ? records.length : syncDb.getStats().recordCount,
       serverId: identity.serverId,
       syncEpoch: identity.syncEpoch,

@@ -10,6 +10,8 @@
 import { strFromU8, unzipSync } from 'fflate';
 import Dexie from 'dexie';
 import { quietRestoredAlarm } from './alarmSchedule';
+import { alarmRecoveryReceiptId, quietAlarmForReview } from './alarmRecovery';
+import { recordRenderIssue } from './recordValidation';
 import { PLANADAY_RELEASE } from './releaseInfo';
 import { compareArtistCreditChanges, encodeArtistCreditPolicy, LEGACY_ARTIST_POLICY, readArtistCreditRecord } from './musicArtistCredits';
 import {
@@ -137,6 +139,7 @@ export interface OutboxBackupPreview {
 }
 
 export interface OutboxRestoreResult {
+  awaitingAlarmReview?: number;
   restored: number;
   alreadyQueued: number;
   skippedStale: number;
@@ -575,6 +578,9 @@ function validateRecord(raw: unknown): { record?: LifeRecord; reason?: string; u
   if (!isValidTimestamp(raw.createdAt) || !isValidTimestamp(raw.updatedAt)) return { reason: 'Invalid timestamp' };
   if (raw.deletedAt !== null && raw.deletedAt !== undefined && !isValidTimestamp(raw.deletedAt)) return { reason: 'Invalid deletion timestamp' };
   if (!isPlainObject(raw.payload)) return { reason: 'Missing payload' };
+  // Prompt 2.0 (KI-114-2): an item the planner could not show is reported with its reason and stays in the backup file.
+  const renderIssue = recordRenderIssue(raw);
+  if (renderIssue) return { reason: renderIssue };
   if (type === 'music_artist_credit' && !readArtistCreditRecord(raw.payload)) return { reason: 'Invalid artist credit data' };
   if (raw.tags !== undefined && (!Array.isArray(raw.tags) || raw.tags.some(tag => typeof tag !== 'string'))) return { reason: 'Invalid tags' };
   if (raw.links !== undefined && !Array.isArray(raw.links)) return { reason: 'Invalid links' };
@@ -1407,6 +1413,11 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
   const restoreAnyRecords = selectedRecords.length > 0 || (requested.has('records') && (staged.revisions.length > 0 || staged.timeLedger.length > 0));
   const restoreAttachments = selectedAttachments.length > 0;
   const restoreOutbox = requested.has('outbox') && staged.outboxOps.length > 0;
+  // Prompt 2.0 (KI-114-1): unsent alarm changes are held for review. The local copy of such an alarm is not replaced here.
+  const backupAlarms = new Map(staged.records.filter(record => record.type === 'alarm').map(record => [record.id, record]));
+  const recoveringAlarmIds = new Set(restoreOutbox ? staged.outboxOps
+    .filter(op => op.record?.type === 'alarm' || (!op.record && backupAlarms.has(op.recordId)))
+    .map(op => op.recordId) : []);
   const restoreNativeState = requested.has('native_state') && Boolean(staged.nativeState);
   if (requested.has('attachments') && !staged.attachments.some(b => !artworkBlobHashes.has(b.hash.toLowerCase()) || plannerBlobRefs.has(b.hash.toLowerCase()))) {
     skipped.push({ id: 'attachments', reason: 'The backup contains no attachment files.' });
@@ -1471,6 +1482,11 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
           ? { ...backupRecord, payload: { ...artistCredit, policy: encodeArtistCreditPolicy(artistCredit.policy) } }
           : backupRecord;
         let next: LifeRecord | null = null;
+        if (local && recoveringAlarmIds.has(backupRecord.id)) {
+          // The existing alarm remains authoritative until the recovered operation is reviewed.
+          records.keptNewerOnDevice++;
+          return;
+        }
         if (!local) {
           next = normalizedBackupRecord;
           records.added++;
@@ -1507,7 +1523,7 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
           }
         }
         if (!next) return;
-        const quiet = quietRestoredAlarm(next, local);
+        const quiet = recoveringAlarmIds.has(next.id) ? quietAlarmForReview(next) : quietRestoredAlarm(next, local);
         if (quiet !== next) records.alarmsKeptOff++;
         const timerChecked = sanitizeRestoredTimerRecord(quiet, nowMs);
         if (timerChecked.disposition === 'expired_done') expiredTimersMarkedDone++;
@@ -1574,6 +1590,7 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
       outboxBox.value = outboxResult;
       const currentServerId = current.signedInServerId ?? current.lastSyncServerId ?? null;
       const existingOutbox = await db.outbox.bulkGet(staged.outboxOps.map(op => op.opId));
+      const recoveryReceipts = await db.syncConflicts.bulkGet(staged.outboxOps.map(op => alarmRecoveryReceiptId(op.opId)));
       const existingByRecord = new Map<string, OutboxOp>();
       for (const row of await db.outbox.toArray()) existingByRecord.set(row.recordId, row);
       const writtenById = new Map<string, LifeRecord>(written.map(r => [r.id, r]));
@@ -1595,8 +1612,48 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
           outboxResult.skippedUnauthorized++;
           continue;
         }
-        if (existingOutbox[i]) {
+        if (existingOutbox[i] || recoveryReceipts[i]?.alarmRecoveryReceipt) {
           outboxResult.alreadyQueued++;
+          continue;
+        }
+        const alarmSource = op.record ?? backupAlarms.get(op.recordId) ?? localRec;
+        if (alarmSource?.type === 'alarm') {
+          if (localRec && (localRec.type !== 'alarm' || localRec.workspaceId !== alarmSource.workspaceId) ||
+            (opWs && opWs !== alarmSource.workspaceId)) {
+            outboxResult.skippedUnauthorized++;
+            continue;
+          }
+          const newerLocalOp = existingByRecord.get(op.recordId);
+          // A newer unsent change on this device wins, and a restore never brings back an alarm deleted here.
+          if ((newerLocalOp && newerLocalOp.opId !== op.opId && newerLocalOp.createdAt >= op.createdAt) ||
+            (localRec?.deletedAt && !writtenById.has(op.recordId))) {
+            outboxResult.skippedStale++;
+            continue;
+          }
+          const importedLocally = !localRec || writtenById.has(op.recordId);
+          const localSnapshot = localRec ?? quietAlarmForReview(alarmSource);
+          if (!localRec) {
+            await db.records.put(localSnapshot);
+            checkpoint.addedRecords.push({ id: localSnapshot.id, rev: localSnapshot.rev,
+              expectedStamp: await Dexie.waitFor(recordStamp(localSnapshot)) });
+            written.push(localSnapshot);
+            writtenById.set(localSnapshot.id, localSnapshot);
+          }
+          opsToPut.push({
+            ...op, originServerId: op.originServerId ?? staged.outboxOriginServerId,
+            originUserId: op.originUserId ?? staged.outboxOriginUserId, originWorkspaceId: opWs ?? alarmSource.workspaceId,
+            attempts: 0, restoredFromBackupAt: now, alarmRecovery: { localSnapshot, importedLocally },
+          });
+          writtenOutboxOpIds.push(op.opId);
+          checkpoint.addedOutboxOpIds!.push(op.opId);
+          outboxResult.restored++;
+          outboxResult.awaitingAlarmReview = (outboxResult.awaitingAlarmReview ?? 0) + 1;
+          existingByRecord.set(op.recordId, opsToPut[opsToPut.length - 1]);
+          for (const hash of op.referencedBlobHashes ?? []) {
+            const present = await db.blobs.get(hash);
+            if (present?.synced) blobsToMarkUnsynced.add(hash);
+            if (!present) missingDepSet.add(hash);
+          }
           continue;
         }
         // If another outbox op already exists locally for this recordId with same or newer state, keep it idempotently.
@@ -1717,6 +1774,9 @@ export async function applyBackupRestore(prepared: PreparedRestore, selection: R
       outboxResult.missingAttachmentDeps = missingDepSet.size;
       if (outboxResult.conflictsRecorded > 0) {
         warnings.push(`${outboxResult.conflictsRecorded} pending offline operation(s) conflicted with newer local changes or deletions and were saved to Sync Conflicts for review.`);
+      }
+      if (outboxResult.awaitingAlarmReview) {
+        warnings.push(`${outboxResult.awaitingAlarmReview} unsent alarm change(s) are held for your review in Settings → 3-Mode Sync & Storage. Nothing was switched on or sent.`);
       }
     }
 
