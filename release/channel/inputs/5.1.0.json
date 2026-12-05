@@ -1,0 +1,62 @@
+{
+  "version": "5.1.0",
+  "summary": [
+    "Phase 01 milestone: every data preservation, alarm, backup, connection and update change from 5.0.1 to 5.0.33 in one release.",
+    "Deleted, switched-off and skipped alarms stay silent across devices, offline, after a restart and across time-zone changes.",
+    "Device backups carry unsent changes, and restores keep this device's sign-in and server and leave restored alarms off."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.0.26",
+        "5.0.32",
+        "5.0.33"
+      ],
+      "windows": [
+        "5.0.32",
+        "5.0.33"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33"
+      ]
+    },
+    "notes": [
+      "Signed Android 17 and Windows 11 portable upgrades kept representative planner records, an attachment, a pending sync operation, music ratings and history, settings and the storage origin without reopening onboarding. Signed-in 5.0.33 devices stayed signed in.",
+      "Android and Windows 5.1.0 passed two-device alarm, offline replay, failover and restart checks against an isolated test server.",
+      "The Docker gate passed 2,576 assertions across 31 earlier images, including recovery with the configured service identity."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "This release uses the existing application identities, storage origins, database schemas and sync protocol 2. The application code matches 5.0.33 apart from the version."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups. If you choose to update Docker, follow the existing disaster recovery guide for backup and recovery."
+    ]
+  },
+  "limitations": [
+    "Restoring a backup that holds an unsent change to an enabled alarm saves it as a sync conflict for review instead of sending it. Keep This Device sends it, switched off.",
+    "Overnight alarms on a physical phone, off-LAN connections, audio accessories and production TrueNAS recovery acceptance are pending."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "On the Android 17 phone and Windows 11 computer, install from Settings → Software Updates, then check your existing data, sign-ins, settings, connections and queued changes. Run the remaining Phase 01 owner acceptance checklist, including overnight alarms and the TrueNAS recovery rehearsal."
+    ]
+  }
+}
