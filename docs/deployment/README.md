@@ -28,6 +28,8 @@ Planaday releases from 5.0.4 onward provide a tested server image. Each release 
 5. Check that health reports the new version, the same `serverId` and `syncEpoch`, `authEnabled: true` and a healthy container. Sync one device.
 6. To roll back, put the previous image back and deploy. The release notes say whether the data changed and what was tested.
 
+From 5.0.32 the image also makes combined backups of the database and attachments without stopping the server, checks them by hash and restores them into new storage. [Server disaster recovery](DISASTER_RECOVERY.md) covers these backups, an isolated restore test, the TrueNAS checks and recovery after a loss.
+
 5.0.20 changes music playback, the player and the queue in the apps. The server image carries the same database schema and sync protocol as 5.0.19, and its health still reports `"endpointProof": 1`. Update the server first, then Windows, then Android in place.
 
 5.0.19 lets signed-in devices confirm that a server address holds their sign-in before they send it, and `/api/health` reports `"endpointProof": 1`. Update the server first. Apps from 5.0.19 keep working with an older server through the earlier server ID check. If the server is rolled back after a device has synced with 5.0.19, that device blocks the server until the server is on 5.0.19 again or the address is approved again in **Settings → Connections & Failover**. The SQLite schema is unchanged.

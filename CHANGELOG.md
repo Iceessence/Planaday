@@ -4,6 +4,16 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.0.32] — December 4, 2026 — Portable pending changes and server disaster recovery
+
+- Device backups include sync operations that have not reached the server, with their ids, order, account, workspace and attachment dependencies. After a restore they replay once, never bring back a deletion or overwrite newer data, and wait for approval before replay to a different server.
+- Stopwatches, timers and alarm state are restored by wall-clock time. Expired timers complete silently, and native schedules are reconciled once.
+- Backup verification rejects duplicate ZIP entries. Restores keep a journal, so an interrupted restore finishes on the next run and is never shown as a success.
+- The server image makes combined backups of the SQLite database and every referenced attachment, with a verified manifest and atomic publication. It verifies them and restores them into new storage under a journal, and the server refuses to start after an unfinished restore. Owner-only endpoints and the in-image `dist-server/disasterRecoveryCli.js` are documented in `docs/deployment/DISASTER_RECOVERY.md`.
+- The server always honours deletions from the same device, and an older copy from that device cannot overwrite newer server data.
+- A recovery command run as a user without access to the storage stops with `PERMISSION_DENIED` and writes nothing. The Docker release gate runs the full disaster recovery scenario as the stack's service user and requires all of it.
+- Release policy: every release that passes the engineering, security, packaged and integration gates is promoted to the Verified update channel. Owner physical-device testing follows publication and is listed as pending.
+
 ## [5.0.31] — December 4, 2026 — Smart Home navigation and connection recovery
 
 - Smart Home is visible by default on new Advanced profiles. Existing profiles can show it in navigation from Smart Home, Settings Integrations, or the module directory. The Android bottom bar keeps its saved order and defaults.

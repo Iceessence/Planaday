@@ -14,6 +14,32 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.0.32',
+    date: '2026-12-04',
+    title: 'Portable pending changes, timer recovery and server disaster recovery',
+    highlights: [
+      'Backups now include changes that had not reached the server yet. After a restore they are sent once, without duplicates and without bringing back anything you deleted.',
+      'The server can make a combined backup of its database and attachments, check it by hash, and restore it into new storage.',
+    ],
+    bugFixes: [
+      'An interrupted restore is never reported as finished. Running it again completes it.',
+      'Backup files with duplicate entries are refused before anything is restored.',
+    ],
+    performanceAndSync: [
+      'Restored pending changes keep their order, account and workspace, never overwrite newer data, and wait for your approval before they go to a different server.',
+    ],
+    mobileAndUx: [
+      'Stopwatches, timers and alarms keep their real elapsed time across a restore. A timer that ended in the meantime completes silently.',
+    ],
+    storageAndData: [
+      'Combined server backups are checked before they are published and never contain key files or credentials. Recovery commands run as the wrong user stop with a clear message and change nothing.',
+    ],
+    knownLimitations: [
+      'Owner testing on physical Android and Windows devices follows publication and is still pending.',
+      'Server backup and recovery on the owner’s TrueNAS storage are documented for the owner to run and have not been performed there.',
+    ],
+  },
+  {
     version: '5.0.31',
     date: '2026-12-04',
     title: 'Smart Home navigation and Home Assistant connection recovery',
