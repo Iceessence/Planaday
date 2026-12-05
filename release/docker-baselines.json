@@ -413,6 +413,21 @@
         "snapshot-restore"
       ],
       "measuredSeconds": 11.467
+    },
+    {
+      "version": "5.0.32",
+      "digest": "sha256:63c627c1c5db4f7b6fb94b686a120cd75f9ee88380a724c96c6edcb5e4784c2b",
+      "classification": "release",
+      "note": "Initial shard weight uses the 5.0.31 upgrade measurement.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 11.467
     }
   ],
   "excluded": [

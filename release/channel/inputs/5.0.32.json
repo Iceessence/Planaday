@@ -1,0 +1,47 @@
+{
+  "version": "5.0.32",
+  "summary": [
+    "Device backups now include changes that have not reached the server yet. After a restore they are sent once, without duplicates and without bringing back deleted items.",
+    "Stopwatches, timers and alarms keep their real elapsed time across a restore. A timer that ended in the meantime completes silently.",
+    "An interrupted restore is never reported as finished, and backup files with duplicate entries are refused.",
+    "The server image can make, check and restore combined backups of its database and attachments. A server update is optional."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": ["5.0.26", "5.0.31"],
+      "windows": ["5.0.26", "5.0.31"],
+      "docker": ["5.0.26", "5.0.27", "5.0.28", "5.0.29", "5.0.30", "5.0.31"]
+    },
+    "notes": [
+      "Android 17 in-place upgrades from builds 5132 and 5152 kept the signing certificate, the installation identity, the storage origin, a marker record and a pending sync operation.",
+      "Windows portable upgrades of isolated 5.0.26 and 5.0.31 profiles kept the loopback storage origin, the marker record and the pending sync operation without renderer errors.",
+      "The Docker gate upgraded, rolled back and restored every earlier image and ran the full disaster recovery scenario as the stack's service user."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "The release uses the existing IndexedDB and SQLite schemas and sync protocol 2. Backups gain optional sections for pending changes and timer state; the backup format version is unchanged."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your normal Planaday backups. Before an optional Docker update, take a cold backup or a combined backup as described in docs/deployment/DISASTER_RECOVERY.md."
+    ]
+  },
+  "limitations": [
+    "Server backup and recovery on the owner's TrueNAS storage are documented for the owner to run and have not been performed there.",
+    "Older backups without the new sections restore as before, without pending changes or timer state."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "Install the update on the physical Android 17 phone and Windows 11 PC, export and restore a backup with a pending change, and check timers and alarms after the restore."
+    ]
+  }
+}
