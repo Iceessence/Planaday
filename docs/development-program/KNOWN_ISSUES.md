@@ -1,5 +1,9 @@
 # Known issues and verification gaps
 
+Prompt 2.1 (5.1.2, in progress):
+
+- **Canonical room merge across distinct room IDs (deferred to Consolidated Prompt 10):** Prompt 2.1 Checkpoint G introduces deterministic canonical `room` records (`src/core/choreRooms.ts`) so two offline devices creating the exact same normalized room name converge via `mergeRecordsSafely`, and `renameRoom` updates a room in place while keeping its ID, linked chores, legacy unlinked chores, and completion history. Merging two already-distinct rooms with different canonical IDs (for example `"Living Room"` and `"Livingroom"` created separately) into one canonical room record with cross-device tombstone and chore-relinking semantics remains deferred to Consolidated Prompt 10 (distributed merge semantics).
+
 Prompt 2.0 (5.1.1, corrective):
 
 - **KI-114-1 and KI-114-2 are resolved in 5.1.1** ([phase record](phases/02.md#prompt-20-corrective-hardening)). Regression tests: `tests/alarmRecovery20.test.ts`, `tests/alarmRecoveryDevice20.test.tsx`, `tests/malformedRecords20.test.tsx`, `tests/minimalRecords20.test.tsx`, `tests/moduleErrorIsolation20.test.tsx` and `tests/syncBatchIsolation20.test.ts`. The pending-operation batch refusal below is also resolved: the client holds an operation the server would refuse, with later changes to the same item, and sends the rest. Server validation is unchanged.

@@ -1,5 +1,40 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Plus, Trash2, Users, Volume2 } from 'lucide-react';
+import {
+  Activity,
+  ArrowLeft,
+  Award,
+  Bell,
+  ChevronRight,
+  Clock,
+  Download,
+  HardDrive,
+  LayoutGrid,
+  Music2,
+  Palette,
+  Plug,
+  Plus,
+  RefreshCw,
+  Shield,
+  Sparkles,
+  Trash2,
+  Users,
+  Volume2,
+} from 'lucide-react';
+import { IntegerInput, SearchInput } from '../Common/Fields';
+import { ListRow, StateMessage } from '../Common/Mobile';
+import { useBackHandler } from '../../core/backNavigation';
+import {
+  SETTINGS_CATEGORIES,
+  SETTINGS_GROUPS,
+  buildSettingsHash,
+  categoryForTab,
+  parseSettingsHash,
+  resolveSettingsCategory,
+  searchSettingsCategories,
+  type SettingsCategoryDef,
+  type SettingsCategoryId,
+  type SettingsTabId,
+} from '../../core/settingsCategories';
 import { useApp, useSyncState } from '../../core/AppContext';
 import {
   computeGuardedTheme,
@@ -196,31 +231,133 @@ export const SettingsView: React.FC = () => {
     .filter((r) => r.type === 'alarm' && r.status === 'active' && (r.payload as { enabled?: boolean }).enabled !== false)
     .map((r) => r.payload as Record<string, unknown>), [records]);
 
-  const [tab, setTab] = useState<'theme' | 'notifications' | 'profiles' | 'modules' | 'integrations' | 'connections' | 'sync' | 'export' | 'schedule' | 'plan' | 'updates' | 'music'>(() => {
+  const isPhone = presentationMode === 'phone';
+  const initialTarget = useMemo(() => {
     try {
       const pending = window.sessionStorage?.getItem('planaday.pending-settings-tab');
       if (pending) {
         window.sessionStorage.removeItem('planaday.pending-settings-tab');
-        if (['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan', 'updates', 'music'].includes(pending)) {
-          return pending as 'connections';
-        }
+        const resolved = resolveSettingsCategory(pending);
+        if (resolved) return resolved;
       }
     } catch {
       // ignore
     }
-    return 'theme';
-  });
+    if (typeof window !== 'undefined') {
+      const fromHash = parseSettingsHash(window.location.hash);
+      if (fromHash.category) return fromHash.category;
+    }
+    return null;
+  }, []);
+
+  const [tab, setTab] = useState<SettingsTabId>(() => initialTarget?.tab ?? 'theme');
+  const [activeCategoryId, setActiveCategoryId] = useState<SettingsCategoryId | null>(() =>
+    initialTarget ? initialTarget.id : (isPhone ? null : 'appearance')
+  );
+  const explicitCategoryRef = useRef<boolean>(Boolean(initialTarget));
+  const [settingsSearch, setSettingsSearch] = useState('');
+  const pendingAnchorRef = useRef<string | null>(initialTarget?.anchorId ?? null);
+
+  useEffect(() => {
+    if (isPhone && !explicitCategoryRef.current && activeCategoryId !== null) {
+      setActiveCategoryId(null);
+    }
+  }, [isPhone, activeCategoryId]);
+
+  const setHashSafely = useCallback((nextHash: string) => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (window.location.hash !== nextHash) {
+        window.history?.replaceState?.(null, '', nextHash);
+      }
+    } catch {
+      // ignore opaque origins
+    }
+  }, []);
+
+  const openCategory = useCallback((category: SettingsCategoryDef, opts?: { updateHash?: boolean }) => {
+    explicitCategoryRef.current = true;
+    setTab(category.tab);
+    setActiveCategoryId(category.id);
+    pendingAnchorRef.current = category.anchorId ?? null;
+    if (opts?.updateHash !== false) setHashSafely(buildSettingsHash(category.id));
+  }, [setHashSafely]);
+
+  const closePhoneCategory = useCallback(() => {
+    explicitCategoryRef.current = false;
+    setActiveCategoryId(null);
+    pendingAnchorRef.current = null;
+    setHashSafely(buildSettingsHash(null));
+  }, [setHashSafely]);
+
+  useEffect(() => {
+    const anchor = pendingAnchorRef.current;
+    if (!anchor) return;
+    pendingAnchorRef.current = null;
+    const raf = window.requestAnimationFrame(() => {
+      document.getElementById(anchor)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [tab, activeCategoryId]);
+
+  useBackHandler(
+    isPhone && activeCategoryId !== null,
+    'detail',
+    () => {
+      if (!isPhone || activeCategoryId === null) return false;
+      closePhoneCategory();
+      return true;
+    },
+  );
 
   useEffect(() => {
     const onSwitchTab = (e: Event) => {
       const detail = (e as CustomEvent<string>).detail;
-      if (detail && ['theme', 'notifications', 'profiles', 'modules', 'integrations', 'connections', 'sync', 'export', 'schedule', 'plan', 'updates', 'music'].includes(detail)) {
-        setTab(detail as 'connections');
+      const resolved = resolveSettingsCategory(detail);
+      if (resolved) openCategory(resolved);
+    };
+    const onHashChange = () => {
+      const parsed = parseSettingsHash(window.location.hash);
+      if (!parsed.isSettings) return;
+      if (parsed.category) {
+        openCategory(parsed.category, { updateHash: false });
+      } else if (isPhone) {
+        setActiveCategoryId(null);
       }
     };
     window.addEventListener('planaday:open-settings-tab', onSwitchTab);
-    return () => window.removeEventListener('planaday:open-settings-tab', onSwitchTab);
-  }, []);
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('planaday:open-settings-tab', onSwitchTab);
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [isPhone, openCategory]);
+
+  const matchedCategories = useMemo(() => searchSettingsCategories(settingsSearch), [settingsSearch]);
+  const activeCategory = useMemo(
+    () => (activeCategoryId ? SETTINGS_CATEGORIES.find((c) => c.id === activeCategoryId) ?? categoryForTab(tab) : null),
+    [activeCategoryId, tab],
+  );
+  const showDetailContent = !isPhone || activeCategoryId !== null;
+
+  const categoryIcon = (id: SettingsCategoryId): React.ReactNode => {
+    switch (id) {
+      case 'appearance': return <Palette size={18} />;
+      case 'notifications': return <Bell size={18} />;
+      case 'music': return <Music2 size={18} />;
+      case 'accounts': return <Users size={18} />;
+      case 'modules': return <LayoutGrid size={18} />;
+      case 'connections': return <RefreshCw size={18} />;
+      case 'integrations': return <Plug size={18} />;
+      case 'sync': return <HardDrive size={18} />;
+      case 'security': return <Shield size={18} />;
+      case 'diagnostics': return <Activity size={18} />;
+      case 'backups': return <Download size={18} />;
+      case 'schedule': return <Clock size={18} />;
+      case 'updates': return <Sparkles size={18} />;
+      case 'plan': return <Award size={18} />;
+    }
+  };
   const [ownerLicenseInput, setOwnerLicenseInput] = useState('');
   const [licenseStatusMsg, setLicenseStatusMsg] = useState('');
   const [billingBusy, setBillingBusy] = useState(false);
@@ -557,45 +694,164 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <div className="dp-paper-sheet" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-5)' }}>
-      <div className="dp-between" style={{ marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
-        <div>
-          <h2>Settings, Notifications, Family Profiles &amp; Personalization</h2>
-          <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.88rem' }}>
-            Local IndexedDB + blob storage (subject to device quota) · Automatic OKLCH contrast guard
-          </p>
-        </div>
-        <div className="dp-row" style={{ gap: 5, flexWrap: 'wrap' }}>
-          {(
-            [
-              ['theme', 'Theme & Style'],
-              ['notifications', 'Notifications & Sound'],
-              ['profiles', 'Family Profiles'],
-              ['modules', 'Tabs & Modules'],
-              ['integrations', 'Integrations'],
-              ['music', 'Music'],
-              ['connections', 'Connections & Failover'],
-              ['sync', '3-Mode Sync & Storage'],
-              ['schedule', 'Clock & Rollover'],
-              ['plan', 'Plan & Licensing'],
-              ['export', 'Backup & Export'],
-              ['updates', 'Software Updates'],
-            ] as const
-          ).map(([id, label]) => (
+    <div className="dp-paper-sheet" data-paper={settings.paperMaterial} style={{ padding: isPhone ? 'var(--dp-space-3)' : 'var(--dp-space-5)' }}>
+      {isPhone ? (
+        activeCategoryId === null ? (
+          <div className="dp-stack" style={{ gap: 12 }} data-testid="settings-phone-root">
+            <div>
+              <h2 style={{ margin: 0 }}>Settings</h2>
+              <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.84rem' }}>
+                Appearance, notifications, music, accounts, connections, security, recovery, backups &amp; updates.
+              </p>
+            </div>
+            <SearchInput
+              label="Search settings"
+              hideLabel
+              placeholder="Search updates, backups, alarms, security…"
+              value={settingsSearch}
+              onChange={setSettingsSearch}
+            />
+            {settingsSearch.trim() ? (
+              matchedCategories.length === 0 ? (
+                <StateMessage
+                  kind="empty"
+                  title="No matching settings"
+                  detail={`No settings section matched "${settingsSearch.trim()}".`}
+                  action={
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => setSettingsSearch('')}>
+                      Clear Search
+                    </button>
+                  }
+                />
+              ) : (
+                <div className="dp-card dp-stack" style={{ padding: 6, gap: 2 }}>
+                  {matchedCategories.map((cat) => (
+                    <ListRow
+                      key={cat.id}
+                      leading={categoryIcon(cat.id)}
+                      title={cat.title}
+                      subtitle={cat.description}
+                      trailing={<ChevronRight size={18} aria-hidden="true" />}
+                      onOpen={() => openCategory(cat)}
+                      openLabel={`Open ${cat.title}`}
+                    />
+                  ))}
+                </div>
+              )
+            ) : (
+              SETTINGS_GROUPS.map((group) => (
+                <section key={group.id} className="dp-stack" style={{ gap: 6 }} aria-label={group.title}>
+                  <h3 className="dp-muted" style={{ margin: '4px 4px 0', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    {group.title}
+                  </h3>
+                  <div className="dp-card dp-stack" style={{ padding: 6, gap: 2 }}>
+                    {SETTINGS_CATEGORIES.filter((c) => c.group === group.id).map((cat) => (
+                      <ListRow
+                        key={cat.id}
+                        leading={categoryIcon(cat.id)}
+                        title={cat.title}
+                        subtitle={cat.description}
+                        trailing={<ChevronRight size={18} aria-hidden="true" />}
+                        onOpen={() => openCategory(cat)}
+                        openLabel={`Open ${cat.title}`}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))
+            )}
+          </div>
+        ) : (
+          <div className="dp-settings-subhead" data-testid="settings-phone-detail">
             <button
-              key={id}
               type="button"
-              className={`dp-btn dp-btn-sm ${tab === id ? 'dp-btn-primary' : ''}`}
-              aria-pressed={tab === id}
-              onClick={() => setTab(id)}
+              className="dp-btn dp-btn-sm"
+              aria-label="Back to Settings"
+              onClick={closePhoneCategory}
             >
-              {label}
+              <ArrowLeft size={16} aria-hidden="true" /> Settings
             </button>
-          ))}
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h2 style={{ margin: 0, fontSize: '1.1rem' }}>{activeCategory?.title ?? 'Settings'}</h2>
+              <div className="dp-muted" style={{ fontSize: '0.76rem' }}>{buildSettingsHash(activeCategory?.id ?? null)}</div>
+            </div>
+          </div>
+        )
+      ) : (
+        <div className="dp-stack" style={{ marginBottom: 16, gap: 10 }}>
+          <div className="dp-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h2>Settings, Notifications, Family Profiles &amp; Personalization</h2>
+              <p className="dp-muted" style={{ margin: '4px 0 0', fontSize: '0.88rem' }}>
+                Local IndexedDB + blob storage (subject to device quota) · Automatic OKLCH contrast guard
+              </p>
+            </div>
+            <div style={{ minWidth: 240, maxWidth: 320, flex: '1 1 240px' }}>
+              <SearchInput
+                label="Search settings"
+                hideLabel
+                placeholder="Search settings, backups, security…"
+                value={settingsSearch}
+                onChange={setSettingsSearch}
+              />
+            </div>
+          </div>
+          {settingsSearch.trim() ? (
+            <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }} role="region" aria-label="Settings search results">
+              {matchedCategories.length === 0 ? (
+                <div className="dp-between" style={{ gap: 8 }}>
+                  <span className="dp-muted">No settings matched &ldquo;{settingsSearch.trim()}&rdquo;.</span>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => setSettingsSearch('')}>Clear</button>
+                </div>
+              ) : (
+                <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  {matchedCategories.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      className={`dp-btn dp-btn-sm ${activeCategoryId === cat.id ? 'dp-btn-primary' : ''}`}
+                      onClick={() => openCategory(cat)}
+                    >
+                      {cat.title}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="dp-row" style={{ gap: 5, flexWrap: 'wrap' }}>
+              {(
+                [
+                  ['theme', 'Theme & Style'],
+                  ['notifications', 'Notifications & Sound'],
+                  ['profiles', 'Family Profiles'],
+                  ['modules', 'Tabs & Modules'],
+                  ['integrations', 'Integrations'],
+                  ['music', 'Music'],
+                  ['connections', 'Connections & Failover'],
+                  ['sync', '3-Mode Sync & Storage'],
+                  ['schedule', 'Clock & Rollover'],
+                  ['plan', 'Plan & Licensing'],
+                  ['export', 'Backup & Export'],
+                  ['updates', 'Software Updates'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`dp-btn dp-btn-sm ${tab === id ? 'dp-btn-primary' : ''}`}
+                  aria-pressed={tab === id}
+                  onClick={() => openCategory(categoryForTab(id))}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
-      {tab === 'updates' && (
+      {showDetailContent && tab === 'updates' && (
         <SoftwareUpdatesPanel
           serverVersion={authStatus?.version ?? null}
           simpleMode={isSimpleMode(settings)}
@@ -615,13 +871,13 @@ export const SettingsView: React.FC = () => {
       )}
 
       {/* --- TAB: NOTIFICATIONS, VOLUME, LEAD TIMES & CHIME STYLES --- */}
-      {tab === 'connections' && <ConnectionManagerPanel />}
-      {tab === 'music' && <React.Suspense fallback={<p className="dp-muted">Loading music settings…</p>}>
+      {showDetailContent && tab === 'connections' && <ConnectionManagerPanel />}
+      {showDetailContent && tab === 'music' && <React.Suspense fallback={<p className="dp-muted">Loading music settings…</p>}>
         <AudioPlayerSettings musicCfg={{ ...DEFAULT_MUSIC_CONFIG, ...settings.musicConfig }}
           onPatch={patch => void patchSettings({ musicConfig: { ...DEFAULT_MUSIC_CONFIG, ...settings.musicConfig, ...patch } })} />
       </React.Suspense>}
 
-      {tab === 'integrations' && (
+      {showDetailContent && tab === 'integrations' && (
         <div className="dp-stack">
           <div className="dp-card dp-between" style={{ flexWrap: 'wrap', gap: 10 }}>
             <div>
@@ -630,7 +886,7 @@ export const SettingsView: React.FC = () => {
                 Manage LAN, Tailscale, MagicDNS, and HTTPS endpoints for Planaday Sync, Navidrome, Home Assistant, Ollama/AI, GPU OCR, and notifications from one place.
               </p>
             </div>
-            <button type="button" className="dp-btn dp-btn-primary" onClick={() => setTab('connections')}>
+            <button type="button" className="dp-btn dp-btn-primary" onClick={() => openCategory(categoryForTab('connections'))}>
               Open Connection Manager
             </button>
           </div>
@@ -650,7 +906,7 @@ export const SettingsView: React.FC = () => {
         </div>
       )}
 
-      {tab === 'notifications' && (
+      {showDetailContent && tab === 'notifications' && (
         <div className="dp-stack">
           <AndroidReliabilityPanel />
           <AlarmReliabilityPanel />
@@ -873,19 +1129,16 @@ export const SettingsView: React.FC = () => {
                   <strong>📅 Calendar Events</strong>
                   <input type="checkbox" checked={np.notifyEvents} onChange={(e) => updateNotif({ notifyEvents: e.target.checked })} />
                 </label>
-                <label className="dp-row" style={{ fontSize: '0.84rem' }}>
-                  <span className="dp-muted">Notify before event:</span>
-                  <input
-                    type="number"
+                <div style={{ maxWidth: 220 }}>
+                  <IntegerInput
+                    label="Notify before event"
                     min={0}
                     max={180}
-                    className="dp-input"
-                    style={{ width: 72 }}
+                    unit="min before"
                     value={np.eventLeadMinutes}
-                    onChange={(e) => updateNotif({ eventLeadMinutes: Math.max(0, Math.min(180, Number(e.target.value) || 0)) })}
+                    onCommit={(next) => { if (next !== null) updateNotif({ eventLeadMinutes: next }); }}
                   />
-                  <span>min before</span>
-                </label>
+                </div>
                 <div className="dp-row" style={{ gap: 4 }}>
                   {[0, 5, 10, 15, 30, 60].map((m) => (
                     <button
@@ -922,19 +1175,16 @@ export const SettingsView: React.FC = () => {
                   <strong>⏱️ Stopwatch Milestones</strong>
                   <input type="checkbox" checked={np.notifyStopwatch} onChange={(e) => updateNotif({ notifyStopwatch: e.target.checked })} />
                 </label>
-                <label className="dp-row" style={{ fontSize: '0.84rem' }}>
-                  <span className="dp-muted">Chime every:</span>
-                  <input
-                    type="number"
+                <div style={{ maxWidth: 220 }}>
+                  <IntegerInput
+                    label="Chime every"
                     min={0}
                     max={240}
-                    className="dp-input"
-                    style={{ width: 72 }}
+                    unit="min (0 = off)"
                     value={np.stopwatchIntervalMin}
-                    onChange={(e) => updateNotif({ stopwatchIntervalMin: Math.max(0, Math.min(240, Number(e.target.value) || 0)) })}
+                    onCommit={(next) => { if (next !== null) updateNotif({ stopwatchIntervalMin: next }); }}
                   />
-                  <span>min (0 = off)</span>
-                </label>
+                </div>
               </div>
 
               <div className="dp-card dp-stack" style={{ padding: 12, background: 'var(--dp-surface-2)' }}>
@@ -1068,17 +1318,14 @@ export const SettingsView: React.FC = () => {
                     )}
                   </select>
                 </label>
-                <label className="dp-stack" style={{ gap: 4 }}>
-                  <span className="dp-muted" style={{ fontSize: '0.78rem' }}>Custom Quick-Add (seconds)</span>
-                  <input
-                    type="number"
-                    className="dp-input"
-                    min={5}
-                    max={3600}
-                    value={np.timerQuickAddSec ?? 60}
-                    onChange={(e) => updateNotif({ timerQuickAddSec: Math.max(5, Math.min(3600, Number(e.target.value) || 60)) })}
-                  />
-                </label>
+                <IntegerInput
+                  label="Custom Quick-Add (seconds)"
+                  min={5}
+                  max={3600}
+                  unit="s"
+                  value={np.timerQuickAddSec ?? 60}
+                  onCommit={(next) => { if (next !== null) updateNotif({ timerQuickAddSec: next }); }}
+                />
                 <label className="dp-stack" style={{ gap: 4 }}>
                   <span className="dp-muted" style={{ fontSize: '0.78rem' }}>Simultaneous Timers Display</span>
                   <select
@@ -1320,7 +1567,7 @@ export const SettingsView: React.FC = () => {
       )}
 
       {/* --- TAB: FAMILY MEMBER PROFILES & SHARING --- */}
-      {tab === 'profiles' && (
+      {showDetailContent && tab === 'profiles' && (
         <div className="dp-stack">
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
             <h4><Users size={16} /> Family Member Profiles &amp; Cross-Profile Sharing</h4>
@@ -1450,7 +1697,7 @@ export const SettingsView: React.FC = () => {
       )}
 
       {/* --- TAB: THEME, BRANDING, EVENT CATEGORIES & PERSONALIZATION --- */}
-      {tab === 'theme' && (
+      {showDetailContent && tab === 'theme' && (
         <div className="dp-stack">
           {/* Global Interface Mode: Simple Planner vs Advanced Personal OS (decoupled from Free/Pro!) */}
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
@@ -1913,7 +2160,7 @@ export const SettingsView: React.FC = () => {
       )}
 
       {/* --- TAB: CUSTOM SIDEBAR TABS & MODULE TOGGLES --- */}
-      {tab === 'modules' && (
+      {showDetailContent && tab === 'modules' && (
         <div className="dp-stack">
           {/* Custom Sidebar Tabs Creator */}
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
@@ -2563,7 +2810,7 @@ export const SettingsView: React.FC = () => {
         </div>
       )}
 
-      {tab === 'sync' && (
+      {showDetailContent && tab === 'sync' && (
         <div className="dp-stack">
           <div className="dp-grid-3">
             {(
@@ -2613,7 +2860,7 @@ export const SettingsView: React.FC = () => {
                   Status: {syncState.status}
                   {syncState.activeServerUrl ? ` (${syncState.activeServerUrl})` : ''} · Queued ops: {syncState.pendingCount}
                 </span>
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => setTab('connections')}>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => openCategory(categoryForTab('connections'))}>
                   Manage All Connections
                 </button>
               </div>
@@ -2739,7 +2986,7 @@ export const SettingsView: React.FC = () => {
               )}
             </div>
             <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap', fontSize: '0.78rem' }}>
-              <button type="button" className="dp-pill" title="Open Software Updates" aria-label={`Planaday version ${PLANADAY_RELEASE.version}. Open Software Updates`} onClick={() => setTab('updates')} style={{ cursor: 'pointer' }}>
+              <button type="button" className="dp-pill" title="Open Software Updates" aria-label={`Planaday version ${PLANADAY_RELEASE.version}. Open Software Updates`} onClick={() => openCategory(categoryForTab('updates'))} style={{ cursor: 'pointer' }}>
                 {runtimeInfo.platform === 'capacitor-native' ? 'Android' : runtimeInfo.platform === 'electron-desktop' ? 'Windows' : 'Browser'} v{PLANADAY_RELEASE.version}
                 {PLANADAY_RELEASE.revision ? ` · ${PLANADAY_RELEASE.revision.slice(0, 7)}` : ''} · Sync {PLANADAY_RELEASE.syncProtocolVersion} · Local schema {PLANADAY_RELEASE.indexedDbSchemaVersion}
               </button>
@@ -3062,7 +3309,7 @@ export const SettingsView: React.FC = () => {
           })()}
 
           {/* Server Authentication, Device Pairing & Token Revocation (PD-004 / PF-04) */}
-          <div className="dp-card dp-stack" style={{ padding: 14 }}>
+          <div id="dp-settings-security" className="dp-card dp-stack" style={{ padding: 14 }}>
             <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
               <div>
                 <h4>🔐 Server Authentication &amp; Device Pairing</h4>
@@ -3372,10 +3619,11 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
 
-          <StorageDiagnosticsPanel serverStorage={serverStorage} />
-
-          <AlarmRecoveryPanel />
-          <RecordRepairPanel />
+          <div id="dp-settings-diagnostics" className="dp-stack">
+            <StorageDiagnosticsPanel serverStorage={serverStorage} />
+            <AlarmRecoveryPanel />
+            <RecordRepairPanel />
+          </div>
 
           {openConflicts.length > 0 && (
             <div className="dp-card dp-stack" style={{ borderColor: 'var(--dp-warn)' }}>
@@ -3415,7 +3663,7 @@ export const SettingsView: React.FC = () => {
         </div>
       )}
 
-      {tab === 'schedule' && (
+      {showDetailContent && tab === 'schedule' && (
         <div className="dp-grid-2">
           <div className="dp-card dp-stack">
             <h4>Logical Day Boundary (Night Owl Rollover)</h4>
@@ -3526,7 +3774,7 @@ export const SettingsView: React.FC = () => {
         </div>
       )}
 
-      {tab === 'export' && (
+      {showDetailContent && tab === 'export' && (
         <div className="dp-stack">
           <div className="dp-card dp-stack">
             <h4>Portable Export Center (Works Across All 3 Operating Modes)</h4>
@@ -3619,7 +3867,7 @@ export const SettingsView: React.FC = () => {
               Inspect your local storage origin, schema version, record and outbox counts, backup timestamps, and configured remote sync server (read-only).
             </p>
             <div>
-              <button type="button" className="dp-btn" onClick={() => setTab('sync')}>
+              <button type="button" className="dp-btn" onClick={() => openCategory(categoryForTab('sync'))}>
                 Open Storage Diagnostics (3-Mode Sync &amp; Storage)
               </button>
             </div>
@@ -3639,7 +3887,7 @@ export const SettingsView: React.FC = () => {
         </div>
       )}
 
-      {tab === 'plan' && (
+      {showDetailContent && tab === 'plan' && (
         <div className="dp-stack">
           <div className="dp-card dp-stack" style={{ padding: 16 }}>
             <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>

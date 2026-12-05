@@ -36,6 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { IntegerInput, PercentageInput } from '../../components/Common/Fields';
 import { defaultMiniPlayerControls, miniPlayerControlOptions } from '../../components/Shell/MusicMiniPlayer';
 import { MINI_PLAYER_LAYOUTS, resolveMiniPlayerLayout } from '../../core/musicPlayerLayouts';
 import { presentationModeDefinition } from '../../core/presentationMode';
@@ -1948,10 +1949,14 @@ export const MusicView: React.FC = () => {
                 <option value="byGenre">Filter by Genre</option>
               </select>
               {albumCategory === 'byYear' && (
-                <div className="dp-row" style={{ gap: '0.35rem' }}>
-                  <input type="number" className="dp-input" style={{ width: 88 }} value={yearFrom} onChange={(e) => setYearFrom(Number(e.target.value))} />
-                  <span>to</span>
-                  <input type="number" className="dp-input" style={{ width: 88 }} value={yearTo} onChange={(e) => setYearTo(Number(e.target.value))} />
+                <div className="dp-row" style={{ gap: '0.35rem', alignItems: 'flex-end' }}>
+                  <div style={{ width: 96 }}>
+                    <IntegerInput label="Release year from" hideLabel min={1900} max={2100} value={yearFrom} onCommit={(v) => { if (v !== null) setYearFrom(v); }} />
+                  </div>
+                  <span style={{ paddingBottom: 10 }}>to</span>
+                  <div style={{ width: 96 }}>
+                    <IntegerInput label="Release year to" hideLabel min={1900} max={2100} value={yearTo} onCommit={(v) => { if (v !== null) setYearTo(v); }} />
+                  </div>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => void loadAlbumsPage(true)}>
                     Apply
                   </button>
@@ -2464,10 +2469,15 @@ export const MusicView: React.FC = () => {
                 <span>Discovery Weight ({Math.round(radioPrefs.discoveryWeight * 100)}%)</span>
                 <input type="range" min={0} max={100} value={Math.round(radioPrefs.discoveryWeight * 100)} onChange={(e) => patchMusic({ radioPrefs: { ...radioPrefs, discoveryWeight: Number(e.target.value) / 100 } })} />
               </label>
-              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
-                <span>Exclude Recently Played (days)</span>
-                <input type="number" className="dp-input" min={0} max={180} value={radioPrefs.excludeRecentlyPlayedDays} onChange={(e) => patchMusic({ radioPrefs: { ...radioPrefs, excludeRecentlyPlayedDays: Math.max(0, Number(e.target.value) || 0) } })} />
-              </label>
+              <IntegerInput
+                label="Exclude Recently Played (days)"
+                min={0}
+                max={180}
+                value={radioPrefs.excludeRecentlyPlayedDays}
+                onCommit={(v) => {
+                  if (v !== null) patchMusic({ radioPrefs: { ...radioPrefs, excludeRecentlyPlayedDays: v } });
+                }}
+              />
               <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
                 <span>Minimum Rating</span>
                 <select className="dp-input" value={radioPrefs.minRatingHalfStars} onChange={(e) => patchMusic({ radioPrefs: { ...radioPrefs, minRatingHalfStars: Number(e.target.value) } })}>
@@ -2777,18 +2787,16 @@ export const MusicView: React.FC = () => {
                 <option value="opus_96">Ultra-Compact 96 kbps Opus</option>
               </select>
             </label>
-            <label className="dp-row" style={{ gap: '0.35rem' }}>
-              Storage Cap (MB):
-              <input
-                type="number"
-                className="dp-input"
-                style={{ width: 96 }}
+            <div style={{ width: 148 }}>
+              <IntegerInput
+                label="Storage Cap"
                 min={128}
                 max={65536}
+                unit="MB"
                 value={musicCfg.maxOfflineStorageMb}
-                onChange={(e) => patchMusic({ maxOfflineStorageMb: Math.max(128, Number(e.target.value) || 2048) })}
+                onCommit={(next) => { if (next !== null) patchMusic({ maxOfflineStorageMb: next }); }}
               />
-            </label>
+            </div>
           </div>
 
           {downloadJobs.length > 0 && (
@@ -3284,43 +3292,40 @@ export const MusicView: React.FC = () => {
                 </select>
               </label>
 
-              <label className="dp-stack" style={{ gap: '0.2rem' }}>
-                <span>Qualified Play Min Seconds</span>
-                <input
-                  type="number"
-                  className="dp-input"
-                  min={5}
-                  max={240}
-                  value={musicCfg.statsThresholds?.qualifiedPlayMinSec ?? 30}
-                  onChange={(e) =>
+              <IntegerInput
+                label="Qualified Play Min Seconds"
+                min={5}
+                max={240}
+                unit="s"
+                value={musicCfg.statsThresholds?.qualifiedPlayMinSec ?? 30}
+                onCommit={(v) => {
+                  if (v !== null) {
                     patchMusic({
                       statsThresholds: {
                         ...(musicCfg.statsThresholds ?? DEFAULT_MUSIC_CONFIG.statsThresholds!),
-                        qualifiedPlayMinSec: Math.max(5, Number(e.target.value) || 30),
+                        qualifiedPlayMinSec: v,
                       },
-                    })
+                    });
                   }
-                />
-              </label>
+                }}
+              />
 
-              <label className="dp-stack" style={{ gap: '0.2rem' }}>
-                <span>Completed Song Min Coverage (%)</span>
-                <input
-                  type="number"
-                  className="dp-input"
-                  min={50}
-                  max={100}
-                  value={musicCfg.statsThresholds?.completedMinPct ?? 80}
-                  onChange={(e) =>
+              <PercentageInput
+                label="Completed Song Min Coverage"
+                min={50}
+                max={100}
+                value={musicCfg.statsThresholds?.completedMinPct ?? 80}
+                onCommit={(v) => {
+                  if (v !== null) {
                     patchMusic({
                       statsThresholds: {
                         ...(musicCfg.statsThresholds ?? DEFAULT_MUSIC_CONFIG.statsThresholds!),
-                        completedMinPct: Math.max(50, Math.min(100, Number(e.target.value) || 80)),
+                        completedMinPct: v,
                       },
-                    })
+                    });
                   }
-                />
-              </label>
+                }}
+              />
             </div>
 
             <div className="dp-stack" style={{ gap: '0.3rem' }}>

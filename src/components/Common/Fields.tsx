@@ -363,6 +363,8 @@ export interface ComboboxProps extends BaseFieldProps {
   /** The selected option's ID, or null. */
   value: string | null;
   onSelect: (option: ComboboxOption | null) => void;
+  /** Optional observer for the raw text draft (typing never creates an option by itself). */
+  onTextChange?: (text: string) => void;
   /** When given, typing a name that matches no option offers to create it. */
   onCreate?: (label: string) => void | Promise<void>;
   createLabel?: (text: string) => string;
@@ -377,7 +379,7 @@ export interface ComboboxProps extends BaseFieldProps {
  * choose. CreatableCombobox adds an explicit "Create" option; nothing is ever created by typing alone.
  */
 export const Combobox: React.FC<ComboboxProps> = ({
-  label, hideLabel, hint, required, disabled, readOnly, className, placeholder, name, options, value, onSelect, onCreate, createLabel,
+  label, hideLabel, hint, required, disabled, readOnly, className, placeholder, name, options, value, onSelect, onTextChange, onCreate, createLabel,
   clearable, error, emptyMessage = 'No matches', inputRef,
 }) => {
   const selected = options.find(option => option.id === value) ?? null;
@@ -409,9 +411,11 @@ export const Combobox: React.FC<ComboboxProps> = ({
     if (item.kind === 'create') {
       await onCreate?.(item.label);
       setText(item.label);
+      onTextChange?.(item.label);
     } else {
       onSelect(item.option);
       setText(item.option.label);
+      onTextChange?.(item.option.label);
     }
     setTyped(false);
     setOpen(false);
@@ -422,6 +426,7 @@ export const Combobox: React.FC<ComboboxProps> = ({
     if (exact) {
       if (exact.id !== value) onSelect(exact);
       setText(exact.label);
+      onTextChange?.(exact.label);
       setTyped(false);
       return;
     }
@@ -429,6 +434,7 @@ export const Combobox: React.FC<ComboboxProps> = ({
     if (onCreate && trimmed) return;
     setTyped(false);
     setText(selected?.label ?? '');
+    onTextChange?.(selected?.label ?? '');
   };
 
   return (
@@ -450,6 +456,7 @@ export const Combobox: React.FC<ComboboxProps> = ({
             onClick={() => { if (!readOnly && !disabled) setOpen(true); }}
             onChange={event => {
               setText(event.target.value);
+              onTextChange?.(event.target.value);
               setTyped(true);
               setActive(0);
               setOpen(true);
@@ -474,8 +481,8 @@ export const Combobox: React.FC<ComboboxProps> = ({
                 setText(selected?.label ?? '');
               }
             }} />
-          {clearable && selected && !disabled && !readOnly && <button type="button" className="dp-field-clear" aria-label={`Clear ${typeof label === 'string' ? label : 'selection'}`}
-            onClick={() => { onSelect(null); setText(''); }}><X size={16} aria-hidden="true" /></button>}
+          {clearable && (selected || text) && !disabled && !readOnly && <button type="button" className="dp-field-clear" aria-label={`Clear ${typeof label === 'string' ? label : 'selection'}`}
+            onClick={() => { onSelect(null); setText(''); onTextChange?.(''); setTyped(false); }}><X size={16} aria-hidden="true" /></button>}
           <button type="button" className="dp-combobox-toggle" tabIndex={-1} aria-label={open ? 'Close list' : 'Show all options'}
             disabled={disabled || readOnly} aria-controls={listId} aria-expanded={open}
             onMouseDown={event => event.preventDefault()}

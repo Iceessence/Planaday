@@ -4,7 +4,7 @@
 //   - History of completions, skips and date changes, with date corrections and deletion
 // All saving goes through src/core/choreActions.ts, so each change is one atomic, undoable, synced write.
 import React, { useMemo, useState } from 'react';
-import { NumberField } from '../../components/Common/NumberField';
+import { IntegerInput } from '../../components/Common/Fields';
 import {
   completeChore,
   correctChoreCompletion,
@@ -128,10 +128,14 @@ export const ChoreCompletePanel: React.FC<ChoreCompletePanelProps> = ({ chore, t
           <span>Time (optional)</span>
           <input type="time" className="dp-input" value={time} onChange={e => setTime(e.target.value)} />
         </label>
-        <label className="dp-chore-field">
-          <span>Minutes spent</span>
-          <NumberField className="dp-input" min={1} max={600} value={minutes} onCommit={setMinutes} aria-label="Minutes spent" />
-        </label>
+        <IntegerInput
+          className="dp-chore-field"
+          label="Minutes spent"
+          min={1}
+          max={600}
+          value={minutes}
+          onCommit={(v) => { if (v !== null) setMinutes(v); }}
+        />
       </div>
       <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
         <button type="button" className={`dp-btn dp-btn-sm ${date === today ? 'dp-btn-primary' : ''}`} onClick={() => shortcut(0)}>Today</button>

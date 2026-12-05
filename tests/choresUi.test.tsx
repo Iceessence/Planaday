@@ -217,8 +217,11 @@ describe('Prompt 1.3A: Chores screen', () => {
       await act(async () => {
         await vi.waitFor(() => expect(m.container.textContent).toContain('Chore name'));
       });
-      const field = (label: string) =>
-        Array.from(m.container.querySelectorAll('label.dp-chore-field')).find(l => l.querySelector('span')?.textContent === label)!.querySelector('input')!;
+      const field = (label: string) => {
+        const lbl = Array.from(m.container.querySelectorAll('label')).find(l => l.textContent?.trim() === label || l.querySelector('span')?.textContent === label)!;
+        const forId = lbl.getAttribute('for');
+        return (forId ? document.getElementById(forId) : lbl.querySelector('input')) as HTMLInputElement;
+      };
       const name = field('Chore name');
       const room = field('Room or area');
       const every = field('Repeat every (days)');

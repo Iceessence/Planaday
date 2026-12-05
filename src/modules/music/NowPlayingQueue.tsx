@@ -14,6 +14,7 @@ import type { NavidromeTrack } from '../../core/navidrome';
 import { offlineMusicManager, type SavedPlaybackQueueRecord } from '../../core/offlineMusic';
 import type { AppSettings, MusicConfig, NavidromeServerConfig } from '../../core/types';
 import { ActionSheet, ConfirmSheet, type SheetAction } from '../../components/Common/Mobile';
+import { TextInput } from '../../components/Common/Fields';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { MusicArtwork } from './MusicArtwork';
 import { musicInfoFieldsFor, musicInfoLine } from '../../core/musicInfoFields';
@@ -389,12 +390,14 @@ export const NowPlayingQueue: React.FC<{
         </button>}
       </div>
       <div className="dp-queue-save">
-        <label className="dp-stack dp-queue-save-name">
-          <span>Queue name</span>
-          <input className="dp-input" value={queueName} onChange={event => onQueueNameChange(event.target.value)}
-            placeholder="Optional" enterKeyHint="done" autoComplete="off"
-            onKeyDown={event => { if (event.key === 'Enter' && queue.length) { event.preventDefault(); onSaveQueue(); } }} />
-        </label>
+        <TextInput
+          className="dp-queue-save-name"
+          label="Queue name"
+          value={queueName}
+          placeholder="Optional"
+          enterKeyHint="done"
+          onChange={onQueueNameChange}
+        />
         <button type="button" className="dp-btn dp-btn-primary" disabled={!queue.length} onClick={onSaveQueue}><Save size={14} aria-hidden="true" /> Save queue</button>
       </div>
       {savedQueues.length > 0 && <details className="dp-queue-saved">

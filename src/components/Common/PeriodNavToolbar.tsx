@@ -3,6 +3,8 @@ import { ArrowLeft, Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { daysInMonth, getWeekDateRange, isLeapYear } from '../../core/periodSpreads';
 import { addDaysIso, formatDateLocalized } from '../../core/temporal';
+import { IntegerInput } from './Fields';
+import { SegmentedTabs } from './Mobile';
 
 export type UnifiedPeriod = 'calendar' | 'day' | 'week' | 'month' | 'year';
 
@@ -30,7 +32,9 @@ export const PeriodNavToolbar: React.FC<{
     openPeriodSpread,
     canGoBack,
     goBack,
+    presentationMode,
   } = useApp();
+  const isPhone = presentationMode === 'phone';
   const yearNum = Number(activeDate.slice(0, 4)) || Number(logicalToday.slice(0, 4));
 
   const headingLabel = (() => {
@@ -73,27 +77,42 @@ export const PeriodNavToolbar: React.FC<{
           </button>
         )}
 
-        <div className="dp-row" role="group" aria-label="Switch planning spread" style={{ gap: 4, flexWrap: 'wrap' }}>
-          {(
-            [
-              ['calendar', 'Calendar'],
-              ['day', 'Day'],
-              ['week', 'Week'],
-              ['month', 'Month'],
-              ['year', 'Year'],
-            ] as Array<[UnifiedPeriod, string]>
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`dp-btn dp-btn-sm ${activePeriod === id ? 'dp-btn-primary' : ''}`}
-              aria-pressed={activePeriod === id}
-              onClick={() => openPeriodSpread(id, activeDate)}
-            >
-              {id === 'calendar' && <Calendar size={13} aria-hidden="true" />} {label}
-            </button>
-          ))}
-        </div>
+        {isPhone ? (
+          <SegmentedTabs<UnifiedPeriod>
+            label="Switch planning spread"
+            value={activePeriod}
+            onChange={(id) => openPeriodSpread(id, activeDate)}
+            tabs={[
+              { id: 'calendar', label: 'Calendar', icon: <Calendar size={14} aria-hidden="true" /> },
+              { id: 'day', label: 'Day' },
+              { id: 'week', label: 'Week' },
+              { id: 'month', label: 'Month' },
+              { id: 'year', label: 'Year' },
+            ]}
+          />
+        ) : (
+          <div className="dp-row" role="group" aria-label="Switch planning spread" style={{ gap: 4, flexWrap: 'wrap' }}>
+            {(
+              [
+                ['calendar', 'Calendar'],
+                ['day', 'Day'],
+                ['week', 'Week'],
+                ['month', 'Month'],
+                ['year', 'Year'],
+              ] as Array<[UnifiedPeriod, string]>
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`dp-btn dp-btn-sm ${activePeriod === id ? 'dp-btn-primary' : ''}`}
+                aria-pressed={activePeriod === id}
+                onClick={() => openPeriodSpread(id, activeDate)}
+              >
+                {id === 'calendar' && <Calendar size={13} aria-hidden="true" />} {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="dp-row" style={{ gap: 4, alignItems: 'center' }}>
           <button
@@ -139,21 +158,20 @@ export const PeriodNavToolbar: React.FC<{
             }}
           />
         ) : activePeriod === 'year' ? (
-          <input
-            type="number"
-            min={1970}
-            max={2150}
-            aria-label="Jump to year"
-            className="dp-input"
-            style={{ width: 92, padding: '4px 8px', fontSize: '0.82rem' }}
-            value={yearNum}
-            onChange={(e) => {
-              const y = Number(e.target.value);
-              if (Number.isFinite(y) && y >= 1970 && y <= 2150) {
-                setActiveDate(`${String(Math.trunc(y)).padStart(4, '0')}-${activeDate.slice(5, 10)}`);
-              }
-            }}
-          />
+          <div style={{ width: 108 }}>
+            <IntegerInput
+              label="Jump to year"
+              hideLabel
+              min={1970}
+              max={2150}
+              value={yearNum}
+              onCommit={(y) => {
+                if (y !== null) {
+                  setActiveDate(`${String(y).padStart(4, '0')}-${activeDate.slice(5, 10)}`);
+                }
+              }}
+            />
+          </div>
         ) : (
           <input
             type="date"

@@ -1,6 +1,7 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AppProvider, useApp } from './core/AppContext';
+import { parseSettingsHash } from './core/settingsCategories';
 import { AppRecoveryBoundary, ModuleBoundary, ShellPartBoundary, type ModuleRecoveryActions } from './components/Common/ErrorBoundaries';
 import type { NavView } from './core/types';
 import { needsReauthentication } from './core/credentialStore';
@@ -181,6 +182,14 @@ const ShellFrame: React.FC = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(Boolean(devicePrefs.sidebarCollapsed));
   const sidebarWidthPx = Math.max(210, Math.min(340, devicePrefs.sidebarWidthPx ?? 248));
   const heldAlarmChanges = useLiveQuery(() => db.outbox.filter(op => Boolean(op.alarmRecovery)).count(), [], 0);
+  useEffect(() => {
+    const syncSettingsHash = () => {
+      if (parseSettingsHash(window.location.hash).isSettings) setActiveView('settings');
+    };
+    syncSettingsHash();
+    window.addEventListener('hashchange', syncSettingsHash);
+    return () => window.removeEventListener('hashchange', syncSettingsHash);
+  }, [setActiveView]);
   const moduleActions: ModuleRecoveryActions = {
     goHome: () => setActiveView(activeView === 'home' ? 'today' : 'home'),
     homeLabel: activeView === 'home' ? 'Go to Today' : 'Go to Home',

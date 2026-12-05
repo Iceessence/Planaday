@@ -3,11 +3,12 @@ import React, { useMemo, useState } from 'react';
 import { CalendarClock, CalendarPlus, Check, Copy, Download, History, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { IsolatedItem } from '../../components/Common/ErrorBoundaries';
-import { NumberField } from '../../components/Common/NumberField';
+import { CreatableCombobox, IntegerInput, TextInput, type ComboboxOption } from '../../components/Common/Fields';
 import { useApp } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
 import { DEFAULT_MODULE_PREFS } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
+import { buildRoomOptions, cleanRoomName, ensureRoom, findRoomByName, normalizeRoomName, renameRoom } from '../../core/choreRooms';
 import { computeChoreFreshnessAtDate, computeRoomHealthSummary } from '../../core/recurrence';
 import { computeChorePunctualityStats, scheduleActionOnCalendar } from '../../core/planActions';
 import { completeChore } from '../../core/choreActions';
@@ -19,8 +20,8 @@ import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeInput } from '../../components/Common/SafeTextEditor';
 import { ChoreCompletePanel, ChoreHistoryPanel, ChoreReschedulePanel, describeActionFailure, friendlyChoreDate } from './ChoreActionPanels';
 import type { ChorePayload, ItemTitleClickAction, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
+import '../../styles/fields.css';
 
-const DEFAULT_ROOMS = ['Kitchen', 'Bathroom', 'Bedroom', 'Living Room', 'Laundry', 'Garage', 'Yard', 'Office', 'Car', 'Entryway', 'Home'];
 type ChorePanelKind = 'complete' | 'reschedule' | 'history';
 const CHORE_PAGE_SIZE = 100;
 
@@ -38,7 +39,12 @@ export const ChoresView: React.FC = () => {
   };
   const [title, setTitle] = useState('');
   const [room, setRoom] = useState(mp.defaultChoreRoom || 'Kitchen');
+  const [defaultRoomDraft, setDefaultRoomDraft] = useState(mp.defaultChoreRoom || 'Kitchen');
   const [intervalDays, setIntervalDays] = useState(mp.defaultChoreIntervalDays || 3);
+  const [intervalValid, setIntervalValid] = useState(true);
+  const [renamingRoomName, setRenamingRoomName] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
   const [editingTitleDraft, setEditingTitleDraft] = useState('');
   const [choreMode, setChoreMode] = useState<ChorePayload['choreMode']>('after_completion');
@@ -111,11 +117,22 @@ export const ChoresView: React.FC = () => {
     [records]
   );
 
-  const activeChores = useMemo(() => chores.filter((c) => !c.deletedAt), [chores]);
-  const roomSuggestions = useMemo(
-    () => Array.from(new Set([...activeChores.map((c) => c.payload.room).filter(Boolean), ...DEFAULT_ROOMS])).sort((a, b) => a.localeCompare(b)),
-    [activeChores]
+  const roomOptions = useMemo(() => buildRoomOptions(records), [records]);
+  const roomComboboxOptions = useMemo<ComboboxOption[]>(
+    () =>
+      roomOptions.map((opt) => ({
+        id: opt.id ?? `name:${normalizeRoomName(opt.name)}`,
+        label: opt.name,
+        detail: opt.choreCount > 0 ? `${opt.choreCount} ${opt.choreCount === 1 ? 'chore' : 'chores'}` : opt.source === 'default' ? 'Suggested' : undefined,
+      })),
+    [roomOptions]
   );
+  const selectedAddRoomValue = useMemo(() => {
+    const key = normalizeRoomName(room);
+    if (!key) return null;
+    const match = roomOptions.find((opt) => normalizeRoomName(opt.name) === key);
+    return match ? (match.id ?? `name:${normalizeRoomName(match.name)}`) : null;
+  }, [room, roomOptions]);
   const roomHealth = useMemo(() => computeRoomHealthSummary(chores, replayDate), [chores, replayDate]);
   const punctuality = useMemo(() => computeChorePunctualityStats(chores), [chores]);
   const punctualityById = useMemo(() => new Map(punctuality.perChore.map((x) => [x.choreId, x])), [punctuality]);
@@ -167,16 +184,46 @@ export const ChoresView: React.FC = () => {
     });
   }, [chores, energyFilter, maxMinFilter, choreSearch, roomFilter, dueFilter, freshnessById, sortBy, sortDir]);
 
+  const handleCreateRoomOption = async (label: string) => {
+    const created = await ensureRoom(label);
+    setRoom(created.name);
+    pushToast(created.created ? `Created room “${created.name}”` : `Selected room “${created.name}”`, { canUndo: created.created });
+  };
+
+  const handleRenameRoomCard = async (currentRoomName: string) => {
+    const next = cleanRoomName(renameDraft);
+    if (!next) {
+      setRenameError('Enter a room name.');
+      return;
+    }
+    const existing = findRoomByName(records, currentRoomName);
+    const ensured = existing ? { id: existing.id } : await ensureRoom(currentRoomName);
+    const res = await renameRoom(ensured.id, next);
+    if (!res.ok) {
+      setRenameError(res.reason);
+      return;
+    }
+    if (normalizeRoomName(roomFilter) === normalizeRoomName(currentRoomName)) setRoomFilter(next);
+    if (normalizeRoomName(room) === normalizeRoomName(currentRoomName)) setRoom(next);
+    setRenamingRoomName(null);
+    setRenameDraft('');
+    setRenameError(null);
+    pushToast(`Renamed room to “${next}” (${res.changed} chore${res.changed === 1 ? '' : 's'} updated)`, { canUndo: true });
+  };
+
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || !intervalValid) return;
+    const cleanedRoom = cleanRoomName(room) || 'General';
+    const canonicalRoom = await ensureRoom(cleanedRoom);
     await createRecord<ChorePayload>(
       'chore',
       title.trim(),
       {
-        room: room.trim() || 'General',
+        room: canonicalRoom.name,
+        roomId: canonicalRoom.id,
         choreMode,
-        intervalDays: Math.max(1, Math.min(3650, intervalDays)),
+        intervalDays,
         usageTarget: choreMode === 'usage_counter' ? 5 : undefined,
         usageCount: 0,
         elapsedHoursTarget: choreMode === 'elapsed_hours' ? 48 : undefined,
@@ -194,12 +241,13 @@ export const ChoresView: React.FC = () => {
       {
         estimateMin,
         energy,
-        category: room.trim() || 'General',
+        category: canonicalRoom.name,
         sharedWithAll: shareFamily,
         isImportant: markImportant,
       }
     );
     setTitle('');
+    setRoom(canonicalRoom.name);
     setSupplies('');
     setFirstDueDate('');
     setChoreReminderTime('');
@@ -289,21 +337,21 @@ export const ChoresView: React.FC = () => {
               <option value="toggle_done">Mark done today</option>
             </select>
           </label>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Default room:</span>
-            <input
-              autoComplete="off"
-              aria-label="Default chore room"
-              className="dp-input"
-              style={{ width: 120 }}
-              value={mp.defaultChoreRoom}
-              onChange={(e) => {
-                const next = e.target.value;
-                patchModulePrefs({ defaultChoreRoom: next });
-                if (!title.trim()) setRoom(next);
+          <div style={{ minWidth: 160 }}>
+            <TextInput
+              label="Default chore room"
+              value={defaultRoomDraft}
+              onChange={setDefaultRoomDraft}
+              onCommit={(val) => {
+                const cleaned = cleanRoomName(val) || 'Kitchen';
+                setDefaultRoomDraft(cleaned);
+                if (cleaned !== mp.defaultChoreRoom) {
+                  patchModulePrefs({ defaultChoreRoom: cleaned });
+                  if (!title.trim()) setRoom(cleaned);
+                }
               }}
             />
-          </label>
+          </div>
           <label className="dp-row" style={{ gap: 6 }}>
             <span className="dp-muted">Default interval:</span>
             <select
@@ -380,10 +428,45 @@ export const ChoresView: React.FC = () => {
         <div className="dp-grid-3">
           {roomHealth.map((rh) => (
             <div key={rh.room} className="dp-card dp-stack" style={{ padding: 12, gap: 6 }}>
-              <div className="dp-between">
+              <div className="dp-between" style={{ gap: 6 }}>
                 <strong>{rh.room}</strong>
-                <span className="dp-pill">{rh.healthPct}% fresh</span>
+                <div className="dp-row" style={{ gap: 6 }}>
+                  <span className="dp-pill">{rh.healthPct}% fresh</span>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    aria-label={`Rename room ${rh.room}`}
+                    onClick={() => {
+                      setRenamingRoomName(renamingRoomName === rh.room ? null : rh.room);
+                      setRenameDraft(rh.room);
+                      setRenameError(null);
+                    }}
+                  >
+                    <Pencil size={12} aria-hidden="true" /> Rename
+                  </button>
+                </div>
               </div>
+              {renamingRoomName === rh.room && (
+                <div className="dp-stack" style={{ gap: 6 }}>
+                  <TextInput
+                    label={`New name for ${rh.room}`}
+                    hideLabel
+                    value={renameDraft}
+                    error={renameError}
+                    placeholder="New room name"
+                    onChange={(v) => { setRenameDraft(v); setRenameError(null); }}
+                    onCommit={() => undefined}
+                  />
+                  <div className="dp-row" style={{ gap: 6 }}>
+                    <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => void handleRenameRoomCard(rh.room)}>
+                      Save name
+                    </button>
+                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => { setRenamingRoomName(null); setRenameError(null); }}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="dp-progress-track">
                 <div
                   className="dp-progress-fill"
@@ -403,53 +486,43 @@ export const ChoresView: React.FC = () => {
 
       {/* Add Chore Form */}
       <form className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleAdd)}>
-        <label className="dp-chore-field dp-chore-field-wide">
-          <span>Chore name</span>
-          <input
-            className="dp-input"
-            placeholder="e.g. Wash bedsheets"
-            value={title}
-            autoComplete="off"
-            enterKeyHint="done"
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
+        <TextInput
+          className="dp-chore-field dp-chore-field-wide"
+          label="Chore name"
+          placeholder="e.g. Wash bedsheets"
+          value={title}
+          enterKeyHint="done"
+          onChange={setTitle}
+        />
+        <CreatableCombobox
+          className="dp-chore-field dp-chore-field-wide"
+          label="Room or area"
+          placeholder="Search or create a room"
+          options={roomComboboxOptions}
+          value={selectedAddRoomValue}
+          clearable
+          createLabel={(name) => `Create room “${name}”`}
+          onSelect={(opt) => setRoom(opt ? opt.label : '')}
+          onTextChange={setRoom}
+          onCreate={handleCreateRoomOption}
+        />
         <div className="dp-chore-form-grid">
-          <label className="dp-chore-field">
-            <span>Room or area</span>
-            <input
-              className="dp-input"
-              placeholder="Type a room"
-              value={room}
-              autoComplete="off"
-              enterKeyHint="done"
-              onChange={(e) => setRoom(e.target.value)}
-            />
-          </label>
-          <label className="dp-chore-field">
-            <span>Pick a room</span>
-            <select
-              className="dp-select"
-              value=""
-              onChange={(e) => e.target.value && setRoom(e.target.value)}
-            >
-              <option value="">Choose…</option>
-              {roomSuggestions.map((r) => (
-                <option key={r} value={r}>{r}</option>
-              ))}
-            </select>
-          </label>
-          <label className="dp-chore-field">
-            <span>Repeat every (days)</span>
-            <NumberField className="dp-input" min={1} max={3650} value={intervalDays} onCommit={setIntervalDays} aria-label="Repeat every how many days" />
-          </label>
+          <IntegerInput
+            className="dp-chore-field"
+            label="Repeat every (days)"
+            min={1}
+            max={3650}
+            value={intervalDays}
+            onCommit={(v) => { if (v !== null) setIntervalDays(v); }}
+            onValidityChange={setIntervalValid}
+          />
           <label className="dp-chore-field">
             <span>First due date</span>
             <input type="date" className="dp-input" value={firstDueDate || logicalToday} onChange={(e) => setFirstDueDate(e.target.value)} />
           </label>
         </div>
         <div className="dp-row">
-          <button type="submit" className="dp-btn dp-btn-primary" disabled={!title.trim()}>
+          <button type="submit" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid}>
             <Plus size={15} /> Add chore
           </button>
         </div>
@@ -471,14 +544,12 @@ export const ChoresView: React.FC = () => {
               <option value="medium">Medium Energy</option>
               <option value="high">High Energy</option>
             </select>
-            <label className="dp-row">
-              <span className="dp-muted">Minutes:</span>
-              <NumberField className="dp-input" style={{ width: 64 }} min={2} max={240} value={estimateMin} onCommit={setEstimateMin} aria-label="Estimated minutes" />
-            </label>
-            <label className="dp-row">
-              <span className="dp-muted">Difficulty (1-5):</span>
-              <NumberField className="dp-input" style={{ width: 56 }} min={1} max={5} value={difficulty} onCommit={(v) => setDifficulty(v as 1 | 2 | 3 | 4 | 5)} aria-label="Difficulty from 1 to 5" />
-            </label>
+            <div style={{ width: 112 }}>
+              <IntegerInput label="Estimated minutes" min={2} max={240} unit="min" value={estimateMin} onCommit={(v) => { if (v !== null) setEstimateMin(v); }} />
+            </div>
+            <div style={{ width: 110 }}>
+              <IntegerInput label="Difficulty (1-5)" min={1} max={5} value={difficulty} onCommit={(v) => { if (v !== null) setDifficulty(v as 1 | 2 | 3 | 4 | 5); }} />
+            </div>
             <label className="dp-chore-field" style={{ flex: 1, minWidth: 180 }}>
               <span>Linked supplies (comma separated)</span>
               <input className="dp-input" placeholder="e.g. dish soap, sponge" value={supplies} autoComplete="off" onChange={(e) => setSupplies(e.target.value)} />
@@ -809,18 +880,17 @@ export const ChoresView: React.FC = () => {
                   )}
                   {showChoreAnalytics && (
                   <>
-                  <label className="dp-row" style={{ gap: 3, fontSize: '0.76rem' }} title="Optional actual minutes taken">
-                    <NumberField
+                  <div style={{ width: 84 }} title="Optional actual minutes taken">
+                    <IntegerInput
+                      label={`Minutes spent on ${c.title}`}
+                      hideLabel
                       min={1}
                       max={600}
-                      className="dp-input"
-                      style={{ width: 54, padding: '2px 5px', fontSize: '0.76rem' }}
-                      aria-label={`Minutes spent on ${c.title}`}
+                      unit="m"
                       value={logChoreMin[c.id] ?? c.estimateMin ?? 15}
-                      onCommit={(v) => setLogChoreMin((p) => ({ ...p, [c.id]: v }))}
+                      onCommit={(v) => { if (v !== null) setLogChoreMin((p) => ({ ...p, [c.id]: v })); }}
                     />
-                    <span className="dp-muted">m</span>
-                  </label>
+                  </div>
                   <label className="dp-row" style={{ gap: 3, fontSize: '0.75rem', cursor: 'pointer' }} title="Mark if distracted while doing this chore">
                     <input
                       type="checkbox"
@@ -994,40 +1064,56 @@ export const ChoresView: React.FC = () => {
                       placeholder="Chore name…"
                       aria-label="Edit chore title"
                     />
-                    <SafeInput
-                      className="dp-input"
-                      recordKey={`${c.id}:room`}
-                      externalValue={c.payload.room}
-                      onCommit={(val) => {
-                        const trimmed = val.trim() || 'General';
-                        void updateRecord<ChorePayload>(c.id, (cur) => ({
-                          ...cur,
-                          category: trimmed,
-                          payload: { ...cur.payload, room: trimmed },
-                        }));
-                      }}
-                      style={{ flex: 1, minWidth: 120 }}
-                      placeholder="Room / Zone…"
-                      aria-label="Edit chore room"
-                    />
-                    <label className="dp-row" style={{ gap: 4, fontSize: '0.82rem' }}>
-                      <span className="dp-muted">Every</span>
-                      <NumberField
+                    <div style={{ flex: 1, minWidth: 180 }}>
+                      <CreatableCombobox
+                        label="Edit chore room"
+                        hideLabel
+                        placeholder="Room / Zone…"
+                        options={roomComboboxOptions}
+                        value={
+                          c.payload.roomId ??
+                          roomOptions.find((opt) => normalizeRoomName(opt.name) === normalizeRoomName(c.payload.room))?.id ??
+                          (cleanRoomName(c.payload.room) ? `name:${normalizeRoomName(c.payload.room)}` : null)
+                        }
+                        createLabel={(name) => `Create room “${name}”`}
+                        onSelect={async (opt) => {
+                          if (!opt) return;
+                          const ensured = await ensureRoom(opt.label);
+                          await updateRecord<ChorePayload>(c.id, (cur) => ({
+                            ...cur,
+                            category: ensured.name,
+                            payload: { ...cur.payload, room: ensured.name, roomId: ensured.id },
+                          }));
+                        }}
+                        onCreate={async (name) => {
+                          const ensured = await ensureRoom(name);
+                          await updateRecord<ChorePayload>(c.id, (cur) => ({
+                            ...cur,
+                            category: ensured.name,
+                            payload: { ...cur.payload, room: ensured.name, roomId: ensured.id },
+                          }));
+                          pushToast(ensured.created ? `Created room “${ensured.name}”` : `Moved to “${ensured.name}”`, { canUndo: true });
+                        }}
+                      />
+                    </div>
+                    <div style={{ width: 120 }}>
+                      <IntegerInput
+                        label="Repeat every how many days"
+                        hideLabel
                         min={1}
                         max={3650}
-                        className="dp-input"
-                        style={{ width: 68 }}
-                        aria-label="Repeat every how many days"
+                        unit="days"
                         value={c.payload.intervalDays}
-                        onCommit={(v) =>
-                          void updateRecord<ChorePayload>(c.id, (cur) => ({
-                            ...cur,
-                            payload: { ...cur.payload, intervalDays: v },
-                          }))
-                        }
+                        onCommit={(v) => {
+                          if (v !== null) {
+                            void updateRecord<ChorePayload>(c.id, (cur) => ({
+                              ...cur,
+                              payload: { ...cur.payload, intervalDays: v },
+                            }));
+                          }
+                        }}
                       />
-                      <span className="dp-muted">days</span>
-                    </label>
+                    </div>
                   </div>
                   <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem' }}>
                     <select
@@ -1051,43 +1137,41 @@ export const ChoresView: React.FC = () => {
                       <option value="seasonal">Active Seasons</option>
                     </select>
                     {c.payload.choreMode === 'usage_counter' && (
-                      <label className="dp-row" style={{ gap: 4 }}>
-                        <span className="dp-muted">Target uses:</span>
-                        <NumberField
+                      <div style={{ width: 112 }}>
+                        <IntegerInput
+                          label="Target uses"
                           min={1}
                           max={500}
-                          className="dp-input"
-                          style={{ width: 64 }}
-                          aria-label="Target uses"
                           value={c.payload.usageTarget ?? 5}
-                          onCommit={(v) =>
-                            void updateRecord<ChorePayload>(c.id, (cur) => ({
-                              ...cur,
-                              payload: { ...cur.payload, usageTarget: v },
-                            }))
-                          }
+                          onCommit={(v) => {
+                            if (v !== null) {
+                              void updateRecord<ChorePayload>(c.id, (cur) => ({
+                                ...cur,
+                                payload: { ...cur.payload, usageTarget: v },
+                              }));
+                            }
+                          }}
                         />
-                      </label>
+                      </div>
                     )}
                     {c.payload.choreMode === 'elapsed_hours' && (
-                      <label className="dp-row" style={{ gap: 4 }}>
-                        <span className="dp-muted">Every:</span>
-                        <NumberField
+                      <div style={{ width: 118 }}>
+                        <IntegerInput
+                          label="Repeat every how many hours"
                           min={1}
                           max={720}
-                          className="dp-input"
-                          style={{ width: 64 }}
-                          aria-label="Repeat every how many hours"
+                          unit="hrs"
                           value={c.payload.elapsedHoursTarget ?? 48}
-                          onCommit={(v) =>
-                            void updateRecord<ChorePayload>(c.id, (cur) => ({
-                              ...cur,
-                              payload: { ...cur.payload, elapsedHoursTarget: v },
-                            }))
-                          }
+                          onCommit={(v) => {
+                            if (v !== null) {
+                              void updateRecord<ChorePayload>(c.id, (cur) => ({
+                                ...cur,
+                                payload: { ...cur.payload, elapsedHoursTarget: v },
+                              }));
+                            }
+                          }}
                         />
-                        <span className="dp-muted">hrs</span>
-                      </label>
+                      </div>
                     )}
                     {c.payload.choreMode === 'seasonal' && (
                       <div className="dp-row" style={{ gap: 4 }}>
@@ -1129,44 +1213,42 @@ export const ChoresView: React.FC = () => {
                       <option value="medium">Medium Energy</option>
                       <option value="high">High Energy</option>
                     </select>
-                    <label className="dp-row" style={{ gap: 4 }}>
-                      <span className="dp-muted">Est:</span>
-                      <NumberField
+                    <div style={{ width: 112 }}>
+                      <IntegerInput
+                        label="Estimated minutes"
                         min={2}
                         max={240}
-                        className="dp-input"
-                        style={{ width: 64 }}
-                        aria-label="Estimated minutes"
+                        unit="min"
                         value={c.estimateMin ?? 15}
-                        onCommit={(v) =>
-                          void updateRecord<ChorePayload>(c.id, (cur) => ({
-                            ...cur,
-                            estimateMin: v,
-                          }))
-                        }
+                        onCommit={(v) => {
+                          if (v !== null) {
+                            void updateRecord<ChorePayload>(c.id, (cur) => ({
+                              ...cur,
+                              estimateMin: v,
+                            }));
+                          }
+                        }}
                       />
-                      <span className="dp-muted">min</span>
-                    </label>
-                    <label className="dp-row" style={{ gap: 4 }}>
-                      <span className="dp-muted">Diff:</span>
-                      <NumberField
+                    </div>
+                    <div style={{ width: 96 }}>
+                      <IntegerInput
+                        label="Difficulty from 1 to 5"
                         min={1}
                         max={5}
-                        className="dp-input"
-                        style={{ width: 54 }}
-                        aria-label="Difficulty from 1 to 5"
                         value={c.payload.difficulty}
-                        onCommit={(v) =>
-                          void updateRecord<ChorePayload>(c.id, (cur) => ({
-                            ...cur,
-                            payload: {
-                              ...cur.payload,
-                              difficulty: v as 1 | 2 | 3 | 4 | 5,
-                            },
-                          }))
-                        }
+                        onCommit={(v) => {
+                          if (v !== null) {
+                            void updateRecord<ChorePayload>(c.id, (cur) => ({
+                              ...cur,
+                              payload: {
+                                ...cur.payload,
+                                difficulty: v as 1 | 2 | 3 | 4 | 5,
+                              },
+                            }));
+                          }
+                        }}
                       />
-                    </label>
+                    </div>
                     <span className="dp-row" style={{ gap: 4 }}>
                       <span className="dp-muted">Next due: {friendlyChoreDate(c.payload.nextDueDate)}</span>
                       <button type="button" className="dp-btn dp-btn-sm" onClick={() => setOpenPanel({ id: c.id, kind: 'reschedule' })}>

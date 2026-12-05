@@ -40,6 +40,8 @@ import { exportEventsToIcs, parseIcsCalendar } from '../../core/ics';
 import { triggerBrowserDownload } from '../../core/backup';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { SegmentedTabs } from '../../components/Common/Mobile';
+import { IntegerInput, PercentageInput } from '../../components/Common/Fields';
 import { PeriodNavToolbar } from '../../components/Common/PeriodNavToolbar';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
@@ -103,7 +105,9 @@ export const FlowCalendarView: React.FC = () => {
     calendarUiState,
     setCalendarUiState,
     setSelectedNoteId,
+    presentationMode,
   } = useApp();
+  const isPhone = presentationMode === 'phone';
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const simpleMode = isSimpleMode(settings);
   const showAdvancedCalendar = hasAdvancedFeature(settings, 'advanced_calendar_tools');
@@ -145,7 +149,7 @@ export const FlowCalendarView: React.FC = () => {
     query?.addEventListener?.('change', update);
     return () => query?.removeEventListener?.('change', update);
   }, []);
-  const compactHeader = smallScreen ? !mobileControls : Boolean(calPrefs.compactHeader);
+  const compactHeader = smallScreen || isPhone ? !mobileControls : Boolean(calPrefs.compactHeader);
   const defaultEventDurationMin = calPrefs.defaultEventDurationMin ?? 60;
   const showWeekNumbers = Boolean(calPrefs.showWeekNumbers);
   const showTaskPills = calPrefs.showTaskPills !== false;
@@ -162,7 +166,7 @@ export const FlowCalendarView: React.FC = () => {
     void patchSettings({ calendarPrefs: { ...calPrefs, ...patch } });
   };
   const setCompactHeader = (compact: boolean) => {
-    if (smallScreen) setMobileControls(!compact);
+    if (smallScreen || isPhone) setMobileControls(!compact);
     else updateCalPrefs({ compactHeader: compact });
   };
 
@@ -211,6 +215,9 @@ export const FlowCalendarView: React.FC = () => {
       openPeriodSpread('day', dateIso);
     }
   };
+
+  // Focused Event Detail sheet in Phone Mode (Prompt 2.1 Checkpoint G)
+  const [focusedEvent, setFocusedEvent] = useState<{ ev: LifeRecord<CalendarEventPayload>; occDate: string } | null>(null);
 
   // Event Editor state (Progressive Disclosure — Section 08.01)
   const [editorOpen, setEditorOpen] = useState(false);
@@ -460,6 +467,14 @@ export const FlowCalendarView: React.FC = () => {
     setIsImportant(false);
     setShowAddCat(false);
     setEditorOpen(true);
+  };
+
+  const openEventFocus = (ev: LifeRecord<CalendarEventPayload>, occDate: string) => {
+    if (isPhone) {
+      setFocusedEvent({ ev, occDate });
+      return;
+    }
+    openEditEvent(ev, occDate);
   };
 
   const openEditEvent = (ev: LifeRecord<CalendarEventPayload>, occDate: string) => {
@@ -730,16 +745,16 @@ export const FlowCalendarView: React.FC = () => {
   };
 
   return (
-    <div className="dp-stack">
+    <div className="dp-stack dp-calendar-shell" data-testid="flow-calendar-shell">
       <PeriodNavToolbar
         activePeriod="calendar"
         onShift={(dir) => setActiveDate(calendarMode === 'month' ? shiftCalendarMonth(activeDate, dir) : addDaysIso(activeDate, rangeDays * dir))}
       />
       {/* Flow Calendar Control Strip */}
-      <div className="dp-card dp-stack" style={{ padding: 12, gap: 10 }}>
+      <div className="dp-card dp-stack" style={{ padding: isPhone ? 10 : 12, gap: isPhone ? 8 : 10 }}>
         <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
           <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-            <h2 style={{ fontSize: '1.2rem' }}>Flow Calendar</h2>
+            <h2 style={{ fontSize: isPhone ? '1.05rem' : '1.2rem', margin: 0 }}>Flow Calendar</h2>
             <span className="dp-muted" style={{ fontSize: '0.82rem' }}>
               {calendarMode === 'month'
                 ? formatDateLocalized(activeDate, settings.locale, { month: 'long', year: 'numeric' })
@@ -748,33 +763,48 @@ export const FlowCalendarView: React.FC = () => {
           </div>
 
           <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-            <div className="dp-row" style={{ gap: 4 }}>
-              <button
-                type="button"
-                className={`dp-btn dp-btn-sm ${calendarMode === 'timeline' ? 'dp-btn-primary' : ''}`}
-                onClick={() => setCalendarMode('timeline')}
-              >
-                Timeline
+            {isPhone ? (
+              <SegmentedTabs<'timeline' | 'month' | 'agenda'>
+                label="Calendar view"
+                value={calendarMode}
+                onChange={setCalendarMode}
+                tabs={[
+                  { id: 'timeline', label: 'Timeline' },
+                  { id: 'month', label: 'Month', icon: <CalendarIcon size={14} aria-hidden="true" /> },
+                  { id: 'agenda', label: 'Agenda', icon: <List size={14} aria-hidden="true" />, badge: calendarMode === 'agenda' ? agendaOccurrences.length : undefined },
+                ]}
+              />
+            ) : (
+              <div className="dp-row" style={{ gap: 4 }}>
+                <button
+                  type="button"
+                  className={`dp-btn dp-btn-sm ${calendarMode === 'timeline' ? 'dp-btn-primary' : ''}`}
+                  onClick={() => setCalendarMode('timeline')}
+                >
+                  Timeline
+                </button>
+                <button
+                  type="button"
+                  className={`dp-btn dp-btn-sm ${calendarMode === 'month' ? 'dp-btn-primary' : ''}`}
+                  onClick={() => setCalendarMode('month')}
+                >
+                  <CalendarIcon size={13} /> Month
+                </button>
+                <button
+                  type="button"
+                  className={`dp-btn dp-btn-sm ${calendarMode === 'agenda' ? 'dp-btn-primary' : ''}`}
+                  onClick={() => setCalendarMode('agenda')}
+                >
+                  <List size={13} /> Agenda{calendarMode === 'agenda' ? ` (${agendaOccurrences.length})` : ''}
+                </button>
+              </div>
+            )}
+            {!isPhone && (
+              <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => openNewEvent(activeDate)}>
+                <Plus size={14} /> New Event
               </button>
-              <button
-                type="button"
-                className={`dp-btn dp-btn-sm ${calendarMode === 'month' ? 'dp-btn-primary' : ''}`}
-                onClick={() => setCalendarMode('month')}
-              >
-                <CalendarIcon size={13} /> Month
-              </button>
-              <button
-                type="button"
-                className={`dp-btn dp-btn-sm ${calendarMode === 'agenda' ? 'dp-btn-primary' : ''}`}
-                onClick={() => setCalendarMode('agenda')}
-              >
-                <List size={13} /> Agenda{calendarMode === 'agenda' ? ` (${agendaOccurrences.length})` : ''}
-              </button>
-            </div>
-            <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => openNewEvent(activeDate)}>
-              <Plus size={14} /> New Event
-            </button>
-            {(!smallScreen || !compactHeader) && <button
+            )}
+            {(!smallScreen && !isPhone || !compactHeader) && <button
               type="button"
               className={`dp-btn dp-btn-sm ${verticalScrollMode === 'full_page' ? 'dp-btn-primary' : ''}`}
               title="Toggle between showing the entire calendar seamlessly on the page vs. scrolling vertically inside a fixed box"
@@ -782,7 +812,7 @@ export const FlowCalendarView: React.FC = () => {
             >
               {verticalScrollMode === 'full_page' ? '↕ Full Page' : '↕ Inner Scroll'}
             </button>}
-            {calendarMode === 'timeline' && (!smallScreen || !compactHeader) && (
+            {calendarMode === 'timeline' && ((!smallScreen && !isPhone) || !compactHeader) && (
               <button
                 type="button"
                 className={`dp-btn dp-btn-sm ${horizontalScrollMode === 'fit' ? 'dp-btn-primary' : ''}`}
@@ -1136,40 +1166,18 @@ export const FlowCalendarView: React.FC = () => {
                   ))}
                 </select>
               </label>
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Custom (m):</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={240}
-                  className="dp-input"
-                  style={{ width: 68 }}
-                  value={gridStepMin}
-                  onChange={(e) => setGridStepMin(Number(e.target.value) || 15)}
-                />
-              </label>
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Hours:</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={23}
-                  className="dp-input"
-                  style={{ width: 54 }}
-                  value={visibleStartHour}
-                  onChange={(e) => updateCalPrefs({ visibleStartHour: Math.max(0, Math.min(23, Number(e.target.value) || 0)) })}
-                />
-                <span>–</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={24}
-                  className="dp-input"
-                  style={{ width: 54 }}
-                  value={visibleEndHour}
-                  onChange={(e) => updateCalPrefs({ visibleEndHour: Math.max(1, Math.min(24, Number(e.target.value) || 24)) })}
-                />
-              </label>
+              <div style={{ width: 112 }}>
+                <IntegerInput label="Custom (m)" min={1} max={240} value={gridStepMin} onCommit={(v) => { if (v !== null) setGridStepMin(v); }} />
+              </div>
+              <div className="dp-row" style={{ gap: 4, alignItems: 'flex-end' }}>
+                <div style={{ width: 88 }}>
+                  <IntegerInput label="Start hour" min={0} max={23} value={visibleStartHour} onCommit={(v) => { if (v !== null) updateCalPrefs({ visibleStartHour: v }); }} />
+                </div>
+                <span style={{ paddingBottom: 10 }}>–</span>
+                <div style={{ width: 88 }}>
+                  <IntegerInput label="End hour" min={1} max={24} value={visibleEndHour} onCommit={(v) => { if (v !== null) updateCalPrefs({ visibleEndHour: v }); }} />
+                </div>
+              </div>
               <label className="dp-row" style={{ gap: 4 }}>
                 <span className="dp-muted">Overlap Policy:</span>
                 <select
@@ -1277,16 +1285,16 @@ export const FlowCalendarView: React.FC = () => {
                 {n}d
               </button>
             ))}
-            <input
-              aria-label="Custom range days (1 to 62)"
-              type="number"
-              min={1}
-              max={62}
-              className="dp-input"
-              style={{ width: 62, padding: '3px 6px' }}
-              value={rangeDays}
-              onChange={(e) => setRangeDays(Math.max(1, Math.min(62, Number(e.target.value) || 7)))}
-            />
+            <div style={{ width: 84 }}>
+              <IntegerInput
+                label="Custom range days (1 to 62)"
+                hideLabel
+                min={1}
+                max={62}
+                value={rangeDays}
+                onCommit={(v) => { if (v !== null) setRangeDays(v); }}
+              />
+            </div>
           </div>
 
           <select
@@ -1520,7 +1528,7 @@ export const FlowCalendarView: React.FC = () => {
                       key={ev.id}
                       onClick={(e) => {
                         e.stopPropagation();
-                        openEditEvent(ev, cell.iso);
+                        openEventFocus(ev, cell.iso);
                       }}
                       style={{
                         fontSize: '0.7rem',
@@ -1558,6 +1566,7 @@ export const FlowCalendarView: React.FC = () => {
               return (
                 <div
                   key={`${ev.id}-${item.occurrenceDate}-${idx}`}
+                  data-testid={`calendar-agenda-item-${ev.id}`}
                   className="dp-card dp-between"
                   style={{
                     padding: '10px 12px',
@@ -1566,7 +1575,7 @@ export const FlowCalendarView: React.FC = () => {
                     gap: 8,
                     cursor: 'pointer',
                   }}
-                  onClick={() => openEditEvent(ev, item.occurrenceDate)}
+                  onClick={() => openEventFocus(ev, item.occurrenceDate)}
                 >
                   <div className="dp-stack" style={{ gap: 2 }}>
                     <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -1711,7 +1720,7 @@ export const FlowCalendarView: React.FC = () => {
                   {allDayEvs.map(({ event }) => (
                     <div
                       key={event.id}
-                      onClick={() => openEditEvent(event, d)}
+                      onClick={() => openEventFocus(event, d)}
                       style={{
                         marginTop: 3,
                         padding: '2px 6px',
@@ -1942,7 +1951,7 @@ export const FlowCalendarView: React.FC = () => {
                               });
                               return;
                             }
-                            openEditEvent(pos.event, pos.occurrenceDate);
+                            openEventFocus(pos.event, pos.occurrenceDate);
                           }}
                         >
                           <div className="dp-between" style={{ gap: 4 }}>
@@ -2137,13 +2146,184 @@ export const FlowCalendarView: React.FC = () => {
         </div>
       </div>
 
+      {/* Phone Mode Floating Action Button — positioned strictly above measured shell bottom insets */}
+      {isPhone && (
+        <button
+          type="button"
+          className="dp-phone-fab"
+          aria-label="New calendar event"
+          data-testid="calendar-phone-fab"
+          onClick={() => openNewEvent(activeDate)}
+        >
+          <Plus size={20} aria-hidden="true" /> New
+        </button>
+      )}
+
+      {/* Focused Event Details Sheet (Phone Mode — Prompt 2.1 Checkpoint G) */}
+      <ModalDialog
+        open={Boolean(focusedEvent)}
+        onClose={() => setFocusedEvent(null)}
+        sheet
+        title={focusedEvent ? `${focusedEvent.ev.payload.emoji ? `${focusedEvent.ev.payload.emoji} ` : ''}${focusedEvent.ev.title}` : 'Event Details'}
+        footer={
+          focusedEvent ? (
+            <div className="dp-between" style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="dp-btn dp-btn-danger dp-btn-sm"
+                onClick={async () => {
+                  const target = focusedEvent;
+                  setFocusedEvent(null);
+                  if (target.ev.recurrence) {
+                    setPendingScopeEdit({ masterId: target.ev.id, occDate: target.occDate, mode: 'delete' });
+                    return;
+                  }
+                  await softDeleteRecord(target.ev.id);
+                  pushToast('Moved event to Trash', { canUndo: true });
+                }}
+              >
+                Move to Trash
+              </button>
+              <div className="dp-row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={async () => {
+                    const target = focusedEvent;
+                    setFocusedEvent(null);
+                    await createRecord<CalendarEventPayload>(
+                      'event',
+                      `${target.ev.title} (Copy)`,
+                      { ...target.ev.payload, startDate: target.occDate, endDate: target.occDate },
+                      { color: target.ev.color, category: target.ev.category, sharedWithAll: target.ev.sharedWithAll, isImportant: target.ev.isImportant }
+                    );
+                    pushToast(`Duplicated "${target.ev.title}"`, { canUndo: true });
+                  }}
+                >
+                  <Copy size={13} /> Duplicate
+                </button>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-primary dp-btn-sm"
+                  onClick={() => {
+                    const target = focusedEvent;
+                    setFocusedEvent(null);
+                    openEditEvent(target.ev, target.occDate);
+                  }}
+                >
+                  Edit Event
+                </button>
+              </div>
+            </div>
+          ) : undefined
+        }
+      >
+        {focusedEvent && (
+          <div className="dp-stack" style={{ gap: 10 }} data-testid="calendar-event-detail-sheet">
+            <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <span className="dp-pill">{focusedEvent.ev.category || 'Personal'}</span>
+              {focusedEvent.ev.payload.eventStatus && <span className="dp-pill">{focusedEvent.ev.payload.eventStatus}</span>}
+              {focusedEvent.ev.recurrence && <span className="dp-pill">🔁 Repeats {focusedEvent.ev.recurrence.freq}</span>}
+              {focusedEvent.ev.isImportant && <span className="dp-pill">★ Important</span>}
+            </div>
+            <div className="dp-card dp-stack" style={{ padding: 10, gap: 4 }}>
+              <strong>
+                {formatDateLocalized(focusedEvent.occDate, settings.locale, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
+              </strong>
+              <span className="dp-muted" style={{ fontSize: '0.88rem' }}>
+                {focusedEvent.ev.payload.allDay
+                  ? 'All day'
+                  : `${formatTimeDisplay(focusedEvent.ev.payload.startTime || '09:00', settings.timeFormat)} – ${formatTimeDisplay(focusedEvent.ev.payload.endTime || '10:00', settings.timeFormat)}`}
+                {focusedEvent.ev.payload.timeZone && !focusedEvent.ev.payload.floating ? ` · ${focusedEvent.ev.payload.timeZone}` : ''}
+              </span>
+              {focusedEvent.ev.payload.location && <span style={{ fontSize: '0.86rem' }}>📍 {focusedEvent.ev.payload.location}</span>}
+              {focusedEvent.ev.payload.notes && <p style={{ margin: '4px 0 0', fontSize: '0.86rem', whiteSpace: 'pre-wrap' }}>{focusedEvent.ev.payload.notes}</p>}
+            </div>
+            <RelatedRecordsPanel
+              record={focusedEvent.ev}
+              compact
+              defaultNoteDateIso={focusedEvent.occDate}
+              onNavigate={() => setFocusedEvent(null)}
+            />
+          </div>
+        )}
+      </ModalDialog>
+
       {/* Event Editor Modal — Progressive Disclosure (Section 08.01) */}
       <ModalDialog
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
+        sheet={isPhone}
         title={editingId ? 'Edit Calendar Event' : 'New Calendar Event'}
+        footer={
+          <div className="dp-between" style={{ width: '100%', flexWrap: 'wrap', gap: 8 }}>
+            {editingId ? (
+              <div className="dp-row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-danger dp-btn-sm"
+                  onClick={async () => {
+                    const existing = events.find((ev) => ev.id === editingId);
+                    if (existing?.recurrence) {
+                      setEditorOpen(false);
+                      setPendingScopeEdit({ masterId: editingId, occDate: editingOccDate, mode: 'delete' });
+                      return;
+                    }
+                    await softDeleteRecord(editingId);
+                    setEditorOpen(false);
+                    pushToast('Moved event to Trash', { canUndo: true });
+                  }}
+                >
+                  Move to Trash
+                </button>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={async () => {
+                    await createRecord<CalendarEventPayload>(
+                      'event',
+                      `${title.trim() || 'Event'} (Copy)`,
+                      {
+                        startDate,
+                        endDate: endDate >= startDate ? endDate : startDate,
+                        startTime: allDay ? undefined : startTime,
+                        endTime: allDay ? undefined : endTime,
+                        allDay,
+                        floating,
+                        timeZone,
+                        style,
+                        emoji,
+                        eventStatus,
+                        importance,
+                        location: location.trim() || undefined,
+                        url: url.trim() || undefined,
+                        notes: notes.trim() || undefined,
+                        remindersMin: reminderLeadMin >= 0 ? [reminderLeadMin] : [],
+                      },
+                      { color, category, sharedWithAll, sharedWithProfileIds, isImportant }
+                    );
+                    setEditorOpen(false);
+                    pushToast(`Duplicated "${title.trim()}"`, { canUndo: true });
+                  }}
+                >
+                  <Copy size={14} /> Duplicate
+                </button>
+              </div>
+            ) : (
+              <span />
+            )}
+            <div className="dp-row" style={{ gap: 6 }}>
+              <button type="button" className="dp-btn" onClick={() => setEditorOpen(false)}>
+                Cancel
+              </button>
+              <button type="submit" form="dp-cal-event-form" className="dp-btn dp-btn-primary">
+                Save Event
+              </button>
+            </div>
+          </div>
+        }
       >
-        <form className="dp-stack" onSubmit={guardForm('form-1', handleSaveEvent)}>
+        <form id="dp-cal-event-form" className="dp-stack" onSubmit={guardForm('form-1', handleSaveEvent)}>
           {/* Editable Templates */}
           <div className="dp-row" style={{ gap: 6 }}>
             {EVENT_TEMPLATES.map((tpl) => (
@@ -2407,19 +2587,17 @@ export const FlowCalendarView: React.FC = () => {
                   ▶
                 </button>
               </label>
-              <label className="dp-row" style={{ gap: 5 }}>
-                <span className="dp-muted">Vol % (blank = default {settings.notificationPrefs.volume}%):</span>
-                <input
-                  type="number"
+              <div style={{ width: 150 }}>
+                <PercentageInput
+                  label={`Vol % (blank = ${settings.notificationPrefs.volume}%)`}
                   min={0}
                   max={100}
+                  allowEmpty
                   placeholder={String(settings.notificationPrefs.volume)}
-                  className="dp-input"
-                  style={{ width: 68, padding: '3px 6px' }}
-                  value={evCustomVolume}
-                  onChange={(e) => setEvCustomVolume(e.target.value)}
+                  value={evCustomVolume.trim() === '' ? null : Number(evCustomVolume)}
+                  onCommit={(v) => setEvCustomVolume(v === null ? '' : String(v))}
                 />
-              </label>
+              </div>
             </div>
           </div>
 
@@ -2506,18 +2684,9 @@ export const FlowCalendarView: React.FC = () => {
               </div>
 
               <div className="dp-grid-3" style={{ gap: 8 }}>
-                <label className="dp-stack" style={{ gap: 4 }}>
-                  <span className="dp-muted">Prep Buffer (m)</span>
-                  <input type="number" min={0} max={180} className="dp-input" value={prepMin} onChange={(e) => setPrepMin(Number(e.target.value) || 0)} />
-                </label>
-                <label className="dp-stack" style={{ gap: 4 }}>
-                  <span className="dp-muted">Travel Buffer (m)</span>
-                  <input type="number" min={0} max={180} className="dp-input" value={travelMin} onChange={(e) => setTravelMin(Number(e.target.value) || 0)} />
-                </label>
-                <label className="dp-stack" style={{ gap: 4 }}>
-                  <span className="dp-muted">Decompress (m)</span>
-                  <input type="number" min={0} max={180} className="dp-input" value={decompressMin} onChange={(e) => setDecompressMin(Number(e.target.value) || 0)} />
-                </label>
+                <IntegerInput label="Prep Buffer (m)" min={0} max={180} value={prepMin} onCommit={(v) => { if (v !== null) setPrepMin(v); }} />
+                <IntegerInput label="Travel Buffer (m)" min={0} max={180} value={travelMin} onCommit={(v) => { if (v !== null) setTravelMin(v); }} />
+                <IntegerInput label="Decompress (m)" min={0} max={180} value={decompressMin} onCommit={(v) => { if (v !== null) setDecompressMin(v); }} />
               </div>
 
               <div className="dp-grid-2" style={{ gap: 8 }}>
@@ -2544,7 +2713,9 @@ export const FlowCalendarView: React.FC = () => {
                   {recurFreq !== 'none' && (
                     <>
                       <span>Every</span>
-                      <input type="number" min={1} max={99} className="dp-input" style={{ width: 64 }} value={recurInterval} onChange={(e) => setRecurInterval(Number(e.target.value) || 1)} />
+                      <div style={{ width: 84 }}>
+                        <IntegerInput label="Repeat interval" hideLabel min={1} max={99} value={recurInterval} onCommit={(v) => { if (v !== null) setRecurInterval(v); }} />
+                      </div>
                       <label className="dp-row">
                         <input type="checkbox" checked={recurSkipWeekends} onChange={(e) => setRecurSkipWeekends(e.target.checked)} />
                         <span>Skip weekends</span>
@@ -2593,72 +2764,6 @@ export const FlowCalendarView: React.FC = () => {
               />
             ) : null;
           })()}
-
-          <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
-            {editingId ? (
-              <div className="dp-row" style={{ gap: 6 }}>
-                <button
-                  type="button"
-                  className="dp-btn dp-btn-danger"
-                  onClick={async () => {
-                    const existing = events.find((ev) => ev.id === editingId);
-                    if (existing?.recurrence) {
-                      setEditorOpen(false);
-                      setPendingScopeEdit({ masterId: editingId, occDate: editingOccDate, mode: 'delete' });
-                      return;
-                    }
-                    await softDeleteRecord(editingId);
-                    setEditorOpen(false);
-                    pushToast('Moved event to Trash', { canUndo: true });
-                  }}
-                >
-                  Move to Trash
-                </button>
-                <button
-                  type="button"
-                  className="dp-btn"
-                  onClick={async () => {
-                    await createRecord<CalendarEventPayload>(
-                      'event',
-                      `${title.trim() || 'Event'} (Copy)`,
-                      {
-                        startDate,
-                        endDate: endDate >= startDate ? endDate : startDate,
-                        startTime: allDay ? undefined : startTime,
-                        endTime: allDay ? undefined : endTime,
-                        allDay,
-                        floating,
-                        timeZone,
-                        style,
-                        emoji,
-                        eventStatus,
-                        importance,
-                        location: location.trim() || undefined,
-                        url: url.trim() || undefined,
-                        notes: notes.trim() || undefined,
-                        remindersMin: reminderLeadMin >= 0 ? [reminderLeadMin] : [],
-                      },
-                      { color, category, sharedWithAll, sharedWithProfileIds, isImportant }
-                    );
-                    setEditorOpen(false);
-                    pushToast(`Duplicated "${title.trim()}"`, { canUndo: true });
-                  }}
-                >
-                  <Copy size={14} /> Duplicate
-                </button>
-              </div>
-            ) : (
-              <span />
-            )}
-            <div className="dp-row">
-              <button type="button" className="dp-btn" onClick={() => setEditorOpen(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="dp-btn dp-btn-primary">
-                Save Event
-              </button>
-            </div>
-          </div>
         </form>
       </ModalDialog>
 
@@ -2666,6 +2771,7 @@ export const FlowCalendarView: React.FC = () => {
       <ModalDialog
         open={Boolean(pendingScopeEdit)}
         onClose={() => setPendingScopeEdit(null)}
+        sheet={isPhone}
         title={pendingScopeEdit?.mode === 'delete' ? 'Delete Recurring Event — Choose Scope' : 'Edit Recurring Event — Choose Scope'}
       >
         <p className="dp-muted" style={{ margin: 0 }}>
@@ -2710,7 +2816,7 @@ export const FlowCalendarView: React.FC = () => {
       </ModalDialog>
 
       {/* Conflict Inspector Modal (Section 07.02) */}
-      <ModalDialog open={conflictOpen} onClose={() => setConflictOpen(false)} title="Conflict Inspector">
+      <ModalDialog open={conflictOpen} onClose={() => setConflictOpen(false)} sheet={isPhone} title="Conflict Inspector">
         {allConflicts.length === 0 ? (
           <p className="dp-muted">No overlapping time windows in the current range.</p>
         ) : (
@@ -2745,6 +2851,7 @@ export const FlowCalendarView: React.FC = () => {
       <ModalDialog
         open={Boolean(previewDateIso)}
         onClose={() => setPreviewDateIso(null)}
+        sheet={isPhone}
         title={previewDateIso ? `Day Agenda · ${formatDateLocalized(previewDateIso, settings.locale, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}` : 'Day Agenda'}
         footer={
           previewDateIso ? (
@@ -2815,6 +2922,7 @@ export const FlowCalendarView: React.FC = () => {
       <ModalDialog
         open={Boolean(dateContextMenu)}
         onClose={() => setDateContextMenu(null)}
+        sheet={isPhone}
         title={dateContextMenu ? `Actions for ${dateContextMenu.dateIso}` : 'Date Actions'}
       >
         {dateContextMenu && (
