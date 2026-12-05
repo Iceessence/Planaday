@@ -4,7 +4,7 @@
   "repository": "Iceessence/Planaday",
   "versioning": {
     "seriesMajor": 5,
-    "completedConsolidatedPrompt": 0,
+    "completedConsolidatedPrompt": 1,
     "phaseOneCompletionBatch": "1.14",
     "finalPrompt": 32,
     "finalVersion": "6.0.0"

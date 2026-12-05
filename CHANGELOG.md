@@ -4,6 +4,13 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.0] — December 5, 2026 — Phase 01 milestone
+
+- Completes Consolidated Prompt 01 (Phase 01 sub-prompts 1.1–1.14). The [Phase 01 changelog](docs/development-program/PHASE_01_CHANGELOG.md) summarizes every 5.0.x release by subsystem.
+- The release notes list the integrated checks of the exact signed Android, Windows and server candidates.
+- Data, sign-ins, settings, pending changes, the Android package and signer and the Windows storage origin carry over from 5.0.x.
+- Owner physical-device and TrueNAS acceptance follow publication and are pending.
+
 ## [5.0.33] — December 4, 2026 — Windows version reporting and release verification
 
 - The Windows desktop bridge reports the version of the running portable package.

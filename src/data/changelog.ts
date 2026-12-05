@@ -14,6 +14,28 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.0',
+    date: '2026-12-05',
+    title: 'Phase 01 milestone: data preservation, recovery and reliability',
+    highlights: [
+      'Planaday 5.1.0 completes the first development phase. It brings together the 5.0.x improvements to data preservation, Android signing, Windows storage, alarms and timers, synchronization, connections, music, Smart Home, backup and recovery, and software updates.',
+      'Release checks cover the exact Android, Windows and server builds that are published. The release notes list each check and anything still waiting for testing on your own devices.',
+    ],
+    bugFixes: [
+      'Included from Phase 01: deleted or disabled alarms no longer ring, and alarms are delivered on time with exact scheduling and full-screen presentation.',
+      'Included from Phase 01: Android updates keep your data because every release uses the same permanent signing certificate, and the Windows app always opens the same storage.',
+      'Included from Phase 01: restoring a backup keeps your current connections and sign-ins, and LAN and Tailscale addresses stay saved.',
+    ],
+    performanceAndSync: [],
+    mobileAndUx: [],
+    storageAndData: [
+      'Your data, sign-ins, settings and pending changes carry over from 5.0.x. The Android package, its signing certificate and the Windows storage location are unchanged.',
+    ],
+    knownLimitations: [
+      'Testing on your own phone, computer and TrueNAS server follows publication and is pending.',
+    ],
+  },
+  {
     version: '5.0.33',
     date: '2026-12-04',
     title: 'Windows version reporting and release verification',
