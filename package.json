@@ -43,7 +43,7 @@
     "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "temporal-polyfill": "^0.3.0",
+    "temporal-polyfill": "^1.0.9",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
