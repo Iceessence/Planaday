@@ -21,6 +21,11 @@
 //
 // Prompt 2.2 completed the rollout: every view is dedicated. tests/phoneModeModules22.test.tsx keeps it that way;
 // a new view must arrive with its Phone presentation.
+//
+// Prompt 2.4 (UX-24-G1): "dedicated" above means the view fits a phone with the shared Phone pieces; most views still
+// show their desktop screen in one column. A view whose Phone screen was designed for the phone from the start (its
+// own lists, one-tap actions, focused detail sheets, secondary tools in a menu) carries `redesign`, describing that
+// screen. docs/development-program/UI_REDESIGN_LEDGER.md records the status of every view.
 
 import type { NavView } from './types';
 
@@ -38,7 +43,12 @@ export interface PhoneModuleEntry {
   completes: '2.1' | '2.2';
   /** The view shows its own Phone primary action (PhoneFab), so the shell's Quick Capture button steps aside. */
   primaryAction?: boolean;
+  /** Prompt 2.4: the purpose-designed Phone screen, in its own words; absent while the view is the fitted desktop screen. */
+  redesign?: string;
 }
+
+/** Prompt 2.4: marks a view whose Phone screen is purpose-designed. */
+const redesigned = (entry: PhoneModuleEntry, screen: string): PhoneModuleEntry => ({ ...entry, redesign: screen });
 
 
 const done = (layout: PhoneLayoutPattern, scope: string, primaryAction = false): PhoneModuleEntry =>
@@ -50,7 +60,8 @@ export const PHONE_MODULE_MATRIX: Record<NavView, PhoneModuleEntry> = {
   clock: { presentation: 'dedicated', layout: 'clock', scope: 'Clock tabs: Alarms, Clock, Timers, Stopwatch, Focus', completes: '2.1' },
   timers: { presentation: 'dedicated', layout: 'clock', scope: 'Clock tabs', completes: '2.1' },
   stopwatch: { presentation: 'dedicated', layout: 'clock', scope: 'Clock tabs', completes: '2.1' },
-  chores: done('list', 'New chore sheet with sticky Cancel/Add and draft protection, searchable creatable rooms (2.1), Room Health and Sort & filter under disclosures, chore settings, completion, rescheduling and history in sheets', true),
+  chores: redesigned(done('list', 'New chore sheet with sticky Cancel/Add and draft protection, searchable creatable rooms (2.1), Room Health and Sort & filter under disclosures, chore settings, completion, rescheduling and history in sheets', true),
+    'Due (overdue, then today), Upcoming by day, Rooms and All as lists; a Done button on every chore; room health as room shortcuts, and each room with its chores and Rename; the chore’s full card (another date, reschedule, history, checklist) in a focused sheet; replay, export, Sort & filter and settings in the menu'),
   calendar: done('calendar', 'Calendar shell (2.1), focused event sheet, event editor as a protected sheet with sticky Save/Cancel, discard confirmation on Cancel, swipe and Back, and Save held while a number is invalid', true),
   settings: done('settings', 'Nested Settings: section list, then one section at a time with Back; every section stacks to one column with no sideways scrolling; numeric preferences on shared integer fields and the planner name saved once when its field is left'),
   all_in_one: done('dashboard', 'Planning surfaces stacked one per row with Add to Today as the primary action; no sideways scrolling', true),
@@ -60,7 +71,8 @@ export const PHONE_MODULE_MATRIX: Record<NavView, PhoneModuleEntry> = {
   digital_planner: done('tool', 'Planner book, page tabs and page editor stacked to the screen width; ring count on a shared integer field saved once when it is left'),
   planner: done('tool', 'Paper planner spreads fit the screen width with no sideways scrolling'),
   task_calendar: done('tool', 'Stacked rules, context chips in one scrolling row, quick-schedule form whose Schedule waits for a valid estimate'),
-  tasks: done('list', 'New task sheet with draft protection, Sort & filter under a disclosure, task cards, completion review as a sheet with sticky Save/Cancel', true),
+  tasks: redesigned(done('list', 'New task sheet with draft protection, Sort & filter under a disclosure, task cards, completion review as a sheet with sticky Save/Cancel', true),
+    'Today (overdue, earlier, today), Upcoming by day, Inbox, Projects, All and Done as lists; a check on every task; quick add to the list in view; the task’s full controls in a focused sheet; board columns one at a time, Task Calendar, carry-forward, Sort & filter and settings in the menu'),
   history: done('list', 'Summary tiles two across; event reviews, chore punctuality and focus history stacked as one scrolling column; no numeric entry'),
   reports: done('dashboard', 'Period buttons and filters first; summary tiles two across; focus analysis stacked; the laboratory report and summary digest one tap away under disclosures'),
   events: done('list', 'Add occasion form above the list with month, day and birth year on shared fields that hold Add while invalid; categories in one scrolling row; occasion and countdown editors are protected sheets'),

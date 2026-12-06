@@ -82,9 +82,16 @@ describe('Prompt 2.4 Layout Explorer comparison ledger', () => {
     for (const module of LAYOUT_MODULES) {
       const first = PHONE_MODULE_MATRIX[module.views[0] as NavView];
       const entry = comparisonEntry(module.id, 'phone');
+      if (first.redesign) {
+        // Prompt 2.4: a purpose-designed Phone screen is described as itself.
+        expect(entry.aspects.mainScreen).toContain(first.redesign.slice(1, 40));
+        expect(entry.aspects.status).toContain('Prompt 2.4');
+        continue;
+      }
       const scope = first.scope.replace(/\s*\(2\.\d\)/g, '');
       expect(entry.aspects.mainScreen).toContain(scope.charAt(0).toUpperCase() + scope.slice(1, 40));
       expect(entry.aspects.status).toContain(`(${first.layout})`);
+      expect(entry.aspects.status).toContain('not built yet');
     }
   });
 

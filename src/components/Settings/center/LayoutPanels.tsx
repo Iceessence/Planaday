@@ -223,7 +223,7 @@ export const Recommendations: React.FC<{ module?: LayoutModuleId }> = ({ module 
 export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: PresentationModeId }> = ({ module, mode }) => {
   const layout = useLayout();
   const customization = layout.customizationFor(module, mode);
-  const elements = surfaceForModule(module);
+  const elements = surfaceForModule(module, mode);
   const exposable = settingsForModule(module).filter(setting => setting.localExposure);
   const [confirmReset, setConfirmReset] = useState(false);
   const save = (next: ModuleCustomization) => void layout.saveCustomization(module, mode, next);
@@ -233,9 +233,11 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
   return (
     <div className="dp-stack dp-module-customizer" data-testid="module-customizer" data-module={module} style={{ gap: 12 }}>
       <p className="dp-muted" style={{ margin: 0 }}>Changes apply to {LAYOUT_MODULES.find(m => m.id === module)?.label} in the {modeLabel(mode)} layout on this device, and show at once.</p>
-      <SelectInput label="Preset" value={customization.preset ?? 'recommended'}
-        options={PRESETS.map(preset => ({ value: preset.id, label: `${preset.label} — ${preset.description}` }))}
-        onChange={preset => save({ ...customization, preset: preset as PresetId })} />
+      {elements.length > 0 && (
+        <SelectInput label="Preset" value={customization.preset ?? 'recommended'}
+          options={PRESETS.map(preset => ({ value: preset.id, label: `${preset.label} — ${preset.description}` }))}
+          onChange={preset => save({ ...customization, preset: preset as PresetId })} />
+      )}
 
       {elements.length > 0 ? (
         <fieldset className="dp-stack" style={{ gap: 6, border: 0, padding: 0, margin: 0 }}>
@@ -267,7 +269,7 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
           </p>
         </fieldset>
       ) : (
-        <p className="dp-muted" style={{ margin: 0 }}>This module has no optional sections or buttons to arrange yet; its preset and settings access apply.</p>
+        <p className="dp-muted" style={{ margin: 0 }} data-testid="module-customizer-no-elements">In the {modeLabel(mode)} layout this screen has no sections or buttons to show, hide or move; how the module reaches its settings applies.</p>
       )}
 
       <SelectInput label="Settings inside this module" value={exposure}
@@ -289,8 +291,10 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
           })}
         </fieldset>
       )}
-      <SelectInput label="Spacing" value={customization.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]}
-        onChange={density => save({ ...customization, density: density as 'comfortable' | 'compact' })} />
+      {elements.length > 0 && (
+        <SelectInput label="Spacing" value={customization.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]}
+          onChange={density => save({ ...customization, density: density as 'comfortable' | 'compact' })} />
+      )}
       <div className="dp-row" style={{ gap: 8 }}>
         <button type="button" className="dp-btn dp-btn-sm" onClick={() => setConfirmReset(true)} disabled={Object.keys(customization).length === 0}>
           <RotateCcw size={14} aria-hidden="true" /> Reset this screen

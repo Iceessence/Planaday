@@ -332,8 +332,8 @@ const APP_FIELDS: ReadonlyArray<{ id: keyof typeof MODE_PROFILES.simple; label: 
   { id: 'tradeoffs', label: 'Tradeoffs', groups: [] },
 ];
 
-function customizationRows(module: LayoutModuleId, customization: ModuleCustomization) {
-  const elements = surfaceForModule(module);
+function customizationRows(module: LayoutModuleId, customization: ModuleCustomization, mode: PresentationModeId) {
+  const elements = surfaceForModule(module, mode);
   const rows = elements.map(element => {
     const visible = isElementVisible(element, customization);
     const place = PLACEMENTS.find(item => item.id === elementPlacement(element, customization))?.label ?? '';
@@ -405,8 +405,8 @@ const Compare: React.FC<{
         const own = (ownCustomizations[key] ?? {}) as ModuleCustomization;
         const base = { shell: currentMode, module, moduleOverrides: { ...overrides } };
         return [
-          { key: 'default', title: 'Default', mode: currentMode, module, status: 'delivered', rows: customizationRows(module, {}), preview: { ...base, label: `${layoutModule(module).label} default` } },
-          { key: 'custom', title: 'Your customization', mode: currentMode, module, status: 'current', rows: customizationRows(module, own), preview: { ...base, customizations: { [key]: own }, label: `${layoutModule(module).label} customized` } },
+          { key: 'default', title: 'Default', mode: currentMode, module, status: 'delivered', rows: customizationRows(module, {}, currentMode), preview: { ...base, label: `${layoutModule(module).label} default` } },
+          { key: 'custom', title: 'Your customization', mode: currentMode, module, status: 'current', rows: customizationRows(module, own, currentMode), preview: { ...base, customizations: { [key]: own }, label: `${layoutModule(module).label} customized` } },
         ];
       }
       case 'modules':

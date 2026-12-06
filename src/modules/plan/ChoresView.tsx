@@ -1,6 +1,6 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, CalendarPlus, Check, Copy, Download, History, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, ChevronLeft, Copy, Download, History, Pause, Pencil, Play, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { IsolatedItem } from '../../components/Common/ErrorBoundaries';
 import { CreatableCombobox, IntegerInput, TextInput, type ComboboxOption } from '../../components/Common/Fields';
@@ -17,7 +17,13 @@ import { isValidIsoDate, latestCompletion } from '../../core/choreEngine';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
+import { ModuleSettingsAccess, useModuleSettingsEntry } from '../../components/Common/ModuleSettingsAccess';
+import { ModalDialog } from '../../components/Common/ModalDialog';
+import { SegmentedTabs } from '../../components/Common/Mobile';
+import {
+  menuEntriesFor, PhoneDetailSheet, PhoneEmpty, PhoneItemRow, PhoneSearchButton, PhoneSearchField, PhoneSection, PhoneToolbar,
+  PhoneToolbarButton, phoneDayLabel, phoneDayPhrase, SurfaceActionProxy, useModuleSurface, type SurfaceHandler,
+} from '../../components/Common/PhoneKit';
 import { SafeInput } from '../../components/Common/SafeTextEditor';
 import { PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 import { ChoreCompletePanel, ChoreHistoryPanel, ChoreReschedulePanel, describeActionFailure, friendlyChoreDate } from './ChoreActionPanels';
@@ -26,11 +32,23 @@ import '../../styles/fields.css';
 
 type ChorePanelKind = 'complete' | 'reschedule' | 'history';
 const CHORE_PAGE_SIZE = 100;
+/** Prompt 2.4: the Phone screen's lists. */
+type PhoneChoreSegment = 'due' | 'upcoming' | 'rooms' | 'all';
 
 export const ChoresView: React.FC = () => {
   const { settings, patchSettings, records, logicalToday, activeDate, pushToast } = useApp();
   const isPhone = usePhoneMode();
   const [addOpen, setAddOpen] = useState(false);
+  // Prompt 2.4 (UX-24-G2): the Phone screen's own state and the user's Module customization for it.
+  const surface = useModuleSurface('chores');
+  const settingsEntry = useModuleSettingsEntry('chores');
+  const [phoneSegment, setPhoneSegment] = useState<PhoneChoreSegment>('due');
+  const [phoneRoom, setPhoneRoom] = useState<string | null>(null);
+  const [phoneSearchOpen, setPhoneSearchOpen] = useState(false);
+  const [phoneDetailId, setPhoneDetailId] = useState<string | null>(null);
+  const [phoneFiltersOpen, setPhoneFiltersOpen] = useState(false);
+  const [replaySheetOpen, setReplaySheetOpen] = useState(false);
+  const [phoneLimit, setPhoneLimit] = useState(CHORE_PAGE_SIZE);
   // Prompt 2.4: the module's own presentation decides Simple or full capability here.
   const capabilitySettings = useModuleCapabilitySettings();
   const simpleMode = isSimpleMode(capabilitySettings);
@@ -296,6 +314,1180 @@ export const ChoresView: React.FC = () => {
     pushToast('Exported chores CSV');
   };
 
+  // Shared by every layout: the chore card, the New chore form and Sort & filter.
+  const renderChoreCard = (c: LifeRecord<ChorePayload>) => (
+    <IsolatedItem key={c.id} area="Chore" label={c.title ? `“${c.title}”` : 'This chore'} render={() => {
+    const state = freshnessById.get(c.id);
+    if (!state) throw new Error('The chore schedule could not be computed.');
+    return (
+      <div
+        key={c.id}
+        draggable={editingTitleId !== c.id}
+        onDragStart={() => setDragChoreId(c.id)}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={async (e) => {
+          e.preventDefault();
+          if (!dragChoreId || dragChoreId === c.id) return;
+          const ids = filtered.map((x) => x.id);
+          const from = ids.indexOf(dragChoreId);
+          const to = ids.indexOf(c.id);
+          if (from >= 0 && to >= 0) {
+            ids.splice(from, 1);
+            ids.splice(to, 0, dragChoreId);
+            // Write only chores whose position actually changed.
+            const orderById = new Map(filtered.map((x) => [x.id, x.payload.sortOrder]));
+            for (let i = 0; i < ids.length; i++) {
+              if (orderById.get(ids[i]) === i) continue;
+              await updateRecord<ChorePayload>(ids[i], (cur) => ({ ...cur, payload: { ...cur.payload, sortOrder: i } }), { skipUndo: true });
+            }
+            setSortBy('custom');
+            pushToast('Saved custom chore order!');
+          }
+          setDragChoreId(null);
+        }}
+        className="dp-card dp-stack"
+        style={{ padding: 12, gap: 8 }}
+      >
+        <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ flex: 1, minWidth: 200 }}>
+            {editingTitleId === c.id ? (
+              <div className="dp-row" style={{ gap: 4 }}>
+                <input
+                  autoFocus
+                  className="dp-input"
+                  style={{ flex: 1, padding: '4px 8px', fontSize: '0.9rem' }}
+                  aria-label={`Rename chore ${c.title}`}
+                  value={editingTitleDraft}
+                  onChange={(e) => setEditingTitleDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void commitInlineTitleEdit(c);
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setEditingTitleId(null);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="dp-icon-btn dp-btn-primary"
+                  aria-label="Save chore title"
+                  title="Save title"
+                  onClick={() => void commitInlineTitleEdit(c)}
+                >
+                  <Check size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="dp-icon-btn"
+                  aria-label="Cancel renaming chore"
+                  title="Cancel"
+                  onClick={() => setEditingTitleId(null)}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            ) : (
+              <div className="dp-row" style={{ gap: 4 }}>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-ghost"
+                  style={{
+                    padding: '2px 4px',
+                    fontWeight: 700,
+                    border: 'none',
+                    textAlign: 'start',
+                    justifyContent: 'flex-start',
+                  }}
+                  title={
+                    mp.choreTitleClickAction === 'edit_title'
+                      ? 'Click to edit chore title'
+                      : mp.choreTitleClickAction === 'open_details'
+                        ? 'Click to open chore details'
+                        : 'Click to mark done today'
+                  }
+                  onClick={() => {
+                    if (mp.choreTitleClickAction === 'edit_title') {
+                      setEditingTitleId(c.id);
+                      setEditingTitleDraft(c.title);
+                    } else if (mp.choreTitleClickAction === 'open_details') {
+                      setEditingChoreId(editingChoreId === c.id ? null : c.id);
+                    } else {
+                      void completeChoreToday(c);
+                    }
+                  }}
+                >
+                  {c.isImportant ? '★ ' : ''}
+                  {c.title}
+                </button>
+                <button
+                  type="button"
+                  className="dp-icon-btn"
+                  title="Edit chore title"
+                  aria-label={`Edit title for ${c.title}`}
+                  onClick={() => {
+                    setEditingTitleId(c.id);
+                    setEditingTitleDraft(c.title);
+                  }}
+                >
+                  <Pencil size={12} />
+                </button>
+              </div>
+            )}
+            <div className="dp-row" style={{ marginTop: 4 }}>
+              {showChoreAnalytics && <span className="dp-pill">{c.payload.room}</span>}
+              {(c.sharedWithAll || (c.sharedWithProfileIds?.length ?? 0) > 0) && (
+                <span className="dp-pill highlight">🏡 Family</span>
+              )}
+              {showChoreAnalytics && <span className="dp-pill">{state.freshnessPct}% fresh</span>}
+              <span
+                className="dp-pill"
+                style={{ color: state.status === 'overdue' ? 'var(--dp-danger)' : undefined }}
+                title={c.payload.rescheduledFrom ? `Moved from ${c.payload.rescheduledFrom}` : undefined}
+              >
+                {state.status === 'overdue' ? 'Overdue since' : 'Due'} {friendlyChoreDate(state.effectiveDueDate)}
+                {state.effectiveDueDate !== c.payload.nextDueDate && c.payload.snoozedUntil === state.effectiveDueDate ? ' (snoozed)' : ''}
+                {c.payload.rescheduledFrom ? ' (moved)' : ''}
+              </span>
+              {(latestCompletion(c.payload.completions)?.completedDate ?? c.payload.lastCompletedDate) && (
+                <span className="dp-muted" style={{ fontSize: '0.76rem' }}>
+                  Last done {friendlyChoreDate(latestCompletion(c.payload.completions)?.completedDate ?? c.payload.lastCompletedDate)}
+                </span>
+              )}
+              {showChoreAnalytics && <span className="dp-pill">{(c.payload.choreMode ?? 'after_completion').replace('_', ' ')}</span>}
+              {showChoreAnalytics && punctualityById.get(c.id)?.onTimePct !== null && punctualityById.get(c.id)?.onTimePct !== undefined && (
+                <span className="dp-pill highlight">
+                  On-time: {punctualityById.get(c.id)!.onTimePct}% ({punctualityById.get(c.id)!.onTime}/{punctualityById.get(c.id)!.total})
+                </span>
+              )}
+              {showChoreAnalytics && c.payload.linkedSupplies?.length > 0 && (
+                <span className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                  Supplies: {c.payload.linkedSupplies.join(', ')}
+                </span>
+              )}
+            </div>
+            {showChoreAnalytics && mp.showChoreFreshnessBar && (
+              <div className="dp-progress-track" style={{ height: 4, marginTop: 6, maxWidth: 260 }}>
+                <div
+                  className="dp-progress-fill"
+                  style={{
+                    width: `${state.freshnessPct}%`,
+                    background: state.freshnessPct < 40 ? 'var(--dp-danger)' : state.freshnessPct < 70 ? 'var(--dp-warn)' : 'var(--dp-ok)',
+                  }}
+                />
+              </div>
+            )}
+            {showChoreAnalytics && mp.showChoreExplanation && (
+              <div className="dp-muted" style={{ fontSize: '0.76rem', marginTop: 3 }}>
+                {state.explanation}
+              </div>
+            )}
+          </div>
+          <div className="dp-row">
+            {showChoreAnalytics && c.payload.choreMode === 'usage_counter' && (
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() =>
+                  void updateRecord<ChorePayload>(c.id, (cur) => ({
+                    ...cur,
+                    payload: { ...cur.payload, usageCount: (cur.payload.usageCount ?? 0) + 1 },
+                  }))
+                }
+              >
+                Log use ({c.payload.usageCount ?? 0}/{c.payload.usageTarget ?? 5})
+              </button>
+            )}
+            {showChoreAnalytics && (
+            <>
+            <div style={{ width: 84 }} title="Optional actual minutes taken">
+              <IntegerInput
+                label={`Minutes spent on ${c.title}`}
+                hideLabel
+                min={1}
+                max={600}
+                unit="m"
+                value={logChoreMin[c.id] ?? c.estimateMin ?? 15}
+                onCommit={(v) => { if (v !== null) setLogChoreMin((p) => ({ ...p, [c.id]: v })); }}
+              />
+            </div>
+            <label className="dp-row" style={{ gap: 3, fontSize: '0.75rem', cursor: 'pointer' }} title="Mark if distracted while doing this chore">
+              <input
+                type="checkbox"
+                checked={Boolean(logChoreDistracted[c.id])}
+                onChange={(e) => setLogChoreDistracted((p) => ({ ...p, [c.id]: e.target.checked }))}
+              />
+              <span className="dp-muted">Distracted</span>
+            </label>
+            {c.payload.linkedSupplies?.length > 0 && (
+              <label className="dp-row" style={{ gap: 3, fontSize: '0.74rem', cursor: 'pointer' }} title="Deduct 1 unit of linked supplies from Pantry on completion">
+                <input
+                  type="checkbox"
+                  checked={shouldDeductSupplies(c.id)}
+                  onChange={(e) => {
+                    setSupplyDeductOverrides((prev) => ({ ...prev, [c.id]: e.target.checked }));
+                  }}
+                />
+                <span className="dp-muted">Deduct supply</span>
+              </label>
+            )}
+            </>
+            )}
+            <button
+              type="button"
+              className="dp-btn dp-btn-primary dp-btn-sm"
+              onClick={() => void completeChoreToday(c)}
+            >
+              <Check size={14} /> {simpleMode ? 'Done' : 'Done Today'}
+            </button>
+            <button
+              type="button"
+              className={`dp-btn dp-btn-sm ${openPanel?.id === c.id && openPanel.kind === 'complete' ? 'dp-btn-primary' : ''}`}
+              aria-expanded={openPanel?.id === c.id && openPanel.kind === 'complete'}
+              onClick={() => togglePanel(c.id, 'complete')}
+            >
+              <Check size={13} /> Done on another date…
+            </button>
+            <button
+              type="button"
+              className={`dp-btn dp-btn-sm ${openPanel?.id === c.id && openPanel.kind === 'reschedule' ? 'dp-btn-primary' : ''}`}
+              aria-expanded={openPanel?.id === c.id && openPanel.kind === 'reschedule'}
+              onClick={() => togglePanel(c.id, 'reschedule')}
+            >
+              <CalendarClock size={13} /> Change due date…
+            </button>
+            <button
+              type="button"
+              className={`dp-btn dp-btn-sm ${openPanel?.id === c.id && openPanel.kind === 'history' ? 'dp-btn-primary' : ''}`}
+              aria-expanded={openPanel?.id === c.id && openPanel.kind === 'history'}
+              onClick={() => togglePanel(c.id, 'history')}
+            >
+              <History size={13} /> History
+            </button>
+            {showChoreAnalytics && (
+            <>
+            <button
+              type="button"
+              className="dp-btn dp-btn-sm"
+              onClick={async () => {
+                const base = c.payload.nextDueDate > logicalToday ? c.payload.nextDueDate : logicalToday;
+                const nextSnooze = addDaysIso(base, 2);
+                await updateRecord<ChorePayload>(c.id, (cur) => ({
+                  ...cur,
+                  payload: {
+                    ...cur.payload,
+                    snoozedUntil: nextSnooze,
+                    snoozeReason: 'Snoozed +2d',
+                  },
+                }));
+                pushToast(`Snoozed "${c.title}" until ${nextSnooze}`, { canUndo: true });
+              }}
+            >
+              Snooze +2d
+            </button>
+            <button
+              type="button"
+              className="dp-icon-btn"
+              title={c.payload.paused ? 'Resume chore' : 'Pause chore'}
+              onClick={() =>
+                void updateRecord<ChorePayload>(c.id, (cur) => ({
+                  ...cur,
+                  payload: { ...cur.payload, paused: !cur.payload.paused },
+                }))
+              }
+            >
+              {c.payload.paused ? <Play size={14} /> : <Pause size={14} />}
+            </button>
+            <button
+              type="button"
+              className="dp-icon-btn"
+              title="Schedule on Calendar"
+              onClick={async () => {
+                await scheduleActionOnCalendar(c.id, logicalToday, '16:00', c.estimateMin ?? 15);
+                pushToast(`Scheduled "${c.title}" on Calendar`, { canUndo: true });
+              }}
+            >
+              <CalendarPlus size={14} />
+            </button>
+            </>
+            )}
+            <button
+              type="button"
+              className={`dp-btn dp-btn-sm ${editingChoreId === c.id ? 'dp-btn-primary' : ''}`}
+              title="Open chore details"
+              aria-label={editingChoreId === c.id ? `Hide details for ${c.title}` : `Open details for ${c.title}`}
+              onClick={() => setEditingChoreId(editingChoreId === c.id ? null : c.id)}
+            >
+              {editingChoreId === c.id ? 'Hide Details' : 'Details'}
+            </button>
+            <button
+              type="button"
+              className="dp-btn dp-btn-sm"
+              title="Duplicate chore"
+              onClick={async () => {
+                await createRecord<ChorePayload>(
+                  'chore',
+                  `${c.title} (Copy)`,
+                  { ...c.payload, completions: [], lastCompletedDate: null, snoozedUntil: null },
+                  { estimateMin: c.estimateMin, energy: c.energy, category: c.category, sharedWithAll: c.sharedWithAll, isImportant: c.isImportant }
+                );
+                pushToast(`Duplicated "${c.title}"`, { canUndo: true });
+              }}
+            >
+              <Copy size={13} /> Duplicate
+            </button>
+            <button
+              type="button"
+              className="dp-btn dp-btn-danger dp-btn-sm"
+              onClick={async () => {
+                await softDeleteRecord(c.id);
+                pushToast(`Moved "${c.title}" to Trash`, { canUndo: true });
+              }}
+            >
+              Trash
+            </button>
+          </div>
+        </div>
+        {/* Prompt 2.2 (PHONE-02): on a phone each action panel opens in a sheet; the panels and their Save and
+            Cancel are unchanged, and inline everywhere else. */}
+        {openPanel?.id === c.id && openPanel.kind === 'complete' && (
+          <PhoneFormSheet phone={isPhone} open onClose={() => setOpenPanel(null)} title={`Complete “${c.title}”`}>
+          <ChoreCompletePanel
+            key={`complete-${c.id}`}
+            chore={c}
+            today={logicalToday}
+            initialDate={activeDate < logicalToday ? activeDate : undefined}
+            defaultMinutes={logChoreMin[c.id] ?? c.estimateMin ?? 15}
+            defaultDeductSupplies={shouldDeductSupplies(c.id)}
+            onSaved={onPanelSaved}
+            onCancel={() => setOpenPanel(null)}
+          />
+          </PhoneFormSheet>
+        )}
+        {openPanel?.id === c.id && openPanel.kind === 'reschedule' && (
+          <PhoneFormSheet phone={isPhone} open onClose={() => setOpenPanel(null)} title={`Reschedule “${c.title}”`}>
+          <ChoreReschedulePanel key={`reschedule-${c.id}`} chore={c} today={logicalToday} onSaved={onPanelSaved} onCancel={() => setOpenPanel(null)} />
+          </PhoneFormSheet>
+        )}
+        {openPanel?.id === c.id && openPanel.kind === 'history' && (
+          <PhoneFormSheet phone={isPhone} open onClose={() => setOpenPanel(null)} title={`History of “${c.title}”`}
+            footer={<button type="button" className="dp-btn" onClick={() => setOpenPanel(null)}>Close</button>}>
+          <ChoreHistoryPanel key={`history-${c.id}`} chore={c} today={logicalToday} onSaved={(m) => pushToast(m, { canUndo: true })} />
+          </PhoneFormSheet>
+        )}
+        {editingChoreId === c.id && (
+          // Prompt 2.2 (PHONE-02): on a phone the chore's settings open in a sheet. Each field still saves on its
+          // own commit exactly as inline, so Done only closes the sheet.
+          <PhoneFormSheet phone={isPhone} open onClose={() => setEditingChoreId(null)} title={`Edit “${c.title}”`}
+            footer={<button type="button" className="dp-btn dp-btn-primary" onClick={() => setEditingChoreId(null)}>Done</button>}>
+          <div className="dp-stack" style={{ gap: 8, padding: 10, borderRadius: 8, background: 'var(--dp-surface-muted)' }}>
+            <strong style={{ fontSize: '0.82rem' }}>✏️ Edit Chore Settings</strong>
+            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <SafeInput
+                className="dp-input"
+                recordKey={`${c.id}:title`}
+                externalValue={c.title}
+                onCommit={(val) => {
+                  const trimmed = val.trim();
+                  if (trimmed && trimmed !== c.title) {
+                    void updateRecord<ChorePayload>(c.id, (cur) => ({ ...cur, title: trimmed }));
+                  }
+                }}
+                style={{ flex: 2, minWidth: 160 }}
+                placeholder="Chore name…"
+                aria-label="Edit chore title"
+              />
+              <div style={{ flex: 1, minWidth: 180 }}>
+                <CreatableCombobox
+                  label="Edit chore room"
+                  hideLabel
+                  placeholder="Room / Zone…"
+                  options={roomComboboxOptions}
+                  value={
+                    c.payload.roomId ??
+                    roomOptions.find((opt) => normalizeRoomName(opt.name) === normalizeRoomName(c.payload.room))?.id ??
+                    (cleanRoomName(c.payload.room) ? `name:${normalizeRoomName(c.payload.room)}` : null)
+                  }
+                  createLabel={(name) => `Create room “${name}”`}
+                  onSelect={async (opt) => {
+                    if (!opt) return;
+                    const ensured = await ensureRoom(opt.label);
+                    await updateRecord<ChorePayload>(c.id, (cur) => ({
+                      ...cur,
+                      category: ensured.name,
+                      payload: { ...cur.payload, room: ensured.name, roomId: ensured.id },
+                    }));
+                  }}
+                  onCreate={async (name) => {
+                    const ensured = await ensureRoom(name);
+                    await updateRecord<ChorePayload>(c.id, (cur) => ({
+                      ...cur,
+                      category: ensured.name,
+                      payload: { ...cur.payload, room: ensured.name, roomId: ensured.id },
+                    }));
+                    pushToast(ensured.created ? `Created room “${ensured.name}”` : `Moved to “${ensured.name}”`, { canUndo: true });
+                  }}
+                />
+              </div>
+              <div style={{ width: 120 }}>
+                <IntegerInput
+                  label="Repeat every how many days"
+                  hideLabel
+                  min={1}
+                  max={3650}
+                  unit="days"
+                  value={c.payload.intervalDays}
+                  onCommit={(v) => {
+                    if (v !== null) {
+                      void updateRecord<ChorePayload>(c.id, (cur) => ({
+                        ...cur,
+                        payload: { ...cur.payload, intervalDays: v },
+                      }));
+                    }
+                  }}
+                />
+              </div>
+            </div>
+            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem' }}>
+              <select
+                aria-label="Edit chore recurrence mode"
+                className="dp-select"
+                style={{ width: 'auto' }}
+                value={c.payload.choreMode}
+                onChange={(e) =>
+                  void updateRecord<ChorePayload>(c.id, (cur) => ({
+                    ...cur,
+                    payload: { ...cur.payload, choreMode: e.target.value as ChorePayload['choreMode'] },
+                  }))
+                }
+              >
+                <option value="after_completion">After Completion</option>
+                <option value="fixed">Fixed Schedule</option>
+                <option value="weekdays">Weekdays Only</option>
+                <option value="monthly_nth">Monthly / Last Weekend</option>
+                <option value="usage_counter">Usage Counter</option>
+                <option value="elapsed_hours">Elapsed Hours</option>
+                <option value="seasonal">Active Seasons</option>
+              </select>
+              {c.payload.choreMode === 'usage_counter' && (
+                <div style={{ width: 112 }}>
+                  <IntegerInput
+                    label="Target uses"
+                    min={1}
+                    max={500}
+                    value={c.payload.usageTarget ?? 5}
+                    onCommit={(v) => {
+                      if (v !== null) {
+                        void updateRecord<ChorePayload>(c.id, (cur) => ({
+                          ...cur,
+                          payload: { ...cur.payload, usageTarget: v },
+                        }));
+                      }
+                    }}
+                  />
+                </div>
+              )}
+              {c.payload.choreMode === 'elapsed_hours' && (
+                <div style={{ width: 118 }}>
+                  <IntegerInput
+                    label="Repeat every how many hours"
+                    min={1}
+                    max={720}
+                    unit="hrs"
+                    value={c.payload.elapsedHoursTarget ?? 48}
+                    onCommit={(v) => {
+                      if (v !== null) {
+                        void updateRecord<ChorePayload>(c.id, (cur) => ({
+                          ...cur,
+                          payload: { ...cur.payload, elapsedHoursTarget: v },
+                        }));
+                      }
+                    }}
+                  />
+                </div>
+              )}
+              {c.payload.choreMode === 'seasonal' && (
+                <div className="dp-row" style={{ gap: 4 }}>
+                  {(['spring', 'summer', 'fall', 'winter'] as const).map((season) => {
+                    const active = (c.payload.activeSeasons ?? []).includes(season);
+                    return (
+                      <button
+                        key={season}
+                        type="button"
+                        className={`dp-chip ${active ? 'active' : ''}`}
+                        style={{ textTransform: 'capitalize' }}
+                        onClick={() =>
+                          void updateRecord<ChorePayload>(c.id, (cur) => {
+                            const prev = cur.payload.activeSeasons ?? [];
+                            const next = prev.includes(season) ? prev.filter((s) => s !== season) : [...prev, season];
+                            return { ...cur, payload: { ...cur.payload, activeSeasons: next } };
+                          })
+                        }
+                      >
+                        {season}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <select
+                aria-label="Edit chore energy"
+                className="dp-select"
+                style={{ width: 'auto' }}
+                value={c.energy ?? 'low'}
+                onChange={(e) =>
+                  void updateRecord<ChorePayload>(c.id, (cur) => ({
+                    ...cur,
+                    energy: e.target.value as LifeRecord['energy'],
+                  }))
+                }
+              >
+                <option value="low">Low Energy</option>
+                <option value="medium">Medium Energy</option>
+                <option value="high">High Energy</option>
+              </select>
+              <div style={{ width: 112 }}>
+                <IntegerInput
+                  label="Estimated minutes"
+                  min={2}
+                  max={240}
+                  unit="min"
+                  value={c.estimateMin ?? 15}
+                  onCommit={(v) => {
+                    if (v !== null) {
+                      void updateRecord<ChorePayload>(c.id, (cur) => ({
+                        ...cur,
+                        estimateMin: v,
+                      }));
+                    }
+                  }}
+                />
+              </div>
+              <div style={{ width: 96 }}>
+                <IntegerInput
+                  label="Difficulty from 1 to 5"
+                  min={1}
+                  max={5}
+                  value={c.payload.difficulty}
+                  onCommit={(v) => {
+                    if (v !== null) {
+                      void updateRecord<ChorePayload>(c.id, (cur) => ({
+                        ...cur,
+                        payload: {
+                          ...cur.payload,
+                          difficulty: v as 1 | 2 | 3 | 4 | 5,
+                        },
+                      }));
+                    }
+                  }}
+                />
+              </div>
+              <span className="dp-row" style={{ gap: 4 }}>
+                <span className="dp-muted">Next due: {friendlyChoreDate(c.payload.nextDueDate)}</span>
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => setOpenPanel({ id: c.id, kind: 'reschedule' })}>
+                  <CalendarClock size={13} /> Change…
+                </button>
+              </span>
+              <SafeInput
+                className="dp-input"
+                recordKey={`${c.id}:supplies`}
+                externalValue={(c.payload.linkedSupplies ?? []).join(', ')}
+                onCommit={(val) =>
+                  void updateRecord<ChorePayload>(c.id, (cur) => ({
+                    ...cur,
+                    payload: {
+                      ...cur.payload,
+                      linkedSupplies: val
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                    },
+                  }))
+                }
+                style={{ flex: 1, minWidth: 140 }}
+                placeholder="Supplies (comma separated)…"
+                aria-label="Edit linked supplies"
+              />
+              <label className="dp-row" style={{ gap: 4, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={c.payload.notifyEnabled !== false}
+                  onChange={(e) =>
+                    void updateRecord<ChorePayload>(c.id, (cur) => ({
+                      ...cur,
+                      payload: { ...cur.payload, notifyEnabled: e.target.checked },
+                    }))
+                  }
+                />
+                <span>🔔 Notify</span>
+              </label>
+              <input
+                type="time"
+                aria-label="Edit per-chore reminder time"
+                className="dp-input"
+                style={{ width: 118 }}
+                value={c.payload.customReminderTime ?? ''}
+                onChange={(e) =>
+                  void updateRecord<ChorePayload>(c.id, (cur) => ({
+                    ...cur,
+                    payload: { ...cur.payload, customReminderTime: e.target.value || null },
+                  }))
+                }
+              />
+              <label className="dp-row" style={{ gap: 4, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(c.sharedWithAll)}
+                  onChange={(e) =>
+                    void updateRecord<ChorePayload>(c.id, (cur) => ({ ...cur, sharedWithAll: e.target.checked }))
+                  }
+                />
+                <span>🏡 Family</span>
+              </label>
+              <label className="dp-row" style={{ gap: 4, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(c.isImportant)}
+                  onChange={(e) =>
+                    void updateRecord<ChorePayload>(c.id, (cur) => ({ ...cur, isImportant: e.target.checked }))
+                  }
+                />
+                <span>★ Important</span>
+              </label>
+            </div>
+            {/* Interactive Chore Checklist Steps */}
+            <div className="dp-stack" style={{ gap: 5, borderTop: '1px dotted var(--dp-border)', paddingTop: 8 }}>
+              <strong style={{ fontSize: '0.8rem' }}>Checklist Steps ({(c.payload.checklist ?? []).filter((s) => s.done).length}/{(c.payload.checklist ?? []).length})</strong>
+              {(c.payload.checklist ?? []).map((step) => (
+                <div key={step.id} className="dp-between" style={{ fontSize: '0.84rem' }}>
+                  <label className="dp-row" style={{ cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={step.done}
+                      onChange={() =>
+                        void updateRecord<ChorePayload>(c.id, (cur) => ({
+                          ...cur,
+                          payload: {
+                            ...cur.payload,
+                            checklist: (cur.payload.checklist ?? []).map((x) => (x.id === step.id ? { ...x, done: !x.done } : x)),
+                          },
+                        }))
+                      }
+                    />
+                    <span style={{ textDecoration: step.done ? 'line-through' : undefined }}>{step.text}</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="dp-icon-btn"
+                    style={{ width: 22, height: 22 }}
+                    aria-label={`Remove step ${step.text}`}
+                    onClick={() =>
+                      void updateRecord<ChorePayload>(c.id, (cur) => ({
+                        ...cur,
+                        payload: {
+                          ...cur.payload,
+                          checklist: (cur.payload.checklist ?? []).filter((x) => x.id !== step.id),
+                        },
+                      }))
+                    }
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))}
+              <div className="dp-row" style={{ gap: 6 }}>
+                <input
+                  className="dp-input"
+                  style={{ flex: 1, fontSize: '0.82rem', padding: '4px 8px' }}
+                  aria-label="Add checklist step"
+                  enterKeyHint="enter"
+                  placeholder="Add checklist step and press Enter…"
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    const val = e.currentTarget.value.trim();
+                    if (!val) return;
+                    e.currentTarget.value = '';
+                    void updateRecord<ChorePayload>(c.id, (cur) => ({
+                      ...cur,
+                      payload: {
+                        ...cur.payload,
+                        checklist: [...(cur.payload.checklist ?? []), { id: `chk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, text: val, done: false }],
+                      },
+                    }));
+                  }}
+                />
+              </div>
+            </div>
+            <RelatedRecordsPanel record={c} compact />
+          </div>
+          </PhoneFormSheet>
+        )}
+        <div className="dp-progress-track">
+          <div
+            className="dp-progress-fill"
+            style={{
+              width: `${state.freshnessPct}%`,
+              background: state.status === 'paused' ? 'var(--dp-muted)' : state.status === 'overdue' ? 'var(--dp-danger)' : state.status === 'due_today' ? 'var(--dp-warn)' : 'var(--dp-ok)',
+            }}
+          />
+        </div>
+      </div>
+    );
+        }} />
+  );
+  const addChoreForm = (
+        <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="New chore" dirty={addDirty}
+          discardTitle="Discard this chore?" onDiscard={resetAddForm}
+          footer={requestClose => <>
+            <button type="button" className="dp-btn" onClick={requestClose}>Cancel</button>
+            <button type="submit" form="dp-chore-add-form" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid}>
+              <Plus size={15} /> Add chore
+            </button>
+          </>}>
+        <form id="dp-chore-add-form" data-action="chores.create" className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleAdd)}>
+          <TextInput
+            className="dp-chore-field dp-chore-field-wide"
+            label="Chore name"
+            placeholder="e.g. Wash bedsheets"
+            value={title}
+            onChange={setTitle}
+          />
+          <CreatableCombobox
+            className="dp-chore-field dp-chore-field-wide"
+            label="Room or area"
+            placeholder="Search or create a room"
+            options={roomComboboxOptions}
+            value={selectedAddRoomValue}
+            clearable
+            createLabel={(name) => `Create room “${name}”`}
+            onSelect={(opt) => setRoom(opt ? opt.label : '')}
+            onTextChange={setRoom}
+            onCreate={handleCreateRoomOption}
+          />
+          <div className="dp-chore-form-grid">
+            <IntegerInput
+              className="dp-chore-field"
+              label="Repeat every (days)"
+              min={1}
+              max={3650}
+              value={intervalDays}
+              onCommit={(v) => { if (v !== null) setIntervalDays(v); }}
+              onValidityChange={setIntervalValid}
+            />
+            <label className="dp-chore-field">
+              <span>First due date</span>
+              <input type="date" className="dp-input" value={firstDueDate || logicalToday} onChange={(e) => setFirstDueDate(e.target.value)} />
+            </label>
+          </div>
+          {!isPhone && (
+          <div className="dp-row">
+            <button type="submit" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid}>
+              <Plus size={15} /> Add chore
+            </button>
+          </div>
+          )}
+          {showChoreAnalytics && (
+          <details className="dp-details">
+            <summary>More options (7 Recurrence Modes, Difficulty, Energy, Time, Linked Supplies)</summary>
+            <div className="dp-row" style={{ marginTop: 10 }}>
+              <select aria-label="Chore recurrence mode" className="dp-select" style={{ width: 'auto' }} value={choreMode} onChange={(e) => setChoreMode(e.target.value as ChorePayload['choreMode'])}>
+                <option value="after_completion">After Completion (1–3650d)</option>
+                <option value="fixed">Fixed Schedule</option>
+                <option value="weekdays">Weekdays Only</option>
+                <option value="monthly_nth">Monthly / Last Weekend</option>
+                <option value="usage_counter">Usage Counter (Log use)</option>
+                <option value="elapsed_hours">Elapsed Hours</option>
+                <option value="seasonal">Active Seasons</option>
+              </select>
+              <select aria-label="Energy" className="dp-select" style={{ width: 'auto' }} value={energy} onChange={(e) => setEnergy(e.target.value as typeof energy)}>
+                <option value="low">Low Energy</option>
+                <option value="medium">Medium Energy</option>
+                <option value="high">High Energy</option>
+              </select>
+              <div style={{ width: 112 }}>
+                <IntegerInput label="Estimated minutes" min={2} max={240} unit="min" value={estimateMin} onCommit={(v) => { if (v !== null) setEstimateMin(v); }} />
+              </div>
+              <div style={{ width: 110 }}>
+                <IntegerInput label="Difficulty (1-5)" min={1} max={5} value={difficulty} onCommit={(v) => { if (v !== null) setDifficulty(v as 1 | 2 | 3 | 4 | 5); }} />
+              </div>
+              <label className="dp-chore-field" style={{ flex: 1, minWidth: 180 }}>
+                <span>Linked supplies (comma separated)</span>
+                <input className="dp-input" placeholder="e.g. dish soap, sponge" value={supplies} autoComplete="off" onChange={(e) => setSupplies(e.target.value)} />
+              </label>
+              <label className="dp-row" style={{ fontSize: '0.82rem', gap: 5 }}>
+                <input type="checkbox" checked={choreNotify} onChange={(e) => setChoreNotify(e.target.checked)} />
+                <span>🔔 Notify</span>
+              </label>
+              <label className="dp-row" style={{ fontSize: '0.82rem', gap: 4 }}>
+                <span className="dp-muted">Specific Time (opt):</span>
+                <input
+                  type="time"
+                  aria-label="Per-chore reminder time"
+                  className="dp-input"
+                  style={{ width: 118 }}
+                  value={choreReminderTime}
+                  onChange={(e) => setChoreReminderTime(e.target.value)}
+                />
+              </label>
+              <label className="dp-row" style={{ fontSize: '0.82rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={shareFamily} onChange={(e) => setShareFamily(e.target.checked)} />
+                <span>🏡 Share w/ Family</span>
+              </label>
+              <label className="dp-row" style={{ fontSize: '0.82rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={markImportant} onChange={(e) => setMarkImportant(e.target.checked)} />
+                <span>★ Important</span>
+              </label>
+            </div>
+          </details>
+          )}
+        </form>
+
+        {/* 1-Click Starter Chore Templates (Advanced Mode) */}
+        {showChoreAnalytics && (
+        <div className="dp-row" style={{ fontSize: '0.8rem', gap: 5 }}>
+          <span className="dp-muted">Quick Templates:</span>
+          {[
+            { t: 'Wash Bedsheets', r: 'Bedroom', d: 7, m: 15 },
+            { t: 'Bathroom Reset', r: 'Bathroom', d: 7, m: 20 },
+            { t: 'Kitchen Counters & Sink', r: 'Kitchen', d: 1, m: 10 },
+            { t: 'Vacuum / Sweep Floors', r: 'Living Room', d: 4, m: 20 },
+            { t: 'Change Air Filter', r: 'Home', d: 90, m: 10 },
+          ].map((tpl) => (
+            <button
+              key={tpl.t}
+              type="button"
+              className="dp-btn dp-btn-sm"
+              onClick={() => {
+                setTitle(tpl.t);
+                setRoom(tpl.r);
+                setIntervalDays(tpl.d);
+                setEstimateMin(tpl.m);
+              }}
+            >
+              + {tpl.t} ({tpl.d}d)
+            </button>
+          ))}
+        </div>
+        )}
+        </PhoneFormSheet>
+  );
+  const renderChoreFilters = (withChips: boolean) => (
+    <>
+      <SortFilterBar
+        search={choreSearch}
+        onSearchChange={setChoreSearch}
+        searchPlaceholder="Search chores, rooms, supplies…"
+        sortBy={sortBy}
+        onSortByChange={(v) => setSortBy(v as typeof sortBy)}
+        sortOptions={[
+          { value: 'custom', label: 'Custom Drag Order' },
+          { value: 'due', label: 'Next Due Date' },
+          { value: 'freshness', label: 'Room Freshness %' },
+          { value: 'room', label: 'Room' },
+          { value: 'difficulty', label: 'Difficulty' },
+          { value: 'title', label: 'Title (A–Z)' },
+        ]}
+        sortDir={sortDir}
+        onSortDirToggle={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+        chips={!withChips ? undefined : [
+          { value: 'all', label: 'All' },
+          { value: 'overdue', label: 'Overdue' },
+          { value: 'due_today', label: 'Due Today & Overdue' },
+          { value: 'fresh', label: 'Fresh' },
+        ]}
+        activeChip={dueFilter}
+        onChipChange={(v) => setDueFilter(v as typeof dueFilter)}
+        extraFilters={[
+          {
+            label: 'Filter by room',
+            value: roomFilter,
+            onChange: setRoomFilter,
+            options: [
+              { value: 'all', label: 'All Rooms' },
+              ...Array.from(new Set(chores.map((c) => c.payload.room))).sort().map((r) => ({ value: r, label: r })),
+            ],
+          },
+          {
+            label: 'Filter by energy',
+            value: energyFilter,
+            onChange: (v) => setEnergyFilter(v as typeof energyFilter),
+            options: [
+              { value: 'all', label: 'All Energy' },
+              { value: 'low', label: 'Low Energy' },
+              { value: 'medium', label: 'Medium Energy' },
+              { value: 'high', label: 'High Energy' },
+            ],
+          },
+        ]}
+        totalCount={chores.length}
+        shownCount={filtered.length}
+        onReset={() => {
+          setChoreSearch('');
+          setRoomFilter('all');
+          setDueFilter('all');
+          setEnergyFilter('all');
+          setMaxMinFilter(120);
+        }}
+      />
+      <div className="dp-row" style={{ fontSize: '0.8rem' }}>
+        <label className="dp-row">
+          <span className="dp-muted">Max time: ≤ {maxMinFilter} min</span>
+          <input type="range" min={5} max={120} step={5} value={maxMinFilter} onChange={(e) => setMaxMinFilter(Number(e.target.value))} />
+        </label>
+      </div>
+    </>
+  );
+
+  // ── Prompt 2.4 (UX-24-G2): the dedicated Phone screen ─────────────────────────────────────────────────────────────
+  // What is due first (overdue, then today), then upcoming chores and rooms; one Done button per chore; the chore's
+  // full card (completion on another date, reschedule, history, details, checklist) in a focused sheet; room health
+  // as room shortcuts; export, replay and filters in the module menu. Module customization decides the optional parts.
+  const phone = useMemo(() => {
+    if (!isPhone) return null;
+    const byDue = (a: LifeRecord<ChorePayload>, b: LifeRecord<ChorePayload>) =>
+      (freshnessById.get(a.id)?.effectiveDueDate ?? a.payload.nextDueDate ?? '9999').localeCompare(freshnessById.get(b.id)?.effectiveDueDate ?? b.payload.nextDueDate ?? '9999') || a.title.localeCompare(b.title);
+    const status = (c: LifeRecord<ChorePayload>) => freshnessById.get(c.id)?.status;
+    const overdue = filtered.filter(c => status(c) === 'overdue').sort(byDue);
+    const dueToday = filtered.filter(c => status(c) === 'due_today').sort(byDue);
+    const upcoming = filtered.filter(c => status(c) === 'due_soon' || status(c) === 'fresh').sort(byDue);
+    const paused = filtered.filter(c => status(c) === 'paused');
+    const broken = filtered.filter(c => !status(c));
+    const rooms = new Map<string, Array<LifeRecord<ChorePayload>>>();
+    for (const c of filtered) {
+      const name = c.payload.room || 'General';
+      rooms.set(name, [...(rooms.get(name) ?? []), c]);
+    }
+    return { overdue, dueToday, upcoming, paused, broken, rooms: [...rooms].sort(([a], [b]) => a.localeCompare(b)), byDue };
+  }, [isPhone, filtered, freshnessById]);
+
+  const renderPhoneChores = () => {
+    const data = phone!;
+    const detailChore = phoneDetailId ? chores.find(c => c.id === phoneDetailId) ?? null : null;
+    const replaying = replayDate !== logicalToday;
+    const dueCount = data.overdue.length + data.dueToday.length;
+    const healthByRoom = new Map(roomHealth.map(rh => [rh.room, rh]));
+
+    const row = (c: LifeRecord<ChorePayload>, showRoom = true) => {
+      const state = freshnessById.get(c.id);
+      const due = state?.effectiveDueDate ?? c.payload.nextDueDate;
+      const dueText = !state ? <span className="danger">Schedule needs attention</span>
+        : state.status === 'paused' ? 'Paused'
+          : state.status === 'overdue' ? <span className="danger">Overdue since {phoneDayPhrase(due, replayDate)}</span>
+            : state.status === 'due_today' ? <span className="danger">Due today</span>
+              : `Due ${phoneDayPhrase(due, replayDate)}`;
+      const facts: React.ReactNode[] = [
+        dueText,
+        showRoom ? c.payload.room : null,
+        c.estimateMin ? `${c.estimateMin} min` : null,
+        showChoreAnalytics && state ? `${state.freshnessPct}% fresh` : null,
+        c.sharedWithAll ? 'Family' : null,
+      ];
+      return (
+        <PhoneItemRow key={c.id} testId={`phone-chore-${c.id}`} title={c.title} facts={facts} important={c.isImportant}
+          tone={state?.status === 'overdue' ? 'danger' : state?.status === 'due_today' ? 'warn' : 'default'}
+          check={state && state.status !== 'paused' ? { done: false, variant: 'done', label: `Mark "${c.title}" done today`, onToggle: () => void completeChoreToday(c) } : undefined}
+          onOpen={() => setPhoneDetailId(c.id)} openLabel={`Open ${c.title}`} />
+      );
+    };
+    const roomChips = showChoreAnalytics && roomHealth.length > 0 && surface.visible('chores.section.roomHealth') ? (
+      <div className="dp-pk-chips" role="group" aria-label="Room health" data-testid="chores-room-health">
+        {roomHealth.map(rh => (
+          <button key={rh.room} type="button" className="dp-pk-chip" aria-pressed={phoneSegment === 'rooms' && phoneRoom === rh.room}
+            aria-label={`${rh.room}: ${rh.healthPct}% fresh, ${rh.overdueCount} overdue`}
+            onClick={() => { setPhoneSegment('rooms'); setPhoneRoom(rh.room); }}>
+            <strong>{rh.room}</strong>
+            <span className={`dp-pk-meter${rh.healthPct < 40 ? ' danger' : rh.healthPct < 70 ? ' warn' : ''}`} aria-hidden="true"><span style={{ width: `${rh.healthPct}%` }} /></span>
+            <small className={rh.overdueCount ? 'danger' : undefined}>{rh.overdueCount ? `${rh.overdueCount} overdue` : `${rh.healthPct}% fresh`}</small>
+          </button>
+        ))}
+      </div>
+    ) : null;
+
+    let order: Array<LifeRecord<ChorePayload>> = [];
+    let content: React.ReactNode;
+    if (phoneSegment === 'due') {
+      order = [...data.overdue, ...data.dueToday];
+      content = order.length ? (
+        <>
+          {data.overdue.length > 0 && <PhoneSection title="Overdue" tone="danger" count={data.overdue.length}>{data.overdue.map(c => row(c))}</PhoneSection>}
+          {data.dueToday.length > 0 && <PhoneSection title={replaying ? `Due ${phoneDayPhrase(replayDate, logicalToday)}` : 'Due today'} count={data.dueToday.length}>{data.dueToday.map(c => row(c))}</PhoneSection>}
+        </>
+      ) : (
+        <PhoneEmpty title="Nothing due" detail={data.upcoming[0] ? `Next: ${data.upcoming[0].title}, ${phoneDayPhrase(freshnessById.get(data.upcoming[0].id)?.effectiveDueDate ?? data.upcoming[0].payload.nextDueDate, replayDate)}.` : 'Add a recurring chore with New chore.'}
+          action={data.upcoming.length ? <button type="button" className="dp-btn dp-btn-sm" onClick={() => setPhoneSegment('upcoming')}>See upcoming</button> : undefined} />
+      );
+    } else if (phoneSegment === 'upcoming') {
+      order = data.upcoming;
+      const byDay = new Map<string, Array<LifeRecord<ChorePayload>>>();
+      for (const c of data.upcoming.slice(0, phoneLimit)) {
+        const day = freshnessById.get(c.id)?.effectiveDueDate ?? c.payload.nextDueDate;
+        byDay.set(day, [...(byDay.get(day) ?? []), c]);
+      }
+      content = data.upcoming.length ? (
+        <>
+          {[...byDay].map(([day, list]) => <PhoneSection key={day} title={phoneDayLabel(day, replayDate)} count={list.length}>{list.map(c => row(c))}</PhoneSection>)}
+          {data.upcoming.length > phoneLimit && <button type="button" className="dp-btn" onClick={() => setPhoneLimit(n => n + CHORE_PAGE_SIZE)}>Show more ({data.upcoming.length - phoneLimit})</button>}
+        </>
+      ) : <PhoneEmpty title="Nothing upcoming" detail="Chores that are not due yet appear here by day." />;
+    } else if (phoneSegment === 'rooms') {
+      const room = phoneRoom ? data.rooms.find(([name]) => name === phoneRoom) : undefined;
+      if (room) {
+        const [name, list] = room;
+        const sorted = [...list].sort(data.byDue);
+        const health = healthByRoom.get(name);
+        order = sorted;
+        content = (
+          <>
+            <div className="dp-pk-toolbar-row">
+              <button type="button" className="dp-pk-back" onClick={() => setPhoneRoom(null)}><ChevronLeft size={18} aria-hidden="true" /> All rooms</button>
+              {showChoreAnalytics && (
+                <button type="button" className="dp-btn dp-btn-sm" style={{ marginInlineStart: 'auto' }} aria-label={`Rename room ${name}`}
+                  onClick={() => { setRenamingRoomName(name); setRenameDraft(name); setRenameError(null); }}>
+                  <Pencil size={14} aria-hidden="true" /> Rename
+                </button>
+              )}
+            </div>
+            {renamingRoomName === name && (
+              <form className="dp-card dp-stack" style={{ padding: 12, gap: 8 }} onSubmit={event => { event.preventDefault(); void handleRenameRoomCard(name); }}>
+                <TextInput label={`New name for ${name}`} value={renameDraft} error={renameError} placeholder="New room name"
+                  onChange={v => { setRenameDraft(v); setRenameError(null); }} onCommit={() => undefined} />
+                <div className="dp-row" style={{ gap: 6 }}>
+                  <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save name</button>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => { setRenamingRoomName(null); setRenameError(null); }}>Cancel</button>
+                </div>
+              </form>
+            )}
+            <PhoneSection title={name} count={sorted.length}
+              action={health && showChoreAnalytics ? <span className="dp-muted" style={{ fontSize: '0.8rem' }}>{health.healthPct}% fresh</span> : undefined}>
+              {sorted.map(c => row(c, false))}
+            </PhoneSection>
+          </>
+        );
+      } else {
+        content = data.rooms.length ? (
+          <PhoneSection title="Rooms" count={data.rooms.length}>
+            {data.rooms.map(([name, list]) => {
+              const health = healthByRoom.get(name);
+              const overdue = list.filter(c => freshnessById.get(c.id)?.status === 'overdue').length;
+              const today = list.filter(c => freshnessById.get(c.id)?.status === 'due_today').length;
+              return (
+                <PhoneItemRow key={name} title={name} openLabel={`Open ${name}`} onOpen={() => setPhoneRoom(name)}
+                  tone={overdue ? 'danger' : today ? 'warn' : 'default'}
+                  facts={[
+                    overdue ? <span className="danger">{overdue} overdue</span> : null,
+                    today ? `${today} due today` : null,
+                    `${list.length} chore${list.length === 1 ? '' : 's'}`,
+                    health && showChoreAnalytics ? `${health.healthPct}% fresh` : null,
+                  ]} />
+              );
+            })}
+          </PhoneSection>
+        ) : <PhoneEmpty title="No rooms yet" detail="Rooms appear when a chore is added to one." />;
+      }
+    } else {
+      order = filtered;
+      content = filtered.length ? (
+        <>
+          <PhoneSection title="All chores" count={filtered.length}>{filtered.slice(0, phoneLimit).map(c => row(c))}</PhoneSection>
+          {filtered.length > phoneLimit && <button type="button" className="dp-btn" onClick={() => setPhoneLimit(n => n + CHORE_PAGE_SIZE)}>Show more ({filtered.length - phoneLimit})</button>}
+        </>
+      ) : <PhoneEmpty title={chores.length ? 'No chores match these filters' : 'No chores yet'} detail={chores.length ? 'Change Sort & filter in the menu.' : 'Add a recurring chore with New chore.'} />;
+    }
+    if (data.broken.length && phoneSegment === 'due') {
+      content = <>{content}<PhoneSection title="Needs attention" tone="danger" count={data.broken.length}>{data.broken.map(c => row(c))}</PhoneSection></>;
+    }
+
+    const toggleSearch = () => {
+      if (phoneSearchOpen || choreSearch) {
+        setPhoneSearchOpen(false);
+        setChoreSearch('');
+      } else setPhoneSearchOpen(true);
+    };
+    const handlers: Record<string, SurfaceHandler | undefined> = {
+      'chores.action.create': { icon: <Plus size={18} />, onSelect: () => setAddOpen(true) },
+      'chores.action.search': { icon: <Search size={18} />, label: phoneSearchOpen || choreSearch ? 'Close search' : 'Search chores', onSelect: toggleSearch },
+      'chores.action.replayDate': showChoreAnalytics ? {
+        icon: <History size={18} />, label: replayOverride ? `Replaying ${phoneDayLabel(replayDate, logicalToday)}` : 'Replay another date',
+        description: 'See how fresh every chore and room was on another date', onSelect: () => setReplaySheetOpen(true),
+      } : undefined,
+      'chores.action.export': showChoreAnalytics ? { icon: <Download size={18} />, description: 'Download every chore and its schedule', onSelect: handleExportCsv } : undefined,
+    };
+    const headerParts = surface.partsIn('header').filter(element => handlers[element.id]);
+    const menu = [
+      ...menuEntriesFor(surface, handlers),
+      ...(showChoreAnalytics ? [{ id: 'chores.sortFilter', label: 'Sort & filter', description: `Showing ${filtered.length} of ${chores.length}`, icon: <SlidersHorizontal size={18} />, onSelect: () => setPhoneFiltersOpen(true) }] : []),
+      'separator' as const,
+      ...(settingsEntry.action ? [settingsEntry.action] : []),
+    ];
+    const status = (
+      <span data-testid="chores-phone-summary">
+        {replaying && <><strong>{phoneDayLabel(replayDate, logicalToday)}</strong> · </>}
+        {data.overdue.length > 0 && <><span className="danger">{data.overdue.length} overdue</span> · </>}
+        <strong>{data.dueToday.length}</strong> due {replaying ? 'that day' : 'today'}
+        {showChoreAnalytics && surface.visible('chores.section.analytics') && punctuality.onTimePct !== null && <> · {punctuality.onTimePct}% on time</>}
+      </span>
+    );
+    const createPlacement = surface.placement('chores.action.create');
+
+    return (
+      <div className="dp-pk-screen" data-testid="chores-phone" data-density={surface.density}>
+        <PhoneToolbar title="Chores" status={status} menu={menu} menuTitle="Chores"
+          actions={headerParts.map(element => {
+            const handler = handlers[element.id]!;
+            if (element.id === 'chores.action.search') return <PhoneSearchButton key={element.id} label="Search chores" open={phoneSearchOpen || Boolean(choreSearch)} onToggle={toggleSearch} />;
+            return <PhoneToolbarButton key={element.id} label={handler.label ?? element.label} icon={handler.icon} onClick={handler.onSelect}
+              action={element.id === 'chores.action.create' ? 'chores.create' : undefined} />;
+          })}>
+          {(phoneSearchOpen || choreSearch) && (
+            <PhoneSearchField label="Search chores" placeholder="Search chores, rooms, supplies…" value={choreSearch}
+              onChange={setChoreSearch} onClose={() => { setPhoneSearchOpen(false); setChoreSearch(''); }} />
+          )}
+          <SegmentedTabs className="dp-pk-segments" label="Chore lists" value={phoneSegment}
+            onChange={next => { setPhoneSegment(next); setPhoneRoom(null); setPhoneLimit(CHORE_PAGE_SIZE); }}
+            tabs={[
+              { id: 'due', label: 'Due', badge: dueCount || undefined },
+              { id: 'upcoming', label: 'Upcoming', badge: data.upcoming.length || undefined },
+              { id: 'rooms', label: 'Rooms', badge: data.rooms.length || undefined },
+              { id: 'all', label: 'All' },
+            ]} />
+        </PhoneToolbar>
+        {settingsEntry.inline}
+        {phoneSegment !== 'rooms' && roomChips}
+        {showChoreAnalytics && surface.visible('chores.section.filters') && (
+          <PhoneDisclosure phone label="Sort & filter" summary={`Showing ${filtered.length} of ${chores.length}`}>{renderChoreFilters(false)}</PhoneDisclosure>
+        )}
+        {content}
+
+        {createPlacement === 'fab' && <PhoneFab label="New chore" showLabel action="chores.create" onClick={() => setAddOpen(true)} />}
+        {createPlacement === 'overflowMenu' && <SurfaceActionProxy action="chores.create" label="New chore" onRun={() => setAddOpen(true)} />}
+        {addChoreForm}
+        {settingsEntry.dialog}
+        <PhoneDetailSheet open={Boolean(detailChore)} title={detailChore?.title ?? 'Chore'} onClose={() => { setPhoneDetailId(null); setEditingTitleId(null); }}>
+          {detailChore && renderChoreCard(detailChore)}
+        </PhoneDetailSheet>
+        <ModalDialog open={phoneFiltersOpen} sheet title="Sort & filter chores" onClose={() => setPhoneFiltersOpen(false)}
+          footer={<button type="button" className="dp-btn dp-btn-primary" onClick={() => setPhoneFiltersOpen(false)}>Done</button>}>
+          {renderChoreFilters(false)}
+        </ModalDialog>
+        <ModalDialog open={replaySheetOpen} sheet title="Replay another date" onClose={() => setReplaySheetOpen(false)}
+          footer={<>
+            {replayOverride && <button type="button" className="dp-btn" onClick={() => { setReplayOverride(null); setReplaySheetOpen(false); }}>Back to {activeDate === logicalToday ? 'today' : 'the viewed date'}</button>}
+            <button type="button" className="dp-btn dp-btn-primary" onClick={() => setReplaySheetOpen(false)}>Done</button>
+          </>}>
+          <p className="dp-muted" style={{ margin: 0 }}>Chores, rooms and freshness are shown as they were on this date. Nothing is changed.</p>
+          <label className="dp-chore-field">
+            <span>Date</span>
+            <input type="date" className="dp-input" value={replayDate} onChange={event => setReplayOverride(isValidIsoDate(event.target.value) ? event.target.value : null)} />
+          </label>
+        </ModalDialog>
+      </div>
+    );
+  };
+
+  if (isPhone && phone) return renderPhoneChores();
+
   return (
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-5)' }}>
       <div className="dp-between">
@@ -409,207 +1601,12 @@ export const ChoresView: React.FC = () => {
 
       {/* Add Chore Form. Prompt 2.2 (PHONE-02): on a phone it opens from the New chore button as a sheet with Cancel and
           Add always in reach; the form, its validation and handleAdd are the same in every mode. */}
-      {isPhone && <PhoneFab label="New chore" showLabel action="chores.create" onClick={() => setAddOpen(true)} />}
-      <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="New chore" dirty={addDirty}
-        discardTitle="Discard this chore?" onDiscard={resetAddForm}
-        footer={requestClose => <>
-          <button type="button" className="dp-btn" onClick={requestClose}>Cancel</button>
-          <button type="submit" form="dp-chore-add-form" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid}>
-            <Plus size={15} /> Add chore
-          </button>
-        </>}>
-      <form id="dp-chore-add-form" data-action="chores.create" className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleAdd)}>
-        <TextInput
-          className="dp-chore-field dp-chore-field-wide"
-          label="Chore name"
-          placeholder="e.g. Wash bedsheets"
-          value={title}
-          onChange={setTitle}
-        />
-        <CreatableCombobox
-          className="dp-chore-field dp-chore-field-wide"
-          label="Room or area"
-          placeholder="Search or create a room"
-          options={roomComboboxOptions}
-          value={selectedAddRoomValue}
-          clearable
-          createLabel={(name) => `Create room “${name}”`}
-          onSelect={(opt) => setRoom(opt ? opt.label : '')}
-          onTextChange={setRoom}
-          onCreate={handleCreateRoomOption}
-        />
-        <div className="dp-chore-form-grid">
-          <IntegerInput
-            className="dp-chore-field"
-            label="Repeat every (days)"
-            min={1}
-            max={3650}
-            value={intervalDays}
-            onCommit={(v) => { if (v !== null) setIntervalDays(v); }}
-            onValidityChange={setIntervalValid}
-          />
-          <label className="dp-chore-field">
-            <span>First due date</span>
-            <input type="date" className="dp-input" value={firstDueDate || logicalToday} onChange={(e) => setFirstDueDate(e.target.value)} />
-          </label>
-        </div>
-        {!isPhone && (
-        <div className="dp-row">
-          <button type="submit" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid}>
-            <Plus size={15} /> Add chore
-          </button>
-        </div>
-        )}
-        {showChoreAnalytics && (
-        <details className="dp-details">
-          <summary>More options (7 Recurrence Modes, Difficulty, Energy, Time, Linked Supplies)</summary>
-          <div className="dp-row" style={{ marginTop: 10 }}>
-            <select aria-label="Chore recurrence mode" className="dp-select" style={{ width: 'auto' }} value={choreMode} onChange={(e) => setChoreMode(e.target.value as ChorePayload['choreMode'])}>
-              <option value="after_completion">After Completion (1–3650d)</option>
-              <option value="fixed">Fixed Schedule</option>
-              <option value="weekdays">Weekdays Only</option>
-              <option value="monthly_nth">Monthly / Last Weekend</option>
-              <option value="usage_counter">Usage Counter (Log use)</option>
-              <option value="elapsed_hours">Elapsed Hours</option>
-              <option value="seasonal">Active Seasons</option>
-            </select>
-            <select aria-label="Energy" className="dp-select" style={{ width: 'auto' }} value={energy} onChange={(e) => setEnergy(e.target.value as typeof energy)}>
-              <option value="low">Low Energy</option>
-              <option value="medium">Medium Energy</option>
-              <option value="high">High Energy</option>
-            </select>
-            <div style={{ width: 112 }}>
-              <IntegerInput label="Estimated minutes" min={2} max={240} unit="min" value={estimateMin} onCommit={(v) => { if (v !== null) setEstimateMin(v); }} />
-            </div>
-            <div style={{ width: 110 }}>
-              <IntegerInput label="Difficulty (1-5)" min={1} max={5} value={difficulty} onCommit={(v) => { if (v !== null) setDifficulty(v as 1 | 2 | 3 | 4 | 5); }} />
-            </div>
-            <label className="dp-chore-field" style={{ flex: 1, minWidth: 180 }}>
-              <span>Linked supplies (comma separated)</span>
-              <input className="dp-input" placeholder="e.g. dish soap, sponge" value={supplies} autoComplete="off" onChange={(e) => setSupplies(e.target.value)} />
-            </label>
-            <label className="dp-row" style={{ fontSize: '0.82rem', gap: 5 }}>
-              <input type="checkbox" checked={choreNotify} onChange={(e) => setChoreNotify(e.target.checked)} />
-              <span>🔔 Notify</span>
-            </label>
-            <label className="dp-row" style={{ fontSize: '0.82rem', gap: 4 }}>
-              <span className="dp-muted">Specific Time (opt):</span>
-              <input
-                type="time"
-                aria-label="Per-chore reminder time"
-                className="dp-input"
-                style={{ width: 118 }}
-                value={choreReminderTime}
-                onChange={(e) => setChoreReminderTime(e.target.value)}
-              />
-            </label>
-            <label className="dp-row" style={{ fontSize: '0.82rem', cursor: 'pointer' }}>
-              <input type="checkbox" checked={shareFamily} onChange={(e) => setShareFamily(e.target.checked)} />
-              <span>🏡 Share w/ Family</span>
-            </label>
-            <label className="dp-row" style={{ fontSize: '0.82rem', cursor: 'pointer' }}>
-              <input type="checkbox" checked={markImportant} onChange={(e) => setMarkImportant(e.target.checked)} />
-              <span>★ Important</span>
-            </label>
-          </div>
-        </details>
-        )}
-      </form>
-
-      {/* 1-Click Starter Chore Templates (Advanced Mode) */}
-      {showChoreAnalytics && (
-      <div className="dp-row" style={{ fontSize: '0.8rem', gap: 5 }}>
-        <span className="dp-muted">Quick Templates:</span>
-        {[
-          { t: 'Wash Bedsheets', r: 'Bedroom', d: 7, m: 15 },
-          { t: 'Bathroom Reset', r: 'Bathroom', d: 7, m: 20 },
-          { t: 'Kitchen Counters & Sink', r: 'Kitchen', d: 1, m: 10 },
-          { t: 'Vacuum / Sweep Floors', r: 'Living Room', d: 4, m: 20 },
-          { t: 'Change Air Filter', r: 'Home', d: 90, m: 10 },
-        ].map((tpl) => (
-          <button
-            key={tpl.t}
-            type="button"
-            className="dp-btn dp-btn-sm"
-            onClick={() => {
-              setTitle(tpl.t);
-              setRoom(tpl.r);
-              setIntervalDays(tpl.d);
-              setEstimateMin(tpl.m);
-            }}
-          >
-            + {tpl.t} ({tpl.d}d)
-          </button>
-        ))}
-      </div>
-      )}
-      </PhoneFormSheet>
+      {addChoreForm}
 
       {/* Easy Sort & Filter Bar */}
       {showChoreAnalytics ? (
       <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${filtered.length} of ${chores.length}`}>
-      <SortFilterBar
-        search={choreSearch}
-        onSearchChange={setChoreSearch}
-        searchPlaceholder="Search chores, rooms, supplies…"
-        sortBy={sortBy}
-        onSortByChange={(v) => setSortBy(v as typeof sortBy)}
-        sortOptions={[
-          { value: 'custom', label: 'Custom Drag Order' },
-          { value: 'due', label: 'Next Due Date' },
-          { value: 'freshness', label: 'Room Freshness %' },
-          { value: 'room', label: 'Room' },
-          { value: 'difficulty', label: 'Difficulty' },
-          { value: 'title', label: 'Title (A–Z)' },
-        ]}
-        sortDir={sortDir}
-        onSortDirToggle={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-        chips={[
-          { value: 'all', label: 'All' },
-          { value: 'overdue', label: 'Overdue' },
-          { value: 'due_today', label: 'Due Today & Overdue' },
-          { value: 'fresh', label: 'Fresh' },
-        ]}
-        activeChip={dueFilter}
-        onChipChange={(v) => setDueFilter(v as typeof dueFilter)}
-        extraFilters={[
-          {
-            label: 'Filter by room',
-            value: roomFilter,
-            onChange: setRoomFilter,
-            options: [
-              { value: 'all', label: 'All Rooms' },
-              ...Array.from(new Set(chores.map((c) => c.payload.room))).sort().map((r) => ({ value: r, label: r })),
-            ],
-          },
-          {
-            label: 'Filter by energy',
-            value: energyFilter,
-            onChange: (v) => setEnergyFilter(v as typeof energyFilter),
-            options: [
-              { value: 'all', label: 'All Energy' },
-              { value: 'low', label: 'Low Energy' },
-              { value: 'medium', label: 'Medium Energy' },
-              { value: 'high', label: 'High Energy' },
-            ],
-          },
-        ]}
-        totalCount={chores.length}
-        shownCount={filtered.length}
-        onReset={() => {
-          setChoreSearch('');
-          setRoomFilter('all');
-          setDueFilter('all');
-          setEnergyFilter('all');
-          setMaxMinFilter(120);
-        }}
-      />
-      <div className="dp-row" style={{ fontSize: '0.8rem' }}>
-        <label className="dp-row">
-          <span className="dp-muted">Max time: ≤ {maxMinFilter} min</span>
-          <input type="range" min={5} max={120} step={5} value={maxMinFilter} onChange={(e) => setMaxMinFilter(Number(e.target.value))} />
-        </label>
-      </div>
+        {renderChoreFilters(true)}
       </PhoneDisclosure>
       ) : (
         <div className="dp-row" style={{ gap: 6 }}>
@@ -628,729 +1625,8 @@ export const ChoresView: React.FC = () => {
 
       {/* Chores List */}
       <div className="dp-stack">
-        {filtered.slice(0, visibleCount).map((c) => (
-          // Prompt 2.0 (KI-114-2): one chore that fails to render is replaced by a notice; the list stays usable.
-          <IsolatedItem key={c.id} area="Chore" label={c.title ? `“${c.title}”` : 'This chore'} render={() => {
-          const state = freshnessById.get(c.id);
-          if (!state) throw new Error('The chore schedule could not be computed.');
-          return (
-            <div
-              key={c.id}
-              draggable={editingTitleId !== c.id}
-              onDragStart={() => setDragChoreId(c.id)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={async (e) => {
-                e.preventDefault();
-                if (!dragChoreId || dragChoreId === c.id) return;
-                const ids = filtered.map((x) => x.id);
-                const from = ids.indexOf(dragChoreId);
-                const to = ids.indexOf(c.id);
-                if (from >= 0 && to >= 0) {
-                  ids.splice(from, 1);
-                  ids.splice(to, 0, dragChoreId);
-                  // Write only chores whose position actually changed.
-                  const orderById = new Map(filtered.map((x) => [x.id, x.payload.sortOrder]));
-                  for (let i = 0; i < ids.length; i++) {
-                    if (orderById.get(ids[i]) === i) continue;
-                    await updateRecord<ChorePayload>(ids[i], (cur) => ({ ...cur, payload: { ...cur.payload, sortOrder: i } }), { skipUndo: true });
-                  }
-                  setSortBy('custom');
-                  pushToast('Saved custom chore order!');
-                }
-                setDragChoreId(null);
-              }}
-              className="dp-card dp-stack"
-              style={{ padding: 12, gap: 8 }}
-            >
-              <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
-                <div style={{ flex: 1, minWidth: 200 }}>
-                  {editingTitleId === c.id ? (
-                    <div className="dp-row" style={{ gap: 4 }}>
-                      <input
-                        autoFocus
-                        className="dp-input"
-                        style={{ flex: 1, padding: '4px 8px', fontSize: '0.9rem' }}
-                        aria-label={`Rename chore ${c.title}`}
-                        value={editingTitleDraft}
-                        onChange={(e) => setEditingTitleDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void commitInlineTitleEdit(c);
-                          } else if (e.key === 'Escape') {
-                            e.preventDefault();
-                            setEditingTitleId(null);
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="dp-icon-btn dp-btn-primary"
-                        aria-label="Save chore title"
-                        title="Save title"
-                        onClick={() => void commitInlineTitleEdit(c)}
-                      >
-                        <Check size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="dp-icon-btn"
-                        aria-label="Cancel renaming chore"
-                        title="Cancel"
-                        onClick={() => setEditingTitleId(null)}
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="dp-row" style={{ gap: 4 }}>
-                      <button
-                        type="button"
-                        className="dp-btn dp-btn-ghost"
-                        style={{
-                          padding: '2px 4px',
-                          fontWeight: 700,
-                          border: 'none',
-                          textAlign: 'start',
-                          justifyContent: 'flex-start',
-                        }}
-                        title={
-                          mp.choreTitleClickAction === 'edit_title'
-                            ? 'Click to edit chore title'
-                            : mp.choreTitleClickAction === 'open_details'
-                              ? 'Click to open chore details'
-                              : 'Click to mark done today'
-                        }
-                        onClick={() => {
-                          if (mp.choreTitleClickAction === 'edit_title') {
-                            setEditingTitleId(c.id);
-                            setEditingTitleDraft(c.title);
-                          } else if (mp.choreTitleClickAction === 'open_details') {
-                            setEditingChoreId(editingChoreId === c.id ? null : c.id);
-                          } else {
-                            void completeChoreToday(c);
-                          }
-                        }}
-                      >
-                        {c.isImportant ? '★ ' : ''}
-                        {c.title}
-                      </button>
-                      <button
-                        type="button"
-                        className="dp-icon-btn"
-                        title="Edit chore title"
-                        aria-label={`Edit title for ${c.title}`}
-                        onClick={() => {
-                          setEditingTitleId(c.id);
-                          setEditingTitleDraft(c.title);
-                        }}
-                      >
-                        <Pencil size={12} />
-                      </button>
-                    </div>
-                  )}
-                  <div className="dp-row" style={{ marginTop: 4 }}>
-                    {showChoreAnalytics && <span className="dp-pill">{c.payload.room}</span>}
-                    {(c.sharedWithAll || (c.sharedWithProfileIds?.length ?? 0) > 0) && (
-                      <span className="dp-pill highlight">🏡 Family</span>
-                    )}
-                    {showChoreAnalytics && <span className="dp-pill">{state.freshnessPct}% fresh</span>}
-                    <span
-                      className="dp-pill"
-                      style={{ color: state.status === 'overdue' ? 'var(--dp-danger)' : undefined }}
-                      title={c.payload.rescheduledFrom ? `Moved from ${c.payload.rescheduledFrom}` : undefined}
-                    >
-                      {state.status === 'overdue' ? 'Overdue since' : 'Due'} {friendlyChoreDate(state.effectiveDueDate)}
-                      {state.effectiveDueDate !== c.payload.nextDueDate && c.payload.snoozedUntil === state.effectiveDueDate ? ' (snoozed)' : ''}
-                      {c.payload.rescheduledFrom ? ' (moved)' : ''}
-                    </span>
-                    {(latestCompletion(c.payload.completions)?.completedDate ?? c.payload.lastCompletedDate) && (
-                      <span className="dp-muted" style={{ fontSize: '0.76rem' }}>
-                        Last done {friendlyChoreDate(latestCompletion(c.payload.completions)?.completedDate ?? c.payload.lastCompletedDate)}
-                      </span>
-                    )}
-                    {showChoreAnalytics && <span className="dp-pill">{(c.payload.choreMode ?? 'after_completion').replace('_', ' ')}</span>}
-                    {showChoreAnalytics && punctualityById.get(c.id)?.onTimePct !== null && punctualityById.get(c.id)?.onTimePct !== undefined && (
-                      <span className="dp-pill highlight">
-                        On-time: {punctualityById.get(c.id)!.onTimePct}% ({punctualityById.get(c.id)!.onTime}/{punctualityById.get(c.id)!.total})
-                      </span>
-                    )}
-                    {showChoreAnalytics && c.payload.linkedSupplies?.length > 0 && (
-                      <span className="dp-muted" style={{ fontSize: '0.78rem' }}>
-                        Supplies: {c.payload.linkedSupplies.join(', ')}
-                      </span>
-                    )}
-                  </div>
-                  {showChoreAnalytics && mp.showChoreFreshnessBar && (
-                    <div className="dp-progress-track" style={{ height: 4, marginTop: 6, maxWidth: 260 }}>
-                      <div
-                        className="dp-progress-fill"
-                        style={{
-                          width: `${state.freshnessPct}%`,
-                          background: state.freshnessPct < 40 ? 'var(--dp-danger)' : state.freshnessPct < 70 ? 'var(--dp-warn)' : 'var(--dp-ok)',
-                        }}
-                      />
-                    </div>
-                  )}
-                  {showChoreAnalytics && mp.showChoreExplanation && (
-                    <div className="dp-muted" style={{ fontSize: '0.76rem', marginTop: 3 }}>
-                      {state.explanation}
-                    </div>
-                  )}
-                </div>
-                <div className="dp-row">
-                  {showChoreAnalytics && c.payload.choreMode === 'usage_counter' && (
-                    <button
-                      type="button"
-                      className="dp-btn dp-btn-sm"
-                      onClick={() =>
-                        void updateRecord<ChorePayload>(c.id, (cur) => ({
-                          ...cur,
-                          payload: { ...cur.payload, usageCount: (cur.payload.usageCount ?? 0) + 1 },
-                        }))
-                      }
-                    >
-                      Log use ({c.payload.usageCount ?? 0}/{c.payload.usageTarget ?? 5})
-                    </button>
-                  )}
-                  {showChoreAnalytics && (
-                  <>
-                  <div style={{ width: 84 }} title="Optional actual minutes taken">
-                    <IntegerInput
-                      label={`Minutes spent on ${c.title}`}
-                      hideLabel
-                      min={1}
-                      max={600}
-                      unit="m"
-                      value={logChoreMin[c.id] ?? c.estimateMin ?? 15}
-                      onCommit={(v) => { if (v !== null) setLogChoreMin((p) => ({ ...p, [c.id]: v })); }}
-                    />
-                  </div>
-                  <label className="dp-row" style={{ gap: 3, fontSize: '0.75rem', cursor: 'pointer' }} title="Mark if distracted while doing this chore">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(logChoreDistracted[c.id])}
-                      onChange={(e) => setLogChoreDistracted((p) => ({ ...p, [c.id]: e.target.checked }))}
-                    />
-                    <span className="dp-muted">Distracted</span>
-                  </label>
-                  {c.payload.linkedSupplies?.length > 0 && (
-                    <label className="dp-row" style={{ gap: 3, fontSize: '0.74rem', cursor: 'pointer' }} title="Deduct 1 unit of linked supplies from Pantry on completion">
-                      <input
-                        type="checkbox"
-                        checked={shouldDeductSupplies(c.id)}
-                        onChange={(e) => {
-                          setSupplyDeductOverrides((prev) => ({ ...prev, [c.id]: e.target.checked }));
-                        }}
-                      />
-                      <span className="dp-muted">Deduct supply</span>
-                    </label>
-                  )}
-                  </>
-                  )}
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-primary dp-btn-sm"
-                    onClick={() => void completeChoreToday(c)}
-                  >
-                    <Check size={14} /> {simpleMode ? 'Done' : 'Done Today'}
-                  </button>
-                  <button
-                    type="button"
-                    className={`dp-btn dp-btn-sm ${openPanel?.id === c.id && openPanel.kind === 'complete' ? 'dp-btn-primary' : ''}`}
-                    aria-expanded={openPanel?.id === c.id && openPanel.kind === 'complete'}
-                    onClick={() => togglePanel(c.id, 'complete')}
-                  >
-                    <Check size={13} /> Done on another date…
-                  </button>
-                  <button
-                    type="button"
-                    className={`dp-btn dp-btn-sm ${openPanel?.id === c.id && openPanel.kind === 'reschedule' ? 'dp-btn-primary' : ''}`}
-                    aria-expanded={openPanel?.id === c.id && openPanel.kind === 'reschedule'}
-                    onClick={() => togglePanel(c.id, 'reschedule')}
-                  >
-                    <CalendarClock size={13} /> Change due date…
-                  </button>
-                  <button
-                    type="button"
-                    className={`dp-btn dp-btn-sm ${openPanel?.id === c.id && openPanel.kind === 'history' ? 'dp-btn-primary' : ''}`}
-                    aria-expanded={openPanel?.id === c.id && openPanel.kind === 'history'}
-                    onClick={() => togglePanel(c.id, 'history')}
-                  >
-                    <History size={13} /> History
-                  </button>
-                  {showChoreAnalytics && (
-                  <>
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-sm"
-                    onClick={async () => {
-                      const base = c.payload.nextDueDate > logicalToday ? c.payload.nextDueDate : logicalToday;
-                      const nextSnooze = addDaysIso(base, 2);
-                      await updateRecord<ChorePayload>(c.id, (cur) => ({
-                        ...cur,
-                        payload: {
-                          ...cur.payload,
-                          snoozedUntil: nextSnooze,
-                          snoozeReason: 'Snoozed +2d',
-                        },
-                      }));
-                      pushToast(`Snoozed "${c.title}" until ${nextSnooze}`, { canUndo: true });
-                    }}
-                  >
-                    Snooze +2d
-                  </button>
-                  <button
-                    type="button"
-                    className="dp-icon-btn"
-                    title={c.payload.paused ? 'Resume chore' : 'Pause chore'}
-                    onClick={() =>
-                      void updateRecord<ChorePayload>(c.id, (cur) => ({
-                        ...cur,
-                        payload: { ...cur.payload, paused: !cur.payload.paused },
-                      }))
-                    }
-                  >
-                    {c.payload.paused ? <Play size={14} /> : <Pause size={14} />}
-                  </button>
-                  <button
-                    type="button"
-                    className="dp-icon-btn"
-                    title="Schedule on Calendar"
-                    onClick={async () => {
-                      await scheduleActionOnCalendar(c.id, logicalToday, '16:00', c.estimateMin ?? 15);
-                      pushToast(`Scheduled "${c.title}" on Calendar`, { canUndo: true });
-                    }}
-                  >
-                    <CalendarPlus size={14} />
-                  </button>
-                  </>
-                  )}
-                  <button
-                    type="button"
-                    className={`dp-btn dp-btn-sm ${editingChoreId === c.id ? 'dp-btn-primary' : ''}`}
-                    title="Open chore details"
-                    aria-label={editingChoreId === c.id ? `Hide details for ${c.title}` : `Open details for ${c.title}`}
-                    onClick={() => setEditingChoreId(editingChoreId === c.id ? null : c.id)}
-                  >
-                    {editingChoreId === c.id ? 'Hide Details' : 'Details'}
-                  </button>
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-sm"
-                    title="Duplicate chore"
-                    onClick={async () => {
-                      await createRecord<ChorePayload>(
-                        'chore',
-                        `${c.title} (Copy)`,
-                        { ...c.payload, completions: [], lastCompletedDate: null, snoozedUntil: null },
-                        { estimateMin: c.estimateMin, energy: c.energy, category: c.category, sharedWithAll: c.sharedWithAll, isImportant: c.isImportant }
-                      );
-                      pushToast(`Duplicated "${c.title}"`, { canUndo: true });
-                    }}
-                  >
-                    <Copy size={13} /> Duplicate
-                  </button>
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-danger dp-btn-sm"
-                    onClick={async () => {
-                      await softDeleteRecord(c.id);
-                      pushToast(`Moved "${c.title}" to Trash`, { canUndo: true });
-                    }}
-                  >
-                    Trash
-                  </button>
-                </div>
-              </div>
-              {/* Prompt 2.2 (PHONE-02): on a phone each action panel opens in a sheet; the panels and their Save and
-                  Cancel are unchanged, and inline everywhere else. */}
-              {openPanel?.id === c.id && openPanel.kind === 'complete' && (
-                <PhoneFormSheet phone={isPhone} open onClose={() => setOpenPanel(null)} title={`Complete “${c.title}”`}>
-                <ChoreCompletePanel
-                  key={`complete-${c.id}`}
-                  chore={c}
-                  today={logicalToday}
-                  initialDate={activeDate < logicalToday ? activeDate : undefined}
-                  defaultMinutes={logChoreMin[c.id] ?? c.estimateMin ?? 15}
-                  defaultDeductSupplies={shouldDeductSupplies(c.id)}
-                  onSaved={onPanelSaved}
-                  onCancel={() => setOpenPanel(null)}
-                />
-                </PhoneFormSheet>
-              )}
-              {openPanel?.id === c.id && openPanel.kind === 'reschedule' && (
-                <PhoneFormSheet phone={isPhone} open onClose={() => setOpenPanel(null)} title={`Reschedule “${c.title}”`}>
-                <ChoreReschedulePanel key={`reschedule-${c.id}`} chore={c} today={logicalToday} onSaved={onPanelSaved} onCancel={() => setOpenPanel(null)} />
-                </PhoneFormSheet>
-              )}
-              {openPanel?.id === c.id && openPanel.kind === 'history' && (
-                <PhoneFormSheet phone={isPhone} open onClose={() => setOpenPanel(null)} title={`History of “${c.title}”`}
-                  footer={<button type="button" className="dp-btn" onClick={() => setOpenPanel(null)}>Close</button>}>
-                <ChoreHistoryPanel key={`history-${c.id}`} chore={c} today={logicalToday} onSaved={(m) => pushToast(m, { canUndo: true })} />
-                </PhoneFormSheet>
-              )}
-              {editingChoreId === c.id && (
-                // Prompt 2.2 (PHONE-02): on a phone the chore's settings open in a sheet. Each field still saves on its
-                // own commit exactly as inline, so Done only closes the sheet.
-                <PhoneFormSheet phone={isPhone} open onClose={() => setEditingChoreId(null)} title={`Edit “${c.title}”`}
-                  footer={<button type="button" className="dp-btn dp-btn-primary" onClick={() => setEditingChoreId(null)}>Done</button>}>
-                <div className="dp-stack" style={{ gap: 8, padding: 10, borderRadius: 8, background: 'var(--dp-surface-muted)' }}>
-                  <strong style={{ fontSize: '0.82rem' }}>✏️ Edit Chore Settings</strong>
-                  <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-                    <SafeInput
-                      className="dp-input"
-                      recordKey={`${c.id}:title`}
-                      externalValue={c.title}
-                      onCommit={(val) => {
-                        const trimmed = val.trim();
-                        if (trimmed && trimmed !== c.title) {
-                          void updateRecord<ChorePayload>(c.id, (cur) => ({ ...cur, title: trimmed }));
-                        }
-                      }}
-                      style={{ flex: 2, minWidth: 160 }}
-                      placeholder="Chore name…"
-                      aria-label="Edit chore title"
-                    />
-                    <div style={{ flex: 1, minWidth: 180 }}>
-                      <CreatableCombobox
-                        label="Edit chore room"
-                        hideLabel
-                        placeholder="Room / Zone…"
-                        options={roomComboboxOptions}
-                        value={
-                          c.payload.roomId ??
-                          roomOptions.find((opt) => normalizeRoomName(opt.name) === normalizeRoomName(c.payload.room))?.id ??
-                          (cleanRoomName(c.payload.room) ? `name:${normalizeRoomName(c.payload.room)}` : null)
-                        }
-                        createLabel={(name) => `Create room “${name}”`}
-                        onSelect={async (opt) => {
-                          if (!opt) return;
-                          const ensured = await ensureRoom(opt.label);
-                          await updateRecord<ChorePayload>(c.id, (cur) => ({
-                            ...cur,
-                            category: ensured.name,
-                            payload: { ...cur.payload, room: ensured.name, roomId: ensured.id },
-                          }));
-                        }}
-                        onCreate={async (name) => {
-                          const ensured = await ensureRoom(name);
-                          await updateRecord<ChorePayload>(c.id, (cur) => ({
-                            ...cur,
-                            category: ensured.name,
-                            payload: { ...cur.payload, room: ensured.name, roomId: ensured.id },
-                          }));
-                          pushToast(ensured.created ? `Created room “${ensured.name}”` : `Moved to “${ensured.name}”`, { canUndo: true });
-                        }}
-                      />
-                    </div>
-                    <div style={{ width: 120 }}>
-                      <IntegerInput
-                        label="Repeat every how many days"
-                        hideLabel
-                        min={1}
-                        max={3650}
-                        unit="days"
-                        value={c.payload.intervalDays}
-                        onCommit={(v) => {
-                          if (v !== null) {
-                            void updateRecord<ChorePayload>(c.id, (cur) => ({
-                              ...cur,
-                              payload: { ...cur.payload, intervalDays: v },
-                            }));
-                          }
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem' }}>
-                    <select
-                      aria-label="Edit chore recurrence mode"
-                      className="dp-select"
-                      style={{ width: 'auto' }}
-                      value={c.payload.choreMode}
-                      onChange={(e) =>
-                        void updateRecord<ChorePayload>(c.id, (cur) => ({
-                          ...cur,
-                          payload: { ...cur.payload, choreMode: e.target.value as ChorePayload['choreMode'] },
-                        }))
-                      }
-                    >
-                      <option value="after_completion">After Completion</option>
-                      <option value="fixed">Fixed Schedule</option>
-                      <option value="weekdays">Weekdays Only</option>
-                      <option value="monthly_nth">Monthly / Last Weekend</option>
-                      <option value="usage_counter">Usage Counter</option>
-                      <option value="elapsed_hours">Elapsed Hours</option>
-                      <option value="seasonal">Active Seasons</option>
-                    </select>
-                    {c.payload.choreMode === 'usage_counter' && (
-                      <div style={{ width: 112 }}>
-                        <IntegerInput
-                          label="Target uses"
-                          min={1}
-                          max={500}
-                          value={c.payload.usageTarget ?? 5}
-                          onCommit={(v) => {
-                            if (v !== null) {
-                              void updateRecord<ChorePayload>(c.id, (cur) => ({
-                                ...cur,
-                                payload: { ...cur.payload, usageTarget: v },
-                              }));
-                            }
-                          }}
-                        />
-                      </div>
-                    )}
-                    {c.payload.choreMode === 'elapsed_hours' && (
-                      <div style={{ width: 118 }}>
-                        <IntegerInput
-                          label="Repeat every how many hours"
-                          min={1}
-                          max={720}
-                          unit="hrs"
-                          value={c.payload.elapsedHoursTarget ?? 48}
-                          onCommit={(v) => {
-                            if (v !== null) {
-                              void updateRecord<ChorePayload>(c.id, (cur) => ({
-                                ...cur,
-                                payload: { ...cur.payload, elapsedHoursTarget: v },
-                              }));
-                            }
-                          }}
-                        />
-                      </div>
-                    )}
-                    {c.payload.choreMode === 'seasonal' && (
-                      <div className="dp-row" style={{ gap: 4 }}>
-                        {(['spring', 'summer', 'fall', 'winter'] as const).map((season) => {
-                          const active = (c.payload.activeSeasons ?? []).includes(season);
-                          return (
-                            <button
-                              key={season}
-                              type="button"
-                              className={`dp-chip ${active ? 'active' : ''}`}
-                              style={{ textTransform: 'capitalize' }}
-                              onClick={() =>
-                                void updateRecord<ChorePayload>(c.id, (cur) => {
-                                  const prev = cur.payload.activeSeasons ?? [];
-                                  const next = prev.includes(season) ? prev.filter((s) => s !== season) : [...prev, season];
-                                  return { ...cur, payload: { ...cur.payload, activeSeasons: next } };
-                                })
-                              }
-                            >
-                              {season}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <select
-                      aria-label="Edit chore energy"
-                      className="dp-select"
-                      style={{ width: 'auto' }}
-                      value={c.energy ?? 'low'}
-                      onChange={(e) =>
-                        void updateRecord<ChorePayload>(c.id, (cur) => ({
-                          ...cur,
-                          energy: e.target.value as LifeRecord['energy'],
-                        }))
-                      }
-                    >
-                      <option value="low">Low Energy</option>
-                      <option value="medium">Medium Energy</option>
-                      <option value="high">High Energy</option>
-                    </select>
-                    <div style={{ width: 112 }}>
-                      <IntegerInput
-                        label="Estimated minutes"
-                        min={2}
-                        max={240}
-                        unit="min"
-                        value={c.estimateMin ?? 15}
-                        onCommit={(v) => {
-                          if (v !== null) {
-                            void updateRecord<ChorePayload>(c.id, (cur) => ({
-                              ...cur,
-                              estimateMin: v,
-                            }));
-                          }
-                        }}
-                      />
-                    </div>
-                    <div style={{ width: 96 }}>
-                      <IntegerInput
-                        label="Difficulty from 1 to 5"
-                        min={1}
-                        max={5}
-                        value={c.payload.difficulty}
-                        onCommit={(v) => {
-                          if (v !== null) {
-                            void updateRecord<ChorePayload>(c.id, (cur) => ({
-                              ...cur,
-                              payload: {
-                                ...cur.payload,
-                                difficulty: v as 1 | 2 | 3 | 4 | 5,
-                              },
-                            }));
-                          }
-                        }}
-                      />
-                    </div>
-                    <span className="dp-row" style={{ gap: 4 }}>
-                      <span className="dp-muted">Next due: {friendlyChoreDate(c.payload.nextDueDate)}</span>
-                      <button type="button" className="dp-btn dp-btn-sm" onClick={() => setOpenPanel({ id: c.id, kind: 'reschedule' })}>
-                        <CalendarClock size={13} /> Change…
-                      </button>
-                    </span>
-                    <SafeInput
-                      className="dp-input"
-                      recordKey={`${c.id}:supplies`}
-                      externalValue={(c.payload.linkedSupplies ?? []).join(', ')}
-                      onCommit={(val) =>
-                        void updateRecord<ChorePayload>(c.id, (cur) => ({
-                          ...cur,
-                          payload: {
-                            ...cur.payload,
-                            linkedSupplies: val
-                              .split(',')
-                              .map((s) => s.trim())
-                              .filter(Boolean),
-                          },
-                        }))
-                      }
-                      style={{ flex: 1, minWidth: 140 }}
-                      placeholder="Supplies (comma separated)…"
-                      aria-label="Edit linked supplies"
-                    />
-                    <label className="dp-row" style={{ gap: 4, cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={c.payload.notifyEnabled !== false}
-                        onChange={(e) =>
-                          void updateRecord<ChorePayload>(c.id, (cur) => ({
-                            ...cur,
-                            payload: { ...cur.payload, notifyEnabled: e.target.checked },
-                          }))
-                        }
-                      />
-                      <span>🔔 Notify</span>
-                    </label>
-                    <input
-                      type="time"
-                      aria-label="Edit per-chore reminder time"
-                      className="dp-input"
-                      style={{ width: 118 }}
-                      value={c.payload.customReminderTime ?? ''}
-                      onChange={(e) =>
-                        void updateRecord<ChorePayload>(c.id, (cur) => ({
-                          ...cur,
-                          payload: { ...cur.payload, customReminderTime: e.target.value || null },
-                        }))
-                      }
-                    />
-                    <label className="dp-row" style={{ gap: 4, cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(c.sharedWithAll)}
-                        onChange={(e) =>
-                          void updateRecord<ChorePayload>(c.id, (cur) => ({ ...cur, sharedWithAll: e.target.checked }))
-                        }
-                      />
-                      <span>🏡 Family</span>
-                    </label>
-                    <label className="dp-row" style={{ gap: 4, cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(c.isImportant)}
-                        onChange={(e) =>
-                          void updateRecord<ChorePayload>(c.id, (cur) => ({ ...cur, isImportant: e.target.checked }))
-                        }
-                      />
-                      <span>★ Important</span>
-                    </label>
-                  </div>
-                  {/* Interactive Chore Checklist Steps */}
-                  <div className="dp-stack" style={{ gap: 5, borderTop: '1px dotted var(--dp-border)', paddingTop: 8 }}>
-                    <strong style={{ fontSize: '0.8rem' }}>Checklist Steps ({(c.payload.checklist ?? []).filter((s) => s.done).length}/{(c.payload.checklist ?? []).length})</strong>
-                    {(c.payload.checklist ?? []).map((step) => (
-                      <div key={step.id} className="dp-between" style={{ fontSize: '0.84rem' }}>
-                        <label className="dp-row" style={{ cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={step.done}
-                            onChange={() =>
-                              void updateRecord<ChorePayload>(c.id, (cur) => ({
-                                ...cur,
-                                payload: {
-                                  ...cur.payload,
-                                  checklist: (cur.payload.checklist ?? []).map((x) => (x.id === step.id ? { ...x, done: !x.done } : x)),
-                                },
-                              }))
-                            }
-                          />
-                          <span style={{ textDecoration: step.done ? 'line-through' : undefined }}>{step.text}</span>
-                        </label>
-                        <button
-                          type="button"
-                          className="dp-icon-btn"
-                          style={{ width: 22, height: 22 }}
-                          aria-label={`Remove step ${step.text}`}
-                          onClick={() =>
-                            void updateRecord<ChorePayload>(c.id, (cur) => ({
-                              ...cur,
-                              payload: {
-                                ...cur.payload,
-                                checklist: (cur.payload.checklist ?? []).filter((x) => x.id !== step.id),
-                              },
-                            }))
-                          }
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-                    ))}
-                    <div className="dp-row" style={{ gap: 6 }}>
-                      <input
-                        className="dp-input"
-                        style={{ flex: 1, fontSize: '0.82rem', padding: '4px 8px' }}
-                        aria-label="Add checklist step"
-                        enterKeyHint="enter"
-                        placeholder="Add checklist step and press Enter…"
-                        onKeyDown={(e) => {
-                          if (e.key !== 'Enter') return;
-                          e.preventDefault();
-                          const val = e.currentTarget.value.trim();
-                          if (!val) return;
-                          e.currentTarget.value = '';
-                          void updateRecord<ChorePayload>(c.id, (cur) => ({
-                            ...cur,
-                            payload: {
-                              ...cur.payload,
-                              checklist: [...(cur.payload.checklist ?? []), { id: `chk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, text: val, done: false }],
-                            },
-                          }));
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <RelatedRecordsPanel record={c} compact />
-                </div>
-                </PhoneFormSheet>
-              )}
-              <div className="dp-progress-track">
-                <div
-                  className="dp-progress-fill"
-                  style={{
-                    width: `${state.freshnessPct}%`,
-                    background: state.status === 'paused' ? 'var(--dp-muted)' : state.status === 'overdue' ? 'var(--dp-danger)' : state.status === 'due_today' ? 'var(--dp-warn)' : 'var(--dp-ok)',
-                  }}
-                />
-              </div>
-            </div>
-          );
-        }} />
-        ))}
+        {/* Prompt 2.0 (KI-114-2): one chore that fails to render is replaced by a notice; the list stays usable. */}
+        {filtered.slice(0, visibleCount).map((c) => renderChoreCard(c))}
         {filtered.length > visibleCount && (
           <button type="button" className="dp-btn" onClick={() => setVisibleCount((n) => n + CHORE_PAGE_SIZE * 2)}>
             Show more chores ({(filtered.length - visibleCount).toLocaleString()} not shown)

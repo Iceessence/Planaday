@@ -434,6 +434,11 @@ function phoneScope(module: LayoutModuleDefinition): string {
   return scopes.join('; ');
 }
 
+/** Prompt 2.4: the purpose-designed Phone screen of the module's views, if any. */
+function phoneRedesign(module: LayoutModuleDefinition): string | undefined {
+  return phoneEntries(module).map(item => item.entry.redesign).find(Boolean);
+}
+
 function phonePattern(module: LayoutModuleDefinition): PhoneLayoutPattern {
   return phoneEntries(module)[0]?.entry.layout ?? 'list';
 }
@@ -455,9 +460,9 @@ function moduleWidgets(module: LayoutModuleId) {
   return WIDGET_REGISTRY.filter(widget => widget.module === module);
 }
 
-function hiddenElements(module: LayoutModuleId): string[] {
+function hiddenElements(module: LayoutModuleId, mode: PresentationModeId): string[] {
   // The default preset is Recommended: detailed and power-tier elements start hidden.
-  return surfaceForModule(module).filter(element => element.tier === 'detailed' || element.tier === 'power').map(element => element.label.toLowerCase());
+  return surfaceForModule(module, mode).filter(element => element.tier === 'detailed' || element.tier === 'power').map(element => element.label.toLowerCase());
 }
 
 function settingsCount(module: LayoutModuleId): number {
@@ -474,7 +479,8 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
   const primary = primaryActions(moduleId);
   const secondary = secondaryActions(moduleId);
   const widgets = moduleWidgets(moduleId);
-  const hidden = hiddenElements(moduleId);
+  const hidden = hiddenElements(moduleId, mode);
+  const arrangeable = surfaceForModule(moduleId, mode).length;
   const nSettings = settingsCount(moduleId);
   const summary = MODULES_WITH_SUMMARIES.has(moduleId);
   const simple = simpleAvailability(moduleId);
@@ -575,7 +581,7 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
       createEdit = sentence(facts.create);
       pattern = sentence(PATTERN_TEXT[facts.pattern]);
       widgetText = widgets.length ? sentence(`${list(widgets.map(widget => widget.label))} for Home, Quick Glance and custom tabs`) : `${label} has no registered widgets.`;
-      customization = sentence(`${possessive(label)} preset${surfaceForModule(moduleId).length ? `, ${surfaceForModule(moduleId).length} controls you can show, hide or move` : ''} and its own layout in Module layouts`);
+      customization = sentence(`${possessive(label)} preset${arrangeable ? `, ${arrangeable} controls you can show, hide or move` : ''} and its own layout in Module layouts`);
       devices = `Desktops, laptops and tablets; ${DEVICE_HINT[facts.pattern]}.`;
       input = 'Mouse and keyboard first, touch supported; search (/), capture (N), the command palette (Ctrl+K) and undo work here.';
       differences = `The reference layout for ${label}: Phone turns it into ${PHONE_PATTERN_TEXT[phonePattern(module)].split(':')[0]}, and Game Menu and Computer put a menu or a workspace around this same screen, without adding or removing features.`;
@@ -588,8 +594,13 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
     case 'phone': {
       const scope = phoneScope(module);
       const phonePat = phonePattern(module);
-      mainScreen = `${sentence(scope)} Laid out as ${PHONE_PATTERN_TEXT[phonePat]}.`;
-      headline = `${gist}: ${PHONE_HEADLINE[phonePat].charAt(0).toLowerCase()}${PHONE_HEADLINE[phonePat].slice(1)}`;
+      const redesign = phoneRedesign(module);
+      mainScreen = redesign
+        ? `A screen designed for the phone: ${redesign.charAt(0).toLowerCase()}${redesign.slice(1)}.`
+        : `${sentence(scope)} Laid out as ${PHONE_PATTERN_TEXT[phonePat]}.`;
+      headline = redesign
+        ? `${gist}: designed for the phone, lists first`
+        : `${gist}: ${PHONE_HEADLINE[phonePat].charAt(0).toLowerCase()}${PHONE_HEADLINE[phonePat].slice(1)}`;
       navigation = `Open ${label} from the bottom navigation if it is one of your tabs, otherwise from More; the system Back gesture leaves sheets and screens in order.${sectionsLine}`;
       {
         const floating = phoneHasPrimaryAction(module) ? primary.filter(action => action.defaultPlacement === 'fab') : [];
@@ -611,12 +622,16 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
       customization = `Pin ${label} to the bottom navigation; choose its preset and visible controls in Module layouts.`;
       devices = 'Phones and narrow windows.';
       input = `Touch first: large targets${phonePat === 'board' ? ', move buttons in place of dragging' : ''}${/swipe/i.test(scope) ? ', swipe' : ''} and the system Back gesture.`;
-      differences = `Compared with Advanced, ${label} becomes ${PHONE_PATTERN_TEXT[phonePat].split(':')[0]}; the features are the same.`;
+      differences = redesign
+        ? `Compared with Advanced, ${label} leads with its lists and one-tap actions, and opens each item’s full controls in a sheet; the features are the same.`
+        : `Compared with Advanced, ${label} becomes ${PHONE_PATTERN_TEXT[phonePat].split(':')[0]}; the features are the same.`;
       tradeoffs = facts.pattern === 'list-detail' || facts.pattern === 'tool' || facts.pattern === 'canvas'
         ? `One pane at a time: the ${facts.pattern === 'list-detail' ? 'list and the open item are separate screens' : 'panes stack instead of sitting side by side'}.`
         : 'Comfortable with one hand; secondary tools are one tap further away.';
       availability = `Every ${label} feature, as in Advanced.${needsLine}`;
-      status = `Delivered: Phone layout (${phonePat}) with ${scope.split(/[;,]/)[0].toLowerCase()} (Prompts 2.1–2.2).`;
+      status = redesign
+        ? 'Delivered: a purpose-designed Phone screen (Prompt 2.4).'
+        : `Delivered: Phone layout (${phonePat}) with ${scope.split(/[;,]/)[0].toLowerCase()} (Prompts 2.1–2.2); a purpose-designed Phone screen is not built yet.`;
       tags.push(phonePat, ...(phoneHasPrimaryAction(module) ? ['floating button', 'primary action'] : []));
       break;
     }

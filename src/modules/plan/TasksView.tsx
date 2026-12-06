@@ -1,6 +1,9 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, CalendarPlus, Check, GripVertical, Pause, Pencil, Play, Plus, Star, Timer, Trash2, X } from 'lucide-react';
+import {
+  ArrowDown, ArrowUp, CalendarPlus, CalendarRange, Check, ChevronLeft, Columns3, GripVertical, List as ListIcon, Pause, Pencil, Play, Plus,
+  Redo2, Search, SlidersHorizontal, Star, Timer, Trash2, X,
+} from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode, shouldCarryForwardTasks } from '../../core/interfaceMode';
 import { useModuleCapabilitySettings } from '../../core/layout/modulePresentation';
@@ -10,7 +13,14 @@ import { computeDurationAnalytics, computeLearnedTaskDurations, computeTaskAgeMe
 import { createId, db, DEFAULT_MODULE_PREFS, getOrInitSettings } from '../../core/db';
 import { isRecordVisibleForProfile } from '../../core/recordVisibility';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
+import { ModuleSettingsAccess, useModuleSettingsEntry } from '../../components/Common/ModuleSettingsAccess';
+import { ActionSheet, SegmentedTabs } from '../../components/Common/Mobile';
+import {
+  menuEntriesFor, PhoneDetailSheet, PhoneEmpty, PhoneItemRow, PhoneSearchButton, PhoneSearchField, PhoneSection, PhoneToolbar,
+  PhoneToolbarButton, phoneDayLabel, phoneDayPhrase, SurfaceActionProxy, useModuleSurface,
+} from '../../components/Common/PhoneKit';
+import { projectAssetIds } from '../../core/relationships';
+import { addDaysIso } from '../../core/temporal';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
@@ -26,6 +36,25 @@ type BoardColumn = NonNullable<TaskPayload['boardColumn']>;
 type Task = LifeRecord<TaskPayload>;
 const taskColumn = (task: Task): BoardColumn => task.status === 'done' ? 'done' : task.payload.boardColumn ?? 'next';
 const isInboxTask = (task: Task) => task.status === 'active' && !task.deletedAt && !task.doDate;
+type TaskSortKey = 'custom' | 'doDate' | 'dueDate' | 'priority' | 'estimate' | 'title' | 'created' | 'updated';
+/** Prompt 2.4: the Phone screen's lists (Today, Upcoming, Inbox, Projects, All, Done). */
+type PhoneTaskSegment = 'today' | 'upcoming' | 'inbox' | 'projects' | 'all' | 'done';
+const PRIORITY_RANK: Record<string, number> = { urgent: 4, high: 3, medium: 2, low: 1, none: 0 };
+
+/** The order chosen in Sort & filter, shared by every layout. */
+function compareTasksBy(sortBy: TaskSortKey, sortDir: 'asc' | 'desc') {
+  const dir = sortDir === 'asc' ? 1 : -1;
+  return (a: Task, b: Task) => {
+    if (sortBy === 'custom') return compareCustomOrder(a, b) * dir;
+    if (sortBy === 'title') return a.title.localeCompare(b.title) * dir;
+    if (sortBy === 'priority') return ((PRIORITY_RANK[b.priority || 'none'] ?? 0) - (PRIORITY_RANK[a.priority || 'none'] ?? 0)) * dir;
+    if (sortBy === 'estimate') return ((a.estimateMin ?? 30) - (b.estimateMin ?? 30)) * dir;
+    if (sortBy === 'dueDate') return (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31') * dir;
+    if (sortBy === 'created') return a.createdAt.localeCompare(b.createdAt) * dir;
+    if (sortBy === 'updated') return a.updatedAt.localeCompare(b.updatedAt) * dir;
+    return (a.doDate || '9999-12-31').localeCompare(b.doDate || '9999-12-31') * dir;
+  };
+}
 
 function compareCustomOrder(a: Task, b: Task) {
   return (a.payload.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.payload.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
@@ -128,6 +157,18 @@ export const TasksView: React.FC = () => {
   const [estimateValid, setEstimateValid] = useState(true);
   const isPhone = usePhoneMode();
   const [addOpen, setAddOpen] = useState(false);
+  // Prompt 2.4 (UX-24-G2): the Phone screen's own state and the user's Module customization for it.
+  const surface = useModuleSurface('tasks');
+  const settingsEntry = useModuleSettingsEntry('tasks');
+  const [phoneSegment, setPhoneSegment] = useState<PhoneTaskSegment>('today');
+  const [phoneSearchOpen, setPhoneSearchOpen] = useState(false);
+  const [phoneGroup, setPhoneGroup] = useState<string | null>(null);
+  const [phoneDetailId, setPhoneDetailId] = useState<string | null>(null);
+  const [phoneFiltersOpen, setPhoneFiltersOpen] = useState(false);
+  const [favoriteSheetOpen, setFavoriteSheetOpen] = useState(false);
+  const [phoneColumn, setPhoneColumn] = useState<BoardColumn>('next');
+  const [phoneLimit, setPhoneLimit] = useState(TASK_PAGE_SIZE);
+  const [quickTitle, setQuickTitle] = useState('');
   const [priority, setPriority] = useState<'none' | 'low' | 'medium' | 'high' | 'urgent'>(mp.defaultTaskPriority);
   // Prompt 2.4: defaults are edited in Settings; a new-task form not yet typed in follows them.
   useEffect(() => {
@@ -149,7 +190,7 @@ export const TasksView: React.FC = () => {
   const deferredTaskSearch = useDeferredValue(taskSearch);
   const [priorityFilter, setPriorityFilter] = useState<'all' | 'urgent' | 'high' | 'medium' | 'low' | 'none'>('all');
   const [energyFilter, setEnergyFilter] = useState<'all' | 'low' | 'medium' | 'high'>('all');
-  const [taskSortBy, setTaskSortBy] = useState<'custom' | 'doDate' | 'dueDate' | 'priority' | 'estimate' | 'title' | 'created' | 'updated'>('custom');
+  const [taskSortBy, setTaskSortBy] = useState<TaskSortKey>('custom');
   const [taskSortDir, setTaskSortDir] = useState<'asc' | 'desc'>('asc');
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
@@ -211,8 +252,13 @@ export const TasksView: React.FC = () => {
     setPriorityFilter('all');
     setEnergyFilter('all');
     setNewSubText('');
+    if (isPhone) {
+      setPhoneDetailId(task.id);
+      setPhoneSegment(task.status === 'done' ? 'done' : isInboxTask(task) ? 'inbox' : 'all');
+      setPhoneGroup(null);
+    }
     setRecordToOpen(null);
-  }, [requestedTaskId, taskById, setRecordToOpen]);
+  }, [requestedTaskId, taskById, setRecordToOpen, isPhone]);
   const activePinnedCount = useMemo(() => tasks.filter(x => x.payload.pinnedTop3Date === activeDate && x.status === 'active').length, [tasks, activeDate]);
   const learnedDurations = useMemo(() => computeLearnedTaskDurations(tasks), [tasks]);
   const durationStats = useMemo(() => computeDurationAnalytics(tasks, []), [tasks]);
@@ -239,20 +285,7 @@ export const TasksView: React.FC = () => {
       }
       return true;
     });
-    const priRank: Record<string, number> = { urgent: 4, high: 3, medium: 2, low: 1, none: 0 };
-    const dir = taskSortDir === 'asc' ? 1 : -1;
-    return list.sort((a, b) => {
-      if (taskSortBy === 'custom') {
-        return compareCustomOrder(a, b) * dir;
-      }
-      if (taskSortBy === 'title') return a.title.localeCompare(b.title) * dir;
-      if (taskSortBy === 'priority') return ((priRank[b.priority || 'none'] ?? 0) - (priRank[a.priority || 'none'] ?? 0)) * dir;
-      if (taskSortBy === 'estimate') return ((a.estimateMin ?? 30) - (b.estimateMin ?? 30)) * dir;
-      if (taskSortBy === 'dueDate') return (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31') * dir;
-      if (taskSortBy === 'created') return a.createdAt.localeCompare(b.createdAt) * dir;
-      if (taskSortBy === 'updated') return a.updatedAt.localeCompare(b.updatedAt) * dir;
-      return (a.doDate || '9999-12-31').localeCompare(b.doDate || '9999-12-31') * dir;
-    });
+    return list.sort(compareTasksBy(taskSortBy, taskSortDir));
   }, [tasks, smartFilter, activeDate, logicalToday, deferredTaskSearch, priorityFilter, energyFilter, taskSortBy, taskSortDir]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / TASK_PAGE_SIZE));
@@ -761,7 +794,7 @@ export const TasksView: React.FC = () => {
               <Star size={14} fill={t.payload.pinnedTop3Date === activeDate ? 'currentColor' : 'none'} />
             </button>
             )}
-            {smartFilter === 'inbox' && <button
+            {(smartFilter === 'inbox' || (isPhone && isInboxTask(t))) && <button
               type="button"
               className="dp-btn dp-btn-sm"
               aria-label={`Plan ${t.title} for today`}
@@ -1115,6 +1148,554 @@ export const TasksView: React.FC = () => {
     );
   };
 
+  // Shared by every layout: the New task form, Find time and Log Done dialogs, and the Sort & filter bar.
+  const addTaskForm = (
+        <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="New task" dirty={addDirty}
+          discardTitle="Discard this task?" onDiscard={resetAddForm}
+          footer={requestClose => <>
+            <button type="button" className="dp-btn" onClick={requestClose}>Cancel</button>
+            <button type="submit" form="dp-task-add-form" className="dp-btn dp-btn-primary" disabled={!title.trim() || !estimateValid}>
+              <Plus size={15} /> Add Task
+            </button>
+          </>}>
+        <form id="dp-task-add-form" data-action="tasks.create" className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleCreate)}>
+          <div className="dp-row">
+            <input
+              className="dp-input"
+              style={{ flex: 2 }}
+              aria-label="New task title"
+              placeholder="New task title…"
+              enterKeyHint="done"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            <input type="date" aria-label="Do Date" className="dp-input" style={{ width: 'auto' }} value={doDate} onChange={(e) => setDoDate(e.target.value)} title="Planned Do Date" />
+            {!isPhone && (
+            <button type="submit" className="dp-btn dp-btn-primary" disabled={!estimateValid}>
+              <Plus size={15} /> Add Task
+            </button>
+            )}
+          </div>
+          {showAdvancedTaskTools && (
+          <details className="dp-details">
+            <summary>More options (Hard Due Date, Energy, Estimate, Priority, Tags)</summary>
+            <div className="dp-row" style={{ marginTop: 10 }}>
+              <label className="dp-row">
+                <span className="dp-muted">Hard Due:</span>
+                <input type="date" className="dp-input" style={{ width: 'auto' }} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+              </label>
+              <select aria-label="Energy level" className="dp-select" style={{ width: 'auto' }} value={energy} onChange={(e) => setEnergy(e.target.value as 'low' | 'medium' | 'high')}>
+                <option value="low">Low Energy</option>
+                <option value="medium">Medium Energy</option>
+                <option value="high">High Energy</option>
+              </select>
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Est (m):" min={5} max={480} value={estimateMin}
+                onCommit={(next) => { if (next !== null) setEstimateMin(next); }} onValidityChange={setEstimateValid} />
+              <select aria-label="Priority" className="dp-select" style={{ width: 'auto' }} value={priority} onChange={(e) => setPriority(e.target.value as typeof priority)}>
+                <option value="none">No Priority</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
+              </select>
+              <input
+                list="dp-task-types"
+                className="dp-input"
+                style={{ width: 170 }}
+                aria-label="Task type"
+                placeholder="Task type (learns avg time)…"
+                value={taskType}
+                onChange={(e) => {
+                  setTaskType(e.target.value);
+                  const learned = learnedDurations[e.target.value.trim().toLowerCase()];
+                  if (learned) setEstimateMin(learned);
+                }}
+              />
+              <datalist id="dp-task-types">
+                {(settings.reusableTaskTypes ?? []).map((rt) => (
+                  <option key={rt.id} value={rt.name} />
+                ))}
+              </datalist>
+              <select aria-label="Scheduling context" className="dp-select" style={{ width: 'auto' }} value={contextId} onChange={(e) => setContextId(e.target.value)}>
+                <option value="">Any Context</option>
+                {(settings.schedulingContexts ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>
+                ))}
+              </select>
+              <input className="dp-input" style={{ width: 160 }} aria-label="Tags" placeholder="#tags (comma separated)" value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
+              <label className="dp-row" style={{ fontSize: '0.82rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={shareFamily} onChange={(e) => setShareFamily(e.target.checked)} />
+                <span>🏡 Share w/ Family</span>
+              </label>
+              <label className="dp-row" style={{ fontSize: '0.82rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={markImportant} onChange={(e) => setMarkImportant(e.target.checked)} />
+                <span>★ Important</span>
+              </label>
+            </div>
+          </details>
+          )}
+        </form>
+        </PhoneFormSheet>
+  );
+  const timeSlotDialog = timeSlotRequest ? <TaskTimeSlotDialog request={timeSlotRequest} onClose={() => setTimeSlotRequest(null)} /> : null;
+  const completionDialog = (
+        <ModalDialog
+          open={Boolean(completingTask)}
+          title={`Complete & Log Duration: ${completingTask?.title ?? ''}`}
+          onClose={() => { setCompletingTask(null); setCompInvalid({}); }}
+          footer={completingTask && <>
+            <button type="button" className="dp-btn" onClick={() => { setCompletingTask(null); setCompInvalid({}); }}>Cancel</button>
+            <button type="button" className="dp-btn dp-btn-primary" disabled={Boolean(compInvalid.actual || compInvalid.breaks || (compDistracted && compInvalid.distract))}
+              onClick={guardAction('action-2', () => confirmCompleteWithDuration())}>
+              Save &amp; Mark Complete
+            </button>
+          </>}
+        >
+          {completingTask && (
+            <div className="dp-stack" style={{ gap: 12 }}>
+              <div className="dp-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                <IntegerInput className="dp-field-inline dp-field-xs" label="Actual Time (min):" min={1} max={720} value={compActualMin}
+                  onCommit={(next) => { if (next !== null) setCompActualMin(next); }} onValidityChange={(ok) => setCompInvalid((s) => ({ ...s, actual: !ok }))} />
+                <IntegerInput className="dp-field-inline dp-field-xs" label="Breaks (min):" min={0} max={240} value={compBreakMin}
+                  onCommit={(next) => { if (next !== null) setCompBreakMin(next); }} onValidityChange={(ok) => setCompInvalid((s) => ({ ...s, breaks: !ok }))} />
+              </div>
+
+              <div className="dp-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                <label className="dp-row" style={{ gap: 6, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={compDistracted} onChange={(e) => setCompDistracted(e.target.checked)} />
+                  <strong>I was distracted during this task</strong>
+                </label>
+                {compDistracted && (
+                  <IntegerInput className="dp-field-inline dp-field-xs" label="Distraction (min):" min={0} max={360} value={compDistractMin}
+                    onCommit={(next) => { if (next !== null) setCompDistractMin(next); }} onValidityChange={(ok) => setCompInvalid((s) => ({ ...s, distract: !ok }))} />
+                )}
+              </div>
+
+              <textarea
+                className="dp-textarea"
+                rows={2}
+                placeholder="Optional completion or distraction notes…"
+                value={compNote}
+                onChange={(e) => setCompNote(e.target.value)}
+              />
+
+              <div className="dp-between">
+                <span className="dp-muted" style={{ fontSize: '0.8rem' }}>
+                  Estimated: {completingTask.estimateMin ?? 25}m · Undistracted logs refine future averages!
+                </span>
+              </div>
+            </div>
+          )}
+        </ModalDialog>
+  );
+  const renderSortFilterBar = (withChips: boolean) => (
+        <SortFilterBar
+          search={taskSearch}
+          onSearchChange={(value) => { setTaskSearch(value); resetPagination(); }}
+          searchPlaceholder={simpleMode ? 'Search tasks…' : 'Search tasks, #tags, notes…'}
+          sortBy={taskSortBy}
+          onSortByChange={(v) => { setTaskSortBy(v as typeof taskSortBy); resetPagination(); }}
+          sortOptions={
+            showAdvancedTaskTools
+              ? [
+                  { value: 'custom', label: 'Custom Drag Order' },
+                  { value: 'doDate', label: 'Do Date' },
+                  { value: 'dueDate', label: 'Hard Due Date' },
+                  { value: 'priority', label: 'Priority' },
+                  { value: 'estimate', label: 'Estimate (min)' },
+                  { value: 'title', label: 'Title (A–Z)' },
+                  { value: 'created', label: 'Date Created' },
+                  { value: 'updated', label: 'Last Modified' },
+                ]
+              : [
+                  { value: 'doDate', label: 'Date' },
+                  { value: 'title', label: 'Title (A–Z)' },
+                ]
+          }
+          sortDir={taskSortDir}
+          onSortDirToggle={() => { setTaskSortDir((d) => (d === 'asc' ? 'desc' : 'asc')); resetPagination(); }}
+          chips={
+            !withChips ? undefined : showAdvancedTaskTools
+              ? [
+                  { value: 'all', label: 'All Active' },
+                  { value: 'inbox', label: `Inbox (${inboxCount})` },
+                  { value: 'today', label: `Do Today (${activeDate})` },
+                  { value: 'low_quick', label: 'Low Energy ≤ 15m' },
+                  { value: 'overdue_hard', label: 'Missed Hard Due' },
+                  { value: 'completed', label: 'Completed' },
+                ]
+              : [
+                  { value: 'all', label: 'Active' },
+                  { value: 'today', label: `Today (${activeDate})` },
+                  { value: 'completed', label: 'Completed' },
+                ]
+          }
+          activeChip={smartFilter}
+          activeChipRef={activeFilterButton}
+          onChipChange={(v) => { setSmartFilter(v as typeof smartFilter); resetPagination(); }}
+          extraFilters={
+            showAdvancedTaskTools
+              ? [
+                  {
+                    label: 'Filter by priority',
+                    value: priorityFilter,
+                    onChange: (v) => { setPriorityFilter(v as typeof priorityFilter); resetPagination(); },
+                    options: [
+                      { value: 'all', label: 'All Priorities' },
+                      { value: 'urgent', label: 'Urgent' },
+                      { value: 'high', label: 'High' },
+                      { value: 'medium', label: 'Medium' },
+                      { value: 'low', label: 'Low' },
+                      { value: 'none', label: 'None' },
+                    ],
+                  },
+                  {
+                    label: 'Filter by energy',
+                    value: energyFilter,
+                    onChange: (v) => { setEnergyFilter(v as typeof energyFilter); resetPagination(); },
+                    options: [
+                      { value: 'all', label: 'All Energy' },
+                      { value: 'low', label: 'Low Energy' },
+                      { value: 'medium', label: 'Medium Energy' },
+                      { value: 'high', label: 'High Energy' },
+                    ],
+                  },
+                ]
+              : []
+          }
+          totalCount={tasks.length}
+          shownCount={filtered.length}
+          onReset={() => {
+            setTaskSearch('');
+            setSmartFilter('all');
+            setPriorityFilter('all');
+            setEnergyFilter('all');
+            resetPagination();
+          }}
+        />
+  );
+
+  // ── Prompt 2.4 (UX-24-G2): the dedicated Phone screen ─────────────────────────────────────────────────────────────
+  // Today, Upcoming, Inbox, Projects, All and Done as segments; one row per task with a large check; the task's full
+  // card (every control it has in the other layouts) in a focused sheet; secondary tools in the module menu. The
+  // user's Module customization decides which optional parts show and where (src/core/registry/moduleSurfaces.ts).
+  const phoneQuery = deferredTaskSearch.trim().toLowerCase();
+  const phone = useMemo(() => {
+    if (!isPhone) return null;
+    const sort = compareTasksBy(taskSortBy, taskSortDir);
+    const matches = (t: Task) => (priorityFilter === 'all' || (t.priority || 'none') === priorityFilter) &&
+      (energyFilter === 'all' || (t.energy || 'medium') === energyFilter);
+    const active = tasks.filter(t => t.status !== 'done' && matches(t));
+    const overdue = active.filter(t => t.dueDate && t.dueDate < logicalToday).sort(sort);
+    const taken = new Set(overdue.map(t => t.id));
+    const today = active.filter(t => !taken.has(t.id) && (t.doDate === activeDate || t.dueDate === activeDate)).sort(sort);
+    for (const t of today) taken.add(t.id);
+    const earlier = active.filter(t => !taken.has(t.id) && t.doDate && t.doDate < activeDate).sort(sort);
+    const upcoming = active.filter(t => !taken.has(t.id) && ((t.doDate && t.doDate > activeDate) || (!t.doDate && t.dueDate && t.dueDate > activeDate)))
+      .sort((a, b) => (a.doDate ?? a.dueDate ?? '').localeCompare(b.doDate ?? b.dueDate ?? '') || sort(a, b));
+    const inbox = active.filter(isInboxTask).sort(sort);
+    const all = active.slice().sort(sort);
+    const done = tasks.filter(t => t.status === 'done' && matches(t))
+      .sort((a, b) => (b.payload.completedAt ?? b.updatedAt).localeCompare(a.payload.completedAt ?? a.updatedAt));
+    // Projects that link these tasks, then scheduling contexts, then everything else.
+    const groups: Array<{ key: string; label: string; kind: string; tasks: Task[] }> = [];
+    const inProject = new Set<string>();
+    for (const project of records) {
+      if (project.type !== 'project' || project.deletedAt) continue;
+      const ids = new Set([...(project.links ?? []).map(link => link.targetId), ...projectAssetIds(project)]);
+      const list = all.filter(t => ids.has(t.id));
+      if (!list.length) continue;
+      groups.push({ key: `project:${project.id}`, label: project.title, kind: 'Project', tasks: list });
+      for (const t of list) inProject.add(t.id);
+    }
+    for (const context of settings.schedulingContexts ?? []) {
+      const list = all.filter(t => t.payload.contextId === context.id);
+      if (list.length) groups.push({ key: `context:${context.id}`, label: `${context.emoji ?? ''} ${context.name}`.trim(), kind: 'Context', tasks: list });
+    }
+    const loose = all.filter(t => !inProject.has(t.id) && !t.payload.contextId);
+    if (loose.length && groups.length) groups.push({ key: 'none', label: 'No project or context', kind: 'Other tasks', tasks: loose });
+    const results = phoneQuery
+      ? tasks.filter(t => matches(t) && `${t.title} ${(t.tags ?? []).join(' ')} ${t.payload.notes ?? ''} ${t.payload.taskType ?? ''}`.toLowerCase().includes(phoneQuery))
+        .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || sort(a, b))
+      : [];
+    const columns: Record<BoardColumn, Task[]> = { backlog: [], next: [], in_progress: [], done: [] };
+    for (const t of [...all, ...done]) columns[taskColumn(t)].push(t);
+    return { overdue, today, earlier, upcoming, inbox, all, done, groups, results, columns };
+  }, [isPhone, tasks, records, settings.schedulingContexts, taskSortBy, taskSortDir, priorityFilter, energyFilter, logicalToday, activeDate, phoneQuery]);
+
+  const openPhoneTask = (t: Task) => {
+    setPhoneDetailId(t.id);
+    setExpandedTaskId(t.id);
+  };
+  const closePhoneTask = () => {
+    setPhoneDetailId(null);
+    setExpandedTaskId(null);
+    setEditingTitleId(null);
+  };
+  const choosePhoneSegment = (next: PhoneTaskSegment) => {
+    setPhoneSegment(next);
+    setPhoneGroup(null);
+    setPhoneLimit(TASK_PAGE_SIZE);
+    if (viewMode === 'board') setViewMode('list');
+  };
+  const quickAddTask = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = quickTitle.trim();
+    if (!name) return;
+    const maxOrder = tasks.reduce((m, x) => Math.max(m, x.payload.sortOrder ?? 0), 0);
+    const plannedFor = phoneSegment === 'inbox' ? null : phoneSegment === 'upcoming' ? addDaysIso(activeDate, 1) : activeDate;
+    await createRecord<TaskPayload>('task', name,
+      { subtasks: [], boardColumn: 'next', sortOrder: maxOrder + 1, originalDueDate: null, rescheduleCount: 0 },
+      { doDate: plannedFor, dueDate: null, energy: 'medium', estimateMin: mp.defaultTaskEstimateMin, priority: mp.defaultTaskPriority, tags: [] });
+    setQuickTitle('');
+    pushToast(plannedFor ? `Added "${name}" for ${phoneDayPhrase(plannedFor, logicalToday)}` : `Added "${name}" to the Inbox`, { canUndo: true });
+  };
+
+  const renderPhoneTasks = () => {
+    const data = phone!;
+    const dayName = activeDate === logicalToday ? 'Today' : phoneDayLabel(activeDate, logicalToday);
+    const todayCount = data.overdue.length + data.today.length + data.earlier.length;
+    const detailTask = phoneDetailId ? taskById.get(phoneDetailId) ?? null : null;
+    const searching = Boolean(phoneQuery);
+    const favoriteLimit = settings.maxFavorites === null || settings.maxFavorites === undefined ? 'Unlimited' : String(settings.maxFavorites);
+
+    const row = (t: Task, showDate = false) => {
+      const subs = countSubtasks(t.payload.subtasks ?? []);
+      const hardOverdue = Boolean(t.status === 'active' && t.dueDate && t.dueDate < logicalToday);
+      const timer = taskTimersByTaskId.get(t.id);
+      const elapsed = timer ? (timer.targetEndMs !== null ? Math.max(0, Math.floor((timerTickMs - timer.targetEndMs) / 1000)) : timer.remainingSecWhenPaused) : 0;
+      const facts: React.ReactNode[] = [
+        timer ? <span className="ok">{timer.targetEndMs !== null ? 'Timing' : 'Paused'} {String(Math.floor(elapsed / 60)).padStart(2, '0')}:{String(elapsed % 60).padStart(2, '0')}</span> : null,
+        t.dueDate ? <span className={hardOverdue ? 'danger' : undefined}>Due {phoneDayPhrase(t.dueDate, logicalToday)}</span> : null,
+        showDate && t.doDate ? phoneDayLabel(t.doDate, logicalToday) : null,
+        mp.showTaskEstimates && t.estimateMin ? `${t.estimateMin} min` : null,
+        mp.showSubtaskProgress && subs.total ? `${subs.done}/${subs.total} steps` : null,
+        t.priority === 'urgent' ? 'Urgent' : t.priority === 'high' ? 'High priority' : null,
+        t.payload.pinnedTop3Date === activeDate ? 'Favorite' : null,
+        t.sharedWithAll || (t.sharedWithProfileIds?.length ?? 0) > 0 ? 'Shared' : null,
+        (t.payload.blockedByIds ?? []).some(id => taskById.get(id)?.status === 'active') ? <span className="danger">Waiting</span> : null,
+      ];
+      const planToday = isInboxTask(t) && phoneSegment === 'inbox' && !searching;
+      return (
+        <PhoneItemRow key={t.id} testId={`phone-task-${t.id}`} title={t.title} facts={facts} important={t.isImportant}
+          done={t.status === 'done'} tone={hardOverdue ? 'danger' : 'default'}
+          check={{ done: t.status === 'done', label: `Mark "${t.title}" ${t.status === 'done' ? 'incomplete' : 'complete'}`, onToggle: () => void toggleTaskCompletion(t) }}
+          onOpen={() => openPhoneTask(t)} openLabel={`Open ${t.title}`}
+          trailing={planToday ? <button type="button" className="dp-btn dp-btn-sm" aria-label={`Plan ${t.title} for today`}
+            onClick={guardAction('task-plan-today', () => planForToday(t.id))}>Today</button> : undefined} />
+      );
+    };
+    const limited = (list: Task[]) => list.slice(0, phoneLimit);
+    const showMore = (list: Task[]) => list.length > phoneLimit
+      ? <button type="button" className="dp-btn" onClick={() => setPhoneLimit(limit => limit + TASK_PAGE_SIZE)}>Show more ({list.length - phoneLimit})</button>
+      : null;
+
+    let order: Task[] = [];
+    let content: React.ReactNode;
+    if (searching) {
+      order = data.results;
+      content = data.results.length
+        ? <PhoneSection title="Search results" count={data.results.length}>{limited(data.results).map(t => row(t, true))}</PhoneSection>
+        : <PhoneEmpty title={`No tasks match “${taskSearch.trim()}”`} detail="Search looks at titles, tags, notes and task types." />;
+    } else if (viewMode === 'board') {
+      const column = data.columns[phoneColumn];
+      order = column;
+      content = (
+        <>
+          <SegmentedTabs className="dp-pk-segments" label="Board columns" value={phoneColumn} onChange={setPhoneColumn}
+            tabs={BOARD_COLUMNS.map(([id, label]) => ({ id, label, badge: data.columns[id].length || undefined }))} />
+          {column.length
+            ? <PhoneSection title={BOARD_COLUMNS.find(([id]) => id === phoneColumn)?.[1] ?? ''} count={column.length}>{limited(column).map(t => row(t, true))}</PhoneSection>
+            : <PhoneEmpty title="Nothing in this column" detail="Open a task and choose its column to move it here." />}
+          {showMore(column)}
+        </>
+      );
+    } else if (phoneSegment === 'today') {
+      order = [...data.overdue, ...data.earlier, ...data.today];
+      content = order.length ? (
+        <>
+          {data.overdue.length > 0 && <PhoneSection title="Overdue" tone="danger" count={data.overdue.length}>{data.overdue.map(t => row(t, true))}</PhoneSection>}
+          {data.earlier.length > 0 && (
+            <PhoneSection title="From earlier days" count={data.earlier.length}
+              action={allowCarryForward && activeDate === logicalToday
+                ? <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('action-1', () => handleCarryForwardPast())}>Move to today</button>
+                : undefined}>
+              {data.earlier.map(t => row(t, true))}
+            </PhoneSection>
+          )}
+          {data.today.length > 0 && <PhoneSection title={dayName} count={data.today.length}>{data.today.map(t => row(t))}</PhoneSection>}
+        </>
+      ) : (
+        <PhoneEmpty title={`Nothing planned for ${dayName === 'Today' ? 'today' : dayName}`}
+          detail={data.inbox.length ? `${data.inbox.length} task${data.inbox.length === 1 ? '' : 's'} in the Inbox can be planned.` : 'Add a task, or plan one from the Inbox.'}
+          action={data.inbox.length ? <button type="button" className="dp-btn dp-btn-sm" onClick={() => choosePhoneSegment('inbox')}>Open the Inbox</button> : undefined} />
+      );
+    } else if (phoneSegment === 'upcoming') {
+      order = data.upcoming;
+      const byDay = new Map<string, Task[]>();
+      for (const t of limited(data.upcoming)) {
+        const day = t.doDate ?? t.dueDate ?? '';
+        byDay.set(day, [...(byDay.get(day) ?? []), t]);
+      }
+      content = data.upcoming.length ? (
+        <>
+          {[...byDay].map(([day, list]) => <PhoneSection key={day} title={phoneDayLabel(day, logicalToday)} count={list.length}>{list.map(t => row(t))}</PhoneSection>)}
+          {showMore(data.upcoming)}
+        </>
+      ) : <PhoneEmpty title="Nothing upcoming" detail="Tasks planned or due after today appear here, by day." />;
+    } else if (phoneSegment === 'inbox') {
+      order = data.inbox;
+      content = data.inbox.length ? (
+        <>
+          <PhoneSection title="Not planned yet" count={data.inbox.length}>{limited(data.inbox).map(t => row(t))}</PhoneSection>
+          {showMore(data.inbox)}
+        </>
+      ) : <PhoneEmpty title="Inbox is clear" detail="Tasks without a planned date appear here." />;
+    } else if (phoneSegment === 'projects') {
+      const group = phoneGroup ? data.groups.find(item => item.key === phoneGroup) : undefined;
+      if (group) {
+        order = group.tasks;
+        content = (
+          <>
+            <button type="button" className="dp-pk-back" onClick={() => setPhoneGroup(null)}><ChevronLeft size={18} aria-hidden="true" /> All projects</button>
+            <PhoneSection title={group.label} count={group.tasks.length}>{limited(group.tasks).map(t => row(t, true))}</PhoneSection>
+            {showMore(group.tasks)}
+          </>
+        );
+      } else {
+        content = data.groups.length ? (
+          <PhoneSection title="Projects and contexts" count={data.groups.length}>
+            {data.groups.map(item => (
+              <PhoneItemRow key={item.key} title={item.label} openLabel={`Open ${item.label}`} onOpen={() => { setPhoneGroup(item.key); setPhoneLimit(TASK_PAGE_SIZE); }}
+                facts={[item.kind, `${item.tasks.length} open`, item.tasks.some(t => t.dueDate && t.dueDate < logicalToday) ? <span className="danger">Overdue</span> : null]} />
+            ))}
+          </PhoneSection>
+        ) : <PhoneEmpty title="No projects or contexts with open tasks" detail="Link tasks to a project in Projects, or give a task a context, to browse them here."
+          action={<button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('projects')}>Open Projects</button>} />;
+      }
+    } else if (phoneSegment === 'all') {
+      order = data.all;
+      content = data.all.length ? (
+        <>
+          <PhoneSection title="All open tasks" count={data.all.length}>{limited(data.all).map(t => row(t, true))}</PhoneSection>
+          {showMore(data.all)}
+        </>
+      ) : <PhoneEmpty title="No open tasks" detail="Add a task with New task." />;
+    } else {
+      order = data.done;
+      content = data.done.length ? (
+        <>
+          <PhoneSection title="Completed" count={data.done.length} tone="muted">{limited(data.done).map(t => row(t, true))}</PhoneSection>
+          {showMore(data.done)}
+        </>
+      ) : <PhoneEmpty title="Nothing completed yet" detail="Completed tasks appear here, newest first." />;
+    }
+
+    const toggleSearch = () => {
+      if (phoneSearchOpen || taskSearch) {
+        setPhoneSearchOpen(false);
+        setTaskSearch('');
+      } else setPhoneSearchOpen(true);
+    };
+    const handlers: Record<string, { icon: React.ReactNode; label?: string; description?: string; onSelect: () => void } | undefined> = {
+      'tasks.action.create': { icon: <Plus size={18} />, onSelect: () => setAddOpen(true) },
+      'tasks.action.search': { icon: <Search size={18} />, label: phoneSearchOpen || taskSearch ? 'Close search' : 'Search tasks', onSelect: toggleSearch },
+      'tasks.action.board': showAdvancedTaskTools ? {
+        icon: viewMode === 'board' ? <ListIcon size={18} /> : <Columns3 size={18} />, label: viewMode === 'board' ? 'List view' : 'Board view',
+        description: viewMode === 'board' ? 'Back to Today, Upcoming and the other lists' : 'Backlog, Up next, In progress and Done',
+        onSelect: () => setViewMode(mode => mode === 'board' ? 'list' : 'board'),
+      } : undefined,
+      'tasks.action.taskCalendar': showAdvancedTaskTools ? { icon: <CalendarRange size={18} />, description: 'Plan tasks into time slots', onSelect: () => setActiveView('task_calendar') } : undefined,
+      'tasks.action.carryForward': allowCarryForward ? {
+        icon: <Redo2 size={18} />, description: 'Unfinished tasks from past days move to today',
+        onSelect: guardAction('action-1', () => handleCarryForwardPast()),
+      } : undefined,
+    };
+    const headerParts = surface.partsIn('header').filter(element => handlers[element.id]);
+    const menu = [
+      ...menuEntriesFor(surface, handlers),
+      { id: 'tasks.sortFilter', label: 'Sort & filter', description: `Showing ${searching ? data.results.length : order.length} · sorted by ${taskSortBy === 'custom' ? 'your order' : taskSortBy}`, icon: <SlidersHorizontal size={18} />, onSelect: () => setPhoneFiltersOpen(true) },
+      ...(showAdvancedTaskTools ? [{ id: 'tasks.favoriteLimit', label: `Favorite limit: ${favoriteLimit}`, description: 'How many tasks can be favorites for a day', icon: <Star size={18} />, onSelect: () => setFavoriteSheetOpen(true) }] : []),
+      ...(simpleMode ? [{ id: 'tasks.carryForwardSimple', label: 'Allow carry-forward', pressed: Boolean(settings.carryForwardTasksInSimpleMode), onSelect: () => void patchSettings({ carryForwardTasksInSimpleMode: !settings.carryForwardTasksInSimpleMode }) }] : []),
+      'separator' as const,
+      ...(settingsEntry.action ? [settingsEntry.action] : []),
+    ];
+    const status = surface.visible('tasks.section.summary') ? (
+      <span data-testid="tasks-phone-summary">
+        {data.overdue.length > 0 && <><span className="danger">{data.overdue.length} overdue</span> · </>}
+        <strong>{data.today.length + data.earlier.length}</strong> {dayName === 'Today' ? 'today' : `on ${dayName}`} · {data.upcoming.length} upcoming
+      </span>
+    ) : null;
+    const quickPlaceholder = phoneSegment === 'inbox' ? 'Add to the Inbox' : phoneSegment === 'upcoming' ? 'Add a task for tomorrow' : `Add a task for ${dayName === 'Today' ? 'today' : dayName}`;
+    const showQuickAdd = surface.visible('tasks.section.quickAdd') && !searching && viewMode === 'list' && ['today', 'upcoming', 'inbox', 'all'].includes(phoneSegment);
+    const createPlacement = surface.placement('tasks.action.create');
+    const index = detailTask ? Math.max(0, order.findIndex(t => t.id === detailTask.id)) : 0;
+
+    return (
+      <div className="dp-pk-screen" data-testid="tasks-phone" data-density={surface.density}>
+        <PhoneToolbar title="Tasks" status={status} menu={menu} menuTitle="Tasks"
+          actions={headerParts.map(element => {
+            const handler = handlers[element.id]!;
+            if (element.id === 'tasks.action.search') return <PhoneSearchButton key={element.id} label="Search tasks" open={phoneSearchOpen || Boolean(taskSearch)} onToggle={toggleSearch} />;
+            return <PhoneToolbarButton key={element.id} label={handler.label ?? element.label} icon={handler.icon} onClick={handler.onSelect}
+              action={element.id === 'tasks.action.create' ? 'tasks.create' : undefined} pressed={element.id === 'tasks.action.board' ? viewMode === 'board' : undefined} />;
+          })}>
+          {(phoneSearchOpen || taskSearch) && (
+            <PhoneSearchField label="Search tasks" placeholder="Search tasks, #tags, notes…" value={taskSearch}
+              onChange={value => { setTaskSearch(value); resetPagination(); }} onClose={() => { setPhoneSearchOpen(false); setTaskSearch(''); }} />
+          )}
+          {!searching && viewMode === 'list' && (
+            <SegmentedTabs className="dp-pk-segments" label="Task lists" value={phoneSegment} onChange={choosePhoneSegment}
+              tabs={[
+                { id: 'today', label: dayName, badge: todayCount || undefined },
+                { id: 'upcoming', label: 'Upcoming', badge: data.upcoming.length || undefined },
+                { id: 'inbox', label: 'Inbox', badge: data.inbox.length || undefined },
+                { id: 'projects', label: 'Projects' },
+                { id: 'all', label: 'All' },
+                { id: 'done', label: 'Done' },
+              ]} />
+          )}
+        </PhoneToolbar>
+        {settingsEntry.inline}
+        {surface.visible('tasks.section.filters') && (
+          <PhoneDisclosure phone label="Sort & filter" summary={`${priorityFilter === 'all' && energyFilter === 'all' ? 'No filters' : 'Filtered'} · ${taskSortBy === 'custom' ? 'your order' : taskSortBy}`}>
+            {renderSortFilterBar(false)}
+          </PhoneDisclosure>
+        )}
+        {showQuickAdd && (
+          <form className="dp-pk-quick-add" onSubmit={guardForm('tasks-quick-add', quickAddTask)} data-testid="tasks-quick-add">
+            <input aria-label={quickPlaceholder} placeholder={quickPlaceholder} value={quickTitle} enterKeyHint="done" onChange={event => setQuickTitle(event.target.value)} />
+            <button type="submit" className="dp-pk-icon" aria-label="Add task" disabled={!quickTitle.trim()}><Plus size={20} aria-hidden="true" /></button>
+          </form>
+        )}
+        {content}
+
+        {createPlacement === 'fab' && <PhoneFab label="New task" showLabel action="tasks.create" onClick={() => setAddOpen(true)} />}
+        {createPlacement === 'overflowMenu' && <SurfaceActionProxy action="tasks.create" label="New task" onRun={() => setAddOpen(true)} />}
+        {addTaskForm}
+        {settingsEntry.dialog}
+        <PhoneDetailSheet open={Boolean(detailTask)} title={detailTask?.title ?? 'Task'} onClose={closePhoneTask}>
+          {detailTask && renderTaskCard(detailTask, order.length ? order : [detailTask], index)}
+        </PhoneDetailSheet>
+        <ModalDialog open={phoneFiltersOpen} sheet title="Sort & filter tasks" onClose={() => setPhoneFiltersOpen(false)}
+          footer={<button type="button" className="dp-btn dp-btn-primary" onClick={() => setPhoneFiltersOpen(false)}>Done</button>}>
+          {renderSortFilterBar(false)}
+        </ModalDialog>
+        <ActionSheet open={favoriteSheetOpen} onClose={() => setFavoriteSheetOpen(false)} title="Favorite limit"
+          subtitle="How many tasks can be favorites for one day."
+          actions={(['unlimited', '3', '5', '10'] as const).map(value => ({
+            id: `fav-${value}`, label: value === 'unlimited' ? 'Unlimited' : `At most ${value}`,
+            pressed: (value === 'unlimited' ? 'Unlimited' : value) === favoriteLimit,
+            onSelect: () => void patchSettings({ maxFavorites: value === 'unlimited' ? null : Number(value) }),
+          }))} />
+        {timeSlotDialog}
+        {completionDialog}
+      </div>
+    );
+  };
+
+  if (isPhone && phone) return renderPhoneTasks();
+
   return (
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-5)' }}>
       <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -1186,182 +1767,12 @@ export const TasksView: React.FC = () => {
       {/* In-Tab Task Display & Click Behavior Settings */}
       <ModuleSettingsAccess module="tasks" />
 
-      {/* Add Task Form (Progressive Disclosure). Prompt 2.2 (PHONE-02): on a phone it opens from New task as a sheet
-          with Cancel and Add always in reach; the same form and handleCreate in every mode. */}
-      {isPhone && <PhoneFab label="New task" showLabel action="tasks.create" onClick={() => setAddOpen(true)} />}
-      <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="New task" dirty={addDirty}
-        discardTitle="Discard this task?" onDiscard={resetAddForm}
-        footer={requestClose => <>
-          <button type="button" className="dp-btn" onClick={requestClose}>Cancel</button>
-          <button type="submit" form="dp-task-add-form" className="dp-btn dp-btn-primary" disabled={!title.trim() || !estimateValid}>
-            <Plus size={15} /> Add Task
-          </button>
-        </>}>
-      <form id="dp-task-add-form" data-action="tasks.create" className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleCreate)}>
-        <div className="dp-row">
-          <input
-            className="dp-input"
-            style={{ flex: 2 }}
-            aria-label="New task title"
-            placeholder="New task title…"
-            enterKeyHint="done"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <input type="date" aria-label="Do Date" className="dp-input" style={{ width: 'auto' }} value={doDate} onChange={(e) => setDoDate(e.target.value)} title="Planned Do Date" />
-          {!isPhone && (
-          <button type="submit" className="dp-btn dp-btn-primary" disabled={!estimateValid}>
-            <Plus size={15} /> Add Task
-          </button>
-          )}
-        </div>
-        {showAdvancedTaskTools && (
-        <details className="dp-details">
-          <summary>More options (Hard Due Date, Energy, Estimate, Priority, Tags)</summary>
-          <div className="dp-row" style={{ marginTop: 10 }}>
-            <label className="dp-row">
-              <span className="dp-muted">Hard Due:</span>
-              <input type="date" className="dp-input" style={{ width: 'auto' }} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-            </label>
-            <select aria-label="Energy level" className="dp-select" style={{ width: 'auto' }} value={energy} onChange={(e) => setEnergy(e.target.value as 'low' | 'medium' | 'high')}>
-              <option value="low">Low Energy</option>
-              <option value="medium">Medium Energy</option>
-              <option value="high">High Energy</option>
-            </select>
-            <IntegerInput className="dp-field-inline dp-field-xs" label="Est (m):" min={5} max={480} value={estimateMin}
-              onCommit={(next) => { if (next !== null) setEstimateMin(next); }} onValidityChange={setEstimateValid} />
-            <select aria-label="Priority" className="dp-select" style={{ width: 'auto' }} value={priority} onChange={(e) => setPriority(e.target.value as typeof priority)}>
-              <option value="none">No Priority</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="urgent">Urgent</option>
-            </select>
-            <input
-              list="dp-task-types"
-              className="dp-input"
-              style={{ width: 170 }}
-              aria-label="Task type"
-              placeholder="Task type (learns avg time)…"
-              value={taskType}
-              onChange={(e) => {
-                setTaskType(e.target.value);
-                const learned = learnedDurations[e.target.value.trim().toLowerCase()];
-                if (learned) setEstimateMin(learned);
-              }}
-            />
-            <datalist id="dp-task-types">
-              {(settings.reusableTaskTypes ?? []).map((rt) => (
-                <option key={rt.id} value={rt.name} />
-              ))}
-            </datalist>
-            <select aria-label="Scheduling context" className="dp-select" style={{ width: 'auto' }} value={contextId} onChange={(e) => setContextId(e.target.value)}>
-              <option value="">Any Context</option>
-              {(settings.schedulingContexts ?? []).map((c) => (
-                <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>
-              ))}
-            </select>
-            <input className="dp-input" style={{ width: 160 }} aria-label="Tags" placeholder="#tags (comma separated)" value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
-            <label className="dp-row" style={{ fontSize: '0.82rem', cursor: 'pointer' }}>
-              <input type="checkbox" checked={shareFamily} onChange={(e) => setShareFamily(e.target.checked)} />
-              <span>🏡 Share w/ Family</span>
-            </label>
-            <label className="dp-row" style={{ fontSize: '0.82rem', cursor: 'pointer' }}>
-              <input type="checkbox" checked={markImportant} onChange={(e) => setMarkImportant(e.target.checked)} />
-              <span>★ Important</span>
-            </label>
-          </div>
-        </details>
-        )}
-      </form>
-      </PhoneFormSheet>
+      {addTaskForm}
+
 
       {/* Easy Sort & Filter Bar for Tasks */}
       <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${filtered.length} of ${tasks.length}`}>
-      <SortFilterBar
-        search={taskSearch}
-        onSearchChange={(value) => { setTaskSearch(value); resetPagination(); }}
-        searchPlaceholder={simpleMode ? 'Search tasks…' : 'Search tasks, #tags, notes…'}
-        sortBy={taskSortBy}
-        onSortByChange={(v) => { setTaskSortBy(v as typeof taskSortBy); resetPagination(); }}
-        sortOptions={
-          showAdvancedTaskTools
-            ? [
-                { value: 'custom', label: 'Custom Drag Order' },
-                { value: 'doDate', label: 'Do Date' },
-                { value: 'dueDate', label: 'Hard Due Date' },
-                { value: 'priority', label: 'Priority' },
-                { value: 'estimate', label: 'Estimate (min)' },
-                { value: 'title', label: 'Title (A–Z)' },
-                { value: 'created', label: 'Date Created' },
-                { value: 'updated', label: 'Last Modified' },
-              ]
-            : [
-                { value: 'doDate', label: 'Date' },
-                { value: 'title', label: 'Title (A–Z)' },
-              ]
-        }
-        sortDir={taskSortDir}
-        onSortDirToggle={() => { setTaskSortDir((d) => (d === 'asc' ? 'desc' : 'asc')); resetPagination(); }}
-        chips={
-          showAdvancedTaskTools
-            ? [
-                { value: 'all', label: 'All Active' },
-                { value: 'inbox', label: `Inbox (${inboxCount})` },
-                { value: 'today', label: `Do Today (${activeDate})` },
-                { value: 'low_quick', label: 'Low Energy ≤ 15m' },
-                { value: 'overdue_hard', label: 'Missed Hard Due' },
-                { value: 'completed', label: 'Completed' },
-              ]
-            : [
-                { value: 'all', label: 'Active' },
-                { value: 'today', label: `Today (${activeDate})` },
-                { value: 'completed', label: 'Completed' },
-              ]
-        }
-        activeChip={smartFilter}
-        activeChipRef={activeFilterButton}
-        onChipChange={(v) => { setSmartFilter(v as typeof smartFilter); resetPagination(); }}
-        extraFilters={
-          showAdvancedTaskTools
-            ? [
-                {
-                  label: 'Filter by priority',
-                  value: priorityFilter,
-                  onChange: (v) => { setPriorityFilter(v as typeof priorityFilter); resetPagination(); },
-                  options: [
-                    { value: 'all', label: 'All Priorities' },
-                    { value: 'urgent', label: 'Urgent' },
-                    { value: 'high', label: 'High' },
-                    { value: 'medium', label: 'Medium' },
-                    { value: 'low', label: 'Low' },
-                    { value: 'none', label: 'None' },
-                  ],
-                },
-                {
-                  label: 'Filter by energy',
-                  value: energyFilter,
-                  onChange: (v) => { setEnergyFilter(v as typeof energyFilter); resetPagination(); },
-                  options: [
-                    { value: 'all', label: 'All Energy' },
-                    { value: 'low', label: 'Low Energy' },
-                    { value: 'medium', label: 'Medium Energy' },
-                    { value: 'high', label: 'High Energy' },
-                  ],
-                },
-              ]
-            : []
-        }
-        totalCount={tasks.length}
-        shownCount={filtered.length}
-        onReset={() => {
-          setTaskSearch('');
-          setSmartFilter('all');
-          setPriorityFilter('all');
-          setEnergyFilter('all');
-          resetPagination();
-        }}
-      />
+        {renderSortFilterBar(true)}
       </PhoneDisclosure>
 
       {filtered.length === 0 ? (
@@ -1428,57 +1839,8 @@ export const TasksView: React.FC = () => {
         </div>
       )}
 
-      {timeSlotRequest && <TaskTimeSlotDialog request={timeSlotRequest} onClose={() => setTimeSlotRequest(null)} />}
-
-      {/* Duration & Distraction Completion Modal (Sections 9.5 & 9.6) */}
-      <ModalDialog
-        open={Boolean(completingTask)}
-        title={`Complete & Log Duration: ${completingTask?.title ?? ''}`}
-        onClose={() => { setCompletingTask(null); setCompInvalid({}); }}
-        footer={completingTask && <>
-          <button type="button" className="dp-btn" onClick={() => { setCompletingTask(null); setCompInvalid({}); }}>Cancel</button>
-          <button type="button" className="dp-btn dp-btn-primary" disabled={Boolean(compInvalid.actual || compInvalid.breaks || (compDistracted && compInvalid.distract))}
-            onClick={guardAction('action-2', () => confirmCompleteWithDuration())}>
-            Save &amp; Mark Complete
-          </button>
-        </>}
-      >
-        {completingTask && (
-          <div className="dp-stack" style={{ gap: 12 }}>
-            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 10 }}>
-              <IntegerInput className="dp-field-inline dp-field-xs" label="Actual Time (min):" min={1} max={720} value={compActualMin}
-                onCommit={(next) => { if (next !== null) setCompActualMin(next); }} onValidityChange={(ok) => setCompInvalid((s) => ({ ...s, actual: !ok }))} />
-              <IntegerInput className="dp-field-inline dp-field-xs" label="Breaks (min):" min={0} max={240} value={compBreakMin}
-                onCommit={(next) => { if (next !== null) setCompBreakMin(next); }} onValidityChange={(ok) => setCompInvalid((s) => ({ ...s, breaks: !ok }))} />
-            </div>
-
-            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 10 }}>
-              <label className="dp-row" style={{ gap: 6, cursor: 'pointer' }}>
-                <input type="checkbox" checked={compDistracted} onChange={(e) => setCompDistracted(e.target.checked)} />
-                <strong>I was distracted during this task</strong>
-              </label>
-              {compDistracted && (
-                <IntegerInput className="dp-field-inline dp-field-xs" label="Distraction (min):" min={0} max={360} value={compDistractMin}
-                  onCommit={(next) => { if (next !== null) setCompDistractMin(next); }} onValidityChange={(ok) => setCompInvalid((s) => ({ ...s, distract: !ok }))} />
-              )}
-            </div>
-
-            <textarea
-              className="dp-textarea"
-              rows={2}
-              placeholder="Optional completion or distraction notes…"
-              value={compNote}
-              onChange={(e) => setCompNote(e.target.value)}
-            />
-
-            <div className="dp-between">
-              <span className="dp-muted" style={{ fontSize: '0.8rem' }}>
-                Estimated: {completingTask.estimateMin ?? 25}m · Undistracted logs refine future averages!
-              </span>
-            </div>
-          </div>
-        )}
-      </ModalDialog>
+      {timeSlotDialog}
+      {completionDialog}
     </div>
   );
 };

@@ -1,0 +1,219 @@
+// Prompt 2.4 (UX-24-G1–G4, UX-24-F2–F4): the dedicated Phone screens.
+//
+// Tasks and Chores on a phone lead with today's work, complete with one tap, open each item's full controls in a
+// focused sheet and keep secondary tools in the module menu. The user's Module customization (shown and hidden
+// parts, placement) changes the screen, and every customizable part in the registry is one the screen renders.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { App } from '../src/App';
+import { __resetBackNavigationForTests } from '../src/core/backNavigation';
+import { db, getOrInitSettings, saveDevicePrefs } from '../src/core/db';
+import { emptyLayoutContext, layoutContextKey, type ModuleCustomization } from '../src/core/layout/layoutPrefs';
+import { createRecord } from '../src/core/repository';
+import { MODULE_SURFACES } from '../src/core/registry/moduleSurfaces';
+import { addDaysIso, computeLogicalDateIso } from '../src/core/temporal';
+import type { ChorePayload, TaskPayload } from '../src/core/types';
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 5));
+async function until(check: () => boolean, attempts = 400) {
+  for (let i = 0; i < attempts && !check(); i++) await act(async () => { await tick(); });
+  return check();
+}
+
+let mounted: Array<{ root: Root; container: HTMLElement }> = [];
+const dialogProto = HTMLDialogElement.prototype;
+const original = { showModal: dialogProto.showModal, close: dialogProto.close };
+
+async function today() {
+  const settings = await getOrInitSettings();
+  return computeLogicalDateIso(Date.now(), settings.dayBoundaryHour, settings.defaultTimeZone);
+}
+
+async function mountPhone(view: string, customizations: Record<string, ModuleCustomization> = {}) {
+  const settings = await getOrInitSettings();
+  await saveDevicePrefs({
+    presentationMode: 'phone',
+    phoneModeRecommendationDismissed: true,
+    layout: { version: 1, contexts: { [layoutContextKey(settings)]: { ...emptyLayoutContext(), customizations } } },
+  } as Parameters<typeof saveDevicePrefs>[0]);
+  window.history.replaceState(null, '', `#view/${view}`);
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  mounted.push({ root, container });
+  await act(async () => { root.render(<App />); });
+  return container;
+}
+
+const press = async (element: Element | null | undefined) => {
+  expect(element, 'element to press').toBeTruthy();
+  await act(async () => { (element as HTMLElement).click(); });
+};
+const buttonNamed = (root: ParentNode, name: string) => Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+  .find(button => (button.getAttribute('aria-label') ?? button.textContent?.trim()) === name);
+const tab = (root: ParentNode, label: string) => Array.from(root.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+  .find(button => button.textContent?.replace(/\d+$/, '').trim() === label);
+const type = async (input: HTMLInputElement, value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
+beforeEach(async () => {
+  __resetBackNavigationForTests();
+  dialogProto.showModal = function () { this.open = true; };
+  dialogProto.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+  window.history.replaceState(null, '', '#');
+  await db.records.clear();
+  await db.settings.clear();
+  await db.settings.put({ ...(await getOrInitSettings()), onboardingCompleted: true, operatingMode: 'offline-computer' });
+});
+
+afterEach(async () => {
+  for (const { root, container } of mounted) {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+  mounted = [];
+  dialogProto.showModal = original.showModal;
+  dialogProto.close = original.close;
+  window.history.replaceState(null, '', '#');
+  __resetBackNavigationForTests();
+});
+
+describe('Prompt 2.4 Phone screen: Tasks', () => {
+  it('leads with what is due, completes with one tap and opens the full task in a sheet', async () => {
+    const day = await today();
+    await createRecord<TaskPayload>('task', 'Water the herbs', { subtasks: [] }, { doDate: day });
+    await createRecord<TaskPayload>('task', 'Renew the passport', { subtasks: [] }, { doDate: addDaysIso(day, -3), dueDate: addDaysIso(day, -1) });
+    await createRecord<TaskPayload>('task', 'Book the dentist', { subtasks: [] }, { doDate: addDaysIso(day, 2) });
+    await createRecord<TaskPayload>('task', 'Someday: learn the cello', { subtasks: [] }, { doDate: null });
+    const container = await mountPhone('tasks');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="tasks-phone"]')))).toBe(true);
+    const screen = container.querySelector('[data-testid="tasks-phone"]')!;
+    expect(await until(() => screen.textContent!.includes('Water the herbs'))).toBe(true);
+
+    // Today: overdue first, then today; nothing from later days or the Inbox.
+    expect(container.querySelector('[data-testid="tasks-phone-summary"]')?.textContent).toMatch(/1 overdue/);
+    const sections = Array.from(screen.querySelectorAll('.dp-pk-section h3')).map(h => h.textContent);
+    expect(sections[0]).toMatch(/^Overdue/);
+    expect(screen.textContent).toContain('Renew the passport');
+    expect(screen.textContent).not.toContain('Book the dentist');
+    expect(screen.textContent).not.toContain('learn the cello');
+    // No desktop configuration on the main screen.
+    expect(screen.textContent).not.toContain('Favorites: Unlimited');
+    expect(screen.textContent).not.toContain('Carry Forward Past');
+
+    // One tap completes.
+    await press(container.querySelector('[aria-label="Mark \\"Water the herbs\\" complete"]'));
+    await act(async () => {
+      await expect.poll(async () => (await db.records.filter(r => r.title === 'Water the herbs').first())?.status).toBe('done');
+    });
+
+    // Upcoming and Inbox are their own lists; an Inbox task can be planned for today from its row.
+    await press(tab(container, 'Upcoming'));
+    expect(await until(() => screen.textContent!.includes('Book the dentist'))).toBe(true);
+    await press(tab(container, 'Inbox'));
+    expect(await until(() => screen.textContent!.includes('learn the cello'))).toBe(true);
+    expect(container.querySelector('[aria-label="Plan Someday: learn the cello for today"]')).toBeTruthy();
+
+    // The row opens every control of the task in a focused sheet.
+    await press(container.querySelector('[aria-label="Open Someday: learn the cello"]'));
+    expect(await until(() => Array.from(document.querySelectorAll('dialog[open]')).some(d => d.textContent!.includes('Edit Task Details')))).toBe(true);
+    const sheet = Array.from(document.querySelectorAll('dialog[open]')).find(d => d.textContent!.includes('Edit Task Details'))!;
+    expect(sheet.querySelector('[aria-label="Edit task title"]')).toBeTruthy();
+    expect(sheet.textContent).toContain('Trash');
+    await press(sheet.querySelector('[aria-label="Close dialog"]'));
+
+    // Quick add puts a task on the list being looked at.
+    await press(tab(container, 'Today'));
+    const quick = container.querySelector<HTMLInputElement>('[data-testid="tasks-quick-add"] input')!;
+    await type(quick, 'Call the plumber');
+    await act(async () => { quick.form!.requestSubmit(); });
+    await act(async () => {
+      await expect.poll(async () => (await db.records.filter(r => r.title === 'Call the plumber').first())?.doDate).toBe(day);
+    });
+  });
+
+  it('keeps secondary tools in the menu and follows Module customization', async () => {
+    const container = await mountPhone('tasks', {
+      'tasks::phone': {
+        hide: ['tasks.section.summary', 'tasks.section.quickAdd'],
+        placement: { 'tasks.action.create': 'header', 'tasks.action.search': 'overflowMenu' },
+      },
+    });
+    expect(await until(() => Boolean(container.querySelector('[data-testid="tasks-phone"]')))).toBe(true);
+    expect(container.querySelector('[data-testid="tasks-phone-summary"]')).toBeNull();
+    expect(container.querySelector('[data-testid="tasks-quick-add"]')).toBeNull();
+    // New task moved to the toolbar, where quick actions still find it; no floating button.
+    const toolbar = container.querySelector('.dp-pk-toolbar')!;
+    expect(toolbar.querySelector('[data-action="tasks.create"]')).toBeTruthy();
+    expect(container.querySelector('.dp-phone-fab')).toBeNull();
+    expect(buttonNamed(toolbar, 'Search tasks')).toBeUndefined();
+
+    await press(buttonNamed(container, 'More tasks options'));
+    const menu = Array.from(document.querySelectorAll('dialog[open] [role="menu"]')).pop()!;
+    const items = Array.from(menu.querySelectorAll('[role^="menuitem"]')).map(item => item.textContent);
+    expect(items.some(text => text?.startsWith('Search tasks'))).toBe(true);
+    expect(items.some(text => text?.startsWith('Sort & filter'))).toBe(true);
+    expect(items.some(text => text?.startsWith('Board view'))).toBe(true);
+    expect(items.some(text => text?.startsWith('Tasks settings'))).toBe(true);
+  });
+});
+
+describe('Prompt 2.4 Phone screen: Chores', () => {
+  it('shows what is due by room and completes a chore with one tap', async () => {
+    const day = await today();
+    const chore = (title: string, room: string, nextDueDate: string) => createRecord<ChorePayload>('chore', title, {
+      room, choreMode: 'after_completion', intervalDays: 7, usageCount: 0, difficulty: 2, checklist: [], linkedSupplies: [],
+      nextDueDate, notifyEnabled: false, customReminderTime: null, completions: [],
+    }, { estimateMin: 10, category: room });
+    await chore('Descale the kettle', 'Kitchen', addDaysIso(day, -2));
+    await chore('Scrub the shower', 'Bathroom', day);
+    await chore('Defrost the freezer', 'Kitchen', addDaysIso(day, 5));
+    const container = await mountPhone('chores');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="chores-phone"]')))).toBe(true);
+    const screen = container.querySelector('[data-testid="chores-phone"]')!;
+    expect(await until(() => screen.textContent!.includes('Descale the kettle'))).toBe(true);
+    expect(container.querySelector('[data-testid="chores-phone-summary"]')?.textContent).toMatch(/1 overdue/);
+    expect(screen.textContent).toContain('Scrub the shower');
+    expect(screen.textContent).not.toContain('Defrost the freezer');
+    expect(screen.textContent).not.toContain('Historical Replay Date');
+
+    await press(container.querySelector('[aria-label="Mark \\"Descale the kettle\\" done today"]'));
+    await act(async () => {
+      await expect.poll(async () => {
+        const record = await db.records.filter(r => r.title === 'Descale the kettle').first() as { payload: ChorePayload } | undefined;
+        return record?.payload.completions?.length;
+      }).toBe(1);
+    });
+
+    // Rooms: a list of rooms, then the chores of one room.
+    await press(tab(container, 'Rooms'));
+    expect(await until(() => Boolean(container.querySelector('[aria-label="Open Kitchen"]')))).toBe(true);
+    await press(container.querySelector('[aria-label="Open Kitchen"]'));
+    expect(await until(() => screen.textContent!.includes('Defrost the freezer'))).toBe(true);
+    expect(screen.textContent).not.toContain('Scrub the shower');
+
+    // The chore's full card opens in a sheet.
+    await press(container.querySelector('[aria-label="Open Defrost the freezer"]'));
+    expect(await until(() => Array.from(document.querySelectorAll('dialog[open]')).some(d => d.textContent!.includes('Done on another date')))).toBe(true);
+  });
+});
+
+describe('Prompt 2.4 Module customization only offers what a screen renders', () => {
+  it('names each customizable part in the source of the screen that renders it', () => {
+    const SCREENS: Record<string, string> = {
+      tasks: 'src/modules/plan/TasksView.tsx',
+      chores: 'src/modules/plan/ChoresView.tsx',
+    };
+    for (const element of MODULE_SURFACES) {
+      expect(element.modes.length, element.id).toBeGreaterThan(0);
+      const file = SCREENS[element.module];
+      expect(file, `${element.id}: no screen renders this module's customizable parts`).toBeTruthy();
+      const source = readFileSync(path.join(__dirname, '..', file), 'utf8');
+      expect(source.includes(`'${element.id}'`), `${element.id} is not read by ${file}`).toBe(true);
+    }
+  });
+});

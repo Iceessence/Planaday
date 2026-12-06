@@ -31,8 +31,9 @@ export function viewRoutes(root) {
 export function matrixEntries(root) {
   const src = fs.readFileSync(path.join(root, 'src/core/phoneModeMatrix.ts'), 'utf8');
   const out = new Map();
-  for (const m of src.matchAll(/^\s+([a-z_]+): done\('([a-z]+)', '((?:[^'\\]|\\.)*)'(, true)?\)/gm)) {
-    out.set(m[1], { presentation: 'dedicated', layout: m[2], completes: '2.2', primaryAction: Boolean(m[4]) });
+  // Prompt 2.4: redesigned(done(...), '<screen>') marks a purpose-designed Phone screen.
+  for (const m of src.matchAll(/^\s+([a-z_]+): (redesigned\()?done\('([a-z]+)', '((?:[^'\\]|\\.)*)'(, true)?\)/gm)) {
+    out.set(m[1], { presentation: 'dedicated', layout: m[3], completes: '2.2', primaryAction: Boolean(m[5]), redesigned: Boolean(m[2]) });
   }
   for (const m of src.matchAll(/^\s+([a-z_]+): \{ presentation: '([a-z]+)', layout: '([a-z]+)'.*?completes: '([0-9.]+)'(.*?)\},?$/gm)) {
     out.set(m[1], { presentation: m[2], layout: m[3], completes: m[4], primaryAction: /primaryAction: true/.test(m[5]) });

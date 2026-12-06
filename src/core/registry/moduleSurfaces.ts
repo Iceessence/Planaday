@@ -5,9 +5,12 @@
 // preset (ModuleCustomization.show/hide/placement/order) per module and presentation, on this device. Essential
 // elements can be moved but never hidden, so no customization can remove a module's primary workflow.
 //
-// Only elements a module actually renders through `useModuleSurface` belong here (tests/registry24 checks it).
+// Only elements a module actually renders through `useModuleSurface` belong here, and `modes` names the presentations
+// whose screens render them (tests/registry24 and tests/phoneScreens24 check it). Module customization lists an
+// element only for those presentations, so it never offers a choice the screen ignores.
 
 import type { LayoutModuleId } from '../layout/layoutModules';
+import type { PresentationModeId } from '../presentationMode';
 import type { ModuleCustomization, PlacementId, PresetId } from '../layout/layoutPrefs';
 
 export type SurfaceElementKind = 'section' | 'panel' | 'filter' | 'stat' | 'action';
@@ -27,6 +30,8 @@ export interface SurfaceElement {
   placements: readonly PlacementId[];
   /** The registered action it runs, for action elements. */
   action?: string;
+  /** The presentations whose screens render it. */
+  modes: readonly PresentationModeId[];
 }
 
 const PRESET_TIERS: Record<PresetId, ReadonlySet<SurfaceTier>> = {
@@ -37,55 +42,38 @@ const PRESET_TIERS: Record<PresetId, ReadonlySet<SurfaceTier>> = {
   power: new Set(['primary', 'recommended', 'detailed', 'power']),
 };
 
+const PHONE: readonly PresentationModeId[] = ['phone'];
 const s = (module: LayoutModuleId, id: string, label: string, description: string, tier: SurfaceTier, extra: Partial<SurfaceElement> = {}): SurfaceElement =>
-  ({ id, module, kind: 'section', label, description, tier, placements: ['inline'], ...extra });
+  ({ id, module, kind: 'section', label, description, tier, placements: ['inline'], modes: PHONE, ...extra });
 const a = (module: LayoutModuleId, id: string, action: string, label: string, tier: SurfaceTier, placements: PlacementId[], extra: Partial<SurfaceElement> = {}): SurfaceElement =>
-  ({ id, module, kind: 'action', label, description: `${label} button.`, tier, placements, action, ...extra });
+  ({ id, module, kind: 'action', label, description: `${label} button.`, tier, placements, action, modes: PHONE, ...extra });
+/** A module tool without a registered action of its own (a view switch, an export). */
+const tool = (module: LayoutModuleId, id: string, label: string, description: string, tier: SurfaceTier, placements: PlacementId[] = MENU): SurfaceElement =>
+  ({ id, module, kind: 'action', label, description, tier, placements, modes: PHONE });
 
-const MENU: PlacementId[] = ['overflowMenu', 'header', 'primaryToolbar'];
-const FAB: PlacementId[] = ['fab', 'header', 'primaryToolbar', 'overflowMenu'];
+const MENU: PlacementId[] = ['overflowMenu', 'header'];
+const FAB: PlacementId[] = ['fab', 'header', 'overflowMenu'];
+const SEARCH: PlacementId[] = ['header', 'overflowMenu'];
 
 export const MODULE_SURFACES: readonly SurfaceElement[] = [
-  // Tasks
+  // Tasks (Phone screen: src/modules/plan/TasksView.tsx)
   a('tasks', 'tasks.action.create', 'tasks.create', 'New task', 'primary', FAB, { essential: true }),
+  tool('tasks', 'tasks.action.search', 'Search', 'Search tasks, tags and notes.', 'primary', SEARCH),
   s('tasks', 'tasks.section.summary', 'Summary', 'Counts for overdue, today and upcoming.', 'recommended', { kind: 'stat' }),
-  s('tasks', 'tasks.section.filters', 'Filters', 'Search, priority, tag and status filters.', 'detailed', { kind: 'filter' }),
-  s('tasks', 'tasks.section.quickAdd', 'Quick add', 'A one-line field to add a task.', 'recommended'),
+  s('tasks', 'tasks.section.quickAdd', 'Quick add', 'A one-line field to add a task to the list you are looking at.', 'recommended'),
+  s('tasks', 'tasks.section.filters', 'Sort and filter bar', 'Sort, priority and energy filters above the list (always in the menu).', 'detailed', { kind: 'filter' }),
+  tool('tasks', 'tasks.action.board', 'Board view', 'Switch between the list and board columns.', 'recommended'),
+  tool('tasks', 'tasks.action.taskCalendar', 'Task Calendar', 'Open the Task Calendar.', 'recommended'),
+  tool('tasks', 'tasks.action.carryForward', 'Carry forward past tasks', 'Move unfinished tasks from past days to today.', 'recommended'),
 
-  // Chores
+  // Chores (Phone screen: src/modules/plan/ChoresView.tsx)
   a('chores', 'chores.action.create', 'chores.create', 'New chore', 'primary', FAB, { essential: true }),
-  s('chores', 'chores.section.roomHealth', 'Room health', 'How fresh each room is.', 'recommended', { kind: 'panel' }),
-  s('chores', 'chores.section.filters', 'Filters', 'Room, person and status filters.', 'detailed', { kind: 'filter' }),
-  s('chores', 'chores.section.analytics', 'Statistics', 'Completion statistics and fairness.', 'power', { kind: 'stat' }),
-
-  // Notes
-  a('notes', 'notes.action.create', 'notes.create', 'New note', 'primary', FAB, { essential: true }),
-  s('notes', 'notes.section.notebooks', 'Notebooks', 'Notebook chips to filter notes.', 'recommended', { kind: 'filter' }),
-  s('notes', 'notes.section.pinned', 'Pinned', 'Pinned notes at the top.', 'recommended'),
-
-  // Calendar
-  a('calendar', 'calendar.action.create', 'calendar.createEvent', 'New event', 'primary', FAB, { essential: true }),
-  a('calendar', 'calendar.action.today', 'calendar.goToday', 'Today', 'primary', ['header', 'primaryToolbar', 'overflowMenu']),
-  s('calendar', 'calendar.section.layers', 'Calendar layers', 'Which calendars are shown.', 'detailed', { kind: 'filter' }),
-
-  // Today
-  a('today', 'today.action.quickAdd', 'today.quickAdd', 'Quick add', 'primary', FAB, { essential: true }),
-
-  // Time
-  a('time_suite', 'time.action.alarm', 'time.createAlarm', 'New alarm', 'primary', FAB),
-  a('time_suite', 'time.action.timer', 'time.startTimer', 'Start a timer', 'primary', FAB),
-
-  // Music
-  a('music', 'music.action.search', 'music.search', 'Search', 'primary', ['header', 'primaryToolbar', 'overflowMenu']),
-
-  // Finance
-  a('finance', 'finance.action.expense', 'finance.createExpense', 'New expense', 'primary', FAB, { essential: true }),
-
-  // Shopping
-  a('shopping', 'shopping.action.add', 'shopping.add', 'Add item', 'primary', FAB, { essential: true }),
-
-  // Diary
-  a('diary', 'diary.action.create', 'diary.write', 'Write', 'primary', FAB, { essential: true }),
+  tool('chores', 'chores.action.search', 'Search', 'Search chores by name, room or notes.', 'primary', SEARCH),
+  s('chores', 'chores.section.roomHealth', 'Room health', 'How fresh each room is, as room shortcuts above the list.', 'recommended', { kind: 'panel' }),
+  s('chores', 'chores.section.filters', 'Sort and filter bar', 'Sort, room and status filters above the list (always in the menu).', 'detailed', { kind: 'filter' }),
+  s('chores', 'chores.section.analytics', 'Statistics', 'On-time rate and completion statistics.', 'power', { kind: 'stat' }),
+  tool('chores', 'chores.action.replayDate', 'Replay another date', 'See how fresh every chore and room was on another date.', 'recommended'),
+  tool('chores', 'chores.action.export', 'Export CSV', 'Download chore history as CSV.', 'recommended'),
 ];
 
 const BY_ID = new Map(MODULE_SURFACES.map(element => [element.id, element]));
@@ -94,8 +82,9 @@ export function surfaceElement(id: string): SurfaceElement | undefined {
   return BY_ID.get(id);
 }
 
-export function surfaceForModule(module: LayoutModuleId): SurfaceElement[] {
-  return MODULE_SURFACES.filter(element => element.module === module);
+/** The module's elements; with a presentation, only those its screen renders there. */
+export function surfaceForModule(module: LayoutModuleId, mode?: PresentationModeId): SurfaceElement[] {
+  return MODULE_SURFACES.filter(element => element.module === module && (!mode || element.modes.includes(mode)));
 }
 
 export function effectivePreset(customization: ModuleCustomization): PresetId {

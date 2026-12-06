@@ -119,8 +119,8 @@ describe('Prompt 2.4 registries', () => {
     const moved = withElementPlacement({}, create, 'header');
     expect(moved.placement).toEqual({ 'chores.action.create': 'header' });
     expect(withElementPlacement(moved, create, 'fab')).toEqual({});
-    const timeOrder = withElementMoved({}, 'time_suite', 'fab', 'time.action.timer', -1);
-    expect(elementsIn('time_suite', 'fab', timeOrder).map(element => element.id)).toEqual(['time.action.timer', 'time.action.alarm']);
+    const menuOrder = withElementMoved({}, 'tasks', 'overflowMenu', 'tasks.action.taskCalendar', -1);
+    expect(elementsIn('tasks', 'overflowMenu', menuOrder).map(element => element.id)).toEqual(['tasks.action.taskCalendar', 'tasks.action.board', 'tasks.action.carryForward']);
   });
 
   it('describes widgets with sizes, refresh and empty states', () => {
