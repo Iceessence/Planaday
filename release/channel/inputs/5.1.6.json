@@ -42,7 +42,7 @@
   "migration": {
     "schemaChanges": false,
     "notes": [
-      "All Prompt 2.4-F1 alarm skip and chore recurrence/snooze fields are additive and backward-compatible. IndexedDB (v30), server SQLite schemas, sync protocol 2, application identities, and storage origins are unchanged. Pre-5.1.6 day-based chores remain exact days without silent conversion to months or years. Android native alarm ledger upgrades transparently to Format 3 while reading Format 1 and Format 2 records."
+      "All Prompt 2.4-F1 alarm skip and chore recurrence/snooze fields are additive. IndexedDB (v30), SQLite schemas, sync protocol 2, app identities, and storage origins are unchanged. Legacy day chores keep exact days; Android alarm ledger upgrades to Format 3."
     ]
   },
   "backup": {
@@ -60,7 +60,7 @@
   "physicalDeviceTesting": {
     "status": "pending",
     "notes": [
-      "On the owner's Android 17 phone and Windows 11 PC, update via Settings → Software Updates, then verify existing data and legacy day-based chores, grouped silent Upcoming Alarms notifications and lock-screen/closed-app Skip this one actions on Android, absence of stale pre-alarm notifications after fire/snooze/dismiss, multi-unit chore recurrence and custom snooze controls, and overnight alarm delivery."
+      "Update via Settings → Software Updates on the Android 17 phone and Windows 11 PC, then verify legacy chores, grouped silent Upcoming Alarms notifications and Skip this one actions on Android, absence of stale reminders, multi-unit chore recurrence/snooze, and overnight alarms."
     ]
   }
 }
