@@ -439,6 +439,10 @@ function phoneRedesign(module: LayoutModuleDefinition): string | undefined {
   return phoneEntries(module).map(item => item.entry.redesign).find(Boolean);
 }
 
+function phoneRedesignHeadline(module: LayoutModuleDefinition): string | undefined {
+  return phoneEntries(module).map(item => item.entry.redesignHeadline).find(Boolean);
+}
+
 function phonePattern(module: LayoutModuleDefinition): PhoneLayoutPattern {
   return phoneEntries(module)[0]?.entry.layout ?? 'list';
 }
@@ -599,7 +603,7 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
         ? `A screen designed for the phone: ${redesign.charAt(0).toLowerCase()}${redesign.slice(1)}.`
         : `${sentence(scope)} Laid out as ${PHONE_PATTERN_TEXT[phonePat]}.`;
       headline = redesign
-        ? `${gist}: designed for the phone, lists first`
+        ? phoneRedesignHeadline(module) ?? `${gist}: designed for the phone, lists first`
         : `${gist}: ${PHONE_HEADLINE[phonePat].charAt(0).toLowerCase()}${PHONE_HEADLINE[phonePat].slice(1)}`;
       navigation = `Open ${label} from the bottom navigation if it is one of your tabs, otherwise from More; the system Back gesture leaves sheets and screens in order.${sectionsLine}`;
       {

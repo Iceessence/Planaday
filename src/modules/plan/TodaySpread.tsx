@@ -6,8 +6,12 @@ import {
   ArrowRight,
   ArrowUp,
   BookOpen,
+  CalendarDays,
   CalendarPlus,
+  CalendarRange,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Droplets,
   ExternalLink,
@@ -15,6 +19,7 @@ import {
   MessageSquareHeart,
   Pencil,
   Plus,
+  Redo2,
   Sparkles,
   Star,
   Timer,
@@ -55,7 +60,12 @@ import { ModalDialog } from '../../components/Common/ModalDialog';
 import { WeatherCard } from '../../components/Common/WeatherCard';
 import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
 import { ListeningStatsSummary, MusicWidget } from '../../components/Common/MusicWidget';
-import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
+import { ModuleSettingsAccess, useModuleSettingsEntry } from '../../components/Common/ModuleSettingsAccess';
+import { SegmentedTabs } from '../../components/Common/Mobile';
+import {
+  menuEntriesFor, PhoneDetailSheet, PhoneItemRow, PhoneSection, PhoneToolbar, PhoneToolbarButton, phoneDayLabel, phoneDayPhrase, SurfaceActionProxy,
+  useModuleSurface, type SurfaceHandler,
+} from '../../components/Common/PhoneKit';
 import { SafeInput, SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
 import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
@@ -99,6 +109,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     pushToast,
     startCountdownTimer,
     setInspectedRecordId,
+    openPeriodSpread,
   } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
@@ -143,6 +154,16 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   const [quickTitle, setQuickTitle] = useState('');
   const isPhone = usePhoneMode();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  // Prompt 2.4 (UX-24-G2): the Phone screen's own state and the user's Module customization for it.
+  const surface = useModuleSurface('today');
+  const settingsEntry = useModuleSettingsEntry('today');
+  const [phoneSegment, setPhoneSegment] = useState<'plan' | 'notes' | 'glance'>('plan');
+  const [phoneEventId, setPhoneEventId] = useState<string | null>(null);
+  const [phoneEventPast, setPhoneEventPast] = useState(false);
+  const [phoneTaskId, setPhoneTaskId] = useState<string | null>(null);
+  const [phoneShowEarlier, setPhoneShowEarlier] = useState(false);
+  const [phoneDateOpen, setPhoneDateOpen] = useState(false);
+  const [phoneDateDraft, setPhoneDateDraft] = useState(activeDate);
   const [quickStartTime, setQuickStartTime] = useState(() => {
     const n = plannerClock(new Date(), settings.defaultTimeZone);
     const rounded = Math.ceil((n.minute + 15) / 15) * 15;
@@ -759,6 +780,1264 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     );
   }
 
+  // Shared by every layout: the Add to Today form, the right-hand page's notes and widgets, and the day's dialogs.
+  const quickAddSheet = (
+    <PhoneFormSheet phone={isPhone} open={quickAddOpen} onClose={() => setQuickAddOpen(false)} title="Add to Today"
+      dirty={Boolean(quickTitle.trim())} discardTitle="Discard this entry?" onDiscard={() => setQuickTitle('')}>
+    <form className="dp-card dp-stack dp-no-print" style={{ padding: 12, gap: 10 }} onSubmit={guardForm('form-1', handleInlineQuickAdd)}>
+      <div className="dp-row" style={{ gap: 5 }}>
+        <strong style={{ fontSize: '0.82rem', marginInlineEnd: 4 }}>Add to Today:</strong>
+        {(
+          [
+            ['event', '+ Event'],
+            ['task', '+ Task'],
+            ['chore', '+ Chore'],
+            ['meal', '+ Meal'],
+            ['timer', '+ Timer'],
+            ['note', dailyNotesMode === 'journal' ? 'Add to journal' : '+ Note'],
+            ['thought', '+ Thought'],
+          ] as Array<[QuickAddKind, string]>
+        ).map(([k, lbl]) => (
+          <button
+            key={k}
+            type="button"
+            className={`dp-btn dp-btn-sm ${quickKind === k ? 'dp-btn-primary' : ''}`}
+            onClick={() => setQuickKind(k)}
+          >
+            {lbl}
+          </button>
+        ))}
+      </div>
+
+      <div className="dp-row">
+        <input
+          className="dp-input"
+          style={{ flex: 2, minWidth: 180 }}
+          placeholder={
+            quickKind === 'event'
+              ? 'Event title (added straight to Today & Calendar)…'
+              : quickKind === 'task'
+                ? 'Task for Today…'
+                : quickKind === 'chore'
+                  ? 'Chore due today…'
+                  : quickKind === 'meal'
+                    ? 'Meal idea (e.g., Roasted Salmon)…'
+                    : quickKind === 'timer'
+                      ? 'Timer label (e.g., Steep tea, Plank)…'
+                      : quickKind === 'note'
+                        ? 'New note title for Today…'
+                        : 'Quick thought brain dump…'
+          }
+          value={quickTitle}
+          onChange={(e) => setQuickTitle(e.target.value)}
+        />
+
+        {quickKind === 'event' && (
+          <>
+            <select
+              aria-label="Event category"
+              className="dp-select"
+              style={{ width: 'auto' }}
+              value={quickEventCategoryId}
+              onChange={(e) => setQuickEventCategoryId(e.target.value)}
+            >
+              {settings.eventCategories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.emoji} {c.name}
+                </option>
+              ))}
+            </select>
+            <input type="time" aria-label="Event start time" className="dp-input" style={{ width: 122 }} value={quickStartTime} onChange={(e) => setQuickStartTime(e.target.value)} />
+            <IntegerInput className="dp-field-xs" label="Duration minutes" hideLabel unit="min" min={5} max={480} value={quickDurationMin}
+              onCommit={(next) => { if (next !== null) setQuickDurationMin(next); }} onValidityChange={(ok) => setQuickInvalid((s) => ({ ...s, duration: !ok }))} />
+          </>
+        )}
+
+        {quickKind === 'task' && (
+          <label className="dp-row" style={{ fontSize: '0.82rem' }}>
+            <input type="checkbox" checked={quickPinTop3} onChange={(e) => setQuickPinTop3(e.target.checked)} />
+            <span>Pin Top 3</span>
+          </label>
+        )}
+
+        {quickKind === 'chore' && (
+          <>
+            <input list="dp-today-rooms" className="dp-input" style={{ width: 130 }} value={quickChoreRoom} onChange={(e) => setQuickChoreRoom(e.target.value)} placeholder="Room…" />
+            <datalist id="dp-today-rooms">
+              {['Kitchen', 'Bathroom', 'Bedroom', 'Living Room', 'Laundry', 'Garage', 'Yard', 'Office', 'Home'].map((r) => (
+                <option key={r} value={r} />
+              ))}
+            </datalist>
+          </>
+        )}
+
+        {quickKind === 'meal' && (
+          <select aria-label="Meal slot" className="dp-select" style={{ width: 'auto' }} value={quickMealSlot} onChange={(e) => setQuickMealSlot(e.target.value as typeof quickMealSlot)}>
+            <option value="breakfast">Breakfast</option>
+            <option value="lunch">Lunch</option>
+            <option value="dinner">Dinner</option>
+            <option value="snack">Snack</option>
+          </select>
+        )}
+
+        {quickKind === 'timer' && (
+          <>
+            <IntegerInput className="dp-field-xs" label="Timer minutes" hideLabel unit="m" min={0} max={720} value={quickDurationMin}
+              onCommit={(next) => { if (next !== null) setQuickDurationMin(next); }} onValidityChange={(ok) => setQuickInvalid((s) => ({ ...s, timerMin: !ok }))} />
+            <IntegerInput className="dp-field-xs" label="Timer seconds" hideLabel unit="s" min={0} max={59} value={quickTimerSec}
+              onCommit={(next) => { if (next !== null) setQuickTimerSec(next); }} onValidityChange={(ok) => setQuickInvalid((s) => ({ ...s, timerSec: !ok }))} />
+          </>
+        )}
+
+        {(quickKind === 'event' || quickKind === 'task' || quickKind === 'chore') && (
+          <>
+            <label className="dp-row" style={{ fontSize: '0.78rem', cursor: 'pointer' }} title="Share with all family profiles">
+              <input type="checkbox" checked={quickShareFamily} onChange={(e) => setQuickShareFamily(e.target.checked)} />
+              <span>🏡 Family</span>
+            </label>
+            <label className="dp-row" style={{ fontSize: '0.78rem', cursor: 'pointer' }} title="Highlight as an important notice">
+              <input type="checkbox" checked={quickImportant} onChange={(e) => setQuickImportant(e.target.checked)} />
+              <span>★ Important</span>
+            </label>
+          </>
+        )}
+
+        <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"
+          disabled={quickKind === 'timer' ? Boolean(quickInvalid.timerMin || quickInvalid.timerSec) : quickKind === 'event' ? Boolean(quickInvalid.duration) : false}>
+          <Plus size={14} /> {quickKind === 'timer' ? 'Start' : 'Add'}
+        </button>
+      </div>
+    </form>
+    </PhoneFormSheet>
+  );
+  const notesContent = (
+    <>
+      {mp.todayShowNotes && (
+      <section className="dp-today-notes dp-stack" aria-labelledby="today-notes-heading">
+        <div className="dp-today-notes-toolbar">
+          <h2 id="today-notes-heading" className="dp-section-title">
+            {simpleMode && !allowIndependentDailyNotes ? 'Daily Journal' : 'Daily Notes'}
+          </h2>
+          {(!simpleMode || allowIndependentDailyNotes) && (
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => openDailyNotesArchive(activeDate)}>
+              <CalendarPlus size={14} aria-hidden="true" /> Open archive
+            </button>
+          )}
+        </div>
+        {(!simpleMode || allowIndependentDailyNotes) && (
+        <label className="dp-today-notes-mode">
+          <span>Daily Notes mode</span>
+          <select className="dp-select" value={dailyNotesMode} onChange={(event) => {
+            void patchSettings({ dailyNotesMode: event.target.value as DailyNotesMode })
+              .catch(() => pushToast('Could not save the Daily Notes mode.', { tone: 'warn' }));
+          }}>
+            {DAILY_NOTES_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        )}
+        {effectiveDailyNotesMode !== 'independent' && (
+          <div className="dp-today-note dp-stack">
+            <div className="dp-today-notes-toolbar">
+              <h3>Daily journal</h3>
+              {canonicalDailyNote && (
+                <button type="button" className="dp-btn dp-btn-sm" onClick={() => openNote(canonicalDailyNote.id)}>
+                  Open journal in Notes
+                </button>
+              )}
+            </div>
+            <SafeTextarea
+              recordKey={canonicalDailyNote ? `${canonicalDailyNote.id}:body` : initialJournalKey}
+              titleHint={`Daily journal · ${activeDate}`}
+              externalValue={dailyNotesText}
+              onCommit={saveCanonicalDailyNotes}
+              onSaveStateChange={setJournalSaveState}
+              aria-label="Daily journal"
+              className="dp-textarea"
+              style={{ minHeight: 130, background: 'transparent' }}
+              placeholder="Write in your daily journal…"
+            />
+            <span role="status" className="dp-muted">{DAILY_NOTE_SAVE_LABELS[journalSaveState]}</span>
+            {journalDraft?.key === initialJournalKey && (
+              <div className="dp-stack">
+                <p role="status">There is a recoverable journal draft for this day.</p>
+                <div className="dp-row" style={{ flexWrap: 'wrap' }}>
+                  <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('restore-journal', async () => {
+                    await saveCanonicalDailyNotes(journalDraft.content, { previousValue: dailyNotesText });
+                    await db.drafts.where(':id').equals(journalDraft.key)
+                      .filter(current => current.updatedAt === journalDraft.updatedAt && current.content === journalDraft.content).delete();
+                  })}>Apply recovered draft</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {effectiveDailyNotesMode !== 'journal' && (() => {
+          const allIndependent = dateLinkedNotes.filter(
+            (note) => !note.payload.archived && note.status !== 'archived' && (dailyNotesMode !== 'both' || note.id !== canonicalDailyNote?.id)
+          );
+          const qLow = dailyNotesQuery.trim().toLowerCase();
+          const filteredIndependent = qLow
+            ? allIndependent.filter((n) => n.title.toLowerCase().includes(qLow) || (n.payload.content ?? '').toLowerCase().includes(qLow))
+            : allIndependent;
+          const shownIndependent = filteredIndependent.slice(0, dailyNotesLimit);
+
+          const moveIndependentNote = async (idx: number, dir: -1 | 1) => {
+            const targetIdx = idx + dir;
+            if (targetIdx < 0 || targetIdx >= allIndependent.length) return;
+            const nextIds = allIndependent.map((n) => n.id);
+            const [moved] = nextIds.splice(idx, 1);
+            nextIds.splice(targetIdx, 0, moved);
+            await reorderDailyNotesForDate(activeDate, nextIds);
+          };
+
+          return (
+          <div className="dp-stack">
+            <div className="dp-today-notes-toolbar">
+              <h3>{dailyNotesMode === 'both' ? `Other notes (${allIndependent.length})` : `Notes for this day (${allIndependent.length})`}</h3>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('daily-note-create', async () => {
+                const note = await createIndependentDailyNote(activeDate, 'Untitled note', dailyNoteOptions);
+                setExpandedDailyNote(note.id);
+              })}>
+                <Plus size={14} aria-hidden="true" /> New daily note
+              </button>
+            </div>
+            {allIndependent.length > 5 && (
+              <input
+                type="search"
+                className="dp-input"
+                aria-label="Filter daily notes"
+                style={{ fontSize: '0.82rem', padding: '5px 8px' }}
+                placeholder={`Search ${allIndependent.length} notes on ${activeDate}…`}
+                value={dailyNotesQuery}
+                onChange={(e) => setDailyNotesQuery(e.target.value)}
+              />
+            )}
+            {shownIndependent.map((note, idx) => (
+                <div className="dp-today-note dp-stack" key={note.id}>
+                  <div className="dp-today-notes-toolbar">
+                    <button type="button" className="dp-btn dp-btn-ghost dp-today-note-title"
+                      aria-expanded={expandedDailyNote === note.id} onClick={() =>
+                        setExpandedDailyNote((current) => current === note.id ? null : note.id)
+                      }>{note.title}</button>
+                    <div className="dp-row" style={{ gap: 4 }}>
+                      {!qLow && allIndependent.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            className="dp-icon-btn"
+                            disabled={idx === 0}
+                            aria-label={`Move ${note.title} up`}
+                            title="Move up"
+                            onClick={() => void moveIndependentNote(idx, -1)}
+                          >
+                            <ArrowUp size={13} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="dp-icon-btn"
+                            disabled={idx === allIndependent.length - 1}
+                            aria-label={`Move ${note.title} down`}
+                            title="Move down"
+                            onClick={() => void moveIndependentNote(idx, 1)}
+                          >
+                            <ArrowDown size={13} aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="dp-icon-btn"
+                        aria-label={`Inspect ${note.title}`}
+                        title="Quick inspect & link records"
+                        onClick={() => setInspectedRecordId(note.id)}
+                      >
+                        <Eye size={13} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="dp-btn dp-btn-sm"
+                        aria-label={`Open ${note.title} in Notes`} onClick={() => openNote(note.id)}>Open in Notes</button>
+                    </div>
+                  </div>
+                  {expandedDailyNote === note.id && (
+                    <>
+                      <SafeInput
+                        recordKey={`${note.id}:title`} externalValue={note.title} aria-label="Daily note title"
+                        className="dp-input" onCommit={async (title) => {
+                          const result = await updateRecord<NotePayload>(note.id, current => {
+                            if (current.deletedAt || current.workspaceId !== settings.activeWorkspaceId ||
+                              !isRecordVisibleForProfile(current, settings.activeProfileId)) throw new Error('The note is unavailable.');
+                            return { ...current, title: title.trim() || 'Untitled note' };
+                          });
+                          if (!result) throw new Error('The note is unavailable.');
+                        }}
+                      />
+                      <SafeTextarea
+                        recordKey={`${note.id}:body`} titleHint={note.title} externalValue={note.payload.content ?? ''}
+                        onCommit={(value, { previousValue }) => saveNoteBody(note.id, value, previousValue)} className="dp-textarea"
+                        onSaveStateChange={setDailyNoteSaveState}
+                        aria-label="Daily note content" placeholder="Write a note…"
+                      />
+                      <span role="status" className="dp-muted">{DAILY_NOTE_SAVE_LABELS[dailyNoteSaveState]}</span>
+                    </>
+                  )}
+                </div>
+              ))}
+            {filteredIndependent.length > shownIndependent.length && (
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => setDailyNotesLimit((n) => n + 50)}
+              >
+                Show more notes ({filteredIndependent.length - shownIndependent.length} remaining)
+              </button>
+            )}
+          </div>
+          );
+        })()}
+      </section>
+      )}
+
+      {/* Unlimited Custom Daily Note Sections (Advanced Mode) */}
+      {!simpleMode && customDailySections.length > 0 && (
+        <div className="dp-grid-2" style={{ gap: 10 }}>
+          {customDailySections.map((sec) => {
+            const legacyKey = sec.id === 'sec_tonight' ? 'tonight' : sec.id === 'sec_gratitude' ? 'gratitude' : null;
+            const curVal =
+              diary.dailyNoteSections?.[sec.id] ??
+              (legacyKey === 'tonight' ? diary.tonight : legacyKey === 'gratitude' ? diary.gratitude : '') ??
+              '';
+            return (
+              <label key={sec.id} className="dp-stack" style={{ gap: 4 }}>
+                <strong style={{ fontSize: '0.86rem' }}>{sec.emoji} {sec.title}</strong>
+                <SafeTextarea
+                  recordKey={`today:${scopeKey(settings)}:${activeDate}:sec:${sec.id}`}
+                  externalValue={curVal}
+                  onCommit={(val) => {
+                    const patch: Partial<DiaryPayload> = {
+                      dailyNoteSections: { ...(diary.dailyNoteSections ?? {}), [sec.id]: val },
+                    };
+                    if (legacyKey === 'tonight') patch.tonight = val;
+                    if (legacyKey === 'gratitude') patch.gratitude = val;
+                    return saveDiaryField(patch);
+                  }}
+                  className="dp-textarea"
+                  style={{ minHeight: settings.todayCompactMode ? 48 : 68, background: 'transparent' }}
+                  placeholder={`Write ${sec.title.toLowerCase()}…`}
+                />
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+  const glanceContent = (
+    <>
+      {/* Upcoming Important Items (Advanced Mode) */}
+      {!simpleMode && upcomingImportantItems.length > 0 && (
+        <div className="dp-card dp-stack" style={{ padding: 10, gap: 6, background: 'var(--dp-surface-2)' }}>
+          <div className="dp-between">
+            <strong style={{ fontSize: '0.86rem' }}>
+              🗓️ Upcoming Important Items (Next {upcomingHorizonDays} Days)
+            </strong>
+            <span className="dp-pill">{upcomingImportantItems.length}</span>
+          </div>
+          {upcomingImportantItems.map((it) => (
+            <div key={it.id} className="dp-between" style={{ fontSize: '0.82rem', gap: 6 }}>
+              <button
+                type="button"
+                className="dp-btn dp-btn-ghost dp-btn-sm"
+                style={{ padding: 0, textAlign: 'start', justifyContent: 'flex-start' }}
+                onClick={() => setActiveView(it.view)}
+              >
+                {it.title}
+              </button>
+              <span className="dp-pill">{it.date} · {it.badge}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Today's Logged Meals & Daily Photos Quick Strip, Tracker Strip, Weather & Facts (Advanced Mode) */}
+      {!simpleMode && (
+      <>
+      <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
+        <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+          <strong style={{ fontSize: '0.86rem' }}>🍽️ Meals Logged Today ({todayFoodLogs.length}) &amp; 📷 Photos ({diary.photos?.length ?? 0})</strong>
+          <div className="dp-row" style={{ gap: 5 }}>
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('meals')}>
+              Food History →
+            </button>
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => todayPhotoInputRef.current?.click()}>
+              + Daily Photo
+            </button>
+            <input
+              ref={todayPhotoInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                const stored = await storeBlob(f, f.name);
+                await saveDiaryField({
+                  mediaBlobIds: [...(diary.mediaBlobIds ?? []), stored.hash],
+                  photos: [
+                    ...(diary.photos ?? []),
+                    { id: createId('ph'), blobHash: stored.hash, caption: f.name.replace(/\.[^.]+$/, ''), timestamp: new Date().toISOString(), album: 'Daily' },
+                  ],
+                });
+                pushToast('Saved daily photo (synced to Diary!)');
+                e.target.value = '';
+              }}
+            />
+          </div>
+        </div>
+        {todayFoodLogs.length > 0 && (
+          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 5, fontSize: '0.78rem' }}>
+            {todayFoodLogs.map((f) => (
+              <span key={f.id} className="dp-pill">
+                {f.payload.mealCategory}: <strong>{f.payload.foodName}</strong>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="dp-card dp-stack" style={{ padding: 12, gap: 10 }}>
+        <div className="dp-between">
+          <strong style={{ fontSize: '0.9rem' }}>Daily Tracker Strip</strong>
+          <div className="dp-row" style={{ gap: 6 }}>
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('history')}>
+              History →
+            </button>
+            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('diary')}>
+              Full Diary →
+            </button>
+          </div>
+        </div>
+        <div className="dp-row">
+          <span className="dp-muted" style={{ fontSize: '0.8rem' }}>Mood:</span>
+          {MOODS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              className={`dp-btn dp-btn-sm ${diary.mood === m ? 'dp-btn-primary' : ''}`}
+              onClick={() => void saveDiaryField({ mood: m })}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <div className="dp-grid-2" style={{ gap: 8, fontSize: '0.83rem' }}>
+          <label className="dp-between">
+            <span>
+              <Droplets size={13} /> Water: {diary.waterCups ?? 0} cups
+            </span>
+            <div className="dp-row" style={{ gap: 4 }}>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => void saveDiaryField({ waterCups: Math.max(0, (diary.waterCups ?? 0) - 1) })}>−</button>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => void saveDiaryField({ waterCups: (diary.waterCups ?? 0) + 1 })}>+</button>
+            </div>
+          </label>
+          {/* Prompt 2.2 (S25.04): commits on blur or Enter; clearing it removes the entry instead of writing 0. */}
+          <DecimalInput className="dp-field-inline dp-field-xs dp-between" label="Sleep (hrs)" min={0} max={24} allowEmpty
+            value={diary.sleepHours ?? null}
+            onCommit={(next) => void saveDiaryField({ sleepHours: next ?? undefined })} />
+          <label className="dp-between">
+            <span>Energy ({diary.energy ?? 3}/5)</span>
+            <input type="range" min={1} max={5} value={diary.energy ?? 3} onChange={(e) => void saveDiaryField({ energy: Number(e.target.value) })} />
+          </label>
+          <label className="dp-between">
+            <span>Stress ({diary.stress ?? 2}/5)</span>
+            <input type="range" min={1} max={5} value={diary.stress ?? 2} onChange={(e) => void saveDiaryField({ stress: Number(e.target.value) })} />
+          </label>
+        </div>
+        <div className="dp-grid-2" style={{ gap: 8 }}>
+          <SafeInput
+            recordKey={`today:${scopeKey(settings)}:${activeDate}:mealsNote`}
+            externalValue={diary.mealsNote ?? ''}
+            onCommit={(val) => saveDiaryField({ mealsNote: val })}
+            className="dp-input"
+            placeholder="Meals quick note…"
+          />
+          <SafeInput
+            recordKey={`today:${scopeKey(settings)}:${activeDate}:weatherNote`}
+            externalValue={diary.weatherNote ?? ''}
+            onCommit={(val) => saveDiaryField({ weatherNote: val })}
+            className="dp-input"
+            placeholder="Weather note…"
+          />
+        </div>
+      </div>
+
+      {/* Compact Live Weather Card (1-click log to Diary) */}
+      <WeatherCard compact onInsertWeatherNote={(summary) => void saveDiaryField({ weatherNote: summary })} />
+
+      {/* Optional Pinned Smart Home Widget on Today */}
+      {settings.homeAssistantConfig?.enabled && settings.homeAssistantConfig?.showOnToday && (
+        <SmartHomeWidget compact title="Pinned Smart Home" />
+      )}
+
+      {/* Optional Music Widget & Daily Listening Stats on Today */}
+      {settings.musicConfig?.showOnToday && <MusicWidget compact title="Music Player" />}
+      {settings.musicConfig?.showStatsInSpreads !== false && <ListeningStatsSummary dateIso={activeDate} days={1} label="Day Listening" />}
+
+      {settings.showFactsWidget && mp.todayShowFacts ? (
+        <div className="dp-card dp-stack" style={{ padding: 12, gap: 8, background: 'var(--dp-surface-2)' }}>
+          <div className="dp-between">
+            <div className="dp-row" style={{ gap: 6 }}>
+              <span className="dp-pill">
+                <Sparkles size={12} /> {dailyFact.topic} · Fact #{dailyFact.id}/{factResult.totalInDeck}
+              </span>
+              <select
+                aria-label="Filter daily fact topic"
+                className="dp-select"
+                style={{ width: 'auto', padding: '2px 6px', fontSize: '0.74rem' }}
+                value={settings.factTopicFilter || 'All'}
+                onChange={(e) => {
+                  setFactOffset(0);
+                  void patchSettings({ factTopicFilter: e.target.value });
+                }}
+              >
+                {factTopics.map((tp) => (
+                  <option key={tp} value={tp}>{tp}</option>
+                ))}
+              </select>
+            </div>
+            <div className="dp-row" style={{ gap: 4 }}>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => setFactOffset((n) => n + 1)}>
+                Next <ArrowRight size={12} />
+              </button>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => setAddingFactOpen((v) => !v)}>
+                + Add Own
+              </button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-ghost dp-btn-sm"
+                onClick={() => {
+                  void patchSettings({ showFactsWidget: false });
+                  patchModulePrefs({ todayShowFacts: false });
+                }}
+              >
+                Hide
+              </button>
+            </div>
+          </div>
+          <p style={{ margin: 0, fontSize: '0.86rem' }}>{dailyFact.text}</p>
+          {addingFactOpen && (
+            <div className="dp-row" style={{ gap: 6, marginTop: 4 }}>
+              <input
+                className="dp-input"
+                style={{ width: 130 }}
+                value={customFactTopic}
+                onChange={(e) => setCustomFactTopic(e.target.value)}
+                placeholder="Topic"
+              />
+              <input
+                className="dp-input"
+                style={{ flex: 1 }}
+                value={customFactText}
+                onChange={(e) => setCustomFactText(e.target.value)}
+                placeholder="Add your own favorite fact, mantra, or quote…"
+              />
+              <button
+                type="button"
+                className="dp-btn dp-btn-primary dp-btn-sm"
+                onClick={() => {
+                  const txt = customFactText.trim();
+                  if (!txt) return;
+                  const nextId = 121 + (settings.customFactsDeck?.length ?? 0);
+                  void patchSettings({
+                    customFactsDeck: [...(settings.customFactsDeck ?? []), { id: nextId, topic: customFactTopic.trim() || 'Custom', text: txt }],
+                  });
+                  setCustomFactText('');
+                  setAddingFactOpen(false);
+                  pushToast('Added to your Daily Facts deck!');
+                }}
+              >
+                Save
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="dp-btn dp-btn-ghost dp-btn-sm"
+          style={{ alignSelf: 'flex-start' }}
+          onClick={() => {
+            void patchSettings({ showFactsWidget: true });
+            patchModulePrefs({ todayShowFacts: true });
+          }}
+        >
+          Show Daily Learning Fact Widget (120+ Facts)
+        </button>
+      )}
+      </>
+      )}
+    </>
+  );
+  const todayDialogs = (
+    <>
+      {/* Log Actual Time Modal (Compare Planned Schedule vs Reality) */}
+      <ProtectedDialog open={Boolean(actualEvent)} onClose={() => setActualEvent(null)} title={`Log Actual Time — ${actualEvent?.title || ''}`}
+        dirty={Boolean(actualEvent) && JSON.stringify([actualStartVal, actualEndVal, actualNoteVal]) !== actualOriginal.current}
+        discardTitle="Discard this time log?"
+        footer={(close) => actualEvent && (
+          <div className="dp-between" style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
+            {actualEvent.payload.actualStartTime ? (
+              <button
+                type="button"
+                className="dp-btn dp-btn-ghost dp-btn-sm"
+                onClick={async () => {
+                  await updateRecord<CalendarEventPayload>(actualEvent.id, (c) => ({
+                    ...c,
+                    payload: { ...c.payload, actualStartTime: undefined, actualEndTime: undefined, actualNote: undefined },
+                  }));
+                  setActualEvent(null);
+                  pushToast('Cleared actual time log');
+                }}
+              >
+                Clear Actual
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="dp-row" style={{ gap: 8 }}>
+              <button type="button" className="dp-btn" onClick={close}>Cancel</button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-primary"
+                disabled={!actualStartVal || !actualEndVal}
+                onClick={async () => {
+                  await updateRecord<CalendarEventPayload>(
+                    actualEvent.id,
+                    (c) => ({
+                      ...c,
+                      payload: {
+                        ...c.payload,
+                        actualStartTime: actualStartVal,
+                        actualEndTime: actualEndVal,
+                        actualNote: actualNoteVal.trim() || undefined,
+                      },
+                    }),
+                    { undoLabel: `Logged actual time for "${actualEvent.title}"` }
+                  );
+                  setActualEvent(null);
+                  setShowActualRail(true);
+                  pushToast(`Logged actual time (${actualStartVal}–${actualEndVal})`, { canUndo: true });
+                }}
+              >
+                Save Actual Time
+              </button>
+            </div>
+          </div>
+        )}>
+        {actualEvent && (
+          <div className="dp-stack">
+            <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+              Planned time:{' '}
+              <strong>
+                {formatTimeDisplay(actualEvent.payload.startTime || '09:00', settings.timeFormat)} –{' '}
+                {formatTimeDisplay(actualEvent.payload.endTime || '10:00', settings.timeFormat)}
+              </strong>
+              . Adjust below to log when it <em>actually</em> started and ended.
+            </p>
+            <div className="dp-grid-2" style={{ gap: 10 }}>
+              <label className="dp-stack" style={{ gap: 4 }}>
+                <span className="dp-muted">Actual Start</span>
+                <input type="time" required className="dp-input" value={actualStartVal} onChange={(e) => setActualStartVal(e.target.value)} />
+              </label>
+              <label className="dp-stack" style={{ gap: 4 }}>
+                <span className="dp-muted">Actual End</span>
+                <input type="time" required className="dp-input" value={actualEndVal} onChange={(e) => setActualEndVal(e.target.value)} />
+              </label>
+            </div>
+            <div className="dp-row" style={{ gap: 5 }}>
+              <span className="dp-muted" style={{ fontSize: '0.78rem' }}>Quick adjust:</span>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => setActualEndVal(minutesToTime(nowMin))}
+              >
+                Ended Just Now
+              </button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => setActualStartVal(minutesToTime(timeToMinutes(actualEvent.payload.startTime || '09:00') + 10))}
+              >
+                Started +10m Late
+              </button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => setActualEndVal(minutesToTime(timeToMinutes(actualEvent.payload.endTime || '10:00') + 15))}
+              >
+                Ran +15m Long
+              </button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => setActualEndVal(minutesToTime(timeToMinutes(actualEvent.payload.endTime || '10:00') + 30))}
+              >
+                Ran +30m Long
+              </button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => {
+                  setActualStartVal(actualEvent.payload.startTime || '09:00');
+                  setActualEndVal(actualEvent.payload.endTime || '10:00');
+                }}
+              >
+                Matched Plan
+              </button>
+            </div>
+            <input
+              aria-label="Actual time note"
+              className="dp-input"
+              placeholder="Optional note (e.g., Traffic delay, finished early, deep flow)…"
+              value={actualNoteVal}
+              onChange={(e) => setActualNoteVal(e.target.value)}
+            />
+          </div>
+        )}
+      </ProtectedDialog>
+
+      {/* Event Retrospective ("How did it go?") Modal */}
+      <ProtectedDialog open={Boolean(retroEvent)} onClose={() => setRetroEvent(null)} title={`How did "${retroEvent?.title || ''}" go?`}
+        dirty={Boolean(retroEvent) && JSON.stringify([retroOutcome, retroRating, retroNote]) !== retroOriginal.current}
+        discardTitle="Discard this review?"
+        footer={(close) => retroEvent && (
+        <div className="dp-between" style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="dp-btn dp-btn-sm"
+            onClick={() => {
+              const id = retroEvent.id;
+              setRetroEvent(null);
+              openEventInCalendar(id, activeDate);
+            }}
+          >
+            Open in Flow Calendar
+          </button>
+          <div className="dp-row" style={{ gap: 8 }}>
+          <button type="button" className="dp-btn" onClick={close}>Cancel</button>
+          <button
+            type="button"
+            className="dp-btn dp-btn-primary"
+            onClick={async () => {
+              await updateRecord<CalendarEventPayload>(
+                retroEvent.id,
+                (c) => ({
+                  ...c,
+                  payload: {
+                    ...c.payload,
+                    retrospective: {
+                      outcome: retroOutcome,
+                      rating: retroRating,
+                      note: retroNote.trim() || undefined,
+                      loggedAt: new Date().toISOString(),
+                    },
+                  },
+                }),
+                { undoLabel: `Reviewed "${retroEvent.title}"` }
+              );
+              setRetroEvent(null);
+              pushToast(`Saved reflection for "${retroEvent.title}"`, { canUndo: true });
+            }}
+          >
+            Save Review
+          </button>
+          </div>
+        </div>
+        )}>
+        {retroEvent && (
+          <div className="dp-stack">
+            <div className="dp-row">
+              <span className="dp-muted">Outcome:</span>
+              {OUTCOMES.map((o) => (
+                <button key={o} type="button" className={`dp-btn dp-btn-sm ${retroOutcome === o ? 'dp-btn-primary' : ''}`} onClick={() => setRetroOutcome(o)}>
+                  {o}
+                </button>
+              ))}
+            </div>
+            <div className="dp-row">
+              <span className="dp-muted">Rating:</span>
+              {([1, 2, 3, 4, 5] as const).map((n) => (
+                <button key={n} type="button" className={`dp-btn dp-btn-sm ${retroRating === n ? 'dp-btn-primary' : ''}`} onClick={() => setRetroRating(n)}>
+                  {'★'.repeat(n)}
+                </button>
+              ))}
+            </div>
+            <textarea
+              aria-label="Review note"
+              className="dp-textarea"
+              placeholder="Takeaways, follow-ups, or notes about how it went…"
+              value={retroNote}
+              onChange={(e) => setRetroNote(e.target.value)}
+            />
+          </div>
+        )}
+      </ProtectedDialog>
+
+      {/* Daily Rollover Migration Drawer */}
+      <ModalDialog open={rolloverOpen} onClose={() => setRolloverOpen(false)} title={`Morning Rollover — Unfinished from ${yesterday}`} sheet>
+        <p className="dp-muted" style={{ margin: 0, fontSize: '0.88rem' }}>
+          Choose what happens to yesterday's remaining items. Yesterday's history stays cleanly preserved.
+        </p>
+        {yesterdayLeftovers.length === 0 ? (
+          <div className="dp-empty">
+            <Check size={22} />
+            <strong>All caught up!</strong>
+          </div>
+        ) : (
+          <div className="dp-stack">
+            {yesterdayLeftovers.map((item) => (
+              <div key={item.id} className="dp-card dp-stack" style={{ padding: 12, gap: 8 }}>
+                <strong>{item.title}</strong>
+                <div className="dp-row">
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-primary dp-btn-sm"
+                    onClick={async () => {
+                      await updateRecord<TaskPayload>(
+                        item.id,
+                        (c) => ({
+                          ...c,
+                          doDate: activeDate,
+                          payload: {
+                            ...c.payload,
+                            pinnedTop3Date: c.payload.pinnedTop3Date === yesterday ? activeDate : c.payload.pinnedTop3Date,
+                          },
+                        }),
+                        { undoLabel: `Moved "${item.title}" to Today` }
+                      );
+                      pushToast(`Moved "${item.title}" to Today`, { canUndo: true });
+                    }}
+                  >
+                    Move to Today
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={() => {
+                      setPickDateTarget(item.id);
+                      setPickedDateVal(addDaysIso(activeDate, 1));
+                    }}
+                  >
+                    Pick Date
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    onClick={async () => {
+                      await updateRecord<TaskPayload>(
+                        item.id,
+                        (c) => ({
+                          ...c,
+                          doDate: null,
+                          payload: { ...c.payload, pinnedTop3Date: null, boardColumn: 'backlog' },
+                        }),
+                        { undoLabel: `Returned "${item.title}" to Backlog` }
+                      );
+                      pushToast(`Returned "${item.title}" to Backlog`, { canUndo: true });
+                    }}
+                  >
+                    Return to Backlog
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-danger dp-btn-sm"
+                    onClick={async () => {
+                      await updateRecord(item.id, { status: 'canceled' }, { undoLabel: `Dropped "${item.title}"` });
+                      pushToast(`Dropped "${item.title}"`, { canUndo: true });
+                    }}
+                  >
+                    Drop
+                  </button>
+                </div>
+                {pickDateTarget === item.id && (
+                  <div className="dp-row">
+                    <input type="date" className="dp-input" style={{ width: 'auto' }} value={pickedDateVal} onChange={(e) => setPickedDateVal(e.target.value)} />
+                    <button
+                      type="button"
+                      className="dp-btn dp-btn-primary dp-btn-sm"
+                      onClick={async () => {
+                        await updateRecord<TaskPayload>(item.id, (c) => ({
+                          ...c,
+                          doDate: pickedDateVal,
+                          payload: {
+                            ...c.payload,
+                            pinnedTop3Date: c.payload.pinnedTop3Date === yesterday ? null : c.payload.pinnedTop3Date,
+                          },
+                        }));
+                        setPickDateTarget(null);
+                        pushToast(`Rescheduled to ${pickedDateVal}`, { canUndo: true });
+                      }}
+                    >
+                      Confirm Date
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </ModalDialog>
+    </>
+  );
+
+  // Prompt 2.4 (UX-24-G2): Today on a phone. The day's schedule, priorities, tasks and chores lead as lists; the
+  // notes, journal and widgets of the right-hand page have their own tabs; each item opens a focused sheet.
+  const renderPhoneToday = () => {
+    const dayName = phoneDayLabel(activeDate, logicalToday);
+    const longDate = formatDateLocalized(activeDate, settings.locale, { weekday: 'long', month: 'long', day: 'numeric' });
+    const openTasks = todayTasks.filter(t => t.status !== 'done');
+    const doneCount = todayTasks.length - openTasks.length;
+    const checklist = [...openTasks, ...todayTasks.filter(t => t.status === 'done')];
+    const choresDue = [...overdueChores, ...dueChores];
+    const leftovers = allowCarryForward && (isPastDay || isViewingToday) ? yesterdayLeftovers : [];
+    const showNotesTab = surface.visible('today.section.notes') && (mp.todayShowNotes || (!simpleMode && customDailySections.length > 0));
+    const showGlanceTab = surface.visible('today.section.glance') && !simpleMode;
+    const segment = (phoneSegment === 'notes' && !showNotesTab) || (phoneSegment === 'glance' && !showGlanceTab) ? 'plan' : phoneSegment;
+    const createPlacement = surface.placement('today.action.create');
+    const loadShare = Math.min(100, (plannedMinutes / Math.max(60, capacityMinutes)) * 100);
+    const detailEvent = phoneEventId ? allEvents.find(ev => ev.id === phoneEventId) ?? null : null;
+    const detailTask = phoneTaskId ? allTasks.find(t => t.id === phoneTaskId) ?? null : null;
+    const timeLabel = (hhmm?: string | null) => (hhmm ? formatTimeDisplay(hhmm, settings.timeFormat) : '');
+
+    const completeTask = async (t: LifeRecord<TaskPayload>) => {
+      const result = await completeActionAtomically(t.id, { completedDateIso: activeDate });
+      if (result && !result.ok) { pushToast(describeActionFailure(result), { tone: 'warn' }); return; }
+      pushToast(`Updated "${t.title}"`, { canUndo: true });
+    };
+    const openTask = (t: LifeRecord<TaskPayload>) => {
+      if (mp.taskTitleClickAction === 'open_details') setInspectedRecordId(t.id);
+      else { setPhoneTaskId(t.id); setEditingTaskId(null); }
+    };
+    const completeChoreRow = async (ch: LifeRecord<ChorePayload>) => {
+      const result = await completeChore(ch.id, { completedDate: choreDoneDate });
+      if (!result.ok) { pushToast(describeActionFailure(result), { tone: 'warn' }); return; }
+      pushToast(`Completed chore "${ch.title}" on ${friendlyChoreDate(choreDoneDate)}. Next due ${friendlyChoreDate(result.nextDueDate)}.`, { canUndo: true });
+    };
+
+    const eventRow = (ev: LifeRecord<CalendarEventPayload>, isPast: boolean) => {
+      const startM = ev.payload.startTime ? timeToMinutes(ev.payload.startTime) : null;
+      const endM = ev.payload.endTime ? timeToMinutes(ev.payload.endTime) : null;
+      const now = isViewingToday && startM !== null && endM !== null && nowMin >= startM && nowMin < endM;
+      const minsUntil = isViewingToday && startM !== null && startM > nowMin ? startM - nowMin : null;
+      const shared = ev.sharedWithAll || (ev.sharedWithProfileIds?.length ?? 0) > 0;
+      const facts: React.ReactNode[] = [
+        ev.payload.allDay || !ev.payload.endTime ? null : `until ${timeLabel(ev.payload.endTime)}`,
+        now ? <span className="danger">Now</span> : null,
+        minsUntil !== null ? `in ${minsUntil >= 60 ? `${Math.floor(minsUntil / 60)}h ${minsUntil % 60}m` : `${minsUntil}m`}` : null,
+        ev.payload.location || null,
+        shared ? 'Shared' : null,
+        ev.payload.actualStartTime ? <span className="ok">Actual {timeLabel(ev.payload.actualStartTime)}</span> : null,
+        ev.payload.retrospective ? `${ev.payload.retrospective.outcome} ${'★'.repeat(ev.payload.retrospective.rating)}` : null,
+      ];
+      return (
+        <PhoneItemRow key={ev.id} testId={`today-event-${ev.id}`} important={ev.isImportant} done={ev.status === 'done'}
+          title={<>{ev.payload.emoji ? `${ev.payload.emoji} ` : ''}{ev.title}</>} facts={facts} tone={now ? 'warn' : 'default'}
+          leading={<span className="dp-pk-time" style={{ borderColor: ev.color || 'var(--dp-accent)' }} aria-hidden="true">
+            {ev.payload.allDay ? 'All day' : timeLabel(ev.payload.startTime || '09:00')}</span>}
+          check={ev.payload.linkedActionId ? {
+            done: ev.status === 'done', label: `Complete ${ev.title}`,
+            onToggle: async () => {
+              const result = await completeActionAtomically(ev.id, { completedDateIso: activeDate });
+              if (result && !result.ok) { pushToast(describeActionFailure(result), { tone: 'warn' }); return; }
+              pushToast(`Synced "${ev.title}" across Today, Tasks & Calendar`, { canUndo: true });
+            },
+          } : undefined}
+          onOpen={() => { setPhoneEventId(ev.id); setPhoneEventPast(isPast); }} openLabel={`Open ${ev.title}`} />
+      );
+    };
+
+    const handlers: Record<string, SurfaceHandler | undefined> = {
+      'today.action.create': simpleMode ? undefined : { icon: <Plus size={18} />, onSelect: () => setQuickAddOpen(true) },
+      'today.action.pickDate': { icon: <CalendarDays size={18} />, description: longDate, onSelect: () => { setPhoneDateDraft(activeDate); setPhoneDateOpen(true); } },
+      'today.action.calendar': { icon: <CalendarRange size={18} />, description: 'This day in the Calendar', onSelect: () => openPeriodSpread('calendar', activeDate) },
+      'today.action.plannedActual': simpleMode ? undefined : {
+        icon: <Clock size={18} />, label: showActualRail ? 'Hide actual times' : 'Planned vs. actual',
+        description: 'Log when events really started and ended', pressed: showActualRail, onSelect: () => setShowActualRail(value => !value),
+      },
+    };
+    const headerParts = surface.partsIn('header').filter(element => handlers[element.id]);
+    const menu = [
+      ...menuEntriesFor(surface, handlers),
+      { id: 'today.week', label: 'Week spread', icon: <CalendarRange size={18} />, onSelect: () => openPeriodSpread('week', activeDate) },
+      { id: 'today.month', label: 'Month spread', icon: <CalendarRange size={18} />, onSelect: () => openPeriodSpread('month', activeDate) },
+      { id: 'today.year', label: 'Year spread', icon: <CalendarRange size={18} />, onSelect: () => openPeriodSpread('year', activeDate) },
+      ...(leftovers.length ? [{ id: 'today.rollover', label: `Rollover (${leftovers.length})`, description: `Unfinished from ${phoneDayLabel(yesterday, logicalToday)}`, icon: <Redo2 size={18} />, onSelect: () => setRolloverOpen(true) }] : []),
+      { id: 'today.lowEnergy', label: 'Calm mode', description: 'Only the essentials still ahead', icon: <Timer size={18} />, onSelect: () => void patchSettings({ lowEnergyMode: true }) },
+      'separator' as const,
+      ...(settingsEntry.action ? [settingsEntry.action] : []),
+    ];
+    const status = surface.visible('today.section.summary') ? (
+      <span data-testid="today-phone-summary">
+        <strong>{isViewingToday ? upcomingEvents.length : dayEvents.length}</strong> {isViewingToday ? 'still to come' : dayEvents.length === 1 ? 'event' : 'events'}
+        {' · '}{openTasks.length} {openTasks.length === 1 ? 'task' : 'tasks'} open
+        {choresDue.length > 0 && <> · <span className={overdueChores.length ? 'danger' : undefined}>{choresDue.length} {choresDue.length === 1 ? 'chore' : 'chores'} due</span></>}
+      </span>
+    ) : <span>{longDate}</span>;
+
+    let content: React.ReactNode;
+    if (segment === 'notes') {
+      content = (
+        <section className="dp-paper-sheet dp-pk-page dp-stack" data-paper={spreadPaper} aria-label="Notes for the day" data-testid="today-phone-notes">
+          {renderDecorOverlay?.(`today:${activeDate}:right`)}
+          {notesContent}
+        </section>
+      );
+    } else if (segment === 'glance') {
+      content = (
+        <section className="dp-paper-sheet dp-pk-page dp-stack" data-paper={spreadPaper} aria-label="At a glance" data-testid="today-phone-glance">
+          {glanceContent}
+        </section>
+      );
+    } else {
+      content = (
+        <div className="dp-paper-sheet dp-pk-page dp-stack" data-paper={spreadPaper} data-testid="today-phone-plan">
+          {renderDecorOverlay?.(`today:${activeDate}:left`)}
+          {leftovers.length > 0 && !rolloverDismissed && (
+            <div className="dp-pk-notice" role="status">
+              <span>{leftovers.length} unfinished from {phoneDayLabel(yesterday, logicalToday).toLowerCase()}</span>
+              <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={() => setRolloverOpen(true)}>Review</button>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => setRolloverDismissed(true)}>Dismiss</button>
+            </div>
+          )}
+          <PhoneSection title={isViewingToday ? 'Still to come' : 'Schedule'} count={isViewingToday ? upcomingEvents.length : dayEvents.length}>
+            {upcomingEvents.length === 0
+              ? <li className="dp-pk-note">{isViewingToday ? 'Nothing else scheduled today.' : isPastDay ? 'Past day: open the earlier events below to review them.' : 'No events yet. Add one with Add to Today.'}</li>
+              : upcomingEvents.map(ev => eventRow(ev, false))}
+          </PhoneSection>
+          {surface.visible('today.section.summary') && !simpleMode && (
+            <div className="dp-pk-load" title={`Calendar load: ${(plannedMinutes / 60).toFixed(1)} of ${settings.dailyCapacityHours} hours`}>
+              <span>{(plannedMinutes / 60).toFixed(1)} h of {settings.dailyCapacityHours} h planned{overScheduled ? ' · over capacity' : ''}</span>
+              <div className={`dp-pk-meter${overScheduled ? ' warn' : ''}`} role="img" aria-label={`Calendar load ${(plannedMinutes / 60).toFixed(1)} of ${settings.dailyCapacityHours} hours`}>
+                <span style={{ width: `${loadShare}%` }} />
+              </div>
+            </div>
+          )}
+          {pastEvents.length > 0 && (
+            phoneShowEarlier
+              ? <PhoneSection title={isViewingToday ? 'Earlier today' : 'Past events'} count={pastEvents.length} tone="muted"
+                  action={<button type="button" className="dp-btn dp-btn-sm" onClick={() => setPhoneShowEarlier(false)}>Hide</button>}>
+                  {pastEvents.map(ev => eventRow(ev, true))}
+                </PhoneSection>
+              : <button type="button" className="dp-pk-more" onClick={() => setPhoneShowEarlier(true)}>
+                  {isViewingToday ? 'Earlier today' : 'Past events'} ({pastEvents.length}) · How did they go?
+                </button>
+          )}
+          {surface.visible('today.section.freeTime') && !simpleMode && mp.todayShowFreeTime && activeDate >= clock.date && freeGaps.length > 0 && (
+            <PhoneSection title="Free time" count={freeGaps.length}>
+              {freeGaps.map(gap => {
+                const candidate = unscheduledTasks.find(t => calendarBlockDuration(t.estimateMin ?? 30) <= gap.durationMin);
+                return (
+                  <PhoneItemRow key={gap.startMin} title={`${timeLabel(minutesToTime(gap.startMin))} – ${timeLabel(minutesToTime(gap.endMin))}`}
+                    facts={[`${gap.durationMin} min free`, candidate ? `Fits ${candidate.title}` : null]}
+                    trailing={candidate ? <button type="button" className="dp-btn dp-btn-sm" aria-label={`Plan ${candidate.title} at ${timeLabel(minutesToTime(gap.startMin))}`}
+                      onClick={() => setTimeSlotRequest({ taskId: candidate.id, date: activeDate, start: gap.startMin })}>Plan</button> : undefined} />
+                );
+              })}
+            </PhoneSection>
+          )}
+          {surface.visible('today.section.priorities') && !simpleMode && mp.todayShowTop3 && (
+            <PhoneSection title="Priorities" count={topThree.length}>
+              {topThree.length === 0
+                ? <li className="dp-pk-note">Open a task and choose Make a priority{typeof maxFavs === 'number' && maxFavs > 0 ? ` (up to ${maxFavs} a day)` : ''}.</li>
+                : topThree.map(t => (
+                  <PhoneItemRow key={t.id} testId={`today-priority-${t.id}`} title={t.title} done={t.status === 'done'} important
+                    facts={[t.estimateMin ? `${t.estimateMin} min` : null, availability.linkedTaskIds.has(t.id) ? 'Scheduled' : null]}
+                    check={{ done: t.status === 'done', label: `Mark "${t.title}" ${t.status === 'done' ? 'incomplete' : 'complete'}`, onToggle: () => void completeTask(t) }}
+                    onOpen={() => openTask(t)} openLabel={`Open ${t.title}`} />
+                ))}
+            </PhoneSection>
+          )}
+          {mp.todayShowChecklist && (
+            <PhoneSection title="Tasks" count={openTasks.length}
+              action={todayTasks.length > 0 ? <span className="dp-pk-section-meta">{doneCount}/{todayTasks.length} done</span> : undefined}>
+              <li className="dp-pk-list-form">
+                <form className="dp-pk-quick-add" onSubmit={guardForm('form-2', handleQuickAddTask)} data-testid="today-quick-task">
+                  <input aria-label={`Add a task for ${dayName === 'Today' ? 'today' : dayName}`} placeholder={`Add a task for ${dayName === 'Today' ? 'today' : dayName}`}
+                    value={newTaskTitle} enterKeyHint="done" onChange={event => setNewTaskTitle(event.target.value)} />
+                  <button type="submit" className="dp-pk-icon" aria-label="Add task" disabled={!newTaskTitle.trim()}><Plus size={20} aria-hidden="true" /></button>
+                </form>
+              </li>
+              {checklist.map(t => (
+                <PhoneItemRow key={t.id} testId={`today-task-${t.id}`} title={t.title} done={t.status === 'done'} important={t.isImportant}
+                  facts={[
+                    t.payload.pinnedTop3Date === activeDate ? 'Priority' : null,
+                    t.estimateMin ? `${t.estimateMin} min` : null,
+                    availability.linkedTaskIds.has(t.id) ? 'Scheduled' : null,
+                  ]}
+                  check={{ done: t.status === 'done', label: `Mark "${t.title}" ${t.status === 'done' ? 'incomplete' : 'complete'}`, onToggle: () => void completeTask(t) }}
+                  onOpen={() => openTask(t)} openLabel={`Open ${t.title}`} />
+              ))}
+            </PhoneSection>
+          )}
+          {surface.visible('today.section.chores') && (
+            <PhoneSection title="Chores" count={choresDue.length} tone={overdueChores.length ? 'danger' : 'default'}
+              action={<button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('chores')}>All chores</button>}>
+              {choresDue.length === 0
+                ? <li className="dp-pk-note">No chores due {dayName === 'Today' ? 'today' : `on ${dayName}`}.</li>
+                : choresDue.map(ch => {
+                  const overdue = overdueChores.includes(ch);
+                  return (
+                    <PhoneItemRow key={ch.id} testId={`today-chore-${ch.id}`} title={ch.title} tone={overdue ? 'danger' : 'default'}
+                      facts={[ch.payload.room || null, <span className={overdue ? 'danger' : undefined}>Due {phoneDayPhrase(effectiveChoreDueDate(ch.payload), logicalToday)}</span>]}
+                      check={{ done: false, variant: 'done', label: choreDoneDate < logicalToday ? `Record "${ch.title}" as done on ${friendlyChoreDate(choreDoneDate)}` : `Mark "${ch.title}" done today`, onToggle: () => void completeChoreRow(ch) }}
+                      onOpen={() => setInspectedRecordId(ch.id)} openLabel={`Open ${ch.title} details`} />
+                  );
+                })}
+            </PhoneSection>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className="dp-pk-screen" data-testid="today-phone" data-density={surface.density}>
+        <PhoneToolbar title="Today" status={status} menu={menu} menuTitle={`${dayName} · ${longDate}`}
+          actions={headerParts.map(element => {
+            const handler = handlers[element.id]!;
+            return <PhoneToolbarButton key={element.id} label={handler.label ?? element.label} icon={handler.icon} onClick={handler.onSelect}
+              action={element.id === 'today.action.create' ? 'today.quickAdd' : undefined} pressed={element.id === 'today.action.plannedActual' ? showActualRail : undefined} />;
+          })}>
+          <div className="dp-pk-daynav" role="group" aria-label="Day">
+            <button type="button" className="dp-pk-icon" aria-label="Previous day" onClick={() => setActiveDate(addDaysIso(activeDate, -1))}><ChevronLeft size={20} aria-hidden="true" /></button>
+            <button type="button" className="dp-pk-daynav-label" aria-label={`${longDate}. Go to a date`} onClick={() => { setPhoneDateDraft(activeDate); setPhoneDateOpen(true); }}>
+              <strong>{dayName}</strong>{dayName !== longDate && <span>{longDate}</span>}
+            </button>
+            <button type="button" className="dp-pk-icon" aria-label="Next day" onClick={() => setActiveDate(addDaysIso(activeDate, 1))}><ChevronRight size={20} aria-hidden="true" /></button>
+            {!isViewingToday && <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveDate(logicalToday)}>Today</button>}
+          </div>
+          {(showNotesTab || showGlanceTab) && (
+            <SegmentedTabs className="dp-pk-segments" label="Today sections" value={segment} onChange={setPhoneSegment}
+              tabs={[
+                { id: 'plan', label: 'Plan', badge: (openTasks.length + choresDue.length) || undefined },
+                ...(showNotesTab ? [{ id: 'notes' as const, label: 'Notes' }] : []),
+                ...(showGlanceTab ? [{ id: 'glance' as const, label: 'At a glance' }] : []),
+              ]} />
+          )}
+        </PhoneToolbar>
+        {settingsEntry.inline}
+        {content}
+
+        {!simpleMode && createPlacement === 'fab' && <PhoneFab label="Add to Today" showLabel action="today.quickAdd" onClick={() => setQuickAddOpen(true)} />}
+        {!simpleMode && createPlacement === 'overflowMenu' && <SurfaceActionProxy action="today.quickAdd" label="Add to Today" onRun={() => setQuickAddOpen(true)} />}
+        {!simpleMode && quickAddSheet}
+        {settingsEntry.dialog}
+        {timeSlotRequest && <TaskTimeSlotDialog request={timeSlotRequest} onClose={() => setTimeSlotRequest(null)} />}
+
+        <PhoneDetailSheet open={Boolean(detailEvent)} title={detailEvent?.title ?? 'Event'} onClose={() => setPhoneEventId(null)}>
+          {detailEvent && (() => {
+            const ev = detailEvent;
+            const owner = ev.ownerProfileId ? settings.familyProfiles.find(p => p.id === ev.ownerProfileId) : null;
+            const shared = ev.sharedWithAll || (ev.sharedWithProfileIds?.length ?? 0) > 0;
+            return (
+              <>
+                <dl className="dp-pk-facts">
+                  <dt>When</dt><dd>{ev.payload.allDay ? 'All day' : `${timeLabel(ev.payload.startTime || '09:00')} – ${timeLabel(ev.payload.endTime || '10:00')}`}, {longDate}</dd>
+                  {ev.payload.location && <><dt>Where</dt><dd>{ev.payload.location}</dd></>}
+                  {ev.category && <><dt>Category</dt><dd>{ev.category}</dd></>}
+                  {shared && <><dt>Shared</dt><dd>{owner ? `Shared by ${owner.name}` : 'Shared with the family'}</dd></>}
+                  {ev.payload.actualStartTime && <><dt>Actual</dt><dd>{timeLabel(ev.payload.actualStartTime)} – {timeLabel(ev.payload.actualEndTime || ev.payload.actualStartTime)}</dd></>}
+                  {ev.payload.retrospective && <><dt>How it went</dt><dd>{ev.payload.retrospective.outcome} {'★'.repeat(ev.payload.retrospective.rating)}{ev.payload.retrospective.note ? ` · ${ev.payload.retrospective.note}` : ''}</dd></>}
+                </dl>
+                <div className="dp-pk-sheet-actions">
+                  <button type="button" className="dp-btn dp-btn-primary" onClick={() => { setPhoneEventId(null); openEventInCalendar(ev.id, activeDate); }}>
+                    <ExternalLink size={16} aria-hidden="true" /> Open in Calendar
+                  </button>
+                  {!ev.payload.allDay && (
+                    <button type="button" className="dp-btn" onClick={() => { setPhoneEventId(null); openActualModal(ev); }}>
+                      <Clock size={16} aria-hidden="true" /> {ev.payload.actualStartTime ? 'Edit actual time' : 'Log actual time'}
+                    </button>
+                  )}
+                  {(phoneEventPast || ev.status === 'done') && (
+                    <button type="button" className="dp-btn" onClick={() => { setPhoneEventId(null); openRetroModal(ev); }}>
+                      <MessageSquareHeart size={16} aria-hidden="true" /> {ev.payload.retrospective ? 'Edit review' : 'How did it go?'}
+                    </button>
+                  )}
+                </div>
+              </>
+            );
+          })()}
+        </PhoneDetailSheet>
+
+        <PhoneDetailSheet open={Boolean(detailTask)} title={detailTask?.title ?? 'Task'} onClose={() => { setPhoneTaskId(null); setEditingTaskId(null); }}>
+          {detailTask && (
+            <>
+              {editingTaskId === detailTask.id ? (
+                <form className="dp-row" onSubmit={event => { event.preventDefault(); void commitTodayTaskTitle(detailTask); }}>
+                  <input autoFocus className="dp-input" style={{ flex: 1 }} aria-label={`Rename ${detailTask.title}`} value={editingTaskDraft}
+                    onChange={event => setEditingTaskDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setEditingTaskId(null); } }} />
+                  <button type="submit" className="dp-btn dp-btn-primary">Save</button>
+                </form>
+              ) : (
+                <dl className="dp-pk-facts">
+                  <dt>Status</dt><dd>{detailTask.status === 'done' ? 'Done' : 'Open'}{detailTask.payload.pinnedTop3Date === activeDate ? ' · priority today' : ''}</dd>
+                  {detailTask.estimateMin ? <><dt>Estimate</dt><dd>{detailTask.estimateMin} min</dd></> : null}
+                  {detailTask.dueDate ? <><dt>Due</dt><dd>{phoneDayLabel(detailTask.dueDate, logicalToday)}</dd></> : null}
+                </dl>
+              )}
+              <div className="dp-pk-sheet-actions">
+                <button type="button" className="dp-btn dp-btn-primary" onClick={() => void completeTask(detailTask)}>
+                  <Check size={16} aria-hidden="true" /> {detailTask.status === 'done' ? 'Mark incomplete' : 'Mark complete'}
+                </button>
+                {!simpleMode && (
+                  <button type="button" className="dp-btn" aria-pressed={detailTask.payload.pinnedTop3Date === activeDate} onClick={() => void toggleTop3(detailTask)}>
+                    <Star size={16} aria-hidden="true" fill={detailTask.payload.pinnedTop3Date === activeDate ? 'currentColor' : 'none'} />
+                    {detailTask.payload.pinnedTop3Date === activeDate ? ' Remove from priorities' : ' Make a priority'}
+                  </button>
+                )}
+                {detailTask.status === 'active' && !availability.linkedTaskIds.has(detailTask.id) && (
+                  <button type="button" className="dp-btn" onClick={() => { const id = detailTask.id; setPhoneTaskId(null); setTimeSlotRequest({ taskId: id, date: activeDate }); }}>
+                    <CalendarPlus size={16} aria-hidden="true" /> Find time
+                  </button>
+                )}
+                <button type="button" className="dp-btn" onClick={() => { setEditingTaskId(detailTask.id); setEditingTaskDraft(detailTask.title); }}>
+                  <Pencil size={16} aria-hidden="true" /> Rename
+                </button>
+                <button type="button" className="dp-btn" onClick={() => { const id = detailTask.id; setPhoneTaskId(null); setInspectedRecordId(id); }}>
+                  <Eye size={16} aria-hidden="true" /> All details
+                </button>
+                <button type="button" className="dp-btn dp-btn-danger" onClick={async () => {
+                  const t = detailTask;
+                  setPhoneTaskId(null);
+                  await softDeleteRecord(t.id);
+                  pushToast(`Moved "${t.title}" to Trash`, { canUndo: true });
+                }}>
+                  <Trash2 size={16} aria-hidden="true" /> Move to Trash
+                </button>
+              </div>
+            </>
+          )}
+        </PhoneDetailSheet>
+
+        <ModalDialog open={phoneDateOpen} sheet title="Go to a date" onClose={() => setPhoneDateOpen(false)}
+          footer={<div className="dp-row" style={{ justifyContent: 'flex-end', width: '100%' }}>
+            <button type="button" className="dp-btn" onClick={() => setPhoneDateOpen(false)}>Cancel</button>
+            <button type="button" className="dp-btn dp-btn-primary" disabled={!phoneDateDraft} onClick={() => { setActiveDate(phoneDateDraft); setPhoneDateOpen(false); }}>Go</button>
+          </div>}>
+          <div className="dp-stack">
+            <label className="dp-field-label" htmlFor="today-phone-date">Date</label>
+            <input id="today-phone-date" type="date" className="dp-input" value={phoneDateDraft} onChange={event => setPhoneDateDraft(event.target.value)} />
+            <div className="dp-row" style={{ flexWrap: 'wrap' }}>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => { setActiveDate(logicalToday); setPhoneDateOpen(false); }}>Today</button>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => { setActiveDate(addDaysIso(logicalToday, 1)); setPhoneDateOpen(false); }}>Tomorrow</button>
+              <button type="button" className="dp-btn dp-btn-sm" onClick={() => { setActiveDate(addDaysIso(logicalToday, -1)); setPhoneDateOpen(false); }}>Yesterday</button>
+            </div>
+          </div>
+        </ModalDialog>
+        {todayDialogs}
+      </div>
+    );
+  };
+
+  if (isPhone) return renderPhoneToday();
+
   return (
     <div className="dp-stack">
       {/* In-Tab Today Spread Settings Drawer */}
@@ -829,133 +2108,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
       {/* Today's primary action on a phone, whatever the inline quick-add bar preference says for wider layouts. */}
       {!simpleMode && isPhone && <PhoneFab label="Add to Today" onClick={() => setQuickAddOpen(true)} />}
       {!simpleMode && (mp.todayShowQuickAdd || isPhone) && (
-      <PhoneFormSheet phone={isPhone} open={quickAddOpen} onClose={() => setQuickAddOpen(false)} title="Add to Today"
-        dirty={Boolean(quickTitle.trim())} discardTitle="Discard this entry?" onDiscard={() => setQuickTitle('')}>
-      <form className="dp-card dp-stack dp-no-print" style={{ padding: 12, gap: 10 }} onSubmit={guardForm('form-1', handleInlineQuickAdd)}>
-        <div className="dp-row" style={{ gap: 5 }}>
-          <strong style={{ fontSize: '0.82rem', marginInlineEnd: 4 }}>Add to Today:</strong>
-          {(
-            [
-              ['event', '+ Event'],
-              ['task', '+ Task'],
-              ['chore', '+ Chore'],
-              ['meal', '+ Meal'],
-              ['timer', '+ Timer'],
-              ['note', dailyNotesMode === 'journal' ? 'Add to journal' : '+ Note'],
-              ['thought', '+ Thought'],
-            ] as Array<[QuickAddKind, string]>
-          ).map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              className={`dp-btn dp-btn-sm ${quickKind === k ? 'dp-btn-primary' : ''}`}
-              onClick={() => setQuickKind(k)}
-            >
-              {lbl}
-            </button>
-          ))}
-        </div>
-
-        <div className="dp-row">
-          <input
-            className="dp-input"
-            style={{ flex: 2, minWidth: 180 }}
-            placeholder={
-              quickKind === 'event'
-                ? 'Event title (added straight to Today & Calendar)…'
-                : quickKind === 'task'
-                  ? 'Task for Today…'
-                  : quickKind === 'chore'
-                    ? 'Chore due today…'
-                    : quickKind === 'meal'
-                      ? 'Meal idea (e.g., Roasted Salmon)…'
-                      : quickKind === 'timer'
-                        ? 'Timer label (e.g., Steep tea, Plank)…'
-                        : quickKind === 'note'
-                          ? 'New note title for Today…'
-                          : 'Quick thought brain dump…'
-            }
-            value={quickTitle}
-            onChange={(e) => setQuickTitle(e.target.value)}
-          />
-
-          {quickKind === 'event' && (
-            <>
-              <select
-                aria-label="Event category"
-                className="dp-select"
-                style={{ width: 'auto' }}
-                value={quickEventCategoryId}
-                onChange={(e) => setQuickEventCategoryId(e.target.value)}
-              >
-                {settings.eventCategories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.emoji} {c.name}
-                  </option>
-                ))}
-              </select>
-              <input type="time" aria-label="Event start time" className="dp-input" style={{ width: 122 }} value={quickStartTime} onChange={(e) => setQuickStartTime(e.target.value)} />
-              <IntegerInput className="dp-field-xs" label="Duration minutes" hideLabel unit="min" min={5} max={480} value={quickDurationMin}
-                onCommit={(next) => { if (next !== null) setQuickDurationMin(next); }} onValidityChange={(ok) => setQuickInvalid((s) => ({ ...s, duration: !ok }))} />
-            </>
-          )}
-
-          {quickKind === 'task' && (
-            <label className="dp-row" style={{ fontSize: '0.82rem' }}>
-              <input type="checkbox" checked={quickPinTop3} onChange={(e) => setQuickPinTop3(e.target.checked)} />
-              <span>Pin Top 3</span>
-            </label>
-          )}
-
-          {quickKind === 'chore' && (
-            <>
-              <input list="dp-today-rooms" className="dp-input" style={{ width: 130 }} value={quickChoreRoom} onChange={(e) => setQuickChoreRoom(e.target.value)} placeholder="Room…" />
-              <datalist id="dp-today-rooms">
-                {['Kitchen', 'Bathroom', 'Bedroom', 'Living Room', 'Laundry', 'Garage', 'Yard', 'Office', 'Home'].map((r) => (
-                  <option key={r} value={r} />
-                ))}
-              </datalist>
-            </>
-          )}
-
-          {quickKind === 'meal' && (
-            <select aria-label="Meal slot" className="dp-select" style={{ width: 'auto' }} value={quickMealSlot} onChange={(e) => setQuickMealSlot(e.target.value as typeof quickMealSlot)}>
-              <option value="breakfast">Breakfast</option>
-              <option value="lunch">Lunch</option>
-              <option value="dinner">Dinner</option>
-              <option value="snack">Snack</option>
-            </select>
-          )}
-
-          {quickKind === 'timer' && (
-            <>
-              <IntegerInput className="dp-field-xs" label="Timer minutes" hideLabel unit="m" min={0} max={720} value={quickDurationMin}
-                onCommit={(next) => { if (next !== null) setQuickDurationMin(next); }} onValidityChange={(ok) => setQuickInvalid((s) => ({ ...s, timerMin: !ok }))} />
-              <IntegerInput className="dp-field-xs" label="Timer seconds" hideLabel unit="s" min={0} max={59} value={quickTimerSec}
-                onCommit={(next) => { if (next !== null) setQuickTimerSec(next); }} onValidityChange={(ok) => setQuickInvalid((s) => ({ ...s, timerSec: !ok }))} />
-            </>
-          )}
-
-          {(quickKind === 'event' || quickKind === 'task' || quickKind === 'chore') && (
-            <>
-              <label className="dp-row" style={{ fontSize: '0.78rem', cursor: 'pointer' }} title="Share with all family profiles">
-                <input type="checkbox" checked={quickShareFamily} onChange={(e) => setQuickShareFamily(e.target.checked)} />
-                <span>🏡 Family</span>
-              </label>
-              <label className="dp-row" style={{ fontSize: '0.78rem', cursor: 'pointer' }} title="Highlight as an important notice">
-                <input type="checkbox" checked={quickImportant} onChange={(e) => setQuickImportant(e.target.checked)} />
-                <span>★ Important</span>
-              </label>
-            </>
-          )}
-
-          <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"
-            disabled={quickKind === 'timer' ? Boolean(quickInvalid.timerMin || quickInvalid.timerSec) : quickKind === 'event' ? Boolean(quickInvalid.duration) : false}>
-            <Plus size={14} /> {quickKind === 'timer' ? 'Start' : 'Add'}
-          </button>
-        </div>
-      </form>
-      </PhoneFormSheet>
+      quickAddSheet
       )}
 
       {/* Important Shared Family Notice Strip */}
@@ -1444,776 +2597,14 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
         <section className="dp-paper-sheet dp-book-page dp-book-page-right dp-stack" data-paper={spreadPaper}>
           {renderDecorOverlay?.(`today:${activeDate}:right`)}
 
-          {mp.todayShowNotes && (
-          <section className="dp-today-notes dp-stack" aria-labelledby="today-notes-heading">
-            <div className="dp-today-notes-toolbar">
-              <h2 id="today-notes-heading" className="dp-section-title">
-                {simpleMode && !allowIndependentDailyNotes ? 'Daily Journal' : 'Daily Notes'}
-              </h2>
-              {(!simpleMode || allowIndependentDailyNotes) && (
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => openDailyNotesArchive(activeDate)}>
-                  <CalendarPlus size={14} aria-hidden="true" /> Open archive
-                </button>
-              )}
-            </div>
-            {(!simpleMode || allowIndependentDailyNotes) && (
-            <label className="dp-today-notes-mode">
-              <span>Daily Notes mode</span>
-              <select className="dp-select" value={dailyNotesMode} onChange={(event) => {
-                void patchSettings({ dailyNotesMode: event.target.value as DailyNotesMode })
-                  .catch(() => pushToast('Could not save the Daily Notes mode.', { tone: 'warn' }));
-              }}>
-                {DAILY_NOTES_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            )}
-            {effectiveDailyNotesMode !== 'independent' && (
-              <div className="dp-today-note dp-stack">
-                <div className="dp-today-notes-toolbar">
-                  <h3>Daily journal</h3>
-                  {canonicalDailyNote && (
-                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => openNote(canonicalDailyNote.id)}>
-                      Open journal in Notes
-                    </button>
-                  )}
-                </div>
-                <SafeTextarea
-                  recordKey={canonicalDailyNote ? `${canonicalDailyNote.id}:body` : initialJournalKey}
-                  titleHint={`Daily journal · ${activeDate}`}
-                  externalValue={dailyNotesText}
-                  onCommit={saveCanonicalDailyNotes}
-                  onSaveStateChange={setJournalSaveState}
-                  aria-label="Daily journal"
-                  className="dp-textarea"
-                  style={{ minHeight: 130, background: 'transparent' }}
-                  placeholder="Write in your daily journal…"
-                />
-                <span role="status" className="dp-muted">{DAILY_NOTE_SAVE_LABELS[journalSaveState]}</span>
-                {journalDraft?.key === initialJournalKey && (
-                  <div className="dp-stack">
-                    <p role="status">There is a recoverable journal draft for this day.</p>
-                    <div className="dp-row" style={{ flexWrap: 'wrap' }}>
-                      <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('restore-journal', async () => {
-                        await saveCanonicalDailyNotes(journalDraft.content, { previousValue: dailyNotesText });
-                        await db.drafts.where(':id').equals(journalDraft.key)
-                          .filter(current => current.updatedAt === journalDraft.updatedAt && current.content === journalDraft.content).delete();
-                      })}>Apply recovered draft</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-            {effectiveDailyNotesMode !== 'journal' && (() => {
-              const allIndependent = dateLinkedNotes.filter(
-                (note) => !note.payload.archived && note.status !== 'archived' && (dailyNotesMode !== 'both' || note.id !== canonicalDailyNote?.id)
-              );
-              const qLow = dailyNotesQuery.trim().toLowerCase();
-              const filteredIndependent = qLow
-                ? allIndependent.filter((n) => n.title.toLowerCase().includes(qLow) || (n.payload.content ?? '').toLowerCase().includes(qLow))
-                : allIndependent;
-              const shownIndependent = filteredIndependent.slice(0, dailyNotesLimit);
+          {notesContent}
 
-              const moveIndependentNote = async (idx: number, dir: -1 | 1) => {
-                const targetIdx = idx + dir;
-                if (targetIdx < 0 || targetIdx >= allIndependent.length) return;
-                const nextIds = allIndependent.map((n) => n.id);
-                const [moved] = nextIds.splice(idx, 1);
-                nextIds.splice(targetIdx, 0, moved);
-                await reorderDailyNotesForDate(activeDate, nextIds);
-              };
-
-              return (
-              <div className="dp-stack">
-                <div className="dp-today-notes-toolbar">
-                  <h3>{dailyNotesMode === 'both' ? `Other notes (${allIndependent.length})` : `Notes for this day (${allIndependent.length})`}</h3>
-                  <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('daily-note-create', async () => {
-                    const note = await createIndependentDailyNote(activeDate, 'Untitled note', dailyNoteOptions);
-                    setExpandedDailyNote(note.id);
-                  })}>
-                    <Plus size={14} aria-hidden="true" /> New daily note
-                  </button>
-                </div>
-                {allIndependent.length > 5 && (
-                  <input
-                    type="search"
-                    className="dp-input"
-                    aria-label="Filter daily notes"
-                    style={{ fontSize: '0.82rem', padding: '5px 8px' }}
-                    placeholder={`Search ${allIndependent.length} notes on ${activeDate}…`}
-                    value={dailyNotesQuery}
-                    onChange={(e) => setDailyNotesQuery(e.target.value)}
-                  />
-                )}
-                {shownIndependent.map((note, idx) => (
-                    <div className="dp-today-note dp-stack" key={note.id}>
-                      <div className="dp-today-notes-toolbar">
-                        <button type="button" className="dp-btn dp-btn-ghost dp-today-note-title"
-                          aria-expanded={expandedDailyNote === note.id} onClick={() =>
-                            setExpandedDailyNote((current) => current === note.id ? null : note.id)
-                          }>{note.title}</button>
-                        <div className="dp-row" style={{ gap: 4 }}>
-                          {!qLow && allIndependent.length > 1 && (
-                            <>
-                              <button
-                                type="button"
-                                className="dp-icon-btn"
-                                disabled={idx === 0}
-                                aria-label={`Move ${note.title} up`}
-                                title="Move up"
-                                onClick={() => void moveIndependentNote(idx, -1)}
-                              >
-                                <ArrowUp size={13} aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                className="dp-icon-btn"
-                                disabled={idx === allIndependent.length - 1}
-                                aria-label={`Move ${note.title} down`}
-                                title="Move down"
-                                onClick={() => void moveIndependentNote(idx, 1)}
-                              >
-                                <ArrowDown size={13} aria-hidden="true" />
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            className="dp-icon-btn"
-                            aria-label={`Inspect ${note.title}`}
-                            title="Quick inspect & link records"
-                            onClick={() => setInspectedRecordId(note.id)}
-                          >
-                            <Eye size={13} aria-hidden="true" />
-                          </button>
-                          <button type="button" className="dp-btn dp-btn-sm"
-                            aria-label={`Open ${note.title} in Notes`} onClick={() => openNote(note.id)}>Open in Notes</button>
-                        </div>
-                      </div>
-                      {expandedDailyNote === note.id && (
-                        <>
-                          <SafeInput
-                            recordKey={`${note.id}:title`} externalValue={note.title} aria-label="Daily note title"
-                            className="dp-input" onCommit={async (title) => {
-                              const result = await updateRecord<NotePayload>(note.id, current => {
-                                if (current.deletedAt || current.workspaceId !== settings.activeWorkspaceId ||
-                                  !isRecordVisibleForProfile(current, settings.activeProfileId)) throw new Error('The note is unavailable.');
-                                return { ...current, title: title.trim() || 'Untitled note' };
-                              });
-                              if (!result) throw new Error('The note is unavailable.');
-                            }}
-                          />
-                          <SafeTextarea
-                            recordKey={`${note.id}:body`} titleHint={note.title} externalValue={note.payload.content ?? ''}
-                            onCommit={(value, { previousValue }) => saveNoteBody(note.id, value, previousValue)} className="dp-textarea"
-                            onSaveStateChange={setDailyNoteSaveState}
-                            aria-label="Daily note content" placeholder="Write a note…"
-                          />
-                          <span role="status" className="dp-muted">{DAILY_NOTE_SAVE_LABELS[dailyNoteSaveState]}</span>
-                        </>
-                      )}
-                    </div>
-                  ))}
-                {filteredIndependent.length > shownIndependent.length && (
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-sm"
-                    onClick={() => setDailyNotesLimit((n) => n + 50)}
-                  >
-                    Show more notes ({filteredIndependent.length - shownIndependent.length} remaining)
-                  </button>
-                )}
-              </div>
-              );
-            })()}
-          </section>
-          )}
-
-          {/* Unlimited Custom Daily Note Sections (Advanced Mode) */}
-          {!simpleMode && customDailySections.length > 0 && (
-            <div className="dp-grid-2" style={{ gap: 10 }}>
-              {customDailySections.map((sec) => {
-                const legacyKey = sec.id === 'sec_tonight' ? 'tonight' : sec.id === 'sec_gratitude' ? 'gratitude' : null;
-                const curVal =
-                  diary.dailyNoteSections?.[sec.id] ??
-                  (legacyKey === 'tonight' ? diary.tonight : legacyKey === 'gratitude' ? diary.gratitude : '') ??
-                  '';
-                return (
-                  <label key={sec.id} className="dp-stack" style={{ gap: 4 }}>
-                    <strong style={{ fontSize: '0.86rem' }}>{sec.emoji} {sec.title}</strong>
-                    <SafeTextarea
-                      recordKey={`today:${scopeKey(settings)}:${activeDate}:sec:${sec.id}`}
-                      externalValue={curVal}
-                      onCommit={(val) => {
-                        const patch: Partial<DiaryPayload> = {
-                          dailyNoteSections: { ...(diary.dailyNoteSections ?? {}), [sec.id]: val },
-                        };
-                        if (legacyKey === 'tonight') patch.tonight = val;
-                        if (legacyKey === 'gratitude') patch.gratitude = val;
-                        return saveDiaryField(patch);
-                      }}
-                      className="dp-textarea"
-                      style={{ minHeight: settings.todayCompactMode ? 48 : 68, background: 'transparent' }}
-                      placeholder={`Write ${sec.title.toLowerCase()}…`}
-                    />
-                  </label>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Upcoming Important Items (Advanced Mode) */}
-          {!simpleMode && upcomingImportantItems.length > 0 && (
-            <div className="dp-card dp-stack" style={{ padding: 10, gap: 6, background: 'var(--dp-surface-2)' }}>
-              <div className="dp-between">
-                <strong style={{ fontSize: '0.86rem' }}>
-                  🗓️ Upcoming Important Items (Next {upcomingHorizonDays} Days)
-                </strong>
-                <span className="dp-pill">{upcomingImportantItems.length}</span>
-              </div>
-              {upcomingImportantItems.map((it) => (
-                <div key={it.id} className="dp-between" style={{ fontSize: '0.82rem', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-ghost dp-btn-sm"
-                    style={{ padding: 0, textAlign: 'start', justifyContent: 'flex-start' }}
-                    onClick={() => setActiveView(it.view)}
-                  >
-                    {it.title}
-                  </button>
-                  <span className="dp-pill">{it.date} · {it.badge}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Today's Logged Meals & Daily Photos Quick Strip, Tracker Strip, Weather & Facts (Advanced Mode) */}
-          {!simpleMode && (
-          <>
-          <div className="dp-card dp-stack" style={{ padding: 10, gap: 6 }}>
-            <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
-              <strong style={{ fontSize: '0.86rem' }}>🍽️ Meals Logged Today ({todayFoodLogs.length}) &amp; 📷 Photos ({diary.photos?.length ?? 0})</strong>
-              <div className="dp-row" style={{ gap: 5 }}>
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('meals')}>
-                  Food History →
-                </button>
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => todayPhotoInputRef.current?.click()}>
-                  + Daily Photo
-                </button>
-                <input
-                  ref={todayPhotoInputRef}
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    const stored = await storeBlob(f, f.name);
-                    await saveDiaryField({
-                      mediaBlobIds: [...(diary.mediaBlobIds ?? []), stored.hash],
-                      photos: [
-                        ...(diary.photos ?? []),
-                        { id: createId('ph'), blobHash: stored.hash, caption: f.name.replace(/\.[^.]+$/, ''), timestamp: new Date().toISOString(), album: 'Daily' },
-                      ],
-                    });
-                    pushToast('Saved daily photo (synced to Diary!)');
-                    e.target.value = '';
-                  }}
-                />
-              </div>
-            </div>
-            {todayFoodLogs.length > 0 && (
-              <div className="dp-row" style={{ flexWrap: 'wrap', gap: 5, fontSize: '0.78rem' }}>
-                {todayFoodLogs.map((f) => (
-                  <span key={f.id} className="dp-pill">
-                    {f.payload.mealCategory}: <strong>{f.payload.foodName}</strong>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="dp-card dp-stack" style={{ padding: 12, gap: 10 }}>
-            <div className="dp-between">
-              <strong style={{ fontSize: '0.9rem' }}>Daily Tracker Strip</strong>
-              <div className="dp-row" style={{ gap: 6 }}>
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('history')}>
-                  History →
-                </button>
-                <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('diary')}>
-                  Full Diary →
-                </button>
-              </div>
-            </div>
-            <div className="dp-row">
-              <span className="dp-muted" style={{ fontSize: '0.8rem' }}>Mood:</span>
-              {MOODS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`dp-btn dp-btn-sm ${diary.mood === m ? 'dp-btn-primary' : ''}`}
-                  onClick={() => void saveDiaryField({ mood: m })}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-            <div className="dp-grid-2" style={{ gap: 8, fontSize: '0.83rem' }}>
-              <label className="dp-between">
-                <span>
-                  <Droplets size={13} /> Water: {diary.waterCups ?? 0} cups
-                </span>
-                <div className="dp-row" style={{ gap: 4 }}>
-                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void saveDiaryField({ waterCups: Math.max(0, (diary.waterCups ?? 0) - 1) })}>−</button>
-                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => void saveDiaryField({ waterCups: (diary.waterCups ?? 0) + 1 })}>+</button>
-                </div>
-              </label>
-              {/* Prompt 2.2 (S25.04): commits on blur or Enter; clearing it removes the entry instead of writing 0. */}
-              <DecimalInput className="dp-field-inline dp-field-xs dp-between" label="Sleep (hrs)" min={0} max={24} allowEmpty
-                value={diary.sleepHours ?? null}
-                onCommit={(next) => void saveDiaryField({ sleepHours: next ?? undefined })} />
-              <label className="dp-between">
-                <span>Energy ({diary.energy ?? 3}/5)</span>
-                <input type="range" min={1} max={5} value={diary.energy ?? 3} onChange={(e) => void saveDiaryField({ energy: Number(e.target.value) })} />
-              </label>
-              <label className="dp-between">
-                <span>Stress ({diary.stress ?? 2}/5)</span>
-                <input type="range" min={1} max={5} value={diary.stress ?? 2} onChange={(e) => void saveDiaryField({ stress: Number(e.target.value) })} />
-              </label>
-            </div>
-            <div className="dp-grid-2" style={{ gap: 8 }}>
-              <SafeInput
-                recordKey={`today:${scopeKey(settings)}:${activeDate}:mealsNote`}
-                externalValue={diary.mealsNote ?? ''}
-                onCommit={(val) => saveDiaryField({ mealsNote: val })}
-                className="dp-input"
-                placeholder="Meals quick note…"
-              />
-              <SafeInput
-                recordKey={`today:${scopeKey(settings)}:${activeDate}:weatherNote`}
-                externalValue={diary.weatherNote ?? ''}
-                onCommit={(val) => saveDiaryField({ weatherNote: val })}
-                className="dp-input"
-                placeholder="Weather note…"
-              />
-            </div>
-          </div>
-
-          {/* Compact Live Weather Card (1-click log to Diary) */}
-          <WeatherCard compact onInsertWeatherNote={(summary) => void saveDiaryField({ weatherNote: summary })} />
-
-          {/* Optional Pinned Smart Home Widget on Today */}
-          {settings.homeAssistantConfig?.enabled && settings.homeAssistantConfig?.showOnToday && (
-            <SmartHomeWidget compact title="Pinned Smart Home" />
-          )}
-
-          {/* Optional Music Widget & Daily Listening Stats on Today */}
-          {settings.musicConfig?.showOnToday && <MusicWidget compact title="Music Player" />}
-          {settings.musicConfig?.showStatsInSpreads !== false && <ListeningStatsSummary dateIso={activeDate} days={1} label="Day Listening" />}
-
-          {settings.showFactsWidget && mp.todayShowFacts ? (
-            <div className="dp-card dp-stack" style={{ padding: 12, gap: 8, background: 'var(--dp-surface-2)' }}>
-              <div className="dp-between">
-                <div className="dp-row" style={{ gap: 6 }}>
-                  <span className="dp-pill">
-                    <Sparkles size={12} /> {dailyFact.topic} · Fact #{dailyFact.id}/{factResult.totalInDeck}
-                  </span>
-                  <select
-                    aria-label="Filter daily fact topic"
-                    className="dp-select"
-                    style={{ width: 'auto', padding: '2px 6px', fontSize: '0.74rem' }}
-                    value={settings.factTopicFilter || 'All'}
-                    onChange={(e) => {
-                      setFactOffset(0);
-                      void patchSettings({ factTopicFilter: e.target.value });
-                    }}
-                  >
-                    {factTopics.map((tp) => (
-                      <option key={tp} value={tp}>{tp}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="dp-row" style={{ gap: 4 }}>
-                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => setFactOffset((n) => n + 1)}>
-                    Next <ArrowRight size={12} />
-                  </button>
-                  <button type="button" className="dp-btn dp-btn-sm" onClick={() => setAddingFactOpen((v) => !v)}>
-                    + Add Own
-                  </button>
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-ghost dp-btn-sm"
-                    onClick={() => {
-                      void patchSettings({ showFactsWidget: false });
-                      patchModulePrefs({ todayShowFacts: false });
-                    }}
-                  >
-                    Hide
-                  </button>
-                </div>
-              </div>
-              <p style={{ margin: 0, fontSize: '0.86rem' }}>{dailyFact.text}</p>
-              {addingFactOpen && (
-                <div className="dp-row" style={{ gap: 6, marginTop: 4 }}>
-                  <input
-                    className="dp-input"
-                    style={{ width: 130 }}
-                    value={customFactTopic}
-                    onChange={(e) => setCustomFactTopic(e.target.value)}
-                    placeholder="Topic"
-                  />
-                  <input
-                    className="dp-input"
-                    style={{ flex: 1 }}
-                    value={customFactText}
-                    onChange={(e) => setCustomFactText(e.target.value)}
-                    placeholder="Add your own favorite fact, mantra, or quote…"
-                  />
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-primary dp-btn-sm"
-                    onClick={() => {
-                      const txt = customFactText.trim();
-                      if (!txt) return;
-                      const nextId = 121 + (settings.customFactsDeck?.length ?? 0);
-                      void patchSettings({
-                        customFactsDeck: [...(settings.customFactsDeck ?? []), { id: nextId, topic: customFactTopic.trim() || 'Custom', text: txt }],
-                      });
-                      setCustomFactText('');
-                      setAddingFactOpen(false);
-                      pushToast('Added to your Daily Facts deck!');
-                    }}
-                  >
-                    Save
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="dp-btn dp-btn-ghost dp-btn-sm"
-              style={{ alignSelf: 'flex-start' }}
-              onClick={() => {
-                void patchSettings({ showFactsWidget: true });
-                patchModulePrefs({ todayShowFacts: true });
-              }}
-            >
-              Show Daily Learning Fact Widget (120+ Facts)
-            </button>
-          )}
-          </>
-          )}
+          {glanceContent}
         </section>
         </PhoneDisclosure>
       </div>
 
-      {/* Log Actual Time Modal (Compare Planned Schedule vs Reality) */}
-      <ProtectedDialog open={Boolean(actualEvent)} onClose={() => setActualEvent(null)} title={`Log Actual Time — ${actualEvent?.title || ''}`}
-        dirty={Boolean(actualEvent) && JSON.stringify([actualStartVal, actualEndVal, actualNoteVal]) !== actualOriginal.current}
-        discardTitle="Discard this time log?"
-        footer={(close) => actualEvent && (
-          <div className="dp-between" style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
-            {actualEvent.payload.actualStartTime ? (
-              <button
-                type="button"
-                className="dp-btn dp-btn-ghost dp-btn-sm"
-                onClick={async () => {
-                  await updateRecord<CalendarEventPayload>(actualEvent.id, (c) => ({
-                    ...c,
-                    payload: { ...c.payload, actualStartTime: undefined, actualEndTime: undefined, actualNote: undefined },
-                  }));
-                  setActualEvent(null);
-                  pushToast('Cleared actual time log');
-                }}
-              >
-                Clear Actual
-              </button>
-            ) : (
-              <span />
-            )}
-            <div className="dp-row" style={{ gap: 8 }}>
-              <button type="button" className="dp-btn" onClick={close}>Cancel</button>
-              <button
-                type="button"
-                className="dp-btn dp-btn-primary"
-                disabled={!actualStartVal || !actualEndVal}
-                onClick={async () => {
-                  await updateRecord<CalendarEventPayload>(
-                    actualEvent.id,
-                    (c) => ({
-                      ...c,
-                      payload: {
-                        ...c.payload,
-                        actualStartTime: actualStartVal,
-                        actualEndTime: actualEndVal,
-                        actualNote: actualNoteVal.trim() || undefined,
-                      },
-                    }),
-                    { undoLabel: `Logged actual time for "${actualEvent.title}"` }
-                  );
-                  setActualEvent(null);
-                  setShowActualRail(true);
-                  pushToast(`Logged actual time (${actualStartVal}–${actualEndVal})`, { canUndo: true });
-                }}
-              >
-                Save Actual Time
-              </button>
-            </div>
-          </div>
-        )}>
-        {actualEvent && (
-          <div className="dp-stack">
-            <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
-              Planned time:{' '}
-              <strong>
-                {formatTimeDisplay(actualEvent.payload.startTime || '09:00', settings.timeFormat)} –{' '}
-                {formatTimeDisplay(actualEvent.payload.endTime || '10:00', settings.timeFormat)}
-              </strong>
-              . Adjust below to log when it <em>actually</em> started and ended.
-            </p>
-            <div className="dp-grid-2" style={{ gap: 10 }}>
-              <label className="dp-stack" style={{ gap: 4 }}>
-                <span className="dp-muted">Actual Start</span>
-                <input type="time" required className="dp-input" value={actualStartVal} onChange={(e) => setActualStartVal(e.target.value)} />
-              </label>
-              <label className="dp-stack" style={{ gap: 4 }}>
-                <span className="dp-muted">Actual End</span>
-                <input type="time" required className="dp-input" value={actualEndVal} onChange={(e) => setActualEndVal(e.target.value)} />
-              </label>
-            </div>
-            <div className="dp-row" style={{ gap: 5 }}>
-              <span className="dp-muted" style={{ fontSize: '0.78rem' }}>Quick adjust:</span>
-              <button
-                type="button"
-                className="dp-btn dp-btn-sm"
-                onClick={() => setActualEndVal(minutesToTime(nowMin))}
-              >
-                Ended Just Now
-              </button>
-              <button
-                type="button"
-                className="dp-btn dp-btn-sm"
-                onClick={() => setActualStartVal(minutesToTime(timeToMinutes(actualEvent.payload.startTime || '09:00') + 10))}
-              >
-                Started +10m Late
-              </button>
-              <button
-                type="button"
-                className="dp-btn dp-btn-sm"
-                onClick={() => setActualEndVal(minutesToTime(timeToMinutes(actualEvent.payload.endTime || '10:00') + 15))}
-              >
-                Ran +15m Long
-              </button>
-              <button
-                type="button"
-                className="dp-btn dp-btn-sm"
-                onClick={() => setActualEndVal(minutesToTime(timeToMinutes(actualEvent.payload.endTime || '10:00') + 30))}
-              >
-                Ran +30m Long
-              </button>
-              <button
-                type="button"
-                className="dp-btn dp-btn-sm"
-                onClick={() => {
-                  setActualStartVal(actualEvent.payload.startTime || '09:00');
-                  setActualEndVal(actualEvent.payload.endTime || '10:00');
-                }}
-              >
-                Matched Plan
-              </button>
-            </div>
-            <input
-              aria-label="Actual time note"
-              className="dp-input"
-              placeholder="Optional note (e.g., Traffic delay, finished early, deep flow)…"
-              value={actualNoteVal}
-              onChange={(e) => setActualNoteVal(e.target.value)}
-            />
-          </div>
-        )}
-      </ProtectedDialog>
-
-      {/* Event Retrospective ("How did it go?") Modal */}
-      <ProtectedDialog open={Boolean(retroEvent)} onClose={() => setRetroEvent(null)} title={`How did "${retroEvent?.title || ''}" go?`}
-        dirty={Boolean(retroEvent) && JSON.stringify([retroOutcome, retroRating, retroNote]) !== retroOriginal.current}
-        discardTitle="Discard this review?"
-        footer={(close) => retroEvent && (
-        <div className="dp-between" style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="dp-btn dp-btn-sm"
-            onClick={() => {
-              const id = retroEvent.id;
-              setRetroEvent(null);
-              openEventInCalendar(id, activeDate);
-            }}
-          >
-            Open in Flow Calendar
-          </button>
-          <div className="dp-row" style={{ gap: 8 }}>
-          <button type="button" className="dp-btn" onClick={close}>Cancel</button>
-          <button
-            type="button"
-            className="dp-btn dp-btn-primary"
-            onClick={async () => {
-              await updateRecord<CalendarEventPayload>(
-                retroEvent.id,
-                (c) => ({
-                  ...c,
-                  payload: {
-                    ...c.payload,
-                    retrospective: {
-                      outcome: retroOutcome,
-                      rating: retroRating,
-                      note: retroNote.trim() || undefined,
-                      loggedAt: new Date().toISOString(),
-                    },
-                  },
-                }),
-                { undoLabel: `Reviewed "${retroEvent.title}"` }
-              );
-              setRetroEvent(null);
-              pushToast(`Saved reflection for "${retroEvent.title}"`, { canUndo: true });
-            }}
-          >
-            Save Review
-          </button>
-          </div>
-        </div>
-        )}>
-        {retroEvent && (
-          <div className="dp-stack">
-            <div className="dp-row">
-              <span className="dp-muted">Outcome:</span>
-              {OUTCOMES.map((o) => (
-                <button key={o} type="button" className={`dp-btn dp-btn-sm ${retroOutcome === o ? 'dp-btn-primary' : ''}`} onClick={() => setRetroOutcome(o)}>
-                  {o}
-                </button>
-              ))}
-            </div>
-            <div className="dp-row">
-              <span className="dp-muted">Rating:</span>
-              {([1, 2, 3, 4, 5] as const).map((n) => (
-                <button key={n} type="button" className={`dp-btn dp-btn-sm ${retroRating === n ? 'dp-btn-primary' : ''}`} onClick={() => setRetroRating(n)}>
-                  {'★'.repeat(n)}
-                </button>
-              ))}
-            </div>
-            <textarea
-              aria-label="Review note"
-              className="dp-textarea"
-              placeholder="Takeaways, follow-ups, or notes about how it went…"
-              value={retroNote}
-              onChange={(e) => setRetroNote(e.target.value)}
-            />
-          </div>
-        )}
-      </ProtectedDialog>
-
-      {/* Daily Rollover Migration Drawer */}
-      <ModalDialog open={rolloverOpen} onClose={() => setRolloverOpen(false)} title={`Morning Rollover — Unfinished from ${yesterday}`} sheet>
-        <p className="dp-muted" style={{ margin: 0, fontSize: '0.88rem' }}>
-          Choose what happens to yesterday's remaining items. Yesterday's history stays cleanly preserved.
-        </p>
-        {yesterdayLeftovers.length === 0 ? (
-          <div className="dp-empty">
-            <Check size={22} />
-            <strong>All caught up!</strong>
-          </div>
-        ) : (
-          <div className="dp-stack">
-            {yesterdayLeftovers.map((item) => (
-              <div key={item.id} className="dp-card dp-stack" style={{ padding: 12, gap: 8 }}>
-                <strong>{item.title}</strong>
-                <div className="dp-row">
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-primary dp-btn-sm"
-                    onClick={async () => {
-                      await updateRecord<TaskPayload>(
-                        item.id,
-                        (c) => ({
-                          ...c,
-                          doDate: activeDate,
-                          payload: {
-                            ...c.payload,
-                            pinnedTop3Date: c.payload.pinnedTop3Date === yesterday ? activeDate : c.payload.pinnedTop3Date,
-                          },
-                        }),
-                        { undoLabel: `Moved "${item.title}" to Today` }
-                      );
-                      pushToast(`Moved "${item.title}" to Today`, { canUndo: true });
-                    }}
-                  >
-                    Move to Today
-                  </button>
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-sm"
-                    onClick={() => {
-                      setPickDateTarget(item.id);
-                      setPickedDateVal(addDaysIso(activeDate, 1));
-                    }}
-                  >
-                    Pick Date
-                  </button>
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-sm"
-                    onClick={async () => {
-                      await updateRecord<TaskPayload>(
-                        item.id,
-                        (c) => ({
-                          ...c,
-                          doDate: null,
-                          payload: { ...c.payload, pinnedTop3Date: null, boardColumn: 'backlog' },
-                        }),
-                        { undoLabel: `Returned "${item.title}" to Backlog` }
-                      );
-                      pushToast(`Returned "${item.title}" to Backlog`, { canUndo: true });
-                    }}
-                  >
-                    Return to Backlog
-                  </button>
-                  <button
-                    type="button"
-                    className="dp-btn dp-btn-danger dp-btn-sm"
-                    onClick={async () => {
-                      await updateRecord(item.id, { status: 'canceled' }, { undoLabel: `Dropped "${item.title}"` });
-                      pushToast(`Dropped "${item.title}"`, { canUndo: true });
-                    }}
-                  >
-                    Drop
-                  </button>
-                </div>
-                {pickDateTarget === item.id && (
-                  <div className="dp-row">
-                    <input type="date" className="dp-input" style={{ width: 'auto' }} value={pickedDateVal} onChange={(e) => setPickedDateVal(e.target.value)} />
-                    <button
-                      type="button"
-                      className="dp-btn dp-btn-primary dp-btn-sm"
-                      onClick={async () => {
-                        await updateRecord<TaskPayload>(item.id, (c) => ({
-                          ...c,
-                          doDate: pickedDateVal,
-                          payload: {
-                            ...c.payload,
-                            pinnedTop3Date: c.payload.pinnedTop3Date === yesterday ? null : c.payload.pinnedTop3Date,
-                          },
-                        }));
-                        setPickDateTarget(null);
-                        pushToast(`Rescheduled to ${pickedDateVal}`, { canUndo: true });
-                      }}
-                    >
-                      Confirm Date
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </ModalDialog>
+      {todayDialogs}
     </div>
   );
 };

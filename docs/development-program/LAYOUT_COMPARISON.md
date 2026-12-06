@@ -105,7 +105,7 @@ The table below is generated from the registry, and `tests/layoutComparisonLedge
 <!-- ledger:start -->
 | Module | Simple | Advanced | Phone | Game Menu | Computer | Minimalist (planned) | Custom (planned) |
 |---|---|---|---|---|---|---|---|
-| Today | An open-book day spread; advanced controls hidden | An open-book day spread, every control | An open-book day spread: tiles two across, sections stacked | Frame · An open-book day spread behind a menu tile with a live summary | Frame · An open-book day spread in a workspace tab | Planned | Planned |
+| Today | An open-book day spread; advanced controls hidden | An open-book day spread, every control | A day plan for the phone: what is still to come, priorities, tasks and chores, with Notes and At a glance tabs | Frame · An open-book day spread behind a menu tile with a live summary | Frame · An open-book day spread in a workspace tab | Planned | Planned |
 | Calendar | The Flow Calendar; advanced controls hidden | The Flow Calendar, every control | The Flow Calendar: dedicated phone calendar | Frame · The Flow Calendar behind a menu tile with a live summary | Frame · The Flow Calendar in a workspace tab | Planned | Planned |
 | Week / Month / Year | Hidden until switched on | Paper-style week, every control | Paper-style week: full-screen tool, panes stacked | Frame · Paper-style week behind a menu tile with details | Frame · Paper-style week in a workspace tab | Planned | Planned |
 | Task Calendar | Hidden until switched on | Time-blocking rules, every control | Time-blocking rules: full-screen tool, panes stacked | Frame · Time-blocking rules behind a menu tile with details | Frame · Time-blocking rules in a workspace tab | Planned | Planned |

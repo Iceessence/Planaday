@@ -45,10 +45,13 @@ export interface PhoneModuleEntry {
   primaryAction?: boolean;
   /** Prompt 2.4: the purpose-designed Phone screen, in its own words; absent while the view is the fitted desktop screen. */
   redesign?: string;
+  /** Prompt 2.4: a short headline for the redesigned screen, when the module's usual summary would not fit a phone. */
+  redesignHeadline?: string;
 }
 
 /** Prompt 2.4: marks a view whose Phone screen is purpose-designed. */
-const redesigned = (entry: PhoneModuleEntry, screen: string): PhoneModuleEntry => ({ ...entry, redesign: screen });
+const redesigned = (entry: PhoneModuleEntry, screen: string, headline?: string): PhoneModuleEntry =>
+  ({ ...entry, redesign: screen, ...(headline ? { redesignHeadline: headline } : {}) });
 
 
 const done = (layout: PhoneLayoutPattern, scope: string, primaryAction = false): PhoneModuleEntry =>
@@ -67,7 +70,9 @@ export const PHONE_MODULE_MATRIX: Record<NavView, PhoneModuleEntry> = {
   all_in_one: done('dashboard', 'Planning surfaces stacked one per row with Add to Today as the primary action; no sideways scrolling', true),
   quick_glance: done('dashboard', 'Quick actions three across, clock and widgets stacked; the timer form holds Save until its seconds are valid'),
   home: done('dashboard', 'Dashboard cards stacked one per row; quick actions in one scrolling row; no sideways scrolling'),
-  today: done('dashboard', 'One page at a time (no open-book spread), Add to Today sheet with draft protection, notes, journal and widgets under a disclosure', true),
+  today: redesigned(done('dashboard', 'One page at a time (no open-book spread), Add to Today sheet with draft protection, notes, journal and widgets under a disclosure', true),
+    'A day switcher, then Plan, Notes and At a glance tabs; Plan lists what is still to come with times, earlier events to review, free time, priorities, the day’s tasks with quick add and the chores due with Done; each event and task opens a focused sheet; date, Calendar, week, month and year spreads, rollover, calm mode and settings in the menu',
+    'A day plan for the phone: what is still to come, priorities, tasks and chores, with Notes and At a glance tabs'),
   digital_planner: done('tool', 'Planner book, page tabs and page editor stacked to the screen width; ring count on a shared integer field saved once when it is left'),
   planner: done('tool', 'Paper planner spreads fit the screen width with no sideways scrolling'),
   task_calendar: done('tool', 'Stacked rules, context chips in one scrolling row, quick-schedule form whose Schedule waits for a valid estimate'),

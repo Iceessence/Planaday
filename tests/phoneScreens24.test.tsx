@@ -15,7 +15,7 @@ import { emptyLayoutContext, layoutContextKey, type ModuleCustomization } from '
 import { createRecord } from '../src/core/repository';
 import { MODULE_SURFACES } from '../src/core/registry/moduleSurfaces';
 import { addDaysIso, computeLogicalDateIso } from '../src/core/temporal';
-import type { ChorePayload, TaskPayload } from '../src/core/types';
+import type { CalendarEventPayload, ChorePayload, TaskPayload } from '../src/core/types';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 async function until(check: () => boolean, attempts = 400) {
@@ -202,11 +202,103 @@ describe('Prompt 2.4 Phone screen: Chores', () => {
   });
 });
 
+describe('Prompt 2.4 Phone screen: Today', () => {
+  const allDay = (title: string, day: string) => createRecord<CalendarEventPayload>('event', title, {
+    startDate: day, endDate: day, allDay: true, floating: true, timeZone: 'UTC', style: 'soft', eventStatus: 'confirmed', importance: 'normal',
+  });
+  const dueChore = (title: string, day: string) => createRecord<ChorePayload>('chore', title, {
+    room: 'Bathroom', choreMode: 'after_completion', intervalDays: 7, usageCount: 0, difficulty: 2, checklist: [], linkedSupplies: [],
+    nextDueDate: day, notifyEnabled: false, customReminderTime: null, completions: [],
+  }, { estimateMin: 10, category: 'Bathroom' });
+
+  it('plans the day as lists, completes with one tap and opens events and tasks in focused sheets', async () => {
+    const day = await today();
+    await allDay('Grandma visits', day);
+    await createRecord<TaskPayload>('task', 'Water the herbs', { subtasks: [] }, { doDate: day });
+    await dueChore('Scrub the shower', day);
+    const container = await mountPhone('today');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="today-phone"]')))).toBe(true);
+    const screen = container.querySelector('[data-testid="today-phone"]')!;
+    expect(await until(() => screen.textContent!.includes('Water the herbs') && screen.textContent!.includes('Grandma visits'))).toBe(true);
+
+    expect(container.querySelector('[data-testid="today-phone-summary"]')?.textContent).toMatch(/1 still to come · 1 task open · 1 chore due/);
+    const sections = Array.from(screen.querySelectorAll('.dp-pk-section h3')).map(h => h.textContent?.replace(/\d+$/, ''));
+    expect(sections).toEqual(['Still to come', 'Priorities', 'Tasks', 'Chores']);
+    // The desktop spread's configuration is not on the phone screen.
+    expect(screen.querySelector('[aria-label="Daily spread layout preset"]')).toBeNull();
+    expect(screen.textContent).not.toContain('Logical Today');
+
+    // An event opens a focused sheet with its actions.
+    await press(container.querySelector('[aria-label="Open Grandma visits"]'));
+    expect(await until(() => Array.from(document.querySelectorAll('dialog[open]')).some(d => d.textContent!.includes('Open in Calendar')))).toBe(true);
+    await press(Array.from(document.querySelectorAll('dialog[open]')).find(d => d.textContent!.includes('Open in Calendar'))!.querySelector('[aria-label="Close dialog"]'));
+
+    // A task opens its sheet, where it becomes a priority.
+    await press(container.querySelector('[aria-label="Open Water the herbs"]'));
+    const taskSheet = await until(() => Array.from(document.querySelectorAll('dialog[open]')).some(d => d.textContent!.includes('Make a priority')));
+    expect(taskSheet).toBe(true);
+    await press(buttonNamed(Array.from(document.querySelectorAll('dialog[open]')).find(d => d.textContent!.includes('Make a priority'))!, 'Make a priority'));
+    await act(async () => {
+      await expect.poll(async () => ((await db.records.filter(r => r.title === 'Water the herbs').first())?.payload as TaskPayload | undefined)?.pinnedTop3Date).toBe(day);
+    });
+    expect(await until(() => Boolean(container.querySelector('[data-testid^="today-priority-"]')))).toBe(true);
+
+    // One tap completes a task and a chore.
+    await press(container.querySelector('[data-testid^="today-task-"] [aria-label="Mark \\"Water the herbs\\" complete"]'));
+    await act(async () => {
+      await expect.poll(async () => (await db.records.filter(r => r.title === 'Water the herbs').first())?.status).toBe('done');
+    });
+    await press(container.querySelector('[aria-label="Mark \\"Scrub the shower\\" done today"]'));
+    await act(async () => {
+      await expect.poll(async () => ((await db.records.filter(r => r.title === 'Scrub the shower').first())?.payload as ChorePayload | undefined)?.completions?.length).toBe(1);
+    });
+
+    // Quick add puts a task on the day.
+    const quick = container.querySelector<HTMLInputElement>('[data-testid="today-quick-task"] input')!;
+    await type(quick, 'Call the plumber');
+    await act(async () => { quick.form!.requestSubmit(); });
+    await act(async () => {
+      await expect.poll(async () => (await db.records.filter(r => r.title === 'Call the plumber').first())?.doDate).toBe(day);
+    });
+
+    // Notes have their own tab; the day switcher moves a day at a time.
+    await press(tab(container, 'Notes'));
+    expect(await until(() => Boolean(container.querySelector('[data-testid="today-phone-notes"]')))).toBe(true);
+    expect(container.querySelector('[data-testid="today-phone-notes"]')!.textContent).toContain('Daily journal');
+    await press(buttonNamed(container, 'Next day'));
+    expect(await until(() => container.querySelector('.dp-pk-daynav-label strong')?.textContent === 'Tomorrow')).toBe(true);
+  });
+
+  it('follows Module customization', async () => {
+    const container = await mountPhone('today', {
+      'today::phone': {
+        hide: ['today.section.chores', 'today.section.notes', 'today.section.glance'],
+        placement: { 'today.action.create': 'header', 'today.action.pickDate': 'overflowMenu' },
+      },
+    });
+    expect(await until(() => Boolean(container.querySelector('[data-testid="today-phone"]')))).toBe(true);
+    const screen = container.querySelector('[data-testid="today-phone"]')!;
+    expect(Array.from(screen.querySelectorAll('.dp-pk-section h3')).some(h => h.textContent?.startsWith('Chores'))).toBe(false);
+    expect(screen.querySelector('[role="tablist"]')).toBeNull();
+    const toolbar = container.querySelector('.dp-pk-toolbar')!;
+    expect(toolbar.querySelector('[data-action="today.quickAdd"]')).toBeTruthy();
+    expect(container.querySelector('.dp-phone-fab')).toBeNull();
+    await press(buttonNamed(container, 'More today options'));
+    const menu = Array.from(document.querySelectorAll('dialog[open] [role="menu"]')).pop()!;
+    const items = Array.from(menu.querySelectorAll('[role^="menuitem"]')).map(item => item.textContent);
+    expect(items.some(text => text?.startsWith('Go to a date'))).toBe(true);
+    expect(items.some(text => text?.startsWith('Open Calendar'))).toBe(true);
+    expect(items.some(text => text?.startsWith('Week spread'))).toBe(true);
+    expect(items.some(text => text?.startsWith('Today settings'))).toBe(true);
+  });
+});
+
 describe('Prompt 2.4 Module customization only offers what a screen renders', () => {
   it('names each customizable part in the source of the screen that renders it', () => {
     const SCREENS: Record<string, string> = {
       tasks: 'src/modules/plan/TasksView.tsx',
       chores: 'src/modules/plan/ChoresView.tsx',
+      today: 'src/modules/plan/TodaySpread.tsx',
     };
     for (const element of MODULE_SURFACES) {
       expect(element.modes.length, element.id).toBeGreaterThan(0);

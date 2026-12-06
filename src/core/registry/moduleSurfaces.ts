@@ -66,6 +66,18 @@ export const MODULE_SURFACES: readonly SurfaceElement[] = [
   tool('tasks', 'tasks.action.taskCalendar', 'Task Calendar', 'Open the Task Calendar.', 'recommended'),
   tool('tasks', 'tasks.action.carryForward', 'Carry forward past tasks', 'Move unfinished tasks from past days to today.', 'recommended'),
 
+  // Today (Phone screen: src/modules/plan/TodaySpread.tsx)
+  a('today', 'today.action.create', 'today.quickAdd', 'Add to Today', 'primary', FAB, { essential: true }),
+  tool('today', 'today.action.pickDate', 'Go to a date', 'Pick a day to plan or look back on.', 'primary', SEARCH),
+  s('today', 'today.section.summary', 'Summary', 'Events still to come, open tasks, chores due and the calendar load.', 'recommended', { kind: 'stat' }),
+  s('today', 'today.section.priorities', 'Priorities', 'The tasks chosen as the day’s priorities.', 'recommended'),
+  s('today', 'today.section.freeTime', 'Free time', 'Open gaps of 30 minutes or more, with a task that fits.', 'detailed'),
+  s('today', 'today.section.chores', 'Chores due', 'Overdue chores and chores due on the day, each with Done.', 'recommended'),
+  s('today', 'today.section.notes', 'Notes tab', 'The daily journal, notes for the day and custom note sections.', 'recommended', { kind: 'panel' }),
+  s('today', 'today.section.glance', 'At a glance tab', 'Upcoming important items, meals and photos, trackers, weather, music and facts.', 'recommended', { kind: 'panel' }),
+  tool('today', 'today.action.calendar', 'Open Calendar', 'Open this day in the Calendar.', 'recommended'),
+  tool('today', 'today.action.plannedActual', 'Planned vs. actual', 'Log when events really started and ended.', 'detailed'),
+
   // Chores (Phone screen: src/modules/plan/ChoresView.tsx)
   a('chores', 'chores.action.create', 'chores.create', 'New chore', 'primary', FAB, { essential: true }),
   tool('chores', 'chores.action.search', 'Search', 'Search chores by name, room or notes.', 'primary', SEARCH),
