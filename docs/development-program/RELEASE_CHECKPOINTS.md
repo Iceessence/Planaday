@@ -4,6 +4,20 @@ Durable, public, non-sensitive state for work and releases in progress, so any o
 
 How to resume: read the latest entry, confirm it against `git log origin/main`, `gh run list` and `gh release list`, then continue from **Next step**. If the state on GitHub or GHCR differs from this file, trust what GitHub and GHCR show, reconcile, and record the reconciliation here before continuing.
 
+## Prompt 2.1 — 5.1.2
+
+| Gate | Evidence |
+| --- | --- |
+| Source | Started at `eb4a276` (5.1.1 records checkpoint). Implementation checkpoints `dcf7b3c` (A), `eacdff1` (B), `7d75117`/`7953b64` (C/D), `3657a96` (G), `42f2732` (E), `ff9db3c` (F). Release version and UI polish `1de83ee41d56c3b40a18a001c489f00a70f439f1` is the release source. Acceptance record `cf6a221`. Channel input `8a22f15`. `versioning.completedConsolidatedPrompt` stays 1. No database schema change. |
+| Unified prerelease | [v5.1.2-rc.1](https://github.com/Iceessence/Planaday/releases/tag/v5.1.2-rc.1): signed Android `5186` (`com.dayplana.planner`, certificate `b380fd46…`, `minSdk 23`, `targetSdk 37`), Windows x64 portable (Electron `45.6.1`) and Linux amd64 Docker, all from `1de83ee`. `release:assemble` reproduced the accepted APK (`6dabbf8c…`) and portable (`0cd02f4d…`) byte for byte; `release:verify` verified all 5 checksummed payloads anonymously against `SHA256SUMS.txt`, the tag commit and the image digest. |
+| Candidate gates | [Native workflow](https://github.com/Iceessence/Planaday/actions/runs/47583493302): 1,022 passed (6 opt-in Windows helper tests skipped in standard jobs; helper job passed), all 6 jobs green. [Docker workflow](https://github.com/Iceessence/Planaday/actions/runs/47583493305): 8 workers and 33 historical images, **2,732 of 2,732** assertions. Responsive 12-width matrix (`320`–`3840`), packaged Android 17 emulator upgrade + Media3 2x32 shuffle/IME/Back/alarm/channel acceptance, and Windows 11 portable upgrade ran on these exact candidates before acceptance was recorded. [Verification record](TESTING_AND_VERIFICATION.md#prompt-21-verification) |
+| Docker publication | [Accepted candidate publication](https://github.com/Iceessence/Planaday/actions/runs/47584719013) reused verified run `47583493305` without rebuilding (71 s wall). Digest `sha256:ba97f6798f4fc09991a2747154dcca9098a8def972f083f9e76b082485ab959b`, tags `:5.1.2` and `:sha-1de83ee`. `:latest` was not modified. |
+| Verified channel | [Dry run](https://github.com/Iceessence/Planaday/actions/runs/47585014238) (51 s) and [real promotion](https://github.com/Iceessence/Planaday/actions/runs/47585107681) (60 s). The signed manifest names `5.1.2` at **sequence 8** with `physicalDeviceTesting` pending, and `:verified` resolves to the `5.1.2` digest. `release:checkpoint` wrote `release/checkpoints/5.1.2.json`. |
+| In-app update | Published `5.1.1 → 5.1.2` through **Settings → Software Updates** on disposable Windows 11 and Android 17 installations: both discovered Verified `5.1.2` sequence 8, verified the published SHA-256 hashes (plus permanent signing certificate match on Android), completed replacement (`Planaday.exe.previous` kept on Windows; Android `PackageInstaller` advancing `5174 → 5186` keeping `firstInstallTime`), and relaunched `5.1.2` preserving storage origins and seeded sentinels without onboarding. |
+| Baseline & records | Added `5.1.2` as the 34th historical image in `release/docker-baselines.json` alongside `release/checkpoints/5.1.2.json` and updated durable program records. |
+| Owner acceptance | Physical-device testing of `5.1.2` is pending (overnight alarms, hardware audio accessories, physical-device IME/navigation, server-side tag inspection of the two reported songs, off-LAN routes, and production server update). Nothing was deployed to any server. |
+| Next step | Stop. Prompt 2.2 needs separate owner authorization. Further releases before 2.8 use `5.1.3` onward; `5.2.0` is reserved for the completion of Consolidated Prompt 02 at 2.8. |
+
 ## Prompt 2.0 — 5.1.1
 
 | Gate | Evidence |

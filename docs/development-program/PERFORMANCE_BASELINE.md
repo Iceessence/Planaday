@@ -1,5 +1,19 @@
 # Performance baseline
 
+## Prompt 2.1 CI and release timings (5.1.2)
+
+Measured December 5, 2026 on GitHub-hosted runners via `npm run ci:timings -- --limit 10` (33 historical baselines in `release/docker-baselines.json`, 8 verification shards, 2,732 assertions).
+
+| Workflow / run | Event | Commit | Wall time | Runner minutes | Outcome |
+| --- | --- | --- | ---: | ---: | --- |
+| [Docker verify `47583493305`](https://github.com/Iceessence/Planaday/actions/runs/47583493305) | `push` | `1de83ee` | 257 s | 30 min (12 jobs) | Passed (2,732/2,732, 33 baselines) |
+| [Docker publish `47584719013`](https://github.com/Iceessence/Planaday/actions/runs/47584719013) | `workflow_dispatch` (reuse) | `cf6a221` (source `1de83ee`) | 71 s | 4 min (4 jobs) | Passed (published `sha256:ba97f679…`) |
+| [Docker push `47585011072`](https://github.com/Iceessence/Planaday/actions/runs/47585011072) | `push` | `8a22f15` | 287 s | 28 min (12 jobs) | Passed |
+| [Native `47583493302`](https://github.com/Iceessence/Planaday/actions/runs/47583493302) | `push` | `1de83ee` | 254 s (`desktop-windows` slowest) | 6 parallel jobs | Passed (`preflight` 8 s, `windows-helper-tests` 103 s, `windows-tests` 135 s, `linux-tests` 139 s, signed `android-apk` 147 s, `desktop-windows` 254 s) |
+| [Promote dry run `47585014238`](https://github.com/Iceessence/Planaday/actions/runs/47585014238) / [real `47585107681`](https://github.com/Iceessence/Planaday/actions/runs/47585107681) | `workflow_dispatch` | `8a22f15` | 51 s / 60 s | 1 min each | Passed (Verified sequence 8) |
+
+Rolling medians across recent passing Docker runs: `push` wall **259.0 s** (27 runner min, `n = 10`); `workflow_dispatch` reuse-publication wall **78.5 s** (4 runner min, `n = 2`).
+
 ## Prompt 1.10G CI and release engineering
 
 Measured December 4, 2026 on GitHub-hosted runners with `npm run ci:timings` ([script](../../scripts/ci/workflow-timings.mjs)), which reads job and step timestamps from the Actions API. Wall time runs from the first job's start to the last job's end. Runner minutes are per job, rounded up. Standard hosted runners are free for this public repository. Single runs carry hosted-runner variance: the same 8-worker verification took 115–137 s across five runs.

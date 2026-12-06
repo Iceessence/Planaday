@@ -1,5 +1,17 @@
 # Database migrations
 
+## Prompt 2.1 additive fields and local state (5.1.2)
+
+Planaday `5.1.2` changes no database schema: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), `planaday-offline-music-meta-v1` at v70, `planaday-connection-diagnostics` at v10, `planaday-software-updates` at v10, and the server SQLite schema and sync protocol (`2`) are unchanged. All additions are optional fields or records within existing stores:
+
+- **Device-local presentation and mini-player layout (`DeviceLocalPrefs`):** optional `presentationMode`, `phoneModeRecommendationDismissed`, and `miniPlayerLayoutByMode` (`Partial<Record<PresentationModeId, MiniPlayerLayoutId>>`) stored per device so an Android phone can run Phone Mode and Compact mini-player while a Windows computer on the same account keeps Advanced Mode and its desktop mini-player layout.
+- **Music shuffle cycles and info fields:** `MusicConfig` adds optional `continuousShuffle`, `miniPlayerLayout`, and `infoFields`; persisted No-Repeat shuffle decks in `planaday-offline-music-meta-v1` add optional non-indexed cycle fields (`version`, `cycle`, `memberKeys`, `startedKeys`, `completedKeys`, `skippedKeys`, `failedKeys`) while keeping legacy `playedTrackIds` synchronized for backward compatibility; saved player state adds optional `offlineOnly`.
+- **Canonical Chores rooms:** adds `room` records in the existing `records` store (`src/core/choreRooms.ts`, deterministic normalized IDs so offline devices creating the exact same room name converge via `mergeRecordsSafely`) and optional `ChorePayload.roomId` alongside legacy `room` text so older builds still read room labels.
+- **Per-category notification preferences:** `NotificationPreferences` adds optional `categoryPrefs` (deep-merged on load/save, synchronized with existing timer/stopwatch/media action preferences).
+- **Rollback:** `5.1.1` ignores the new optional fields and `room` records without breaking chores or alarms. Docker rollback to `5.1.1` is a digest change covered by the 33-baseline Docker matrix.
+
+Verified by signed Android 17 (`5.1.1 (5174) → 5.1.2 (5186)`), Windows 11 portable (`5.1.1 → 5.1.2`), and live in-app self-updates on both platforms preserving storage origins (`http://localhost`, `http://127.0.0.1:41932`) and all seeded sentinel records. [Verification](TESTING_AND_VERIFICATION.md#prompt-21-verification)
+
 ## Prompt 2.0 corrective state (5.1.1)
 
 Planaday 5.1.1 changes no schema: `dayplana-v2` stays at v30 with the same stores and indexes, the other local databases are unchanged, and the server SQLite schema and sync protocol (2) are unchanged.

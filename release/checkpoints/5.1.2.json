@@ -1,0 +1,113 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-05T23:58:19.815Z",
+ "version": "5.1.2",
+ "head": "8a22f158db0a3c0bc5401ab69e59d2764bb87d7f",
+ "originMain": "8a22f158db0a3c0bc5401ab69e59d2764bb87d7f",
+ "dirty": false,
+ "source": "1de83ee41d56c3b40a18a001c489f00a70f439f1",
+ "acceptance": {
+  "schema": 1,
+  "version": "5.1.2",
+  "sourceCommit": "1de83ee41d56c3b40a18a001c489f00a70f439f1",
+  "prompt": "2.1",
+  "checks": {
+   "android": {
+    "status": "passed",
+    "evidence": "Run 47583493302 signed build 5186 with the permanent certificate (b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9), minSdk 23, targetSdk 37. On a disposable Android 17 emulator (API 37, WebView 145.0.7632.218, LatinIME 17, hw.keyboard=no), published 5.1.1 (5174) was seeded and upgraded in place via adb install -r: first-install time preserved, storage origin http://localhost unchanged, all sentinel chores and alarms preserved, zero app crash entries. Phone Mode verified at 411x914 CSS px (dpr 2.625, viewport insets top=24/bottom=48, 0 px horizontal overflow, bottom nav clear of FAB). Native hardware Back verified in Nested Settings (#settings/notifications -> #settings), with software keyboard open on Chores Room combobox (dumpsys input_method mInputShown true -> false without leaving view), and with dirty AlarmEditorSheet (Discard alarm changes confirm sheet). Real tap on Chores numeric field opened software keyboard, allowed empty state, rejected 0 (aria-invalid=true), and committed 25. Clock & Time Suite verified 5 tabs (alarms/clock/timers/stopwatch/focus, no Bedtime), armed RTC_WAKEUP alarm in dumpsys alarm, and active notification channels in dumpsys notification. Media3 1.11.1 ExoPlayer verified two 32-track offline shuffle cycles (64 items total, active playback playing=true across both cycles, boundary non-repeat trk-07 -> trk-19, active com.dayplana.planner session in dumpsys media_session). Physical-device acceptance follows publication and is pending."
+   },
+   "windows": {
+    "status": "passed",
+    "evidence": "Run 47583493302 portable Planaday 5.1.2.exe (Electron 45.6.1) verified on Windows 11 x64 using an isolated disposable profile. Published 5.1.1 was seeded and replaced in place by 5.1.2: storage origin http://127.0.0.1:41932 unchanged, desktopVersion 5.1.2 reported, all 18 records and sentinel chore/alarm preserved. Verified Clock & Time Suite 5 tabs with Google-Clock alarm cards and collapsible delivery status, Chores canonical Room combobox and numeric empty -> invalid -> 25 editing, and Settings desktop horizontal tabs preserved alongside search and Per-Category Notification Details & Actions. Also verified responsive matrix across 12 widths (320-480 and 1440 in Phone Mode; 768-3840 in desktop mode) with 0 px horizontal overflow."
+   },
+   "integrations": {
+    "status": "passed",
+    "evidence": "Docker verify-only run 47583493305 passed 2,732 of 2,732 isolated assertions (2,708 distinct assertions + 24 candidate identity checks) across all 33 historical image baselines in 8 workers with 0 failures. Navidrome and Home Assistant production instances were not touched; offline music queue/shuffle/artwork/info logic and Media3/Android notification channels were verified locally and on emulator. Owner physical-device and production server acceptance follow publication and are pending."
+   }
+  },
+  "native": {
+   "run": 47583493302,
+   "attempt": 1,
+   "artifacts": {
+    "Planaday-Android-Signed-Release-APK": {
+     "id": 15959063340,
+     "digest": "sha256:190d399207ee5a7f3de7af1e9797b80a5980f8ce3bc930efd469a836ff8e03ed"
+    },
+    "Planaday-Windows-Desktop-App": {
+     "id": 15959363211,
+     "digest": "sha256:fdd51a2080b11db4e1aae1a359bb247bd11317d9384d39699b3a944eee5d2d68"
+    }
+   }
+  },
+  "docker": {
+   "run": 47583493305,
+   "attempt": 1,
+   "artifacts": {
+    "docker-candidate": {
+     "id": 15958997656,
+     "digest": "sha256:d6465c4b5fa559c4de998c2033b7b2a5ef2bdba7d0f77a188ab4fe4d1a965f39"
+    },
+    "docker-verification-summary": {
+     "id": 15959880956,
+     "digest": "sha256:78b4da9ffef2baf1168522538a2a49fd68afb38c4a5eb2de383dc03e31064c01"
+    }
+   }
+  }
+ },
+ "releases": [
+  "v5.1.2-rc.1"
+ ],
+ "native": [
+  {
+   "id": 47583493302,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47583493302",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 47583493305,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47583493305",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  },
+  {
+   "id": 47584719013,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47584719013",
+   "verificationSummary": false,
+   "releaseFacts": true,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 47583493305,
+ "registry": {
+  "versionTag": "sha256:ba97f6798f4fc09991a2747154dcca9098a8def972f083f9e76b082485ab959b",
+  "commitTag": "sha256:ba97f6798f4fc09991a2747154dcca9098a8def972f083f9e76b082485ab959b",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.1.2",
+  "sequence": 8,
+  "expires": "2027-01-04T23:57:44Z"
+ },
+ "channelInput": true,
+ "next": "Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.",
+ "ownerAuthorizationRequired": [
+  "Docker latest or stable promotion",
+  "any production deployment",
+  "moving or replacing a published tag, release or asset"
+ ]
+}
