@@ -15,7 +15,7 @@ import { emptyLayoutContext, layoutContextKey, type ModuleCustomization } from '
 import { createRecord } from '../src/core/repository';
 import { MODULE_SURFACES } from '../src/core/registry/moduleSurfaces';
 import { addDaysIso, computeLogicalDateIso } from '../src/core/temporal';
-import type { CalendarEventPayload, ChorePayload, GoalPayload, HabitPayload, TaskPayload } from '../src/core/types';
+import type { CalendarEventPayload, ChorePayload, GoalPayload, GroceryItemPayload, HabitPayload, TaskPayload } from '../src/core/types';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 async function until(check: () => boolean, attempts = 400) {
@@ -368,6 +368,50 @@ describe('Prompt 2.4 Phone screens: Goals and Habits', () => {
   });
 });
 
+describe('Prompt 2.4 Phone screen: Shopping', () => {
+  const item = (title: string, aisle: string, store: string, checked = false, price?: number) => createRecord<GroceryItemPayload>('grocery_item', title, {
+    canonicalName: title.toLowerCase(), quantity: 2, unit: 'item', aisle, store, checked, boughtQty: 2, targetZone: 'Dry Pantry', ...(price ? { price } : {}),
+  });
+
+  it('lists what is still needed by aisle, puts items in the cart with one tap and keeps the cart at the bottom', async () => {
+    await item('Apples', 'Produce', 'Local Market');
+    await item('Oat milk', 'Dairy & Eggs', 'Costco');
+    await item('Rice', 'Pantry', 'Local Market', true, 3);
+    const container = await mountPhone('shopping');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="shopping-phone"]')))).toBe(true);
+    const screen = container.querySelector('[data-testid="shopping-phone"]')!;
+    expect(await until(() => screen.textContent!.includes('Apples'))).toBe(true);
+    expect(container.querySelector('[data-testid="shopping-phone-summary"]')?.textContent).toMatch(/^2 to buy · 1 in the cart · \$3\.00$/);
+    const headings = () => Array.from(screen.querySelectorAll('.dp-pk-section h3')).map(h => h.textContent?.replace(/\d+$/, ''));
+    expect(headings()).toEqual(['Dairy & Eggs', 'Produce', 'In the cart']);
+
+    await press(container.querySelector('[aria-label="Put Apples in the cart"]'));
+    await act(async () => {
+      await expect.poll(async () => ((await db.records.filter(r => r.title === 'Apples').first())?.payload as GroceryItemPayload).checked).toBe(true);
+    });
+    expect(await until(() => headings().join() === 'Dairy & Eggs,In the cart')).toBe(true);
+
+    // A store shortcut narrows the list; quick add files the item in its aisle at that store.
+    await press(Array.from(container.querySelectorAll('.dp-pk-chip')).find(chip => chip.textContent?.startsWith('Costco')));
+    expect(await until(() => !screen.textContent!.includes('Rice'))).toBe(true);
+    const quick = container.querySelector<HTMLInputElement>('[data-testid="shopping-quick-add"] input')!;
+    await type(quick, 'Bananas');
+    await act(async () => { quick.form!.requestSubmit(); });
+    await act(async () => {
+      await expect.poll(async () => ((await db.records.filter(r => r.title === 'Bananas').first())?.payload as GroceryItemPayload | undefined)?.store).toBe('Costco');
+    });
+
+    // The item sheet changes the quantity.
+    await press(container.querySelector('[aria-label="Open Oat milk"]'));
+    const sheet = () => Array.from(document.querySelectorAll('dialog[open]')).find(d => d.querySelector('.dp-pk-stepper'));
+    expect(await until(() => Boolean(sheet()))).toBe(true);
+    await press(sheet()!.querySelector('[aria-label="Increase quantity for Oat milk"]'));
+    await act(async () => {
+      await expect.poll(async () => ((await db.records.filter(r => r.title === 'Oat milk').first())?.payload as GroceryItemPayload).quantity).toBe(3);
+    });
+  });
+});
+
 describe('Prompt 2.4 Module customization only offers what a screen renders', () => {
   it('names each customizable part in the source of the screen that renders it', () => {
     const SCREENS: Record<string, string> = {
@@ -376,6 +420,7 @@ describe('Prompt 2.4 Module customization only offers what a screen renders', ()
       today: 'src/modules/plan/TodaySpread.tsx',
       goals: 'src/modules/plan/GoalsHabitsView.tsx',
       habits: 'src/modules/plan/GoalsHabitsView.tsx',
+      shopping: 'src/modules/kitchen/GroceryView.tsx',
     };
     for (const element of MODULE_SURFACES) {
       expect(element.modes.length, element.id).toBeGreaterThan(0);

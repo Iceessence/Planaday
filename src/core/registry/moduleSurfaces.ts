@@ -94,6 +94,15 @@ export const MODULE_SURFACES: readonly SurfaceElement[] = [
   s('habits', 'habits.section.routines', 'Routines tab', 'Routines to run step by step.', 'recommended', { kind: 'panel' }),
   tool('habits', 'habits.action.excuse', 'Mark rest or travel days', 'Tapping a day marks it as a rest or travel day, which keeps the streak.', 'recommended'),
 
+  // Shopping (Phone screen: src/modules/kitchen/GroceryView.tsx)
+  a('shopping', 'shopping.action.create', 'shopping.add', 'Add item', 'primary', FAB, { essential: true }),
+  tool('shopping', 'shopping.action.search', 'Search', 'Search items, aisles and stores.', 'primary', SEARCH),
+  s('shopping', 'shopping.section.summary', 'Summary', 'Items still to buy, items in the cart and the cart total.', 'recommended', { kind: 'stat' }),
+  s('shopping', 'shopping.section.stores', 'Stores', 'Store shortcuts above the list, each with what is left to buy there.', 'recommended', { kind: 'filter' }),
+  s('shopping', 'shopping.section.quickAdd', 'Quick add', 'A one-line field that adds an item to its aisle.', 'recommended'),
+  tool('shopping', 'shopping.action.scan', 'Scan a receipt', 'Read a receipt with the camera.', 'recommended'),
+  tool('shopping', 'shopping.action.parDrops', 'Add par drops and chore supplies', 'Add pantry items below their par level and supplies chores need.', 'recommended'),
+
   // Chores (Phone screen: src/modules/plan/ChoresView.tsx)
   a('chores', 'chores.action.create', 'chores.create', 'New chore', 'primary', FAB, { essential: true }),
   tool('chores', 'chores.action.search', 'Search', 'Search chores by name, room or notes.', 'primary', SEARCH),

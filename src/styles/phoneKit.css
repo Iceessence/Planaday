@@ -559,3 +559,9 @@
 }
 .dp-pk-steps li span { flex: 1; min-width: 0; }
 .dp-pk-steps li small { color: var(--dp-muted); }
+
+/* ---------- Quantity stepper (Shopping) ---------- */
+
+.dp-pk-stepper { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 4px 0; }
+.dp-pk-stepper .dp-pk-icon { border: 1px solid var(--dp-border); font-size: 1.3rem; font-weight: 700; }
+.dp-pk-stepper strong { min-width: 96px; text-align: center; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
