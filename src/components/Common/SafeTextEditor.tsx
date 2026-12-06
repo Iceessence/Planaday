@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { db } from '../../core/db';
+import { draftBelongsToRevokedRecords, parseDraftKey, subscribeRecordRevocation } from '../../core/draftKeys';
 import { registerPendingEditor } from '../../core/pendingEdits';
 
 export type LocalSaveState = 'clean' | 'unsaved' | 'saving' | 'saved';
@@ -35,22 +36,25 @@ interface TextSession {
   committed: string;
   dirty: boolean;
   composing: boolean;
+  revoked: boolean;
   revision: symbol;
   pending: Map<symbol, Promise<void>>;
   commit: UseBufferedTextOptions['onCommit'];
   hint: string;
 }
 function newSession(key: string, value: string, commit: TextSession['commit'], hint = ''): TextSession {
-  return { key, value, committed: value, dirty: false, composing: false,
+  return { key, value, committed: value, dirty: false, composing: false, revoked: false,
     revision: Symbol(), pending: new Map(), commit, hint };
 }
 function persistDraft(session: TextSession, reason: 'unsaved' | 'interrupted' | 'error') {
-  const { key, value, hint, revision } = session;
-  if (!key || key.startsWith('none:') || latestEdits.get(key) !== revision) return;
-  const [recordId, field = 'body'] = key.split(':');
-  if (!recordId || recordId === 'none') return;
+  const { key, value, hint, revision, revoked } = session;
+  if (revoked || !key || key.startsWith('none:') || latestEdits.get(key) !== revision) return;
+  const parsed = parseDraftKey(key);
+  const storedRecordId = parsed.recordId || (key.split(':')[0] ?? '');
+  const storedField = parsed.field || 'body';
+  if (!storedRecordId || storedRecordId === 'none') return;
   // Dexie queues writes in invocation order. Never write an outdated snapshot on failure.
-  void db.drafts.put({ key, recordId, field, titleHint: hint || recordId,
+  void db.drafts.put({ key, recordId: storedRecordId, field: storedField, titleHint: hint || storedRecordId,
     content: value, updatedAt: new Date().toISOString(), reason }).catch(() => undefined);
 }
 
@@ -73,7 +77,7 @@ export function useBufferedText({ recordKey, externalValue, debounceMs = 650, ti
     if (mounted.current && sessionRef.current === session) setSaveState(state);
   }, []);
   const commitSession = useCallback((session: TextSession, manual = false): Promise<void> => {
-    if ((!session.dirty && !manual) || session.composing) return Promise.resolve();
+    if (session.revoked || (!session.dirty && !manual) || session.composing) return Promise.resolve();
     const { key, value: content, revision, commit } = session;
     const existing = session.pending.get(revision);
     if (existing) return existing;
@@ -83,6 +87,7 @@ export function useBufferedText({ recordKey, externalValue, debounceMs = 650, ti
     publish(session, 'saving');
     const previous = commitQueues.get(key) ?? Promise.resolve();
     const work = previous.catch(() => undefined).then(async () => {
+      if (session.revoked) return;
       try {
         await commit(content, { manual, recordKey: key, previousValue: session.committed });
         session.committed = content;
@@ -95,7 +100,7 @@ export function useBufferedText({ recordKey, externalValue, debounceMs = 650, ti
           publish(session, 'saved');
         }
       } catch {
-        if (session.revision === revision) {
+        if (!session.revoked && session.revision === revision) {
           session.dirty = true;
           persistDraft(session, 'error');
           publish(session, 'unsaved');
@@ -158,6 +163,25 @@ export function useBufferedText({ recordKey, externalValue, debounceMs = 650, ti
     }
   }, [recordKey, externalValue, onCommit, titleHint, clearTimers, commitSession]);
 
+  // Prompt 2.3: if a background sync revokes access to the active shared record, drop in-memory edits
+  // immediately so blur, unmount or record switching cannot resurrect the revoked draft or record.
+  useEffect(() => subscribeRecordRevocation((revokedIds, revokedRecords) => {
+    const session = sessionRef.current;
+    const parsed = parseDraftKey(session.key);
+    if (!draftBelongsToRevokedRecords({ key: session.key, recordId: parsed.recordId }, revokedIds, revokedRecords)) {
+      return;
+    }
+    clearTimers();
+    session.revoked = true;
+    session.dirty = false;
+    session.composing = false;
+    latestEdits.delete(session.key);
+    if (mounted.current) {
+      setIsComposing(false);
+      setSaveState('clean');
+    }
+  }), [clearTimers]);
+
   // Software updates save open work before restarting Planaday (Prompt 1.10C).
   useEffect(() => registerPendingEditor(
     () => flushNow(),
@@ -191,16 +215,18 @@ export function useBufferedText({ recordKey, externalValue, debounceMs = 650, ti
   }, [clearTimers, debounceMs, flushNow]);
   const handleChange = useCallback((next: string) => {
     const session = sessionRef.current;
-    if (next === session.value) return;
+    if (session.revoked || next === session.value) return;
     session.value = next; session.dirty = true; session.revision = Symbol();
     latestEdits.set(session.key, session.revision);
     setValue(next); setSaveState('unsaved'); schedule();
   }, [schedule]);
   const handleCompositionStart = useCallback(() => {
+    if (sessionRef.current.revoked) return;
     sessionRef.current.composing = true; setIsComposing(true); clearTimers();
     if (sessionRef.current.dirty) persistDraft(sessionRef.current, 'unsaved');
   }, [clearTimers]);
   const handleCompositionEnd = useCallback((finalValue: string) => {
+    if (sessionRef.current.revoked) return;
     sessionRef.current.composing = false; setIsComposing(false);
     handleChange(finalValue);
     if (sessionRef.current.dirty) schedule();

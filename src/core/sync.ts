@@ -29,6 +29,7 @@ import {
 } from './connectionManager';
 import { endpointProofTokenHash, requestEndpointProof } from './syncEndpointProof';
 import { replayApprovedAlarms } from './alarmRecovery';
+import { notifyRevokedRecords, purgeRevokedDraftsFromDb } from './draftKeys';
 import { pendingOperationIssue, preservedJson, recordRenderIssue, validRecordId } from './recordValidation';
 import type {
   AppSettings,
@@ -1658,6 +1659,8 @@ async function syncAgainstBase(
 
   // 5. Apply pulled remote records safely (honoring selective workspace filter + semantic dedupe for offline-created singletons)
   const removedSharedBlobs: string[] = [];
+  const evictedRevokedIds: string[] = [];
+  let evictedRevokedRecords: LifeRecord[] = [];
   let pulledArtworkOverrides = false;
   const recoveryHeld = new Set(pendingOps.filter(op => op.alarmRecovery).map(op => op.recordId));
   let invalidIncoming = 0;
@@ -1810,32 +1813,53 @@ async function syncAgainstBase(
   }
 
   // Evict any records whose share access was revoked on the server so unauthorized devices do not keep stale copies
-  const revokedIds = Array.isArray(pullJson.revokedRecordIds) ? pullJson.revokedRecordIds : [];
+  evictedRevokedIds.length = 0;
+  evictedRevokedRecords = [];
+  const revokedIds = Array.isArray(pullJson.revokedRecordIds)
+    ? [...new Set(pullJson.revokedRecordIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))]
+    : [];
   if (revokedIds.length > 0) {
-    const revoked = (await db.records.bulkGet(revokedIds)).filter((record): record is LifeRecord =>
+    const existingRecords = await db.records.bulkGet(revokedIds);
+    const localById = new Map<string, LifeRecord>();
+    for (const record of existingRecords) {
+      if (record) localById.set(record.id, record);
+    }
+    const revokedShared = existingRecords.filter((record): record is LifeRecord =>
       Boolean(record && (record.sharePermission === 'read' || record.sharePermission === 'edit')));
-    const ids = revoked.map(record => record.id);
-    if (ids.length) {
-      const idSet = new Set(ids);
-      const blobs = new Set(revoked.flatMap(record => [...extractReferencedBlobHashes(record)]));
-      await db.records.bulkDelete(ids);
-      await db.searchIndex.bulkDelete(ids);
-      await db.outbox.where('recordId').anyOf(ids).delete();
-      await db.drafts.where('recordId').anyOf(ids).delete();
-      await db.revisions.where('recordId').anyOf(ids).delete();
-      await db.syncConflicts.where('recordId').anyOf(ids).delete();
-      await db.undoStack.filter(entry => entry.changes.some(change => idSet.has(change.recordId))).delete();
-      await db.redoStack.filter(entry => entry.changes.some(change => idSet.has(change.recordId))).delete();
+    const sharedIds = revokedShared.map(record => record.id);
+    // Also clean orphaned drafts/outbox/revisions/conflicts for revoked IDs no longer in db.records
+    // (for example, already deleted or evicted), while NEVER touching locally owned non-shared records.
+    const orphanRevokedIds = revokedIds.filter(id => !localById.has(id));
+    const cleanupIds = [...new Set([...sharedIds, ...orphanRevokedIds])];
+    evictedRevokedIds.push(...cleanupIds);
+    evictedRevokedRecords = revokedShared;
+
+    if (sharedIds.length) {
+      const sharedIdSet = new Set(sharedIds);
+      const blobs = new Set(revokedShared.flatMap(record => [...extractReferencedBlobHashes(record)]));
+      await db.records.bulkDelete(sharedIds);
+      await db.searchIndex.bulkDelete(sharedIds);
+      await db.undoStack.filter(entry => entry.changes.some(change => sharedIdSet.has(change.recordId))).delete();
+      await db.redoStack.filter(entry => entry.changes.some(change => sharedIdSet.has(change.recordId))).delete();
       if (blobs.size) {
         const retained = await collectReferencedBlobHashes([], true);
         removedSharedBlobs.push(...[...blobs].filter(hash => !retained.has(hash)));
         await db.blobs.bulkDelete(removedSharedBlobs);
       }
     }
+    if (cleanupIds.length) {
+      await db.outbox.where('recordId').anyOf(cleanupIds).delete();
+      await db.revisions.where('recordId').anyOf(cleanupIds).delete();
+      await db.syncConflicts.where('recordId').anyOf(cleanupIds).delete();
+      await purgeRevokedDraftsFromDb(cleanupIds, revokedShared);
+    }
   }
 
   });
   for (const hash of removedSharedBlobs) blobUrlCache.invalidateHash(hash);
+  if (evictedRevokedIds.length > 0 || evictedRevokedRecords.length > 0) {
+    notifyRevokedRecords(evictedRevokedIds, evictedRevokedRecords);
+  }
   if (invalidIncoming > 0) console.warn(`Planaday: kept ${invalidIncoming} damaged incoming item(s) in history for review`);
 
   if (Array.isArray(pullJson.revokedRecordIds) && pullJson.revokedRecordIds.length > 0) {
