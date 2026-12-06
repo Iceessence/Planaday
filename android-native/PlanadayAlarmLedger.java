@@ -35,19 +35,24 @@ final class PlanadayAlarmLedger {
     static final String KIND_MAIN = "main";
     static final String KIND_SNOOZE = "snooze";
     static final String KIND_TIMER = "timer";
+    static final String KIND_ADVANCE = "advance";
     static final String TYPE_ALARM = "alarm";
     static final String TYPE_TIMER = "timer";
 
     /** A due alarm can arrive late when Android uses inexact delivery. Keep it valid for this long. */
     static final long DUE_RETENTION_MS = 2L * 60 * 60 * 1000;
     static final long TOMBSTONE_RETENTION_MS = 120L * 24 * 60 * 60 * 1000;
+    static final long SKIP_RETENTION_MS = 7L * 24 * 60 * 60 * 1000;
 
     private static final int MAGIC = 0x504C4131; // PLA1
     private static final int FORMAT_V1 = 1;
-    private static final int FORMAT = 2;
+    private static final int FORMAT_V2 = 2;
+    private static final int FORMAT = 3;
     private static final int MAX_EVENTS = 60;
     private static final int MAX_FIRED = 24;
     private static final int MAX_TIMING_SAMPLES = 30;
+    private static final int MAX_SKIPS_PER_ENTRY = 64;
+    private static final int MAX_PENDING_SKIPS = 64;
 
     static final class Occurrence {
         final long atMs;
@@ -66,13 +71,98 @@ final class PlanadayAlarmLedger {
         final boolean retainOnly;
         final List<Occurrence> occurrences;
         final Map<String, String> params;
+        final Map<String, Long> skippedLocals;
+        final Map<String, Long> unskippedLocals;
 
         Request(String alarmId, String revision, boolean retainOnly, List<Occurrence> occurrences, Map<String, String> params) {
+            this(alarmId, revision, retainOnly, occurrences, params, null, null);
+        }
+
+        Request(String alarmId, String revision, boolean retainOnly, List<Occurrence> occurrences, Map<String, String> params,
+                Map<String, Long> skippedLocals, Map<String, Long> unskippedLocals) {
             this.alarmId = alarmId;
             this.revision = revision;
             this.retainOnly = retainOnly;
             this.occurrences = occurrences;
             this.params = params;
+            this.skippedLocals = skippedLocals == null ? new LinkedHashMap<>() : new LinkedHashMap<>(skippedLocals);
+            this.unskippedLocals = unskippedLocals == null ? new LinkedHashMap<>() : new LinkedHashMap<>(unskippedLocals);
+        }
+    }
+
+    static final class PendingSkip {
+        final String alarmId;
+        final String localKey;
+        final long atMs;
+        final long skippedAtMs;
+        final String revision;
+        final String kind;
+
+        PendingSkip(String alarmId, String localKey, long atMs, long skippedAtMs, String revision, String kind) {
+            this.alarmId = alarmId == null ? "" : alarmId;
+            this.localKey = localKey == null ? "" : localKey;
+            this.atMs = atMs;
+            this.skippedAtMs = skippedAtMs;
+            this.revision = revision == null ? "" : revision;
+            this.kind = kind == null ? KIND_MAIN : kind;
+        }
+    }
+
+    static final class UpcomingConfig {
+        boolean enabled = false;
+        int windowHours = 12;
+        boolean showActions = true;
+        String groupMode = "grouped"; // grouped | summary_only
+        boolean privacyPrivate = false;
+        boolean advanceEnabled = false;
+        int advanceMin = 15;
+        boolean notificationsEnabled = true;
+        boolean notifyAlarms = true;
+        boolean use24Hour = false;
+
+        int normalizedWindowHours() {
+            return Math.max(1, Math.min(48, windowHours));
+        }
+
+        int normalizedAdvanceMin() {
+            return Math.max(1, Math.min(120, advanceMin));
+        }
+    }
+
+    static final class UpcomingItem {
+        final String alarmId;
+        final String title;
+        final String localKey;
+        final long atMs;
+        final String revision;
+        final boolean snoozed;
+        final String repeatSummary;
+        final String profile;
+
+        UpcomingItem(String alarmId, String title, String localKey, long atMs, String revision,
+                boolean snoozed, String repeatSummary, String profile) {
+            this.alarmId = alarmId;
+            this.title = title;
+            this.localKey = localKey;
+            this.atMs = atMs;
+            this.revision = revision;
+            this.snoozed = snoozed;
+            this.repeatSummary = repeatSummary;
+            this.profile = profile;
+        }
+    }
+
+    static final class SkipOutcome {
+        final boolean ok;
+        final boolean alreadySkipped;
+        final String reason;
+        final Plan plan;
+
+        SkipOutcome(boolean ok, boolean alreadySkipped, String reason, Plan plan) {
+            this.ok = ok;
+            this.alreadySkipped = alreadySkipped;
+            this.reason = reason;
+            this.plan = plan;
         }
     }
 
@@ -99,7 +189,9 @@ final class PlanadayAlarmLedger {
         Set<Long> due = new HashSet<>();
         List<Long> fired = new ArrayList<>();
         Set<Long> armedMain = new HashSet<>();
+        Set<Long> armedAdvance = new HashSet<>();
         long armedSnooze;
+        Map<String, Long> skippedLocals = new LinkedHashMap<>();
         Map<String, String> params = new LinkedHashMap<>();
 
         Entry(String alarmId) {
@@ -116,18 +208,24 @@ final class PlanadayAlarmLedger {
     static final class Handle {
         final String alarmId;
         final String kind;
-        final long atMs; // Wall epoch for main/snooze, or target wall epoch for timer identity
+        final long atMs; // Wall epoch for main/snooze/advance occurrence identity, or target wall epoch for timer identity
         final long triggerElapsedMs; // Non-zero for ELAPSED_REALTIME_WAKEUP timers
+        final long fireAtMs; // Wall trigger epoch (equals atMs except KIND_ADVANCE where it is atMs - advanceMs)
 
         Handle(String alarmId, String kind, long atMs) {
-            this(alarmId, kind, atMs, 0L);
+            this(alarmId, kind, atMs, 0L, atMs);
         }
 
         Handle(String alarmId, String kind, long atMs, long triggerElapsedMs) {
+            this(alarmId, kind, atMs, triggerElapsedMs, atMs);
+        }
+
+        Handle(String alarmId, String kind, long atMs, long triggerElapsedMs, long fireAtMs) {
             this.alarmId = alarmId;
             this.kind = kind;
             this.atMs = atMs;
             this.triggerElapsedMs = triggerElapsedMs;
+            this.fireAtMs = fireAtMs;
         }
     }
 
@@ -193,9 +291,15 @@ final class PlanadayAlarmLedger {
 
     boolean initialized;
     boolean corrupt;
+    UpcomingConfig upcomingConfig = new UpcomingConfig();
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final List<Event> events = new ArrayList<>();
     private final List<TimingSample> timingSamples = new ArrayList<>();
+    private final List<PendingSkip> pendingSkips = new ArrayList<>();
+
+    List<PendingSkip> pendingSkips() {
+        return pendingSkips;
+    }
 
     Collection<Entry> entries() {
         return entries.values();
@@ -275,12 +379,24 @@ final class PlanadayAlarmLedger {
             boolean same = registered && entry.revision.equals(request.revision);
             if (same) {
                 collectDue(entry, nowMs);
+                mergeIncomingSkipState(entry, request, nowMs);
             } else {
                 cancelHandles(entry, plan);
                 if (entry.active) plan.stop.add(entry.alarmId);
                 entry.snoozeAtMs = 0;
                 entry.due.clear();
                 entry.fired.clear();
+                entry.skippedLocals.clear();
+                clearPendingSkipsForAlarm(entry.alarmId);
+                if (!request.skippedLocals.isEmpty()) {
+                    for (Map.Entry<String, Long> sk : request.skippedLocals.entrySet()) {
+                        long restoreStamp = request.unskippedLocals.containsKey(sk.getKey())
+                                ? request.unskippedLocals.get(sk.getKey()) : -1L;
+                        if (restoreStamp > sk.getValue()) continue;
+                        entry.skippedLocals.put(sk.getKey(), sk.getValue());
+                    }
+                    trimSkippedLocals(entry, nowMs);
+                }
                 entry.changedAtMs = nowMs;
             }
             entry.entryType = TYPE_ALARM;
@@ -360,19 +476,35 @@ final class PlanadayAlarmLedger {
         else if (!entry.revision.equals(revision)) refusal = "obsolete_revision";
         else if (KIND_SNOOZE.equals(kind)) {
             if (entry.snoozeAtMs != atMs || atMs == 0) refusal = "obsolete_snooze";
+            else if (entry.skippedLocals.containsKey("snooze:" + atMs)) refusal = "skipped";
+        } else if (KIND_ADVANCE.equals(kind)) {
+            String localKey = localKeyForEpoch(entry, atMs);
+            if (entry.fired.contains(atMs)) refusal = "already_fired";
+            else if (atMs <= nowMs) refusal = "expired";
+            else if (!hasOccurrence(entry, atMs)) refusal = "obsolete_occurrence";
+            else if (!localKey.isEmpty() && entry.skippedLocals.containsKey(localKey)) refusal = "skipped";
+            else if (!upcomingConfig.notificationsEnabled || !upcomingConfig.notifyAlarms || !upcomingConfig.advanceEnabled) {
+                refusal = "advance_disabled";
+            }
         } else if (KIND_TIMER.equals(kind)) {
             if (entry.fired.contains(atMs)) refusal = "duplicate";
             else if (entry.timerTargetWallMs != atMs && !hasOccurrence(entry, atMs)) refusal = "obsolete_timer";
         } else if (entry.fired.contains(atMs)) refusal = "duplicate";
+        else if (isOccurrenceEpochSkipped(entry, atMs)) refusal = "skipped";
         else if (!entry.due.contains(atMs) && !hasOccurrence(entry, atMs)) refusal = "obsolete_occurrence";
         long latencyMs = nowMs - atMs;
         if (refusal != null) {
+            if (KIND_ADVANCE.equals(kind) && entry != null) entry.armedAdvance.remove(atMs);
             log(nowMs, alarmId, "suppressed", refusal);
             return new Decision(false, refusal, latencyMs);
         }
         if (KIND_SNOOZE.equals(kind)) {
             entry.snoozeAtMs = 0;
             entry.armedSnooze = 0;
+        } else if (KIND_ADVANCE.equals(kind)) {
+            entry.armedAdvance.remove(atMs);
+            log(nowMs, alarmId, "advance_reminder", localKeyForEpoch(entry, atMs));
+            return new Decision(true, "", latencyMs);
         } else if (KIND_TIMER.equals(kind)) {
             markFired(entry, atMs);
             entry.armedMain.remove(atMs);
@@ -382,6 +514,7 @@ final class PlanadayAlarmLedger {
         } else {
             markFired(entry, atMs);
             entry.armedMain.remove(atMs);
+            entry.armedAdvance.remove(atMs);
         }
         String timingNote = latencyMs < 0
                 ? kind + " early " + (-latencyMs) + " ms"
@@ -416,6 +549,160 @@ final class PlanadayAlarmLedger {
         plan.arm.add(new Handle(alarmId, KIND_SNOOZE, atMs));
         log(nowMs, alarmId, "snoozed", "");
         return plan;
+    }
+
+    /**
+     * Skips a single occurrence of an alarm without disabling a recurring alarm and without stopping any
+     * other (or currently ringing) alarm. Safe when called from a notification action while the WebView is closed.
+     */
+    SkipOutcome skipOccurrence(String alarmId, String localKey, long atMs, String expectedRevision,
+            String activeRingingAlertId, long activeRingingOccurrenceMs, long nowMs) {
+        Plan plan = new Plan();
+        if (alarmId == null || alarmId.isEmpty() || localKey == null || localKey.isEmpty()) {
+            return new SkipOutcome(false, false, "invalid", plan);
+        }
+        Entry entry = entries.get(alarmId);
+        if (entry == null) return new SkipOutcome(false, false, "unknown", plan);
+        if (TYPE_TIMER.equals(entry.entryType)) return new SkipOutcome(false, false, "timer_unsupported", plan);
+        if (!entry.active) return new SkipOutcome(false, false, "cancelled", plan);
+        if (expectedRevision != null && !expectedRevision.isEmpty() && !entry.revision.equals(expectedRevision)) {
+            log(nowMs, alarmId, "skip_ignored", "obsolete_revision");
+            return new SkipOutcome(false, false, "obsolete_revision", plan);
+        }
+        boolean isSnooze = localKey.startsWith("snooze:");
+        long targetAtMs = atMs;
+        if (targetAtMs <= 0L) {
+            if (isSnooze) {
+                try { targetAtMs = Long.parseLong(localKey.substring(7)); } catch (NumberFormatException ignored) { targetAtMs = 0L; }
+            } else {
+                for (Occurrence occ : entry.occurrences) {
+                    if (localKey.equals(occ.local)) { targetAtMs = occ.atMs; break; }
+                }
+            }
+        }
+        if (alarmId.equals(activeRingingAlertId) && targetAtMs > 0L && activeRingingOccurrenceMs == targetAtMs) {
+            log(nowMs, alarmId, "skip_ignored", "currently_ringing");
+            return new SkipOutcome(false, false, "currently_ringing", plan);
+        }
+        if (entry.skippedLocals.containsKey(localKey)) {
+            return new SkipOutcome(true, true, "already_skipped", plan);
+        }
+        if (targetAtMs > 0L && targetAtMs <= nowMs) {
+            log(nowMs, alarmId, "skip_ignored", "expired");
+            return new SkipOutcome(false, false, "expired", plan);
+        }
+        if (!isSnooze && targetAtMs > 0L && entry.fired.contains(targetAtMs)) {
+            log(nowMs, alarmId, "skip_ignored", "already_fired");
+            return new SkipOutcome(false, false, "already_fired", plan);
+        }
+        entry.skippedLocals.put(localKey, nowMs);
+        trimSkippedLocals(entry, nowMs);
+        recordPendingSkip(new PendingSkip(alarmId, localKey, targetAtMs, nowMs, entry.revision, isSnooze ? KIND_SNOOZE : KIND_MAIN));
+        if (isSnooze) {
+            if (entry.armedSnooze != 0 && (targetAtMs == 0L || entry.armedSnooze == targetAtMs)) {
+                plan.cancel.add(new Handle(alarmId, KIND_SNOOZE, entry.armedSnooze));
+                entry.armedSnooze = 0;
+            }
+            if (targetAtMs == 0L || entry.snoozeAtMs == targetAtMs) {
+                entry.snoozeAtMs = 0;
+            }
+        } else {
+            if (targetAtMs > 0L) {
+                entry.due.remove(targetAtMs);
+                if (entry.armedMain.remove(targetAtMs)) plan.cancel.add(new Handle(alarmId, KIND_MAIN, targetAtMs));
+                if (entry.armedAdvance.remove(targetAtMs)) plan.cancel.add(new Handle(alarmId, KIND_ADVANCE, targetAtMs));
+            }
+            armNext(entry, nowMs, plan);
+        }
+        log(nowMs, alarmId, "skipped", localKey);
+        return new SkipOutcome(true, false, "", plan);
+    }
+
+    /** Undoes a skip only while the occurrence instant is still in the future. */
+    SkipOutcome undoSkipOccurrence(String alarmId, String localKey, long atMs, long nowMs) {
+        Plan plan = new Plan();
+        Entry entry = entries.get(alarmId);
+        if (entry == null || !entry.active || TYPE_TIMER.equals(entry.entryType)) {
+            return new SkipOutcome(false, false, "unavailable", plan);
+        }
+        if (!entry.skippedLocals.containsKey(localKey)) {
+            return new SkipOutcome(false, false, "not_skipped", plan);
+        }
+        long targetAtMs = atMs;
+        if (targetAtMs <= 0L) {
+            for (Occurrence occ : entry.occurrences) {
+                if (localKey.equals(occ.local)) { targetAtMs = occ.atMs; break; }
+            }
+        }
+        if (targetAtMs <= nowMs) {
+            return new SkipOutcome(false, false, "expired", plan);
+        }
+        entry.skippedLocals.remove(localKey);
+        removePendingSkip(alarmId, localKey);
+        armNext(entry, nowMs, plan);
+        log(nowMs, alarmId, "unskipped", localKey);
+        return new SkipOutcome(true, false, "", plan);
+    }
+
+    /** Returns every unskipped, unfired scheduled (and snoozed) alarm occurrence inside `(nowMs, nowMs + windowMs]`. */
+    List<UpcomingItem> computeUpcomingInWindow(long nowMs, long windowMs) {
+        List<UpcomingItem> items = new ArrayList<>();
+        if (windowMs <= 0L) return items;
+        long endMs = nowMs + windowMs;
+        Set<String> seen = new HashSet<>();
+        for (Entry entry : entries.values()) {
+            if (!entry.active || TYPE_TIMER.equals(entry.entryType)) continue;
+            String title = entry.param("plainTitle", entry.param("title", "Planaday Alarm"));
+            if (title.startsWith("\u23F0 ")) title = title.substring(2).trim();
+            String repeatSummary = entry.param("repeatSummary", "");
+            String profile = entry.param("profile", "");
+            if (entry.snoozeAtMs > nowMs && entry.snoozeAtMs <= endMs) {
+                String sKey = "snooze:" + entry.snoozeAtMs;
+                if (!entry.skippedLocals.containsKey(sKey)) {
+                    String id = entry.alarmId + "|" + sKey;
+                    if (seen.add(id)) {
+                        items.add(new UpcomingItem(entry.alarmId, title, sKey, entry.snoozeAtMs, entry.revision, true, repeatSummary, profile));
+                    }
+                }
+            }
+            for (Occurrence occ : entry.occurrences) {
+                if (occ.atMs <= nowMs || occ.atMs > endMs) continue;
+                if (entry.fired.contains(occ.atMs)) continue;
+                if (!occ.local.isEmpty() && entry.skippedLocals.containsKey(occ.local)) continue;
+                String key = occ.local.isEmpty() ? Long.toString(occ.atMs) : occ.local;
+                String id = entry.alarmId + "|" + key;
+                if (seen.add(id)) {
+                    items.add(new UpcomingItem(entry.alarmId, title, key, occ.atMs, entry.revision, false, repeatSummary, profile));
+                }
+            }
+        }
+        items.sort((a, b) -> {
+            int cmp = Long.compare(a.atMs, b.atMs);
+            if (cmp != 0) return cmp;
+            cmp = a.alarmId.compareTo(b.alarmId);
+            return cmp != 0 ? cmp : a.localKey.compareTo(b.localKey);
+        });
+        return items;
+    }
+
+    /** Next wall-clock instant when the rolling window contents change (entering or leaving/firing), or 0 if none. */
+    long nextUpcomingTransitionMs(long nowMs, long windowMs) {
+        if (windowMs <= 0L) return 0L;
+        long best = 0L;
+        for (Entry entry : entries.values()) {
+            if (!entry.active || TYPE_TIMER.equals(entry.entryType)) continue;
+            if (entry.snoozeAtMs > nowMs && !entry.skippedLocals.containsKey("snooze:" + entry.snoozeAtMs)) {
+                long cand = entry.snoozeAtMs > nowMs + windowMs ? entry.snoozeAtMs - windowMs : entry.snoozeAtMs;
+                if (cand > nowMs && (best == 0L || cand < best)) best = cand;
+            }
+            for (Occurrence occ : entry.occurrences) {
+                if (occ.atMs <= nowMs || entry.fired.contains(occ.atMs)) continue;
+                if (!occ.local.isEmpty() && entry.skippedLocals.containsKey(occ.local)) continue;
+                long cand = occ.atMs > nowMs + windowMs ? occ.atMs - windowMs : occ.atMs;
+                if (cand > nowMs && (best == 0L || cand < best)) best = cand;
+            }
+        }
+        return best;
     }
 
     /** True while an alarm or timer that was allowed to fire may keep ringing. */
@@ -466,6 +753,7 @@ final class PlanadayAlarmLedger {
                     if (atMs <= nowMs && !entry.fired.contains(atMs)) log(nowMs, entry.alarmId, "missed", "device off");
                 }
                 entry.armedMain.clear();
+                entry.armedAdvance.clear();
                 entry.due.clear();
                 entry.armedSnooze = 0;
             }
@@ -498,9 +786,12 @@ final class PlanadayAlarmLedger {
         if (TYPE_TIMER.equals(entry.entryType)) {
             return entry.active && entry.timerTargetWallMs > nowMs ? entry.timerTargetWallMs : 0;
         }
-        long best = entry.snoozeAtMs > nowMs ? entry.snoozeAtMs : 0;
+        long best = (entry.snoozeAtMs > nowMs && !entry.skippedLocals.containsKey("snooze:" + entry.snoozeAtMs))
+                ? entry.snoozeAtMs : 0;
         for (Occurrence occurrence : entry.occurrences) {
-            if (occurrence.atMs > nowMs && !entry.fired.contains(occurrence.atMs) && (best == 0 || occurrence.atMs < best)) best = occurrence.atMs;
+            if (occurrence.atMs > nowMs && !entry.fired.contains(occurrence.atMs)
+                    && (occurrence.local.isEmpty() || !entry.skippedLocals.containsKey(occurrence.local))
+                    && (best == 0 || occurrence.atMs < best)) best = occurrence.atMs;
         }
         return best;
     }
@@ -512,6 +803,8 @@ final class PlanadayAlarmLedger {
         entry.seq = seq;
         entry.snoozeAtMs = 0;
         entry.due.clear();
+        entry.skippedLocals.clear();
+        clearPendingSkipsForAlarm(entry.alarmId);
         entry.occurrences = new ArrayList<>();
         entry.params = new LinkedHashMap<>();
         entry.timerRemainingMs = 0;
@@ -528,8 +821,10 @@ final class PlanadayAlarmLedger {
     private void cancelHandles(Entry entry, Plan plan) {
         String mainKind = TYPE_TIMER.equals(entry.entryType) ? KIND_TIMER : KIND_MAIN;
         for (Long atMs : entry.armedMain) plan.cancel.add(new Handle(entry.alarmId, mainKind, atMs));
+        for (Long atMs : entry.armedAdvance) plan.cancel.add(new Handle(entry.alarmId, KIND_ADVANCE, atMs));
         if (entry.armedSnooze != 0) plan.cancel.add(new Handle(entry.alarmId, KIND_SNOOZE, entry.armedSnooze));
         entry.armedMain.clear();
+        entry.armedAdvance.clear();
         entry.armedSnooze = 0;
     }
 
@@ -546,11 +841,12 @@ final class PlanadayAlarmLedger {
         long next = 0;
         for (Occurrence occurrence : entry.occurrences) {
             if (occurrence.atMs <= nowMs || entry.fired.contains(occurrence.atMs)) continue;
+            if (!occurrence.local.isEmpty() && entry.skippedLocals.containsKey(occurrence.local)) continue;
             if (next == 0 || occurrence.atMs < next) next = occurrence.atMs;
         }
         Set<Long> armed = new HashSet<>();
         for (Long atMs : entry.armedMain) {
-            if (atMs == next || entry.due.contains(atMs)) armed.add(atMs);
+            if (atMs == next || (entry.due.contains(atMs) && !isOccurrenceEpochSkipped(entry, atMs))) armed.add(atMs);
             else plan.cancel.add(new Handle(entry.alarmId, KIND_MAIN, atMs));
         }
         if (next != 0) {
@@ -558,10 +854,107 @@ final class PlanadayAlarmLedger {
             plan.arm.add(new Handle(entry.alarmId, KIND_MAIN, next));
         }
         entry.armedMain = armed;
-        if (entry.snoozeAtMs > nowMs) {
+
+        // Optional independent pre-alarm advance reminder for `next` occurrence only.
+        long wantAdvanceOcc = 0L;
+        long advanceFireAt = 0L;
+        if (next != 0 && upcomingConfig.notificationsEnabled && upcomingConfig.notifyAlarms
+                && upcomingConfig.advanceEnabled && upcomingConfig.normalizedAdvanceMin() > 0) {
+            long candidate = next - upcomingConfig.normalizedAdvanceMin() * 60_000L;
+            if (candidate > nowMs) {
+                wantAdvanceOcc = next;
+                advanceFireAt = candidate;
+            }
+        }
+        Set<Long> nextAdv = new HashSet<>();
+        for (Long occAt : entry.armedAdvance) {
+            if (occAt == wantAdvanceOcc) nextAdv.add(occAt);
+            else plan.cancel.add(new Handle(entry.alarmId, KIND_ADVANCE, occAt));
+        }
+        if (wantAdvanceOcc != 0L) {
+            nextAdv.add(wantAdvanceOcc);
+            plan.arm.add(new Handle(entry.alarmId, KIND_ADVANCE, wantAdvanceOcc, 0L, advanceFireAt));
+        }
+        entry.armedAdvance = nextAdv;
+
+        if (entry.snoozeAtMs > nowMs && !entry.skippedLocals.containsKey("snooze:" + entry.snoozeAtMs)) {
             entry.armedSnooze = entry.snoozeAtMs;
             plan.arm.add(new Handle(entry.alarmId, KIND_SNOOZE, entry.snoozeAtMs));
+        } else if (entry.armedSnooze != 0) {
+            plan.cancel.add(new Handle(entry.alarmId, KIND_SNOOZE, entry.armedSnooze));
+            entry.armedSnooze = 0;
         }
+    }
+
+    private void mergeIncomingSkipState(Entry entry, Request request, long nowMs) {
+        Map<String, Long> merged = new LinkedHashMap<>();
+        for (Map.Entry<String, Long> sk : request.skippedLocals.entrySet()) {
+            merged.put(sk.getKey(), sk.getValue());
+        }
+        // Keep pending native closed-app skips until acknowledged by incoming request or superseded by a strictly newer undo.
+        List<PendingSkip> keepPending = new ArrayList<>();
+        for (PendingSkip ps : pendingSkips) {
+            if (!ps.alarmId.equals(entry.alarmId)) {
+                keepPending.add(ps);
+                continue;
+            }
+            Long reqRestore = request.unskippedLocals.get(ps.localKey);
+            if (reqRestore != null && reqRestore > ps.skippedAtMs) {
+                continue; // Explicitly undone later in the planner.
+            }
+            Long reqSkip = request.skippedLocals.get(ps.localKey);
+            if (reqSkip != null && reqSkip >= ps.skippedAtMs) {
+                continue; // Planner acknowledged and persisted this native skip.
+            }
+            // Planner has not ingested this native skip yet; preserve it so reconciliation never resurrects the alarm!
+            Long prev = merged.get(ps.localKey);
+            if (prev == null || ps.skippedAtMs > prev) merged.put(ps.localKey, ps.skippedAtMs);
+            keepPending.add(ps);
+        }
+        pendingSkips.clear();
+        pendingSkips.addAll(keepPending);
+        // Apply explicit undo-skip tombstones (strictly newer restore beats skip; ties favor skip).
+        for (Map.Entry<String, Long> un : request.unskippedLocals.entrySet()) {
+            Long skStamp = merged.get(un.getKey());
+            if (skStamp != null && un.getValue() > skStamp) merged.remove(un.getKey());
+        }
+        entry.skippedLocals = merged;
+        trimSkippedLocals(entry, nowMs);
+    }
+
+    private void recordPendingSkip(PendingSkip skip) {
+        removePendingSkip(skip.alarmId, skip.localKey);
+        pendingSkips.add(skip);
+        while (pendingSkips.size() > MAX_PENDING_SKIPS) pendingSkips.remove(0);
+    }
+
+    private void removePendingSkip(String alarmId, String localKey) {
+        pendingSkips.removeIf(item -> item.alarmId.equals(alarmId) && item.localKey.equals(localKey));
+    }
+
+    private void clearPendingSkipsForAlarm(String alarmId) {
+        pendingSkips.removeIf(item -> item.alarmId.equals(alarmId));
+    }
+
+    private static void trimSkippedLocals(Entry entry, long nowMs) {
+        long cutoff = nowMs - SKIP_RETENTION_MS;
+        entry.skippedLocals.entrySet().removeIf(e -> e.getValue() > 0 && e.getValue() < cutoff);
+        while (entry.skippedLocals.size() > MAX_SKIPS_PER_ENTRY) {
+            String firstKey = entry.skippedLocals.keySet().iterator().next();
+            entry.skippedLocals.remove(firstKey);
+        }
+    }
+
+    static String localKeyForEpoch(Entry entry, long atMs) {
+        for (Occurrence occ : entry.occurrences) {
+            if (occ.atMs == atMs) return occ.local;
+        }
+        return "";
+    }
+
+    private static boolean isOccurrenceEpochSkipped(Entry entry, long atMs) {
+        String key = localKeyForEpoch(entry, atMs);
+        return !key.isEmpty() && entry.skippedLocals.containsKey(key);
     }
 
     private static boolean hasOccurrence(Entry entry, long atMs) {
@@ -629,7 +1022,7 @@ final class PlanadayAlarmLedger {
             DataInputStream header = new DataInputStream(new ByteArrayInputStream(bytes));
             if (header.readInt() != MAGIC) throw new IOException("magic");
             int format = header.readInt();
-            if (format != FORMAT_V1 && format != FORMAT) throw new IOException("format");
+            if (format != FORMAT_V1 && format != FORMAT_V2 && format != FORMAT) throw new IOException("format");
             long checksum = header.readLong();
             int length = header.readInt();
             if (length < 0 || length != header.available()) throw new IOException("length");
@@ -707,7 +1100,13 @@ final class PlanadayAlarmLedger {
             writeLongs(out, entry.due);
             writeLongs(out, entry.fired);
             writeLongs(out, entry.armedMain);
+            writeLongs(out, entry.armedAdvance);
             out.writeLong(entry.armedSnooze);
+            out.writeInt(entry.skippedLocals.size());
+            for (Map.Entry<String, Long> skip : entry.skippedLocals.entrySet()) {
+                out.writeUTF(skip.getKey());
+                out.writeLong(skip.getValue());
+            }
             out.writeInt(entry.params.size());
             for (Map.Entry<String, String> param : entry.params.entrySet()) {
                 out.writeUTF(param.getKey());
@@ -746,6 +1145,26 @@ final class PlanadayAlarmLedger {
             out.writeInt(sample.rampSec);
             out.writeUTF(sample.timeZoneId);
         }
+        // Format 3 tail: upcoming alarm notification configuration + unacknowledged native skips
+        out.writeBoolean(upcomingConfig.enabled);
+        out.writeInt(upcomingConfig.windowHours);
+        out.writeBoolean(upcomingConfig.showActions);
+        out.writeUTF(upcomingConfig.groupMode == null ? "grouped" : upcomingConfig.groupMode);
+        out.writeBoolean(upcomingConfig.privacyPrivate);
+        out.writeBoolean(upcomingConfig.advanceEnabled);
+        out.writeInt(upcomingConfig.advanceMin);
+        out.writeBoolean(upcomingConfig.notificationsEnabled);
+        out.writeBoolean(upcomingConfig.notifyAlarms);
+        out.writeBoolean(upcomingConfig.use24Hour);
+        out.writeInt(pendingSkips.size());
+        for (PendingSkip ps : pendingSkips) {
+            out.writeUTF(ps.alarmId);
+            out.writeUTF(ps.localKey);
+            out.writeLong(ps.atMs);
+            out.writeLong(ps.skippedAtMs);
+            out.writeUTF(ps.revision);
+            out.writeUTF(ps.kind);
+        }
         out.flush();
     }
 
@@ -763,7 +1182,7 @@ final class PlanadayAlarmLedger {
             entry.snoozeAtMs = in.readLong();
             entry.exact = in.readBoolean();
             entry.lastError = in.readUTF();
-            if (format >= FORMAT) {
+            if (format >= FORMAT_V2) {
                 entry.scheduleApi = in.readUTF();
                 entry.scheduledAtWallMs = in.readLong();
                 entry.scheduledAtElapsedMs = in.readLong();
@@ -778,7 +1197,12 @@ final class PlanadayAlarmLedger {
             readLongs(in, entry.due);
             readLongs(in, entry.fired);
             readLongs(in, entry.armedMain);
+            if (format >= FORMAT) readLongs(in, entry.armedAdvance);
             entry.armedSnooze = in.readLong();
+            if (format >= FORMAT) {
+                int skipCount = in.readInt();
+                for (int j = 0; j < skipCount; j++) entry.skippedLocals.put(in.readUTF(), in.readLong());
+            }
             int params = in.readInt();
             Map<String, String> values = new HashMap<>();
             for (int j = 0; j < params; j++) values.put(in.readUTF(), in.readUTF());
@@ -787,7 +1211,7 @@ final class PlanadayAlarmLedger {
         }
         int eventCount = in.readInt();
         for (int i = 0; i < eventCount; i++) events.add(new Event(in.readLong(), in.readUTF(), in.readUTF(), in.readUTF()));
-        if (format >= FORMAT) {
+        if (format >= FORMAT_V2) {
             int sampleCount = in.readInt();
             for (int i = 0; i < sampleCount; i++) {
                 TimingSample sample = new TimingSample();
@@ -814,6 +1238,22 @@ final class PlanadayAlarmLedger {
                 sample.rampSec = in.readInt();
                 sample.timeZoneId = in.readUTF();
                 timingSamples.add(sample);
+            }
+        }
+        if (format >= FORMAT) {
+            upcomingConfig.enabled = in.readBoolean();
+            upcomingConfig.windowHours = in.readInt();
+            upcomingConfig.showActions = in.readBoolean();
+            upcomingConfig.groupMode = in.readUTF();
+            upcomingConfig.privacyPrivate = in.readBoolean();
+            upcomingConfig.advanceEnabled = in.readBoolean();
+            upcomingConfig.advanceMin = in.readInt();
+            upcomingConfig.notificationsEnabled = in.readBoolean();
+            upcomingConfig.notifyAlarms = in.readBoolean();
+            upcomingConfig.use24Hour = in.readBoolean();
+            int psCount = in.readInt();
+            for (int i = 0; i < psCount; i++) {
+                pendingSkips.add(new PendingSkip(in.readUTF(), in.readUTF(), in.readLong(), in.readLong(), in.readUTF(), in.readUTF()));
             }
         }
     }

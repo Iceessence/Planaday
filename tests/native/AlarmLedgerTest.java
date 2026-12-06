@@ -293,6 +293,170 @@ public final class AlarmLedgerTest {
         PlanadayAlarmLedger upgraded = PlanadayAlarmLedger.read(v1File);
         check("5.0.4 Format 1 ledger upgrades cleanly without corruption",
                 upgraded.initialized && !upgraded.corrupt && upgraded.entry("legacy_v1_alarm") != null && upgraded.entry("legacy_v1_alarm").active);
+
+        // Prompt 2.4-F1: Format 2 (5.1.5) -> Format 3 upgrade compatibility
+        File v2File = new File(dir, "ledger-v2.bin");
+        java.io.ByteArrayOutputStream v2Body = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream v2Out = new java.io.DataOutputStream(v2Body);
+        v2Out.writeBoolean(true); // initialized
+        v2Out.writeInt(1); // 1 entry
+        v2Out.writeUTF("legacy_v2_alarm");
+        v2Out.writeUTF("account");
+        v2Out.writeUTF("r2");
+        v2Out.writeLong(11L);
+        v2Out.writeBoolean(true);
+        v2Out.writeUTF("");
+        v2Out.writeLong(NOW);
+        v2Out.writeLong(0L);
+        v2Out.writeBoolean(true);
+        v2Out.writeUTF("");
+        v2Out.writeUTF("setAlarmClock"); // scheduleApi
+        v2Out.writeLong(NOW); // scheduledAtWallMs
+        v2Out.writeLong(1000L); // scheduledAtElapsedMs
+        v2Out.writeUTF("UTC"); // timeZoneId
+        v2Out.writeUTF("alarm"); // entryType
+        v2Out.writeLong(0L); // timerRemainingMs
+        v2Out.writeLong(0L); // timerAnchoredElapsedMs
+        v2Out.writeLong(0L); // timerTargetWallMs
+        v2Out.writeInt(1);
+        v2Out.writeLong(NOW + HOUR);
+        v2Out.writeUTF("2027-01-15T07:00");
+        v2Out.writeInt(0); // due
+        v2Out.writeInt(0); // fired
+        v2Out.writeInt(1); // armedMain
+        v2Out.writeLong(NOW + HOUR);
+        v2Out.writeLong(0L); // armedSnooze
+        v2Out.writeInt(0); // params
+        v2Out.writeInt(0); // events
+        v2Out.writeInt(0); // timingSamples
+        v2Out.flush();
+        byte[] v2Bytes = v2Body.toByteArray();
+        java.util.zip.CRC32 v2Crc = new java.util.zip.CRC32();
+        v2Crc.update(v2Bytes);
+        try (FileOutputStream fos = new FileOutputStream(v2File)) {
+            java.io.DataOutputStream hdr = new java.io.DataOutputStream(fos);
+            hdr.writeInt(0x504C4131); // PLA1
+            hdr.writeInt(2); // FORMAT_V2
+            hdr.writeLong(v2Crc.getValue());
+            hdr.writeInt(v2Bytes.length);
+            hdr.write(v2Bytes);
+        }
+        PlanadayAlarmLedger upgradedV2 = PlanadayAlarmLedger.read(v2File);
+        check("5.1.5 Format 2 ledger upgrades cleanly to Format 3 defaults",
+                upgradedV2.initialized && !upgradedV2.corrupt
+                        && upgradedV2.entry("legacy_v2_alarm") != null
+                        && upgradedV2.upcomingConfig.windowHours == 12
+                        && upgradedV2.upcomingConfig.advanceMin == 15
+                        && upgradedV2.pendingSkips().isEmpty());
+
+        // Prompt 2.4-F1: Per-occurrence Skip this one, undo, pendingSkips survival, advance reminders, and upcoming window
+        PlanadayAlarmLedger f1 = new PlanadayAlarmLedger();
+        f1.upcomingConfig.enabled = true;
+        f1.upcomingConfig.windowHours = 12;
+        f1.upcomingConfig.advanceEnabled = true;
+        f1.upcomingConfig.advanceMin = 15;
+        List<PlanadayAlarmLedger.Occurrence> recOccs = Arrays.asList(
+                new PlanadayAlarmLedger.Occurrence(NOW + HOUR, "2027-01-15T08:00"),
+                new PlanadayAlarmLedger.Occurrence(NOW + 25 * HOUR, "2027-01-16T08:00")
+        );
+        List<PlanadayAlarmLedger.Occurrence> secondOccs = Collections.singletonList(
+                new PlanadayAlarmLedger.Occurrence(NOW + 4 * HOUR, "2027-01-15T11:00")
+        );
+        java.util.Map<String, String> p1 = new java.util.LinkedHashMap<>();
+        p1.put("plainTitle", "Morning");
+        p1.put("repeatSummary", "Every day");
+        java.util.Map<String, String> p2 = new java.util.LinkedHashMap<>();
+        p2.put("plainTitle", "Midday");
+        p2.put("repeatSummary", "Once");
+        PlanadayAlarmLedger.Plan initPlan = f1.apply("account", 1, Arrays.asList(
+                new PlanadayAlarmLedger.Request("rec_1", "revA", false, recOccs, p1),
+                new PlanadayAlarmLedger.Request("once_2", "revB", false, secondOccs, p2)
+        ), NOW);
+        check("advance reminder is armed 15 minutes before occurrence",
+                initPlan.arm.stream().anyMatch(h -> "rec_1".equals(h.alarmId)
+                        && PlanadayAlarmLedger.KIND_ADVANCE.equals(h.kind)
+                        && h.atMs == NOW + HOUR
+                        && h.fireAtMs == NOW + HOUR - 15L * 60_000L));
+        check("12-hour upcoming window lists both alarms in chronological order",
+                f1.computeUpcomingInWindow(NOW, 12L * HOUR).size() == 2
+                        && "rec_1".equals(f1.computeUpcomingInWindow(NOW, 12L * HOUR).get(0).alarmId)
+                        && "once_2".equals(f1.computeUpcomingInWindow(NOW, 12L * HOUR).get(1).alarmId));
+        check("next upcoming transition equals earliest leaving occurrence",
+                f1.nextUpcomingTransitionMs(NOW, 12L * HOUR) == NOW + HOUR);
+
+        // Skip the SECOND (later) alarm while FIRST alarm is actively ringing — must NOT stop rec_1!
+        PlanadayAlarmLedger.SkipOutcome skipSecond = f1.skipOccurrence("once_2", "2027-01-15T11:00", NOW + 4 * HOUR, "revB", "rec_1", NOW + HOUR, NOW + 1000L);
+        check("skipping later alarm succeeds without stopping a different ringing alarm",
+                skipSecond.ok && !skipSecond.alreadySkipped && skipSecond.plan.stop.isEmpty()
+                        && f1.nextAtMs(f1.entry("once_2"), NOW + 1000L) == 0L
+                        && f1.nextAtMs(f1.entry("rec_1"), NOW + 1000L) == NOW + HOUR);
+        check("skipping same occurrence currently ringing is refused",
+                !f1.skipOccurrence("rec_1", "2027-01-15T08:00", NOW + HOUR, "revA", "rec_1", NOW + HOUR, NOW + 1000L).ok);
+        check("duplicate skip is idempotent",
+                f1.skipOccurrence("once_2", "2027-01-15T11:00", NOW + 4 * HOUR, "revB", null, 0L, NOW + 2000L).alreadySkipped);
+        check("skipped occurrence cannot fire or deliver advance reminder",
+                !f1.decide("once_2", "revB", PlanadayAlarmLedger.KIND_MAIN, NOW + 4 * HOUR, NOW + 4 * HOUR).fire
+                        && !f1.decide("once_2", "revB", PlanadayAlarmLedger.KIND_ADVANCE, NOW + 4 * HOUR, NOW + 4 * HOUR - 60_000L).fire);
+
+        // Skip recurring alarm's first occurrence: arms following occurrence automatically & records pendingSkip!
+        PlanadayAlarmLedger.SkipOutcome skipRec = f1.skipOccurrence("rec_1", "2027-01-15T08:00", NOW + HOUR, "revA", null, 0L, NOW + 3000L);
+        check("skipping recurring occurrence keeps alarm active and arms tomorrow",
+                skipRec.ok && f1.entry("rec_1").active
+                        && f1.nextAtMs(f1.entry("rec_1"), NOW + 3000L) == NOW + 25 * HOUR
+                        && f1.pendingSkips().size() == 2);
+
+        // Format 3 write/read round-trip preserves pendingSkips, skippedLocals, and upcomingConfig across process kill/reboot
+        File v3File = new File(dir, "ledger-v3.bin");
+        f1.write(v3File);
+        PlanadayAlarmLedger f1Reloaded = PlanadayAlarmLedger.read(v3File);
+        check("Format 3 preserves upcomingConfig, skippedLocals and pendingSkips after restart",
+                !f1Reloaded.corrupt && f1Reloaded.upcomingConfig.enabled
+                        && f1Reloaded.upcomingConfig.advanceEnabled
+                        && f1Reloaded.pendingSkips().size() == 2
+                        && f1Reloaded.nextAtMs(f1Reloaded.entry("rec_1"), NOW + 4000L) == NOW + 25 * HOUR);
+
+        // Stale WebView reconcile lacking the closed-app skip must NOT resurrect it!
+        f1Reloaded.apply("account", 2, Arrays.asList(
+                new PlanadayAlarmLedger.Request("rec_1", "revA", false, recOccs, p1),
+                new PlanadayAlarmLedger.Request("once_2", "revB", false, secondOccs, p2)
+        ), NOW + 5000L);
+        check("unacknowledged WebView reconcile never resurrects closed-app native skip",
+                f1Reloaded.nextAtMs(f1Reloaded.entry("rec_1"), NOW + 5000L) == NOW + 25 * HOUR
+                        && f1Reloaded.pendingSkips().size() == 2);
+
+        // Acknowledged WebView reconcile clears pendingSkip while keeping occurrence skipped
+        java.util.Map<String, Long> ackRec = Collections.singletonMap("2027-01-15T08:00", NOW + 3000L);
+        java.util.Map<String, Long> undoOnce = Collections.singletonMap("2027-01-15T11:00", NOW + 6000L);
+        f1Reloaded.apply("account", 3, Arrays.asList(
+                new PlanadayAlarmLedger.Request("rec_1", "revA", false, recOccs, p1, ackRec, null),
+                new PlanadayAlarmLedger.Request("once_2", "revB", false, secondOccs, p2, null, undoOnce)
+        ), NOW + 6000L);
+        check("acknowledged skip clears pendingSkip and newer undo restores once_2",
+                f1Reloaded.pendingSkips().isEmpty()
+                        && f1Reloaded.nextAtMs(f1Reloaded.entry("rec_1"), NOW + 6000L) == NOW + 25 * HOUR
+                        && f1Reloaded.nextAtMs(f1Reloaded.entry("once_2"), NOW + 6000L) == NOW + 4 * HOUR);
+
+        // Expired undo is refused cleanly; future undo succeeds
+        check("undo skip refuses expired occurrence",
+                !f1Reloaded.undoSkipOccurrence("rec_1", "2027-01-15T08:00", NOW + HOUR, NOW + 2 * HOUR).ok);
+        check("undo skip restores future occurrence",
+                f1Reloaded.undoSkipOccurrence("rec_1", "2027-01-15T08:00", NOW + HOUR, NOW + 7000L).ok
+                        && f1Reloaded.nextAtMs(f1Reloaded.entry("rec_1"), NOW + 7000L) == NOW + HOUR);
+
+        // Advance reminder refused once occurrence already fired
+        check("advance reminder fires before alarm",
+                f1Reloaded.decide("rec_1", "revA", PlanadayAlarmLedger.KIND_ADVANCE, NOW + HOUR, NOW + HOUR - 15L * 60_000L).fire);
+        check("main alarm fires",
+                f1Reloaded.decide("rec_1", "revA", PlanadayAlarmLedger.KIND_MAIN, NOW + HOUR, NOW + HOUR).fire);
+        check("late advance reminder after alarm fired is suppressed",
+                !f1Reloaded.decide("rec_1", "revA", PlanadayAlarmLedger.KIND_ADVANCE, NOW + HOUR, NOW + HOUR + 5_000L).fire);
+
+        // Timezone shift preserves wall-clock skip key
+        f1Reloaded.skipOccurrence("once_2", "2027-01-15T11:00", NOW + 4 * HOUR, "revB", null, 0L, NOW + 8000L);
+        f1Reloaded.rearm(true, false, TimeZone.getTimeZone("America/Los_Angeles"), NOW + 8000L, 1000L);
+        check("wall-clock skip survives timezone change",
+                f1Reloaded.nextAtMs(f1Reloaded.entry("once_2"), NOW + 8000L) == 0L);
+
         byte[] bytes = Files.readAllBytes(file.toPath());
         bytes[bytes.length - 3] ^= 0x55;
         try (FileOutputStream out = new FileOutputStream(file)) { out.write(bytes); }

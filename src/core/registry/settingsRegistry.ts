@@ -244,8 +244,65 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   app('task_calendar.pastEnd', 'task_calendar', 'module_settings', 'allowSchedulePastEndTime', 'Allow scheduling past end of day', 'Let tasks be scheduled after the preferred end time.', toggle, ['overtime', 'past end'], { inPanel: 'task_calendar' }),
   panelSetting('task_calendar.panel', 'task_calendar', 'module_settings', 'Scheduling contexts', 'Work hours, lab hours and other contexts tasks are scheduled into.', { modulePanel: 'task_calendar' }, ['contexts', 'work hours', 'time blocks']),
 
-  // Chores
-  mp('chores.defaults.recurrence', 'chores', 'defaultChoreIntervalDays', 'Default repeat', 'Days between repeats for new chores.', num(1, 365, 1, 'days'), ['recurrence', 'interval', 'repeat', 'default recurrence']),
+  // Chores (Prompt 2.4-F1: centralized multi-unit repeat & global snooze defaults; single stored values)
+  {
+    id: 'chores.defaults.recurrence', module: 'chores', category: 'module_settings', label: 'Default repeat amount',
+    description: 'Positive repeat count for new chores (paired with Default repeat unit).',
+    control: num(1, 3650, 1), scope: 'workspace', localExposure: true, placements: SHEET,
+    keywords: ['recurrence', 'interval', 'repeat', 'default recurrence', 'chores scheduling'],
+    read: settings => settings.modulePrefs?.defaultChoreIntervalValue ?? settings.modulePrefs?.defaultChoreIntervalDays ?? 7,
+    write: (value, settings) => {
+      const unit = settings.modulePrefs?.defaultChoreIntervalUnit ?? 'days';
+      const maxByUnit = unit === 'years' ? 10 : unit === 'months' ? 120 : unit === 'weeks' ? 520 : 3650;
+      const n = Math.max(1, Math.min(maxByUnit, Math.round(Number(value) || 1)));
+      const nextDays = unit === 'days' ? n : unit === 'weeks' ? Math.min(3650, n * 7) : (settings.modulePrefs?.defaultChoreIntervalDays ?? 7);
+      return { settings: { modulePrefs: { ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}), defaultChoreIntervalValue: n, defaultChoreIntervalUnit: unit, defaultChoreIntervalDays: nextDays } } };
+    },
+  },
+  {
+    id: 'chores.defaults.recurrenceUnit', module: 'chores', category: 'module_settings', label: 'Default repeat unit',
+    description: 'Calendar unit for new chores (days, weeks, months or years — exact calendar math, never approximated).',
+    control: select(['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months'], ['years', 'Years']),
+    scope: 'workspace', localExposure: true, placements: SHEET,
+    keywords: ['recurrence', 'unit', 'days', 'weeks', 'months', 'years', 'repeat'],
+    read: settings => settings.modulePrefs?.defaultChoreIntervalUnit ?? 'days',
+    write: (value, settings) => {
+      const unit = (value === 'weeks' || value === 'months' || value === 'years' ? value : 'days') as 'days' | 'weeks' | 'months' | 'years';
+      const maxByUnit = unit === 'years' ? 10 : unit === 'months' ? 120 : unit === 'weeks' ? 520 : 3650;
+      const curVal = settings.modulePrefs?.defaultChoreIntervalValue ?? settings.modulePrefs?.defaultChoreIntervalDays ?? 7;
+      const clampedVal = Math.max(1, Math.min(maxByUnit, Math.round(curVal)));
+      const nextDays = unit === 'days' ? clampedVal : unit === 'weeks' ? Math.min(3650, clampedVal * 7) : (settings.modulePrefs?.defaultChoreIntervalDays ?? 7);
+      return { settings: { modulePrefs: { ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}), defaultChoreIntervalValue: clampedVal, defaultChoreIntervalUnit: unit, defaultChoreIntervalDays: nextDays } } };
+    },
+  },
+  {
+    id: 'chores.defaults.snoozeValue', module: 'chores', category: 'module_settings', label: 'Default snooze amount',
+    description: 'Global default quick-snooze length for chores set to follow the global default (existing default: 2 days).',
+    control: num(1, 3650, 1), scope: 'workspace', localExposure: true, placements: SHEET,
+    keywords: ['snooze', 'defer', 'postpone', 'default snooze', 'chores snooze'],
+    read: settings => settings.modulePrefs?.defaultChoreSnoozeValue ?? 2,
+    write: (value, settings) => {
+      const unit = settings.modulePrefs?.defaultChoreSnoozeUnit ?? 'days';
+      const maxByUnit = unit === 'years' ? 10 : unit === 'months' ? 120 : unit === 'weeks' ? 520 : 3650;
+      const n = Math.max(1, Math.min(maxByUnit, Math.round(Number(value) || 1)));
+      return { settings: { modulePrefs: { ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}), defaultChoreSnoozeValue: n, defaultChoreSnoozeUnit: unit } } };
+    },
+  },
+  {
+    id: 'chores.defaults.snoozeUnit', module: 'chores', category: 'module_settings', label: 'Default snooze unit',
+    description: 'Calendar unit for the global default chore snooze.',
+    control: select(['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months'], ['years', 'Years']),
+    scope: 'workspace', localExposure: true, placements: SHEET,
+    keywords: ['snooze', 'unit', 'days', 'weeks', 'months', 'years', 'default snooze'],
+    read: settings => settings.modulePrefs?.defaultChoreSnoozeUnit ?? 'days',
+    write: (value, settings) => {
+      const unit = (value === 'weeks' || value === 'months' || value === 'years' ? value : 'days') as 'days' | 'weeks' | 'months' | 'years';
+      const maxByUnit = unit === 'years' ? 10 : unit === 'months' ? 120 : unit === 'weeks' ? 520 : 3650;
+      const curVal = settings.modulePrefs?.defaultChoreSnoozeValue ?? 2;
+      const clampedVal = Math.max(1, Math.min(maxByUnit, Math.round(curVal)));
+      return { settings: { modulePrefs: { ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}), defaultChoreSnoozeValue: clampedVal, defaultChoreSnoozeUnit: unit } } };
+    },
+  },
   mp('chores.defaults.room', 'chores', 'defaultChoreRoom', 'Default room', 'Room for new chores.', text(40, 'Kitchen'), ['room', 'location']),
   mp('chores.defaults.autoDeduct', 'chores', 'autoDeductSuppliesDefault', 'Use up supplies', 'New chores deduct supplies from the pantry when done.', toggle, ['supplies', 'inventory', 'deduct']),
   mp('chores.display.freshness', 'chores', 'showChoreFreshnessBar', 'Freshness bar', 'Show how fresh each chore is.', toggle, ['freshness', 'room health', 'bar']),
@@ -280,6 +337,59 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   mp('time_suite.alarm.profile', 'time_suite', 'defaultAlarmProfile', 'Default alarm style', 'How insistent new alarms are.', select(['gentle', 'Gentle'], ['persistent', 'Persistent'], ['urgent', 'Urgent']), ['alarm', 'profile', 'default alarm sound'], { inPanel: 'time_suite' }),
   mp('time_suite.alarm.ramp', 'time_suite', 'defaultAlarmRampSec', 'Volume ramp', 'Seconds an alarm takes to reach full volume.', num(0, 120, 5, 's'), ['alarm volume', 'ramp', 'fade in', 'default alarm volume'], { inPanel: 'time_suite' }),
   mp('time_suite.alarm.countdown', 'time_suite', 'showNextAlarmCountdown', 'Next alarm countdown', 'Show the time until the next alarm.', toggle, ['next alarm', 'countdown'], { inPanel: 'time_suite' }),
+  {
+    id: 'time_suite.alarm.upcomingOverview', module: 'time_suite', category: 'module_settings', label: 'Upcoming alarms notification',
+    description: 'Silent rolling overview of alarms inside the configured window (grouped with Skip this one on Android).',
+    control: toggle, scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
+    keywords: ['upcoming alarms', '12 hours', 'skip this one', 'alarm notification', 'rolling window'],
+    read: settings => Boolean(settings.notificationPrefs?.persistentUpcomingAlarmNotification),
+    write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, persistentUpcomingAlarmNotification: Boolean(value) } } }),
+  },
+  {
+    id: 'time_suite.alarm.upcomingWindowHours', module: 'time_suite', category: 'module_settings', label: 'Upcoming alarm window',
+    description: 'Hours ahead included in the rolling upcoming alarms overview (default 12 hours).',
+    control: num(1, 48, 1, 'h'), scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
+    dependsOn: ['time_suite.alarm.upcomingOverview'],
+    keywords: ['upcoming alarms', 'window', 'hours', '12h'],
+    read: settings => settings.notificationPrefs?.upcomingAlarmWindowHours ?? 12,
+    write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, upcomingAlarmWindowHours: Math.max(1, Math.min(48, Math.round(Number(value) || 12))) } } }),
+  },
+  {
+    id: 'time_suite.alarm.upcomingShowActions', module: 'time_suite', category: 'module_settings', label: 'Notification Skip this one action',
+    description: 'Show individual Skip this one buttons on Android upcoming alarm notifications.',
+    control: toggle, scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
+    dependsOn: ['time_suite.alarm.upcomingOverview'],
+    keywords: ['skip this one', 'notification action', 'android'],
+    read: settings => settings.notificationPrefs?.upcomingAlarmShowActions !== false,
+    write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, upcomingAlarmShowActions: Boolean(value) } } }),
+  },
+  {
+    id: 'time_suite.alarm.upcomingGroupMode', module: 'time_suite', category: 'module_settings', label: 'Upcoming notification grouping',
+    description: 'Show a grouped summary with individual alarm cards or a single summary notification on Android.',
+    control: select(['grouped', 'Grouped summary + individual alarms'], ['summary_only', 'Summary notification only']),
+    scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
+    dependsOn: ['time_suite.alarm.upcomingOverview'],
+    keywords: ['group', 'summary', 'upcoming alarms', 'notification'],
+    read: settings => settings.notificationPrefs?.upcomingAlarmGroupMode ?? 'grouped',
+    write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, upcomingAlarmGroupMode: value === 'summary_only' ? 'summary_only' : 'grouped' } } }),
+  },
+  {
+    id: 'time_suite.alarm.advanceReminderEnabled', module: 'time_suite', category: 'module_settings', label: 'Pre-alarm advance reminder',
+    description: 'Optional silent reminder shortly before an alarm rings, separate from the rolling overview.',
+    control: toggle, scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
+    keywords: ['advance reminder', 'pre-alarm', '15 minutes', 'before alarm'],
+    read: settings => Boolean(settings.notificationPrefs?.alarmAdvanceReminderEnabled),
+    write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, alarmAdvanceReminderEnabled: Boolean(value) } } }),
+  },
+  {
+    id: 'time_suite.alarm.advanceReminderMin', module: 'time_suite', category: 'module_settings', label: 'Advance reminder lead time',
+    description: 'Minutes before an alarm triggers to post the optional pre-alarm reminder.',
+    control: num(1, 120, 5, 'min'), scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
+    dependsOn: ['time_suite.alarm.advanceReminderEnabled'],
+    keywords: ['advance reminder', 'lead time', 'minutes', '15 min'],
+    read: settings => settings.notificationPrefs?.alarmAdvanceReminderMin ?? 15,
+    write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, alarmAdvanceReminderMin: Math.max(1, Math.min(120, Math.round(Number(value) || 15))) } } }),
+  },
   panelSetting('time_suite.clock', 'time_suite', 'module_settings', 'Clock face', 'Clock design, seconds and colors.', { modulePanel: 'time_suite' }, ['clock face', 'analog', 'digital', 'world clock']),
   panelSetting('time_suite.notifications', 'time_suite', 'notifications', 'Timer and alarm notifications', 'Lock screen, persistent notifications and actions for timers, stopwatch and alarms.', { tab: 'notifications' }, ['timer notification', 'lock screen', 'alarm notification']),
 

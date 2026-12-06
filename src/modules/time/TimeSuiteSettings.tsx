@@ -167,8 +167,96 @@ export default function TimeSuiteSettings(): React.ReactElement {
               checked={Boolean(settings.notificationPrefs.persistentUpcomingAlarmNotification)}
               onChange={(e) => void patchSettings({ notificationPrefs: { ...settings.notificationPrefs, persistentUpcomingAlarmNotification: e.target.checked } })}
             />
-            <span>⏰ Pin Next Upcoming Alarm</span>
+            <span>⏰ Upcoming Alarms Overview Notification</span>
           </label>
+        </div>
+        {/* Prompt 2.4-F1: Rolling upcoming alarms overview & independent pre-alarm reminder settings */}
+        <div className="dp-stack" style={{ gap: 8, padding: '8px 10px', borderRadius: 8, background: 'var(--dp-surface-2)' }}>
+          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+            <div style={{ width: 170 }}>
+              <IntegerInput
+                label="Upcoming alarm window"
+                min={1}
+                max={48}
+                unit="hours"
+                value={settings.notificationPrefs.upcomingAlarmWindowHours ?? 12}
+                onCommit={(v) => {
+                  if (v !== null) {
+                    void patchSettings({
+                      notificationPrefs: { ...settings.notificationPrefs, upcomingAlarmWindowHours: v },
+                    });
+                  }
+                }}
+              />
+            </div>
+            <label className="dp-stack" style={{ gap: 4 }}>
+              <span className="dp-muted">Android Overview Grouping</span>
+              <select
+                aria-label="Android upcoming alarm notification grouping"
+                className="dp-select"
+                style={{ width: 'auto' }}
+                value={settings.notificationPrefs.upcomingAlarmGroupMode ?? 'grouped'}
+                onChange={(e) =>
+                  void patchSettings({
+                    notificationPrefs: {
+                      ...settings.notificationPrefs,
+                      upcomingAlarmGroupMode: e.target.value as 'grouped' | 'summary_only',
+                    },
+                  })
+                }
+              >
+                <option value="grouped">Grouped summary + individual alarms</option>
+                <option value="summary_only">Summary notification only</option>
+              </select>
+            </label>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer', paddingBottom: 6 }}>
+              <input
+                type="checkbox"
+                checked={settings.notificationPrefs.upcomingAlarmShowActions !== false}
+                onChange={(e) =>
+                  void patchSettings({
+                    notificationPrefs: { ...settings.notificationPrefs, upcomingAlarmShowActions: e.target.checked },
+                  })
+                }
+              />
+              <span>Show &ldquo;Skip this one&rdquo; action (Android)</span>
+            </label>
+          </div>
+          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', paddingTop: 6, borderTop: '1px dashed var(--dp-border)' }}>
+            <label className="dp-row" style={{ gap: 5, cursor: 'pointer', paddingBottom: 6 }}>
+              <input
+                type="checkbox"
+                checked={Boolean(settings.notificationPrefs.alarmAdvanceReminderEnabled)}
+                onChange={(e) =>
+                  void patchSettings({
+                    notificationPrefs: { ...settings.notificationPrefs, alarmAdvanceReminderEnabled: e.target.checked },
+                  })
+                }
+              />
+              <span>Pre-alarm advance reminder (separate from rolling overview)</span>
+            </label>
+            {Boolean(settings.notificationPrefs.alarmAdvanceReminderEnabled) && (
+              <div style={{ width: 160 }}>
+                <IntegerInput
+                  label="Advance reminder lead"
+                  min={1}
+                  max={120}
+                  unit="min"
+                  value={settings.notificationPrefs.alarmAdvanceReminderMin ?? 15}
+                  onCommit={(v) => {
+                    if (v !== null) {
+                      void patchSettings({
+                        notificationPrefs: { ...settings.notificationPrefs, alarmAdvanceReminderMin: v },
+                      });
+                    }
+                  }}
+                />
+              </div>
+            )}
+          </div>
+          <span className="dp-muted" style={{ fontSize: '0.76rem' }}>
+            Silent informational alerts — never plays alarm sound. Pre-alarm reminders cancel automatically when an alarm rings, snoozes, skips, or is dismissed. Android supports native per-occurrence &ldquo;Skip this one&rdquo; notification buttons; on Windows/web, manage and skip upcoming alarms from the in-app Upcoming Alarms view. Lock-screen label privacy follows Notification Categories → Alarms.
+          </span>
         </div>
       </div>
       {/* Timer, Stopwatch & Alarm Behavior Customizations */}

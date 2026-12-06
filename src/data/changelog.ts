@@ -14,6 +14,40 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.6',
+    date: '2026-12-06',
+    title: 'Rolling 12-hour upcoming alarms, per-occurrence Skip this one, stale notification fix & Chores multi-unit recurrence and snooze',
+    highlights: [
+      'Rolling upcoming alarms overview (configurable 1–48 hour window, defaulting to 12 hours) with a dedicated Upcoming Alarms management view inside Time Suite and silent grouped Android notifications.',
+      'Individual occurrence “Skip this one” action across every upcoming alarm in the window (not only the nearest), both natively from Android notifications (including while the app is closed) and in-app, with Undo skip while the occurrence is still in the future.',
+      'Chores recurrence now supports days, weeks, months, and years using true UTC calendar arithmetic (never 30-day month or 365-day year approximations), handling month-end clamping, leap years, Dec→Jan boundaries, DST transitions, and fixed anchor-day preservation (e.g. Jan 31 → Feb 28 → Mar 31).',
+      'Global Chores default snooze (preserving the 2-day default) plus independent per-chore snooze overrides, dynamic quick-snooze labels (e.g. “Snooze 2 weeks”, “Snooze 1 month”), one-time custom snooze (with optional save-as-default), and “Snooze until…” exact future date picker.',
+      'Centralized Chores scheduling/snooze defaults and Time Suite upcoming-alarm & pre-alarm advance-reminder settings inside the single Settings Center and shared registries.',
+    ],
+    bugFixes: [
+      'Fixed stale upcoming/pre-alarm Android notifications (e.g. frozen “Rings in 15m” banners remaining after an alarm rang or was dismissed) by replacing the foreground-only JS 30-second status loop (slot 910004) with event-driven native PlanadayUpcomingAlarmNotifier lifecycle cleanup across fire, dismiss, snooze, skip, edit, disable, delete, and reboot.',
+      'Skipping a later or future alarm occurrence never disables a repeating alarm and never stops a currently ringing alarm; skipped one-time alarms display an explicit “Skipped (one-time)” status.',
+    ],
+    performanceAndSync: [
+      'Event-driven native Android boundary refresh (AlarmManager RTC transitions) eliminates unnecessary 30-second foreground polling for upcoming alarm notifications.',
+      'Deterministic per-occurrence LWW alarm skip merging (ties favor skip) prevents late offline sync from resurrecting skipped alarm occurrences, while mixed-version Chores sync preserves 5.1.6+ unit and snooze fields when merging older client edits.',
+      'Idempotent snooze request IDs prevent duplicate delivery from applying cumulative delays; Room Health calculates true calendar cycle lengths across full datasets independent of pagination.',
+    ],
+    mobileAndUx: [
+      'Android grouped upcoming-alarm notifications stay strictly separated from active full-screen alarm alerts, respect lock-screen privacy settings, and deep-link directly to Upcoming Alarms on tap.',
+      'All new Chores and Time Suite numeric fields use shared Fields.tsx controls with clearable editing and zero raw number inputs.',
+    ],
+    storageAndData: [
+      'No IndexedDB or SQLite schema version bump: all new alarm and chore fields are strictly additive and backward-compatible. Pre-5.1.6 day-based chores stay in days (30 days stays 30 days; 365 days stays 365 days).',
+      'Native Android alarm ledger upgraded to Format 3 with seamless Format 1 and Format 2 upgrade reading.',
+    ],
+    knownLimitations: [
+      'On Windows and web browsers, OS notifications are informational while the app is open; native per-occurrence “Skip this one” notification action buttons are supported on Android only (use the in-app Upcoming Alarms view on desktop/web).',
+      'Owner physical-device testing, battery endurance testing, and screen-reader acceptance remain pending after publication.',
+      'Reconciled the remaining Consolidated Prompt 02 schedule into 23 active assignments ahead of Prompt 2.4.1 (5.1.7); large-scale five-mode module presentation redesigns begin in 2.4.1.',
+    ],
+  },
+  {
     version: '5.1.5',
     date: '2026-12-06',
     title: 'Layouts per module, Game Menu and Computer, Settings Center, Layout Explorer & redesigned Phone screens',

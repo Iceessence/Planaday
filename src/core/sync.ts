@@ -28,6 +28,7 @@ import {
   sortServiceEndpoints,
 } from './connectionManager';
 import { endpointProofTokenHash, requestEndpointProof } from './syncEndpointProof';
+import { alarmScheduleRevision, mergeAlarmSkipState } from './alarmSchedule';
 import { replayApprovedAlarms } from './alarmRecovery';
 import { notifyRevokedRecords, purgeRevokedDraftsFromDb } from './draftKeys';
 import { pendingOperationIssue, preservedJson, recordRenderIssue, validRecordId } from './recordValidation';
@@ -1087,6 +1088,38 @@ export function mergeRecordsSafely(
   merged.rev = Math.max(local.rev, remote.rev) + 1;
   merged.updatedAt = new Date().toISOString();
 
+  // Prompt 2.4-F1: mixed-version sync preservation for Chores multi-unit recurrence & snooze override.
+  // If an older pre-5.1.6 client sent a newer `updatedAt` without changing `intervalDays` (and lacking
+  // `intervalUnit`/`intervalValue`/`snoozeMode`), preserve the 5.1.6+ unit & snooze metadata cleanly.
+  if (local.type === 'chore') {
+    const localHasNonDays = typeof localPayload.intervalUnit === 'string' && localPayload.intervalUnit !== 'days';
+    const remoteHasUnit = typeof remotePayload.intervalUnit === 'string';
+    if (localHasNonDays && !remoteHasUnit && localPayload.intervalDays === remotePayload.intervalDays) {
+      mergedPayload.intervalUnit = localPayload.intervalUnit;
+      mergedPayload.intervalValue = localPayload.intervalValue;
+      if (localPayload.recurrenceAnchorDay !== undefined) mergedPayload.recurrenceAnchorDay = localPayload.recurrenceAnchorDay;
+    }
+    const remoteHasNonDays = typeof remotePayload.intervalUnit === 'string' && remotePayload.intervalUnit !== 'days';
+    const localHasAnyUnit = typeof localPayload.intervalUnit === 'string';
+    if (remoteHasNonDays && !localHasAnyUnit && localPayload.intervalDays === remotePayload.intervalDays) {
+      mergedPayload.intervalUnit = remotePayload.intervalUnit;
+      mergedPayload.intervalValue = remotePayload.intervalValue;
+      if (remotePayload.recurrenceAnchorDay !== undefined) mergedPayload.recurrenceAnchorDay = remotePayload.recurrenceAnchorDay;
+    }
+    if (localPayload.snoozeMode === 'custom' && remotePayload.snoozeMode === undefined) {
+      mergedPayload.snoozeMode = localPayload.snoozeMode;
+      mergedPayload.snoozeValue = localPayload.snoozeValue;
+      mergedPayload.snoozeUnit = localPayload.snoozeUnit;
+    } else if (remotePayload.snoozeMode === 'custom' && localPayload.snoozeMode === undefined) {
+      mergedPayload.snoozeMode = remotePayload.snoozeMode;
+      mergedPayload.snoozeValue = remotePayload.snoozeValue;
+      mergedPayload.snoozeUnit = remotePayload.snoozeUnit;
+    }
+    if (localPayload.lastSnoozeRequestId && localPayload.lastSnoozeRequestId === remotePayload.lastSnoozeRequestId) {
+      mergedPayload.snoozedUntil = remote.updatedAt > local.updatedAt ? remotePayload.snoozedUntil : localPayload.snoozedUntil;
+    }
+  }
+
   // Merge chore completions with deletion tombstones (Problem A) and recurring occurrence conflict detection
   // (Problem B) so offline edits never resurrect deleted completions or duplicate the same scheduled occurrence.
   let choreOccurrenceConflict = false;
@@ -1331,6 +1364,14 @@ function keepAlarmCancellation(local: LifeRecord, remote: LifeRecord, merged: Li
     payload.enabledChangedAtMs = winner.enabledChangedAtMs;
     payload.completedAtMs = winner.completedAtMs;
   }
+  // Prompt 2.4-F1: merge per-occurrence skips with deterministic LWW-per-key (ties favor skip)
+  // so late offline sync never resurrects a skipped alarm occurrence.
+  const rev = alarmScheduleRevision(payload);
+  const mergedSkips = mergeAlarmSkipState(left, right, rev);
+  if (mergedSkips.skippedOccurrences?.length) payload.skippedOccurrences = mergedSkips.skippedOccurrences;
+  else delete payload.skippedOccurrences;
+  if (mergedSkips.unskippedOccurrences?.length) payload.unskippedOccurrences = mergedSkips.unskippedOccurrences;
+  else delete payload.unskippedOccurrences;
 }
 
 /** Prompt 2.0: a restored alarm change held for review is never removed by automatic conflict handling. */

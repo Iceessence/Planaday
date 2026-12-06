@@ -68,9 +68,10 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     static final String PERM_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
     private static final String PREFS_PERM_ASKED = "planaday_perm_asked";
     private static volatile PlanadayAlarmAudioPlugin activeInstance = null;
+    private static volatile String pendingRoute = null;
     private static final ConcurrentLinkedQueue<JSObject> pendingEvents = new ConcurrentLinkedQueue<>();
-    private static final String[] ALARM_PARAMS = {"title", "body", "usage", "soundId", "volume", "configuredVolume", "rampSec", "loop",
-            "vibrate", "musicPolicy", "duckLevel", "autoResume", "snoozeMin"};
+    private static final String[] ALARM_PARAMS = {"title", "plainTitle", "body", "usage", "soundId", "volume", "configuredVolume", "rampSec", "loop",
+            "vibrate", "musicPolicy", "duckLevel", "autoResume", "snoozeMin", "repeatSummary", "profile"};
     private static final Handler audioHandler = new Handler(Looper.getMainLooper());
     private static PlanadayAlertPlayer previewPlayer;
     private static boolean editorPreview;
@@ -510,6 +511,38 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         }
     }
 
+    public static void dispatchAlarmSkipEvent(String alertId, String localKey, long occurrenceAtMs, long skippedAtMs, String revision, boolean alreadySkipped) {
+        JSObject ev = new JSObject();
+        ev.put("alertId", alertId);
+        ev.put("action", "skip_occurrence");
+        ev.put("localKey", localKey);
+        ev.put("occurrenceAtMs", occurrenceAtMs);
+        ev.put("skippedAtMs", skippedAtMs);
+        ev.put("revision", revision);
+        ev.put("alreadySkipped", alreadySkipped);
+        ev.put("handled", true);
+        ev.put("timestampMs", skippedAtMs);
+        PlanadayAlarmAudioPlugin inst = activeInstance;
+        if (inst != null && inst.getBridge() != null) {
+            inst.notifyListeners("alarmAudioEvent", ev, true);
+        } else {
+            pendingEvents.add(ev);
+        }
+    }
+
+    public static void openUpcomingAlarms() {
+        pendingRoute = "alarms:upcoming";
+        JSObject ev = new JSObject();
+        ev.put("alertId", "");
+        ev.put("action", "open_upcoming");
+        ev.put("route", "alarms:upcoming");
+        ev.put("timestampMs", System.currentTimeMillis());
+        PlanadayAlarmAudioPlugin inst = activeInstance;
+        if (inst != null && inst.getBridge() != null) {
+            inst.notifyListeners("alarmAudioEvent", ev, true);
+        }
+    }
+
     @PluginMethod
     public void startAlarm(PluginCall call) {
         Context ctx = getContext();
@@ -617,9 +650,31 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                     occurrences.add(new PlanadayAlarmLedger.Occurrence(time.getLong("atMs"), time.optString("local")));
                 }
                 Map<String, String> params = new LinkedHashMap<>();
-                for (String key : ALARM_PARAMS) if (item.has(key)) params.put(key, item.getString(key));
+                for (String key : ALARM_PARAMS) if (item.has(key) && !item.isNull(key)) params.put(key, item.getString(key));
+                Map<String, Long> skippedLocals = new LinkedHashMap<>();
+                JSONArray skippedArr = item.optJSONArray("skippedOccurrences");
+                if (skippedArr != null) {
+                    for (int j = 0; j < skippedArr.length(); j++) {
+                        JSONObject sk = skippedArr.optJSONObject(j);
+                        if (sk != null && sk.has("key")) {
+                            String k = sk.optString("key", "");
+                            if (!k.isEmpty()) skippedLocals.put(k, sk.optLong("skippedAtMs", 0L));
+                        }
+                    }
+                }
+                Map<String, Long> unskippedLocals = new LinkedHashMap<>();
+                JSONArray unskippedArr = item.optJSONArray("unskippedOccurrences");
+                if (unskippedArr != null) {
+                    for (int j = 0; j < unskippedArr.length(); j++) {
+                        JSONObject un = unskippedArr.optJSONObject(j);
+                        if (un != null && un.has("key")) {
+                            String k = un.optString("key", "");
+                            if (!k.isEmpty()) unskippedLocals.put(k, un.optLong("restoredAtMs", 0L));
+                        }
+                    }
+                }
                 requests.add(new PlanadayAlarmLedger.Request(alarmId, item.getString("revision"),
-                        item.optBoolean("retainOnly"), occurrences, params));
+                        item.optBoolean("retainOnly"), occurrences, params, skippedLocals, unskippedLocals));
             }
             List<String> known = new ArrayList<>();
             JSONArray knownIds = call.getArray("knownIds", new JSArray());
@@ -631,12 +686,29 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                 runningTimers = new HashSet<>();
                 for (int i = 0; i < timerIds.length(); i++) runningTimers.add(timerIds.getString(i));
             }
+            PlanadayAlarmLedger.UpcomingConfig upcomingConfig = null;
+            JSObject cfgObj = call.getObject("upcomingConfig", null);
+            if (cfgObj != null) {
+                upcomingConfig = new PlanadayAlarmLedger.UpcomingConfig();
+                upcomingConfig.enabled = cfgObj.optBoolean("enabled", false);
+                upcomingConfig.windowHours = Math.max(1, Math.min(48, cfgObj.optInt("windowHours", 12)));
+                upcomingConfig.showActions = cfgObj.optBoolean("showActions", true);
+                upcomingConfig.groupMode = "summary_only".equals(cfgObj.optString("groupMode", "grouped")) ? "summary_only" : "grouped";
+                upcomingConfig.privacyPrivate = cfgObj.optBoolean("privacyPrivate", false);
+                upcomingConfig.advanceEnabled = cfgObj.optBoolean("advanceEnabled", false);
+                upcomingConfig.advanceMin = Math.max(1, Math.min(120, cfgObj.optInt("advanceMin", 15)));
+                upcomingConfig.notificationsEnabled = cfgObj.optBoolean("notificationsEnabled", true);
+                upcomingConfig.notifyAlarms = cfgObj.optBoolean("notifyAlarms", true);
+                upcomingConfig.use24Hour = cfgObj.optBoolean("use24Hour", false);
+            }
 
             PlanadayAlarmLedger.Plan plan = PlanadayAlarmScheduler.apply(getContext(), call.getString("scope", ""),
-                    sequence(call), requests, known, runningTimers);
+                    sequence(call), requests, known, runningTimers, upcomingConfig);
             long now = System.currentTimeMillis();
             JSArray results = new JSArray();
             JSArray fired = new JSArray();
+            JSArray pendingSkipsArr = new JSArray();
+            JSArray snoozesArr = new JSArray();
             JSArray cancelled = new JSArray();
             for (String alarmId : plan.stop) cancelled.put(alarmId);
             synchronized (PlanadayAlarmScheduler.class) {
@@ -657,10 +729,23 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                     if (!entry.active || PlanadayAlarmLedger.TYPE_TIMER.equals(entry.entryType)) continue;
                     for (Long atMs : entry.fired) fired.put(new JSObject().put("alarmId", entry.alarmId)
                             .put("revision", entry.revision).put("atMs", atMs.longValue()));
+                    if (entry.snoozeAtMs > now && !entry.skippedLocals.containsKey("snooze:" + entry.snoozeAtMs)) {
+                        snoozesArr.put(new JSObject().put("alarmId", entry.alarmId).put("atMs", entry.snoozeAtMs));
+                    }
+                }
+                for (PlanadayAlarmLedger.PendingSkip ps : ledger.pendingSkips()) {
+                    pendingSkipsArr.put(new JSObject()
+                            .put("alarmId", ps.alarmId)
+                            .put("localKey", ps.localKey)
+                            .put("atMs", ps.atMs)
+                            .put("skippedAtMs", ps.skippedAtMs)
+                            .put("revision", ps.revision)
+                            .put("kind", ps.kind));
                 }
             }
             call.resolve(new JSObject().put("ok", true).put("results", results)
-                    .put("cancelled", cancelled).put("fired", fired));
+                    .put("cancelled", cancelled).put("fired", fired)
+                    .put("pendingSkips", pendingSkipsArr).put("snoozes", snoozesArr));
         } catch (Exception error) {
             call.reject("Alarm schedule could not be saved: " + error.getClass().getSimpleName());
         }
@@ -744,6 +829,53 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         } catch (Exception error) {
             call.reject("Snooze could not be saved: " + error.getClass().getSimpleName());
         }
+    }
+
+    @PluginMethod
+    public void skipAlarmOccurrence(PluginCall call) {
+        try {
+            String alarmId = call.getString("alarmId", "");
+            String localKey = call.getString("localKey", "");
+            String revision = call.getString("revision", "");
+            Long atMs = longArg(call, "atMs");
+            PlanadayAlarmLedger.SkipOutcome outcome = PlanadayAlarmScheduler.skipOccurrence(
+                    getContext(), alarmId, localKey, atMs == null ? 0L : atMs, revision);
+            call.resolve(new JSObject()
+                    .put("ok", outcome.ok)
+                    .put("alreadySkipped", outcome.alreadySkipped)
+                    .put("reason", outcome.reason));
+        } catch (Exception error) {
+            call.reject("Skip could not be saved: " + error.getClass().getSimpleName());
+        }
+    }
+
+    @PluginMethod
+    public void undoSkipAlarmOccurrence(PluginCall call) {
+        try {
+            String alarmId = call.getString("alarmId", "");
+            String localKey = call.getString("localKey", "");
+            Long atMs = longArg(call, "atMs");
+            PlanadayAlarmLedger.SkipOutcome outcome = PlanadayAlarmScheduler.undoSkipOccurrence(
+                    getContext(), alarmId, localKey, atMs == null ? 0L : atMs);
+            call.resolve(new JSObject().put("ok", outcome.ok).put("reason", outcome.reason));
+        } catch (Exception error) {
+            call.reject("Undo skip could not be saved: " + error.getClass().getSimpleName());
+        }
+    }
+
+    @PluginMethod
+    public void refreshUpcomingAlarms(PluginCall call) {
+        PlanadayAlarmScheduler.refreshUpcoming(getContext());
+        call.resolve(new JSObject().put("ok", true));
+    }
+
+    @PluginMethod
+    public void drainPendingRoute(PluginCall call) {
+        String route = pendingRoute;
+        pendingRoute = null;
+        JSObject out = new JSObject();
+        if (route != null) out.put("route", route);
+        call.resolve(out);
     }
 
     @PluginMethod

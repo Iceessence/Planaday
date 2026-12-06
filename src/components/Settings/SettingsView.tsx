@@ -1265,8 +1265,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
               <div className="dp-card dp-stack" style={{ padding: 12, background: 'var(--dp-surface-2)' }}>
                 <label className="dp-between" style={{ cursor: 'pointer' }}>
                   <span>
-                    <strong>⏰ Next Upcoming Alarm</strong>
-                    <div className="dp-muted" style={{ fontSize: '0.78rem' }}>Shows your next alarm &amp; countdown until ring</div>
+                    <strong>⏰ Upcoming Alarms Overview ({np.upcomingAlarmWindowHours ?? 12}h window)</strong>
+                    <div className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                      Silent grouped rolling list of alarms (with per-occurrence &ldquo;Skip this one&rdquo; on Android; in-app management on Windows/web). Configure window &amp; pre-alarm reminders in Clock &amp; Alarms settings.
+                    </div>
                   </span>
                   <input
                     type="checkbox"

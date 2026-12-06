@@ -349,10 +349,10 @@ describe('Prompt 2.3 — Input performance & active-edit protection (S25.07, S29
     await act(async () => { cardEditBtn!.click(); });
     await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
 
-    // Locate the "Repeat every how many days" IntegerInput (initial value "1")
+    // Locate the "Edit repeat value" IntegerInput (initial value "1")
     const repeatInput = Array.from(el.querySelectorAll('input')).find((inp) => {
       const lbl = inp.id ? el.querySelector(`label[for="${inp.id}"]`)?.textContent ?? '' : '';
-      return /repeat every how many days/i.test(lbl);
+      return /edit repeat value/i.test(lbl);
     }) as HTMLInputElement | undefined;
     expect(repeatInput).toBeTruthy();
     expect(repeatInput!.value).toBe('1');

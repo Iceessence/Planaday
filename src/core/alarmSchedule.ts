@@ -20,6 +20,86 @@ export type AlarmRingtoneId =
   | 'gentle_rain'
   | 'mountain_morning';
 
+export interface AlarmSkippedOccurrence {
+  /** Canonical occurrence key: "YYYY-MM-DDTHH:mm" for scheduled alarms, or "snooze:<atMs>" for snoozed occurrence. */
+  key: string;
+  /** Optional wall-clock epoch ms snapshot (regular alarms match on wall-clock `key` across timezone changes). */
+  atMs?: number;
+  /** Epoch ms when the occurrence was skipped (deterministic LWW sync stamp; ties favor skip). */
+  skippedAtMs: number;
+  /** Schedule revision when skipped so editing alarm time/days supersedes stale skips. */
+  revision?: string;
+  reason?: 'user' | 'snooze_skip';
+}
+
+export interface AlarmUnskippedOccurrence {
+  key: string;
+  restoredAtMs: number;
+}
+
+export interface UpcomingAlarmOccurrence {
+  /** Stable occurrence identifier: `${alarmId}|${localKey}`. */
+  occurrenceId: string;
+  alarmId: string;
+  title: string;
+  time: string;
+  dateIso: string;
+  /** Wall-clock key ("YYYY-MM-DDTHH:mm") or "snooze:<atMs>". */
+  localKey: string;
+  atMs: number;
+  remainingMs: number;
+  countdownText: string;
+  scheduleType: 'recurring' | 'once';
+  repeatSummary: string;
+  profile: string;
+  notes?: string;
+  isSnoozed: boolean;
+  isSkipped: boolean;
+  canUndoSkip: boolean;
+  skippedAtMs?: number;
+  revision: string;
+}
+
+export const DEFAULT_UPCOMING_ALARM_WINDOW_HOURS = 12;
+export const MIN_UPCOMING_ALARM_WINDOW_HOURS = 1;
+export const MAX_UPCOMING_ALARM_WINDOW_HOURS = 48;
+export const DEFAULT_ALARM_ADVANCE_REMINDER_MIN = 15;
+export const MIN_ALARM_ADVANCE_REMINDER_MIN = 1;
+export const MAX_ALARM_ADVANCE_REMINDER_MIN = 120;
+export const ALARM_SKIP_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_ALARM_SKIP_ENTRIES = 64;
+const OCCURRENCE_KEY_RE = /^(?:\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d|snooze:[1-9]\d{9,15})$/;
+
+export function isValidAlarmOccurrenceKey(value: unknown): value is string {
+  return typeof value === 'string' && OCCURRENCE_KEY_RE.test(value);
+}
+
+export function normalizeUpcomingAlarmWindowHours(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_UPCOMING_ALARM_WINDOW_HOURS;
+  return Math.max(MIN_UPCOMING_ALARM_WINDOW_HOURS, Math.min(MAX_UPCOMING_ALARM_WINDOW_HOURS, Math.round(value)));
+}
+
+export function normalizeAlarmAdvanceReminderMin(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_ALARM_ADVANCE_REMINDER_MIN;
+  return Math.max(MIN_ALARM_ADVANCE_REMINDER_MIN, Math.min(MAX_ALARM_ADVANCE_REMINDER_MIN, Math.round(value)));
+}
+
+export function alarmOccurrenceKey(dateIso: string, timeHHMM: string): string {
+  return `${dateIso}T${timeHHMM}`;
+}
+
+export function snoozeOccurrenceKey(atMs: number): string {
+  return `snooze:${Math.round(atMs)}`;
+}
+
+export function parseLocalDateIso(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export function parseLocalTimeHHMM(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
 export interface AlarmPayload {
   time: string; // HH:MM (24h)
   profile: string;
@@ -36,16 +116,66 @@ export interface AlarmPayload {
   snoozeMin: number;
   maxSnoozes: number;
   skipNext?: boolean;
+  /** Prompt 2.4-F1: per-occurrence skipped entries keyed by wall-clock `YYYY-MM-DDTHH:mm` or `snooze:<atMs>`. */
+  skippedOccurrences?: AlarmSkippedOccurrence[];
+  /** Prompt 2.4-F1: LWW undo-skip tombstones so offline sync converges cleanly without re-skipping restored items. */
+  unskippedOccurrences?: AlarmUnskippedOccurrence[];
   notes?: string;
 }
 
 export const DAY_SHORT_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+function normalizeSkippedList(raw: unknown): AlarmSkippedOccurrence[] {
+  if (!Array.isArray(raw)) return [];
+  const byKey = new Map<string, AlarmSkippedOccurrence>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    if (!isValidAlarmOccurrenceKey(obj.key)) continue;
+    const skippedAtMs = typeof obj.skippedAtMs === 'number' && Number.isFinite(obj.skippedAtMs) && obj.skippedAtMs >= 0
+      ? Math.round(obj.skippedAtMs)
+      : 0;
+    const prev = byKey.get(obj.key);
+    if (prev && prev.skippedAtMs > skippedAtMs) continue;
+    byKey.set(obj.key, {
+      key: obj.key,
+      ...(typeof obj.atMs === 'number' && Number.isFinite(obj.atMs) && obj.atMs > 0 ? { atMs: Math.round(obj.atMs) } : {}),
+      skippedAtMs,
+      ...(typeof obj.revision === 'string' && obj.revision ? { revision: obj.revision } : {}),
+      ...(obj.reason === 'snooze_skip' ? { reason: 'snooze_skip' as const } : { reason: 'user' as const }),
+    });
+  }
+  return Array.from(byKey.values())
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .slice(-MAX_ALARM_SKIP_ENTRIES);
+}
+
+function normalizeUnskippedList(raw: unknown): AlarmUnskippedOccurrence[] {
+  if (!Array.isArray(raw)) return [];
+  const byKey = new Map<string, AlarmUnskippedOccurrence>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    if (!isValidAlarmOccurrenceKey(obj.key)) continue;
+    const restoredAtMs = typeof obj.restoredAtMs === 'number' && Number.isFinite(obj.restoredAtMs) && obj.restoredAtMs >= 0
+      ? Math.round(obj.restoredAtMs)
+      : 0;
+    const prev = byKey.get(obj.key);
+    if (prev && prev.restoredAtMs >= restoredAtMs) continue;
+    byKey.set(obj.key, { key: obj.key, restoredAtMs });
+  }
+  return Array.from(byKey.values())
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .slice(-MAX_ALARM_SKIP_ENTRIES);
+}
 
 export function normalizeAlarmPayload(raw: Record<string, unknown>): AlarmPayload {
   const scheduleType = raw.scheduleType === 'once' ? 'once' : 'recurring';
   const rawDays = Array.isArray(raw.repeatDays)
     ? raw.repeatDays.filter((d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6)
     : undefined;
+  const skippedOccurrences = normalizeSkippedList(raw.skippedOccurrences);
+  const unskippedOccurrences = normalizeUnskippedList(raw.unskippedOccurrences);
   return {
     time: typeof raw.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.time) ? raw.time : '07:00',
     profile: typeof raw.profile === 'string' ? raw.profile : 'Workday',
@@ -65,7 +195,218 @@ export function normalizeAlarmPayload(raw: Record<string, unknown>): AlarmPayloa
     snoozeMin: typeof raw.snoozeMin === 'number' && Number.isFinite(raw.snoozeMin) ? Math.max(1, Math.min(1440, Math.round(raw.snoozeMin))) : 9,
     maxSnoozes: typeof raw.maxSnoozes === 'number' && Number.isFinite(raw.maxSnoozes) ? Math.max(0, Math.floor(raw.maxSnoozes)) : 3,
     skipNext: Boolean(raw.skipNext),
+    ...(skippedOccurrences.length > 0 ? { skippedOccurrences } : {}),
+    ...(unskippedOccurrences.length > 0 ? { unskippedOccurrences } : {}),
     notes: typeof raw.notes === 'string' ? raw.notes : undefined,
+  };
+}
+
+/** Active skipped occurrence map (`key -> entry`) respecting LWW restore tombstones (ties favor skip) and revision matching. */
+export function activeSkippedOccurrencesMap(
+  raw: Record<string, unknown>,
+  revisionOverride?: string
+): Map<string, AlarmSkippedOccurrence> {
+  const alarm = normalizeAlarmPayload(raw);
+  const currentRev = revisionOverride ?? alarmScheduleRevision(raw);
+  const restored = new Map<string, number>();
+  for (const item of alarm.unskippedOccurrences ?? []) {
+    restored.set(item.key, item.restoredAtMs);
+  }
+  const active = new Map<string, AlarmSkippedOccurrence>();
+  for (const item of alarm.skippedOccurrences ?? []) {
+    if (item.revision && item.revision !== currentRev) continue;
+    const restoredAt = restored.get(item.key);
+    // Deterministic tie-break toward skip so late sync cannot resurrect a skipped occurrence.
+    if (restoredAt !== undefined && restoredAt > item.skippedAtMs) continue;
+    active.set(item.key, item);
+  }
+  return active;
+}
+
+export function isAlarmOccurrenceSkipped(raw: Record<string, unknown>, localKey: string): boolean {
+  return activeSkippedOccurrencesMap(raw).has(localKey);
+}
+
+/** Resolves a wall-clock occurrence key (`YYYY-MM-DDTHH:mm`) to local epoch ms, or `snooze:<atMs>` to its epoch ms. */
+export function occurrenceKeyToEpochMs(localKey: string): number | null {
+  if (localKey.startsWith('snooze:')) {
+    const ms = Number(localKey.slice(7));
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)$/.exec(localKey);
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]), hh = Number(m[4]), mm = Number(m[5]);
+  const dt = new Date(y, mo - 1, d, hh, mm, 0, 0);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return dt.getTime();
+}
+
+/** Returns the active skip entry if a one-time alarm's scheduled occurrence is explicitly skipped. */
+export function getSkippedOneTimeOccurrence(
+  raw: Record<string, unknown>,
+  now: Date = new Date()
+): { entry: AlarmSkippedOccurrence; atMs: number; canUndo: boolean } | null {
+  const alarm = normalizeAlarmPayload(raw);
+  if (alarm.scheduleType !== 'once' || !alarm.enabled) return null;
+  const active = activeSkippedOccurrencesMap(raw);
+  if (alarm.scheduleDate && /^\d{4}-\d{2}-\d{2}$/.test(alarm.scheduleDate)) {
+    const key = alarmOccurrenceKey(alarm.scheduleDate, alarm.time);
+    const hit = active.get(key);
+    if (!hit) return null;
+    const atMs = occurrenceKeyToEpochMs(key) ?? hit.atMs ?? 0;
+    return { entry: hit, atMs, canUndo: atMs > now.getTime() };
+  }
+  // One-time alarm without explicit date: match the earliest active non-snooze skipped key in the future (or most recent).
+  const candidates = Array.from(active.values()).filter(s => !s.key.startsWith('snooze:'));
+  if (!candidates.length) return null;
+  const latest = candidates[candidates.length - 1];
+  const atMs = occurrenceKeyToEpochMs(latest.key) ?? latest.atMs ?? 0;
+  if (atMs <= 0) return null;
+  return { entry: latest, atMs, canUndo: atMs > now.getTime() };
+}
+
+/** Drops skip/unskip entries older than retention while preserving recent entries for late offline sync safety. */
+export function pruneExpiredAlarmSkips(
+  raw: Record<string, unknown>,
+  nowMs = Date.now(),
+  retentionMs = ALARM_SKIP_RETENTION_MS
+): Record<string, unknown> {
+  const cutoff = nowMs - retentionMs;
+  const currentRev = alarmScheduleRevision(raw);
+  const skipped = normalizeSkippedList(raw.skippedOccurrences).filter(item => {
+    if (item.revision && item.revision !== currentRev) return false;
+    const occMs = occurrenceKeyToEpochMs(item.key) ?? item.atMs ?? item.skippedAtMs;
+    return occMs >= cutoff || item.skippedAtMs >= cutoff;
+  });
+  const unskipped = normalizeUnskippedList(raw.unskippedOccurrences).filter(item => {
+    const occMs = occurrenceKeyToEpochMs(item.key) ?? item.restoredAtMs;
+    return occMs >= cutoff || item.restoredAtMs >= cutoff;
+  });
+  const next: Record<string, unknown> = { ...raw };
+  if (skipped.length > 0) next.skippedOccurrences = skipped.slice(-MAX_ALARM_SKIP_ENTRIES);
+  else delete next.skippedOccurrences;
+  if (unskipped.length > 0) next.unskippedOccurrences = unskipped.slice(-MAX_ALARM_SKIP_ENTRIES);
+  else delete next.unskippedOccurrences;
+  return next;
+}
+
+/** Idempotently marks a single alarm occurrence skipped without disabling a recurring alarm. */
+export function skipAlarmOccurrencePayload(
+  raw: Record<string, unknown>,
+  localKey: string,
+  atMs?: number,
+  nowMs = Date.now()
+): { ok: boolean; changed: boolean; reason?: 'invalid_key' | 'disabled' | 'expired' | 'already_skipped'; payload: Record<string, unknown> } {
+  if (!isValidAlarmOccurrenceKey(localKey)) {
+    return { ok: false, changed: false, reason: 'invalid_key', payload: raw };
+  }
+  const alarm = normalizeAlarmPayload(raw);
+  if (!alarm.enabled) {
+    return { ok: false, changed: false, reason: 'disabled', payload: raw };
+  }
+  const resolvedAtMs = typeof atMs === 'number' && Number.isFinite(atMs) && atMs > 0
+    ? Math.round(atMs)
+    : (occurrenceKeyToEpochMs(localKey) ?? 0);
+  if (resolvedAtMs > 0 && resolvedAtMs <= nowMs) {
+    return { ok: false, changed: false, reason: 'expired', payload: raw };
+  }
+  const rev = alarmScheduleRevision(raw);
+  const active = activeSkippedOccurrencesMap(raw, rev);
+  if (active.has(localKey)) {
+    return { ok: true, changed: false, reason: 'already_skipped', payload: raw };
+  }
+  const restored = normalizeUnskippedList(raw.unskippedOccurrences);
+  const prevRestoredAt = restored.find(r => r.key === localKey)?.restoredAtMs ?? 0;
+  const skippedAtMs = Math.max(nowMs, prevRestoredAt + 1);
+  const existingSkipped = normalizeSkippedList(raw.skippedOccurrences).filter(s => s.key !== localKey);
+  existingSkipped.push({
+    key: localKey,
+    ...(resolvedAtMs > 0 ? { atMs: resolvedAtMs } : {}),
+    skippedAtMs,
+    revision: rev,
+    reason: localKey.startsWith('snooze:') ? 'snooze_skip' : 'user',
+  });
+  const pruned = pruneExpiredAlarmSkips({
+    ...raw,
+    skippedOccurrences: existingSkipped,
+    unskippedOccurrences: restored,
+  }, nowMs);
+  return { ok: true, changed: true, payload: pruned };
+}
+
+/** Restores a skipped occurrence only while its scheduled instant is still in the future. */
+export function undoSkipAlarmOccurrencePayload(
+  raw: Record<string, unknown>,
+  localKey: string,
+  atMs?: number,
+  nowMs = Date.now()
+): { ok: boolean; changed: boolean; reason?: 'invalid_key' | 'not_skipped' | 'expired'; payload: Record<string, unknown> } {
+  if (!isValidAlarmOccurrenceKey(localKey)) {
+    return { ok: false, changed: false, reason: 'invalid_key', payload: raw };
+  }
+  const rev = alarmScheduleRevision(raw);
+  const active = activeSkippedOccurrencesMap(raw, rev);
+  const hit = active.get(localKey);
+  if (!hit) {
+    return { ok: false, changed: false, reason: 'not_skipped', payload: raw };
+  }
+  const resolvedAtMs = typeof atMs === 'number' && Number.isFinite(atMs) && atMs > 0
+    ? Math.round(atMs)
+    : (occurrenceKeyToEpochMs(localKey) ?? hit.atMs ?? 0);
+  if (resolvedAtMs <= nowMs) {
+    return { ok: false, changed: false, reason: 'expired', payload: raw };
+  }
+  const remainingSkipped = normalizeSkippedList(raw.skippedOccurrences).filter(s => s.key !== localKey);
+  const restoredAtMs = Math.max(nowMs, hit.skippedAtMs + 1);
+  const remainingUnskipped = normalizeUnskippedList(raw.unskippedOccurrences).filter(u => u.key !== localKey);
+  remainingUnskipped.push({ key: localKey, restoredAtMs });
+  const pruned = pruneExpiredAlarmSkips({
+    ...raw,
+    skippedOccurrences: remainingSkipped,
+    unskippedOccurrences: remainingUnskipped,
+  }, nowMs);
+  return { ok: true, changed: true, payload: pruned };
+}
+
+/** Deterministic LWW-per-occurrence skip state merge so late offline sync never resurrects a skipped occurrence. */
+export function mergeAlarmSkipState(
+  left: Record<string, unknown>,
+  right: Record<string, unknown>,
+  currentRevision: string,
+  nowMs = Date.now()
+): { skippedOccurrences?: AlarmSkippedOccurrence[]; unskippedOccurrences?: AlarmUnskippedOccurrence[] } {
+  const skipByKey = new Map<string, AlarmSkippedOccurrence>();
+  for (const src of [left, right]) {
+    for (const item of normalizeSkippedList(src.skippedOccurrences)) {
+      if (item.revision && item.revision !== currentRevision) continue;
+      const prev = skipByKey.get(item.key);
+      if (!prev || item.skippedAtMs > prev.skippedAtMs) skipByKey.set(item.key, item);
+    }
+  }
+  const restoreByKey = new Map<string, AlarmUnskippedOccurrence>();
+  for (const src of [left, right]) {
+    for (const item of normalizeUnskippedList(src.unskippedOccurrences)) {
+      const prev = restoreByKey.get(item.key);
+      if (!prev || item.restoredAtMs > prev.restoredAtMs) restoreByKey.set(item.key, item);
+    }
+  }
+  // Remove skipped entries strictly beaten by an explicit later undo-skip (ties keep the skip!).
+  for (const [key, r] of restoreByKey.entries()) {
+    const s = skipByKey.get(key);
+    if (s && r.restoredAtMs > s.skippedAtMs) skipByKey.delete(key);
+  }
+  const cutoff = nowMs - ALARM_SKIP_RETENTION_MS;
+  const skipped = Array.from(skipByKey.values())
+    .filter(s => (occurrenceKeyToEpochMs(s.key) ?? s.atMs ?? s.skippedAtMs) >= cutoff || s.skippedAtMs >= cutoff)
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .slice(-MAX_ALARM_SKIP_ENTRIES);
+  const unskipped = Array.from(restoreByKey.values())
+    .filter(u => (occurrenceKeyToEpochMs(u.key) ?? u.restoredAtMs) >= cutoff || u.restoredAtMs >= cutoff)
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .slice(-MAX_ALARM_SKIP_ENTRIES);
+  return {
+    ...(skipped.length > 0 ? { skippedOccurrences: skipped } : {}),
+    ...(unskipped.length > 0 ? { unskippedOccurrences: unskipped } : {}),
   };
 }
 
@@ -110,6 +451,7 @@ export function doesAlarmMatchMoment(
   const alarm = normalizeAlarmPayload(raw);
   if (!alarm.enabled || alarm.skipNext) return false;
   if (alarm.time !== hhmm) return false;
+  if (isAlarmOccurrenceSkipped(raw, alarmOccurrenceKey(dateIso, hhmm))) return false;
 
   if (alarm.scheduleType === 'once') {
     if (alarm.scheduleDate) {
@@ -136,12 +478,14 @@ export function computeNextAlarmTrigger(
   const [hh, mm] = alarm.time.split(':').map(Number);
   const hour = Number.isFinite(hh) ? hh : 7;
   const minute = Number.isFinite(mm) ? mm : 0;
+  const skippedMap = activeSkippedOccurrencesMap(raw);
 
   if (alarm.scheduleType === 'once') {
     if (alarm.scheduleDate && /^\d{4}-\d{2}-\d{2}$/.test(alarm.scheduleDate)) {
       const [y, m, d] = alarm.scheduleDate.split('-').map(Number);
       const target = new Date(y, (m || 1) - 1, d || 1, hour, minute, 0, 0);
       if (target.getFullYear() !== y || target.getMonth() !== m - 1 || target.getDate() !== d || target.getTime() <= now.getTime()) return null;
+      if (skippedMap.has(alarmOccurrenceKey(alarm.scheduleDate, alarm.time))) return null;
       return {
         nextFireMs: target.getTime(),
         countdownText: formatCountdownMs(target.getTime() - now.getTime()),
@@ -153,7 +497,8 @@ export function computeNextAlarmTrigger(
     if (target.getTime() <= now.getTime()) {
       target.setDate(target.getDate() + 1);
     }
-    const iso = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
+    const iso = parseLocalDateIso(target);
+    if (skippedMap.has(alarmOccurrenceKey(iso, alarm.time))) return null;
     return {
       nextFireMs: target.getTime(),
       countdownText: formatCountdownMs(target.getTime() - now.getTime()),
@@ -165,17 +510,18 @@ export function computeNextAlarmTrigger(
     alarm.repeatDays && alarm.repeatDays.length > 0 ? alarm.repeatDays : [0, 1, 2, 3, 4, 5, 6];
 
   let skippedOne = false;
-  for (let offset = 0; offset <= 14; offset++) {
+  for (let offset = 0; offset <= 90; offset++) {
     const cand = new Date(now);
     cand.setDate(now.getDate() + offset);
     cand.setHours(hour, minute, 0, 0);
     if (cand.getTime() <= now.getTime()) continue;
     if (!allowedDays.includes(cand.getDay())) continue;
+    const iso = parseLocalDateIso(cand);
+    if (skippedMap.has(alarmOccurrenceKey(iso, alarm.time))) continue;
     if (alarm.skipNext && !skippedOne) {
       skippedOne = true;
       continue;
     }
-    const iso = `${cand.getFullYear()}-${String(cand.getMonth() + 1).padStart(2, '0')}-${String(cand.getDate()).padStart(2, '0')}`;
     return {
       nextFireMs: cand.getTime(),
       countdownText: formatCountdownMs(cand.getTime() - now.getTime()),
@@ -215,6 +561,202 @@ export function computeUpcomingAlarmOccurrences(
     from = new Date(next.nextFireMs);
   }
   return occurrences;
+}
+
+/**
+ * Computes every scheduled (and optionally skipped or snoozed) alarm occurrence falling inside
+ * `(now, now + windowHours]` in deterministic chronological order.
+ * Excludes deleted, disabled, archived, completed, dismissed, invalid, and duplicate entries.
+ */
+export function computeUpcomingAlarmsInWindow(
+  records: ReadonlyArray<{
+    id: string;
+    type: string;
+    title: string;
+    status: string;
+    deletedAt?: string | null;
+    payload: unknown;
+  }>,
+  now: Date = new Date(),
+  windowHours: number = DEFAULT_UPCOMING_ALARM_WINDOW_HOURS,
+  opts: {
+    snoozesByAlarmId?: ReadonlyMap<string, number> | Record<string, number>;
+    includeSkipped?: boolean;
+    excludeIds?: ReadonlySet<string>;
+  } = {}
+): UpcomingAlarmOccurrence[] {
+  const nowMs = now.getTime();
+  if (!Number.isFinite(nowMs)) return [];
+  const hours = normalizeUpcomingAlarmWindowHours(windowHours);
+  const endMs = nowMs + hours * 3_600_000;
+  const maxDayOffset = Math.ceil(hours / 24) + 2;
+  const seen = new Set<string>();
+  const items: UpcomingAlarmOccurrence[] = [];
+
+  const readSnooze = (alarmId: string): number | undefined => {
+    if (!opts.snoozesByAlarmId) return undefined;
+    const raw = opts.snoozesByAlarmId instanceof Map
+      ? opts.snoozesByAlarmId.get(alarmId)
+      : (opts.snoozesByAlarmId as Record<string, number>)[alarmId];
+    return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
+  };
+
+  for (const record of records) {
+    if (!record || record.type !== 'alarm' || record.deletedAt || record.status !== 'active') continue;
+    if (opts.excludeIds?.has(record.id)) continue;
+    if (!record.payload || typeof record.payload !== 'object' || Array.isArray(record.payload)) continue;
+    const raw = record.payload as Record<string, unknown>;
+    if (typeof raw.time === 'string' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(raw.time)) continue;
+    const alarm = normalizeAlarmPayload(raw);
+    if (!alarm.enabled) continue;
+    const rev = alarmScheduleRevision(raw);
+    const skippedMap = activeSkippedOccurrencesMap(raw, rev);
+    const repeatSummary = formatRepeatDaysSummary(alarm.repeatDays, alarm.scheduleType, alarm.scheduleDate);
+    const [hh, mm] = alarm.time.split(':').map(Number);
+    const hour = Number.isFinite(hh) ? hh : 7;
+    const minute = Number.isFinite(mm) ? mm : 0;
+
+    // 1. Optional active snooze falling inside the window
+    const snoozeAtMs = readSnooze(record.id);
+    if (snoozeAtMs !== undefined && snoozeAtMs > nowMs && snoozeAtMs <= endMs) {
+      const sKey = snoozeOccurrenceKey(snoozeAtMs);
+      const skipEntry = skippedMap.get(sKey);
+      const isSkipped = Boolean(skipEntry);
+      if (!isSkipped || opts.includeSkipped) {
+        const occurrenceId = `${record.id}|${sKey}`;
+        if (!seen.has(occurrenceId)) {
+          seen.add(occurrenceId);
+          const sDate = new Date(snoozeAtMs);
+          items.push({
+            occurrenceId,
+            alarmId: record.id,
+            title: record.title || 'Alarm',
+            time: parseLocalTimeHHMM(sDate),
+            dateIso: parseLocalDateIso(sDate),
+            localKey: sKey,
+            atMs: snoozeAtMs,
+            remainingMs: snoozeAtMs - nowMs,
+            countdownText: formatCountdownMs(snoozeAtMs - nowMs),
+            scheduleType: alarm.scheduleType ?? 'recurring',
+            repeatSummary,
+            profile: alarm.profile,
+            notes: alarm.notes,
+            isSnoozed: true,
+            isSkipped,
+            canUndoSkip: isSkipped && snoozeAtMs > nowMs,
+            ...(skipEntry ? { skippedAtMs: skipEntry.skippedAtMs } : {}),
+            revision: rev,
+          });
+        }
+      }
+    }
+
+    // 2. Scheduled one-time or recurring occurrences in `(nowMs, endMs]`
+    if (alarm.scheduleType === 'once') {
+      let target: Date | null = null;
+      let dateIso = '';
+      if (alarm.scheduleDate && /^\d{4}-\d{2}-\d{2}$/.test(alarm.scheduleDate)) {
+        const [y, m, d] = alarm.scheduleDate.split('-').map(Number);
+        const dt = new Date(y, m - 1, d, hour, minute, 0, 0);
+        if (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) {
+          target = dt;
+          dateIso = alarm.scheduleDate;
+        }
+      } else {
+        const dt = new Date(now);
+        dt.setHours(hour, minute, 0, 0);
+        if (dt.getTime() <= nowMs) dt.setDate(dt.getDate() + 1);
+        target = dt;
+        dateIso = parseLocalDateIso(dt);
+      }
+      if (target) {
+        const atMs = target.getTime();
+        if (atMs > nowMs && atMs <= endMs) {
+          const localKey = alarmOccurrenceKey(dateIso, alarm.time);
+          const skipEntry = skippedMap.get(localKey);
+          const isSkipped = Boolean(skipEntry) || Boolean(alarm.skipNext);
+          if (!isSkipped || opts.includeSkipped) {
+            const occurrenceId = `${record.id}|${localKey}`;
+            if (!seen.has(occurrenceId)) {
+              seen.add(occurrenceId);
+              items.push({
+                occurrenceId,
+                alarmId: record.id,
+                title: record.title || 'Alarm',
+                time: alarm.time,
+                dateIso,
+                localKey,
+                atMs,
+                remainingMs: atMs - nowMs,
+                countdownText: formatCountdownMs(atMs - nowMs),
+                scheduleType: 'once',
+                repeatSummary,
+                profile: alarm.profile,
+                notes: alarm.notes,
+                isSnoozed: false,
+                isSkipped,
+                canUndoSkip: Boolean(skipEntry) && atMs > nowMs,
+                ...(skipEntry ? { skippedAtMs: skipEntry.skippedAtMs } : {}),
+                revision: rev,
+              });
+            }
+          }
+        }
+      }
+      continue;
+    }
+
+    const allowedDays = alarm.repeatDays && alarm.repeatDays.length > 0 ? alarm.repeatDays : [0, 1, 2, 3, 4, 5, 6];
+    let consumedLegacySkipNext = false;
+    let lastDateIso: string | null = null;
+    for (let offset = 0; offset <= maxDayOffset; offset++) {
+      const cand = new Date(now);
+      cand.setDate(now.getDate() + offset);
+      cand.setHours(hour, minute, 0, 0);
+      const atMs = cand.getTime();
+      if (atMs <= nowMs) continue;
+      if (atMs > endMs) break;
+      if (!allowedDays.includes(cand.getDay())) continue;
+      const dateIso = parseLocalDateIso(cand);
+      if (lastDateIso === dateIso) continue;
+      lastDateIso = dateIso;
+      const localKey = alarmOccurrenceKey(dateIso, alarm.time);
+      const skipEntry = skippedMap.get(localKey);
+      let isSkipped = Boolean(skipEntry);
+      if (!isSkipped && alarm.skipNext && !consumedLegacySkipNext) {
+        consumedLegacySkipNext = true;
+        isSkipped = true;
+      }
+      if (isSkipped && !opts.includeSkipped) continue;
+      const occurrenceId = `${record.id}|${localKey}`;
+      if (seen.has(occurrenceId)) continue;
+      seen.add(occurrenceId);
+      items.push({
+        occurrenceId,
+        alarmId: record.id,
+        title: record.title || 'Alarm',
+        time: alarm.time,
+        dateIso,
+        localKey,
+        atMs,
+        remainingMs: atMs - nowMs,
+        countdownText: formatCountdownMs(atMs - nowMs),
+        scheduleType: 'recurring',
+        repeatSummary,
+        profile: alarm.profile,
+        notes: alarm.notes,
+        isSnoozed: false,
+        isSkipped,
+        canUndoSkip: Boolean(skipEntry) && atMs > nowMs,
+        ...(skipEntry ? { skippedAtMs: skipEntry.skippedAtMs } : {}),
+        revision: rev,
+      });
+    }
+  }
+
+  return items.sort((a, b) =>
+    a.atMs - b.atMs || a.alarmId.localeCompare(b.alarmId) || a.localKey.localeCompare(b.localKey)
+  );
 }
 
 export interface AlarmTimingSample {

@@ -10,21 +10,37 @@
 // - A completion older than the newest one only fills history (`historical: true`). It never moves the schedule and
 //   never counts toward on-time statistics.
 // - Skips are kept apart from completions and never count as done work.
-import { computeNextChoreDueDate } from './recurrence';
+import {
+  addCalendarIntervalIso,
+  CHORE_INTERVAL_MAX,
+  computeNextChoreDueDate,
+  formatChoreDuration,
+  isChoreIntervalUnit,
+  resolveEffectiveChoreSnooze,
+} from './recurrence';
 import { addDaysIso, diffDaysIso } from './temporal';
 import type {
   ChoreCompletionEntry,
   ChoreDeletedCompletionEntry,
+  ChoreIntervalUnit,
   ChorePayload,
   ChoreRescheduleEntry,
   ChoreSkipEntry,
+  ModuleCustomizationPrefs,
 } from './types';
 
 export const MAX_RESCHEDULE_LOG = 50;
 export const MAX_SKIP_LOG = 200;
 export const MAX_DELETED_COMPLETIONS = 500;
 
-export type ChoreChangeRefusal = 'invalid_date' | 'future_date' | 'duplicate_date' | 'not_found' | 'invalid_time';
+export type ChoreChangeRefusal =
+  | 'invalid_date'
+  | 'future_date'
+  | 'past_date'
+  | 'invalid_interval'
+  | 'duplicate_date'
+  | 'not_found'
+  | 'invalid_time';
 
 export type ChorePlanResult<T = Record<string, never>> =
   | ({ ok: true; payload: ChorePayload } & T)
@@ -318,6 +334,128 @@ export function planChoreSkip(chore: ChorePayload, input: { today: string; nowIs
   };
 }
 
+export type PlanChoreSnoozeInput =
+  | {
+      mode: 'default';
+      today: string;
+      globalPrefs?: Partial<Pick<ModuleCustomizationPrefs, 'defaultChoreSnoozeValue' | 'defaultChoreSnoozeUnit'>>;
+      requestId?: string;
+    }
+  | {
+      mode: 'custom';
+      today: string;
+      value: number;
+      unit: ChoreIntervalUnit;
+      saveAsDefault?: boolean;
+      requestId?: string;
+    }
+  | {
+      mode: 'until';
+      today: string;
+      untilDate: string;
+      requestId?: string;
+    }
+  | {
+      mode: 'clear';
+      today: string;
+      requestId?: string;
+    };
+
+/**
+ * Pure chore snooze planner (Prompt 2.4-F1).
+ *
+ * Anchor policy (consistent and explicit):
+ * - Anchor = `max(effectiveChoreDueDate(chore), today)`, so:
+ *   - overdue / due-today chores snooze forward from `today`;
+ *   - future unsnoozed chores snooze forward from `nextDueDate`;
+ *   - intentional repeated snoozes advance forward from the active `snoozedUntil` date.
+ * - Idempotency: supplying the same `requestId` as `chore.lastSnoozeRequestId` returns a no-op (`deduplicated: true`)
+ *   so duplicate delivery never applies cumulative delays.
+ * - Snoozing NEVER changes permanent recurrence (`nextDueDate`, `intervalDays`, `intervalValue`, `intervalUnit`, `recurrenceAnchorDay`).
+ */
+export function planChoreSnooze(
+  chore: ChorePayload,
+  input: PlanChoreSnoozeInput
+): ChorePlanResult<{ snoozedUntil: string | null; deduplicated: boolean; label: string }> {
+  if (input.requestId && chore.lastSnoozeRequestId === input.requestId) {
+    return {
+      ok: true,
+      payload: chore,
+      snoozedUntil: chore.snoozedUntil ?? null,
+      deduplicated: true,
+      label: chore.snoozeReason ?? 'Snoozed',
+    };
+  }
+  if (!isValidIsoDate(input.today)) return { ok: false, reason: 'invalid_date' };
+  if (input.mode === 'clear') {
+    return {
+      ok: true,
+      snoozedUntil: null,
+      deduplicated: false,
+      label: 'Snooze cleared',
+      payload: {
+        ...chore,
+        snoozedUntil: null,
+        snoozeReason: undefined,
+        ...(input.requestId ? { lastSnoozeRequestId: input.requestId } : {}),
+      },
+    };
+  }
+  const eff = effectiveChoreDueDate(chore);
+  const anchor = eff && isValidIsoDate(eff) && eff > input.today ? eff : input.today;
+
+  if (input.mode === 'until') {
+    if (!isValidIsoDate(input.untilDate)) return { ok: false, reason: 'invalid_date' };
+    if (input.untilDate < input.today) return { ok: false, reason: 'past_date' };
+    const reason = `Snoozed until ${input.untilDate}`;
+    return {
+      ok: true,
+      snoozedUntil: input.untilDate,
+      deduplicated: false,
+      label: reason,
+      payload: {
+        ...chore,
+        snoozedUntil: input.untilDate,
+        snoozeReason: reason,
+        ...(input.requestId ? { lastSnoozeRequestId: input.requestId } : {}),
+      },
+    };
+  }
+
+  let value: number;
+  let unit: ChoreIntervalUnit;
+  if (input.mode === 'default') {
+    const resolved = resolveEffectiveChoreSnooze(chore, input.globalPrefs);
+    value = resolved.value;
+    unit = resolved.unit;
+  } else {
+    if (!isChoreIntervalUnit(input.unit)) return { ok: false, reason: 'invalid_interval' };
+    const max = CHORE_INTERVAL_MAX[input.unit];
+    if (typeof input.value !== 'number' || !Number.isInteger(input.value) || input.value < 1 || input.value > max) {
+      return { ok: false, reason: 'invalid_interval' };
+    }
+    value = input.value;
+    unit = input.unit;
+  }
+
+  const targetDate = addCalendarIntervalIso(anchor, value, unit);
+  const label = `Snoozed ${formatChoreDuration(value, unit)}`;
+  const saveDefault = input.mode === 'custom' && Boolean(input.saveAsDefault);
+  return {
+    ok: true,
+    snoozedUntil: targetDate,
+    deduplicated: false,
+    label,
+    payload: {
+      ...chore,
+      snoozedUntil: targetDate,
+      snoozeReason: label,
+      ...(saveDefault ? { snoozeMode: 'custom' as const, snoozeValue: value, snoozeUnit: unit } : {}),
+      ...(input.requestId ? { lastSnoozeRequestId: input.requestId } : {}),
+    },
+  };
+}
+
 /** Whether a chore should remind on `today` (respects pause, per-chore opt-out and snooze). */
 export function isChoreDueForReminder(chore: ChorePayload, today: string): boolean {
   if (chore.paused || chore.notifyEnabled === false) return false;
@@ -327,6 +465,8 @@ export function isChoreDueForReminder(chore: ChorePayload, today: string): boole
 export function describeChoreRefusal(reason: ChoreChangeRefusal): string {
   switch (reason) {
     case 'future_date': return 'That date is in the future. Record completions on or before today; use Reschedule to plan ahead.';
+    case 'past_date': return 'Choose today or a future date to snooze until.';
+    case 'invalid_interval': return 'Enter a valid positive whole number and unit (days, weeks, months, or years).';
     case 'duplicate_date': return 'A completion is already recorded on that date. Edit it in History instead.';
     case 'invalid_time': return 'Enter the time as HH:MM, or leave it blank.';
     case 'not_found': return 'That completion no longer exists. It may have been changed on another device.';

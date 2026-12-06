@@ -113,7 +113,7 @@ describe('Prompt 2.2 form integration: planning', () => {
     const el = await mount(<ChoresView />, e => expect(e.querySelector('#dp-chore-add-form')).not.toBeNull());
     const form = el.querySelector('#dp-chore-add-form') as HTMLFormElement;
     await act(async () => { setInput(field(form, 'Chore name'), 'Water plants'); });
-    const interval = field(form, 'Repeat every (days)');
+    const interval = field(form, 'Repeat every');
 
     await typeAndLeave(interval, '', '0');
     expect(alertText(interval)).toBe('Enter a number from 1 to 3,650.');

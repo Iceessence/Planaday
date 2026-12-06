@@ -34,9 +34,15 @@ import { musicPlayer } from '../../core/musicPlayer';
 import { fetchPlaylistDetail, getServersForActiveProfile } from '../../core/navidrome';
 import { getOfflineProfileScope } from '../../core/offlineMusic';
 import {
+  activeSkippedOccurrencesMap,
+  alarmOccurrenceKey,
+  alarmScheduleRevision,
   computeNextAlarmTrigger,
+  computeUpcomingAlarmsInWindow,
   formatRepeatDaysSummary,
+  getSkippedOneTimeOccurrence,
   normalizeAlarmPayload,
+  normalizeUpcomingAlarmWindowHours,
 } from '../../core/alarmSchedule';
 import {
   checkNativeExactAlarmStatus,
@@ -47,7 +53,16 @@ import {
   setLiveStopwatchSnapshot,
   syncPushConfigToServer,
 } from '../../core/nativeAlarms';
-import { getAlarmDiagnostics, reconcileAlarms, subscribeAlarmDiagnostics } from '../../core/alarmAuthority';
+import {
+  getAlarmDiagnostics,
+  getNativeAlarmSnoozes,
+  reconcileAlarms,
+  skipAlarmOccurrence,
+  subscribeAlarmDiagnostics,
+  subscribeAlarmSnoozes,
+  undoSkipAlarmOccurrence,
+} from '../../core/alarmAuthority';
+import { subscribeActionRequests, takePendingActionRequest } from '../../core/registry/actionRegistry';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
@@ -212,6 +227,47 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     openedFingerprint: null,
   }));
   const [menuAlarmId, setMenuAlarmId] = useState<string | null>(null);
+  const [alarmSubView, setAlarmSubView] = useState<'all' | 'upcoming'>(() => {
+    if (typeof window === 'undefined') return 'all';
+    if (window.location.hash.includes('section=upcoming')) return 'upcoming';
+    try {
+      if (window.sessionStorage.getItem('planaday:alarms-open-upcoming') === '1') {
+        window.sessionStorage.removeItem('planaday:alarms-open-upcoming');
+        return 'upcoming';
+      }
+    } catch { /* ignore */ }
+    return 'all';
+  });
+  const [alarmSnoozes, setAlarmSnoozes] = useState<Map<string, number>>(() => getNativeAlarmSnoozes());
+  const [busyOccurrenceKey, setBusyOccurrenceKey] = useState<string | null>(null);
+  useEffect(() => subscribeAlarmSnoozes(() => setAlarmSnoozes(getNativeAlarmSnoozes())), []);
+  useEffect(() => {
+    const consumeUpcoming = () => {
+      try { window.sessionStorage.removeItem('planaday:alarms-open-upcoming'); } catch { /* ignore */ }
+      setTab('alarms');
+      setAlarmSubView('upcoming');
+    };
+    const pendingReq = takePendingActionRequest((id) => id === 'time.upcomingAlarms');
+    if (pendingReq) consumeUpcoming();
+    const unsubAction = subscribeActionRequests((req) => {
+      if (req.id === 'time.upcomingAlarms') {
+        consumeUpcoming();
+        return true;
+      }
+      return false;
+    });
+    const onShowUpcoming = () => consumeUpcoming();
+    const onHash = () => {
+      if (window.location.hash.includes('section=upcoming')) consumeUpcoming();
+    };
+    window.addEventListener('planaday:alarms-show-upcoming', onShowUpcoming);
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      unsubAction();
+      window.removeEventListener('planaday:alarms-show-upcoming', onShowUpcoming);
+      window.removeEventListener('hashchange', onHash);
+    };
+  }, []);
 
   // Alarm Sort & Filter state
   const [alarmSearch, setAlarmSearch] = useState('');
@@ -325,17 +381,91 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     });
   }, [alarms, alarmSearch, alarmFilterChip, alarmProfileFilter, alarmSortBy, alarmSortDir, now]);
 
+  const upcomingWindowHours = normalizeUpcomingAlarmWindowHours(settings.notificationPrefs.upcomingAlarmWindowHours);
+  const alarmPrivacyPrivate = settings.notificationPrefs.categoryPrefs?.alarms?.detailLevel === 'private';
+  const upcomingOccurrencesAll = useMemo(
+    () => computeUpcomingAlarmsInWindow(alarms, now, upcomingWindowHours, { snoozesByAlarmId: alarmSnoozes, includeSkipped: true }),
+    [alarms, now, upcomingWindowHours, alarmSnoozes],
+  );
+  const activeUpcomingOccurrences = useMemo(
+    () => upcomingOccurrencesAll.filter((item) => !item.isSkipped),
+    [upcomingOccurrencesAll],
+  );
+  const skippedUpcomingOccurrences = useMemo(
+    () => upcomingOccurrencesAll.filter((item) => item.isSkipped),
+    [upcomingOccurrencesAll],
+  );
+
+  const handleSkipOccurrence = async (alarmId: string, title: string, localKey: string, atMs: number, timeLabel: string) => {
+    const opKey = `${alarmId}|${localKey}`;
+    if (busyOccurrenceKey === opKey) return;
+    setBusyOccurrenceKey(opKey);
+    try {
+      const res = await skipAlarmOccurrence(alarmId, localKey, atMs);
+      if (!res.ok) {
+        if (res.reason === 'currently_ringing') {
+          pushToast('This alarm is ringing right now — use Dismiss or Snooze instead.', { tone: 'warn' });
+        } else if (res.reason === 'expired') {
+          pushToast('That occurrence has already passed.', { tone: 'warn' });
+        } else {
+          pushToast('Could not skip that occurrence.', { tone: 'warn' });
+        }
+        return;
+      }
+      if (!res.changed) {
+        pushToast(`Already skipped "${title}" (${timeLabel}).`);
+        return;
+      }
+      pushToast(`Skipped "${title}" at ${timeLabel}. Future occurrences stay scheduled.`, { canUndo: true });
+    } finally {
+      setBusyOccurrenceKey((cur) => (cur === opKey ? null : cur));
+    }
+  };
+
+  const handleUndoSkipOccurrence = async (alarmId: string, title: string, localKey: string, atMs: number, timeLabel: string) => {
+    const opKey = `${alarmId}|${localKey}`;
+    if (busyOccurrenceKey === opKey) return;
+    setBusyOccurrenceKey(opKey);
+    try {
+      const res = await undoSkipAlarmOccurrence(alarmId, localKey, atMs);
+      if (!res.ok) {
+        pushToast(
+          res.reason === 'expired'
+            ? `Cannot undo skip — "${title}" (${timeLabel}) has already passed.`
+            : 'That occurrence is no longer skipped.',
+          { tone: 'warn' },
+        );
+        return;
+      }
+      pushToast(`Restored "${title}" at ${timeLabel}.`, { canUndo: true });
+    } finally {
+      setBusyOccurrenceKey((cur) => (cur === opKey ? null : cur));
+    }
+  };
+
   const nextUpcomingAlarm = useMemo(() => {
-    let best: { alarm: LifeRecord; time: string; trigger: NonNullable<ReturnType<typeof computeNextAlarmTrigger>> } | null = null;
+    let best: { alarm: LifeRecord; time: string; trigger: NonNullable<ReturnType<typeof computeNextAlarmTrigger>>; isSnoozed?: boolean } | null = null;
     for (const a of alarms) {
       const trigger = computeNextAlarmTrigger(a.payload as Record<string, unknown>, now);
-      if (!trigger) continue;
-      if (!best || trigger.nextFireMs < best.trigger.nextFireMs) {
+      if (trigger && (!best || trigger.nextFireMs < best.trigger.nextFireMs)) {
         best = { alarm: a, time: normalizeAlarmPayload(a.payload as Record<string, unknown>).time, trigger };
+      }
+      const snz = alarmSnoozes.get(a.id);
+      if (snz && snz > now.getTime() && (!best || snz < best.trigger.nextFireMs)) {
+        const sd = new Date(snz);
+        const sTime = `${String(sd.getHours()).padStart(2, '0')}:${String(sd.getMinutes()).padStart(2, '0')}`;
+        const sIso = `${sd.getFullYear()}-${String(sd.getMonth() + 1).padStart(2, '0')}-${String(sd.getDate()).padStart(2, '0')}`;
+        const diffMin = Math.max(1, Math.ceil((snz - now.getTime()) / 60000));
+        best = {
+          alarm: a,
+          time: sTime,
+          trigger: { nextFireMs: snz, dateIso: sIso, countdownText: diffMin >= 60 ? `in ${Math.floor(diffMin / 60)}h ${diffMin % 60}m` : `in ${diffMin}m` },
+          isSnoozed: true,
+        };
       }
     }
     return best;
-  }, [alarms, now]);
+  }, [alarms, now, alarmSnoozes]);
 
   const openCreateAlarm = () => {
     setAlarmSheet({
@@ -384,11 +514,15 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     };
 
     if (editingId) {
-      await updateRecord(editingId, (c) => ({
-        ...c,
-        title,
-        payload: { ...c.payload, ...payload },
-      }));
+      await updateRecord(editingId, (c) => {
+        const prevRaw = (c.payload ?? {}) as Record<string, unknown>;
+        const nextRaw: Record<string, unknown> = { ...prevRaw, ...payload };
+        if (alarmScheduleRevision(prevRaw) !== alarmScheduleRevision(nextRaw)) {
+          delete nextRaw.skippedOccurrences;
+          delete nextRaw.unskippedOccurrences;
+        }
+        return { ...c, title, payload: nextRaw };
+      });
       pushToast(`Updated alarm "${title}" (${draft.time})`);
     } else {
       const created = await createRecord('alarm', title, payload);
@@ -729,37 +863,241 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       {/* --- TAB 2: SMART ALARMS & WAKE-UP ROUTINES --- */}
       {tab === 'alarms' && (
         <div className="dp-stack dp-alarms-stage" data-testid="alarms-tab-panel">
-          {mp.showNextAlarmCountdown && (
+          {/* Sub-view switch: All Alarms vs dedicated Upcoming Alarms (rolling 12h default) */}
+          <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }} role="group" aria-label="Alarm views">
+              <button
+                type="button"
+                aria-pressed={alarmSubView === 'all'}
+                data-testid="alarms-subtab-all"
+                className={`dp-btn dp-btn-sm ${alarmSubView === 'all' ? 'dp-btn-primary' : ''}`}
+                onClick={() => setAlarmSubView('all')}
+              >
+                All alarms ({alarms.length})
+              </button>
+              <button
+                type="button"
+                aria-pressed={alarmSubView === 'upcoming'}
+                data-testid="alarms-subtab-upcoming"
+                data-action="time.upcomingAlarms"
+                className={`dp-btn dp-btn-sm ${alarmSubView === 'upcoming' ? 'dp-btn-primary' : ''}`}
+                onClick={() => setAlarmSubView('upcoming')}
+              >
+                <Clock size={14} aria-hidden="true" /> Upcoming (next {upcomingWindowHours}h)
+                {activeUpcomingOccurrences.length > 0 ? ` · ${activeUpcomingOccurrences.length}` : ''}
+              </button>
+            </div>
+            {alarmSubView === 'upcoming' && (
+              <button
+                type="button"
+                className="dp-btn dp-btn-sm"
+                onClick={() => setAlarmSubView('all')}
+              >
+                Back to all alarms
+              </button>
+            )}
+          </div>
+
+          {mp.showNextAlarmCountdown && alarmSubView === 'all' && (
             <div className="dp-card dp-between" style={{ padding: '10px 14px', background: 'var(--dp-highlight)', color: 'var(--dp-on-highlight)', flexWrap: 'wrap', gap: 8 }}>
               <div className="dp-row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <AlarmClock size={16} />
                 {nextUpcomingAlarm ? (
                   <span>
-                    <strong>Next Alarm: {nextUpcomingAlarm.alarm.title}</strong> at{' '}
+                    <strong>{nextUpcomingAlarm.isSnoozed ? 'Snoozed Alarm' : 'Next Alarm'}: {alarmPrivacyPrivate ? 'Upcoming alarm' : nextUpcomingAlarm.alarm.title}</strong> at{' '}
                     <strong>{formatTimeDisplay(nextUpcomingAlarm.time, settings.timeFormat)}</strong> ({nextUpcomingAlarm.trigger.dateIso === logicalToday ? 'Today' : nextUpcomingAlarm.trigger.dateIso}) · Rings{' '}
                     <strong>{nextUpcomingAlarm.trigger.countdownText}</strong>
+                    {activeUpcomingOccurrences.length > 1 && (
+                      <> · <span>{activeUpcomingOccurrences.length} in next {upcomingWindowHours}h</span></>
+                    )}
                   </span>
                 ) : (
                   <span>No enabled upcoming alarms scheduled.</span>
                 )}
               </div>
-              <button
-                type="button"
-                className={`dp-btn dp-btn-sm ${settings.notificationPrefs.persistentUpcomingAlarmNotification ? 'dp-btn-primary' : ''}`}
-                onClick={() =>
-                  void patchSettings({
-                    notificationPrefs: {
-                      ...settings.notificationPrefs,
-                      persistentUpcomingAlarmNotification: !settings.notificationPrefs.persistentUpcomingAlarmNotification,
-                    },
-                  })
-                }
-              >
-                {settings.notificationPrefs.persistentUpcomingAlarmNotification ? '📌 Pinned to Lock Screen ✓' : '📌 Pin Next Alarm Notification'}
-              </button>
+              <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="dp-btn dp-btn-sm"
+                  onClick={() => setAlarmSubView('upcoming')}
+                >
+                  Manage upcoming ({activeUpcomingOccurrences.length})
+                </button>
+                <button
+                  type="button"
+                  className={`dp-btn dp-btn-sm ${settings.notificationPrefs.persistentUpcomingAlarmNotification ? 'dp-btn-primary' : ''}`}
+                  onClick={() =>
+                    void patchSettings({
+                      notificationPrefs: {
+                        ...settings.notificationPrefs,
+                        persistentUpcomingAlarmNotification: !settings.notificationPrefs.persistentUpcomingAlarmNotification,
+                      },
+                    })
+                  }
+                >
+                  {settings.notificationPrefs.persistentUpcomingAlarmNotification
+                    ? `📌 ${upcomingWindowHours}h Notification On ✓`
+                    : `📌 Notify Upcoming (${upcomingWindowHours}h)`}
+                </button>
+              </div>
             </div>
           )}
 
+          {/* Dedicated Upcoming Alarms management interface (deep-linked from Android notification tap) */}
+          {alarmSubView === 'upcoming' ? (
+            <div className="dp-stack" style={{ gap: 10 }} data-testid="upcoming-alarms-panel" role="region" aria-label={`Upcoming alarms in the next ${upcomingWindowHours} hours`}>
+              <div className="dp-card dp-stack" style={{ padding: '12px 14px', gap: 6 }}>
+                <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem' }}>
+                      Upcoming Alarms — Next {upcomingWindowHours} {upcomingWindowHours === 1 ? 'hour' : 'hours'}
+                    </h3>
+                    <p className="dp-muted" style={{ margin: '2px 0 0', fontSize: '0.82rem' }}>
+                      {activeUpcomingOccurrences.length === 0
+                        ? `No unskipped alarm occurrences scheduled in the next ${upcomingWindowHours} hours.`
+                        : `${activeUpcomingOccurrences.length} scheduled occurrence${activeUpcomingOccurrences.length === 1 ? '' : 's'}. “Skip this one” skips only that single ring and keeps repeating alarms enabled.`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={`dp-btn dp-btn-sm ${settings.notificationPrefs.persistentUpcomingAlarmNotification ? 'dp-btn-primary' : ''}`}
+                    onClick={() =>
+                      void patchSettings({
+                        notificationPrefs: {
+                          ...settings.notificationPrefs,
+                          persistentUpcomingAlarmNotification: !settings.notificationPrefs.persistentUpcomingAlarmNotification,
+                        },
+                      })
+                    }
+                  >
+                    {settings.notificationPrefs.persistentUpcomingAlarmNotification
+                      ? 'Overview Notification: On'
+                      : 'Overview Notification: Off'}
+                  </button>
+                </div>
+                {runtimeInfo.platform !== 'capacitor-native' && (
+                  <p className="dp-muted" style={{ margin: 0, fontSize: '0.76rem' }}>
+                    Platform note: On Android, grouped notifications include native per-occurrence &ldquo;Skip this one&rdquo; action buttons even while the app is closed. On Windows and web browsers, OS notifications are informational while running; use the buttons below to skip or restore occurrences.
+                  </p>
+                )}
+              </div>
+
+              {activeUpcomingOccurrences.length === 0 ? (
+                <StateMessage
+                  kind="empty"
+                  title={`All clear for the next ${upcomingWindowHours} hours`}
+                  detail="Enabled alarms whose next ring falls within this window appear here in chronological order."
+                  action={
+                    <div className="dp-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                      <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={openCreateAlarm}>
+                        <Plus size={14} aria-hidden="true" /> Add Alarm
+                      </button>
+                      <button type="button" className="dp-btn dp-btn-sm" onClick={() => setAlarmSubView('all')}>
+                        View all alarms
+                      </button>
+                    </div>
+                  }
+                />
+              ) : (
+                <div className="dp-stack" style={{ gap: 8 }} data-testid="upcoming-alarm-list">
+                  {activeUpcomingOccurrences.map((occ) => {
+                    const sourceAlarm = alarms.find((a) => a.id === occ.alarmId);
+                    const formattedTime = formatTimeDisplay(occ.time, settings.timeFormat);
+                    const displayTitle = alarmPrivacyPrivate ? 'Upcoming alarm' : occ.title;
+                    const dayTag = occ.dateIso === logicalToday ? 'Today' : occ.dateIso;
+                    const busy = busyOccurrenceKey === occ.occurrenceId;
+                    return (
+                      <div
+                        key={occ.occurrenceId}
+                        data-testid={`upcoming-occ-${occ.alarmId}-${occ.localKey}`}
+                        className="dp-card dp-between"
+                        style={{ padding: '12px 14px', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}
+                      >
+                        <div className="dp-stack" style={{ gap: 4, minWidth: 0, flex: '1 1 200px' }}>
+                          <div className="dp-row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
+                            <span className="dp-alarm-time" style={{ fontSize: '1.35rem' }}>{formattedTime}</span>
+                            <strong style={{ fontSize: '0.96rem', overflowWrap: 'anywhere' }}>{displayTitle}</strong>
+                            {occ.isSnoozed && <span className="dp-pill highlight">Snoozed</span>}
+                          </div>
+                          <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap', fontSize: '0.8rem' }}>
+                            <span className="dp-pill" style={{ background: 'color-mix(in oklch, var(--dp-ok) 15%, var(--dp-surface))' }}>
+                              Rings {occ.countdownText}
+                            </span>
+                            <span className="dp-pill">{dayTag}</span>
+                            <span className="dp-pill highlight">{occ.repeatSummary}</span>
+                            {occ.scheduleType === 'once' && <span className="dp-muted">One-time</span>}
+                          </div>
+                        </div>
+                        <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="dp-btn dp-btn-sm"
+                            disabled={busy}
+                            aria-label={`Skip this one: ${displayTitle} at ${formattedTime} (${dayTag})`}
+                            onClick={() => void handleSkipOccurrence(occ.alarmId, occ.title, occ.localKey, occ.atMs, formattedTime)}
+                          >
+                            <SkipForward size={14} aria-hidden="true" /> Skip this one
+                          </button>
+                          {sourceAlarm && (
+                            <button
+                              type="button"
+                              className="dp-btn dp-btn-sm"
+                              aria-label={`Edit alarm ${displayTitle}`}
+                              onClick={() => openEditAlarm(sourceAlarm)}
+                            >
+                              <Edit3 size={14} aria-hidden="true" /> Edit
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {skippedUpcomingOccurrences.length > 0 && (
+                <div className="dp-stack" style={{ gap: 6, marginTop: 4 }} data-testid="skipped-upcoming-list">
+                  <h4 style={{ margin: 0, fontSize: '0.9rem' }} className="dp-muted">
+                    Skipped in this window ({skippedUpcomingOccurrences.length})
+                  </h4>
+                  {skippedUpcomingOccurrences.map((occ) => {
+                    const formattedTime = formatTimeDisplay(occ.time, settings.timeFormat);
+                    const displayTitle = alarmPrivacyPrivate ? 'Upcoming alarm' : occ.title;
+                    const dayTag = occ.dateIso === logicalToday ? 'Today' : occ.dateIso;
+                    const busy = busyOccurrenceKey === occ.occurrenceId;
+                    const canUndo = occ.canUndoSkip && occ.atMs > Date.now();
+                    return (
+                      <div
+                        key={`sk-${occ.occurrenceId}`}
+                        data-testid={`skipped-occ-${occ.alarmId}-${occ.localKey}`}
+                        className="dp-card dp-between"
+                        style={{ padding: '10px 14px', gap: 10, flexWrap: 'wrap', opacity: 0.82 }}
+                      >
+                        <div className="dp-row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span style={{ textDecoration: 'line-through', fontFamily: 'var(--dp-font-mono)', fontWeight: 600 }}>{formattedTime}</span>
+                          <strong>{displayTitle}</strong>
+                          <span className="dp-pill">Skipped ({dayTag})</span>
+                          <span className="dp-muted" style={{ fontSize: '0.78rem' }}>
+                            {occ.scheduleType === 'once' ? 'One-time occurrence skipped' : 'Repeating alarm stays enabled'}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="dp-btn dp-btn-sm"
+                          disabled={busy || !canUndo}
+                          aria-label={`Undo skip for ${displayTitle} at ${formattedTime}`}
+                          onClick={() => void handleUndoSkipOccurrence(occ.alarmId, occ.title, occ.localKey, occ.atMs, formattedTime)}
+                        >
+                          <RotateCcw size={13} aria-hidden="true" /> {canUndo ? 'Undo skip' : 'Passed'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+          <>
           {/* Alarm list — Google-Clock-style cards right at the top */}
           <div className="dp-stack" style={{ gap: 8 }} data-testid="alarm-card-list">
             {filteredSortedAlarms.length === 0 ? (
@@ -789,8 +1127,11 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
               />
             ) : (
               filteredSortedAlarms.map((a) => {
-                const p = normalizeAlarmPayload(a.payload as Record<string, unknown>);
-                const nextTrigger = computeNextAlarmTrigger(a.payload as Record<string, unknown>, now);
+                const rawPayload = a.payload as Record<string, unknown>;
+                const p = normalizeAlarmPayload(rawPayload);
+                const nextTrigger = computeNextAlarmTrigger(rawPayload, now);
+                const skippedOnce = getSkippedOneTimeOccurrence(rawPayload, now);
+                const activeSkipCount = activeSkippedOccurrencesMap(rawPayload).size;
                 return (
                   <div
                     key={a.id}
@@ -814,6 +1155,16 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                         </span>
                         {!p.enabled && <span className="dp-pill">Paused</span>}
                         {p.skipNext && <span className="dp-pill highlight">Skipping next</span>}
+                        {skippedOnce && (
+                          <span className="dp-pill" data-testid={`alarm-skipped-badge-${a.id}`}>
+                            Skipped (one-time)
+                          </span>
+                        )}
+                        {!skippedOnce && activeSkipCount > 0 && p.enabled && (
+                          <span className="dp-pill highlight">
+                            {activeSkipCount} skipped occurrence{activeSkipCount === 1 ? '' : 's'}
+                          </span>
+                        )}
                         {nextTrigger && (
                           <span className="dp-pill" style={{ background: 'color-mix(in oklch, var(--dp-ok) 15%, var(--dp-surface))' }}>
                             Rings {nextTrigger.countdownText}
@@ -1030,6 +1381,8 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
               </div>
             </div>
           </details>
+          </>
+          )}
 
           {isPhone && (
             <button data-action="time.createAlarm"
@@ -1050,7 +1403,14 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
             actions={
               menuAlarm
                 ? (() => {
-                    const mpPayload = normalizeAlarmPayload(menuAlarm.payload as Record<string, unknown>);
+                    const mpRaw = menuAlarm.payload as Record<string, unknown>;
+                    const mpPayload = normalizeAlarmPayload(mpRaw);
+                    const mpNext = computeNextAlarmTrigger(mpRaw, now);
+                    const mpSkippedOnce = getSkippedOneTimeOccurrence(mpRaw, now);
+                    const mpActiveSkips = Array.from(activeSkippedOccurrencesMap(mpRaw).values());
+                    const mpUndoCandidate = mpSkippedOnce
+                      ? (mpSkippedOnce.canUndo ? { key: mpSkippedOnce.entry.key, atMs: mpSkippedOnce.atMs } : null)
+                      : mpActiveSkips.map(s => ({ key: s.key, atMs: s.atMs ?? 0 })).find(s => s.atMs > now.getTime()) ?? null;
                     return [
                       {
                         id: 'test-ring',
@@ -1059,15 +1419,41 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                         icon: <Play size={18} />,
                         onSelect: () => triggerAlarmRing(menuAlarm),
                       },
-                      {
-                        id: 'skip-next',
-                        label: mpPayload.skipNext ? 'Unskip next occurrence' : 'Skip next occurrence',
-                        description: mpPayload.skipNext ? 'Resume the next scheduled ring' : 'Skip only the very next ring',
-                        icon: <SkipForward size={18} />,
-                        onSelect: () => {
-                          void updateRecord(menuAlarm.id, (c) => ({ ...c, payload: { ...c.payload, skipNext: !mpPayload.skipNext } }));
-                        },
-                      },
+                      ...(mpPayload.skipNext
+                        ? [{
+                            id: 'unskip-legacy',
+                            label: 'Unskip next occurrence',
+                            description: 'Resume the next scheduled ring',
+                            icon: <RotateCcw size={18} />,
+                            onSelect: () => {
+                              void updateRecord(menuAlarm.id, (c) => ({ ...c, payload: { ...c.payload, skipNext: false } }));
+                            },
+                          }]
+                        : mpNext
+                          ? [{
+                              id: 'skip-this-one',
+                              label: 'Skip this one',
+                              description: mpPayload.scheduleType === 'once'
+                                ? `Skip ${mpNext.dateIso} ${formatTimeDisplay(mpPayload.time, settings.timeFormat)} (one-time)`
+                                : `Skip ${mpNext.dateIso} only; repeating alarm stays enabled`,
+                              icon: <SkipForward size={18} />,
+                              onSelect: () => {
+                                const key = alarmOccurrenceKey(mpNext.dateIso, mpPayload.time);
+                                void handleSkipOccurrence(menuAlarm.id, menuAlarm.title, key, mpNext.nextFireMs, formatTimeDisplay(mpPayload.time, settings.timeFormat));
+                              },
+                            }]
+                          : []),
+                      ...(mpUndoCandidate
+                        ? [{
+                            id: 'undo-skip',
+                            label: 'Undo skip',
+                            description: `Restore skipped occurrence (${mpUndoCandidate.key.replace('T', ' ')})`,
+                            icon: <RotateCcw size={18} />,
+                            onSelect: () => {
+                              void handleUndoSkipOccurrence(menuAlarm.id, menuAlarm.title, mpUndoCandidate.key, mpUndoCandidate.atMs, formatTimeDisplay(mpPayload.time, settings.timeFormat));
+                            },
+                          }]
+                        : []),
                       {
                         id: 'edit',
                         label: 'Edit alarm',

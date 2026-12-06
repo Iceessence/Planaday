@@ -11,20 +11,30 @@ import {
   removeChoreCompletion,
   rescheduleChore,
   skipChoreOccurrence,
+  snoozeChore,
   type ChoreActionResult,
 } from '../../core/choreActions';
 import {
   describeChoreRefusal,
   describeCompletionTiming,
+  effectiveChoreDueDate,
   isValidIsoDate,
   planChoreCompletion,
   planChoreReschedule,
+  planChoreSnooze,
   previewSkipDueDate,
   sortCompletions,
   type ChoreRescheduleScope,
 } from '../../core/choreEngine';
+import {
+  CHORE_INTERVAL_MAX,
+  formatChoreCadence,
+  formatChoreDuration,
+  resolveEffectiveChoreSnooze,
+  resolveGlobalChoreSnooze,
+} from '../../core/recurrence';
 import { addDaysIso } from '../../core/temporal';
-import type { ChorePayload, LifeRecord } from '../../core/types';
+import type { ChoreIntervalUnit, ChorePayload, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
 
 const CALENDAR_MODES: ReadonlySet<ChorePayload['choreMode']> = new Set(['fixed', 'weekdays', 'monthly_nth']);
 
@@ -490,6 +500,186 @@ export const ChoreHistoryPanel: React.FC<ChoreHistoryPanelProps> = ({ chore, tod
           Show older entries ({rows.length - limit} more)
         </button>
       )}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Prompt 2.4-F1: Custom one-time snooze & "Snooze until..." exact date selector
+
+export interface ChoreSnoozePanelProps {
+  chore: LifeRecord<ChorePayload>;
+  today: string;
+  globalPrefs?: Partial<Pick<ModuleCustomizationPrefs, 'defaultChoreSnoozeValue' | 'defaultChoreSnoozeUnit'>>;
+  onSaved: (message: string) => void;
+  onCancel: () => void;
+}
+
+export const ChoreSnoozePanel: React.FC<ChoreSnoozePanelProps> = ({ chore, today, globalPrefs, onSaved, onCancel }) => {
+  const effective = useMemo(() => resolveEffectiveChoreSnooze(chore.payload, globalPrefs), [chore.payload, globalPrefs]);
+  const globalDefault = useMemo(() => resolveGlobalChoreSnooze(globalPrefs), [globalPrefs]);
+  const currentDue = effectiveChoreDueDate(chore.payload);
+  const activeSnooze = chore.payload.snoozedUntil && chore.payload.snoozedUntil > chore.payload.nextDueDate
+    ? chore.payload.snoozedUntil
+    : null;
+
+  const [tab, setTab] = useState<'duration' | 'until'>('duration');
+  const [value, setValue] = useState<number>(effective.value);
+  const [unit, setUnit] = useState<ChoreIntervalUnit>(effective.unit);
+  const [valueValid, setValueValid] = useState(true);
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
+  const [untilDate, setUntilDate] = useState<string>(() => addDaysIso(currentDue > today ? currentDue : today, 1));
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const preview = useMemo(() => {
+    if (tab === 'until') {
+      return planChoreSnooze(chore.payload, { mode: 'until', today, untilDate });
+    }
+    if (!valueValid) return { ok: false as const, reason: 'invalid_interval' as const };
+    return planChoreSnooze(chore.payload, { mode: 'custom', today, value, unit, saveAsDefault });
+  }, [tab, chore.payload, today, untilDate, value, unit, valueValid, saveAsDefault]);
+
+  const apply = async () => {
+    if (!preview.ok || saving) return;
+    setSaving(true);
+    setError('');
+    const res = tab === 'until'
+      ? await snoozeChore(chore.id, { mode: 'until', untilDate })
+      : await snoozeChore(chore.id, { mode: 'custom', value, unit, saveAsDefault });
+    setSaving(false);
+    if (!res.ok) {
+      setError(describeActionFailure(res));
+      return;
+    }
+    const savedNote = tab === 'duration' && saveAsDefault
+      ? ` (saved ${formatChoreDuration(value, unit)} as this chore's default snooze)`
+      : '';
+    onSaved(`Snoozed "${chore.title}" until ${friendlyChoreDate(res.snoozedUntil)}${savedNote}. Permanent schedule unchanged (${formatChoreCadence(chore.payload)}).`);
+  };
+
+  const clear = async () => {
+    if (saving) return;
+    setSaving(true);
+    const res = await snoozeChore(chore.id, { mode: 'clear' });
+    setSaving(false);
+    if (!res.ok) {
+      setError(describeActionFailure(res));
+      return;
+    }
+    onSaved(`Cleared snooze for "${chore.title}". Due ${friendlyChoreDate(res.nextDueDate)}.`);
+  };
+
+  return (
+    <div className="dp-stack" style={panelStyle} role="group" aria-label={`Snooze ${chore.title}`} data-testid={`chore-snooze-panel-${chore.id}`}>
+      <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+        <strong style={{ fontSize: '0.86rem' }}>Snooze &ldquo;{chore.title}&rdquo;</strong>
+        <span className="dp-muted" style={{ fontSize: '0.76rem' }}>
+          {effective.source === 'custom'
+            ? `Custom default: ${formatChoreDuration(effective.value, effective.unit)}`
+            : `Following global default (${formatChoreDuration(globalDefault.value, globalDefault.unit)})`}
+        </span>
+      </div>
+      <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }} role="tablist" aria-label="Snooze options">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'duration'}
+          className={`dp-btn dp-btn-sm ${tab === 'duration' ? 'dp-btn-primary' : ''}`}
+          onClick={() => { setTab('duration'); setError(''); }}
+        >
+          Custom duration
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'until'}
+          className={`dp-btn dp-btn-sm ${tab === 'until' ? 'dp-btn-primary' : ''}`}
+          onClick={() => { setTab('until'); setError(''); }}
+        >
+          Snooze until…
+        </button>
+      </div>
+
+      {tab === 'duration' ? (
+        <div className="dp-stack" style={{ gap: 8 }}>
+          <div className="dp-chore-form-grid">
+            <IntegerInput
+              className="dp-chore-field"
+              label="Snooze for"
+              min={1}
+              max={CHORE_INTERVAL_MAX[unit]}
+              value={value}
+              onCommit={(v) => { if (v !== null) { setValue(v); setError(''); } }}
+              onValidityChange={setValueValid}
+            />
+            <label className="dp-chore-field">
+              <span>Snooze unit</span>
+              <select
+                aria-label="Custom snooze unit"
+                className="dp-select"
+                value={unit}
+                onChange={(e) => {
+                  const nextUnit = e.target.value as ChoreIntervalUnit;
+                  setUnit(nextUnit);
+                  const max = CHORE_INTERVAL_MAX[nextUnit];
+                  if (value > max) setValue(max);
+                  setError('');
+                }}
+              >
+                <option value="days">{value === 1 ? 'Day' : 'Days'}</option>
+                <option value="weeks">{value === 1 ? 'Week' : 'Weeks'}</option>
+                <option value="months">{value === 1 ? 'Month' : 'Months'}</option>
+                <option value="years">{value === 1 ? 'Year' : 'Years'}</option>
+              </select>
+            </label>
+          </div>
+          <label className="dp-row" style={{ gap: 6, fontSize: '0.82rem', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={saveAsDefault}
+              onChange={(e) => setSaveAsDefault(e.target.checked)}
+            />
+            <span>Save {formatChoreDuration(value, unit)} as this chore&rsquo;s default snooze</span>
+          </label>
+        </div>
+      ) : (
+        <div className="dp-chore-form-grid">
+          <label className="dp-chore-field">
+            <span>Snooze until date</span>
+            <input
+              type="date"
+              className="dp-input"
+              min={today}
+              value={untilDate}
+              onChange={(e) => { setUntilDate(e.target.value); setError(''); }}
+            />
+          </label>
+        </div>
+      )}
+
+      <p className="dp-muted" role="status" style={{ margin: 0, fontSize: '0.8rem' }}>
+        {preview.ok
+          ? `Temporary due date becomes ${friendlyChoreDate(preview.snoozedUntil)}. Regular repeat (${formatChoreCadence(chore.payload)}) stays unchanged.`
+          : describeChoreRefusal(preview.reason)}
+      </p>
+      {activeSnooze && (
+        <span className="dp-muted" style={{ fontSize: '0.76rem' }}>
+          Currently snoozed until {friendlyChoreDate(activeSnooze)} (regular due {friendlyChoreDate(chore.payload.nextDueDate)}).
+        </span>
+      )}
+      {error && <p role="alert" style={{ margin: 0, fontSize: '0.8rem', color: 'var(--dp-danger)' }}>{error}</p>}
+      <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" disabled={!preview.ok || saving} onClick={() => void apply()}>
+          {tab === 'until' ? 'Snooze until date' : `Snooze ${formatChoreDuration(value, unit)}`}
+        </button>
+        {activeSnooze && (
+          <button type="button" className="dp-btn dp-btn-sm" disabled={saving} onClick={() => void clear()}>
+            Clear snooze
+          </button>
+        )}
+        <button type="button" className="dp-btn dp-btn-sm" onClick={onCancel}>Cancel</button>
+      </div>
     </div>
   );
 };

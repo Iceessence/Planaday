@@ -4,6 +4,31 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.6] — December 6, 2026 — Rolling 12-hour upcoming alarms, per-occurrence Skip this one, stale notification cleanup & Chores recurrence/snooze (Prompt 2.4-F1)
+
+- **Rolling upcoming alarms overview & dedicated management view:**
+  - Configurable 1–48 hour rolling window (defaulting to **12 hours**), chronologically listing enabled one-time, repeating, identical-time, after-midnight, and snoozed occurrences while excluding deleted, disabled, archived, completed, dismissed, invalid, duplicate, and skipped entries.
+  - Silent grouped Android notifications (summary + up to 20 independently actionable child notifications on `planaday_status`, separated from `ACTIVE_ALERT_GROUP`, respecting lock-screen privacy and never playing alarm sound) deep-linking directly to the in-app **Upcoming Alarms** view.
+  - Independent optional pre-alarm advance reminder (`alarmAdvanceReminderEnabled` / `alarmAdvanceReminderMin`, default 15 min) separated from the rolling overview.
+- **Individual occurrence `Skip this one` & Undo skip:**
+  - Every upcoming occurrence inside the window is independently skippable (not only the nearest) via native Android notification actions (including while the app is closed) and in-app buttons.
+  - Repeating alarms remain enabled with their next occurrence armed automatically; skipped one-time alarms display `Skipped (one-time)`. Undo skip restores future occurrences and refuses expired ones.
+  - Durable Format 3 native Android alarm ledger (`PlanadayAlarmLedger.java`, backward-compatible with Format 1 & Format 2) persists `skippedLocals` and `pendingSkips` across process death, reboot, and timezone shifts; deterministic LWW-per-key sync merge prevents late sync from resurrecting skipped occurrences.
+- **Stale upcoming alarm notification fix:**
+  - Replaced foreground-only JS 30-second polling (`LocalNotifications` slot `910004`, which froze at static `"Rings in 15m"` text when the app was closed) with event-driven native `PlanadayUpcomingAlarmNotifier` reconciliation that immediately cancels legacy slot `910004`, pre-alarm reminders, and obsolete child notifications on fire, dismiss, snooze, skip, edit, disable, delete, and reboot.
+- **Chores multi-unit calendar recurrence & snooze customization:**
+  - Supports `days`, `weeks`, `months`, and `years` with true UTC calendar arithmetic (no 30-day month or 365-day year approximations), month-end clamping (`Jan 31 + 1m → Feb 28/29`, `Mar 31 + 1m → Apr 30`), leap years (`Feb 29 + 1y → Feb 28`, `+ 4y → Feb 29`), Dec→Jan rollover, DST safety, and fixed anchor-day preservation (`Jan 31 → Feb 28 → Mar 31`).
+  - Existing day-based chores remain in `days` without silent conversion (`30 days` stays `30 days`; `365 days` stays `365 days`).
+  - Centralized global default snooze (preserving `2 days`), independent per-chore snooze overrides (`Follow global default` vs custom value + unit), dynamic quick-snooze labels (`Snooze 1 day`, `Snooze 2 weeks`, `Snooze 1 month`), one-time custom snooze with optional save-as-default, and `Snooze until…` exact future date picker. Idempotent `requestId` prevents duplicate-action cumulative delays; snoozing never alters permanent recurrence.
+  - Room Health computes true calendar cycle lengths across full datasets independent of pagination; mixed-version sync preserves 5.1.6+ unit and snooze fields when merging older client edits.
+- **Centralized settings, shared controls & schedule reconciliation:**
+  - New Chores and Time Suite defaults live in the single Settings Center (`settingsRegistry.ts` & `actionRegistry.ts`) using shared `Fields.tsx` controls (`0` raw number inputs).
+  - Reconciled the revised 23-assignment Consolidated Prompt 02 schedule (`2.4-F1` at `5.1.6` ahead of `2.4.1` at `5.1.7` through `2.8` at `5.2.0`).
+- **Platform notes & limits:**
+  - Native per-occurrence `Skip this one` OS notification action buttons are supported on Android; on Windows and web browsers, manage and skip occurrences from the in-app Upcoming Alarms view. Physical-device testing remains pending.
+
+---
+
 ## [5.1.5] — December 6, 2026 — Layouts per module, Game Menu and Computer, Settings Center, Layout Explorer & redesigned Phone screens (Prompt 2.4)
 
 - **Game Menu and Computer layouts:**

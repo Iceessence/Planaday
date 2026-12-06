@@ -43,6 +43,14 @@ function isIsoDateValue(value: unknown): boolean {
   return isValidIsoDate(value);
 }
 
+const CHORE_INTERVAL_UNITS = new Set(['days', 'weeks', 'months', 'years']);
+const CHORE_UNIT_MAX: Record<string, number> = { days: 3650, weeks: 520, months: 120, years: 10 };
+const ALARM_OCCURRENCE_KEY_RE = /^(?:\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d|snooze:[1-9]\d{9,15})$/;
+
+function isValidChoreIntervalUnit(value: unknown): value is string {
+  return typeof value === 'string' && CHORE_INTERVAL_UNITS.has(value);
+}
+
 function choreIssue(p: Record<string, unknown>): string | undefined {
   if (!isValidIsoDate(p.nextDueDate)) return 'Missing or invalid chore due date.';
   if (!optionalText(p.lastCompletedDate, isIsoDateValue) || !optionalText(p.snoozedUntil, isIsoDateValue) ||
@@ -54,6 +62,17 @@ function choreIssue(p: Record<string, unknown>): string | undefined {
   }
   if (!optional(p.intervalDays, value => typeof value === 'number' && Number.isFinite(value) && value >= 0) ||
     !optional(p.usageCount, value => typeof value === 'number' && Number.isFinite(value))) return 'Invalid chore interval or count.';
+  if (!optional(p.intervalUnit, isValidChoreIntervalUnit)) return 'Invalid chore recurrence unit.';
+  const unitMax = typeof p.intervalUnit === 'string' && CHORE_UNIT_MAX[p.intervalUnit] ? CHORE_UNIT_MAX[p.intervalUnit] : 3650;
+  if (!optional(p.intervalValue, value => isInteger(value, 1, unitMax))) return 'Invalid chore interval or count.';
+  if (!optional(p.recurrenceAnchorDay, value => isInteger(value, 1, 31))) return 'Invalid chore recurrence anchor day.';
+  if (!optional(p.snoozeMode, value => value === 'global' || value === 'custom')) return 'Invalid chore snooze mode.';
+  if (!optional(p.snoozeUnit, value => value === null || isValidChoreIntervalUnit(value))) return 'Invalid chore snooze unit.';
+  const snoozeMax = typeof p.snoozeUnit === 'string' && CHORE_UNIT_MAX[p.snoozeUnit] ? CHORE_UNIT_MAX[p.snoozeUnit] : 3650;
+  if (!optional(p.snoozeValue, value => value === null || isInteger(value, 1, snoozeMax))) return 'Invalid chore snooze duration.';
+  if (p.snoozeMode === 'custom' && (p.snoozeValue === undefined || p.snoozeValue === null || !isValidChoreIntervalUnit(p.snoozeUnit))) {
+    return 'Invalid chore snooze duration.';
+  }
   if (!optional(p.checklist, Array.isArray) || !optional(p.linkedSupplies, isStringList) ||
     !optional(p.rotationQueueIds, isStringList) || !optional(p.room, value => typeof value === 'string')) {
     return 'Invalid chore detail or association.';
@@ -74,6 +93,16 @@ function eventIssue(p: Record<string, unknown>): string | undefined {
 function alarmIssue(p: Record<string, unknown>): string | undefined {
   if (!optional(p.repeatDays, isWeekdayList)) return 'Invalid alarm repeat days.';
   if (!optionalText(p.scheduleDate, isIsoDateValue)) return 'Invalid alarm date.';
+  if (!optional(p.skippedOccurrences, entries => Array.isArray(entries) && entries.every(entry =>
+    isObject(entry) && typeof entry.key === 'string' && ALARM_OCCURRENCE_KEY_RE.test(entry.key) &&
+    optional(entry.skippedAtMs, isFiniteNumber)))) {
+    return 'Invalid skipped alarm occurrence list.';
+  }
+  if (!optional(p.unskippedOccurrences, entries => Array.isArray(entries) && entries.every(entry =>
+    isObject(entry) && typeof entry.key === 'string' && ALARM_OCCURRENCE_KEY_RE.test(entry.key) &&
+    optional(entry.restoredAtMs, isFiniteNumber)))) {
+    return 'Invalid restored alarm occurrence list.';
+  }
   return undefined;
 }
 
@@ -254,6 +283,19 @@ export function proposeRecordRepair(input: unknown, today: string, now: string):
         return kept;
       });
     if (!optional(p.intervalDays, value => typeof value === 'number' && Number.isFinite(value) && value >= 0)) delete p.intervalDays;
+    if (!optional(p.intervalUnit, isValidChoreIntervalUnit)) delete p.intervalUnit;
+    const repairUnitMax = typeof p.intervalUnit === 'string' && CHORE_UNIT_MAX[p.intervalUnit] ? CHORE_UNIT_MAX[p.intervalUnit] : 3650;
+    if (!optional(p.intervalValue, value => isInteger(value, 1, repairUnitMax))) delete p.intervalValue;
+    if (!optional(p.recurrenceAnchorDay, value => isInteger(value, 1, 31))) delete p.recurrenceAnchorDay;
+    if (!optional(p.snoozeMode, value => value === 'global' || value === 'custom')) delete p.snoozeMode;
+    if (!optional(p.snoozeUnit, value => value === null || isValidChoreIntervalUnit(value))) delete p.snoozeUnit;
+    const repairSnoozeMax = typeof p.snoozeUnit === 'string' && CHORE_UNIT_MAX[p.snoozeUnit] ? CHORE_UNIT_MAX[p.snoozeUnit] : 3650;
+    if (!optional(p.snoozeValue, value => value === null || isInteger(value, 1, repairSnoozeMax))) delete p.snoozeValue;
+    if (p.snoozeMode === 'custom' && (p.snoozeValue === undefined || p.snoozeValue === null || !isValidChoreIntervalUnit(p.snoozeUnit))) {
+      p.snoozeMode = 'global';
+      delete p.snoozeValue;
+      delete p.snoozeUnit;
+    }
     if (!optional(p.usageCount, value => typeof value === 'number' && Number.isFinite(value))) delete p.usageCount;
     if (!Array.isArray(p.checklist)) p.checklist = [];
     if (!isStringList(p.linkedSupplies)) p.linkedSupplies = Array.isArray(p.linkedSupplies) ? p.linkedSupplies.filter(item => typeof item === 'string') : [];
@@ -272,6 +314,16 @@ export function proposeRecordRepair(input: unknown, today: string, now: string):
       p.repeatDays = Array.isArray(p.repeatDays) ? p.repeatDays.filter(day => isInteger(day, 0, 6)) : [];
     }
     dropInvalid(p, 'scheduleDate', isIsoDateValue);
+    if (p.skippedOccurrences !== undefined) {
+      p.skippedOccurrences = Array.isArray(p.skippedOccurrences)
+        ? p.skippedOccurrences.filter(entry => isObject(entry) && typeof entry.key === 'string' && ALARM_OCCURRENCE_KEY_RE.test(entry.key) && optional(entry.skippedAtMs, isFiniteNumber))
+        : [];
+    }
+    if (p.unskippedOccurrences !== undefined) {
+      p.unskippedOccurrences = Array.isArray(p.unskippedOccurrences)
+        ? p.unskippedOccurrences.filter(entry => isObject(entry) && typeof entry.key === 'string' && ALARM_OCCURRENCE_KEY_RE.test(entry.key) && optional(entry.restoredAtMs, isFiniteNumber))
+        : [];
+    }
   } else if (copy.type === 'thought') {
     if (typeof p.content !== 'string') p.content = typeof p.content === 'number' ? String(p.content) : '';
   } else if (copy.type === 'recipe') {

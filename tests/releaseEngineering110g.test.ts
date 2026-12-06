@@ -310,4 +310,25 @@ describe('Prompt 1.10G APK policy and owner boundaries', () => {
     expect(docker).not.toMatch(/:latest|:verified/);
     expect(docker).toMatch(/Publishing needs native_run/);
   });
+
+  it('accepts hyphenated supplement prompt IDs such as 2.4-F1 in acceptance records', async () => {
+    // @ts-expect-error untyped release script
+    const { validateAcceptance } = await import('../scripts/release/acceptance.mjs');
+    const source = 'a'.repeat(40);
+    const valid = {
+      schema: 1,
+      version: '5.1.6',
+      sourceCommit: source,
+      prompt: '2.4-F1',
+      native: { run: 12345 },
+      docker: { run: 67890 },
+      checks: {
+        android: { status: 'passed', evidence: 'ok' },
+        windows: { status: 'passed', evidence: 'ok' },
+        integrations: { status: 'not-applicable', evidence: 'none' },
+      },
+    };
+    expect(() => validateAcceptance(valid, { version: '5.1.6', source, native: '12345', docker: '67890' })).not.toThrow();
+    expect(() => validateAcceptance({ ...valid, prompt: '2.4-' }, { version: '5.1.6', source, native: '12345', docker: '67890' })).toThrow(/authorized prompt/);
+  });
 });

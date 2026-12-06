@@ -395,12 +395,28 @@ export interface ChoreDeletedCompletionEntry {
   deletedAt: string; // ISO instant when removed/undone
 }
 
+export type ChoreIntervalUnit = 'days' | 'weeks' | 'months' | 'years';
+
 export interface ChorePayload {
   room: string;
   /** Prompt 2.1: the canonical room record (src/core/choreRooms.ts). Absent on chores saved before 5.1.2. */
   roomId?: string | null;
   choreMode: 'after_completion' | 'fixed' | 'weekdays' | 'monthly_nth' | 'usage_counter' | 'elapsed_hours' | 'seasonal';
   intervalDays: number;
+  /** Prompt 2.4-F1: explicit positive recurrence count paired with `intervalUnit`. Absent on pre-5.1.6 chores (which default to `intervalDays` + `'days'`). */
+  intervalValue?: number;
+  /** Prompt 2.4-F1: explicit recurrence unit (`days`, `weeks`, `months`, `years`). Never silently converts `30 days` to `1 month`. */
+  intervalUnit?: ChoreIntervalUnit;
+  /** Prompt 2.4-F1: original calendar day-of-month (1..31) for fixed monthly/yearly schedules so Jan 31 -> Feb 28 -> Mar 31 preserves the anchor. */
+  recurrenceAnchorDay?: number;
+  /** Prompt 2.4-F1: whether quick snooze follows the global default (`'global'`, default) or uses this chore's custom interval (`'custom'`). */
+  snoozeMode?: 'global' | 'custom';
+  /** Prompt 2.4-F1: custom per-chore snooze count when `snoozeMode === 'custom'`. */
+  snoozeValue?: number | null;
+  /** Prompt 2.4-F1: custom per-chore snooze unit when `snoozeMode === 'custom'`. */
+  snoozeUnit?: ChoreIntervalUnit | null;
+  /** Prompt 2.4-F1: idempotency marker preventing duplicate snooze delivery from applying cumulative delays. */
+  lastSnoozeRequestId?: string;
   usageTarget?: number;
   usageCount?: number;
   elapsedHoursTarget?: number;
@@ -1352,6 +1368,16 @@ export interface NotificationPreferences {
   persistentTimerNotification?: boolean;
   persistentStopwatchNotification?: boolean;
   persistentUpcomingAlarmNotification?: boolean;
+  /** Prompt 2.4-F1: rolling window duration in hours for the upcoming-alarm overview (default 12, range 1..48). */
+  upcomingAlarmWindowHours?: number;
+  /** Prompt 2.4-F1: show individual native `Skip this one` actions on Android upcoming alarm notifications (default true). */
+  upcomingAlarmShowActions?: boolean;
+  /** Prompt 2.4-F1: Android upcoming alarm notification presentation (`'grouped'` summary + child cards, or `'summary_only'`). */
+  upcomingAlarmGroupMode?: 'grouped' | 'summary_only';
+  /** Prompt 2.4-F1: optional independent individual pre-alarm reminder before an alarm rings (distinct from the rolling overview). */
+  alarmAdvanceReminderEnabled?: boolean;
+  /** Prompt 2.4-F1: minutes before an alarm triggers to post the optional advance reminder (default 15, range 1..120). */
+  alarmAdvanceReminderMin?: number;
   timerNotificationActions?: ChronometerNotificationAction[];
   stopwatchNotificationActions?: ChronometerNotificationAction[];
   // Enhanced large live timer & stopwatch notification controls
@@ -1457,6 +1483,14 @@ export interface ModuleCustomizationPrefs {
   showSubtaskProgress: boolean;
   compactTaskCards: boolean;
   defaultChoreIntervalDays: number;
+  /** Prompt 2.4-F1: default recurrence value for new chores paired with `defaultChoreIntervalUnit`. */
+  defaultChoreIntervalValue?: number;
+  /** Prompt 2.4-F1: default recurrence unit for new chores (defaults to `'days'`). */
+  defaultChoreIntervalUnit?: ChoreIntervalUnit;
+  /** Prompt 2.4-F1: global default snooze value for chores following the global default (preserves 2 days). */
+  defaultChoreSnoozeValue?: number;
+  /** Prompt 2.4-F1: global default snooze unit for chores following the global default (defaults to `'days'`). */
+  defaultChoreSnoozeUnit?: ChoreIntervalUnit;
   defaultChoreRoom: string;
   showChoreFreshnessBar: boolean;
   showChoreExplanation: boolean;

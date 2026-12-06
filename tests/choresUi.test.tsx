@@ -224,7 +224,7 @@ describe('Prompt 1.3A: Chores screen', () => {
       };
       const name = field('Chore name');
       const room = field('Room or area');
-      const every = field('Repeat every (days)');
+      const every = field('Repeat every');
       const due = field('First due date');
       expect(room.getAttribute('list')).toBeNull();
       expect(every.getAttribute('inputmode')).toBe('numeric');

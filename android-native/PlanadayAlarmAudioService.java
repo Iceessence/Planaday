@@ -66,6 +66,7 @@ public class PlanadayAlarmAudioService extends Service {
     public static final String EXTRA_REVISION = "revision";
     public static final String EXTRA_KIND = "kind";
     public static final String EXTRA_OCCURRENCE = "occurrence";
+    public static final String EXTRA_LOCAL_KEY = "local_key";
     public static final String EXTRA_SNOOZE_MIN = "snooze_min";
 
     /** Timing telemetry extras carried from PlanadayAlarmReceiver. */
@@ -83,6 +84,7 @@ public class PlanadayAlarmAudioService extends Service {
     public static final String EXTRA_TIMEZONE_ID = "timezone_id";
 
     private static volatile String activeAlertId = null;
+    private static volatile long activeOccurrenceMs = 0L;
     private static PlanadayAlertPlayer activePlayer;
 
     private String activeKind;
@@ -98,6 +100,10 @@ public class PlanadayAlarmAudioService extends Service {
 
     public static String getActiveAlertId() {
         return activeAlertId;
+    }
+
+    public static long getActiveOccurrenceMs() {
+        return activeOccurrenceMs;
     }
 
     static JSONObject audioSnapshot(Context context) {
@@ -223,10 +229,14 @@ public class PlanadayAlarmAudioService extends Service {
         stopCurrentMediaOnly();
         String replacedAlertId = activeAlertId;
         activeAlertId = alertId;
+        activeOccurrenceMs = occurrence;
         activeKind = kind;
         activeOccurrence = occurrence;
         activeScheduled = revision != null;
         autoResumeMusic = autoResume;
+        if (!PlanadayAlarmLedger.KIND_TIMER.equals(kind)) {
+            PlanadayUpcomingAlarmNotifier.cancelForOccurrence(this, alertId, occurrence);
+        }
 
         boolean attachFullScreen = "alarm".equals(usageKey) || PlanadayAlarmLedger.KIND_TIMER.equals(kind);
         Notification notif = buildForegroundNotification(alertId, title, body, showSnooze, snoozeMin, kind, usageKey, receiverElapsedMs, attachFullScreen);
@@ -502,8 +512,13 @@ public class PlanadayAlarmAudioService extends Service {
             PlanadayMediaService.onAlertStop(autoResumeMusic);
         }
         activeAlertId = null;
+        activeOccurrenceMs = 0L;
         activeNotification = null;
         PlanadayAlarmActivity.finishIfMatching(stoppingId);
+        if (stoppingId != null && !stoppingId.isEmpty()) {
+            PlanadayUpcomingAlarmNotifier.cancelForAlarm(this, stoppingId);
+        }
+        PlanadayAlarmScheduler.refreshUpcoming(this);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE);
@@ -527,6 +542,7 @@ public class PlanadayAlarmAudioService extends Service {
             PlanadayMediaService.onAlertStop(autoResumeMusic);
         }
         activeAlertId = null;
+        activeOccurrenceMs = 0L;
         PlanadayAlarmActivity.finishIfMatching(stoppingId);
         super.onDestroy();
     }

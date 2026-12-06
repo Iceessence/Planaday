@@ -5,6 +5,7 @@ import {
   planChoreCompletion,
   planChoreReschedule,
   planChoreSkip,
+  planChoreSnooze,
   planCompletionCorrection,
   planCompletionRemoval,
   type ChoreChangeRefusal,
@@ -13,10 +14,10 @@ import {
 import { createId, db, getOrInitSettings } from './db';
 import { batchApplyChanges } from './repository';
 import { computeLogicalDateIso } from './temporal';
-import type { AppSettings, CalendarEventPayload, ChoreCompletionEntry, ChorePayload, LifeRecord, UndoEntry } from './types';
+import type { AppSettings, CalendarEventPayload, ChoreCompletionEntry, ChoreIntervalUnit, ChorePayload, LifeRecord, UndoEntry } from './types';
 
 export type ChoreActionResult =
-  | { ok: true; nextDueDate: string; entryId?: string; movedSchedule?: boolean; suppliesDeducted?: number; suppliesRestored?: number }
+  | { ok: true; nextDueDate: string; snoozedUntil?: string | null; deduplicated?: boolean; label?: string; entryId?: string; movedSchedule?: boolean; suppliesDeducted?: number; suppliesRestored?: number }
   | { ok: false; reason: ChoreChangeRefusal | 'unavailable' };
 
 type Change = UndoEntry['changes'][number];
@@ -237,6 +238,53 @@ export async function skipChoreOccurrence(recordId: string): Promise<ChoreAction
       return [];
     }
     result = { ok: true, nextDueDate: plan.payload.nextDueDate };
+    return [{ recordId: target.id, before: target, after: bump(target, plan.payload, settings.deviceId, nowIso) }];
+  });
+  return result;
+}
+
+export type SnoozeChoreOptions =
+  | { mode: 'default'; requestId?: string }
+  | { mode: 'custom'; value: number; unit: ChoreIntervalUnit; saveAsDefault?: boolean; requestId?: string }
+  | { mode: 'until'; untilDate: string; requestId?: string }
+  | { mode: 'clear'; requestId?: string };
+
+/**
+ * Atomic, undoable, offline-safe snooze action (Prompt 2.4-F1).
+ * Never mutates permanent recurrence (`nextDueDate`, `intervalValue`, `intervalUnit`, `intervalDays`).
+ * Repeated delivery with the same `requestId` is a deduplicated no-op.
+ */
+export async function snoozeChore(recordId: string, options: SnoozeChoreOptions): Promise<ChoreActionResult> {
+  const settings = await getOrInitSettings();
+  const today = logicalTodayFor(settings);
+  const nowIso = new Date().toISOString();
+  const reqId = options.requestId ?? createId('snz');
+  let result: ChoreActionResult = { ok: false, reason: 'unavailable' };
+  const label = options.mode === 'clear' ? 'Cleared chore snooze' : 'Snoozed chore';
+
+  await batchApplyChanges(label, async () => {
+    const target = await resolveChore(recordId);
+    if (!target) return [];
+    const cp = target.payload as unknown as ChorePayload;
+    const plan = options.mode === 'default'
+      ? planChoreSnooze(cp, { mode: 'default', today, globalPrefs: settings.modulePrefs, requestId: reqId })
+      : options.mode === 'custom'
+        ? planChoreSnooze(cp, { mode: 'custom', today, value: options.value, unit: options.unit, saveAsDefault: options.saveAsDefault, requestId: reqId })
+        : options.mode === 'until'
+          ? planChoreSnooze(cp, { mode: 'until', today, untilDate: options.untilDate, requestId: reqId })
+          : planChoreSnooze(cp, { mode: 'clear', today, requestId: reqId });
+    if (!plan.ok) {
+      result = plan;
+      return [];
+    }
+    result = {
+      ok: true,
+      nextDueDate: plan.payload.nextDueDate,
+      snoozedUntil: plan.snoozedUntil,
+      deduplicated: plan.deduplicated,
+      label: plan.label,
+    };
+    if (plan.deduplicated) return [];
     return [{ recordId: target.id, before: target, after: bump(target, plan.payload, settings.deviceId, nowIso) }];
   });
   return result;

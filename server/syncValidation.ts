@@ -161,6 +161,38 @@ export function validateIncomingSyncPayload(body: unknown): SyncValidationResult
         if (chorePayload.deletedCompletions !== undefined && !Array.isArray(chorePayload.deletedCompletions)) {
           return { ok: false, code: 'INVALID_RECORD', error: `Chore "${id}" deletedCompletions must be an array.` };
         }
+        const validUnits = new Set(['days', 'weeks', 'months', 'years']);
+        const unitMax: Record<string, number> = { days: 3650, weeks: 520, months: 120, years: 10 };
+        if (chorePayload.intervalUnit !== undefined && (typeof chorePayload.intervalUnit !== 'string' || !validUnits.has(chorePayload.intervalUnit))) {
+          return { ok: false, code: 'INVALID_RECORD', error: `Chore "${id}" has an invalid intervalUnit.` };
+        }
+        if (chorePayload.intervalValue !== undefined) {
+          const max = typeof chorePayload.intervalUnit === 'string' ? (unitMax[chorePayload.intervalUnit] ?? 3650) : 3650;
+          if (typeof chorePayload.intervalValue !== 'number' || !Number.isInteger(chorePayload.intervalValue) || chorePayload.intervalValue < 1 || chorePayload.intervalValue > max) {
+            return { ok: false, code: 'INVALID_RECORD', error: `Chore "${id}" has an invalid intervalValue.` };
+          }
+        }
+        if (chorePayload.snoozeMode !== undefined && chorePayload.snoozeMode !== 'global' && chorePayload.snoozeMode !== 'custom') {
+          return { ok: false, code: 'INVALID_RECORD', error: `Chore "${id}" has an invalid snoozeMode.` };
+        }
+        if (chorePayload.snoozeUnit !== undefined && chorePayload.snoozeUnit !== null && (typeof chorePayload.snoozeUnit !== 'string' || !validUnits.has(chorePayload.snoozeUnit))) {
+          return { ok: false, code: 'INVALID_RECORD', error: `Chore "${id}" has an invalid snoozeUnit.` };
+        }
+        if (chorePayload.snoozeValue !== undefined && chorePayload.snoozeValue !== null) {
+          const sMax = typeof chorePayload.snoozeUnit === 'string' ? (unitMax[chorePayload.snoozeUnit] ?? 3650) : 3650;
+          if (typeof chorePayload.snoozeValue !== 'number' || !Number.isInteger(chorePayload.snoozeValue) || chorePayload.snoozeValue < 1 || chorePayload.snoozeValue > sMax) {
+            return { ok: false, code: 'INVALID_RECORD', error: `Chore "${id}" has an invalid snoozeValue.` };
+          }
+        }
+      }
+      if (type === 'alarm' && isPlainObject(rec.payload)) {
+        const alarmPayload = rec.payload;
+        if (alarmPayload.skippedOccurrences !== undefined && !Array.isArray(alarmPayload.skippedOccurrences)) {
+          return { ok: false, code: 'INVALID_RECORD', error: `Alarm "${id}" skippedOccurrences must be an array.` };
+        }
+        if (alarmPayload.unskippedOccurrences !== undefined && !Array.isArray(alarmPayload.unskippedOccurrences)) {
+          return { ok: false, code: 'INVALID_RECORD', error: `Alarm "${id}" unskippedOccurrences must be an array.` };
+        }
       }
       validatedRecord = {
         ...(rec as ServerLifeRecord),

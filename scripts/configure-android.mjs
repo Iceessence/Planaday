@@ -188,6 +188,9 @@ if (!manifest.includes('PlanadayAlarmReceiver')) {
                 <action android:name="com.dayplana.planner.NATIVE_ALARM_FIRE" />
                 <action android:name="com.dayplana.planner.NATIVE_ALARM_DISMISS" />
                 <action android:name="com.dayplana.planner.NATIVE_ALARM_SNOOZE" />
+                <action android:name="com.dayplana.planner.NATIVE_ALARM_SKIP_OCCURRENCE" />
+                <action android:name="com.dayplana.planner.NATIVE_ALARM_ADVANCE_REMINDER" />
+                <action android:name="com.dayplana.planner.NATIVE_ALARM_UPCOMING_REFRESH" />
             </intent-filter>
         </receiver>`);
 }
@@ -281,6 +284,7 @@ const nativeFiles = [
   'PlanadayAlarmActivity.java',
   'PlanadayAlarmReceiver.java',
   'PlanadayAlarmLedger.java',
+  'PlanadayUpcomingAlarmNotifier.java',
   'PlanadayAlarmScheduler.java',
   'PlanadayAlarmBootReceiver.java',
   'PlanadayAlarmAudioPlugin.java',
@@ -474,6 +478,18 @@ public class MainActivity extends BridgeActivity {
         if ("open_music_notification".equals(action)) {
             intent.removeExtra("planaday_action");
             PlanadayMediaPlugin.openMediaNotification();
+        }
+        if ("open_upcoming_alarms".equals(action)) {
+            intent.removeExtra("planaday_action");
+            PlanadayAlarmAudioPlugin.openUpcomingAlarms();
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().post(() ->
+                    getBridge().getWebView().evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('planaday:open-upcoming-alarms'));",
+                        null
+                    )
+                );
+            }
         }
         if ("quick_rate_music".equals(action)) {
             PlanadayMediaPlugin.emitCustomAction("journal");

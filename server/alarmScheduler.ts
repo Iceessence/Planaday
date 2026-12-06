@@ -177,6 +177,8 @@ export class ServerAlarmScheduler {
           time?: string;
           enabled?: boolean;
           skipNext?: boolean;
+          skippedOccurrences?: Array<{ key?: string; skippedAtMs?: number; revision?: string }>;
+          unskippedOccurrences?: Array<{ key?: string; restoredAtMs?: number }>;
           profile?: string;
           scheduleType?: 'recurring' | 'once';
           scheduleDate?: string | null;
@@ -187,6 +189,25 @@ export class ServerAlarmScheduler {
         if (p.scheduleType === 'once' && p.scheduleDate && p.scheduleDate !== currentDate) continue;
         if (p.scheduleType !== 'once' && Array.isArray(p.repeatDays) && p.repeatDays.length > 0 && !p.repeatDays.includes(currentWeekday)) {
           continue;
+        }
+        const occKey = `${currentDate}T${currentHHMM}`;
+        const curRev = [
+          p.scheduleType === 'once' ? 'once' : 'recurring',
+          p.time,
+          p.scheduleType === 'once' ? (p.scheduleDate ?? 'next') : (Array.isArray(p.repeatDays) ? [...new Set(p.repeatDays)].sort((x, y) => x - y) : [0, 1, 2, 3, 4, 5, 6]).join(''),
+          '',
+        ].join('|');
+        if (Array.isArray(p.skippedOccurrences)) {
+          const skipHit = p.skippedOccurrences.find(
+            s => s && s.key === occKey && (!s.revision || s.revision === curRev)
+          );
+          if (skipHit) {
+            const skipStamp = typeof skipHit.skippedAtMs === 'number' ? skipHit.skippedAtMs : 0;
+            const restoreHit = Array.isArray(p.unskippedOccurrences)
+              ? p.unskippedOccurrences.find(u => u && u.key === occKey && typeof u.restoredAtMs === 'number' && u.restoredAtMs > skipStamp)
+              : undefined;
+            if (!restoreHit) continue;
+          }
         }
         const key = `alarm:${a.id}:${currentDate}:${currentHHMM}`;
         // Earlier pushes in this pass can give an alarm time to be deleted or switched off.

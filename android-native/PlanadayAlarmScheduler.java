@@ -40,13 +40,25 @@ final class PlanadayAlarmScheduler {
 
     static synchronized PlanadayAlarmLedger.Plan apply(Context context, String scope, long seq,
             List<PlanadayAlarmLedger.Request> requests, List<String> knownIds, Set<String> runningTimers) throws IOException {
+        return apply(context, scope, seq, requests, knownIds, runningTimers, null);
+    }
+
+    static synchronized PlanadayAlarmLedger.Plan apply(Context context, String scope, long seq,
+            List<PlanadayAlarmLedger.Request> requests, List<String> knownIds, Set<String> runningTimers,
+            PlanadayAlarmLedger.UpcomingConfig upcomingConfig) throws IOException {
         PlanadayAlarmLedger ledger = ledger(context);
-        PlanadayAlarmLedger.Plan plan = ledger.apply(scope, seq, requests, System.currentTimeMillis(), runningTimers);
+        if (upcomingConfig != null) {
+            ledger.upcomingConfig = upcomingConfig;
+        }
+        long nowMs = System.currentTimeMillis();
+        PlanadayAlarmLedger.Plan plan = ledger.apply(scope, seq, requests, nowMs, runningTimers);
         save(context, ledger);
         for (String id : knownIds) cancelLegacy(context, id);
         execute(context, ledger, plan);
+        for (String id : plan.stop) PlanadayUpcomingAlarmNotifier.cancelForAlarm(context, id);
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications != null) notifications.cancel(REVIEW_NOTIFICATION_ID);
+        PlanadayUpcomingAlarmNotifier.refresh(context, ledger, nowMs);
         return plan;
     }
 
@@ -76,16 +88,75 @@ final class PlanadayAlarmScheduler {
         }
         cancelLegacy(context, alarmId);
         execute(context, ledger, plan);
+        PlanadayUpcomingAlarmNotifier.cancelForAlarm(context, alarmId);
+        PlanadayUpcomingAlarmNotifier.refresh(context, ledger, System.currentTimeMillis());
         if (failure != null) throw failure;
     }
 
     static synchronized boolean snooze(Context context, String alarmId, long atMs) throws IOException {
         PlanadayAlarmLedger ledger = ledger(context);
-        PlanadayAlarmLedger.Plan plan = ledger.snooze(alarmId, atMs, System.currentTimeMillis());
+        long nowMs = System.currentTimeMillis();
+        PlanadayAlarmLedger.Plan plan = ledger.snooze(alarmId, atMs, nowMs);
         if (plan == null) return false;
         save(context, ledger);
         execute(context, ledger, plan);
+        PlanadayUpcomingAlarmNotifier.cancelForAlarm(context, alarmId);
+        PlanadayUpcomingAlarmNotifier.refresh(context, ledger, nowMs);
         return true;
+    }
+
+    static synchronized PlanadayAlarmLedger.SkipOutcome skipOccurrence(Context context, String alarmId,
+            String localKey, long atMs, String expectedRevision) throws IOException {
+        PlanadayAlarmLedger ledger = ledger(context);
+        long nowMs = System.currentTimeMillis();
+        String ringingId = PlanadayAlarmAudioService.getActiveAlertId();
+        long ringingOcc = PlanadayAlarmAudioService.getActiveOccurrenceMs();
+        PlanadayAlarmLedger.SkipOutcome outcome = ledger.skipOccurrence(
+                alarmId, localKey, atMs, expectedRevision, ringingId, ringingOcc, nowMs);
+        save(context, ledger);
+        if (outcome.ok && !outcome.alreadySkipped) {
+            execute(context, ledger, outcome.plan);
+        }
+        if (outcome.ok || "obsolete_revision".equals(outcome.reason) || "expired".equals(outcome.reason)
+                || "cancelled".equals(outcome.reason) || "already_fired".equals(outcome.reason)) {
+            PlanadayUpcomingAlarmNotifier.cancelForOccurrence(context, alarmId, atMs);
+            PlanadayUpcomingAlarmNotifier.refresh(context, ledger, nowMs);
+        }
+        return outcome;
+    }
+
+    static synchronized PlanadayAlarmLedger.SkipOutcome undoSkipOccurrence(Context context, String alarmId,
+            String localKey, long atMs) throws IOException {
+        PlanadayAlarmLedger ledger = ledger(context);
+        long nowMs = System.currentTimeMillis();
+        PlanadayAlarmLedger.SkipOutcome outcome = ledger.undoSkipOccurrence(alarmId, localKey, atMs, nowMs);
+        save(context, ledger);
+        if (outcome.ok) {
+            execute(context, ledger, outcome.plan);
+            PlanadayUpcomingAlarmNotifier.refresh(context, ledger, nowMs);
+        }
+        return outcome;
+    }
+
+    static synchronized void deliverAdvance(Context context, String alarmId, String revision, long occAtMs, long nowMs) {
+        PlanadayAlarmLedger ledger = ledger(context);
+        PlanadayAlarmLedger.Decision decision = ledger.decide(alarmId, revision, PlanadayAlarmLedger.KIND_ADVANCE, occAtMs, nowMs);
+        saveQuietly(context, ledger);
+        if (!decision.fire) {
+            PlanadayUpcomingAlarmNotifier.cancelForOccurrence(context, alarmId, occAtMs);
+            return;
+        }
+        PlanadayAlarmLedger.Entry entry = ledger.entry(alarmId);
+        if (entry == null) return;
+        String localKey = PlanadayAlarmLedger.localKeyForEpoch(entry, occAtMs);
+        PlanadayUpcomingAlarmNotifier.showAdvanceReminder(context, ledger, entry, occAtMs, localKey, nowMs);
+    }
+
+    static synchronized void refreshUpcoming(Context context) {
+        try {
+            PlanadayAlarmLedger ledger = ledger(context);
+            PlanadayUpcomingAlarmNotifier.refresh(context, ledger, System.currentTimeMillis());
+        } catch (RuntimeException ignored) {}
     }
 
     static synchronized boolean claim(Context context, String alarmId, long atMs) throws IOException {
@@ -100,8 +171,14 @@ final class PlanadayAlarmScheduler {
         PlanadayAlarmLedger ledger = ledger(context);
         PlanadayAlarmLedger.Decision decision = ledger.decide(alarmId, revision, kind, atMs, receiverWallMs);
         saveQuietly(context, ledger);
-        if (!decision.fire) return false;
+        if (!decision.fire) {
+            PlanadayUpcomingAlarmNotifier.cancelForOccurrence(context, alarmId, atMs);
+            PlanadayUpcomingAlarmNotifier.refresh(context, ledger, receiverWallMs);
+            return false;
+        }
+        PlanadayUpcomingAlarmNotifier.cancelForOccurrence(context, alarmId, atMs);
         execute(context, ledger, ledger.armFollowing(alarmId, receiverWallMs));
+        PlanadayUpcomingAlarmNotifier.refresh(context, ledger, receiverWallMs);
         return true;
     }
 
@@ -146,6 +223,7 @@ final class PlanadayAlarmScheduler {
                 zoneChanged, registrationsLost, TimeZone.getDefault(), nowWall, SystemClock.elapsedRealtime());
         saveQuietly(context, ledger);
         execute(context, ledger, plan);
+        PlanadayUpcomingAlarmNotifier.refresh(context, ledger, nowWall);
     }
 
     private static void execute(Context context, PlanadayAlarmLedger ledger, PlanadayAlarmLedger.Plan plan) {
@@ -156,12 +234,14 @@ final class PlanadayAlarmScheduler {
             if (entry == null || !entry.active) continue;
             try {
                 String api = arm(context, alarms, entry, handle);
-                entry.scheduleApi = api;
-                entry.exact = "setAlarmClock".equals(api) || "setExactAndAllowWhileIdle".equals(api);
-                entry.scheduledAtWallMs = System.currentTimeMillis();
-                entry.scheduledAtElapsedMs = SystemClock.elapsedRealtime();
-                entry.timeZoneId = TimeZone.getDefault().getID();
-                entry.lastError = "";
+                if (!PlanadayAlarmLedger.KIND_ADVANCE.equals(handle.kind)) {
+                    entry.scheduleApi = api;
+                    entry.exact = "setAlarmClock".equals(api) || "setExactAndAllowWhileIdle".equals(api);
+                    entry.scheduledAtWallMs = System.currentTimeMillis();
+                    entry.scheduledAtElapsedMs = SystemClock.elapsedRealtime();
+                    entry.timeZoneId = TimeZone.getDefault().getID();
+                    entry.lastError = "";
+                }
             } catch (RuntimeException error) {
                 entry.scheduleApi = "failed";
                 entry.exact = false;
@@ -192,6 +272,20 @@ final class PlanadayAlarmScheduler {
                 }
             }
             alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, handle.triggerElapsedMs, operation);
+            return "setAndAllowWhileIdle";
+        }
+
+        if (PlanadayAlarmLedger.KIND_ADVANCE.equals(handle.kind)) {
+            long triggerMs = handle.fireAtMs > 0L ? handle.fireAtMs : handle.atMs;
+            if (canExact) {
+                try {
+                    alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, operation);
+                    return "setExactAndAllowWhileIdle";
+                } catch (SecurityException denied) {
+                    // Fall through to inexact wakeup when exact permission is revoked.
+                }
+            }
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, operation);
             return "setAndAllowWhileIdle";
         }
 
@@ -229,8 +323,11 @@ final class PlanadayAlarmScheduler {
 
     /** The data URI is part of the PendingIntent identity, so two alarms can never share a registration. */
     private static Intent fireIntent(Context context, PlanadayAlarmLedger.Handle handle) {
+        String action = PlanadayAlarmLedger.KIND_ADVANCE.equals(handle.kind)
+                ? PlanadayAlarmReceiver.ACTION_ADVANCE_REMINDER
+                : PlanadayAlarmReceiver.ACTION_FIRE;
         return new Intent(context, PlanadayAlarmReceiver.class)
-                .setAction(PlanadayAlarmReceiver.ACTION_FIRE)
+                .setAction(action)
                 .setData(new Uri.Builder().scheme("planaday-alarm").authority(handle.kind)
                         .appendPath(handle.alarmId).appendPath(Long.toString(handle.atMs)).build());
     }

@@ -65,6 +65,7 @@ export interface PortableAlarmSummary {
   repeatDays: number[];
   scheduleDate?: string;
   skipNext: boolean;
+  skippedOccurrenceKeys?: string[];
   ringtone: string;
   volume: number;
   volumeRampSec: number;
@@ -236,6 +237,7 @@ export function buildNativeStateBackupSection(input: {
         repeatDays: Array.isArray(p.repeatDays) ? [...p.repeatDays] : [],
         scheduleDate: p.scheduleDate ?? undefined,
         skipNext: Boolean(p.skipNext),
+        ...(p.skippedOccurrences?.length ? { skippedOccurrenceKeys: p.skippedOccurrences.map(s => s.key) } : {}),
         ringtone: p.ringtone ?? 'sunrise_harp',
         volume: typeof p.volume === 'number' ? p.volume : 75,
         volumeRampSec: typeof p.volumeRampSec === 'number' ? p.volumeRampSec : 0,

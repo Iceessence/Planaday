@@ -71,10 +71,15 @@ import {
   cancelManagedTimer,
   claimAlarmOccurrence,
   completeOnceAlarm,
+  drainNativeAlarmRoute,
+  getNativeAlarmSnoozes,
   hasNativeAlarmLedger,
+  ingestNativePendingSkips,
   readNativeAlarmRegistry,
   reconcileAlarms,
+  refreshNativeUpcomingAlarms,
   scheduleManagedTimer,
+  setTrackedAlarmSnooze,
   snoozeManagedAlarm,
   startAlarmAuthority,
 } from './alarmAuthority';
@@ -82,10 +87,13 @@ import { audioCoordinator, type PlanadayAudioCategory } from './audioCoordinator
 import { alarmVolumePercent } from './alarmVolume';
 import {
   computeMonotonicCountdownRemainingMs,
-  computeNextAlarmTrigger,
+  computeUpcomingAlarmsInWindow,
   doesAlarmMatchMoment,
+  isAlarmOccurrenceSkipped,
   nextAutoRepeatEndMs,
   normalizeAlarmPayload,
+  normalizeUpcomingAlarmWindowHours,
+  snoozeOccurrenceKey,
 } from './alarmSchedule';
 import { timeToMinutes } from './planActions';
 import { expandRecurrenceDates } from './recurrence';
@@ -925,8 +933,11 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
           // ignore
         }
       }
+      const dismissedId = ringingAlarm?.id;
       const dismissedTitle = ringingAlarm?.title || 'Alarm';
+      if (dismissedId) setTrackedAlarmSnooze(dismissedId, null);
       setRingingAlarm(null);
+      void refreshNativeUpcomingAlarms();
       if (openToday) {
         setActiveView('today');
         pushToast('Alarm dismissed — ready for Today Spread!');
@@ -953,10 +964,15 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       const fireAt = Date.now() + snoozeM * 60 * 1000;
       void (async () => {
         if (!preview && await snoozeManagedAlarm(current.id, fireAt)) return;
+        if (!preview) setTrackedAlarmSnooze(current.id, fireAt);
+        const sKey = snoozeOccurrenceKey(fireAt);
         window.setTimeout(() => {
           void (async () => {
+            setTrackedAlarmSnooze(current.id, null);
             const stored = preview ? await db.records.get(current.id) : await canAlarmRingNow(current.id);
-            if (stored && !stored.deletedAt) await ringAlarm(stored, preview);
+            if (!stored || stored.deletedAt) return;
+            if (!preview && isAlarmOccurrenceSkipped((stored.payload ?? {}) as Record<string, unknown>, sKey)) return;
+            await ringAlarm(stored, preview);
           })();
         }, snoozeM * 60 * 1000);
       })();
@@ -965,19 +981,54 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     [ringingAlarm, ringAlarm, pushToast]
   );
 
-  // Follow the Android alarm: its lock-screen buttons, and deliveries that happen while the planner is open.
+  // Follow the Android alarm: its lock-screen buttons, per-occurrence skip actions, deep links, and deliveries.
   useEffect(() => {
-    return audioCoordinator.subscribeNativeAlarmEvents((ev) => {
+    const openUpcoming = () => {
+      try {
+        window.sessionStorage.setItem('planaday:alarms-open-upcoming', '1');
+      } catch {
+        // ignore storage limits
+      }
+      setActiveView('alarms');
+      window.dispatchEvent(new CustomEvent('planaday:alarms-show-upcoming'));
+    };
+    const onOpenUpcomingEvent = () => openUpcoming();
+    window.addEventListener('planaday:open-upcoming-alarms', onOpenUpcomingEvent);
+    void drainNativeAlarmRoute().then((route) => {
+      if (route === 'alarms:upcoming') openUpcoming();
+    });
+    const unsub = audioCoordinator.subscribeNativeAlarmEvents((ev) => {
       const clear = () => {
         setRingingAlarm((shown) => (shown?.id === ev.alertId ? null : shown));
         void audioCoordinator.stopAlertLoop(ev.alertId);
       };
-      if (ev.action === 'dismiss') {
+      if (ev.action === 'open_upcoming') {
+        openUpcoming();
+      } else if (ev.action === 'skip_occurrence' && ev.localKey) {
+        void (async () => {
+          const applied = await ingestNativePendingSkips([{
+            alarmId: ev.alertId,
+            localKey: ev.localKey!,
+            atMs: ev.occurrenceAtMs ?? 0,
+            skippedAtMs: ev.skippedAtMs ?? ev.timestampMs ?? Date.now(),
+            revision: ev.revision,
+          }]);
+          if (applied > 0) pushToast('Skipped alarm occurrence', { canUndo: false });
+          void reconcileAlarms();
+        })();
+      } else if (ev.action === 'dismiss') {
+        setTrackedAlarmSnooze(ev.alertId, null);
         clear();
+        void reconcileAlarms();
       } else if (ev.action === 'snooze') {
-        if (ev.handled) clear();
-        else if (ringingAlarm?.id === ev.alertId) snoozeRingingAlarm();
+        if (ev.handled) {
+          clear();
+          void reconcileAlarms();
+        } else if (ringingAlarm?.id === ev.alertId) {
+          snoozeRingingAlarm();
+        }
       } else if (ev.action === 'fired') {
+        setTrackedAlarmSnooze(ev.alertId, null);
         void (async () => {
           const live = await canAlarmRingNow(ev.alertId);
           if (!live) return;
@@ -990,7 +1041,11 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         })();
       }
     });
-  }, [snoozeRingingAlarm, ringingAlarm]);
+    return () => {
+      window.removeEventListener('planaday:open-upcoming-alarms', onOpenUpcomingEvent);
+      unsub();
+    };
+  }, [snoozeRingingAlarm, ringingAlarm, pushToast]);
 
   const notifyUser = useCallback(
     (
@@ -1669,7 +1724,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     .map(t => t.id).sort().join('|'), [runningTimers]);
   useEffect(() => {
     void reconcileAlarms();
-  }, [storedAlarms, runningTimerKey, openConflicts, settings.notificationsEnabled, settings.notificationPrefs, settings.activeProfileId, settings.signedInUserId]);
+  }, [storedAlarms, runningTimerKey, openConflicts, settings.notificationsEnabled, settings.notificationPrefs, settings.activeProfileId, settings.signedInUserId, settings.timeFormat]);
   useEffect(() => {
     const onReturn = () => { if (!document.hidden) void reconcileAlarms(); };
     document.addEventListener('visibilitychange', onReturn);
@@ -2048,28 +2103,29 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         }
       }
 
-      // 4. Next Upcoming Alarm
-      if (masterOn && prefs.persistentUpcomingAlarmNotification && activeAlarms.length > 0) {
-        let earliest: { alarm: (typeof activeAlarms)[number]; fireMs: number; time: string; dateIso: string } | null = null;
-        for (const a of activeAlarms) {
-          const next = computeNextAlarmTrigger(a.payload as Record<string, unknown>, nowDate);
-          if (!next) continue;
-          const p = normalizeAlarmPayload(a.payload as Record<string, unknown>);
-          if (!earliest || next.nextFireMs < earliest.fireMs) {
-            earliest = { alarm: a, fireMs: next.nextFireMs, time: p.time, dateIso: next.dateIso };
-          }
-        }
-        if (earliest) {
-          const diffMin = Math.max(1, Math.round((earliest.fireMs - nowMs) / 60000));
-          const days = Math.floor(diffMin / 1440);
-          const hrs = Math.floor((diffMin % 1440) / 60);
-          const mins = diffMin % 60;
-          const eta = days > 0 ? `${days}d ${hrs}h` : hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+      // 4. Rolling Upcoming Alarms Overview
+      // On Android with the native alarm ledger, PlanadayUpcomingAlarmNotifier natively manages the silent
+      // grouped summary + per-occurrence "Skip this one" child notifications with event-driven boundary refreshes
+      // and immediate cancellation on fire/dismiss/snooze/skip/edit/delete/reboot. Always clear legacy slot 910004
+      // so stale JS-rendered "Rings in 15m" banners never persist when the app is backgrounded or closed.
+      const nativeLedgerHandlesUpcoming = hasNativeAlarmLedger();
+      if (nativeLedgerHandlesUpcoming) {
+        publishOrClear('alarm', null);
+      } else if (masterOn && prefs.persistentUpcomingAlarmNotification && activeAlarms.length > 0) {
+        const windowHours = normalizeUpcomingAlarmWindowHours(prefs.upcomingAlarmWindowHours);
+        const upcoming = computeUpcomingAlarmsInWindow(activeAlarms, nowDate, windowHours, {
+          snoozesByAlarmId: getNativeAlarmSnoozes(),
+        });
+        if (upcoming.length > 0) {
+          const earliest = upcoming[0];
           const formattedTime = formatTimeDisplay(earliest.time, settings.timeFormat);
           const dayLabel = earliest.dateIso === logicalToday ? 'Today' : earliest.dateIso;
+          const extra = upcoming.length > 1 ? ` · +${upcoming.length - 1} more in ${windowHours}h` : '';
           publishOrClear('alarm', {
-            title: `⏰ Next Alarm: ${earliest.alarm.title} (${formattedTime})`,
-            body: `${dayLabel} · Rings in ${eta}`,
+            title: upcoming.length === 1
+              ? `⏰ Upcoming Alarm: ${earliest.title} (${formattedTime})`
+              : `⏰ ${upcoming.length} upcoming alarms in next ${windowHours}h`,
+            body: `${dayLabel} · ${earliest.isSnoozed ? 'Snoozed · ' : ''}Rings ${earliest.countdownText}${extra}`,
           });
         } else {
           publishOrClear('alarm', null);
@@ -2083,9 +2139,10 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
     const hasActiveSuiteSw = getAllLiveStopwatches().some((s) => s.running);
     const nativeChronoHandlesTimers = hasNativeChronometerPlugin();
+    const nativeLedgerHandlesUpcoming = hasNativeAlarmLedger();
     const needsTick = masterOn && (
       Boolean(prefs.persistentClockNotification) ||
-      Boolean(prefs.persistentUpcomingAlarmNotification && activeAlarms.length > 0) ||
+      (!nativeLedgerHandlesUpcoming && Boolean(prefs.persistentUpcomingAlarmNotification && activeAlarms.length > 0)) ||
       (!nativeChronoHandlesTimers && Boolean(prefs.persistentTimerNotification) && countdowns.some((t) => t.targetEndMs !== null)) ||
       (!nativeChronoHandlesTimers && Boolean(prefs.persistentStopwatchNotification) && (hasActiveSuiteSw || stopwatches.some((s) => s.targetEndMs !== null)))
     );

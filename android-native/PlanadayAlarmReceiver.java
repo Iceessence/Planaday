@@ -25,6 +25,9 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
     public static final String ACTION_FIRE = "com.dayplana.planner.NATIVE_ALARM_FIRE";
     public static final String ACTION_DISMISS = "com.dayplana.planner.NATIVE_ALARM_DISMISS";
     public static final String ACTION_SNOOZE = "com.dayplana.planner.NATIVE_ALARM_SNOOZE";
+    public static final String ACTION_SKIP_OCCURRENCE = "com.dayplana.planner.NATIVE_ALARM_SKIP_OCCURRENCE";
+    public static final String ACTION_ADVANCE_REMINDER = "com.dayplana.planner.NATIVE_ALARM_ADVANCE_REMINDER";
+    public static final String ACTION_UPCOMING_REFRESH = "com.dayplana.planner.NATIVE_ALARM_UPCOMING_REFRESH";
 
     private static volatile PowerManager.WakeLock handoffWakeLock = null;
 
@@ -60,18 +63,53 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
         String alertId = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID);
         if (alertId == null) alertId = "";
 
+        if (ACTION_UPCOMING_REFRESH.equals(action)) {
+            PlanadayAlarmScheduler.refreshUpcoming(context);
+            return;
+        }
+
+        if (ACTION_ADVANCE_REMINDER.equals(action)) {
+            String revision = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_REVISION);
+            long occurrence = intent.getLongExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, 0L);
+            if (revision != null && !alertId.isEmpty() && occurrence > 0L) {
+                PlanadayAlarmScheduler.deliverAdvance(context, alertId, revision, occurrence, receiverWallMs);
+            }
+            return;
+        }
+
+        if (ACTION_SKIP_OCCURRENCE.equals(action)) {
+            String localKey = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_LOCAL_KEY);
+            String revision = intent.getStringExtra(PlanadayAlarmAudioService.EXTRA_REVISION);
+            long occurrence = intent.getLongExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, 0L);
+            try {
+                PlanadayAlarmLedger.SkipOutcome outcome = PlanadayAlarmScheduler.skipOccurrence(
+                        context, alertId, localKey == null ? "" : localKey, occurrence, revision);
+                if (outcome.ok) {
+                    PlanadayAlarmAudioPlugin.dispatchAlarmSkipEvent(
+                            alertId, localKey == null ? "" : localKey, occurrence, receiverWallMs, revision == null ? "" : revision, outcome.alreadySkipped);
+                }
+            } catch (IOException ignored) {
+                // Ledger save failed; refresh leaves existing UI truthful.
+                PlanadayAlarmScheduler.refreshUpcoming(context);
+            }
+            return;
+        }
+
         if (ACTION_DISMISS.equals(action)) {
             PlanadayAlarmActivity.finishIfMatching(alertId);
+            PlanadayUpcomingAlarmNotifier.cancelForAlarm(context, alertId);
             Intent stopIntent = new Intent(context, PlanadayAlarmAudioService.class);
             stopIntent.setAction(PlanadayAlarmAudioService.ACTION_STOP);
             stopIntent.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alertId);
             context.startService(stopIntent);
+            PlanadayAlarmScheduler.refreshUpcoming(context);
             PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alertId, "dismiss");
             return;
         }
 
         if (ACTION_SNOOZE.equals(action)) {
             PlanadayAlarmActivity.finishIfMatching(alertId);
+            PlanadayUpcomingAlarmNotifier.cancelForAlarm(context, alertId);
             Intent stopIntent = new Intent(context, PlanadayAlarmAudioService.class);
             stopIntent.setAction(PlanadayAlarmAudioService.ACTION_STOP);
             stopIntent.putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alertId);
@@ -85,6 +123,7 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
             } catch (IOException | NumberFormatException ignored) {
                 // The open planner can still schedule it.
             }
+            if (!handled) PlanadayAlarmScheduler.refreshUpcoming(context);
             PlanadayAlarmAudioPlugin.dispatchAlarmEvent(alertId, "snooze", handled);
             return;
         }
@@ -113,6 +152,9 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
             if (isTimer) {
                 // Clear the ticking countdown notification now that the timer has expired.
                 PlanadayChronometerPlugin.cancelByKey(context, alertId);
+            } else {
+                // Immediately cancel any pre-alarm or stale upcoming notification for this occurrence before ringing.
+                PlanadayUpcomingAlarmNotifier.cancelForOccurrence(context, alertId, occurrence);
             }
 
             // Capture observable power, lock and permission state at the moment Android delivered the callback.

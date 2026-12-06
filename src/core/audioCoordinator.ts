@@ -110,11 +110,24 @@ interface PlanadayAlarmAudioNativePlugin {
     soundId: string; base64: string; ext?: string;
   }): Promise<{ ok: boolean }>;
   getAudioDiagnostics(): Promise<NativeAudioDiagnostics>;
-  drainPendingEvents?(): Promise<{ events?: Array<{ alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number; handled?: boolean }> }>;
+  drainPendingEvents?(): Promise<{ events?: NativeAlarmEvent[] }>;
   addListener?(
     eventName: 'alarmAudioEvent',
-    listener: (ev: { alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number; handled?: boolean }) => void
+    listener: (ev: NativeAlarmEvent) => void
   ): Promise<{ remove: () => Promise<void> }> | { remove: () => void };
+}
+
+export interface NativeAlarmEvent {
+  alertId: string;
+  action: 'dismiss' | 'snooze' | 'fired' | 'skip_occurrence' | 'open_upcoming';
+  timestampMs?: number;
+  handled?: boolean;
+  localKey?: string;
+  occurrenceAtMs?: number;
+  skippedAtMs?: number;
+  revision?: string;
+  alreadySkipped?: boolean;
+  route?: string;
 }
 
 export interface MusicAlertHooks {
@@ -466,7 +479,7 @@ class CoordinatedAudioManager {
   }
 
   public subscribeNativeAlarmEvents(
-    handler: (ev: { alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number; handled?: boolean }) => void
+    handler: (ev: NativeAlarmEvent) => void
   ): () => void {
     const native = getNativeAlarmAudioPlugin();
     if (!native) return () => undefined;

@@ -10,12 +10,24 @@ import { useModuleCapabilitySettings } from '../../core/layout/modulePresentatio
 import { DEFAULT_MODULE_PREFS } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { buildRoomOptions, cleanRoomName, ensureRoom, findRoomByName, normalizeRoomName, renameRoom } from '../../core/choreRooms';
-import { computeChoreFreshnessAtDate, computeRoomHealthSummary } from '../../core/recurrence';
+import {
+  addCalendarIntervalIso,
+  CHORE_INTERVAL_MAX,
+  computeChoreFreshnessAtDate,
+  computeRoomHealthSummary,
+  formatChoreCadence,
+  formatChoreDuration,
+  formatChoreQuickSnoozeLabel,
+  legacyIntervalDaysFor,
+  normalizeChoreInterval,
+  resolveEffectiveChoreSnooze,
+  resolveGlobalChoreDefaultInterval,
+  resolveGlobalChoreSnooze,
+} from '../../core/recurrence';
 import { computeChorePunctualityStats, scheduleActionOnCalendar } from '../../core/planActions';
-import { completeChore } from '../../core/choreActions';
+import { completeChore, snoozeChore } from '../../core/choreActions';
 import { isValidIsoDate, latestCompletion } from '../../core/choreEngine';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
-import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { ModuleSettingsAccess, useModuleSettingsEntry } from '../../components/Common/ModuleSettingsAccess';
 import { ModalDialog } from '../../components/Common/ModalDialog';
@@ -26,11 +38,11 @@ import {
 } from '../../components/Common/PhoneKit';
 import { SafeInput } from '../../components/Common/SafeTextEditor';
 import { PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
-import { ChoreCompletePanel, ChoreHistoryPanel, ChoreReschedulePanel, describeActionFailure, friendlyChoreDate } from './ChoreActionPanels';
-import type { ChorePayload, ItemTitleClickAction, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
+import { ChoreCompletePanel, ChoreHistoryPanel, ChoreReschedulePanel, ChoreSnoozePanel, describeActionFailure, friendlyChoreDate } from './ChoreActionPanels';
+import type { ChoreIntervalUnit, ChorePayload, ItemTitleClickAction, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
 import '../../styles/fields.css';
 
-type ChorePanelKind = 'complete' | 'reschedule' | 'history';
+type ChorePanelKind = 'complete' | 'reschedule' | 'history' | 'snooze';
 const CHORE_PAGE_SIZE = 100;
 /** Prompt 2.4: the Phone screen's lists. */
 type PhoneChoreSegment = 'due' | 'upcoming' | 'rooms' | 'all';
@@ -61,18 +73,30 @@ export const ChoresView: React.FC = () => {
   const patchModulePrefs = (patch: Partial<ModuleCustomizationPrefs>) => {
     void patchSettings({ modulePrefs: { ...mp, ...patch } });
   };
+  const globalDefaultInterval = useMemo(() => resolveGlobalChoreDefaultInterval(mp), [mp]);
+  const globalDefaultSnooze = useMemo(() => resolveGlobalChoreSnooze(mp), [mp]);
   const [title, setTitle] = useState('');
   const [room, setRoom] = useState(mp.defaultChoreRoom || 'Kitchen');
   const [defaultRoomDraft, setDefaultRoomDraft] = useState(mp.defaultChoreRoom || 'Kitchen');
-  const [intervalDays, setIntervalDays] = useState(mp.defaultChoreIntervalDays || 3);
-  // Prompt 2.4: defaults are edited in Settings; a new-chore form not yet typed in follows them.
+  const [intervalValue, setIntervalValue] = useState(globalDefaultInterval.value);
+  const [intervalUnit, setIntervalUnit] = useState<ChoreIntervalUnit>(globalDefaultInterval.unit);
+  const [addSnoozeMode, setAddSnoozeMode] = useState<'global' | 'custom'>('global');
+  const [addSnoozeValue, setAddSnoozeValue] = useState(globalDefaultSnooze.value);
+  const [addSnoozeUnit, setAddSnoozeUnit] = useState<ChoreIntervalUnit>(globalDefaultSnooze.unit);
+  const [addSnoozeValid, setAddSnoozeValid] = useState(true);
+  // Prompt 2.4 / 2.4-F1: defaults are edited in Settings; a new-chore form not yet typed in follows them.
   useEffect(() => {
     if (title.trim()) return;
     setRoom(mp.defaultChoreRoom || 'Kitchen');
     setDefaultRoomDraft(mp.defaultChoreRoom || 'Kitchen');
-    setIntervalDays(mp.defaultChoreIntervalDays || 3);
+    setIntervalValue(globalDefaultInterval.value);
+    setIntervalUnit(globalDefaultInterval.unit);
+    if (addSnoozeMode === 'global') {
+      setAddSnoozeValue(globalDefaultSnooze.value);
+      setAddSnoozeUnit(globalDefaultSnooze.unit);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mp.defaultChoreRoom, mp.defaultChoreIntervalDays]);
+  }, [mp.defaultChoreRoom, globalDefaultInterval.value, globalDefaultInterval.unit, globalDefaultSnooze.value, globalDefaultSnooze.unit]);
   const [intervalValid, setIntervalValid] = useState(true);
   const [renamingRoomName, setRenamingRoomName] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -245,9 +269,13 @@ export const ChoresView: React.FC = () => {
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !intervalValid) return;
+    if (!title.trim() || !intervalValid || (addSnoozeMode === 'custom' && !addSnoozeValid)) return;
     const cleanedRoom = cleanRoomName(room) || 'General';
     const canonicalRoom = await ensureRoom(cleanedRoom);
+    const chosenDue = isValidIsoDate(firstDueDate) ? firstDueDate : logicalToday;
+    const anchorDay = choreMode === 'fixed' && (intervalUnit === 'months' || intervalUnit === 'years')
+      ? Number(chosenDue.slice(8, 10))
+      : undefined;
     await createRecord<ChorePayload>(
       'chore',
       title.trim(),
@@ -255,7 +283,12 @@ export const ChoresView: React.FC = () => {
         room: canonicalRoom.name,
         roomId: canonicalRoom.id,
         choreMode,
-        intervalDays,
+        intervalDays: legacyIntervalDaysFor(intervalValue, intervalUnit),
+        intervalValue,
+        intervalUnit,
+        ...(anchorDay ? { recurrenceAnchorDay: anchorDay } : {}),
+        snoozeMode: addSnoozeMode,
+        ...(addSnoozeMode === 'custom' ? { snoozeValue: addSnoozeValue, snoozeUnit: addSnoozeUnit } : {}),
         usageTarget: choreMode === 'usage_counter' ? 5 : undefined,
         usageCount: 0,
         elapsedHoursTarget: choreMode === 'elapsed_hours' ? 48 : undefined,
@@ -265,7 +298,7 @@ export const ChoresView: React.FC = () => {
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
-        nextDueDate: isValidIsoDate(firstDueDate) ? firstDueDate : logicalToday,
+        nextDueDate: chosenDue,
         notifyEnabled: choreNotify,
         customReminderTime: choreReminderTime || null,
         completions: [],
@@ -285,6 +318,9 @@ export const ChoresView: React.FC = () => {
     setChoreReminderTime('');
     setChoreNotify(true);
     setMarkImportant(false);
+    setAddSnoozeMode('global');
+    setAddSnoozeValue(globalDefaultSnooze.value);
+    setAddSnoozeUnit(globalDefaultSnooze.unit);
     setAddOpen(false);
     pushToast('Chore created', { canUndo: true });
   };
@@ -293,22 +329,30 @@ export const ChoresView: React.FC = () => {
     setSupplies('');
     setFirstDueDate('');
     setChoreReminderTime('');
+    setAddSnoozeMode('global');
   };
   // Prompt 2.2: what closing the phone's New chore sheet would lose.
-  const addDirty = Boolean(title.trim() || supplies.trim() || firstDueDate || choreReminderTime);
+  const addDirty = Boolean(title.trim() || supplies.trim() || firstDueDate || choreReminderTime || addSnoozeMode === 'custom');
 
   const handleExportCsv = () => {
     const csv = recordsToCsv(
-      ['Title', 'Room', 'Mode', 'IntervalDays', 'LastCompleted', 'NextDue', 'TotalCompletions'],
-      chores.map((c) => [
-        c.title,
-        c.payload.room,
-        c.payload.choreMode,
-        c.payload.intervalDays,
-        c.payload.lastCompletedDate ?? '',
-        c.payload.nextDueDate,
-        c.payload.completions?.length ?? 0,
-      ])
+      ['Title', 'Room', 'Mode', 'IntervalValue', 'IntervalUnit', 'IntervalDays', 'SnoozePreference', 'LastCompleted', 'NextDue', 'TotalCompletions'],
+      chores.map((c) => {
+        const iv = normalizeChoreInterval(c.payload);
+        const sn = resolveEffectiveChoreSnooze(c.payload, mp);
+        return [
+          c.title,
+          c.payload.room,
+          c.payload.choreMode,
+          iv.value,
+          iv.unit,
+          c.payload.intervalDays,
+          sn.source === 'custom' ? `custom:${formatChoreDuration(sn.value, sn.unit)}` : `global:${formatChoreDuration(sn.value, sn.unit)}`,
+          c.payload.lastCompletedDate ?? '',
+          c.payload.nextDueDate,
+          c.payload.completions?.length ?? 0,
+        ];
+      })
     );
     triggerBrowserDownload(csv, `planaday-chores-${logicalToday}.csv`, 'text/csv');
     pushToast('Exported chores CSV');
@@ -455,7 +499,15 @@ export const ChoresView: React.FC = () => {
                   Last done {friendlyChoreDate(latestCompletion(c.payload.completions)?.completedDate ?? c.payload.lastCompletedDate)}
                 </span>
               )}
+              <span className="dp-pill" data-testid={`chore-cadence-${c.id}`}>
+                {formatChoreCadence(c.payload)}
+              </span>
               {showChoreAnalytics && <span className="dp-pill">{(c.payload.choreMode ?? 'after_completion').replace('_', ' ')}</span>}
+              {c.payload.snoozeMode === 'custom' && c.payload.snoozeValue && c.payload.snoozeUnit && (
+                <span className="dp-pill highlight" title="Custom per-chore snooze duration">
+                  Snooze: {formatChoreDuration(c.payload.snoozeValue, c.payload.snoozeUnit)}
+                </span>
+              )}
               {showChoreAnalytics && punctualityById.get(c.id)?.onTimePct !== null && punctualityById.get(c.id)?.onTimePct !== undefined && (
                 <span className="dp-pill highlight">
                   On-time: {punctualityById.get(c.id)!.onTimePct}% ({punctualityById.get(c.id)!.onTime}/{punctualityById.get(c.id)!.total})
@@ -565,27 +617,43 @@ export const ChoresView: React.FC = () => {
             >
               <History size={13} /> History
             </button>
+            {(() => {
+              const effSnooze = resolveEffectiveChoreSnooze(c.payload, mp);
+              const quickLabel = formatChoreQuickSnoozeLabel(effSnooze.value, effSnooze.unit);
+              return (
+                <>
+                  <button
+                    type="button"
+                    className="dp-btn dp-btn-sm"
+                    data-testid={`chore-quick-snooze-${c.id}`}
+                    title={effSnooze.source === 'custom'
+                      ? `Custom snooze for this chore (${formatChoreDuration(effSnooze.value, effSnooze.unit)})`
+                      : `Global default snooze (${formatChoreDuration(effSnooze.value, effSnooze.unit)})`}
+                    onClick={async () => {
+                      const res = await snoozeChore(c.id, { mode: 'default' });
+                      if (!res.ok) {
+                        pushToast(describeActionFailure(res), { tone: 'danger' });
+                        return;
+                      }
+                      pushToast(`Snoozed "${c.title}" until ${friendlyChoreDate(res.snoozedUntil)}`, { canUndo: true });
+                    }}
+                  >
+                    {quickLabel}
+                  </button>
+                  <button
+                    type="button"
+                    className={`dp-btn dp-btn-sm ${openPanel?.id === c.id && openPanel.kind === 'snooze' ? 'dp-btn-primary' : ''}`}
+                    data-testid={`chore-custom-snooze-${c.id}`}
+                    aria-expanded={openPanel?.id === c.id && openPanel.kind === 'snooze'}
+                    onClick={() => togglePanel(c.id, 'snooze')}
+                  >
+                    Custom snooze…
+                  </button>
+                </>
+              );
+            })()}
             {showChoreAnalytics && (
             <>
-            <button
-              type="button"
-              className="dp-btn dp-btn-sm"
-              onClick={async () => {
-                const base = c.payload.nextDueDate > logicalToday ? c.payload.nextDueDate : logicalToday;
-                const nextSnooze = addDaysIso(base, 2);
-                await updateRecord<ChorePayload>(c.id, (cur) => ({
-                  ...cur,
-                  payload: {
-                    ...cur.payload,
-                    snoozedUntil: nextSnooze,
-                    snoozeReason: 'Snoozed +2d',
-                  },
-                }));
-                pushToast(`Snoozed "${c.title}" until ${nextSnooze}`, { canUndo: true });
-              }}
-            >
-              Snooze +2d
-            </button>
             <button
               type="button"
               className="dp-icon-btn"
@@ -676,6 +744,11 @@ export const ChoresView: React.FC = () => {
           <ChoreHistoryPanel key={`history-${c.id}`} chore={c} today={logicalToday} onSaved={(m) => pushToast(m, { canUndo: true })} />
           </PhoneFormSheet>
         )}
+        {openPanel?.id === c.id && openPanel.kind === 'snooze' && (
+          <PhoneFormSheet phone={isPhone} open onClose={() => setOpenPanel(null)} title={`Snooze “${c.title}”`}>
+          <ChoreSnoozePanel key={`snooze-${c.id}`} chore={c} today={logicalToday} globalPrefs={mp} onSaved={onPanelSaved} onCancel={() => setOpenPanel(null)} />
+          </PhoneFormSheet>
+        )}
         {editingChoreId === c.id && (
           // Prompt 2.2 (PHONE-02): on a phone the chore's settings open in a sheet. Each field still saves on its
           // own commit exactly as inline, so Done only closes the sheet.
@@ -730,25 +803,174 @@ export const ChoresView: React.FC = () => {
                   }}
                 />
               </div>
-              <div style={{ width: 120 }}>
-                <IntegerInput
-                  label="Repeat every how many days"
-                  hideLabel
-                  min={1}
-                  max={3650}
-                  unit="days"
-                  value={c.payload.intervalDays}
-                  onCommit={(v) => {
-                    if (v !== null) {
-                      void updateRecord<ChorePayload>(c.id, (cur) => ({
-                        ...cur,
-                        payload: { ...cur.payload, intervalDays: v },
-                      }));
-                    }
-                  }}
-                />
-              </div>
+              {(() => {
+                const curIv = normalizeChoreInterval(c.payload);
+                const previewDate = addCalendarIntervalIso(
+                  c.payload.nextDueDate || logicalToday,
+                  curIv.value,
+                  curIv.unit,
+                  c.payload.choreMode === 'fixed' ? (c.payload.recurrenceAnchorDay ?? Number((c.payload.nextDueDate || logicalToday).slice(8, 10))) : undefined
+                );
+                return (
+                  <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <div style={{ width: 108 }}>
+                      <IntegerInput
+                        label="Edit repeat value"
+                        hideLabel
+                        min={1}
+                        max={CHORE_INTERVAL_MAX[curIv.unit]}
+                        value={curIv.value}
+                        onCommit={(v) => {
+                          if (v !== null) {
+                            void updateRecord<ChorePayload>(c.id, (cur) => {
+                              const u = normalizeChoreInterval(cur.payload).unit;
+                              return {
+                                ...cur,
+                                payload: {
+                                  ...cur.payload,
+                                  intervalValue: v,
+                                  intervalUnit: u,
+                                  intervalDays: legacyIntervalDaysFor(v, u, cur.payload.intervalDays),
+                                },
+                              };
+                            });
+                          }
+                        }}
+                      />
+                    </div>
+                    <select
+                      aria-label="Edit repeat unit"
+                      className="dp-select"
+                      style={{ width: 'auto' }}
+                      value={curIv.unit}
+                      onChange={(e) => {
+                        const nextUnit = e.target.value as ChoreIntervalUnit;
+                        void updateRecord<ChorePayload>(c.id, (cur) => {
+                          const prevIv = normalizeChoreInterval(cur.payload);
+                          // Preserve the entered number directly — never silently approximate days <-> months.
+                          const clamped = Math.max(1, Math.min(CHORE_INTERVAL_MAX[nextUnit], prevIv.value));
+                          const anchor = cur.payload.choreMode === 'fixed' && (nextUnit === 'months' || nextUnit === 'years')
+                            ? (cur.payload.recurrenceAnchorDay ?? Number((cur.payload.nextDueDate || logicalToday).slice(8, 10)))
+                            : undefined;
+                          return {
+                            ...cur,
+                            payload: {
+                              ...cur.payload,
+                              intervalValue: clamped,
+                              intervalUnit: nextUnit,
+                              intervalDays: legacyIntervalDaysFor(clamped, nextUnit, cur.payload.intervalDays),
+                              ...(anchor ? { recurrenceAnchorDay: anchor } : {}),
+                            },
+                          };
+                        });
+                      }}
+                    >
+                      <option value="days">{curIv.value === 1 ? 'day' : 'days'}</option>
+                      <option value="weeks">{curIv.value === 1 ? 'week' : 'weeks'}</option>
+                      <option value="months">{curIv.value === 1 ? 'month' : 'months'}</option>
+                      <option value="years">{curIv.value === 1 ? 'year' : 'years'}</option>
+                    </select>
+                    <span className="dp-muted" style={{ fontSize: '0.75rem' }}>
+                      Repeats {formatChoreCadence(c.payload)} · following cycle {friendlyChoreDate(previewDate)}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
+            {/* Prompt 2.4-F1: Per-chore quick-snooze preference (global inheritance vs independent override) */}
+            {(() => {
+              const isCustomSnooze = c.payload.snoozeMode === 'custom';
+              const effSnooze = resolveEffectiveChoreSnooze(c.payload, mp);
+              return (
+                <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem', alignItems: 'center' }}>
+                  <label className="dp-row" style={{ gap: 6 }}>
+                    <span className="dp-muted">Quick snooze:</span>
+                    <select
+                      aria-label={`Snooze preference for ${c.title}`}
+                      className="dp-select"
+                      style={{ width: 'auto' }}
+                      value={isCustomSnooze ? 'custom' : 'global'}
+                      onChange={(e) => {
+                        const mode = e.target.value === 'custom' ? 'custom' : 'global';
+                        void updateRecord<ChorePayload>(c.id, (cur) => ({
+                          ...cur,
+                          payload: mode === 'custom'
+                            ? {
+                                ...cur.payload,
+                                snoozeMode: 'custom',
+                                snoozeValue: cur.payload.snoozeValue ?? globalDefaultSnooze.value,
+                                snoozeUnit: cur.payload.snoozeUnit ?? globalDefaultSnooze.unit,
+                              }
+                            : {
+                                ...cur.payload,
+                                snoozeMode: 'global',
+                                snoozeValue: null,
+                                snoozeUnit: null,
+                              },
+                        }));
+                      }}
+                    >
+                      <option value="global">Follow global default ({formatChoreDuration(globalDefaultSnooze.value, globalDefaultSnooze.unit)})</option>
+                      <option value="custom">Custom snooze duration</option>
+                    </select>
+                  </label>
+                  {isCustomSnooze ? (
+                    <>
+                      <div style={{ width: 98 }}>
+                        <IntegerInput
+                          label={`Custom snooze value for ${c.title}`}
+                          hideLabel
+                          min={1}
+                          max={CHORE_INTERVAL_MAX[effSnooze.unit]}
+                          value={effSnooze.value}
+                          onCommit={(v) => {
+                            if (v !== null) {
+                              void updateRecord<ChorePayload>(c.id, (cur) => ({
+                                ...cur,
+                                payload: { ...cur.payload, snoozeMode: 'custom', snoozeValue: v, snoozeUnit: effSnooze.unit },
+                              }));
+                            }
+                          }}
+                        />
+                      </div>
+                      <select
+                        aria-label={`Custom snooze unit for ${c.title}`}
+                        className="dp-select"
+                        style={{ width: 'auto' }}
+                        value={effSnooze.unit}
+                        onChange={(e) => {
+                          const nextUnit = e.target.value as ChoreIntervalUnit;
+                          const clamped = Math.max(1, Math.min(CHORE_INTERVAL_MAX[nextUnit], effSnooze.value));
+                          void updateRecord<ChorePayload>(c.id, (cur) => ({
+                            ...cur,
+                            payload: { ...cur.payload, snoozeMode: 'custom', snoozeValue: clamped, snoozeUnit: nextUnit },
+                          }));
+                        }}
+                      >
+                        <option value="days">{effSnooze.value === 1 ? 'day' : 'days'}</option>
+                        <option value="weeks">{effSnooze.value === 1 ? 'week' : 'weeks'}</option>
+                        <option value="months">{effSnooze.value === 1 ? 'month' : 'months'}</option>
+                        <option value="years">{effSnooze.value === 1 ? 'year' : 'years'}</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="dp-btn dp-btn-sm"
+                        onClick={() =>
+                          void updateRecord<ChorePayload>(c.id, (cur) => ({
+                            ...cur,
+                            payload: { ...cur.payload, snoozeMode: 'global', snoozeValue: null, snoozeUnit: null },
+                          }))
+                        }
+                      >
+                        Restore global default
+                      </button>
+                    </>
+                  ) : (
+                    <span className="dp-pill">Inherited</span>
+                  )}
+                </div>
+              );
+            })()}
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem' }}>
               <select
                 aria-label="Edit chore recurrence mode"
@@ -1042,7 +1264,7 @@ export const ChoresView: React.FC = () => {
           discardTitle="Discard this chore?" onDiscard={resetAddForm}
           footer={requestClose => <>
             <button type="button" className="dp-btn" onClick={requestClose}>Cancel</button>
-            <button type="submit" form="dp-chore-add-form" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid}>
+            <button type="submit" form="dp-chore-add-form" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid || (addSnoozeMode === 'custom' && !addSnoozeValid)}>
               <Plus size={15} /> Add chore
             </button>
           </>}>
@@ -1069,21 +1291,93 @@ export const ChoresView: React.FC = () => {
           <div className="dp-chore-form-grid">
             <IntegerInput
               className="dp-chore-field"
-              label="Repeat every (days)"
+              label="Repeat every"
               min={1}
-              max={3650}
-              value={intervalDays}
-              onCommit={(v) => { if (v !== null) setIntervalDays(v); }}
+              max={CHORE_INTERVAL_MAX[intervalUnit]}
+              value={intervalValue}
+              onCommit={(v) => { if (v !== null) setIntervalValue(v); }}
               onValidityChange={setIntervalValid}
             />
+            <label className="dp-chore-field">
+              <span>Repeat unit</span>
+              <select
+                aria-label="Repeat unit"
+                className="dp-select"
+                value={intervalUnit}
+                onChange={(e) => {
+                  const nextUnit = e.target.value as ChoreIntervalUnit;
+                  setIntervalUnit(nextUnit);
+                  // Keep the typed number directly (no silent days <-> months approximation); clamp only to valid upper bound.
+                  const max = CHORE_INTERVAL_MAX[nextUnit];
+                  if (intervalValue > max) setIntervalValue(max);
+                }}
+              >
+                <option value="days">{intervalValue === 1 ? 'Day' : 'Days'}</option>
+                <option value="weeks">{intervalValue === 1 ? 'Week' : 'Weeks'}</option>
+                <option value="months">{intervalValue === 1 ? 'Month' : 'Months'}</option>
+                <option value="years">{intervalValue === 1 ? 'Year' : 'Years'}</option>
+              </select>
+            </label>
             <label className="dp-chore-field">
               <span>First due date</span>
               <input type="date" className="dp-input" value={firstDueDate || logicalToday} onChange={(e) => setFirstDueDate(e.target.value)} />
             </label>
           </div>
+          {intervalValid && (
+            <span className="dp-muted" style={{ fontSize: '0.76rem' }} data-testid="chore-add-preview">
+              Repeats every {formatChoreDuration(intervalValue, intervalUnit)} · Next after first due:{' '}
+              {friendlyChoreDate(addCalendarIntervalIso(isValidIsoDate(firstDueDate) ? firstDueDate : logicalToday, intervalValue, intervalUnit))}
+            </span>
+          )}
+          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem', alignItems: 'flex-end' }}>
+            <label className="dp-chore-field" style={{ minWidth: 210 }}>
+              <span>Quick snooze</span>
+              <select
+                aria-label="New chore snooze preference"
+                className="dp-select"
+                value={addSnoozeMode}
+                onChange={(e) => setAddSnoozeMode(e.target.value === 'custom' ? 'custom' : 'global')}
+              >
+                <option value="global">Follow global default ({formatChoreDuration(globalDefaultSnooze.value, globalDefaultSnooze.unit)})</option>
+                <option value="custom">Custom snooze duration</option>
+              </select>
+            </label>
+            {addSnoozeMode === 'custom' && (
+              <>
+                <div style={{ width: 112 }}>
+                  <IntegerInput
+                    label="Custom snooze amount"
+                    min={1}
+                    max={CHORE_INTERVAL_MAX[addSnoozeUnit]}
+                    value={addSnoozeValue}
+                    onCommit={(v) => { if (v !== null) setAddSnoozeValue(v); }}
+                    onValidityChange={setAddSnoozeValid}
+                  />
+                </div>
+                <label className="dp-chore-field">
+                  <span>Snooze unit</span>
+                  <select
+                    aria-label="New chore snooze unit"
+                    className="dp-select"
+                    value={addSnoozeUnit}
+                    onChange={(e) => {
+                      const nextUnit = e.target.value as ChoreIntervalUnit;
+                      setAddSnoozeUnit(nextUnit);
+                      if (addSnoozeValue > CHORE_INTERVAL_MAX[nextUnit]) setAddSnoozeValue(CHORE_INTERVAL_MAX[nextUnit]);
+                    }}
+                  >
+                    <option value="days">{addSnoozeValue === 1 ? 'Day' : 'Days'}</option>
+                    <option value="weeks">{addSnoozeValue === 1 ? 'Week' : 'Weeks'}</option>
+                    <option value="months">{addSnoozeValue === 1 ? 'Month' : 'Months'}</option>
+                    <option value="years">{addSnoozeValue === 1 ? 'Year' : 'Years'}</option>
+                  </select>
+                </label>
+              </>
+            )}
+          </div>
           {!isPhone && (
           <div className="dp-row">
-            <button type="submit" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid}>
+            <button type="submit" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid || (addSnoozeMode === 'custom' && !addSnoozeValid)}>
               <Plus size={15} /> Add chore
             </button>
           </div>
@@ -1093,7 +1387,7 @@ export const ChoresView: React.FC = () => {
             <summary>More options (7 Recurrence Modes, Difficulty, Energy, Time, Linked Supplies)</summary>
             <div className="dp-row" style={{ marginTop: 10 }}>
               <select aria-label="Chore recurrence mode" className="dp-select" style={{ width: 'auto' }} value={choreMode} onChange={(e) => setChoreMode(e.target.value as ChorePayload['choreMode'])}>
-                <option value="after_completion">After Completion (1–3650d)</option>
+                <option value="after_completion">After Completion</option>
                 <option value="fixed">Fixed Schedule</option>
                 <option value="weekdays">Weekdays Only</option>
                 <option value="monthly_nth">Monthly / Last Weekend</option>
@@ -1149,11 +1443,11 @@ export const ChoresView: React.FC = () => {
         <div className="dp-row" style={{ fontSize: '0.8rem', gap: 5 }}>
           <span className="dp-muted">Quick Templates:</span>
           {[
-            { t: 'Wash Bedsheets', r: 'Bedroom', d: 7, m: 15 },
-            { t: 'Bathroom Reset', r: 'Bathroom', d: 7, m: 20 },
-            { t: 'Kitchen Counters & Sink', r: 'Kitchen', d: 1, m: 10 },
-            { t: 'Vacuum / Sweep Floors', r: 'Living Room', d: 4, m: 20 },
-            { t: 'Change Air Filter', r: 'Home', d: 90, m: 10 },
+            { t: 'Wash Bedsheets', r: 'Bedroom', v: 1, u: 'weeks' as ChoreIntervalUnit, m: 15 },
+            { t: 'Bathroom Reset', r: 'Bathroom', v: 1, u: 'weeks' as ChoreIntervalUnit, m: 20 },
+            { t: 'Kitchen Counters & Sink', r: 'Kitchen', v: 1, u: 'days' as ChoreIntervalUnit, m: 10 },
+            { t: 'Vacuum / Sweep Floors', r: 'Living Room', v: 4, u: 'days' as ChoreIntervalUnit, m: 20 },
+            { t: 'Change Air Filter', r: 'Home', v: 3, u: 'months' as ChoreIntervalUnit, m: 10 },
           ].map((tpl) => (
             <button
               key={tpl.t}
@@ -1162,11 +1456,12 @@ export const ChoresView: React.FC = () => {
               onClick={() => {
                 setTitle(tpl.t);
                 setRoom(tpl.r);
-                setIntervalDays(tpl.d);
+                setIntervalValue(tpl.v);
+                setIntervalUnit(tpl.u);
                 setEstimateMin(tpl.m);
               }}
             >
-              + {tpl.t} ({tpl.d}d)
+              + {tpl.t} ({formatChoreDuration(tpl.v, tpl.u)})
             </button>
           ))}
         </div>
@@ -1279,7 +1574,9 @@ export const ChoresView: React.FC = () => {
               : `Due ${phoneDayPhrase(due, replayDate)}`;
       const facts: React.ReactNode[] = [
         dueText,
+        formatChoreCadence(c.payload),
         showRoom ? c.payload.room : null,
+        c.payload.snoozedUntil && c.payload.snoozedUntil > c.payload.nextDueDate ? 'Snoozed' : null,
         c.estimateMin ? `${c.estimateMin} min` : null,
         showChoreAnalytics && state ? `${state.freshnessPct}% fresh` : null,
         c.sharedWithAll ? 'Family' : null,

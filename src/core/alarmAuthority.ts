@@ -5,7 +5,9 @@
 // (android-native/PlanadayAlarmLedger.java), because callbacks arrive while the WebView is not running.
 
 import {
-  alarmScheduleRevision, computeNextAlarmTrigger, computeUpcomingAlarmOccurrences, isCompletedOnce, normalizeAlarmPayload,
+  alarmScheduleRevision, computeNextAlarmTrigger, computeUpcomingAlarmOccurrences, formatRepeatDaysSummary,
+  isCompletedOnce, normalizeAlarmAdvanceReminderMin, normalizeAlarmPayload, normalizeUpcomingAlarmWindowHours,
+  skipAlarmOccurrencePayload, undoSkipAlarmOccurrencePayload,
   type AlarmTimingSample,
 } from './alarmSchedule';
 import { resolveAudioStreamForCategory } from './audioCoordinator';
@@ -75,16 +77,45 @@ export interface NativeAlarmRegistry {
   timingSamples?: AlarmTimingSample[];
 }
 
+interface NativePendingSkip {
+  alarmId: string;
+  localKey: string;
+  atMs: number;
+  skippedAtMs: number;
+  revision?: string;
+  kind?: string;
+}
+
+interface NativeUpcomingConfig {
+  enabled: boolean;
+  windowHours: number;
+  showActions: boolean;
+  groupMode: 'grouped' | 'summary_only';
+  privacyPrivate: boolean;
+  advanceEnabled: boolean;
+  advanceMin: number;
+  notificationsEnabled: boolean;
+  notifyAlarms: boolean;
+  use24Hour: boolean;
+}
+
 interface NativeAlarmScheduler {
   reconcileAlarms?: (opts: {
     scope: string; seq: number; alarms: NativeAlarmRequest[]; knownIds: string[];
     /** Countdown timers that may still ring. Android stops any other timer it holds. */
     timerIds: string[];
+    upcomingConfig?: NativeUpcomingConfig;
   }) => Promise<{
     ok: boolean;
     results?: Array<{ alarmId: string; armed: boolean; exact?: boolean; scheduleApi?: string; atMs?: number; error?: string }>;
     fired?: Array<{ alarmId: string; revision: string; atMs: number }>;
+    pendingSkips?: NativePendingSkip[];
+    snoozes?: Array<{ alarmId: string; atMs: number }>;
   }>;
+  skipAlarmOccurrence?: (opts: { alarmId: string; localKey: string; atMs: number; revision?: string }) => Promise<{ ok: boolean; alreadySkipped?: boolean; reason?: string }>;
+  undoSkipAlarmOccurrence?: (opts: { alarmId: string; localKey: string; atMs: number }) => Promise<{ ok: boolean; reason?: string }>;
+  refreshUpcomingAlarms?: () => Promise<{ ok: boolean }>;
+  drainPendingRoute?: () => Promise<{ route?: string }>;
   scheduleNativeTimer?: (opts: {
     timerId: string;
     seq: number;
@@ -185,8 +216,42 @@ export async function canAlarmRingNow(alarmId: string): Promise<LifeRecord | nul
 }
 
 const listeners = new Set<() => void>();
+const snoozeListeners = new Set<() => void>();
+let nativeSnoozes = new Map<string, number>();
 let diagnostics: AlarmDiagnosticsState = { lastAttemptAt: null, lastSuccessAt: null, lastError: null, pendingRetry: false, degraded: [], inexactAlarms: [] };
 const cachedNativeSounds = new Set<string>();
+
+export function getNativeAlarmSnoozes(): Map<string, number> {
+  return new Map(nativeSnoozes);
+}
+
+export function subscribeAlarmSnoozes(listener: () => void): () => void {
+  snoozeListeners.add(listener);
+  return () => snoozeListeners.delete(listener);
+}
+
+export function setTrackedAlarmSnooze(alarmId: string, atMs: number | null): void {
+  const prev = nativeSnoozes.get(alarmId);
+  if (atMs === null || atMs <= Date.now()) {
+    if (prev === undefined) return;
+    nativeSnoozes.delete(alarmId);
+  } else {
+    if (prev === atMs) return;
+    nativeSnoozes.set(alarmId, atMs);
+  }
+  for (const listener of snoozeListeners) listener();
+}
+
+function replaceNativeSnoozes(items: Array<{ alarmId: string; atMs: number }>, nowMs: number): void {
+  const next = new Map<string, number>();
+  for (const item of items) {
+    if (item && typeof item.alarmId === 'string' && typeof item.atMs === 'number' && item.atMs > nowMs) {
+      next.set(item.alarmId, item.atMs);
+    }
+  }
+  nativeSnoozes = next;
+  for (const listener of snoozeListeners) listener();
+}
 
 async function ensureCustomSoundCachedNatively(soundId: string): Promise<void> {
   if (!soundId.startsWith('blob:') || cachedNativeSounds.has(soundId)) return;
@@ -281,7 +346,12 @@ async function runReconcile(): Promise<void> {
           revision: alarmScheduleRevision(payload),
           retainOnly: !isRecordVisibleForProfile(record, settings.activeProfileId),
           occurrences: p.enabled ? computeUpcomingAlarmOccurrences(payload, now, OCCURRENCES_PER_ALARM) : [],
+          ...(p.skippedOccurrences?.length ? { skippedOccurrences: p.skippedOccurrences } : {}),
+          ...(p.unskippedOccurrences?.length ? { unskippedOccurrences: p.unskippedOccurrences } : {}),
           title: `⏰ ${record.title}`.slice(0, 200),
+          plainTitle: (record.title || 'Planaday Alarm').slice(0, 180),
+          repeatSummary: formatRepeatDaysSummary(p.repeatDays, p.scheduleType, p.scheduleDate).slice(0, 120),
+          profile: (p.profile || '').slice(0, 80),
           body: `${p.time} (${p.profile})`.slice(0, 200),
           usage: resolveAudioStreamForCategory('alarm', routing),
           soundId: p.ringtone && p.ringtone !== 'default' ? p.ringtone : 'sunrise_harp',
@@ -312,11 +382,29 @@ async function runReconcile(): Promise<void> {
       }
     }
     const timerIds = timerAlertsEnabled(settings) ? timers.filter(isRunningTimer).map(record => record.id) : [];
+    const alarmCatPrefs = settings.notificationPrefs.categoryPrefs?.alarms;
+    const upcomingConfig: NativeUpcomingConfig = {
+      enabled: Boolean(settings.notificationPrefs.persistentUpcomingAlarmNotification),
+      windowHours: normalizeUpcomingAlarmWindowHours(settings.notificationPrefs.upcomingAlarmWindowHours),
+      showActions: settings.notificationPrefs.upcomingAlarmShowActions !== false,
+      groupMode: settings.notificationPrefs.upcomingAlarmGroupMode === 'summary_only' ? 'summary_only' : 'grouped',
+      privacyPrivate: Boolean(alarmCatPrefs?.detailLevel === 'private' || alarmCatPrefs?.hideSensitiveOnLockScreen),
+      advanceEnabled: Boolean(settings.notificationPrefs.alarmAdvanceReminderEnabled),
+      advanceMin: normalizeAlarmAdvanceReminderMin(settings.notificationPrefs.alarmAdvanceReminderMin),
+      notificationsEnabled: Boolean(settings.notificationsEnabled && settings.notificationPrefs.enabled),
+      notifyAlarms: Boolean(settings.notificationPrefs.notifyAlarms),
+      use24Hour: settings.timeFormat === '24h',
+    };
     const result = await withTimeout(plugin.reconcileAlarms({
-      scope: db.name, seq, alarms, knownIds: records.map(record => record.id), timerIds,
+      scope: db.name, seq, alarms, knownIds: records.map(record => record.id), timerIds, upcomingConfig,
     }));
     await reconcileNotifications([], now);
+    if (Array.isArray(result.snoozes)) {
+      replaceNativeSnoozes(result.snoozes, now.getTime());
+    }
+    const ingestedSkips = await ingestNativePendingSkips(result.pendingSkips ?? [], records);
     await recordCompletedOnce(result.fired ?? [], records);
+    if (ingestedSkips > 0) again = true;
     retryIndex = 0;
     const resultItems = result.results ?? [];
     publish({
@@ -337,6 +425,123 @@ function scheduleRetry(error: unknown) {
   publish({ lastError: error instanceof Error ? error.message : 'Alarm update failed.', pendingRetry: true });
   if (retry) clearTimeout(retry);
   retry = setTimeout(() => { retry = null; void reconcileAlarms(); }, delay);
+}
+
+/** Persists native "Skip this one" actions performed while the WebView was closed into IndexedDB records. */
+export async function ingestNativePendingSkips(
+  pendingSkips: NativePendingSkip[],
+  preloaded?: LifeRecord[]
+): Promise<number> {
+  if (!pendingSkips.length) return 0;
+  const { updateRecord } = await import('./repository');
+  let applied = 0;
+  for (const item of pendingSkips) {
+    if (!item || !item.alarmId || !item.localKey) continue;
+    const record = preloaded?.find(candidate => candidate.id === item.alarmId) ?? await db.records.get(item.alarmId);
+    if (!record || record.type !== 'alarm' || record.deletedAt || record.status !== 'active') continue;
+    const raw = (record.payload ?? {}) as Record<string, unknown>;
+    if (item.revision && alarmScheduleRevision(raw) !== item.revision) continue;
+    const outcome = skipAlarmOccurrencePayload(raw, item.localKey, item.atMs, item.skippedAtMs || Date.now());
+    if (!outcome.ok || !outcome.changed) continue;
+    // Allow importing a native skip even if the occurrence time has since elapsed while the app was closed.
+    await updateRecord(item.alarmId, current => {
+      const curRaw = (current.payload ?? {}) as Record<string, unknown>;
+      if (item.revision && alarmScheduleRevision(curRaw) !== item.revision) return current;
+      const stamped = skipAlarmOccurrencePayload(curRaw, item.localKey, item.atMs, item.skippedAtMs || Date.now());
+      return stamped.changed ? { ...current, payload: stamped.payload } : current;
+    }, { skipUndo: true });
+    if (item.localKey.startsWith('snooze:')) setTrackedAlarmSnooze(item.alarmId, null);
+    applied++;
+  }
+  return applied;
+}
+
+/** Skips a single scheduled (or snoozed) alarm occurrence in IndexedDB and immediately updates Android's native ledger. */
+export async function skipAlarmOccurrence(
+  alarmId: string,
+  localKey: string,
+  atMs: number,
+  nowMs = Date.now()
+): Promise<{ ok: boolean; changed: boolean; reason?: string }> {
+  const record = await db.records.get(alarmId);
+  if (!record || record.type !== 'alarm' || record.deletedAt || record.status !== 'active') {
+    return { ok: false, changed: false, reason: 'unavailable' };
+  }
+  const raw = (record.payload ?? {}) as Record<string, unknown>;
+  const rev = alarmScheduleRevision(raw);
+  const planned = skipAlarmOccurrencePayload(raw, localKey, atMs, nowMs);
+  if (!planned.ok) return { ok: false, changed: false, reason: planned.reason };
+  const plugin = nativePlugins()?.PlanadayAlarmAudio;
+  if (plugin?.skipAlarmOccurrence) {
+    try {
+      const nativeRes = await withTimeout(plugin.skipAlarmOccurrence({ alarmId, localKey, atMs, revision: rev }));
+      if (nativeRes && !nativeRes.ok && nativeRes.reason === 'currently_ringing') {
+        return { ok: false, changed: false, reason: 'currently_ringing' };
+      }
+    } catch {
+      // Proceed with durable IndexedDB update; reconcileAlarms retries native update.
+    }
+  }
+  if (planned.changed) {
+    const { updateRecord } = await import('./repository');
+    await updateRecord(alarmId, current => {
+      const res = skipAlarmOccurrencePayload((current.payload ?? {}) as Record<string, unknown>, localKey, atMs, nowMs);
+      return res.changed ? { ...current, payload: res.payload } : current;
+    });
+  }
+  if (localKey.startsWith('snooze:')) setTrackedAlarmSnooze(alarmId, null);
+  return { ok: true, changed: planned.changed, reason: planned.reason };
+}
+
+/** Undoes a single occurrence skip while the occurrence time is still in the future. */
+export async function undoSkipAlarmOccurrence(
+  alarmId: string,
+  localKey: string,
+  atMs: number,
+  nowMs = Date.now()
+): Promise<{ ok: boolean; changed: boolean; reason?: string }> {
+  const record = await db.records.get(alarmId);
+  if (!record || record.type !== 'alarm' || record.deletedAt || record.status !== 'active') {
+    return { ok: false, changed: false, reason: 'unavailable' };
+  }
+  const raw = (record.payload ?? {}) as Record<string, unknown>;
+  const planned = undoSkipAlarmOccurrencePayload(raw, localKey, atMs, nowMs);
+  if (!planned.ok) return { ok: false, changed: false, reason: planned.reason };
+  const { updateRecord } = await import('./repository');
+  await updateRecord(alarmId, current => {
+    const res = undoSkipAlarmOccurrencePayload((current.payload ?? {}) as Record<string, unknown>, localKey, atMs, nowMs);
+    return res.changed ? { ...current, payload: res.payload } : current;
+  });
+  const plugin = nativePlugins()?.PlanadayAlarmAudio;
+  if (plugin?.undoSkipAlarmOccurrence) {
+    try {
+      await withTimeout(plugin.undoSkipAlarmOccurrence({ alarmId, localKey, atMs }));
+    } catch {
+      // Reconcile follows automatically from updateRecord hook.
+    }
+  }
+  return { ok: true, changed: planned.changed };
+}
+
+export async function refreshNativeUpcomingAlarms(): Promise<void> {
+  const plugin = nativePlugins()?.PlanadayAlarmAudio;
+  if (!plugin?.refreshUpcomingAlarms) return;
+  try {
+    await withTimeout(plugin.refreshUpcomingAlarms());
+  } catch {
+    // Non-fatal
+  }
+}
+
+export async function drainNativeAlarmRoute(): Promise<string | null> {
+  const plugin = nativePlugins()?.PlanadayAlarmAudio;
+  if (!plugin?.drainPendingRoute) return null;
+  try {
+    const res = await withTimeout(plugin.drainPendingRoute());
+    return typeof res?.route === 'string' && res.route ? res.route : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Android can deliver a one-time alarm while the planner is closed. Turn it off the next time the planner runs. */
@@ -406,6 +611,7 @@ export async function invalidateAlarm(alarmId: string, reason: string): Promise<
 
 /** Ask Android to snooze an alarm it manages. False means the caller must keep its own timer. */
 export async function snoozeManagedAlarm(alarmId: string, atMs: number): Promise<boolean> {
+  setTrackedAlarmSnooze(alarmId, atMs);
   const plugin = nativePlugins()?.PlanadayAlarmAudio;
   if (!plugin?.snoozeAlarm) return false;
   try {
@@ -566,5 +772,6 @@ export function __resetAlarmAuthorityForTests(): void {
   retryIndex = 0;
   again = false;
   cachedNativeSounds.clear();
+  nativeSnoozes.clear();
   diagnostics = { lastAttemptAt: null, lastSuccessAt: null, lastError: null, pendingRetry: false, degraded: [], inexactAlarms: [] };
 }
