@@ -76,6 +76,11 @@ export interface SettingDefinition {
   alsoIn?: readonly LayoutModuleId[];
   /** The module panel that also edits this value; its settings page shows the panel instead of a second control. */
   inPanel?: string;
+  /**
+   * Prompt 2.4.1: the stored fields this setting reads and writes, as `settings.<path>` or `device.<path>`. The registry
+   * helpers fill it; a panel's fields are listed in settingsCoverage.ts. One stored field has one binding.
+   */
+  binding?: readonly string[];
   /** Whether a user may show this setting inside its module. */
   localExposure: boolean;
   placements: readonly SettingPlacement[];
@@ -102,7 +107,7 @@ function mp<K extends keyof ModuleCustomizationPrefs>(
 ): SettingDefinition {
   return {
     id, module, category: 'module_settings', label, description, control, keywords,
-    scope: 'installation', localExposure: true, placements: SHEET, ...meta,
+    scope: 'installation', localExposure: true, placements: SHEET, binding: [`settings.modulePrefs.${String(key)}`], ...meta,
     read: settings => settings.modulePrefs?.[key] ?? DEFAULT_MODULE_PREFS[key],
     write: (value, settings) => ({ settings: { modulePrefs: { ...DEFAULT_MODULE_PREFS, ...settings.modulePrefs, [key]: value } } }),
   };
@@ -117,7 +122,7 @@ function app<K extends TopKey>(
 ): SettingDefinition {
   return {
     id, module, category, label, description, control, keywords,
-    scope: 'installation', localExposure: module !== 'app', placements: module !== 'app' ? SHEET : [], ...meta,
+    scope: 'installation', localExposure: module !== 'app', placements: module !== 'app' ? SHEET : [], binding: [`settings.${String(key)}`], ...meta,
     read: settings => settings[key] ?? (defaults()[key] as unknown),
     write: value => ({ settings: { [key]: value } as Partial<AppSettings> }),
   };
@@ -129,7 +134,7 @@ function cal<K extends keyof CalendarViewPrefs>(
 ): SettingDefinition {
   return {
     id, module: 'calendar', category: 'module_settings', label, description, control, keywords,
-    scope: 'installation', localExposure: true, placements: SHEET, ...meta,
+    scope: 'installation', localExposure: true, placements: SHEET, binding: [`settings.calendarPrefs.${String(key)}`], ...meta,
     read: settings => settings.calendarPrefs?.[key] ?? defaults().calendarPrefs?.[key],
     write: (value, settings) => ({ settings: { calendarPrefs: { ...defaults().calendarPrefs!, ...settings.calendarPrefs, [key]: value } } }),
   };
@@ -179,6 +184,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   app('appearance.fontPairing', 'app', 'appearance', 'fontPairing', 'Fonts', 'The pair of fonts used for headings and text.', select(['editorial-serif', 'Editorial serif and sans'], ['neo-grotesk', 'Modern grotesk'], ['friendly-rounded', 'Friendly rounded'], ['cozy-handwritten', 'Handwritten headings'], ['crisp-monospace', 'Monospace']), ['font', 'typeface', 'typography'], { alsoIn: ['notes', 'diary'] }),
   app('appearance.paperMaterial', 'app', 'appearance', 'paperMaterial', 'Paper', 'The paper behind pages.', select(['warm-cream', 'Warm cream'], ['dot-grid-5mm', '5 mm dot grid'], ['kraft', 'Kraft'], ['charcoal-dot', 'Charcoal dot grid'], ['graph', 'Graph'], ['college-ruled', 'College ruled'], ['wide-ruled', 'Wide ruled'], ['blank', 'Blank']), ['paper', 'texture', 'background'], { alsoIn: ['notes', 'digital_planner'] }),
   app('appearance.paperGrain', 'app', 'appearance', 'paperGrain', 'Paper grain', 'A subtle paper texture behind pages.', toggle, ['paper', 'texture', 'grain']),
+  app('appearance.plannerTitle', 'app', 'appearance', 'plannerTitle', 'App title', 'The name shown in the header, the window title and the Game Menu.', text(40, 'Planaday'), ['title', 'app name', 'planner name']),
   // Presentation shells (Prompt 2.4): stored per device and layout context, edited on the Presentation modes page.
   panelSetting('layout.gameMenu', 'app', 'presentation_modes', 'Game Menu options', 'Tile arrangement and size, labels, accent, favorites, quick actions, live summaries, animations and game controller.', { center: 'presentation_modes' }, ['game menu', 'tiles', 'favorites', 'quick actions', 'controller', 'gamepad', 'orientation', 'accent', 'menu'], { scope: 'presentation' }),
   panelSetting('layout.computer', 'app', 'presentation_modes', 'Computer options', 'Sidebar side and width, pinned modules, tabs, inspector, status bar, density and the page that opens at start.', { center: 'presentation_modes' }, ['computer', 'desktop', 'sidebar', 'tabs', 'inspector', 'status bar', 'pinned', 'panes', 'landing page', 'focus mode'], { scope: 'presentation' }),
@@ -212,6 +218,8 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   app('today.upcomingDays', 'today', 'module_settings', 'todayUpcomingDays', 'Upcoming days', 'How many days ahead Today’s upcoming list looks.', num(1, 14, 1, 'days'), ['upcoming', 'look ahead'], { inPanel: 'today' }),
   app('today.compact', 'today', 'module_settings', 'todayCompactMode', 'Compact Today', 'Tighter spacing on Today.', toggle, ['compact', 'dense'], { inPanel: 'today' }),
   app('today.dailyNotesMode', 'today', 'module_settings', 'dailyNotesMode', 'Daily notes', 'Keep daily notes in the diary, as independent notes, or both.', select(['journal', 'In the diary'], ['independent', 'Independent notes'], ['both', 'Both']), ['daily notes', 'journal', 'diary']),
+  app('today.weather', 'today', 'module_settings', 'weatherEnabled', 'Weather', 'Show the weather card on Today.', toggle, ['weather', 'forecast'], { inPanel: 'today' }),
+  app('today.openBook', 'today', 'module_settings', 'openBookLayout', 'Open-book spread', 'Show Today as a two-page spread on wide screens.', toggle, ['open book', 'spread', 'two pages'], { inPanel: 'today' }),
   panelSetting('today.panel', 'today', 'module_settings', 'Today layout and widgets', 'Widgets, sections and their order on Today.', { modulePanel: 'today' }, ['widgets', 'sections', 'order', 'spread']),
 
   // Tasks
@@ -236,6 +244,14 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   cal('calendar.overlap', 'overlapPolicy', 'Overlapping events', 'How events that overlap are drawn.', select(['side_by_side', 'Side by side'], ['stack', 'Stacked'], ['condensed', 'Condensed'], ['allow', 'Overlap'], ['warn', 'Warn'], ['prevent', 'Prevent']), ['overlap', 'conflict'], { inPanel: 'calendar' }),
   cal('calendar.scroll.vertical', 'verticalScrollMode', 'Vertical scrolling', 'Show the whole day on the page, or scroll inside a shorter box.', select(['full_page', 'Whole calendar on the page'], ['inner_scroll', 'Scroll inside a box']), ['scroll', 'vertical', 'inner scroll'], { inPanel: 'calendar' }),
   cal('calendar.scroll.horizontal', 'horizontalScrollMode', 'Horizontal scrolling', 'Scroll wide weeks sideways, or fit every day on screen.', select(['scroll', 'Scroll sideways'], ['fit', 'Fit to screen']), ['scroll', 'horizontal', 'fit'], { inPanel: 'calendar' }),
+  cal('calendar.grid.major', 'showMajorGrid', 'Hour lines', 'Show the stronger lines at each major interval.', toggle, ['grid', 'major lines', 'hour lines'], { inPanel: 'calendar' }),
+  cal('calendar.grid.minor', 'showMinorGrid', 'Slot lines', 'Show the lighter lines between major intervals.', toggle, ['grid', 'minor lines', 'slot lines'], { inPanel: 'calendar' }),
+  cal('calendar.grid.majorInterval', 'majorGridIntervalMin', 'Major line interval', 'Minutes between the stronger grid lines.', select([30, '30 min'], [60, '1 hour'], [120, '2 hours'], [180, '3 hours'], [240, '4 hours']), ['grid', 'major interval']),
+  cal('calendar.grid.lineStyle', 'gridLineStyle', 'Grid line style', 'Solid or dashed grid lines.', select(['solid', 'Solid'], ['dashed', 'Dashed']), ['grid', 'dashed', 'solid', 'line style'], { inPanel: 'calendar' }),
+  cal('calendar.grid.thickness', 'gridThicknessPx', 'Grid line thickness', 'Thickness of the grid lines.', num(1, 3, 1, 'px'), ['grid', 'thickness', 'line width'], { inPanel: 'calendar' }),
+  cal('calendar.grid.opacity', 'gridOpacity', 'Grid line strength', 'How strongly the grid lines show (0.2 to 1).', num(0.2, 1, 0.05), ['grid', 'opacity', 'contrast'], { inPanel: 'calendar' }),
+  cal('calendar.text.adaptive', 'adaptiveText', 'Adaptive text', 'Fit event text to the space available.', toggle, ['adaptive text', 'font size', 'text size'], { inPanel: 'calendar' }),
+  cal('calendar.display.dayWidth', 'dayMinWidthPx', 'Day column width', 'The narrowest a day column gets before the week scrolls.', num(90, 260, 5, 'px'), ['column width', 'day width'], { inPanel: 'calendar' }),
   app('calendar.dateClick', 'calendar', 'module_settings', 'calendarDateClickAction', 'Tapping a date', 'Open the day, or preview it.', select(['open_day', 'Open the day'], ['preview', 'Preview']), ['date click', 'tap date']),
   panelSetting('calendar.panel', 'calendar', 'module_settings', 'Calendars, grid and colors', 'Calendar layers, grid lines, colors and text size.', { modulePanel: 'calendar' }, ['calendar layers', 'grid', 'colors', 'lines']),
 
@@ -246,7 +262,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
 
   // Chores (Prompt 2.4-F1: centralized multi-unit repeat & global snooze defaults; single stored values)
   {
-    id: 'chores.defaults.recurrence', module: 'chores', category: 'module_settings', label: 'Default repeat amount',
+    id: 'chores.defaults.recurrence', binding: ['settings.modulePrefs.defaultChoreIntervalValue', 'settings.modulePrefs.defaultChoreIntervalDays'], module: 'chores', category: 'module_settings', label: 'Default repeat amount',
     description: 'Positive repeat count for new chores (paired with Default repeat unit).',
     control: num(1, 3650, 1), scope: 'workspace', localExposure: true, placements: SHEET,
     keywords: ['recurrence', 'interval', 'repeat', 'default recurrence', 'chores scheduling'],
@@ -260,7 +276,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     },
   },
   {
-    id: 'chores.defaults.recurrenceUnit', module: 'chores', category: 'module_settings', label: 'Default repeat unit',
+    id: 'chores.defaults.recurrenceUnit', binding: ['settings.modulePrefs.defaultChoreIntervalUnit'], module: 'chores', category: 'module_settings', label: 'Default repeat unit',
     description: 'Calendar unit for new chores (days, weeks, months or years — exact calendar math, never approximated).',
     control: select(['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months'], ['years', 'Years']),
     scope: 'workspace', localExposure: true, placements: SHEET,
@@ -276,7 +292,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     },
   },
   {
-    id: 'chores.defaults.snoozeValue', module: 'chores', category: 'module_settings', label: 'Default snooze amount',
+    id: 'chores.defaults.snoozeValue', binding: ['settings.modulePrefs.defaultChoreSnoozeValue'], module: 'chores', category: 'module_settings', label: 'Default snooze amount',
     description: 'Global default quick-snooze length for chores set to follow the global default (existing default: 2 days).',
     control: num(1, 3650, 1), scope: 'workspace', localExposure: true, placements: SHEET,
     keywords: ['snooze', 'defer', 'postpone', 'default snooze', 'chores snooze'],
@@ -289,7 +305,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     },
   },
   {
-    id: 'chores.defaults.snoozeUnit', module: 'chores', category: 'module_settings', label: 'Default snooze unit',
+    id: 'chores.defaults.snoozeUnit', binding: ['settings.modulePrefs.defaultChoreSnoozeUnit'], module: 'chores', category: 'module_settings', label: 'Default snooze unit',
     description: 'Calendar unit for the global default chore snooze.',
     control: select(['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months'], ['years', 'Years']),
     scope: 'workspace', localExposure: true, placements: SHEET,
@@ -308,13 +324,13 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   mp('chores.display.freshness', 'chores', 'showChoreFreshnessBar', 'Freshness bar', 'Show how fresh each chore is.', toggle, ['freshness', 'room health', 'bar']),
   mp('chores.display.explanation', 'chores', 'showChoreExplanation', 'Why it is due', 'Show why a chore is due now.', toggle, ['explanation', 'why']),
   {
-    id: 'chores.reminders', module: 'chores', category: 'module_settings', label: 'Chore reminders', description: 'A daily reminder of chores that are due.',
+    id: 'chores.reminders', binding: ['settings.notificationPrefs.notifyChores'], module: 'chores', category: 'module_settings', label: 'Chore reminders', description: 'A daily reminder of chores that are due.',
     control: toggle, scope: 'installation', localExposure: true, placements: SHEET, keywords: ['reminder', 'notification', 'digest', 'default reminder timing'],
     read: settings => settings.notificationPrefs?.notifyChores ?? true,
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, notifyChores: Boolean(value) } } }),
   },
   {
-    id: 'chores.reminderTime', module: 'chores', category: 'module_settings', label: 'Reminder time', description: 'When the daily chore reminder arrives.',
+    id: 'chores.reminderTime', binding: ['settings.notificationPrefs.choreReminderTime'], module: 'chores', category: 'module_settings', label: 'Reminder time', description: 'When the daily chore reminder arrives.',
     control: time, scope: 'installation', localExposure: true, placements: SHEET, keywords: ['reminder time', 'digest'], dependsOn: ['chores.reminders'],
     read: settings => settings.notificationPrefs?.choreReminderTime ?? '09:00',
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, choreReminderTime: String(value) } } }),
@@ -338,7 +354,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   mp('time_suite.alarm.ramp', 'time_suite', 'defaultAlarmRampSec', 'Volume ramp', 'Seconds an alarm takes to reach full volume.', num(0, 120, 5, 's'), ['alarm volume', 'ramp', 'fade in', 'default alarm volume'], { inPanel: 'time_suite' }),
   mp('time_suite.alarm.countdown', 'time_suite', 'showNextAlarmCountdown', 'Next alarm countdown', 'Show the time until the next alarm.', toggle, ['next alarm', 'countdown'], { inPanel: 'time_suite' }),
   {
-    id: 'time_suite.alarm.upcomingOverview', module: 'time_suite', category: 'module_settings', label: 'Upcoming alarms notification',
+    id: 'time_suite.alarm.upcomingOverview', binding: ['settings.notificationPrefs.persistentUpcomingAlarmNotification'], module: 'time_suite', category: 'module_settings', label: 'Upcoming alarms notification',
     description: 'Silent rolling overview of alarms inside the configured window (grouped with Skip this one on Android).',
     control: toggle, scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
     keywords: ['upcoming alarms', '12 hours', 'skip this one', 'alarm notification', 'rolling window'],
@@ -346,7 +362,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, persistentUpcomingAlarmNotification: Boolean(value) } } }),
   },
   {
-    id: 'time_suite.alarm.upcomingWindowHours', module: 'time_suite', category: 'module_settings', label: 'Upcoming alarm window',
+    id: 'time_suite.alarm.upcomingWindowHours', binding: ['settings.notificationPrefs.upcomingAlarmWindowHours'], module: 'time_suite', category: 'module_settings', label: 'Upcoming alarm window',
     description: 'Hours ahead included in the rolling upcoming alarms overview (default 12 hours).',
     control: num(1, 48, 1, 'h'), scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
     dependsOn: ['time_suite.alarm.upcomingOverview'],
@@ -355,7 +371,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, upcomingAlarmWindowHours: Math.max(1, Math.min(48, Math.round(Number(value) || 12))) } } }),
   },
   {
-    id: 'time_suite.alarm.upcomingShowActions', module: 'time_suite', category: 'module_settings', label: 'Notification Skip this one action',
+    id: 'time_suite.alarm.upcomingShowActions', binding: ['settings.notificationPrefs.upcomingAlarmShowActions'], module: 'time_suite', category: 'module_settings', label: 'Notification Skip this one action',
     description: 'Show individual Skip this one buttons on Android upcoming alarm notifications.',
     control: toggle, scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
     dependsOn: ['time_suite.alarm.upcomingOverview'],
@@ -364,7 +380,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, upcomingAlarmShowActions: Boolean(value) } } }),
   },
   {
-    id: 'time_suite.alarm.upcomingGroupMode', module: 'time_suite', category: 'module_settings', label: 'Upcoming notification grouping',
+    id: 'time_suite.alarm.upcomingGroupMode', binding: ['settings.notificationPrefs.upcomingAlarmGroupMode'], module: 'time_suite', category: 'module_settings', label: 'Upcoming notification grouping',
     description: 'Show a grouped summary with individual alarm cards or a single summary notification on Android.',
     control: select(['grouped', 'Grouped summary + individual alarms'], ['summary_only', 'Summary notification only']),
     scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
@@ -374,7 +390,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, upcomingAlarmGroupMode: value === 'summary_only' ? 'summary_only' : 'grouped' } } }),
   },
   {
-    id: 'time_suite.alarm.advanceReminderEnabled', module: 'time_suite', category: 'module_settings', label: 'Pre-alarm advance reminder',
+    id: 'time_suite.alarm.advanceReminderEnabled', binding: ['settings.notificationPrefs.alarmAdvanceReminderEnabled'], module: 'time_suite', category: 'module_settings', label: 'Pre-alarm advance reminder',
     description: 'Optional silent reminder shortly before an alarm rings, separate from the rolling overview.',
     control: toggle, scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
     keywords: ['advance reminder', 'pre-alarm', '15 minutes', 'before alarm'],
@@ -382,7 +398,7 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, alarmAdvanceReminderEnabled: Boolean(value) } } }),
   },
   {
-    id: 'time_suite.alarm.advanceReminderMin', module: 'time_suite', category: 'module_settings', label: 'Advance reminder lead time',
+    id: 'time_suite.alarm.advanceReminderMin', binding: ['settings.notificationPrefs.alarmAdvanceReminderMin'], module: 'time_suite', category: 'module_settings', label: 'Advance reminder lead time',
     description: 'Minutes before an alarm triggers to post the optional pre-alarm reminder.',
     control: num(1, 120, 5, 'min'), scope: 'installation', localExposure: true, placements: SHEET, inPanel: 'time_suite',
     dependsOn: ['time_suite.alarm.advanceReminderEnabled'],
@@ -390,7 +406,9 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
     read: settings => settings.notificationPrefs?.alarmAdvanceReminderMin ?? 15,
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, alarmAdvanceReminderMin: Math.max(1, Math.min(120, Math.round(Number(value) || 15))) } } }),
   },
-  panelSetting('time_suite.clock', 'time_suite', 'module_settings', 'Clock face', 'Clock design, seconds and colors.', { modulePanel: 'time_suite' }, ['clock face', 'analog', 'digital', 'world clock']),
+  // Prompt 2.4.1: the panel this opens holds timer, stopwatch and alarm options (the clock face is chosen on the Clock tab
+  // and in Quick Glance), so its label and description now say so. The ID is unchanged.
+  panelSetting('time_suite.clock', 'time_suite', 'module_settings', 'Timer, stopwatch and alarm options', 'Sounds, notifications and defaults for timers, the stopwatch and alarms.', { modulePanel: 'time_suite' }, ['timer', 'stopwatch', 'alarm', 'chime', 'notification']),
   panelSetting('time_suite.notifications', 'time_suite', 'notifications', 'Timer and alarm notifications', 'Lock screen, persistent notifications and actions for timers, stopwatch and alarms.', { tab: 'notifications' }, ['timer notification', 'lock screen', 'alarm notification']),
 
   // Music
@@ -414,19 +432,19 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
 
   // Notifications (quick switches; the full panel stays the editor)
   {
-    id: 'notifications.enabled', module: 'app', category: 'notifications', label: 'Notifications', description: 'Allow Planaday to notify you.',
+    id: 'notifications.enabled', binding: ['settings.notificationPrefs.enabled'], module: 'app', category: 'notifications', label: 'Notifications', description: 'Allow Planaday to notify you.',
     control: toggle, scope: 'installation', localExposure: false, placements: [], keywords: ['notifications', 'alerts', 'off'],
     read: settings => settings.notificationPrefs?.enabled ?? true,
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, enabled: Boolean(value) } } }),
   },
   {
-    id: 'notifications.quietHours', module: 'app', category: 'notifications', label: 'Quiet hours', description: 'Silence non-urgent notifications at night.',
+    id: 'notifications.quietHours', binding: ['settings.notificationPrefs.quietHoursEnabled'], module: 'app', category: 'notifications', label: 'Quiet hours', description: 'Silence non-urgent notifications at night.',
     control: toggle, scope: 'installation', localExposure: false, placements: [], keywords: ['quiet hours', 'do not disturb', 'night'],
     read: settings => settings.notificationPrefs?.quietHoursEnabled ?? false,
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, quietHoursEnabled: Boolean(value) } } }),
   },
   {
-    id: 'notifications.volume', module: 'app', category: 'notifications', label: 'Notification volume', description: 'Volume of chimes and alerts.',
+    id: 'notifications.volume', binding: ['settings.notificationPrefs.volume'], module: 'app', category: 'notifications', label: 'Notification volume', description: 'Volume of chimes and alerts.',
     control: num(0, 100, 5, '%'), scope: 'installation', localExposure: false, placements: [], keywords: ['volume', 'sound', 'loudness'],
     read: settings => settings.notificationPrefs?.volume ?? 70,
     write: (value, settings) => ({ settings: { notificationPrefs: { ...settings.notificationPrefs, volume: Number(value) } } }),
