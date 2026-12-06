@@ -168,9 +168,10 @@ Legitimate calculations that use `Number()`, `parseFloat()` or `Math.min/max` on
 
 ---
 
-## 7. Remaining Work (Prompt 2.3 and later)
+## 7. Prompt 2.3 Completion & Remaining Work
 
-- Native IME verification across all forms on physical Android 17 hardware (`S30.03`); representative 2.2 forms (Chores `320×640` and `411×914`, keyboard insets, inline refusal above sticky footer, disabled submit styling, Back discard guard) are verified on Android 17 AOSP emulators in [`TESTING_AND_VERIFICATION.md`](TESTING_AND_VERIFICATION.md#prompt-22-verification).
-- Evaluating and refining mobile IME `Done` key implicit form submission on non-terminal numeric fields inside multi-field forms (such as Chores `Repeat every (days)`), tracked in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
-- Aligning revoked shared-record recovery-draft cleanup with composite `${recordId}:${fieldPath}` keys and migrating legacy label-prefixed draft keys (`gdd:`, `diary:`, `today:`) without losing active drafts ([`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)).
-- Owner physical-device acceptance of the 5.1.3 forms (pending under the current policy).
+- **Inventory re-verified in `5.1.4`:** `npm run inventory:inputs -- --open` confirms **0 open findings** across all **122** scanned `.tsx` files (`209` shared `Fields.tsx` instances, `67` buffered text tags + `useBufferedText`, `0` raw `<input type="number">`, `0` keystroke coercions, `0` keystroke writes, `0` allowlist entries).
+- **Mobile IME `Next`/`Done` resolved (`a52a390`, `006b081`):** `Fields.tsx` now resolves `enterKeyHint="next"` / `"done"` dynamically and prevents premature multi-field form submission on Phone/touch while preserving single-field quick-add and desktop Enter-to-submit (`tests/imeEnterNav23.test.tsx`).
+- **Recovery-draft privacy resolved (`d02e270`, `1adbf23`):** All 69 `recordKey` sites across `src/` were audited; `src/core/draftKeys.ts` + `src/core/sync.ts` + `SafeTextEditor.tsx` purge canonical, all 10 legacy label-prefixed, and all 6 scope-prefixed keys on shared-record revocation without resurrecting drafts from mounted editors (`tests/draftPrivacy23.test.tsx`).
+- **Live Android 17 keyboard matrix (`S30.03`):** Executed all 23 original Android keyboard checks live on signed Android 17 build `5211` (`LatinIME`): **checks 1–22 passed** (portrait `411×914` and landscape `914×411`), and **check #23** (remote artwork search input) is truthfully recorded as deferred to Consolidated Prompt 13 (`ArtworkEditorModal.tsx` supports local upload only). See [`TESTING_AND_VERIFICATION.md`](TESTING_AND_VERIFICATION.md#prompt-23-verification).
+- **Pending:** Owner physical-device acceptance of `5.1.4` forms on real Android 17 (Gboard/Samsung Keyboard) and Windows 11 hardware (pending under the current release policy); final integrated Prompt 02 acceptance in Prompt 2.8.

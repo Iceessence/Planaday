@@ -1,5 +1,14 @@
 # Database migrations
 
+## Prompt 2.3 compatibility (5.1.4)
+
+Planaday `5.1.4` makes **zero database schema changes**: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), `planaday-offline-music-meta-v1` at v70, `planaday-connection-diagnostics` at v10, `planaday-software-updates` at v10, and the server SQLite schema (`server/`) and sync protocol (`2`) are completely unchanged from `5.1.3`.
+
+- **Recovery-draft key parsing & cleanup (`src/core/draftKeys.ts`, `src/core/sync.ts`):** Purely additive client-side parsing and revocation matching over the existing `db.drafts` store. Purges canonical `${recordId}:${field}`, all 10 legacy label-prefixed keys, and all 6 scope-prefixed keys when a shared record is revoked without migrating or disturbing locally owned drafts, `settings:*`, or `none:*` entries.
+- **Rollback:** `5.1.3` opens the same IndexedDB stores and server database without modification. Docker rollback to `5.1.3` is a digest change covered by the 36-baseline Docker matrix.
+
+Verified by signed Android 17 (`5.1.3 (5205) → 5.1.4 (5211)`), Windows 11 portable (`5.1.3 → 5.1.4`), and live in-app self-updates on both platforms preserving storage origins (`http://localhost`, `http://127.0.0.1:41932`), IndexedDB v30, settings, and seeded sentinel records. [Verification](TESTING_AND_VERIFICATION.md#prompt-23-verification)
+
 ## Prompt 2.2 compatibility (5.1.3)
 
 Planaday `5.1.3` makes **zero database schema changes**: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), `planaday-offline-music-meta-v1` at v70, `planaday-connection-diagnostics` at v10, `planaday-software-updates` at v10, and the server SQLite schema (`server/`) and sync protocol (`2`) are completely unchanged from `5.1.2`.

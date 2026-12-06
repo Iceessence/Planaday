@@ -493,7 +493,7 @@
       "version": "5.1.3",
       "digest": "sha256:6f7a149a23e363fe2e9e140667ed86d5f3ca4a01e71519471da4ec094280fdf2",
       "classification": "release",
-      "note": "Prompt 2.2 release. Initial scheduling weight uses the 5.1.2 baseline measurement.",
+      "note": "Prompt 2.2 release. Measured upgrade duration from run 47616285952.",
       "setupCodeRequired": true,
       "scenarios": [
         "upgrade",
@@ -502,7 +502,22 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 11.368
+      "measuredSeconds": 13.615
+    },
+    {
+      "version": "5.1.4",
+      "digest": "sha256:37837be2ce2cc4a131a991d02f1445249ab347dac520c418547448570392abe9",
+      "classification": "release",
+      "note": "Prompt 2.3 release. Initial scheduling weight uses the 5.1.3 baseline measurement.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 13.615
     }
   ],
   "excluded": [

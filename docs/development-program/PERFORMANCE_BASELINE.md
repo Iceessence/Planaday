@@ -1,5 +1,34 @@
 # Performance baseline
 
+## Prompt 2.3 input latency and CI timings (5.1.4)
+
+### Input latency and responsive accessibility (Chromium CDP on built `5.1.4` `dist/`)
+
+Measured December 5, 2026 on Windows 11 x64 against the production Vite bundle (`dist/`) over loopback HTTP via real Chrome DevTools Protocol (`Input.dispatchKeyEvent` + double `requestAnimationFrame` paint settlement). These are host-side browser measurements, not physical Android hardware measurements.
+
+| Measure | Observed (`5.1.4`) | Notes |
+| --- | ---: | --- |
+| 50-char rapid typing (`Chore name`, keystroke-to-paint `p50` / `p95` / `max`) | `33.2–33.3 ms` / `34.2–34.3 ms` / `34.6–34.7 ms` | Two 60 Hz animation frames; 0 dropped chars, 0 remounts, 0 console/page errors |
+| Per-keystroke canonical IndexedDB writes while typing (`tests/inputPerformance23.test.tsx`) | `0` | Canonical record writes happen only on explicit commit/blur/pause; concurrent Dexie remote sync leaves active edits intact (`local 25` survives `remote 7` on 120-chore live fixture) |
+| Long-document middle insertion (`12,000+` chars) | `0` dropped chars / `0` caret jumps | Verified in `tests/inputPerformance23.test.tsx` (`SafeTextarea` / `useBufferedText`) |
+| `prefers-reduced-motion: reduce` | `0.01 ms` transitions, `scroll-behavior: auto` | Verified computed `animationDuration`, `transitionDuration` (`1e-05s`), and `scrollBehavior: auto` |
+| Horizontal overflow across 12 viewports (`320`–`3840` px) + `150%` / `200%` text scaling | `0 px` everywhere | Verified at `390×844` and `1440×900` at both `150%` and `200%` text scale |
+
+### CI and release timings (5.1.4)
+
+Measured December 5, 2026 on GitHub-hosted runners via `npm run ci:timings` and Actions job API timestamps (35 historical baselines in `release/docker-baselines.json` during candidate build, 8 verification shards, 2,888 assertions).
+
+| Workflow / run | Event | Commit | Wall time | Runner minutes | Outcome |
+| --- | --- | --- | ---: | ---: | --- |
+| [Docker verify `47616285952`](https://github.com/Iceessence/Planaday/actions/runs/47616285952) | `push` | `e17f1b8` | 243 s | 30 min (12 jobs) | Passed (2,888/2,888, 35 baselines; `5.1.3` measured `13.615 s`) |
+| [Docker publish `47617631601`](https://github.com/Iceessence/Planaday/actions/runs/47617631601) | `workflow_dispatch` (reuse) | `75edba0` (source `e17f1b8`) | 56 s | 4 min (4 jobs) | Passed (published `sha256:37837be2…`; earlier dispatch `47617538219` hit transient HTTP 502) |
+| [Docker push `47617522267`](https://github.com/Iceessence/Planaday/actions/runs/47617522267) | `push` | `75edba0` | 248 s | 27 min (12 jobs) | Passed |
+| [Docker push `47617947933`](https://github.com/Iceessence/Planaday/actions/runs/47617947933) | `push` | `12c8d2e` | 256 s | 28 min (12 jobs) | Passed |
+| [Native `47616285923`](https://github.com/Iceessence/Planaday/actions/runs/47616285923) | `push` | `e17f1b8` | 254 s (`desktop-windows` 246 s slowest) | 6 parallel jobs | Passed (`preflight` 7 s, `windows-helper-tests` 99 s, `linux-tests` 154 s, signed `android-apk` 187 s, `windows-tests` 196 s, `desktop-windows` 246 s) |
+| Promote dry runs [`47617952007`](https://github.com/Iceessence/Planaday/actions/runs/47617952007) / [`47618074874`](https://github.com/Iceessence/Planaday/actions/runs/47618074874) · [real `47618211190`](https://github.com/Iceessence/Planaday/actions/runs/47618211190) | `workflow_dispatch` | `12c8d2e` | 35 s / 44 s · 43 s | 1 min each | Passed (Verified sequence 10) |
+
+Rolling medians across recent passing Docker runs (`npm run ci:timings`): `push` wall **254 s** (28 runner min, `n = 10`); `workflow_dispatch` reuse-publication wall **64 s** (4 runner min, `n = 2`).
+
 ## Prompt 2.2 CI and release timings (5.1.3)
 
 Measured December 5, 2026 on GitHub-hosted runners via `npm run ci:timings -- --limit 10` and Actions job API timestamps (34 historical baselines in `release/docker-baselines.json`, 8 verification shards, 2,810 assertions).
