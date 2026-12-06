@@ -230,7 +230,7 @@ export const SharedHubView: React.FC = () => {
       </div>
 
       {/* Section Tabs */}
-      <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+      <div className="dp-row dp-phone-chip-scroll" role="group" aria-label="Shared hub sections" style={{ gap: 6, flexWrap: 'wrap' }}>
         <button type="button" className={`dp-btn dp-btn-sm ${tab === 'items' ? 'dp-btn-primary' : ''}`} onClick={() => setTab('items')}>
           <Share2 size={14} /> Shared Items ({sharedRecords.length})
         </button>
@@ -254,7 +254,7 @@ export const SharedHubView: React.FC = () => {
       {/* TAB 1: Shared Items ONLY */}
       {tab === 'items' && (
         <div className="dp-stack" style={{ gap: 10 }}>
-          <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <div className="dp-row dp-phone-chip-scroll" role="group" aria-label="Shared item type" style={{ gap: 6, flexWrap: 'wrap' }}>
             {(
               [
                 ['all', 'All Shared'],

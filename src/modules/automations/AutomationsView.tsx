@@ -14,6 +14,8 @@ import {
   type AutomationTrigger,
 } from '../../core/automations';
 import type { LifeRecord } from '../../core/types';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
+import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 
 export const AutomationsView: React.FC = () => {
   const { settings, records, logicalToday, pushToast } = useApp();
@@ -26,7 +28,12 @@ export const AutomationsView: React.FC = () => {
   // Builder state
   const [title, setTitle] = useState('');
   const [trigger, setTrigger] = useState<AutomationTrigger>('pantry_staple_zero');
-  const [threshold, setThreshold] = useState<string>('0');
+  // Prompt 2.2: empty means no threshold; an invalid draft holds Save.
+  const [threshold, setThreshold] = useState<number | null>(0);
+  const [numInvalid, setNumInvalid] = useState<{ threshold?: boolean; delay?: boolean }>({});
+  const formInvalid = Boolean(numInvalid.threshold || numInvalid.delay);
+  const isPhone = usePhoneMode();
+  const [createOpen, setCreateOpen] = useState(false);
   const [conditionLogic, setConditionLogic] = useState<'all' | 'any'>('all');
   const [conditions, setConditions] = useState<AutomationCondition[]>([]);
   const [condField, setCondField] = useState<AutomationCondition['field']>('category');
@@ -47,9 +54,10 @@ export const AutomationsView: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formInvalid) return;
     const cleanTitle = title.trim() || `${selectedTriggerMeta?.label || trigger} → ${action}`;
     const isNum = NUMERIC_TRIGGERS.has(trigger);
-    const parsedThreshold = isNum && threshold.trim() !== '' ? Number(threshold) : undefined;
+    const parsedThreshold = isNum && threshold !== null ? threshold : undefined;
 
     await createRecord<AutomationRulePayload>('automation_rule', cleanTitle, {
       enabled: true,
@@ -79,6 +87,7 @@ export const AutomationsView: React.FC = () => {
     setTargetLabel('');
     setConditions([]);
     setDelaySec(0);
+    setCreateOpen(false);
     pushToast(`Created automation "${cleanTitle}"`, { canUndo: true });
   };
 
@@ -99,11 +108,14 @@ export const AutomationsView: React.FC = () => {
       </div>
 
       {/* Capability Clarity Banner */}
+      <PhoneDisclosure phone={isPhone} label="How rules run" summary="In-app and background scope">
       <div className="dp-card" style={{ padding: '10px 12px', fontSize: '0.82rem', background: 'var(--dp-surface-2)' }}>
         <strong>Execution Scope Transparency:</strong> Rules marked <span className="dp-pill">In-App</span> fire immediately whenever Planaday is open (or on real-time sync/HA updates). Rules marked <span className="dp-pill highlight">Background / Docker</span> also work with scheduled time triggers and alarm/timer completions. Sensitive smart-home security actions (locks, garage covers, alarm panels) are automatically blocked from unattended execution.
       </div>
+      </PhoneDisclosure>
 
       {/* 1-Click Starter Templates */}
+      <PhoneDisclosure phone={isPhone} label="Starter templates" summary={`${AUTOMATION_TEMPLATES.length} one-tap rules`}>
       <div className="dp-card dp-stack" style={{ padding: 14, gap: 10 }}>
         <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <Sparkles size={15} /> Reusable Automation Templates (1-Click Install)
@@ -137,12 +149,19 @@ export const AutomationsView: React.FC = () => {
           ))}
         </div>
       </div>
+      </PhoneDisclosure>
 
       {/* Visual Rule Builder */}
-      <form className="dp-card dp-stack" style={{ padding: 14, gap: 10 }} onSubmit={handleCreate}>
+      {isPhone && <PhoneFab label="New rule" showLabel onClick={() => setCreateOpen(true)} />}
+      <PhoneFormSheet phone={isPhone} open={createOpen} onClose={() => setCreateOpen(false)} title="New automation rule"
+        dirty={Boolean(title.trim() || targetLabel.trim() || conditions.length || haEntityId.trim())} discardTitle="Discard this rule?"
+        onDiscard={() => { setTitle(''); setTargetLabel(''); setConditions([]); setHaEntityId(''); }}
+        footer={(close) => <DialogActions formId="dp-automation-create-form" onCancel={close} saveLabel="Save Automation" saveDisabled={formInvalid} />}>
+      <form id="dp-automation-create-form" className="dp-card dp-stack" style={{ padding: 14, gap: 10 }} onSubmit={handleCreate}>
         <strong>Create Custom Rule (When → If → Then)</strong>
         <div className="dp-row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <input
+            aria-label="Rule name"
             className="dp-input"
             style={{ flex: '2 1 200px' }}
             placeholder="Rule name (e.g., Refill coffee when pantry hits 0)…"
@@ -164,16 +183,8 @@ export const AutomationsView: React.FC = () => {
             </select>
           </label>
           {NUMERIC_TRIGGERS.has(trigger) && (
-            <label className="dp-row" style={{ gap: 4 }}>
-              <span className="dp-muted">IF ≤</span>
-              <input
-                type="number"
-                className="dp-input"
-                style={{ width: 72 }}
-                value={threshold}
-                onChange={(e) => setThreshold(e.target.value)}
-              />
-            </label>
+            <DecimalInput className="dp-field-inline dp-field-xs" label="IF ≤" allowEmpty allowNegative min={-1_000_000_000} max={1_000_000_000}
+              value={threshold} onCommit={setThreshold} onValidityChange={(ok) => setNumInvalid(prev => ({ ...prev, threshold: !ok }))} />
           )}
         </div>
 
@@ -262,15 +273,16 @@ export const AutomationsView: React.FC = () => {
               <input className="dp-input" style={{ width: 170 }} placeholder="scene.focus_lights" value={haEntityId} onChange={(e) => setHaEntityId(e.target.value)} aria-label="HA entity ID" />
             </>
           )}
-          <label className="dp-row" style={{ gap: 4 }}>
-            <span className="dp-muted">Delay (s):</span>
-            <input type="number" min={0} max={300} className="dp-input" style={{ width: 68 }} value={delaySec} onChange={(e) => setDelaySec(Math.max(0, Number(e.target.value) || 0))} />
-          </label>
-          <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">
+          <IntegerInput className="dp-field-inline dp-field-xs" label="Delay" unit="s" min={0} max={300} value={delaySec}
+            onCommit={(next) => { if (next !== null) setDelaySec(next); }} onValidityChange={(ok) => setNumInvalid(prev => ({ ...prev, delay: !ok }))} />
+          {!isPhone && (
+          <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={formInvalid}>
             <Plus size={14} /> Save Automation
           </button>
+          )}
         </div>
       </form>
+      </PhoneFormSheet>
 
       {dryRunOutput && (
         <div className="dp-card" role="status" style={{ padding: 12, borderColor: 'var(--dp-accent)', fontSize: '0.84rem' }}>

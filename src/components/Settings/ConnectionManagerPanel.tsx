@@ -22,6 +22,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useApp, useSyncState } from '../../core/AppContext';
+import { IntegerInput } from '../Common/Fields';
 import {
   addServiceEndpoint,
   applyPriorityOrderToProfile,
@@ -1088,62 +1089,18 @@ export const ConnectionManagerPanel: React.FC = () => {
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-              <div className="dp-stack" style={{ gap: 4 }}>
-                <label htmlFor={`${baseId}-probe-ms`} className="dp-muted" style={{ fontSize: '0.78rem' }}>
-                  Probe Timeout (ms)
-                </label>
-                <input
-                  id={`${baseId}-probe-ms`}
-                  type="number"
-                  min={500}
-                  max={15000}
-                  step={250}
-                  className="dp-input"
-                  value={activeProfile.probeTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.probeTimeoutMs}
-                  onChange={(e) => {
-                    const val = Math.max(500, Math.min(15000, Number(e.target.value) || 2500));
-                    void persistProfile({ ...activeProfile, probeTimeoutMs: val });
-                  }}
-                />
-              </div>
+              {/* Prompt 2.2: each timeout is saved once when its field is left; a value outside its range is refused, never clamped. */}
+              <IntegerInput label="Probe Timeout (ms)" min={500} max={15000}
+                value={activeProfile.probeTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.probeTimeoutMs}
+                onCommit={(next) => { if (next !== null) void persistProfile({ ...activeProfile, probeTimeoutMs: next }); }} />
 
-              <div className="dp-stack" style={{ gap: 4 }}>
-                <label htmlFor={`${baseId}-req-ms`} className="dp-muted" style={{ fontSize: '0.78rem' }}>
-                  Request Timeout (ms)
-                </label>
-                <input
-                  id={`${baseId}-req-ms`}
-                  type="number"
-                  min={2000}
-                  max={30000}
-                  step={500}
-                  className="dp-input"
-                  value={activeProfile.timeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.requestTimeoutMs}
-                  onChange={(e) => {
-                    const val = Math.max(2000, Math.min(30000, Number(e.target.value) || 8000));
-                    void persistProfile({ ...activeProfile, timeoutMs: val });
-                  }}
-                />
-              </div>
+              <IntegerInput label="Request Timeout (ms)" min={2000} max={30000}
+                value={activeProfile.timeoutMs ?? DEFAULT_CONNECTION_TIMEOUTS.requestTimeoutMs}
+                onCommit={(next) => { if (next !== null) void persistProfile({ ...activeProfile, timeoutMs: next }); }} />
 
-              <div className="dp-stack" style={{ gap: 4 }}>
-                <label htmlFor={`${baseId}-failback-sec`} className="dp-muted" style={{ fontSize: '0.78rem' }}>
-                  Failback Cooldown (seconds)
-                </label>
-                <input
-                  id={`${baseId}-failback-sec`}
-                  type="number"
-                  min={5}
-                  max={600}
-                  step={5}
-                  className="dp-input"
-                  value={Math.round((activeProfile.failbackCooldownMs ?? DEFAULT_CONNECTION_TIMEOUTS.failbackCooldownMs) / 1000)}
-                  onChange={(e) => {
-                    const sec = Math.max(5, Math.min(600, Number(e.target.value) || 45));
-                    void persistProfile({ ...activeProfile, failbackCooldownMs: sec * 1000 });
-                  }}
-                />
-              </div>
+              <IntegerInput label="Failback Cooldown" unit="seconds" min={5} max={600}
+                value={Math.round((activeProfile.failbackCooldownMs ?? DEFAULT_CONNECTION_TIMEOUTS.failbackCooldownMs) / 1000)}
+                onCommit={(next) => { if (next !== null) void persistProfile({ ...activeProfile, failbackCooldownMs: next * 1000 }); }} />
             </div>
 
             <div className="dp-row" style={{ gap: 14, flexWrap: 'wrap', fontSize: '0.82rem' }}>

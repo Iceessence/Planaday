@@ -275,8 +275,8 @@ const SmartHomeControls: React.FC = () => {
         </details>
       )}
 
-      {/* Mode Tabs */}
-      <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+      {/* Mode Tabs. Prompt 2.2: one scrolling row on a phone. */}
+      <div className="dp-row dp-phone-chip-scroll" role="group" aria-label="Smart Home sections" style={{ gap: 6, flexWrap: 'wrap' }}>
         <button type="button" className={`dp-btn dp-btn-sm ${tab === 'controls' ? 'dp-btn-primary' : ''}`} onClick={() => setTab('controls')}>
           <Lightbulb size={14} /> Native Controls ({states.length})
         </button>
@@ -638,11 +638,11 @@ const SmartHomeControls: React.FC = () => {
           <div className="dp-grid-2" style={{ gap: 10 }}>
             <label className="dp-stack" style={{ gap: 4 }}>
               <span className="dp-muted">Local LAN URL</span>
-              <input className="dp-input" placeholder="http://homeassistant.local:8123" value={localUrlDraft} onChange={(e) => setLocalUrlDraft(e.target.value)} />
+              <input className="dp-input" type="url" inputMode="url" autoCapitalize="off" spellCheck={false} placeholder="http://homeassistant.local:8123" value={localUrlDraft} onChange={(e) => setLocalUrlDraft(e.target.value)} />
             </label>
             <label className="dp-stack" style={{ gap: 4 }}>
               <span className="dp-muted">Remote / Tailscale / Nabu Casa Fallback URL (optional)</span>
-              <input className="dp-input" placeholder="https://your-instance.ui.nabu.casa or http://100.x.y.z:8123" value={remoteUrlDraft} onChange={(e) => setRemoteUrlDraft(e.target.value)} />
+              <input className="dp-input" type="url" inputMode="url" autoCapitalize="off" spellCheck={false} placeholder="https://your-instance.ui.nabu.casa or http://100.x.y.z:8123" value={remoteUrlDraft} onChange={(e) => setRemoteUrlDraft(e.target.value)} />
             </label>
           </div>
           <label className="dp-stack" style={{ gap: 4 }}>

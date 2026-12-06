@@ -19,6 +19,7 @@ import {
 } from '../../core/aiActions';
 import { hasVaultSecret } from '../../core/secureVault';
 import type { AiConfig, CalendarEventPayload, PantryLotPayload, TaskPayload } from '../../core/types';
+import { SafeInput } from '../../components/Common/SafeTextEditor';
 
 const QUICK_WORKFLOWS: Array<{ id: string; label: string; workload: AiWorkload; prompt: string; needsContext: boolean }> = [
   {
@@ -221,10 +222,12 @@ export const AiAssistantView: React.FC = () => {
 
             <label className="dp-stack" style={{ gap: 4 }}>
               <span className="dp-muted">Base Endpoint URL</span>
-              <input
+              {/* Prompt 2.2: endpoint and model names are saved once when the field is left, never on each keystroke. */}
+              <SafeInput
                 className="dp-input"
-                value={cfg.endpoint}
-                onChange={(e) => patchAi({ endpoint: e.target.value })}
+                type="url" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false}
+                recordKey="settings:aiConfig.endpoint" externalValue={cfg.endpoint}
+                onCommit={async (endpoint) => { patchAi({ endpoint }); }}
                 placeholder="http://127.0.0.1:11434"
               />
             </label>
@@ -233,15 +236,18 @@ export const AiAssistantView: React.FC = () => {
           <div className="dp-grid-3" style={{ gap: 10 }}>
             <label className="dp-stack" style={{ gap: 4 }}>
               <span className="dp-muted">Planning &amp; Reviews Model</span>
-              <input className="dp-input" value={cfg.planningModel} onChange={(e) => patchAi({ planningModel: e.target.value })} placeholder="llama3.1:8b / gpt-4o-mini" />
+              <SafeInput className="dp-input" autoComplete="off" autoCapitalize="off" spellCheck={false} recordKey="settings:aiConfig.planningModel" externalValue={cfg.planningModel ?? ''}
+                onCommit={async (planningModel) => { patchAi({ planningModel }); }} placeholder="llama3.1:8b / gpt-4o-mini" />
             </label>
             <label className="dp-stack" style={{ gap: 4 }}>
               <span className="dp-muted">Fast Capture Model</span>
-              <input className="dp-input" value={cfg.fastModel} onChange={(e) => patchAi({ fastModel: e.target.value })} placeholder="llama3.2:3b / gemini-2.0-flash" />
+              <SafeInput className="dp-input" autoComplete="off" autoCapitalize="off" spellCheck={false} recordKey="settings:aiConfig.fastModel" externalValue={cfg.fastModel ?? ''}
+                onCommit={async (fastModel) => { patchAi({ fastModel }); }} placeholder="llama3.2:3b / gemini-2.0-flash" />
             </label>
             <label className="dp-stack" style={{ gap: 4 }}>
               <span className="dp-muted">Vision / Document Model</span>
-              <input className="dp-input" value={cfg.visionModel} onChange={(e) => patchAi({ visionModel: e.target.value })} placeholder="llava:7b / gpt-4o" />
+              <SafeInput className="dp-input" autoComplete="off" autoCapitalize="off" spellCheck={false} recordKey="settings:aiConfig.visionModel" externalValue={cfg.visionModel ?? ''}
+                onCommit={async (visionModel) => { patchAi({ visionModel }); }} placeholder="llava:7b / gpt-4o" />
             </label>
           </div>
 
