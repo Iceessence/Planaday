@@ -244,7 +244,7 @@ export const BookStudioView: React.FC = () => {
               <button type="button" className="dp-btn" onClick={() => exportManuscript('md')}><Download size={13} /> .MD</button>
               <button type="button" className="dp-btn" onClick={() => exportManuscript('doc')}><Download size={13} /> .DOC</button>
               <button type="button" className="dp-btn" onClick={() => window.print()}><Printer size={13} /> PDF</button>
-              <button type="button" className="dp-btn" onClick={guardAction('action-2', async () => { await softDeleteRecord(activeBook.id); setSelectedBookId(null); })}><Trash2 size={13} /></button>
+              <button aria-label="Delete book" title="Delete book" type="button" className="dp-btn" onClick={guardAction('action-2', async () => { await softDeleteRecord(activeBook.id); setSelectedBookId(null); })}><Trash2 size={13} /></button>
             </>
           )}
         </div>
@@ -307,7 +307,7 @@ export const BookStudioView: React.FC = () => {
                 <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <strong>Chapters ({chapters.length})</strong>
-                    <button
+                    <button aria-label="Add chapter" title="Add chapter"
                       type="button"
                       className="dp-btn"
                       onClick={guardAction('action-3', async () => {
@@ -345,9 +345,9 @@ export const BookStudioView: React.FC = () => {
                           {countWords(cp.content ?? '')} words · {cp.status}
                         </div>
                         <div style={{ display: 'flex', gap: '0.2rem', marginTop: '0.25rem' }}>
-                          <button type="button" className="dp-btn" style={{ padding: '1px 4px' }} disabled={idx === 0} onClick={(e) => { e.stopPropagation(); void reorderChapter(idx, -1); }}><ArrowUp size={11} /></button>
-                          <button type="button" className="dp-btn" style={{ padding: '1px 4px' }} disabled={idx === chapters.length - 1} onClick={(e) => { e.stopPropagation(); void reorderChapter(idx, 1); }}><ArrowDown size={11} /></button>
-                          <button type="button" className="dp-btn" style={{ padding: '1px 4px' }} onClick={(e) => { e.stopPropagation(); void softDeleteRecord(ch.id); }}><Trash2 size={11} /></button>
+                          <button aria-label="Move chapter up" title="Move chapter up" type="button" className="dp-btn" style={{ padding: '1px 4px' }} disabled={idx === 0} onClick={(e) => { e.stopPropagation(); void reorderChapter(idx, -1); }}><ArrowUp size={11} /></button>
+                          <button aria-label="Move chapter down" title="Move chapter down" type="button" className="dp-btn" style={{ padding: '1px 4px' }} disabled={idx === chapters.length - 1} onClick={(e) => { e.stopPropagation(); void reorderChapter(idx, 1); }}><ArrowDown size={11} /></button>
+                          <button aria-label="Delete chapter" title="Delete chapter" type="button" className="dp-btn" style={{ padding: '1px 4px' }} onClick={(e) => { e.stopPropagation(); void softDeleteRecord(ch.id); }}><Trash2 size={11} /></button>
                         </div>
                       </div>
                     );
@@ -470,7 +470,7 @@ export const BookStudioView: React.FC = () => {
                       <div key={ent.id} style={{ padding: '0.6rem', border: '1px solid var(--dp-border)', borderRadius: 'var(--dp-radius)', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <strong>{ent.title}</strong>
-                          <button type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
+                          <button aria-label="Delete entry" title="Delete entry" type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
                         </div>
                         <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', fontSize: '0.73rem' }}>
                           {ep.role && <span className="dp-badge">{ep.role}</span>}

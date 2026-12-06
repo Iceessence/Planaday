@@ -218,7 +218,7 @@ export const WhiteboardView: React.FC = () => {
             <>
               <button type="button" className="dp-btn" onClick={exportSvg}><Download size={13} /> SVG</button>
               <button type="button" className="dp-btn" onClick={() => window.print()}><Printer size={13} /> PDF</button>
-              <button type="button" className="dp-btn" onClick={guardAction('action-2', async () => { await softDeleteRecord(activeBoard.id); setSelectedId(null); })}><Trash2 size={13} /></button>
+              <button aria-label="Delete board" title="Delete board" type="button" className="dp-btn" onClick={guardAction('action-2', async () => { await softDeleteRecord(activeBoard.id); setSelectedId(null); })}><Trash2 size={13} /></button>
             </>
           )}
         </div>
@@ -270,11 +270,11 @@ export const WhiteboardView: React.FC = () => {
 
             <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
               <button type="button" className="dp-btn" onClick={() => void mutateBoard((p) => ({ ...p, strokes: (p.strokes ?? []).slice(0, -1) }))} title="Undo last stroke"><RotateCcw size={13} /></button>
-              <button type="button" className={`dp-btn ${showGrid ? 'dp-btn-primary' : ''}`} onClick={() => setShowGrid((g) => !g)}><Grid size={13} /></button>
+              <button aria-label="Show grid" title="Show grid" aria-pressed={showGrid} type="button" className={`dp-btn ${showGrid ? 'dp-btn-primary' : ''}`} onClick={() => setShowGrid((g) => !g)}><Grid size={13} /></button>
               <button type="button" className={`dp-btn ${snapGrid ? 'dp-btn-primary' : ''}`} onClick={() => setSnapGrid((s) => !s)}>Snap</button>
-              <button type="button" className="dp-btn" onClick={() => setZoom((z) => Math.max(0.25, +(z - 0.15).toFixed(2)))}><ZoomOut size={13} /></button>
+              <button aria-label="Zoom out" title="Zoom out" type="button" className="dp-btn" onClick={() => setZoom((z) => Math.max(0.25, +(z - 0.15).toFixed(2)))}><ZoomOut size={13} /></button>
               <span className="dp-badge">{Math.round(zoom * 100)}%</span>
-              <button type="button" className="dp-btn" onClick={() => setZoom((z) => Math.min(3, +(z + 0.15).toFixed(2)))}><ZoomIn size={13} /></button>
+              <button aria-label="Zoom in" title="Zoom in" type="button" className="dp-btn" onClick={() => setZoom((z) => Math.min(3, +(z + 0.15).toFixed(2)))}><ZoomIn size={13} /></button>
               <button type="button" className="dp-btn" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>Reset</button>
             </div>
           </div>

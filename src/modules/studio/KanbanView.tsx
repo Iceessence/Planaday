@@ -205,7 +205,7 @@ export const KanbanView: React.FC = () => {
             <Plus size={14} /> New Board
           </button>
           {!isLiveMode && activeBoard && (
-            <button
+            <button aria-label="Delete board" title="Delete board"
               type="button"
               className="dp-btn"
               onClick={guardAction('action-2', async () => {
@@ -378,7 +378,7 @@ export const KanbanView: React.FC = () => {
                           <strong style={{ fontSize: '0.85rem', cursor: 'pointer' }} onClick={() => setExpandedCardId(isOpen ? null : it.rec.id)}>
                             {it.rec.title}
                           </strong>
-                          <button type="button" className="dp-btn" style={{ padding: '1px 4px' }} onClick={() => void softDeleteRecord(it.rec.id)}>
+                          <button aria-label="Delete card" title="Delete card" type="button" className="dp-btn" style={{ padding: '1px 4px' }} onClick={() => void softDeleteRecord(it.rec.id)}>
                             <Trash2 size={11} />
                           </button>
                         </div>
@@ -391,7 +391,7 @@ export const KanbanView: React.FC = () => {
                           )}
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
-                          <button
+                          <button aria-label="Move card to previous column" title="Move card to previous column"
                             type="button"
                             className="dp-btn"
                             style={{ padding: '1px 6px', fontSize: '0.72rem' }}
@@ -400,7 +400,7 @@ export const KanbanView: React.FC = () => {
                           >
                             <ArrowLeft size={11} />
                           </button>
-                          <button
+                          <button aria-label="Move card to next column" title="Move card to next column"
                             type="button"
                             className="dp-btn"
                             style={{ padding: '1px 6px', fontSize: '0.72rem' }}
@@ -563,7 +563,7 @@ export const KanbanView: React.FC = () => {
                         <select className="dp-select" value={it.columnId} onChange={(e) => void moveRecordToColumn(it.rec.id, e.target.value)}>
                           {columns.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
                         </select>
-                        <button type="button" className="dp-btn" onClick={() => void softDeleteRecord(it.rec.id)}><Trash2 size={12} /></button>
+                        <button aria-label="Delete card" title="Delete card" type="button" className="dp-btn" onClick={() => void softDeleteRecord(it.rec.id)}><Trash2 size={12} /></button>
                       </div>
                     </div>
                   ))
@@ -599,7 +599,7 @@ export const KanbanView: React.FC = () => {
                   <td style={{ padding: 6, borderBottom: '1px solid var(--dp-border)' }}>{it.priority}</td>
                   <td style={{ padding: 6, borderBottom: '1px solid var(--dp-border)' }}>{it.dueDate || '—'}</td>
                   <td style={{ padding: 6, borderBottom: '1px solid var(--dp-border)' }}>
-                    <button type="button" className="dp-btn" onClick={() => void softDeleteRecord(it.rec.id)}><Trash2 size={12} /></button>
+                    <button aria-label="Delete card" title="Delete card" type="button" className="dp-btn" onClick={() => void softDeleteRecord(it.rec.id)}><Trash2 size={12} /></button>
                   </td>
                 </tr>
               ))}

@@ -1,6 +1,6 @@
 // Prompt 2.2 (PHONE-02, S25.08–S25.10): every routed view has a dedicated Phone presentation, stable view IDs and
 // deep links stay consistent with App.tsx, and the shared Phone pieces protect drafts on Cancel, Escape and Back.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -13,7 +13,7 @@ import { __resetBackNavigationForTests, handleBack } from '../src/core/backNavig
 import { hasPhonePrimaryAction, parseViewHash, PHONE_MODULE_MATRIX } from '../src/core/phoneModeMatrix';
 import { DialogActions, ModuleStage, PhoneDisclosure, PhoneFormSheet, ProtectedDialog } from '../src/components/Common/PhoneLayout';
 // @ts-expect-error -- plain ESM script shared with scripts/input-inventory.mjs; it has no type declarations.
-import { matrixEntries, screenCoverage } from '../scripts/lib/screenCoverage.mjs';
+import { matrixEntries, screenCoverage, unnamedIconButtons } from '../scripts/lib/screenCoverage.mjs';
 
 const ROOT = path.resolve(__dirname, '..');
 const LAYOUTS = ['list', 'dashboard', 'editor', 'reader', 'tool', 'board', 'calendar', 'clock', 'music', 'settings'];
@@ -72,6 +72,19 @@ describe('Prompt 2.2 Phone Mode rollout', () => {
     expect(hasPhonePrimaryAction('all_in_one')).toBe(true);
     expect(hasPhonePrimaryAction('settings')).toBe(false);
     expect(hasPhonePrimaryAction('music')).toBe(false);
+  });
+
+  it('names every icon-only button for screen readers (aria-label, aria-labelledby or title)', () => {
+    const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+      entry.isDirectory() ? walk(path.join(dir, entry.name)) : entry.name.endsWith('.tsx') ? [path.join(dir, entry.name)] : []);
+    const unnamed = walk(path.join(ROOT, 'src')).flatMap(file => {
+      const lines = unnamedIconButtons(readFileSync(file, 'utf8')) as number[];
+      return lines.map(line => `${path.relative(ROOT, file).split(path.sep).join('/')}:${line}`);
+    });
+    expect(unnamed).toEqual([]);
+    expect(unnamedIconButtons('<button type="button" onClick={go}><Trash2 size={12} /></button>')).toEqual([1]);
+    expect(unnamedIconButtons('<button type="button" aria-label="Delete card" onClick={go}><Trash2 size={12} /></button>')).toEqual([]);
+    expect(unnamedIconButtons('<button type="button" onClick={go}><Plus size={12} /> Add</button>')).toEqual([]);
   });
 
   it('keeps toasts out of the Back stack so a saved-form toast never swallows Back', () => {

@@ -917,7 +917,7 @@ export const PdfStudioView: React.FC = () => {
                   <option value="">Project: None</option>
                   {projects.map((pr) => <option key={pr.id} value={pr.id}>🗂 {pr.title}</option>)}
                 </select>
-                <button
+                <button aria-label="Move PDF to Trash" title="Move PDF to Trash"
                   type="button"
                   className="dp-btn dp-btn-danger dp-btn-sm"
                   onClick={guardAction('action-1', async () => {

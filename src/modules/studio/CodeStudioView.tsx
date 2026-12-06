@@ -247,7 +247,7 @@ export const CodeStudioView: React.FC = () => {
             <Plus size={14} /> New Project
           </button>
           {activeProj && (
-            <button type="button" className="dp-btn" onClick={guardAction('action-2', async () => { await softDeleteRecord(activeProj.id); setSelectedProjId(null); })}>
+            <button aria-label="Delete project" title="Delete project" type="button" className="dp-btn" onClick={guardAction('action-2', async () => { await softDeleteRecord(activeProj.id); setSelectedProjId(null); })}>
               <Trash2 size={14} />
             </button>
           )}
@@ -298,7 +298,7 @@ export const CodeStudioView: React.FC = () => {
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><FileCode size={13} /> {f.name}</span>
                 {files.length > 1 && (
-                  <button
+                  <button aria-label="Delete file" title="Delete file"
                     type="button"
                     className="dp-btn"
                     style={{ padding: '1px 4px' }}
@@ -343,7 +343,7 @@ export const CodeStudioView: React.FC = () => {
                     >
                       {sn.title} ({sp.language})
                     </span>
-                    <button type="button" className="dp-btn" style={{ padding: '1px 4px' }} onClick={() => void softDeleteRecord(sn.id)}><Trash2 size={10} /></button>
+                    <button aria-label="Delete snippet" title="Delete snippet" type="button" className="dp-btn" style={{ padding: '1px 4px' }} onClick={() => void softDeleteRecord(sn.id)}><Trash2 size={10} /></button>
                   </div>
                 );
               })}
@@ -528,7 +528,7 @@ export const CodeStudioView: React.FC = () => {
                       <code>exp: {tc.expectedOutput}</code>
                       {res && <code>got: {res.actual} ({res.durationMs}ms)</code>}
                     </div>
-                    <button type="button" className="dp-btn" onClick={() => void mutateProj((p) => ({ ...p, tests: tests.filter((x) => x.id !== tc.id) }))}><Trash2 size={12} /></button>
+                    <button aria-label="Delete test" title="Delete test" type="button" className="dp-btn" onClick={() => void mutateProj((p) => ({ ...p, tests: tests.filter((x) => x.id !== tc.id) }))}><Trash2 size={12} /></button>
                   </div>
                 );
               })}

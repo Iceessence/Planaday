@@ -919,7 +919,7 @@ export const SpreadsheetView: React.FC = () => {
                   <div key={ch.id} style={{ padding: '0.6rem', border: '1px solid var(--dp-border)', borderRadius: 'var(--dp-radius)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
                       <strong style={{ fontSize: '0.85rem' }}>{ch.title} ({ch.type})</strong>
-                      <button
+                      <button aria-label="Remove chart" title="Remove chart"
                         type="button"
                         className="dp-btn"
                         onClick={() => void mutatePayload((p) => ({ ...p, charts: (p.charts ?? []).filter((x) => x.id !== ch.id) }))}

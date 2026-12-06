@@ -265,7 +265,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                     >
                       {p.muted ? 'Unmute' : 'Gentle Mute'}
                     </button>
-                    <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(ev.id)}>
+                    <button aria-label="Delete occasion" title="Delete occasion" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(ev.id)}>
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -312,7 +312,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                         >
                           <Edit3 size={13} />
                         </button>
-                        <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(c.id)}>
+                        <button aria-label="Delete countdown" title="Delete countdown" type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(c.id)}>
                           <Trash2 size={14} />
                         </button>
                       </div>

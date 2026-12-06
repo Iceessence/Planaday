@@ -326,7 +326,7 @@ export const MusicDiscoveryView: React.FC<MusicDiscoveryViewProps> = ({
                     </div>
                     <span className="dp-badge">Confirmed Unheard</span>
                     <span className="dp-muted" style={{ fontSize: '0.76rem' }}>{fmtDur(it.track.durationSec)}</span>
-                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTracks([it.track], it.track.title, 'direct')}>
+                    <button aria-label="Play song" title="Play song" type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTracks([it.track], it.track.title, 'direct')}>
                       <Play size={13} />
                     </button>
                   </div>
@@ -409,7 +409,7 @@ export const MusicDiscoveryView: React.FC<MusicDiscoveryViewProps> = ({
                       <div className="dp-muted" style={{ fontSize: '0.76rem' }}>{it.track.artist} · {it.track.album}</div>
                     </div>
                     <span className="dp-muted" style={{ fontSize: '0.75rem' }}>{it.track.created?.slice(0, 10) || 'Recent'}</span>
-                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTracks([it.track], it.track.title)}>
+                    <button aria-label="Play song" title="Play song" type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTracks([it.track], it.track.title)}>
                       <Play size={13} />
                     </button>
                   </div>
@@ -467,7 +467,7 @@ export const MusicDiscoveryView: React.FC<MusicDiscoveryViewProps> = ({
                       <div className="dp-muted" style={{ fontSize: '0.76rem' }}>{it.track.artist} · {it.track.album}</div>
                     </div>
                     <span className="dp-badge">{it.playCount} plays</span>
-                    <button type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTracks([it.track], it.track.title)}>
+                    <button aria-label="Play song" title="Play song" type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTracks([it.track], it.track.title)}>
                       <Play size={13} />
                     </button>
                   </div>

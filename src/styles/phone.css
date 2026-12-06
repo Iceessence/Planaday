@@ -297,3 +297,11 @@
   flex: none;
   max-width: none;
 }
+
+/* Prompt 2.2 (touch targets): an icon-only button inside a module keeps at least 32 px on a phone, so a crowded row
+   cannot squeeze it below a reliable tap size. Text buttons size to their label as before. */
+:root[data-presentation='phone'] .dp-module-stage :is(.dp-icon-btn, button[aria-label]:has(> svg:only-child)) {
+  min-width: 32px;
+  min-height: 32px;
+  flex-shrink: 0;
+}

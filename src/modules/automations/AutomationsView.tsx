@@ -370,7 +370,7 @@ export const AutomationsView: React.FC = () => {
                   >
                     <Power size={13} /> {r.payload.enabled ? 'Disable' : 'Enable'}
                   </button>
-                  <button
+                  <button aria-label="Move automation to Trash" title="Move automation to Trash"
                     type="button"
                     className="dp-btn dp-btn-danger dp-btn-sm"
                     onClick={async () => {

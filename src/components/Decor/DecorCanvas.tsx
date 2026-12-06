@@ -1050,7 +1050,7 @@ export const DecorCanvasOverlay: React.FC<{ spreadKey: string }> = ({ spreadKey 
           >
             {selectedItem.payload.locked ? <Lock size={12} /> : <Unlock size={12} />}
           </button>
-          <button
+          <button aria-label="Delete decoration" title="Delete decoration"
             type="button"
             className="dp-btn dp-btn-danger dp-btn-sm"
             onClick={async () => {

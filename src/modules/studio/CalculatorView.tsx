@@ -1103,7 +1103,7 @@ export const CalculatorView: React.FC = () => {
                     placeholder={s.mode === 'parametric' ? 'x(t) = cos(t)' : 'Expression'}
                   />
                   {seriesList.length > 1 && (
-                    <button type="button" className="dp-btn" onClick={() => setSeriesList((p) => p.filter((x) => x.id !== s.id))}>
+                    <button aria-label="Remove series" title="Remove series" type="button" className="dp-btn" onClick={() => setSeriesList((p) => p.filter((x) => x.id !== s.id))}>
                       <Trash2 size={13} />
                     </button>
                   )}

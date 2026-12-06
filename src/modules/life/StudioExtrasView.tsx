@@ -195,7 +195,7 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
                         />
                         <span style={{ textDecoration: it.done ? 'line-through' : undefined }}>{it.text}</span>
                       </label>
-                      <button
+                      <button aria-label="Remove checklist item" title="Remove checklist item"
                         type="button"
                         className="dp-icon-btn"
                         style={{ width: 22, height: 22 }}

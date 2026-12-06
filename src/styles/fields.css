@@ -98,3 +98,7 @@
 .dp-field.dp-field-inline > .dp-field-label { font-weight: 500; }
 .dp-field.dp-field-inline > .dp-field-error,
 .dp-field.dp-field-inline > .dp-field-hint { flex-basis: 100%; }
+
+/* Prompt 2.2 (text scaling): a native file picker sizes itself from its font, so at a large system font scale it grew
+   past its row (413 px in a 318 px row at 150 % in the Music player customization). It now never exceeds its container. */
+input[type='file'] { max-width: 100%; min-width: 0; }

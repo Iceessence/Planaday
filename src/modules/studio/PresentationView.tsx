@@ -492,7 +492,7 @@ export const PresentationView: React.FC = () => {
               <button type="button" className="dp-btn" onClick={() => window.print()}>
                 <Printer size={14} /> Print / PDF
               </button>
-              <button
+              <button aria-label="Delete presentation" title="Delete presentation"
                 type="button"
                 className="dp-btn"
                 onClick={guardAction('action-2', async () => {
@@ -518,7 +518,7 @@ export const PresentationView: React.FC = () => {
           <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: 620, overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong style={{ fontSize: '0.84rem' }}>Slides ({slides.length})</strong>
-              <button
+              <button aria-label="Add slide" title="Add slide"
                 type="button"
                 className="dp-btn"
                 onClick={async () => {
@@ -556,7 +556,7 @@ export const PresentationView: React.FC = () => {
                 <div style={{ fontWeight: 700 }}>{idx + 1}. {s.title}</div>
                 <div style={{ opacity: 0.7, fontSize: '0.7rem' }}>{s.elements.length} elements · {s.transition}</div>
                 <div style={{ display: 'flex', gap: '0.2rem', marginTop: '0.3rem' }}>
-                  <button
+                  <button aria-label="Move slide up" title="Move slide up"
                     type="button"
                     className="dp-btn"
                     style={{ padding: '0.15rem 0.3rem' }}
@@ -571,7 +571,7 @@ export const PresentationView: React.FC = () => {
                   >
                     <ArrowUp size={11} />
                   </button>
-                  <button
+                  <button aria-label="Move slide down" title="Move slide down"
                     type="button"
                     className="dp-btn"
                     style={{ padding: '0.15rem 0.3rem' }}
@@ -586,7 +586,7 @@ export const PresentationView: React.FC = () => {
                   >
                     <ArrowDown size={11} />
                   </button>
-                  <button
+                  <button aria-label="Duplicate slide" title="Duplicate slide"
                     type="button"
                     className="dp-btn"
                     style={{ padding: '0.15rem 0.3rem' }}
@@ -599,7 +599,7 @@ export const PresentationView: React.FC = () => {
                     <Copy size={11} />
                   </button>
                   {slides.length > 1 && (
-                    <button
+                    <button aria-label="Delete slide" title="Delete slide"
                       type="button"
                       className="dp-btn"
                       style={{ padding: '0.15rem 0.3rem' }}
@@ -832,7 +832,7 @@ export const PresentationView: React.FC = () => {
                     >
                       <Layers size={12} />
                     </button>
-                    <button
+                    <button aria-label="Delete element" title="Delete element"
                       type="button"
                       className="dp-btn"
                       onClick={() => {

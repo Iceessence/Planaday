@@ -78,6 +78,35 @@ export function actionCounts(rawSource) {
   return { buttons, clickTargets, roles, forms, pieces };
 }
 
+/**
+ * Prompt 2.2 (accessibility): <button> elements whose only content is an icon component and that have no aria-label,
+ * aria-labelledby or title. A screen reader announces them as just "button". Returns their line numbers.
+ */
+export function unnamedIconButtons(rawSource) {
+  const source = stripComments(rawSource);
+  const lines = [];
+  const re = /<button\b[\s\S]*?<\/button>/g;
+  let match;
+  while ((match = re.exec(source))) {
+    const full = match[0];
+    let depth = 0;
+    let end = -1;
+    for (let i = 7; i < full.length; i++) {
+      const c = full[i];
+      if (c === '{') depth += 1;
+      else if (c === '}') depth -= 1;
+      else if (c === '>' && depth === 0 && full[i - 1] !== '=') { end = i; break; }
+    }
+    if (end < 0 || full[end - 1] === '/') continue;
+    const open = full.slice(0, end + 1);
+    const inner = full.slice(end + 1, full.length - '</button>'.length);
+    if (/\b(aria-label|aria-labelledby|title)=/.test(open)) continue;
+    const text = inner.replace(/<[A-Z][A-Za-z0-9.]*\b[^>]*\/>/g, '').trim();
+    if (text === '' && /<[A-Z]/.test(inner)) lines.push(source.slice(0, match.index).split('\n').length);
+  }
+  return lines;
+}
+
 /** One row per routed view. */
 export function screenCoverage(root) {
   const matrix = matrixEntries(root);

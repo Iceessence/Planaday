@@ -407,7 +407,7 @@ export const ProjectsView: React.FC = () => {
                         }))
                       }
                     />
-                    <button
+                    <button aria-label="Remove milestone" title="Remove milestone"
                       type="button"
                       className="dp-btn"
                       onClick={() => void mutateProject((p) => ({ ...p, milestones: p.milestones.filter((x) => x.id !== ms.id) }))}
@@ -535,7 +535,7 @@ export const ProjectsView: React.FC = () => {
                   <button type="button" className={`dp-btn ${entityViewMode === 'table' ? 'dp-btn-primary' : ''}`} onClick={() => setEntityViewMode('table')}><TableIcon size={13} /> Table</button>
                   <button type="button" className={`dp-btn ${entityViewMode === 'list' ? 'dp-btn-primary' : ''}`} onClick={() => setEntityViewMode('list')}><List size={13} /> List</button>
                   <button type="button" className={`dp-btn ${entityViewMode === 'gallery' ? 'dp-btn-primary' : ''}`} onClick={() => setEntityViewMode('gallery')}><Grid size={13} /> Gallery</button>
-                  <button type="button" className="dp-btn" onClick={guardAction('action-3', async () => { await softDeleteRecord(activeSchema.id); setSelectedSchemaId(null); })}><Trash2 size={13} /></button>
+                  <button aria-label="Delete record type" title="Delete record type" type="button" className="dp-btn" onClick={guardAction('action-3', async () => { await softDeleteRecord(activeSchema.id); setSelectedSchemaId(null); })}><Trash2 size={13} /></button>
                 </div>
               </div>
 
@@ -671,7 +671,7 @@ export const ProjectsView: React.FC = () => {
                               </td>
                             ))}
                             <td>
-                              <button type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
+                              <button aria-label="Delete record" title="Delete record" type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
                             </td>
                           </tr>
                         );
@@ -687,7 +687,7 @@ export const ProjectsView: React.FC = () => {
                       <div key={ent.id} style={{ padding: '0.6rem', border: '1px solid var(--dp-border)', borderRadius: 'var(--dp-radius)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <strong>{ent.title}</strong>
-                          <button type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
+                          <button aria-label="Delete record" title="Delete record" type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
                         </div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.35rem', fontSize: '0.78rem' }}>
                           {schemaPayload.fields.map((f) => (

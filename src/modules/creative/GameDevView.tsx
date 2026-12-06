@@ -161,7 +161,7 @@ export const GameDevView: React.FC = () => {
             <Plus size={14} /> New Game
           </button>
           {activeGame && (
-            <button type="button" className="dp-btn" onClick={guardAction('action-2', async () => { await softDeleteRecord(activeGame.id); setSelectedGameId(null); })}>
+            <button aria-label="Delete game" title="Delete game" type="button" className="dp-btn" onClick={guardAction('action-2', async () => { await softDeleteRecord(activeGame.id); setSelectedGameId(null); })}>
               <Trash2 size={14} />
             </button>
           )}
@@ -307,7 +307,7 @@ export const GameDevView: React.FC = () => {
                       <div key={ent.id} style={{ padding: '0.6rem', border: '1px solid var(--dp-border)', borderRadius: 'var(--dp-radius)', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <strong>{ent.title}</strong>
-                          <button type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
+                          <button aria-label="Delete entity" title="Delete entity" type="button" className="dp-btn" onClick={() => void softDeleteRecord(ent.id)}><Trash2 size={12} /></button>
                         </div>
                         <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', fontSize: '0.73rem' }}>
                           <span className="dp-badge">{ep.kind}</span>
@@ -409,7 +409,7 @@ export const GameDevView: React.FC = () => {
                     <option value="wip">In Progress</option>
                     <option value="done">Done</option>
                   </select>
-                  <button type="button" className="dp-btn" onClick={() => void mutateGame((p) => ({ ...p, devItems: p.devItems.filter((x) => x.id !== item.id) }))}>
+                  <button aria-label="Remove dev item" title="Remove dev item" type="button" className="dp-btn" onClick={() => void mutateGame((p) => ({ ...p, devItems: p.devItems.filter((x) => x.id !== item.id) }))}>
                     <Trash2 size={12} />
                   </button>
                 </div>

@@ -900,7 +900,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
                           <div className="dp-muted" style={{ fontSize: '0.75rem' }}>{ev.artist} · {ev.album} · {Math.round(ev.listenedSec)}s ({ev.uniqueCoveragePct.toFixed(0)}%)</div>
                         </div>
                         <span className="dp-badge">{ev.outcome.replace('_', ' ')}</span>
-                        <button type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTrackById(ev.serverId, ev.trackId)}><Play size={12} /></button>
+                        <button aria-label="Play song" title="Play song" type="button" className="dp-btn dp-btn-sm" onClick={() => onPlayTrackById(ev.serverId, ev.trackId)}><Play size={12} /></button>
                       </div>
                     ))}
                   </div>
