@@ -26,6 +26,7 @@ import { computeNextAlarmTrigger, normalizeAlarmPayload } from '../../core/alarm
 import { WeatherCard } from '../../components/Common/WeatherCard';
 import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
 import { MusicWidget } from '../../components/Common/MusicWidget';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -150,7 +151,10 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
   // Inline widget item editors (keyed by widget ID)
   const [taskInputs, setTaskInputs] = useState<Record<string, string>>({});
   const [counterName, setCounterName] = useState<Record<string, string>>({});
-  const [counterTarget, setCounterTarget] = useState<Record<string, string>>({});
+  const [counterTarget, setCounterTarget] = useState<Record<string, number | null>>({});
+  // Prompt 2.2: widget-editor numeric drafts that are invalid hold their Add button (keys are "<widgetId>:<field>").
+  const [numInvalid, setNumInvalid] = useState<Record<string, boolean>>({});
+  const markNum = (key: string) => (ok: boolean) => setNumInvalid((prev) => (prev[key] === !ok ? prev : { ...prev, [key]: !ok }));
   const [counterUnit, setCounterUnit] = useState<Record<string, string>>({});
 
   // Specific Timer Builder inputs (per widget)
@@ -506,20 +510,14 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                         />
                       </label>
                       {(w.type === 'events' || w.type === 'tasks' || w.type === 'chores' || w.type === 'alarms' || w.type === 'habits') && (
-                        <label className="dp-row" style={{ gap: 4, fontSize: '0.78rem' }}>
-                          <span className="dp-muted">Max items:</span>
-                          <input
-                            type="number"
-                            min={1}
-                            max={30}
-                            className="dp-input"
-                            style={{ width: 58, padding: '3px 6px' }}
-                            value={limit}
-                            onChange={(e) =>
-                              patchWidget(w.id, (cur) => ({ ...cur, limit: Math.max(1, Math.min(30, Number(e.target.value) || 8)) }))
-                            }
-                          />
-                        </label>
+                        <IntegerInput
+                          className="dp-field-inline dp-field-xs"
+                          label="Max items"
+                          min={1}
+                          max={30}
+                          value={limit}
+                          onCommit={(next) => { if (next !== null) patchWidget(w.id, (cur) => ({ ...cur, limit: next })); }}
+                        />
                       )}
                     </div>
 
@@ -620,28 +618,28 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                             value={timerName[w.id] ?? ''}
                             onChange={(e) => setTimerName((p) => ({ ...p, [w.id]: e.target.value }))}
                           />
-                          <input
-                            type="number"
+                          <IntegerInput
+                            className="dp-field-inline dp-field-xs"
+                            label="Timer minutes"
+                            hideLabel
+                            unit="m"
                             min={0}
                             max={600}
-                            aria-label="Timer minutes"
-                            className="dp-input"
-                            style={{ width: 62 }}
                             value={timerMins[w.id] ?? 5}
-                            onChange={(e) => setTimerMins((p) => ({ ...p, [w.id]: Math.max(0, Number(e.target.value) || 0) }))}
+                            onCommit={(next) => { if (next !== null) setTimerMins((p) => ({ ...p, [w.id]: next })); }}
+                            onValidityChange={markNum(`${w.id}:mins`)}
                           />
-                          <span className="dp-muted" style={{ fontSize: '0.78rem' }}>m</span>
-                          <input
-                            type="number"
+                          <IntegerInput
+                            className="dp-field-inline dp-field-xs"
+                            label="Timer seconds"
+                            hideLabel
+                            unit="s"
                             min={0}
                             max={59}
-                            aria-label="Timer seconds"
-                            className="dp-input"
-                            style={{ width: 62 }}
                             value={timerSecs[w.id] ?? 0}
-                            onChange={(e) => setTimerSecs((p) => ({ ...p, [w.id]: Math.max(0, Math.min(59, Number(e.target.value) || 0)) }))}
+                            onCommit={(next) => { if (next !== null) setTimerSecs((p) => ({ ...p, [w.id]: next })); }}
+                            onValidityChange={markNum(`${w.id}:secs`)}
                           />
-                          <span className="dp-muted" style={{ fontSize: '0.78rem' }}>s</span>
                           <select
                             aria-label="Timer button sound"
                             className="dp-select"
@@ -657,7 +655,9 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                           <button
                             type="button"
                             className="dp-btn dp-btn-primary dp-btn-sm"
+                            disabled={Boolean(numInvalid[`${w.id}:mins`] || numInvalid[`${w.id}:secs`])}
                             onClick={() => {
+                              if (numInvalid[`${w.id}:mins`] || numInvalid[`${w.id}:secs`]) return;
                               const secs = (timerMins[w.id] ?? 5) * 60 + (timerSecs[w.id] ?? 0);
                               if (secs <= 0) return;
                               const lbl = (timerName[w.id] || '').trim() || formatDurationShort(secs);
@@ -802,14 +802,17 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                           value={counterName[w.id] || ''}
                           onChange={(e) => setCounterName((p) => ({ ...p, [w.id]: e.target.value }))}
                         />
-                        <input
-                          type="number"
-                          min={0}
-                          className="dp-input"
-                          style={{ width: 74 }}
+                        <DecimalInput
+                          className="dp-field-inline dp-field-xs"
+                          label="Counter target"
+                          hideLabel
                           placeholder="Target"
-                          value={counterTarget[w.id] || ''}
-                          onChange={(e) => setCounterTarget((p) => ({ ...p, [w.id]: e.target.value }))}
+                          allowEmpty
+                          min={0}
+                          max={1_000_000}
+                          value={counterTarget[w.id] ?? null}
+                          onCommit={(next) => setCounterTarget((p) => ({ ...p, [w.id]: next }))}
+                          onValidityChange={markNum(`${w.id}:target`)}
                         />
                         <input
                           className="dp-input"
@@ -821,10 +824,11 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                         <button
                           type="button"
                           className="dp-btn dp-btn-primary dp-btn-sm"
+                          disabled={Boolean(numInvalid[`${w.id}:target`])}
                           onClick={() => {
                             const lbl = (counterName[w.id] || '').trim();
-                            if (!lbl) return;
-                            const tgt = Number(counterTarget[w.id]);
+                            if (!lbl || numInvalid[`${w.id}:target`]) return;
+                            const tgt = counterTarget[w.id] ?? 0;
                             patchWidget(w.id, (cur) => ({
                               ...cur,
                               counters: [
@@ -840,7 +844,7 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                               ],
                             }));
                             setCounterName((p) => ({ ...p, [w.id]: '' }));
-                            setCounterTarget((p) => ({ ...p, [w.id]: '' }));
+                            setCounterTarget((p) => ({ ...p, [w.id]: null }));
                             setCounterUnit((p) => ({ ...p, [w.id]: '' }));
                           }}
                         >

@@ -21,6 +21,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { IntegerInput, SearchInput } from '../Common/Fields';
+import { SafeInput } from '../Common/SafeTextEditor';
 import { ListRow, StateMessage } from '../Common/Mobile';
 import { useBackHandler } from '../../core/backNavigation';
 import {
@@ -1786,10 +1787,12 @@ export const SettingsView: React.FC = () => {
             <div className="dp-grid-3" style={{ gap: 10 }}>
               <label className="dp-stack" style={{ gap: 4 }}>
                 <span className="dp-muted">Custom Planner Name</span>
-                <input
+                {/* Prompt 2.2: saved once when the field is left, never per keystroke. */}
+                <SafeInput
                   className="dp-input"
-                  value={settings.plannerTitle}
-                  onChange={(e) => void patchSettings({ plannerTitle: e.target.value })}
+                  recordKey="settings:plannerTitle"
+                  externalValue={settings.plannerTitle ?? ''}
+                  onCommit={async (plannerTitle) => { await patchSettings({ plannerTitle }); }}
                   placeholder="Planaday"
                 />
               </label>

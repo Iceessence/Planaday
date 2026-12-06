@@ -28,6 +28,7 @@ import { createRecord, softDeleteRecord, updateRecord } from '../../core/reposit
 import { addDaysIso } from '../../core/temporal';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { CurrencyInput, DecimalInput, IntegerInput } from '../../components/Common/Fields';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { LabWetNirView } from './LabWetNirView';
 import type { LifeRecord } from '../../core/types';
@@ -78,6 +79,10 @@ export const LabWorkspaceView: React.FC = () => {
   const { settings, records, logicalToday, pushToast, setInspectedRecordId } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const [subTab, setSubTab] = useState<LabSubTab>('overview');
+  // Prompt 2.2: a numeric field holding an invalid draft blocks its own form (keys are "form-N:field").
+  const [numInvalid, setNumInvalid] = useState<Record<string, boolean>>({});
+  const markNum = (key: string) => (ok: boolean) => setNumInvalid(prev => (prev[key] === !ok ? prev : { ...prev, [key]: !ok }));
+  const formInvalid = (form: string) => Object.entries(numInvalid).some(([key, bad]) => bad && key.startsWith(`${form}:`));
 
   const labRecordsByType = useMemo(() => {
     const map = new Map<string, LifeRecord[]>();
@@ -280,8 +285,8 @@ export const LabWorkspaceView: React.FC = () => {
         </span>
       </div>
 
-      {/* Sub-Tab Navigation Strip */}
-      <div className="dp-row" style={{ flexWrap: 'wrap', gap: 5 }}>
+      {/* Sub-Tab Navigation Strip. Prompt 2.2: one scrolling row on a phone. */}
+      <div className="dp-row dp-phone-chip-scroll" role="group" aria-label="Lab sections" style={{ flexWrap: 'wrap', gap: 5 }}>
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -297,7 +302,7 @@ export const LabWorkspaceView: React.FC = () => {
       {/* 1. OVERVIEW DASHBOARD (19.1) */}
       {subTab === 'overview' && (
         <div className="dp-stack" style={{ gap: 12 }}>
-          <div className="dp-grid-4" style={{ gap: 10 }}>
+          <div className="dp-grid-4 dp-phone-kpi-grid" style={{ gap: 10 }}>
             <button type="button" className="dp-card dp-stack" style={{ padding: 12, textAlign: 'start', cursor: 'pointer', gap: 4 }} onClick={() => setSubTab('samples')}>
               <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Samples Awaiting Testing</span>
               <strong style={{ fontSize: '1.4rem' }}>{kpis.awaiting}</strong>
@@ -487,6 +492,7 @@ export const LabWorkspaceView: React.FC = () => {
             style={{ padding: 12, flexWrap: 'wrap', gap: 8 }}
             onSubmit={guardForm('form-2', async (e) => {
               e.preventDefault();
+              if (formInvalid('form-2')) return;
               if (!subLab.trim() || !subSample.trim()) return;
               await createRecord('lab_subcontract', `${subSample.trim()} → ${subLab.trim()}`, {
                 subcontractLab: subLab.trim(),
@@ -509,9 +515,10 @@ export const LabWorkspaceView: React.FC = () => {
             <input className="dp-input" style={{ flex: 1, minWidth: 140 }} placeholder="Analyses requested" value={subAnalyses} onChange={(e) => setSubAnalyses(e.target.value)} />
             <input className="dp-input" style={{ width: 130 }} placeholder="Tracking #" value={subTracking} onChange={(e) => setSubTracking(e.target.value)} />
             <input type="date" className="dp-input" style={{ width: 'auto' }} value={subExpDate} onChange={(e) => setSubExpDate(e.target.value)} title="Expected results date" />
-            <input type="number" className="dp-input" style={{ width: 82 }} placeholder="Cost $" value={subCost} onChange={(e) => setSubCost(Number(e.target.value) || 0)} />
+            <CurrencyInput className="dp-field-inline dp-field-xs" label="Cost" min={0} max={10_000_000} value={subCost}
+              onCommit={(next) => { if (next !== null) setSubCost(next); }} onValidityChange={markNum('form-2:cost')} />
             <input className="dp-input" style={{ width: 140 }} placeholder="Lab contact" value={subContact} onChange={(e) => setSubContact(e.target.value)} />
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Track Shipment</button>
+            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={formInvalid('form-2')}><Plus size={14} /> Track Shipment</button>
           </form>
 
           {subcontracts.map((s) => {
@@ -554,6 +561,7 @@ export const LabWorkspaceView: React.FC = () => {
             style={{ padding: 12, gap: 8 }}
             onSubmit={guardForm('form-3', async (e) => {
               e.preventDefault();
+              if (formInvalid('form-3')) return;
               if (!invName.trim()) return;
               await createRecord('lab_inventory', invName.trim(), {
                 category: invCat,
@@ -584,20 +592,17 @@ export const LabWorkspaceView: React.FC = () => {
               <input className="dp-input" style={{ width: 110 }} placeholder="Catalog #" value={invCatalog} onChange={(e) => setInvCatalog(e.target.value)} />
             </div>
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <label className="dp-row" style={{ gap: 4, fontSize: '0.8rem' }}>
-                <span className="dp-muted">Qty:</span>
-                <input type="number" className="dp-input" style={{ width: 68 }} value={invQty} onChange={(e) => setInvQty(Number(e.target.value) || 0)} />
-              </label>
+                <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0} max={10_000_000} value={invQty}
+                  onCommit={(next) => { if (next !== null) setInvQty(next); }} onValidityChange={markNum('form-3:qty')} />
               <input className="dp-input" style={{ width: 70 }} placeholder="Unit" value={invUnit} onChange={(e) => setInvUnit(e.target.value)} />
-              <label className="dp-row" style={{ gap: 4, fontSize: '0.8rem' }}>
-                <span className="dp-muted">Min:</span>
-                <input type="number" className="dp-input" style={{ width: 64 }} value={invMin} onChange={(e) => setInvMin(Number(e.target.value) || 0)} />
-              </label>
+                <DecimalInput className="dp-field-inline dp-field-xs" label="Min" min={0} max={10_000_000} value={invMin}
+                  onCommit={(next) => { if (next !== null) setInvMin(next); }} onValidityChange={markNum('form-3:min')} />
               <input className="dp-input" style={{ width: 120 }} placeholder="Location" value={invLoc} onChange={(e) => setInvLoc(e.target.value)} />
               <input className="dp-input" style={{ width: 100 }} placeholder="Lot #" value={invLot} onChange={(e) => setInvLot(e.target.value)} />
               <input type="date" className="dp-input" style={{ width: 'auto' }} value={invExp} onChange={(e) => setInvExp(e.target.value)} title="Expiration date" />
-              <input type="number" className="dp-input" style={{ width: 80 }} placeholder="$ Price" value={invPrice} onChange={(e) => setInvPrice(Number(e.target.value) || 0)} />
-              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Add Stock</button>
+              <CurrencyInput className="dp-field-inline dp-field-xs" label="Price" min={0} max={10_000_000} value={invPrice}
+                onCommit={(next) => { if (next !== null) setInvPrice(next); }} onValidityChange={markNum('form-3:price')} />
+              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={formInvalid('form-3')}><Plus size={14} /> Add Stock</button>
             </div>
           </form>
 
@@ -635,6 +640,7 @@ export const LabWorkspaceView: React.FC = () => {
             style={{ padding: 12, flexWrap: 'wrap', gap: 8 }}
             onSubmit={guardForm('form-4', async (e) => {
               e.preventDefault();
+              if (formInvalid('form-4')) return;
               if (!ordProd.trim()) return;
               const total = ordQty * ordUnitPrice + ordShip;
               await createRecord('lab_order', ordProd.trim(), {
@@ -657,13 +663,16 @@ export const LabWorkspaceView: React.FC = () => {
             <input className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Product purchased *" value={ordProd} onChange={(e) => setOrdProd(e.target.value)} />
             <input className="dp-input" style={{ width: 130 }} placeholder="Vendor" value={ordVendor} onChange={(e) => setOrdVendor(e.target.value)} />
             <input className="dp-input" style={{ width: 100 }} placeholder="PO #" value={ordPo} onChange={(e) => setOrdPo(e.target.value)} />
-            <input type="number" className="dp-input" style={{ width: 64 }} value={ordQty} onChange={(e) => setOrdQty(Number(e.target.value) || 1)} title="Quantity" />
-            <input type="number" step={0.01} className="dp-input" style={{ width: 88 }} placeholder="Unit $" value={ordUnitPrice} onChange={(e) => setOrdUnitPrice(Number(e.target.value) || 0)} />
-            <input type="number" step={0.01} className="dp-input" style={{ width: 78 }} placeholder="Ship $" value={ordShip} onChange={(e) => setOrdShip(Number(e.target.value) || 0)} />
+            <DecimalInput className="dp-field-inline dp-field-xs" label="Quantity" min={0.01} max={10_000_000} value={ordQty}
+              onCommit={(next) => { if (next !== null) setOrdQty(next); }} onValidityChange={markNum('form-4:qty')} />
+            <CurrencyInput className="dp-field-inline dp-field-xs" label="Unit price" min={0} max={10_000_000} value={ordUnitPrice}
+              onCommit={(next) => { if (next !== null) setOrdUnitPrice(next); }} onValidityChange={markNum('form-4:unit')} />
+            <CurrencyInput className="dp-field-inline dp-field-xs" label="Shipping" min={0} max={10_000_000} value={ordShip}
+              onCommit={(next) => { if (next !== null) setOrdShip(next); }} onValidityChange={markNum('form-4:ship')} />
             <select className="dp-select" style={{ width: 'auto' }} value={ordBudgetCat} onChange={(e) => setOrdBudgetCat(e.target.value)}>
               {['Consumables', 'Chemicals', 'Equipment', 'Maintenance & Repairs', 'Subcontracting', 'Office', 'Safety'].map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Log Order</button>
+            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={formInvalid('form-4')}><Plus size={14} /> Log Order</button>
           </form>
 
           {orders.map((o) => {
@@ -720,6 +729,7 @@ export const LabWorkspaceView: React.FC = () => {
             style={{ padding: 12, flexWrap: 'wrap', gap: 8 }}
             onSubmit={guardForm('form-5', async (e) => {
               e.preventDefault();
+              if (formInvalid('form-5')) return;
               await createRecord('lab_budget', `${budCat} (${budPeriod})`, { category: budCat, period: budPeriod, limit: budLimit });
               pushToast(`Saved Lab Budget category "${budCat}"`);
             })}
@@ -730,11 +740,9 @@ export const LabWorkspaceView: React.FC = () => {
               <option value="quarterly">Quarterly</option>
               <option value="annual">Annual</option>
             </select>
-            <label className="dp-row" style={{ gap: 4 }}>
-              <span className="dp-muted">Limit $:</span>
-              <input type="number" className="dp-input" style={{ width: 100 }} value={budLimit} onChange={(e) => setBudLimit(Number(e.target.value) || 0)} />
-            </label>
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Save Budget</button>
+              <CurrencyInput className="dp-field-inline dp-field-compact" label="Limit" min={0} max={100_000_000} value={budLimit}
+                onCommit={(next) => { if (next !== null) setBudLimit(next); }} onValidityChange={markNum('form-5:limit')} />
+            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={formInvalid('form-5')}><Plus size={14} /> Save Budget</button>
           </form>
 
           {budgets.map((b) => {
@@ -768,6 +776,7 @@ export const LabWorkspaceView: React.FC = () => {
             style={{ padding: 12, gap: 8 }}
             onSubmit={guardForm('form-6', async (e) => {
               e.preventDefault();
+              if (formInvalid('form-6')) return;
               if (!prAnalysis.trim()) return;
               await createRecord('lab_price_entry', `${prClient.trim() || 'Standard'} — ${prAnalysis.trim()} (${prCommodity.trim()})`, {
                 client: prClient.trim() || 'Standard Rate',
@@ -789,10 +798,12 @@ export const LabWorkspaceView: React.FC = () => {
               <input className="dp-input" style={{ width: 130 }} placeholder="Analysis *" value={prAnalysis} onChange={(e) => setPrAnalysis(e.target.value)} />
               <input className="dp-input" style={{ width: 120 }} placeholder="Commodity" value={prCommodity} onChange={(e) => setPrCommodity(e.target.value)} />
               <input className="dp-input" style={{ width: 130 }} placeholder="Method ID" value={prMethod} onChange={(e) => setPrMethod(e.target.value)} />
-              <input type="number" step={0.01} className="dp-input" style={{ width: 82 }} placeholder="Std $" value={prPrice} onChange={(e) => setPrPrice(Number(e.target.value) || 0)} />
-              <input type="number" step={0.01} className="dp-input" style={{ width: 82 }} placeholder="Rush $" value={prRushPrice} onChange={(e) => setPrRushPrice(Number(e.target.value) || 0)} />
+              <CurrencyInput className="dp-field-inline dp-field-xs" label="Standard price" min={0} max={10_000_000} value={prPrice}
+                onCommit={(next) => { if (next !== null) setPrPrice(next); }} onValidityChange={markNum('form-6:std')} />
+              <CurrencyInput className="dp-field-inline dp-field-xs" label="Rush price" min={0} max={10_000_000} value={prRushPrice}
+                onCommit={(next) => { if (next !== null) setPrRushPrice(next); }} onValidityChange={markNum('form-6:rush')} />
               <input className="dp-input" style={{ width: 120 }} placeholder="Std TAT" value={prTat} onChange={(e) => setPrTat(e.target.value)} />
-              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Add Rate</button>
+              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={formInvalid('form-6')}><Plus size={14} /> Add Rate</button>
             </div>
           </form>
 
@@ -1320,6 +1331,7 @@ export const LabWorkspaceView: React.FC = () => {
             style={{ padding: 12, gap: 8 }}
             onSubmit={guardForm('form-11', async (e) => {
               e.preventDefault();
+              if (formInvalid('form-11')) return;
               if (!calEquip.trim()) return;
               await createRecord('lab_calibration', `${calEquip.trim()} (${calType})`, {
                 equipmentId: calEquip.trim(),
@@ -1344,14 +1356,11 @@ export const LabWorkspaceView: React.FC = () => {
               </select>
               <input className="dp-input" style={{ width: 130 }} placeholder="Procedure Ref" value={calProc} onChange={(e) => setCalProc(e.target.value)} />
               <input className="dp-input" style={{ width: 120 }} placeholder="Assigned To" value={calPerson} onChange={(e) => setCalPerson(e.target.value)} />
-              <label className="dp-row" style={{ gap: 4, fontSize: '0.8rem' }}>
-                <span className="dp-muted">Every</span>
-                <input type="number" min={1} max={730} className="dp-input" style={{ width: 64 }} value={calIntervalDays} onChange={(e) => setCalIntervalDays(Number(e.target.value) || 30)} />
-                <span className="dp-muted">d</span>
-              </label>
+                <IntegerInput className="dp-field-inline dp-field-xs" label="Every" unit="days" min={1} max={730} value={calIntervalDays}
+                  onCommit={(next) => { if (next !== null) setCalIntervalDays(next); }} onValidityChange={markNum('form-11:interval')} />
               <input type="date" className="dp-input" style={{ width: 'auto' }} value={calDue} onChange={(e) => setCalDue(e.target.value)} />
               <input className="dp-input" style={{ width: 130 }} placeholder="Acceptance criteria" value={calCriteria} onChange={(e) => setCalCriteria(e.target.value)} />
-              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Schedule QC</button>
+              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={formInvalid('form-11')}><Plus size={14} /> Schedule QC</button>
             </div>
           </form>
 
@@ -1463,6 +1472,7 @@ export const LabWorkspaceView: React.FC = () => {
             style={{ padding: 12, flexWrap: 'wrap', gap: 8 }}
             onSubmit={guardForm('form-12', async (e) => {
               e.preventDefault();
+              if (formInvalid('form-12')) return;
               const [ih, im] = whIn.split(':').map(Number);
               const [oh, om] = whOut.split(':').map(Number);
               const rawMinutes = (oh * 60 + om) - (ih * 60 + im);
@@ -1490,16 +1500,12 @@ export const LabWorkspaceView: React.FC = () => {
             <input type="time" className="dp-input" style={{ width: 108 }} value={whIn} onChange={(e) => setWhIn(e.target.value)} />
             <span>–</span>
             <input type="time" className="dp-input" style={{ width: 108 }} value={whOut} onChange={(e) => setWhOut(e.target.value)} />
-            <label className="dp-row" style={{ gap: 4, fontSize: '0.8rem' }}>
-              <span className="dp-muted">Break(m):</span>
-              <input type="number" className="dp-input" style={{ width: 64 }} value={whBreakMin} onChange={(e) => setWhBreakMin(Number(e.target.value) || 0)} />
-            </label>
-            <label className="dp-row" style={{ gap: 4, fontSize: '0.8rem' }}>
-              <span className="dp-muted">Sched(h):</span>
-              <input type="number" className="dp-input" style={{ width: 58 }} value={whSchedHrs} onChange={(e) => setWhSchedHrs(Number(e.target.value) || 8)} />
-            </label>
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Break" unit="min" min={0} max={1440} value={whBreakMin}
+                onCommit={(next) => { if (next !== null) setWhBreakMin(next); }} onValidityChange={markNum('form-12:break')} />
+              <DecimalInput className="dp-field-inline dp-field-xs" label="Scheduled" unit="h" min={0} max={24} value={whSchedHrs}
+                onCommit={(next) => { if (next !== null) setWhSchedHrs(next); }} onValidityChange={markNum('form-12:sched')} />
             <input className="dp-input" style={{ flex: 1, minWidth: 140 }} placeholder="Personal break activity / notes…" value={whBreakActivity} onChange={(e) => setWhBreakActivity(e.target.value)} />
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Log Shift</button>
+            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={formInvalid('form-12')}><Plus size={14} /> Log Shift</button>
           </form>
 
           <div className="dp-card dp-row" style={{ padding: 10, gap: 14, fontSize: '0.84rem' }}>
