@@ -14,6 +14,7 @@ import {
 } from '../../core/taskScheduler';
 import { completeActionAtomically, scheduleActionOnCalendar } from '../../core/planActions';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
+import { IntegerInput } from '../../components/Common/Fields';
 import type {
   CalendarEventPayload,
   LifeRecord,
@@ -41,6 +42,7 @@ export const TaskCalendarView: React.FC = () => {
   const [newCtxDays, setNewCtxDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
   const [quickTaskMin, setQuickTaskMin] = useState(30);
+  const [quickTaskMinValid, setQuickTaskMinValid] = useState(true);
   const [quickTaskPri, setQuickTaskPri] = useState<'low' | 'medium' | 'high' | 'urgent'>('high');
   const [quickTaskCtx, setQuickTaskCtx] = useState('');
   const minuteNow = useMinuteClock(activeDate === logicalToday);
@@ -272,7 +274,8 @@ export const TaskCalendarView: React.FC = () => {
       </TabSettingsDrawer>
 
       {/* Context Filter Chips & Quick Add Task */}
-      <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+      {/* Prompt 2.2: one scrolling row of context chips on a phone. */}
+      <div className="dp-row dp-phone-chip-scroll" style={{ flexWrap: 'wrap', gap: 6 }}>
         <button
           type="button"
           className={`dp-btn dp-btn-sm ${contextFilterId === 'all' ? 'dp-btn-primary' : ''}`}
@@ -315,19 +318,8 @@ export const TaskCalendarView: React.FC = () => {
           value={quickTaskTitle}
           onChange={(e) => setQuickTaskTitle(e.target.value)}
         />
-        <label className="dp-row" style={{ gap: 4, fontSize: '0.82rem' }}>
-          <span className="dp-muted">Est:</span>
-          <input
-            type="number"
-            min={5}
-            max={360}
-            className="dp-input"
-            style={{ width: 68 }}
-            value={quickTaskMin}
-            onChange={(e) => setQuickTaskMin(Number(e.target.value) || 25)}
-          />
-          <span className="dp-muted">min</span>
-        </label>
+        <IntegerInput className="dp-field-inline dp-field-xs" label="Est:" unit="min" min={5} max={360} value={quickTaskMin}
+          onCommit={(next) => { if (next !== null) setQuickTaskMin(next); }} onValidityChange={setQuickTaskMinValid} />
         <select className="dp-select" style={{ width: 'auto' }} value={quickTaskPri} onChange={(e) => setQuickTaskPri(e.target.value as typeof quickTaskPri)}>
           <option value="urgent">Urgent</option>
           <option value="high">High</option>
@@ -340,7 +332,7 @@ export const TaskCalendarView: React.FC = () => {
             <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>
           ))}
         </select>
-        <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">
+        <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={!quickTaskMinValid}>
           <Plus size={14} /> Schedule
         </button>
       </form>

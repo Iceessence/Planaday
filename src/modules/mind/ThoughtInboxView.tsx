@@ -10,6 +10,8 @@ import { getThoughtPromptCategories, THOUGHT_PROMPTS } from '../../data/prompts'
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { SafeTextarea } from '../../components/Common/SafeTextEditor';
 import type { LifeRecord, ThoughtPayload } from '../../core/types';
+import { PhoneDisclosure, usePhoneMode } from '../../components/Common/PhoneLayout';
+import { useBackHandler } from '../../core/backNavigation';
 
 export const ThoughtInboxView: React.FC = () => {
   const { settings, patchSettings, records, logicalToday, pushToast } = useApp();
@@ -30,6 +32,10 @@ export const ThoughtInboxView: React.FC = () => {
   const [fileTarget, setFileTarget] = useState<'note' | 'task' | 'event' | 'goal' | 'recipe'>('note');
   const [fileNotebook, setFileNotebook] = useState('nb_personal');
   const entryAreaRef = useRef<HTMLTextAreaElement | null>(null);
+  // Prompt 2.2 (PHONE-02): on a phone the list and the open thought are separate screens; Back returns to the list.
+  const isPhone = usePhoneMode();
+  const [phoneDetailOpen, setPhoneDetailOpen] = useState(false);
+  useBackHandler(isPhone && phoneDetailOpen, 'detail', () => setPhoneDetailOpen(false));
 
   const allNotebooks = useMemo(() => {
     const custom = records
@@ -177,7 +183,9 @@ export const ThoughtInboxView: React.FC = () => {
         </div>
       </div>
 
-      {/* Categorized Brain-Dump Thought Prompts (35+ Prompts + Custom) */}
+      {/* Categorized Brain-Dump Thought Prompts (35+ Prompts + Custom). Prompt 2.2: folded away on a phone. */}
+      {!(isPhone && phoneDetailOpen) && (
+      <PhoneDisclosure phone={isPhone} label="Thought prompts" summary={promptCategory === 'All' ? `${filteredThoughtPrompts.length} prompts` : promptCategory}>
       <div className="dp-card dp-stack" style={{ padding: 12, gap: 8, background: 'var(--dp-surface-2)' }}>
         <div className="dp-row" style={{ gap: 5, flexWrap: 'wrap' }}>
           <strong style={{ fontSize: '0.82rem' }}>
@@ -227,6 +235,8 @@ export const ThoughtInboxView: React.FC = () => {
         </div>
         <div className="dp-row">
           <input
+            aria-label="Custom thought prompt"
+            enterKeyHint="done"
             className="dp-input"
             style={{ flex: 1, padding: '4px 8px', fontSize: '0.8rem' }}
             placeholder="Save your own custom brain-dump prompt…"
@@ -250,10 +260,14 @@ export const ThoughtInboxView: React.FC = () => {
           </button>
         </div>
       </div>
+      </PhoneDisclosure>
+      )}
 
-      {/* Large Frictionless Brain Dump Draft */}
+      {/* Large Frictionless Brain Dump Draft. On a phone it stays at the top of the list screen. */}
+      {!(isPhone && phoneDetailOpen) && (
       <div className="dp-card dp-stack" style={{ padding: 14 }}>
         <textarea
+          aria-label="New thought"
           className="dp-textarea"
           style={{ minHeight: 110, fontSize: '1rem' }}
           placeholder="Dump unorganized thoughts, ideas, errands, or recipe sparks here…"
@@ -297,8 +311,11 @@ export const ThoughtInboxView: React.FC = () => {
           </button>
         </div>
       </div>
+      )}
 
       {/* Easy Sort & Filter Bar */}
+      {!(isPhone && phoneDetailOpen) && (
+      <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${thoughts.length} of ${allThoughts.length}`}>
       <SortFilterBar
         search={searchQuery}
         onSearchChange={setSearchQuery}
@@ -325,6 +342,8 @@ export const ThoughtInboxView: React.FC = () => {
           setTagFilter('All');
         }}
       />
+      </PhoneDisclosure>
+      )}
 
       {viewMode === 'one_doc' ? (
         <div className="dp-card dp-stack">
@@ -347,6 +366,7 @@ export const ThoughtInboxView: React.FC = () => {
         </div>
       ) : (
         <div className="dp-grid-2">
+          {!(isPhone && phoneDetailOpen) && (
           <div className="dp-stack" style={{ gap: 8 }}>
             {thoughts.map((t) => (
               <button
@@ -363,6 +383,7 @@ export const ThoughtInboxView: React.FC = () => {
                 onClick={() => {
                   setActiveThoughtId(t.id);
                   setSelectionRange(null);
+                  setPhoneDetailOpen(true);
                 }}
               >
                 <div className="dp-between">
@@ -377,9 +398,15 @@ export const ThoughtInboxView: React.FC = () => {
               </button>
             ))}
           </div>
+          )}
 
-          {selectedThought && (
+          {selectedThought && (!isPhone || phoneDetailOpen) && (
             <div className="dp-card dp-stack" style={{ padding: 14 }}>
+              {isPhone && (
+                <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setPhoneDetailOpen(false)}>
+                  ← All thoughts
+                </button>
+              )}
               <div className="dp-between">
                 <div>
                   <strong>{selectedThought.title}</strong>
@@ -394,6 +421,7 @@ export const ThoughtInboxView: React.FC = () => {
                   onClick={async () => {
                     await softDeleteRecord(selectedThought.id);
                     setActiveThoughtId(null);
+                    setPhoneDetailOpen(false);
                     pushToast('Thought moved to Trash', { canUndo: true });
                   }}
                 >

@@ -52,6 +52,8 @@ import { useOpenRecord } from '../../components/Common/recordNavigation';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { computeLineDiff, useBufferedText } from '../../components/Common/SafeTextEditor';
+import { usePhoneMode } from '../../components/Common/PhoneLayout';
+import { useBackHandler } from '../../core/backNavigation';
 import type { FontPairing, LifeRecord, ModuleCustomizationPrefs, NotePayload, PaperMaterial, RevisionRecord, TaskPayload } from '../../core/types';
 
 export const NotesView: React.FC = () => {
@@ -116,7 +118,10 @@ export const NotesView: React.FC = () => {
       setViewModeRaw(mp.defaultNoteViewMode || 'edit');
     }
   }, [mp.defaultNoteViewMode, viewMode]);
-  const [mobilePane, setMobilePane] = useState<'list' | 'editor'>('editor');
+  // Prompt 2.2 (PHONE-02, NAV-02): a phone opens on the list of notes; Back from a note returns to the list.
+  const isPhone = usePhoneMode();
+  const [mobilePane, setMobilePane] = useState<'list' | 'editor'>(() => (isPhone ? 'list' : 'editor'));
+  useBackHandler(isPhone && mobilePane === 'editor', 'detail', () => setMobilePane('list'));
   useEffect(() => {
     if (recordToOpen?.type !== 'note') return;
     setMobilePane('editor');
@@ -985,7 +990,7 @@ export const NotesView: React.FC = () => {
               min={13}
               max={22}
               value={mp.noteFontSizePx}
-              onChange={(e) => patchModulePrefs({ noteFontSizePx: Number(e.target.value) || 15 })}
+              onChange={(e) => patchModulePrefs({ noteFontSizePx: Number(e.target.value) })}
             />
           </label>
           <label className="dp-stack" style={{ gap: 4 }}>

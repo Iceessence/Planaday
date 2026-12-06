@@ -187,6 +187,8 @@ export const NumericInput: React.FC<NumericInputProps> = props => {
   const [error, setError] = useState<string | null>(null);
   const report = useRef(onValidityChange);
   report.current = onValidityChange;
+  // Prompt 2.2: a field that leaves the form (a section collapses, a mode changes) no longer holds its Save.
+  useEffect(() => () => report.current?.(true), []);
   const decimal = (rules.precision ?? 0) > 0;
   const negative = rules.allowNegative ?? (rules.min ?? 0) < 0;
 

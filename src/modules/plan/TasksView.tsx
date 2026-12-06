@@ -15,6 +15,8 @@ import { ModalDialog } from '../../components/Common/ModalDialog';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import type { DurationCompletionLog, ItemTitleClickAction, LifeRecord, ModuleCustomizationPrefs, SubtaskItem, TaskPayload } from '../../core/types';
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
+import { IntegerInput } from '../../components/Common/Fields';
+import { PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 
 const TASK_PAGE_SIZE = 30;
 const BOARD_PAGE_SIZE = 20;
@@ -120,6 +122,9 @@ export const TasksView: React.FC = () => {
   const [dueDate, setDueDate] = useState('');
   const [energy, setEnergy] = useState<'low' | 'medium' | 'high'>('medium');
   const [estimateMin, setEstimateMin] = useState(mp.defaultTaskEstimateMin);
+  const [estimateValid, setEstimateValid] = useState(true);
+  const isPhone = usePhoneMode();
+  const [addOpen, setAddOpen] = useState(false);
   const [priority, setPriority] = useState<'none' | 'low' | 'medium' | 'high' | 'urgent'>(mp.defaultTaskPriority);
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
   const [editingTitleDraft, setEditingTitleDraft] = useState('');
@@ -169,6 +174,8 @@ export const TasksView: React.FC = () => {
   }, [hasTickingTaskTimer]);
   const [completingTask, setCompletingTask] = useState<LifeRecord<TaskPayload> | null>(null);
   const [compActualMin, setCompActualMin] = useState(25);
+  // Prompt 2.2: which completion fields hold a draft that cannot be saved; Save waits until they are fixed.
+  const [compInvalid, setCompInvalid] = useState<Record<string, boolean>>({});
   const [compBreakMin, setCompBreakMin] = useState(0);
   const [compDistracted, setCompDistracted] = useState(false);
   const [compDistractMin, setCompDistractMin] = useState(0);
@@ -429,8 +436,16 @@ export const TasksView: React.FC = () => {
     setTaskType('');
     setShareFamily(false);
     setMarkImportant(false);
+    setAddOpen(false);
     pushToast('Task added', { canUndo: true });
   };
+  const resetAddForm = () => {
+    setTitle('');
+    setDueDate('');
+    setTagsText('');
+    setTaskType('');
+  };
+  const addDirty = Boolean(title.trim() || dueDate || tagsText.trim() || taskType.trim());
 
   const renderSubtasks = (task: LifeRecord<TaskPayload>, items: SubtaskItem[], depth = 0) => (
     <div style={{ marginInlineStart: depth * 16 }} className="dp-stack">
@@ -876,24 +891,20 @@ export const TasksView: React.FC = () => {
                   <option value="medium">Medium Energy</option>
                   <option value="high">High Energy</option>
                 </select>
-                <label className="dp-row" style={{ gap: 4 }}>
-                  <span className="dp-muted">Est:</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={480}
-                    className="dp-input"
-                    style={{ width: 68 }}
-                    value={t.estimateMin ?? 25}
-                    onChange={(e) =>
-                      void updateRecord<TaskPayload>(t.id, (c) => ({
-                        ...c,
-                        estimateMin: Math.max(1, Number(e.target.value) || 15),
-                      }))
-                    }
-                  />
-                  <span className="dp-muted">min</span>
-                </label>
+                {/* Prompt 2.2 (S25.04): commits on blur or Enter; an empty or out-of-range estimate is refused, never
+                    replaced by a default while typing. */}
+                <IntegerInput
+                  className="dp-field-inline dp-field-xs"
+                  label="Est:"
+                  min={1}
+                  max={480}
+                  unit="min"
+                  value={t.estimateMin ?? 25}
+                  onCommit={(next) => {
+                    if (next === null) return;
+                    void updateRecord<TaskPayload>(t.id, (c) => ({ ...c, estimateMin: next }));
+                  }}
+                />
                 <SafeInput
                   className="dp-input"
                   recordKey={`${t.id}:tags`}
@@ -1247,20 +1258,34 @@ export const TasksView: React.FC = () => {
         </div>
       </TabSettingsDrawer>
 
-      {/* Add Task Form (Progressive Disclosure) */}
-      <form className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleCreate)}>
+      {/* Add Task Form (Progressive Disclosure). Prompt 2.2 (PHONE-02): on a phone it opens from New task as a sheet
+          with Cancel and Add always in reach; the same form and handleCreate in every mode. */}
+      {isPhone && <PhoneFab label="New task" showLabel onClick={() => setAddOpen(true)} />}
+      <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="New task" dirty={addDirty}
+        discardTitle="Discard this task?" onDiscard={resetAddForm}
+        footer={requestClose => <>
+          <button type="button" className="dp-btn" onClick={requestClose}>Cancel</button>
+          <button type="submit" form="dp-task-add-form" className="dp-btn dp-btn-primary" disabled={!title.trim() || !estimateValid}>
+            <Plus size={15} /> Add Task
+          </button>
+        </>}>
+      <form id="dp-task-add-form" className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleCreate)}>
         <div className="dp-row">
           <input
             className="dp-input"
             style={{ flex: 2 }}
+            aria-label="New task title"
             placeholder="New task title…"
+            enterKeyHint="done"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
           <input type="date" aria-label="Do Date" className="dp-input" style={{ width: 'auto' }} value={doDate} onChange={(e) => setDoDate(e.target.value)} title="Planned Do Date" />
-          <button type="submit" className="dp-btn dp-btn-primary">
+          {!isPhone && (
+          <button type="submit" className="dp-btn dp-btn-primary" disabled={!estimateValid}>
             <Plus size={15} /> Add Task
           </button>
+          )}
         </div>
         {showAdvancedTaskTools && (
         <details className="dp-details">
@@ -1275,10 +1300,8 @@ export const TasksView: React.FC = () => {
               <option value="medium">Medium Energy</option>
               <option value="high">High Energy</option>
             </select>
-            <label className="dp-row">
-              <span className="dp-muted">Est (m):</span>
-              <input type="number" min={5} max={480} className="dp-input" style={{ width: 72 }} value={estimateMin} onChange={(e) => setEstimateMin(Number(e.target.value) || 15)} />
-            </label>
+            <IntegerInput className="dp-field-inline dp-field-xs" label="Est (m):" min={5} max={480} value={estimateMin}
+              onCommit={(next) => { if (next !== null) setEstimateMin(next); }} onValidityChange={setEstimateValid} />
             <select aria-label="Priority" className="dp-select" style={{ width: 'auto' }} value={priority} onChange={(e) => setPriority(e.target.value as typeof priority)}>
               <option value="none">No Priority</option>
               <option value="low">Low</option>
@@ -1290,6 +1313,7 @@ export const TasksView: React.FC = () => {
               list="dp-task-types"
               className="dp-input"
               style={{ width: 170 }}
+              aria-label="Task type"
               placeholder="Task type (learns avg time)…"
               value={taskType}
               onChange={(e) => {
@@ -1309,7 +1333,7 @@ export const TasksView: React.FC = () => {
                 <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>
               ))}
             </select>
-            <input className="dp-input" style={{ width: 160 }} placeholder="#tags (comma separated)" value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
+            <input className="dp-input" style={{ width: 160 }} aria-label="Tags" placeholder="#tags (comma separated)" value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
             <label className="dp-row" style={{ fontSize: '0.82rem', cursor: 'pointer' }}>
               <input type="checkbox" checked={shareFamily} onChange={(e) => setShareFamily(e.target.checked)} />
               <span>🏡 Share w/ Family</span>
@@ -1322,8 +1346,10 @@ export const TasksView: React.FC = () => {
         </details>
         )}
       </form>
+      </PhoneFormSheet>
 
       {/* Easy Sort & Filter Bar for Tasks */}
+      <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${filtered.length} of ${tasks.length}`}>
       <SortFilterBar
         search={taskSearch}
         onSearchChange={(value) => { setTaskSearch(value); resetPagination(); }}
@@ -1408,6 +1434,7 @@ export const TasksView: React.FC = () => {
           resetPagination();
         }}
       />
+      </PhoneDisclosure>
 
       {filtered.length === 0 ? (
         <div className="dp-empty">
@@ -1479,35 +1506,22 @@ export const TasksView: React.FC = () => {
       <ModalDialog
         open={Boolean(completingTask)}
         title={`Complete & Log Duration: ${completingTask?.title ?? ''}`}
-        onClose={() => setCompletingTask(null)}
+        onClose={() => { setCompletingTask(null); setCompInvalid({}); }}
+        footer={completingTask && <>
+          <button type="button" className="dp-btn" onClick={() => { setCompletingTask(null); setCompInvalid({}); }}>Cancel</button>
+          <button type="button" className="dp-btn dp-btn-primary" disabled={Boolean(compInvalid.actual || compInvalid.breaks || (compDistracted && compInvalid.distract))}
+            onClick={guardAction('action-2', () => confirmCompleteWithDuration())}>
+            Save &amp; Mark Complete
+          </button>
+        </>}
       >
         {completingTask && (
           <div className="dp-stack" style={{ gap: 12 }}>
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: 10 }}>
-              <label className="dp-row" style={{ gap: 6 }}>
-                <span className="dp-muted">Actual Time (min):</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={720}
-                  className="dp-input"
-                  style={{ width: 84 }}
-                  value={compActualMin}
-                  onChange={(e) => setCompActualMin(Math.max(1, Number(e.target.value) || 1))}
-                />
-              </label>
-              <label className="dp-row" style={{ gap: 6 }}>
-                <span className="dp-muted">Breaks (min):</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={240}
-                  className="dp-input"
-                  style={{ width: 76 }}
-                  value={compBreakMin}
-                  onChange={(e) => setCompBreakMin(Math.max(0, Number(e.target.value) || 0))}
-                />
-              </label>
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Actual Time (min):" min={1} max={720} value={compActualMin}
+                onCommit={(next) => { if (next !== null) setCompActualMin(next); }} onValidityChange={(ok) => setCompInvalid((s) => ({ ...s, actual: !ok }))} />
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Breaks (min):" min={0} max={240} value={compBreakMin}
+                onCommit={(next) => { if (next !== null) setCompBreakMin(next); }} onValidityChange={(ok) => setCompInvalid((s) => ({ ...s, breaks: !ok }))} />
             </div>
 
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: 10 }}>
@@ -1516,18 +1530,8 @@ export const TasksView: React.FC = () => {
                 <strong>I was distracted during this task</strong>
               </label>
               {compDistracted && (
-                <label className="dp-row" style={{ gap: 6 }}>
-                  <span className="dp-muted">Distraction (min):</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={360}
-                    className="dp-input"
-                    style={{ width: 76 }}
-                    value={compDistractMin}
-                    onChange={(e) => setCompDistractMin(Math.max(0, Number(e.target.value) || 0))}
-                  />
-                </label>
+                <IntegerInput className="dp-field-inline dp-field-xs" label="Distraction (min):" min={0} max={360} value={compDistractMin}
+                  onCommit={(next) => { if (next !== null) setCompDistractMin(next); }} onValidityChange={(ok) => setCompInvalid((s) => ({ ...s, distract: !ok }))} />
               )}
             </div>
 
@@ -1543,12 +1547,6 @@ export const TasksView: React.FC = () => {
               <span className="dp-muted" style={{ fontSize: '0.8rem' }}>
                 Estimated: {completingTask.estimateMin ?? 25}m · Undistracted logs refine future averages!
               </span>
-              <div className="dp-row" style={{ gap: 6 }}>
-                <button type="button" className="dp-btn" onClick={() => setCompletingTask(null)}>Cancel</button>
-                <button type="button" className="dp-btn dp-btn-primary" onClick={guardAction('action-2', () => confirmCompleteWithDuration())}>
-                  Save &amp; Mark Complete
-                </button>
-              </div>
             </div>
           </div>
         )}

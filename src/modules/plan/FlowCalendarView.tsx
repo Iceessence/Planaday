@@ -40,7 +40,7 @@ import { exportEventsToIcs, parseIcsCalendar } from '../../core/ics';
 import { triggerBrowserDownload } from '../../core/backup';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { ModalDialog } from '../../components/Common/ModalDialog';
-import { SegmentedTabs } from '../../components/Common/Mobile';
+import { ConfirmSheet, SegmentedTabs } from '../../components/Common/Mobile';
 import { IntegerInput, PercentageInput } from '../../components/Common/Fields';
 import { PeriodNavToolbar } from '../../components/Common/PeriodNavToolbar';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
@@ -742,6 +742,31 @@ export const FlowCalendarView: React.FC = () => {
       imported++;
     }
     pushToast(`Imported ${imported} event(s) from .ics (${parsed.length - imported} deduplicated by UID).`);
+  };
+
+  // Prompt 2.2 (S25.08): the event editor is a protected draft. Cancel, the close button, a swipe and system Back ask
+  // before discarding changes; Save waits while a number field holds a value it cannot save.
+  const editorSnapshot = JSON.stringify([
+    title, startDate, endDate, startTime, endTime, selectedCalId, color, category, allDay, floating, timeZone, style, emoji,
+    eventStatus, importance, location, url, notes, prepMin, travelMin, decompressMin, recurFreq, recurInterval, recurWeekdays,
+    recurSkipWeekends, recurUntil, reminderLeadMin, evNotifyEnabled, evCustomSound, evCustomVolume, sharedWithAll,
+    sharedWithProfileIds, isImportant,
+  ]);
+  const editorSnapshotRef = useRef(editorSnapshot);
+  editorSnapshotRef.current = editorSnapshot;
+  const editorBaselineRef = useRef<string | null>(null);
+  const [editorInvalid, setEditorInvalid] = useState<Record<string, boolean>>({});
+  const [editorDiscardOpen, setEditorDiscardOpen] = useState(false);
+  useEffect(() => {
+    editorBaselineRef.current = editorOpen ? editorSnapshotRef.current : null;
+    if (!editorOpen) setEditorInvalid({});
+  }, [editorOpen]);
+  const editorDirty = editorOpen && editorBaselineRef.current !== null && editorBaselineRef.current !== editorSnapshot;
+  const editorHasInvalidField = Object.values(editorInvalid).some(Boolean);
+  const markEditorField = (field: string, ok: boolean) => setEditorInvalid((prev) => (prev[field] === !ok ? prev : { ...prev, [field]: !ok }));
+  const requestEditorClose = () => {
+    if (editorDirty || editorHasInvalidField) setEditorDiscardOpen(true);
+    else setEditorOpen(false);
   };
 
   return (
@@ -2252,7 +2277,7 @@ export const FlowCalendarView: React.FC = () => {
       {/* Event Editor Modal — Progressive Disclosure (Section 08.01) */}
       <ModalDialog
         open={editorOpen}
-        onClose={() => setEditorOpen(false)}
+        onClose={requestEditorClose}
         sheet={isPhone}
         title={editingId ? 'Edit Calendar Event' : 'New Calendar Event'}
         footer={
@@ -2313,10 +2338,11 @@ export const FlowCalendarView: React.FC = () => {
               <span />
             )}
             <div className="dp-row" style={{ gap: 6 }}>
-              <button type="button" className="dp-btn" onClick={() => setEditorOpen(false)}>
+              <button type="button" className="dp-btn" onClick={requestEditorClose}>
                 Cancel
               </button>
-              <button type="submit" form="dp-cal-event-form" className="dp-btn dp-btn-primary">
+              <button type="submit" form="dp-cal-event-form" className="dp-btn dp-btn-primary" disabled={editorHasInvalidField}
+                title={editorHasInvalidField ? 'Fix the highlighted number first' : undefined}>
                 Save Event
               </button>
             </div>
@@ -2596,6 +2622,7 @@ export const FlowCalendarView: React.FC = () => {
                   placeholder={String(settings.notificationPrefs.volume)}
                   value={evCustomVolume.trim() === '' ? null : Number(evCustomVolume)}
                   onCommit={(v) => setEvCustomVolume(v === null ? '' : String(v))}
+                  onValidityChange={(ok) => markEditorField('volume', ok)}
                 />
               </div>
             </div>
@@ -2684,9 +2711,9 @@ export const FlowCalendarView: React.FC = () => {
               </div>
 
               <div className="dp-grid-3" style={{ gap: 8 }}>
-                <IntegerInput label="Prep Buffer (m)" min={0} max={180} value={prepMin} onCommit={(v) => { if (v !== null) setPrepMin(v); }} />
-                <IntegerInput label="Travel Buffer (m)" min={0} max={180} value={travelMin} onCommit={(v) => { if (v !== null) setTravelMin(v); }} />
-                <IntegerInput label="Decompress (m)" min={0} max={180} value={decompressMin} onCommit={(v) => { if (v !== null) setDecompressMin(v); }} />
+                <IntegerInput label="Prep Buffer (m)" min={0} max={180} value={prepMin} onCommit={(v) => { if (v !== null) setPrepMin(v); }} onValidityChange={(ok) => markEditorField('prep', ok)} />
+                <IntegerInput label="Travel Buffer (m)" min={0} max={180} value={travelMin} onCommit={(v) => { if (v !== null) setTravelMin(v); }} onValidityChange={(ok) => markEditorField('travel', ok)} />
+                <IntegerInput label="Decompress (m)" min={0} max={180} value={decompressMin} onCommit={(v) => { if (v !== null) setDecompressMin(v); }} onValidityChange={(ok) => markEditorField('decompress', ok)} />
               </div>
 
               <div className="dp-grid-2" style={{ gap: 8 }}>
@@ -2714,7 +2741,7 @@ export const FlowCalendarView: React.FC = () => {
                     <>
                       <span>Every</span>
                       <div style={{ width: 84 }}>
-                        <IntegerInput label="Repeat interval" hideLabel min={1} max={99} value={recurInterval} onCommit={(v) => { if (v !== null) setRecurInterval(v); }} />
+                        <IntegerInput label="Repeat interval" hideLabel min={1} max={99} value={recurInterval} onCommit={(v) => { if (v !== null) setRecurInterval(v); }} onValidityChange={(ok) => markEditorField('interval', ok)} />
                       </div>
                       <label className="dp-row">
                         <input type="checkbox" checked={recurSkipWeekends} onChange={(e) => setRecurSkipWeekends(e.target.checked)} />
@@ -2766,6 +2793,10 @@ export const FlowCalendarView: React.FC = () => {
           })()}
         </form>
       </ModalDialog>
+      <ConfirmSheet open={editorDiscardOpen} title={editingId ? 'Discard changes to this event?' : 'Discard this event?'}
+        message="Your changes in this form have not been saved." confirmLabel="Discard" cancelLabel="Keep editing"
+        onCancel={() => setEditorDiscardOpen(false)}
+        onConfirm={() => { setEditorDiscardOpen(false); setEditorOpen(false); }} />
 
       {/* Recurring Scope Prompt Modal (Section 08.03) */}
       <ModalDialog

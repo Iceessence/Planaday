@@ -27,6 +27,7 @@ import { WeatherCard } from '../../components/Common/WeatherCard';
 import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
 import { ClockWidget, CLOCK_DESIGN_OPTIONS } from '../../components/Common/ClockWidget';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
+import { IntegerInput } from '../../components/Common/Fields';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -86,6 +87,7 @@ export const QuickGlanceView: React.FC = () => {
   const [quickText, setQuickText] = useState('');
   const [quickMealCat, setQuickMealCat] = useState('lunch');
   const [quickTimerSec, setQuickTimerSec] = useState(300);
+  const [quickTimerValid, setQuickTimerValid] = useState(true);
   const [inboxInput, setInboxInput] = useState('');
   const [routeToInbox, setRouteToInbox] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
@@ -480,18 +482,8 @@ export const QuickGlanceView: React.FC = () => {
               onChange={(e) => setQuickText(e.target.value)}
             />
             {activeAction === 'timer' && (
-              <label className="dp-row" style={{ gap: 4, fontSize: '0.82rem' }}>
-                <input
-                  type="number"
-                  min={5}
-                  max={7200}
-                  className="dp-input"
-                  style={{ width: 80 }}
-                  value={quickTimerSec}
-                  onChange={(e) => setQuickTimerSec(Number(e.target.value) || 60)}
-                />
-                <span className="dp-muted">sec</span>
-              </label>
+              <IntegerInput className="dp-field-compact" label="Timer seconds" hideLabel unit="sec" min={5} max={7200} value={quickTimerSec}
+                onCommit={(next) => { if (next !== null) setQuickTimerSec(next); }} onValidityChange={setQuickTimerValid} />
             )}
             {activeAction === 'meal' && (
               <select className="dp-select" style={{ width: 'auto' }} value={quickMealCat} onChange={(e) => setQuickMealCat(e.target.value)}>
@@ -502,7 +494,7 @@ export const QuickGlanceView: React.FC = () => {
                 <option value="drink">Drink</option>
               </select>
             )}
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">
+            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={activeAction === 'timer' && !quickTimerValid}>
               <Plus size={14} /> Save
             </button>
           </form>

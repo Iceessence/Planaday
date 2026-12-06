@@ -57,6 +57,8 @@ import { ListeningStatsSummary, MusicWidget } from '../../components/Common/Musi
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeInput, SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
+import { PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -141,6 +143,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   // Inline Quick Add Anything to Today without leaving Today Spread!
   const [quickKind, setQuickKind] = useState<QuickAddKind>('event');
   const [quickTitle, setQuickTitle] = useState('');
+  const isPhone = usePhoneMode();
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickStartTime, setQuickStartTime] = useState(() => {
     const n = plannerClock(new Date(), settings.defaultTimeZone);
     const rounded = Math.ceil((n.minute + 15) / 15) * 15;
@@ -148,6 +152,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   });
   const [quickDurationMin, setQuickDurationMin] = useState(45);
   const [quickTimerSec, setQuickTimerSec] = useState(0);
+  // Prompt 2.2: quick-add number fields that hold a draft which cannot be saved; Add waits until they are fixed.
+  const [quickInvalid, setQuickInvalid] = useState<Record<string, boolean>>({});
   const [quickChoreRoom, setQuickChoreRoom] = useState('Home');
   const [quickMealSlot, setQuickMealSlot] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('dinner');
   const [quickPinTop3, setQuickPinTop3] = useState(false);
@@ -499,6 +505,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     setQuickPinTop3(false);
     setQuickShareFamily(false);
     setQuickImportant(false);
+    setQuickAddOpen(false);
   };
 
   const handleQuickAddTask = async (e: React.FormEvent) => {
@@ -1032,6 +1039,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
             </span>
           </div>
         </div>
+        {/* A phone always shows one page at a time, so the open-book switch is offered on wider presentations. */}
+        {!isPhone && (
         <button
           type="button"
           className="dp-btn dp-btn-sm"
@@ -1039,10 +1048,16 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
         >
           <BookOpen size={14} /> {settings.openBookLayout ? 'Open-Book' : 'Single Page'}
         </button>
+        )}
       </div>
 
-      {/* Inline Add-Anything-To-Today Bar (Advanced Mode — hidden in Simple Mode for an uncluttered spread) */}
-      {!simpleMode && mp.todayShowQuickAdd && (
+      {/* Inline Add-Anything-To-Today Bar (Advanced Mode — hidden in Simple Mode for an uncluttered spread).
+          Prompt 2.2 (PHONE-02): on a phone the same form opens from the Add button as a sheet. */}
+      {/* Today's primary action on a phone, whatever the inline quick-add bar preference says for wider layouts. */}
+      {!simpleMode && isPhone && <PhoneFab label="Add to Today" onClick={() => setQuickAddOpen(true)} />}
+      {!simpleMode && (mp.todayShowQuickAdd || isPhone) && (
+      <PhoneFormSheet phone={isPhone} open={quickAddOpen} onClose={() => setQuickAddOpen(false)} title="Add to Today"
+        dirty={Boolean(quickTitle.trim())} discardTitle="Discard this entry?" onDiscard={() => setQuickTitle('')}>
       <form className="dp-card dp-stack dp-no-print" style={{ padding: 12, gap: 10 }} onSubmit={guardForm('form-1', handleInlineQuickAdd)}>
         <div className="dp-row" style={{ gap: 5 }}>
           <strong style={{ fontSize: '0.82rem', marginInlineEnd: 4 }}>Add to Today:</strong>
@@ -1107,8 +1122,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                 ))}
               </select>
               <input type="time" aria-label="Event start time" className="dp-input" style={{ width: 122 }} value={quickStartTime} onChange={(e) => setQuickStartTime(e.target.value)} />
-              <input type="number" aria-label="Duration minutes" min={5} max={480} className="dp-input" style={{ width: 68 }} value={quickDurationMin} onChange={(e) => setQuickDurationMin(Number(e.target.value) || 30)} title="Minutes" />
-              <span className="dp-muted" style={{ fontSize: '0.8rem' }}>min</span>
+              <IntegerInput className="dp-field-xs" label="Duration minutes" hideLabel unit="min" min={5} max={480} value={quickDurationMin}
+                onCommit={(next) => { if (next !== null) setQuickDurationMin(next); }} onValidityChange={(ok) => setQuickInvalid((s) => ({ ...s, duration: !ok }))} />
             </>
           )}
 
@@ -1141,10 +1156,10 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
 
           {quickKind === 'timer' && (
             <>
-              <input type="number" aria-label="Timer minutes" min={0} max={720} className="dp-input" style={{ width: 64 }} value={quickDurationMin} onChange={(e) => setQuickDurationMin(Math.max(0, Number(e.target.value) || 0))} />
-              <span className="dp-muted" style={{ fontSize: '0.8rem' }}>m</span>
-              <input type="number" aria-label="Timer seconds" min={0} max={59} className="dp-input" style={{ width: 64 }} value={quickTimerSec} onChange={(e) => setQuickTimerSec(Math.max(0, Math.min(59, Number(e.target.value) || 0)))} />
-              <span className="dp-muted" style={{ fontSize: '0.8rem' }}>s</span>
+              <IntegerInput className="dp-field-xs" label="Timer minutes" hideLabel unit="m" min={0} max={720} value={quickDurationMin}
+                onCommit={(next) => { if (next !== null) setQuickDurationMin(next); }} onValidityChange={(ok) => setQuickInvalid((s) => ({ ...s, timerMin: !ok }))} />
+              <IntegerInput className="dp-field-xs" label="Timer seconds" hideLabel unit="s" min={0} max={59} value={quickTimerSec}
+                onCommit={(next) => { if (next !== null) setQuickTimerSec(next); }} onValidityChange={(ok) => setQuickInvalid((s) => ({ ...s, timerSec: !ok }))} />
             </>
           )}
 
@@ -1161,11 +1176,13 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
             </>
           )}
 
-          <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">
+          <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"
+            disabled={quickKind === 'timer' ? Boolean(quickInvalid.timerMin || quickInvalid.timerSec) : quickKind === 'event' ? Boolean(quickInvalid.duration) : false}>
             <Plus size={14} /> {quickKind === 'timer' ? 'Start' : 'Add'}
           </button>
         </div>
       </form>
+      </PhoneFormSheet>
       )}
 
       {/* Important Shared Family Notice Strip */}
@@ -1649,7 +1666,8 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
 
         {timeSlotRequest && <TaskTimeSlotDialog request={timeSlotRequest} onClose={() => setTimeSlotRequest(null)} />}
 
-        {/* RIGHT PAGE */}
+        {/* RIGHT PAGE. Prompt 2.2: on a phone the notes page is an expandable section below the schedule. */}
+        <PhoneDisclosure phone={isPhone} label="Notes, journal & widgets" defaultOpen>
         <section className="dp-paper-sheet dp-book-page dp-book-page-right dp-stack" data-paper={spreadPaper}>
           {renderDecorOverlay?.(`today:${activeDate}:right`)}
 
@@ -1976,19 +1994,10 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
                   <button type="button" className="dp-btn dp-btn-sm" onClick={() => void saveDiaryField({ waterCups: (diary.waterCups ?? 0) + 1 })}>+</button>
                 </div>
               </label>
-              <label className="dp-between">
-                <span>Sleep (hrs)</span>
-                <input
-                  type="number"
-                  step={0.5}
-                  min={0}
-                  max={24}
-                  className="dp-input"
-                  style={{ width: 72, padding: '3px 6px' }}
-                  value={diary.sleepHours ?? ''}
-                  onChange={(e) => void saveDiaryField({ sleepHours: Number(e.target.value) || 0 })}
-                />
-              </label>
+              {/* Prompt 2.2 (S25.04): commits on blur or Enter; clearing it removes the entry instead of writing 0. */}
+              <DecimalInput className="dp-field-inline dp-field-xs dp-between" label="Sleep (hrs)" min={0} max={24} allowEmpty
+                value={diary.sleepHours ?? null}
+                onCommit={(next) => void saveDiaryField({ sleepHours: next ?? undefined })} />
               <label className="dp-between">
                 <span>Energy ({diary.energy ?? 3}/5)</span>
                 <input type="range" min={1} max={5} value={diary.energy ?? 3} onChange={(e) => void saveDiaryField({ energy: Number(e.target.value) })} />
@@ -2122,6 +2131,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
           </>
           )}
         </section>
+        </PhoneDisclosure>
       </div>
 
       {/* Log Actual Time Modal (Compare Planned Schedule vs Reality) */}

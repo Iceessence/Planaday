@@ -270,3 +270,30 @@
   scroll-snap-align: start;
   min-width: 0;
 }
+
+/* ---------- Module specifics ---------- */
+
+/* Today: one page at a time on a phone, whatever the open-book setting says for wider screens. */
+:root[data-presentation='phone'] .dp-module-stage .dp-open-book {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+:root[data-presentation='phone'] .dp-module-stage .dp-open-book .dp-book-page {
+  box-shadow: none !important;
+}
+
+/* A row of filter or context chips: one line that scrolls sideways instead of a tall stack. */
+:root[data-presentation='phone'] .dp-module-stage .dp-phone-chip-scroll {
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+:root[data-presentation='phone'] .dp-module-stage .dp-phone-chip-scroll > * {
+  flex: none;
+  max-width: none;
+}
