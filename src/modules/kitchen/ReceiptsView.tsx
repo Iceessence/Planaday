@@ -49,6 +49,7 @@ import {
 import { normalizeServerUrl } from '../../core/sync';
 import { performUndo } from '../../core/repository';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { CurrencyInput, DecimalInput } from '../../components/Common/Fields';
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import {
   PriceIntelligencePanel,
@@ -884,6 +885,10 @@ export const ReceiptsView: React.FC = () => {
   const updateLine = (lineId: string, updater: (cur: ReceiptLineItem) => ReceiptLineItem) => {
     setLines((prev) => prev.map((l) => (l.id === lineId ? updater(l) : l)));
   };
+  // Prompt 2.2 (S25.04): review number fields that hold a draft which cannot be used; Preview and Confirm wait.
+  const [reviewInvalid, setReviewInvalid] = useState<Record<string, boolean>>({});
+  const markReview = (field: string) => (ok: boolean) => setReviewInvalid((prev) => (prev[field] === !ok ? prev : { ...prev, [field]: !ok }));
+  const reviewBlocked = Object.values(reviewInvalid).some(Boolean);
 
   const visibleLines = useMemo(
     () =>
@@ -973,7 +978,7 @@ export const ReceiptsView: React.FC = () => {
             Offline-first capture & OCR · Learned product dictionary · Lot-based Pantry FEFO · Grocery, Finance & Recipe integration
           </p>
         </div>
-        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+        <div className="dp-row dp-phone-chip-scroll" style={{ flexWrap: 'wrap', gap: 6 }}>
           <button type="button" className={`dp-btn dp-btn-sm ${topTab === 'scan' ? 'dp-btn-primary' : ''}`} onClick={() => setTopTab('scan')}>
             <ScanLine size={14} /> Scan Receipt
           </button>
@@ -1003,7 +1008,7 @@ export const ReceiptsView: React.FC = () => {
       {topTab === 'scan' && (
         <div className="dp-stack" style={{ gap: 14 }}>
           {/* 5-Stage Progress Stepper (§19) */}
-          <nav aria-label="Receipt import stages" className="dp-receipt-stepper">
+          <nav aria-label="Receipt import stages" className="dp-receipt-stepper dp-phone-chip-scroll">
             {(
               [
                 [1, '1. Capture'],
@@ -1541,27 +1546,19 @@ export const ReceiptsView: React.FC = () => {
                         <span className="dp-muted">Transaction ID</span>
                         <input className="dp-input" value={transactionId} onChange={(e) => setTransactionId(e.target.value)} />
                       </label>
-                      <label className="dp-stack" style={{ gap: 2 }}>
-                        <span className="dp-muted">Printed Total ({fieldConfidence.total}%)</span>
-                        <input
-                          type="number"
-                          step={0.01}
-                          className="dp-input"
-                          value={printedTotalCents === null ? '' : fromCents(printedTotalCents)}
-                          onChange={(e) => setPrintedTotalCents(e.target.value === '' ? null : toCents(e.target.value))}
-                        />
-                      </label>
+                      {/* Prompt 2.2 (S25.04): money is entered as text and committed once valid; a refund total may be negative. */}
+                      <CurrencyInput label={`Printed Total (${fieldConfidence.total}%)`} currencySymbol="" allowEmpty allowNegative
+                        min={-1_000_000} max={1_000_000}
+                        value={printedTotalCents === null ? null : fromCents(printedTotalCents)}
+                        onCommit={(next) => setPrintedTotalCents(next === null ? null : toCents(next))}
+                        onValidityChange={markReview('total')} />
                       <label className="dp-stack" style={{ gap: 2 }}>
                         <span className="dp-muted">Sales Tax / Currency</span>
                         <div className="dp-row" style={{ gap: 4 }}>
-                          <input
-                            type="number"
-                            step={0.01}
-                            className="dp-input"
-                            style={{ flex: 1 }}
+                          <CurrencyInput className="dp-field-compact" label="Sales tax" hideLabel currencySymbol="" allowNegative min={-1_000_000} max={1_000_000}
                             value={fromCents(taxCents)}
-                            onChange={(e) => setTaxCents(toCents(e.target.value))}
-                          />
+                            onCommit={(next) => setTaxCents(toCents(next ?? 0))}
+                            onValidityChange={markReview('tax')} />
                           <input
                             className="dp-input"
                             style={{ width: 64 }}
@@ -1757,23 +1754,17 @@ export const ReceiptsView: React.FC = () => {
                             </td>
                             <td>
                               <div className="dp-row" style={{ gap: 3 }}>
-                                <input
-                                  aria-label={`Quantity for ${line.normalizedName}`}
-                                  type="number"
-                                  step={0.1}
-                                  min={0}
-                                  className="dp-input"
-                                  style={{ width: 56, padding: '3px 4px' }}
-                                  value={line.quantity}
-                                  onChange={(e) => {
-                                    const q = Math.max(0, Number(e.target.value) || 0);
+                                <DecimalInput className="dp-field-xs" label={`Quantity for ${line.normalizedName}`} hideLabel precision={3}
+                                  min={0} max={100000} value={line.quantity}
+                                  onCommit={(q) => {
+                                    if (q === null) return;
                                     updateLine(line.id, (c) => ({
                                       ...c,
                                       quantity: q,
                                       extendedPriceCents: multiplyCents(c.unitPriceCents, q),
                                     }));
                                   }}
-                                />
+                                  onValidityChange={markReview(`qty:${line.id}`)} />
                                 <input
                                   aria-label={`Unit for ${line.normalizedName}`}
                                   disabled={lockedLineIds.has(line.id)}
@@ -1784,22 +1775,10 @@ export const ReceiptsView: React.FC = () => {
                                 />
                               </div>
                               <div className="dp-row" style={{ gap: 3, marginTop: 3 }}>
-                                <input
-                                  aria-label={`Package size for ${line.normalizedName}`}
-                                  type="number"
-                                  step={0.1}
-                                  min={0}
-                                  className="dp-input"
-                                  style={{ width: 54, padding: '2px 4px', fontSize: '0.75rem' }}
-                                  placeholder="Size"
-                                  value={line.packageSize ?? ''}
-                                  onChange={(e) =>
-                                    updateLine(line.id, (c) => ({
-                                      ...c,
-                                      packageSize: e.target.value ? Number(e.target.value) : undefined,
-                                    }))
-                                  }
-                                />
+                                <DecimalInput className="dp-field-xs" label={`Package size for ${line.normalizedName}`} hideLabel precision={3}
+                                  allowEmpty min={0} max={100000} placeholder="Size" value={line.packageSize ?? null}
+                                  onCommit={(size) => updateLine(line.id, (c) => ({ ...c, packageSize: size ?? undefined }))}
+                                  onValidityChange={markReview(`size:${line.id}`)} />
                                 <input
                                   aria-label={`Package unit for ${line.normalizedName}`}
                                   className="dp-input"
@@ -1817,22 +1796,19 @@ export const ReceiptsView: React.FC = () => {
                             </td>
                             <td>
                               <div className="dp-stack" style={{ gap: 3 }}>
-                                <input
-                                  aria-label={`Extended total for ${line.normalizedName}`}
-                                  type="number"
-                                  step={0.01}
-                                  className="dp-input"
-                                  style={{ width: 76, padding: '3px 5px', fontWeight: 600 }}
-                                  value={fromCents(line.extendedPriceCents)}
-                                  onChange={(e) => {
-                                    const ext = toCents(e.target.value);
+                                {/* Discount and coupon lines are negative, as before. */}
+                                <CurrencyInput className="dp-field-compact" label={`Extended total for ${line.normalizedName}`} hideLabel currencySymbol=""
+                                  allowNegative min={-1_000_000} max={1_000_000} value={fromCents(line.extendedPriceCents)}
+                                  onCommit={(next) => {
+                                    if (next === null) return;
+                                    const ext = toCents(next);
                                     updateLine(line.id, (c) => ({
                                       ...c,
                                       extendedPriceCents: ext,
                                       unitPriceCents: c.quantity > 0 ? Math.round(ext / c.quantity) : ext,
                                     }));
                                   }}
-                                />
+                                  onValidityChange={markReview(`ext:${line.id}`)} />
                                 <span className="dp-muted" style={{ fontSize: '0.72rem' }}>
                                   {formatCents(line.unitPriceCents, currency)}/u
                                   {line.taxable === true ? ' · Tax' : line.taxable === false ? ' · Non-tax' : ''}
@@ -2005,7 +1981,8 @@ export const ReceiptsView: React.FC = () => {
                     <button
                       type="button"
                       className="dp-btn dp-btn-primary"
-                      disabled={lines.filter((l) => l.action !== 'exclude').length === 0}
+                      disabled={lines.filter((l) => l.action !== 'exclude').length === 0 || reviewBlocked}
+                      title={reviewBlocked ? 'Fix the highlighted number first' : undefined}
                       onClick={() => setStage(4)}
                     >
                       Preview Inventory &amp; Finance Changes <ArrowRight size={14} />
@@ -2186,7 +2163,7 @@ export const ReceiptsView: React.FC = () => {
                 <button
                   type="button"
                   className="dp-btn dp-btn-primary"
-                  disabled={(highSeverityDuplicate && !allowDuplicateOverride) || financeRecon.status === 'incomplete' ||
+                  disabled={reviewBlocked || (highSeverityDuplicate && !allowDuplicateOverride) || financeRecon.status === 'incomplete' ||
                     (financeRecon.status === 'discrepancy' && !discrepancyOverrideReason.trim())}
                   onClick={() => void handleConfirmImport()}
                 >

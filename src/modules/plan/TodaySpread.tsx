@@ -1,5 +1,5 @@
 import { scopeKey, withScopedRecords, useMinuteClock, useViewActionGuard, useViewFormGuard } from '../../components/Common/viewSafety';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -58,7 +58,7 @@ import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeInput, SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
 import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
-import { PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
+import { PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -166,6 +166,9 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   const [actualStartVal, setActualStartVal] = useState('09:00');
   const [actualEndVal, setActualEndVal] = useState('10:00');
   const [actualNoteVal, setActualNoteVal] = useState('');
+  // Prompt 2.2 (S25.08): the time log is a protected draft; closing it with changes asks first.
+  const actualOriginal = useRef('');
+  const retroOriginal = useRef('');
 
   // Event Retrospective ("How did it go?") Modal state
   const [retroEvent, setRetroEvent] = useState<LifeRecord<CalendarEventPayload> | null>(null);
@@ -540,13 +543,18 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
     setRetroOutcome(ev.payload.retrospective?.outcome ?? 'Good');
     setRetroRating(ev.payload.retrospective?.rating ?? 4);
     setRetroNote(ev.payload.retrospective?.note ?? '');
+    retroOriginal.current = JSON.stringify([ev.payload.retrospective?.outcome ?? 'Good', ev.payload.retrospective?.rating ?? 4, ev.payload.retrospective?.note ?? '']);
   };
 
   const openActualModal = (ev: LifeRecord<CalendarEventPayload>) => {
+    const start = ev.payload.actualStartTime || ev.payload.startTime || '09:00';
+    const end = ev.payload.actualEndTime || ev.payload.endTime || minutesToTime(nowMin);
+    const note = ev.payload.actualNote || '';
+    actualOriginal.current = JSON.stringify([start, end, note]);
     setActualEvent(ev);
-    setActualStartVal(ev.payload.actualStartTime || ev.payload.startTime || '09:00');
-    setActualEndVal(ev.payload.actualEndTime || ev.payload.endTime || minutesToTime(nowMin));
-    setActualNoteVal(ev.payload.actualNote || '');
+    setActualStartVal(start);
+    setActualEndVal(end);
+    setActualNoteVal(note);
   };
 
   const sharedImportantToday = useMemo(
@@ -2135,7 +2143,59 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
       </div>
 
       {/* Log Actual Time Modal (Compare Planned Schedule vs Reality) */}
-      <ModalDialog open={Boolean(actualEvent)} onClose={() => setActualEvent(null)} title={`Log Actual Time — ${actualEvent?.title || ''}`}>
+      <ProtectedDialog open={Boolean(actualEvent)} onClose={() => setActualEvent(null)} title={`Log Actual Time — ${actualEvent?.title || ''}`}
+        dirty={Boolean(actualEvent) && JSON.stringify([actualStartVal, actualEndVal, actualNoteVal]) !== actualOriginal.current}
+        discardTitle="Discard this time log?"
+        footer={(close) => actualEvent && (
+          <div className="dp-between" style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
+            {actualEvent.payload.actualStartTime ? (
+              <button
+                type="button"
+                className="dp-btn dp-btn-ghost dp-btn-sm"
+                onClick={async () => {
+                  await updateRecord<CalendarEventPayload>(actualEvent.id, (c) => ({
+                    ...c,
+                    payload: { ...c.payload, actualStartTime: undefined, actualEndTime: undefined, actualNote: undefined },
+                  }));
+                  setActualEvent(null);
+                  pushToast('Cleared actual time log');
+                }}
+              >
+                Clear Actual
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="dp-row" style={{ gap: 8 }}>
+              <button type="button" className="dp-btn" onClick={close}>Cancel</button>
+              <button
+                type="button"
+                className="dp-btn dp-btn-primary"
+                disabled={!actualStartVal || !actualEndVal}
+                onClick={async () => {
+                  await updateRecord<CalendarEventPayload>(
+                    actualEvent.id,
+                    (c) => ({
+                      ...c,
+                      payload: {
+                        ...c.payload,
+                        actualStartTime: actualStartVal,
+                        actualEndTime: actualEndVal,
+                        actualNote: actualNoteVal.trim() || undefined,
+                      },
+                    }),
+                    { undoLabel: `Logged actual time for "${actualEvent.title}"` }
+                  );
+                  setActualEvent(null);
+                  setShowActualRail(true);
+                  pushToast(`Logged actual time (${actualStartVal}–${actualEndVal})`, { canUndo: true });
+                }}
+              >
+                Save Actual Time
+              </button>
+            </div>
+          </div>
+        )}>
         {actualEvent && (
           <div className="dp-stack">
             <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
@@ -2149,11 +2209,11 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
             <div className="dp-grid-2" style={{ gap: 10 }}>
               <label className="dp-stack" style={{ gap: 4 }}>
                 <span className="dp-muted">Actual Start</span>
-                <input type="time" className="dp-input" value={actualStartVal} onChange={(e) => setActualStartVal(e.target.value)} />
+                <input type="time" required className="dp-input" value={actualStartVal} onChange={(e) => setActualStartVal(e.target.value)} />
               </label>
               <label className="dp-stack" style={{ gap: 4 }}>
                 <span className="dp-muted">Actual End</span>
-                <input type="time" className="dp-input" value={actualEndVal} onChange={(e) => setActualEndVal(e.target.value)} />
+                <input type="time" required className="dp-input" value={actualEndVal} onChange={(e) => setActualEndVal(e.target.value)} />
               </label>
             </div>
             <div className="dp-row" style={{ gap: 5 }}>
@@ -2198,61 +2258,64 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
               </button>
             </div>
             <input
+              aria-label="Actual time note"
               className="dp-input"
               placeholder="Optional note (e.g., Traffic delay, finished early, deep flow)…"
               value={actualNoteVal}
               onChange={(e) => setActualNoteVal(e.target.value)}
             />
-            <div className="dp-between">
-              {actualEvent.payload.actualStartTime ? (
-                <button
-                  type="button"
-                  className="dp-btn dp-btn-ghost dp-btn-sm"
-                  onClick={async () => {
-                    await updateRecord<CalendarEventPayload>(actualEvent.id, (c) => ({
-                      ...c,
-                      payload: { ...c.payload, actualStartTime: undefined, actualEndTime: undefined, actualNote: undefined },
-                    }));
-                    setActualEvent(null);
-                    pushToast('Cleared actual time log');
-                  }}
-                >
-                  Clear Actual
-                </button>
-              ) : (
-                <span />
-              )}
-              <button
-                type="button"
-                className="dp-btn dp-btn-primary"
-                onClick={async () => {
-                  await updateRecord<CalendarEventPayload>(
-                    actualEvent.id,
-                    (c) => ({
-                      ...c,
-                      payload: {
-                        ...c.payload,
-                        actualStartTime: actualStartVal,
-                        actualEndTime: actualEndVal,
-                        actualNote: actualNoteVal.trim() || undefined,
-                      },
-                    }),
-                    { undoLabel: `Logged actual time for "${actualEvent.title}"` }
-                  );
-                  setActualEvent(null);
-                  setShowActualRail(true);
-                  pushToast(`Logged actual time (${actualStartVal}–${actualEndVal})`, { canUndo: true });
-                }}
-              >
-                Save Actual Time
-              </button>
-            </div>
           </div>
         )}
-      </ModalDialog>
+      </ProtectedDialog>
 
       {/* Event Retrospective ("How did it go?") Modal */}
-      <ModalDialog open={Boolean(retroEvent)} onClose={() => setRetroEvent(null)} title={`How did "${retroEvent?.title || ''}" go?`}>
+      <ProtectedDialog open={Boolean(retroEvent)} onClose={() => setRetroEvent(null)} title={`How did "${retroEvent?.title || ''}" go?`}
+        dirty={Boolean(retroEvent) && JSON.stringify([retroOutcome, retroRating, retroNote]) !== retroOriginal.current}
+        discardTitle="Discard this review?"
+        footer={(close) => retroEvent && (
+        <div className="dp-between" style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="dp-btn dp-btn-sm"
+            onClick={() => {
+              const id = retroEvent.id;
+              setRetroEvent(null);
+              openEventInCalendar(id, activeDate);
+            }}
+          >
+            Open in Flow Calendar
+          </button>
+          <div className="dp-row" style={{ gap: 8 }}>
+          <button type="button" className="dp-btn" onClick={close}>Cancel</button>
+          <button
+            type="button"
+            className="dp-btn dp-btn-primary"
+            onClick={async () => {
+              await updateRecord<CalendarEventPayload>(
+                retroEvent.id,
+                (c) => ({
+                  ...c,
+                  payload: {
+                    ...c.payload,
+                    retrospective: {
+                      outcome: retroOutcome,
+                      rating: retroRating,
+                      note: retroNote.trim() || undefined,
+                      loggedAt: new Date().toISOString(),
+                    },
+                  },
+                }),
+                { undoLabel: `Reviewed "${retroEvent.title}"` }
+              );
+              setRetroEvent(null);
+              pushToast(`Saved reflection for "${retroEvent.title}"`, { canUndo: true });
+            }}
+          >
+            Save Review
+          </button>
+          </div>
+        </div>
+        )}>
         {retroEvent && (
           <div className="dp-stack">
             <div className="dp-row">
@@ -2272,53 +2335,15 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
               ))}
             </div>
             <textarea
+              aria-label="Review note"
               className="dp-textarea"
               placeholder="Takeaways, follow-ups, or notes about how it went…"
               value={retroNote}
               onChange={(e) => setRetroNote(e.target.value)}
             />
-            <div className="dp-between">
-              <button
-                type="button"
-                className="dp-btn dp-btn-sm"
-                onClick={() => {
-                  const id = retroEvent.id;
-                  setRetroEvent(null);
-                  openEventInCalendar(id, activeDate);
-                }}
-              >
-                Open in Flow Calendar
-              </button>
-              <button
-                type="button"
-                className="dp-btn dp-btn-primary"
-                onClick={async () => {
-                  await updateRecord<CalendarEventPayload>(
-                    retroEvent.id,
-                    (c) => ({
-                      ...c,
-                      payload: {
-                        ...c.payload,
-                        retrospective: {
-                          outcome: retroOutcome,
-                          rating: retroRating,
-                          note: retroNote.trim() || undefined,
-                          loggedAt: new Date().toISOString(),
-                        },
-                      },
-                    }),
-                    { undoLabel: `Reviewed "${retroEvent.title}"` }
-                  );
-                  setRetroEvent(null);
-                  pushToast(`Saved reflection for "${retroEvent.title}"`, { canUndo: true });
-                }}
-              >
-                Save Review
-              </button>
-            </div>
           </div>
         )}
-      </ModalDialog>
+      </ProtectedDialog>
 
       {/* Daily Rollover Migration Drawer */}
       <ModalDialog open={rolloverOpen} onClose={() => setRolloverOpen(false)} title={`Morning Rollover — Unfinished from ${yesterday}`} sheet>

@@ -30,6 +30,7 @@ import {
   makeRawReceiptKey,
 } from '../../core/productCatalog';
 import { formatCents, sumCents, toCents } from '../../core/receiptMoney';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
 import { recordReceiptReturn, reverseReceiptImport } from '../../core/receiptReconciliation';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
@@ -113,6 +114,7 @@ export const ReceiptLibraryPanel: React.FC<{
   // Return & Reversal Modals
   const [returnModalReceipt, setReturnModalReceipt] = useState<LifeRecord<ReceiptPayload> | null>(null);
   const [returnQtys, setReturnQtys] = useState<Record<string, number>>({});
+  const [returnInvalid, setReturnInvalid] = useState<Record<string, boolean>>({});
   const [returnReason, setReturnReason] = useState('Returned to store');
   const [reverseTarget, setReverseTarget] = useState<LifeRecord<ReceiptPayload> | null>(null);
 
@@ -508,23 +510,15 @@ export const ReceiptLibraryPanel: React.FC<{
                         {line.returnedQty ? ` · Already returned: ${line.returnedQty}` : ''}
                       </div>
                     </div>
-                    <label className="dp-row" style={{ gap: 6 }}>
-                      <span className="dp-muted" style={{ fontSize: '0.8rem' }}>Return qty:</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={maxRet}
-                        step={0.5}
-                        className="dp-input"
-                        style={{ width: 72 }}
-                        value={curRet}
-                        onChange={(e) => setReturnQtys((prev) => ({ ...prev, [line.id]: Math.max(0, Math.min(maxRet, Number(e.target.value) || 0)) }))}
-                      />
-                    </label>
+                    {/* Prompt 2.2 (S25.04): more than was bought is refused with a message instead of silently clamped. */}
+                    <DecimalInput className="dp-field-inline dp-field-xs" label="Return qty" min={0} max={maxRet} value={curRet}
+                      onCommit={(next) => setReturnQtys((prev) => ({ ...prev, [line.id]: next ?? 0 }))}
+                      onValidityChange={(ok) => setReturnInvalid((prev) => (prev[line.id] === !ok ? prev : { ...prev, [line.id]: !ok }))} />
                   </div>
                 );
               })}
             <input
+              aria-label="Return reason"
               className="dp-input"
               placeholder="Return reason / notes…"
               value={returnReason}
@@ -535,6 +529,7 @@ export const ReceiptLibraryPanel: React.FC<{
               <button
                 type="button"
                 className="dp-btn dp-btn-primary"
+                disabled={Object.values(returnInvalid).some(Boolean)}
                 onClick={guardAction('record-return', async () => {
                   const items = returnModalReceipt.payload.lines
                     .filter((l) => (returnQtys[l.id] ?? 0) > 0)
@@ -934,6 +929,8 @@ export const ProductCatalogPanel: React.FC = () => {
                     <label className="dp-stack" style={{ gap: 3 }}>
                       <span className="dp-muted">SKU / UPC Barcode</span>
                       <input
+                        aria-label="SKU or UPC barcode"
+                        inputMode="numeric"
                         className="dp-input"
                         key={`${activeProduct.id}-upc`}
                         defaultValue={activeProduct.payload.upc || activeProduct.payload.sku || ''}
@@ -943,16 +940,11 @@ export const ProductCatalogPanel: React.FC = () => {
                     <label className="dp-stack" style={{ gap: 3 }}>
                       <span className="dp-muted">Package Size & Unit</span>
                       <div className="dp-row" style={{ gap: 4 }}>
+                        <DecimalInput key={`${activeProduct.id}-psz`} className="dp-field-compact" label="Package size" hideLabel precision={3}
+                          allowEmpty min={0} max={100000} value={activeProduct.payload.packageSize ?? null}
+                          onCommit={(next) => void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, packageSize: next ?? undefined } }))} />
                         <input
-                          type="number"
-                          step={0.1}
-                          className="dp-input"
-                          style={{ width: 80 }}
-                          key={`${activeProduct.id}-psz`}
-                          defaultValue={activeProduct.payload.packageSize ?? ''}
-                          onBlur={(e) => void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, packageSize: e.target.value ? Number(e.target.value) : undefined } }))}
-                        />
-                        <input
+                          aria-label="Package unit"
                           className="dp-input"
                           style={{ flex: 1 }}
                           key={`${activeProduct.id}-pu`}
@@ -965,24 +957,12 @@ export const ProductCatalogPanel: React.FC = () => {
                     <label className="dp-stack" style={{ gap: 3 }}>
                       <span className="dp-muted">Min Inventory Level / Preferred Buy Qty</span>
                       <div className="dp-row" style={{ gap: 4 }}>
-                        <input
-                          type="number"
-                          min={0}
-                          className="dp-input"
-                          placeholder="Min"
-                          key={`${activeProduct.id}-min`}
-                          defaultValue={activeProduct.payload.minInventoryLevel ?? ''}
-                          onBlur={(e) => void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, minInventoryLevel: e.target.value ? Number(e.target.value) : undefined } }))}
-                        />
-                        <input
-                          type="number"
-                          min={1}
-                          className="dp-input"
-                          placeholder="Buy Qty"
-                          key={`${activeProduct.id}-pqty`}
-                          defaultValue={activeProduct.payload.preferredPurchaseQty ?? ''}
-                          onBlur={(e) => void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, preferredPurchaseQty: e.target.value ? Number(e.target.value) : undefined } }))}
-                        />
+                        <DecimalInput key={`${activeProduct.id}-min`} className="dp-field-compact" label="Minimum inventory level" hideLabel placeholder="Min"
+                          allowEmpty min={0} max={100000} value={activeProduct.payload.minInventoryLevel ?? null}
+                          onCommit={(next) => void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, minInventoryLevel: next ?? undefined } }))} />
+                        <IntegerInput key={`${activeProduct.id}-pqty`} className="dp-field-compact" label="Preferred buy quantity" hideLabel placeholder="Buy Qty"
+                          allowEmpty min={1} max={10000} value={activeProduct.payload.preferredPurchaseQty ?? null}
+                          onCommit={(next) => void updateRecord<ProductCatalogPayload>(activeProduct.id, (c) => ({ ...c, payload: { ...c.payload, preferredPurchaseQty: next ?? undefined } }))} />
                       </div>
                     </label>
                   </div>
