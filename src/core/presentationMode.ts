@@ -6,8 +6,8 @@
 // native bridges.
 //
 // Stable identifiers cover the complete seven-mode set so that preferences, layouts and future registries never
-// need renaming. Only Simple, Advanced and Phone are delivered; the remaining four are registered as planned and are
-// not offered anywhere until their prompts implement them.
+// need renaming. Simple, Advanced and Phone (Prompt 2.1) and Game Menu and Computer (Prompt 2.4) are delivered;
+// Minimalist and Custom are registered as planned and are not offered anywhere until their prompts implement them.
 //
 // Precedence: an explicit choice saved on this device (an Android phone may use Phone while a Windows computer of the
 // same account uses Advanced), then the workspace preference (`settings.interfaceMode`), then Advanced. An existing
@@ -42,8 +42,14 @@ export const PRESENTATION_MODES: readonly PresentationModeDefinition[] = [
     id: 'phone', label: 'Phone', capability: 'advanced', status: 'delivered', layout: 'mobile',
     description: 'Everything in Advanced, arranged for one hand: bottom navigation, sheets, large controls and Back.',
   },
-  { id: 'game_menu', label: 'Game Menu', capability: 'advanced', status: 'planned', layout: 'adaptive', description: 'Reserved.' },
-  { id: 'computer', label: 'Computer', capability: 'advanced', status: 'planned', layout: 'adaptive', description: 'Reserved.' },
+  {
+    id: 'game_menu', label: 'Game Menu', capability: 'advanced', status: 'delivered', layout: 'adaptive',
+    description: 'Everything in Advanced as a menu: large category tiles with live summaries, details and quick actions, moved through with arrows, a controller or touch.',
+  },
+  {
+    id: 'computer', label: 'Computer', capability: 'advanced', status: 'delivered', layout: 'adaptive',
+    description: 'Everything in Advanced as a desktop workspace: a resizable module sidebar, tabs, an inspector, a status bar, context menus and keyboard control.',
+  },
   { id: 'minimalist', label: 'Minimalist', capability: 'advanced', status: 'planned', layout: 'adaptive', description: 'Reserved.' },
   { id: 'custom', label: 'Custom', capability: 'advanced', status: 'planned', layout: 'adaptive', description: 'Reserved.' },
 ] as const;

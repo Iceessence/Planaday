@@ -46,7 +46,9 @@ export type SettingControl =
 
 export type SettingPanelRef =
   | { tab: SettingsTabId; anchorId?: string }
-  | { modulePanel: string };
+  | { modulePanel: string }
+  /** A section of a Settings Center page (Prompt 2.4: the Game Menu and Computer options). */
+  | { center: CenterCategoryId };
 
 /** Where a user may expose a setting inside its module (UX-24-F3). */
 export type SettingPlacement = 'module_sheet' | 'module_section' | 'module_header';
@@ -177,6 +179,9 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   app('appearance.fontPairing', 'app', 'appearance', 'fontPairing', 'Fonts', 'The pair of fonts used for headings and text.', select(['editorial-serif', 'Editorial serif and sans'], ['neo-grotesk', 'Modern grotesk'], ['friendly-rounded', 'Friendly rounded'], ['cozy-handwritten', 'Handwritten headings'], ['crisp-monospace', 'Monospace']), ['font', 'typeface', 'typography'], { alsoIn: ['notes', 'diary'] }),
   app('appearance.paperMaterial', 'app', 'appearance', 'paperMaterial', 'Paper', 'The paper behind pages.', select(['warm-cream', 'Warm cream'], ['dot-grid-5mm', '5 mm dot grid'], ['kraft', 'Kraft'], ['charcoal-dot', 'Charcoal dot grid'], ['graph', 'Graph'], ['college-ruled', 'College ruled'], ['wide-ruled', 'Wide ruled'], ['blank', 'Blank']), ['paper', 'texture', 'background'], { alsoIn: ['notes', 'digital_planner'] }),
   app('appearance.paperGrain', 'app', 'appearance', 'paperGrain', 'Paper grain', 'A subtle paper texture behind pages.', toggle, ['paper', 'texture', 'grain']),
+  // Presentation shells (Prompt 2.4): stored per device and layout context, edited on the Presentation modes page.
+  panelSetting('layout.gameMenu', 'app', 'presentation_modes', 'Game Menu options', 'Tile arrangement and size, labels, accent, favorites, quick actions, live summaries, animations and game controller.', { center: 'presentation_modes' }, ['game menu', 'tiles', 'favorites', 'quick actions', 'controller', 'gamepad', 'orientation', 'accent', 'menu'], { scope: 'presentation' }),
+  panelSetting('layout.computer', 'app', 'presentation_modes', 'Computer options', 'Sidebar side and width, pinned modules, tabs, inspector, status bar, density and the page that opens at start.', { center: 'presentation_modes' }, ['computer', 'desktop', 'sidebar', 'tabs', 'inspector', 'status bar', 'pinned', 'panes', 'landing page', 'focus mode'], { scope: 'presentation' }),
   panelSetting('appearance.theme', 'app', 'appearance', 'Theme designer', 'Theme presets, custom colors, paper and fonts.', { tab: 'theme' }, ['theme', 'colors', 'accent', 'paper', 'fonts', 'branding']),
   panelSetting('appearance.eventCategories', 'app', 'appearance', 'Event categories', 'Names and colors of event categories.', { tab: 'theme', anchorId: 'dp-settings-categories' }, ['categories', 'event colors', 'labels']),
 

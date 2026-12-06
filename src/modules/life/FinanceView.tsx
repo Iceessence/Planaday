@@ -460,12 +460,12 @@ export const FinanceView: React.FC = () => {
                 onChange={(e) => setExpSearch(e.target.value)}
               />
             </div>
-            {isPhone && <PhoneFab label="Log expense" showLabel onClick={() => setExpenseSheetOpen(true)} />}
+            {isPhone && <PhoneFab label="Log expense" showLabel action="finance.createExpense" onClick={() => setExpenseSheetOpen(true)} />}
             <PhoneFormSheet phone={isPhone} open={expenseSheetOpen} onClose={() => setExpenseSheetOpen(false)} title="Log expense"
               dirty={Boolean(expTitle.trim())} discardTitle="Discard this expense?" onDiscard={() => setExpTitle('')}
               footer={(close) => <DialogActions formId="dp-expense-add-form" onCancel={close} saveLabel="Log expense" saveDisabled={!expTitle.trim() || Boolean(moneyInvalid.expense)} />}>
             <form
-              id="dp-expense-add-form"
+              id="dp-expense-add-form" data-action="finance.createExpense"
               className="dp-row"
               onSubmit={guardForm('form-3', async (e) => {
                 e.preventDefault();

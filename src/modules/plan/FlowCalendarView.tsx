@@ -832,7 +832,7 @@ export const FlowCalendarView: React.FC = () => {
               </div>
             )}
             {!isPhone && (
-              <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => openNewEvent(activeDate)}>
+              <button data-action="calendar.createEvent" type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => openNewEvent(activeDate)}>
                 <Plus size={14} /> New Event
               </button>
             )}
@@ -1867,7 +1867,7 @@ export const FlowCalendarView: React.FC = () => {
 
       {/* Phone Mode Floating Action Button — positioned strictly above measured shell bottom insets */}
       {isPhone && (
-        <button
+        <button data-action="calendar.createEvent"
           type="button"
           className="dp-phone-fab"
           aria-label="New calendar event"

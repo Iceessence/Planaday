@@ -409,7 +409,7 @@ export const ChoresView: React.FC = () => {
 
       {/* Add Chore Form. Prompt 2.2 (PHONE-02): on a phone it opens from the New chore button as a sheet with Cancel and
           Add always in reach; the form, its validation and handleAdd are the same in every mode. */}
-      {isPhone && <PhoneFab label="New chore" showLabel onClick={() => setAddOpen(true)} />}
+      {isPhone && <PhoneFab label="New chore" showLabel action="chores.create" onClick={() => setAddOpen(true)} />}
       <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="New chore" dirty={addDirty}
         discardTitle="Discard this chore?" onDiscard={resetAddForm}
         footer={requestClose => <>
@@ -418,7 +418,7 @@ export const ChoresView: React.FC = () => {
             <Plus size={15} /> Add chore
           </button>
         </>}>
-      <form id="dp-chore-add-form" className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleAdd)}>
+      <form id="dp-chore-add-form" data-action="chores.create" className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleAdd)}>
         <TextInput
           className="dp-chore-field dp-chore-field-wide"
           label="Chore name"

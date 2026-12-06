@@ -158,7 +158,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
             </div>
           )}
 
-          <form
+          <form data-action="events.create"
             className="dp-card dp-stack"
             style={{ padding: 12 }}
             onSubmit={guardForm('form-1', async (e) => {
@@ -275,7 +275,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
         </>
       ) : (
         <div className="dp-stack">
-          <form
+          <form data-action="countdown.create"
             className="dp-row"
             onSubmit={guardForm('form-2', async (e) => {
               e.preventDefault();

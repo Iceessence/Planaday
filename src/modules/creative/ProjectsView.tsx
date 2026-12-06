@@ -262,7 +262,7 @@ export const ProjectsView: React.FC = () => {
         <div className="dp-studio-split">
           {showProjectList && (
           <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <input aria-label="New project title" className="dp-input" placeholder="New project title..." value={newProjName} onChange={(e) => setNewProjName(e.target.value)} />
+            <input data-action="projects.create" aria-label="New project title" className="dp-input" placeholder="New project title..." value={newProjName} onChange={(e) => setNewProjName(e.target.value)} />
             <select aria-label="Project template" className="dp-select" value={newProjTpl} onChange={(e) => setNewProjTpl(e.target.value)}>
               {PROJECT_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>

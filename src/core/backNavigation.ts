@@ -5,7 +5,8 @@
 //   2. the topmost open layer: a dialog, sheet, menu or popover, in the order they opened. A layer may supply its own
 //      Back step (Now Playing returns from Queue/Lyrics/Details/Statistics to the player first); a layer marked
 //      data-back="protect" (a ringing alarm) is never dismissed by Back.
-//   3. registered handlers by priority: unsaved-change protection, then an open editor, then a nested detail
+//   3. registered handlers by priority: unsaved-change protection, then an open editor, then a nested detail, then the
+//      presentation shell (the Game Menu returns from a module to its menu)
 //   4. the module history (the previous module, date, period and scroll position)
 //   5. otherwise nothing: Android performs its normal root behavior.
 //
@@ -15,8 +16,10 @@
 
 import { useEffect, useRef } from 'react';
 
-export type BackPriority = 'unsaved' | 'editor' | 'detail';
-const PRIORITY: Record<BackPriority, number> = { unsaved: 300, editor: 200, detail: 100 };
+// 'shell' (Prompt 2.4) is a presentation's own last step before the module history, such as the Game Menu returning
+// from a module to its menu; every module step runs first.
+export type BackPriority = 'unsaved' | 'editor' | 'detail' | 'shell';
+const PRIORITY: Record<BackPriority, number> = { unsaved: 300, editor: 200, detail: 100, shell: 50 };
 
 type BackStep = () => boolean | void;
 

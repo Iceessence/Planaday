@@ -219,7 +219,7 @@ export const CenterPanel: React.FC<{ panel: CenterPanelId; target: CenterTarget;
     case 'performance': return (
       <RegistryCategoryPanel category="performance" target={target} intro={<p className="dp-muted" style={{ margin: 0 }}>Reduce motion (in Accessibility) also makes Planaday lighter on slow devices.</p>} />
     );
-    case 'presentation_modes': return <PresentationModesPanel onNavigate={onNavigate} />;
+    case 'presentation_modes': return <PresentationModesPanel onNavigate={onNavigate} settingId={target.settingId} />;
     case 'layout_explorer': return <Suspense fallback={<Loading />}><LayoutExplorer initialModule={target.module} onNavigate={onNavigate} /></Suspense>;
     case 'layout_profiles': return <LayoutProfilesPanel />;
     case 'module_layouts': return <ModuleLayoutsPanel target={target} onNavigate={onNavigate} />;

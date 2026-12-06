@@ -193,7 +193,7 @@ export const WhiteboardView: React.FC = () => {
             {boards.length === 0 && <option value="">No whiteboards yet</option>}
             {boards.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
           </select>
-          <button
+          <button data-action="whiteboard.create"
             type="button"
             className="dp-btn dp-btn-primary"
             onClick={guardAction('action-1', async () => {

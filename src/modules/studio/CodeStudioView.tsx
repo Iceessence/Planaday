@@ -235,7 +235,7 @@ export const CodeStudioView: React.FC = () => {
             {projects.length === 0 && <option value="">No code projects</option>}
             {projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
           </select>
-          <button
+          <button data-action="code_studio.create"
             type="button"
             className="dp-btn dp-btn-primary"
             onClick={guardAction('action-1', async () => {

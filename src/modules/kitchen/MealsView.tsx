@@ -231,7 +231,7 @@ export const MealsView: React.FC = () => {
   // Quick food log. Prompt 2.2: on a phone it is a sheet behind the Log meal button, available from either tab.
   const logForm = (
           <form
-            id="dp-food-log-form"
+            id="dp-food-log-form" data-action="meals.log"
             className="dp-card dp-stack"
             style={{ padding: 12, gap: 8 }}
             onSubmit={guardForm('form-1', async (e) => {
@@ -290,7 +290,7 @@ export const MealsView: React.FC = () => {
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-5)' }}>
       {isPhone && (
         <>
-          <PhoneFab label="Log meal" showLabel onClick={() => setLogOpen(true)} />
+          <PhoneFab label="Log meal" showLabel action="meals.log" onClick={() => setLogOpen(true)} />
           <PhoneFormSheet phone open={logOpen} onClose={() => setLogOpen(false)} title="Log meal or drink"
             dirty={Boolean(logFoodName.trim() || logIngredients.trim() || logNotes.trim())} discardTitle="Discard this entry?"
             onDiscard={() => { setLogFoodName(''); setLogIngredients(''); setLogNotes(''); }}

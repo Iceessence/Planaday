@@ -725,6 +725,7 @@ export const DiaryView: React.FC = () => {
           className="dp-textarea"
           style={{ minHeight: 180, lineHeight: 1.7 }}
           placeholder="Write freely without limits…"
+          data-action="diary.write"
         />
         {(() => {
           const photoHashSet = new Set((entry.photos ?? []).map((p) => p.blobHash));

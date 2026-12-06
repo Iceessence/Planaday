@@ -26,10 +26,13 @@ import { ModalDialog } from '../src/components/Common/ModalDialog';
 import { ActionSheet, ConfirmSheet } from '../src/components/Common/Mobile';
 
 describe('Prompt 2.1 presentation modes', () => {
-  it('reserves stable identifiers for all seven modes and offers only the three delivered ones', () => {
+  it('reserves stable identifiers for all seven modes and offers only the delivered ones', () => {
     expect(PRESENTATION_MODES.map(mode => mode.id)).toEqual(['simple', 'advanced', 'phone', 'game_menu', 'computer', 'minimalist', 'custom']);
-    expect(selectablePresentationModes().map(mode => mode.id)).toEqual(['simple', 'advanced', 'phone']);
-    expect(() => presentationModeChoice('game_menu')).toThrow(/not available yet/);
+    // Prompt 2.4 delivered Game Menu and Computer; Minimalist (2.5) and Custom (2.6) stay planned.
+    expect(selectablePresentationModes().map(mode => mode.id)).toEqual(['simple', 'advanced', 'phone', 'game_menu', 'computer']);
+    expect(presentationModeChoice('computer')).toEqual({ device: { presentationMode: 'computer' }, settings: { interfaceMode: 'advanced' } });
+    expect(() => presentationModeChoice('minimalist')).toThrow(/not available yet/);
+    expect(() => presentationModeChoice('custom')).toThrow(/not available yet/);
   });
 
   it('prefers the device choice, then the workspace preference, and never switches an existing installation silently', () => {

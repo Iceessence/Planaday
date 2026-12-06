@@ -459,7 +459,7 @@ export const SpreadsheetView: React.FC = () => {
               <option key={w.id} value={w.id}>{w.title}</option>
             ))}
           </select>
-          <select
+          <select data-action="spreadsheets.create"
             className="dp-select"
             defaultValue=""
             onChange={(e) => {

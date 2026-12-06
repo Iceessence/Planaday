@@ -140,13 +140,13 @@ export const PantryView: React.FC = () => {
       </div>
 
       {/* Add Lot Form. Prompt 2.2: a sheet behind the Add item button on a phone. */}
-      {isPhone && <PhoneFab label="Add item" showLabel onClick={() => setAddOpen(true)} />}
+      {isPhone && <PhoneFab label="Add item" showLabel action="pantry.add" onClick={() => setAddOpen(true)} />}
       <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add pantry item"
         dirty={Boolean(name.trim() || shelfBin.trim() || barcode.trim())} discardTitle="Discard this item?"
         onDiscard={() => { setName(''); setShelfBin(''); setBarcode(''); }}
         footer={(close) => <DialogActions formId="dp-pantry-add-form" onCancel={close} saveLabel="Add lot" saveDisabled={!name.trim() || Boolean(qtyInvalid.qty || qtyInvalid.par)} />}>
       <form
-        id="dp-pantry-add-form"
+        id="dp-pantry-add-form" data-action="pantry.add"
         className="dp-card dp-stack"
         style={{ padding: 12 }}
         onSubmit={guardForm('form-1', async (e) => {

@@ -523,7 +523,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
         <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
           <h2 style={{ margin: 0 }}>Clock &amp; Time Suite</h2>
           {tab === 'alarms' && !isPhone && (
-            <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={openCreateAlarm} data-testid="add-alarm-btn">
+            <button data-action="time.createAlarm" type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={openCreateAlarm} data-testid="add-alarm-btn">
               <Plus size={15} aria-hidden="true" /> Add Alarm
             </button>
           )}
@@ -1032,7 +1032,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
           </details>
 
           {isPhone && (
-            <button
+            <button data-action="time.createAlarm"
               type="button"
               className="dp-phone-fab"
               aria-label="Add Alarm"
@@ -1126,7 +1126,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
               </label>
             </div>
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
-              <input className="dp-input" style={{ flex: '2 1 150px' }} value={timerLabel} onChange={(e) => setTimerLabel(e.target.value)} placeholder="Label (e.g., Oven, Plank, Tea)" />
+              <input data-action="time.startTimer" className="dp-input" style={{ flex: '2 1 150px' }} value={timerLabel} onChange={(e) => setTimerLabel(e.target.value)} placeholder="Label (e.g., Oven, Plank, Tea)" />
               <div style={{ width: 78 }}>
                 <IntegerInput label="Hours" min={0} max={23} unit="h" value={timerHours} onCommit={(v) => { if (v !== null) setTimerHours(v); }} />
               </div>

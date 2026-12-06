@@ -73,12 +73,12 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
           </button>
         </div>
 
-        {isPhone && <PhoneFab label="Plan trip" showLabel onClick={() => setAddOpen(true)} />}
+        {isPhone && <PhoneFab label="Plan trip" showLabel action="travel.createTrip" onClick={() => setAddOpen(true)} />}
         <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Plan a trip"
           dirty={Boolean(tripTitle.trim() || tripNotes.trim())} discardTitle="Discard this trip?" onDiscard={() => { setTripTitle(''); setTripNotes(''); }}
           footer={(close) => <DialogActions formId="dp-trip-add-form" onCancel={close} saveLabel="Plan Trip" saveDisabled={!tripTitle.trim() || tripInvalid} />}>
         <form
-          id="dp-trip-add-form"
+          id="dp-trip-add-form" data-action="travel.createTrip"
           className="dp-card dp-stack"
           style={{ padding: 12 }}
           onSubmit={guardForm('form-1', async (e) => {
@@ -327,13 +327,13 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
           <HeartHandshake size={20} style={{ verticalAlign: '-3px' }} /> People, Keep-in-Touch & Gift Planner
         </h2>
 
-        {isPhone && <PhoneFab label="Add person" showLabel onClick={() => setAddOpen(true)} />}
+        {isPhone && <PhoneFab label="Add person" showLabel action="people.create" onClick={() => setAddOpen(true)} />}
         <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add a person"
           dirty={Boolean(personName.trim() || personCoffee.trim() || personSizes.trim())} discardTitle="Discard this person?"
           onDiscard={() => { setPersonName(''); setPersonCoffee(''); setPersonSizes(''); }}
           footer={(close) => <DialogActions formId="dp-person-add-form" onCancel={close} saveLabel="Add Person" saveDisabled={!personName.trim() || Boolean(numInvalid.personCadence)} />}>
         <form
-          id="dp-person-add-form"
+          id="dp-person-add-form" data-action="people.create"
           className={isPhone ? 'dp-stack' : 'dp-card dp-row'}
           style={{ padding: isPhone ? 0 : 12 }}
           onSubmit={guardForm('form-3', async (e) => {
@@ -529,7 +529,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               pushToast('Saved home asset');
             })}
           >
-            <input aria-label="Home asset" className="dp-input" style={{ flex: 1 }} placeholder="Asset (e.g., HVAC Furnace)" value={assetName} onChange={(e) => setAssetName(e.target.value)} />
+            <input data-action="home_assets.create" aria-label="Home asset" className="dp-input" style={{ flex: 1 }} placeholder="Asset (e.g., HVAC Furnace)" value={assetName} onChange={(e) => setAssetName(e.target.value)} />
             <input aria-label="Filter size, paint code or serial" className="dp-input" style={{ flex: 1 }} placeholder="Filter size / paint code / serial" value={assetSpec} onChange={(e) => setAssetSpec(e.target.value)} />
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save</button>
           </form>

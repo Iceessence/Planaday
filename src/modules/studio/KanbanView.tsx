@@ -223,7 +223,7 @@ export const KanbanView: React.FC = () => {
       {/* Quick Add Card + View Switcher + Optional WIP Limit Toggle */}
       <div className="dp-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', padding: '0.6rem 0.75rem' }}>
         <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', flex: 1 }}>
-          <input
+          <input data-action="kanban.createCard"
             className="dp-input"
             placeholder={isLiveMode ? 'Add live Planaday task...' : 'Add card title...'}
             value={newCardTitle}

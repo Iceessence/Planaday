@@ -171,7 +171,7 @@ export const TaskCalendarView: React.FC = () => {
         ))}
       </div>
 
-      <form
+      <form data-action="task_calendar.scheduleTask"
         className="dp-card dp-row"
         style={{ padding: 10, flexWrap: 'wrap', gap: 8 }}
         onSubmit={guardForm('form-2', async (e) => {

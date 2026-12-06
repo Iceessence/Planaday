@@ -86,7 +86,19 @@ const VIEW_TITLES: Record<NavView, string> = {
   settings: 'Settings',
 };
 
-export const TopBar: React.FC = React.memo(() => {
+export interface TopBarProps {
+  /** Prompt 2.4: what the narrow-window menu button opens (the Game Menu hub, the Computer sidebar). Defaults to the mobile drawer. */
+  onOpenNavigation?: () => void;
+  navigationLabel?: string;
+  /** Prompt 2.4: buttons a presentation adds at the end of the bar (Computer: inspector and focus mode). */
+  trailing?: React.ReactNode;
+}
+
+const MODE_BADGES: Record<string, string> = {
+  simple: '🌿 Simple', advanced: '⚡ Advanced', phone: '📱 Phone', game_menu: '🎮 Game Menu', computer: '🖥️ Computer',
+};
+
+export const TopBar: React.FC<TopBarProps> = React.memo(({ onOpenNavigation, navigationLabel, trailing }) => {
   const syncState = useSyncState();
   const {
     settings,
@@ -175,12 +187,12 @@ export const TopBar: React.FC = React.memo(() => {
         <button
           type="button"
           className="dp-icon-btn dp-mobile-only"
-          onClick={() => setMobileMenuOpen(true)}
-          aria-label="Open navigation menu"
+          onClick={() => (onOpenNavigation ? onOpenNavigation() : setMobileMenuOpen(true))}
+          aria-label={navigationLabel ?? 'Open navigation menu'}
         >
           <Menu size={21} />
         </button>
-        <div className="dp-mobile-title dp-mobile-only" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setMobileMenuOpen(true); } }} onClick={() => setMobileMenuOpen(true)}>
+        <div className="dp-mobile-title dp-mobile-only" role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (onOpenNavigation) onOpenNavigation(); else setMobileMenuOpen(true); } }} onClick={() => (onOpenNavigation ? onOpenNavigation() : setMobileMenuOpen(true))}>
           <strong>{currentMobileTitle}</strong>
           {settings.activeProfileId !== 'all' && (
             <span className="dp-pill" style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
@@ -311,7 +323,7 @@ export const TopBar: React.FC = React.memo(() => {
           aria-pressed={presentationMode === 'simple'}
           title="Switch between Simple Planner Mode and Advanced Personal OS Mode (never deletes data). More modes are in Settings."
         >
-          <span>{presentationMode === 'simple' ? '🌿 Simple' : presentationMode === 'phone' ? '📱 Phone' : '⚡ Advanced'}</span>
+          <span>{MODE_BADGES[presentationMode] ?? MODE_BADGES.advanced}</span>
         </button>
 
         {settings.interfaceMode !== 'simple' && (
@@ -367,6 +379,7 @@ export const TopBar: React.FC = React.memo(() => {
         >
           <Settings size={18} />
         </button>
+        {trailing}
       </header>
 
       {/* Quick Server Sync & Tailscale Connection Wizard Modal */}

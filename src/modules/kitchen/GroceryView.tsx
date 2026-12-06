@@ -160,13 +160,13 @@ export const GroceryView: React.FC = () => {
       </div>
 
       {/* Add Item + Store Filter. Prompt 2.2: a sheet behind the Add item button on a phone. */}
-      {isPhone && <PhoneFab label="Add item" showLabel onClick={() => setAddOpen(true)} />}
+      {isPhone && <PhoneFab label="Add item" showLabel action="shopping.add" onClick={() => setAddOpen(true)} />}
       <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add grocery item"
         dirty={Boolean(newItemName.trim())} discardTitle="Discard this item?"
         onDiscard={() => setNewItemName('')}
         footer={(close) => <DialogActions formId="dp-grocery-add-form" onCancel={close} saveLabel="Add item" saveDisabled={!newItemName.trim() || Boolean(qtyInvalid.newQty)} />}>
       <form
-        id="dp-grocery-add-form"
+        id="dp-grocery-add-form" data-action="shopping.add"
         className={isPhone ? 'dp-stack' : 'dp-row'}
         onSubmit={guardForm('form-1', async (e) => {
           e.preventDefault();

@@ -461,7 +461,7 @@ export const PresentationView: React.FC = () => {
             {decks.length === 0 && <option value="">No presentations yet</option>}
             {decks.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
           </select>
-          <button
+          <button data-action="presentations.create"
             type="button"
             className="dp-btn dp-btn-primary"
             onClick={guardAction('action-1', async () => {

@@ -307,7 +307,7 @@ export const BookStudioView: React.FC = () => {
                 <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <strong>Chapters ({chapters.length})</strong>
-                    <button aria-label="Add chapter" title="Add chapter"
+                    <button data-action="book_writing.createChapter" aria-label="Add chapter" title="Add chapter"
                       type="button"
                       className="dp-btn"
                       onClick={guardAction('action-3', async () => {

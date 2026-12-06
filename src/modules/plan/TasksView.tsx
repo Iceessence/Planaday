@@ -1188,7 +1188,7 @@ export const TasksView: React.FC = () => {
 
       {/* Add Task Form (Progressive Disclosure). Prompt 2.2 (PHONE-02): on a phone it opens from New task as a sheet
           with Cancel and Add always in reach; the same form and handleCreate in every mode. */}
-      {isPhone && <PhoneFab label="New task" showLabel onClick={() => setAddOpen(true)} />}
+      {isPhone && <PhoneFab label="New task" showLabel action="tasks.create" onClick={() => setAddOpen(true)} />}
       <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="New task" dirty={addDirty}
         discardTitle="Discard this task?" onDiscard={resetAddForm}
         footer={requestClose => <>
@@ -1197,7 +1197,7 @@ export const TasksView: React.FC = () => {
             <Plus size={15} /> Add Task
           </button>
         </>}>
-      <form id="dp-task-add-form" className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleCreate)}>
+      <form id="dp-task-add-form" data-action="tasks.create" className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleCreate)}>
         <div className="dp-row">
           <input
             className="dp-input"

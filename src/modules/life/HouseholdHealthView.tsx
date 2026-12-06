@@ -229,12 +229,12 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           4-week rolling formula: <code>minutes × (1 + difficulty × {diffCoeff} + energy × {energyCoeff})</code> · Informational only, zero punitive debt.
         </p>
 
-        {isPhone && <PhoneFab label="Add member" showLabel onClick={() => setAddOpen(true)} />}
+        {isPhone && <PhoneFab label="Add member" showLabel action="household.addMember" onClick={() => setAddOpen(true)} />}
         <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add household member"
           dirty={Boolean(memberName.trim())} discardTitle="Discard this member?" onDiscard={() => setMemberName('')}
           footer={(close) => <DialogActions formId="dp-member-add-form" onCancel={close} saveLabel="Add Member" saveDisabled={!memberName.trim() || Boolean(numInvalid.memberWeight)} />}>
         <form
-          id="dp-member-add-form"
+          id="dp-member-add-form" data-action="household.addMember"
           className={isPhone ? 'dp-stack' : 'dp-row'}
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
@@ -349,12 +349,12 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           {MED_DOSE_OPTIONS.map((opt) => <option key={opt} value={opt} />)}
         </datalist>
 
-        {isPhone && <PhoneFab label="Add medication" showLabel onClick={() => setAddOpen(true)} />}
+        {isPhone && <PhoneFab action="health.addMedication" label="Add medication" showLabel onClick={() => setAddOpen(true)} />}
         <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add medication"
           dirty={Boolean(medName.trim() || medSecondTime)} discardTitle="Discard this medication?" onDiscard={() => { setMedName(''); setMedSecondTime(''); }}
           footer={(close) => <DialogActions formId="dp-med-add-form" onCancel={close} saveLabel="Add Med" saveDisabled={!medName.trim() || medFormInvalid} />}>
         <form
-          id="dp-med-add-form"
+          id="dp-med-add-form" data-action="health.addMedication"
           className="dp-stack"
           style={{ gap: 10 }}
           onSubmit={guardForm('form-2', async (e) => {

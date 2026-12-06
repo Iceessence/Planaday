@@ -296,10 +296,10 @@ export const RecipesView: React.FC = () => {
             Serving Scaler · Appendix B Density Converter · "What Can I Make?" · Hands-Free Cooking Mode
           </p>
         </div>
-        {isPhone && <PhoneFab label="Import or new recipe" onClick={() => setClipperOpen(true)} />}
+        {isPhone && <PhoneFab label="Import or new recipe" action="recipes.create" onClick={() => setClipperOpen(true)} />}
         <div className="dp-row dp-phone-chip-scroll">
           {!isPhone && (
-          <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setClipperOpen(true)}>
+          <button data-action="recipes.create" type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setClipperOpen(true)}>
             <Plus size={14} /> Import / New Recipe
           </button>
           )}

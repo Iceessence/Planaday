@@ -266,7 +266,7 @@ export const ThoughtInboxView: React.FC = () => {
       {/* Large Frictionless Brain Dump Draft. On a phone it stays at the top of the list screen. */}
       {!(isPhone && phoneDetailOpen) && (
       <div className="dp-card dp-stack" style={{ padding: 14 }}>
-        <textarea
+        <textarea data-action="thoughts.capture"
           aria-label="New thought"
           className="dp-textarea"
           style={{ minHeight: 110, fontSize: '1rem' }}

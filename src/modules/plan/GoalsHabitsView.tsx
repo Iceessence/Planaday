@@ -199,12 +199,12 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           Schedule individual milestones onto Calendar without prematurely completing the overall goal.
         </p>
 
-        {isPhone && <PhoneFab label="New goal" showLabel onClick={() => setGoalAddOpen(true)} />}
+        {isPhone && <PhoneFab label="New goal" showLabel action="goals.create" onClick={() => setGoalAddOpen(true)} />}
         <PhoneFormSheet phone={isPhone} open={goalAddOpen} onClose={() => setGoalAddOpen(false)} title="New goal"
           dirty={Boolean(goalTitle.trim())} discardTitle="Discard this goal?" onDiscard={() => setGoalTitle('')}
           footer={(close) => <DialogActions formId="dp-goal-add-form" onCancel={close} saveLabel="Add goal" saveDisabled={!goalTitle.trim()} />}>
         <form
-          id="dp-goal-add-form"
+          id="dp-goal-add-form" data-action="goals.create"
           className="dp-row"
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
@@ -431,12 +431,12 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
         Track consistency with zero punitive overdue language. Excuse travel/rest days anytime.
       </p>
 
-      {isPhone && <PhoneFab label="New habit" showLabel onClick={() => setHabitAddOpen(true)} />}
+      {isPhone && <PhoneFab label="New habit" showLabel action="habits.create" onClick={() => setHabitAddOpen(true)} />}
       <PhoneFormSheet phone={isPhone} open={habitAddOpen} onClose={() => setHabitAddOpen(false)} title="New habit"
         dirty={Boolean(habitTitle.trim())} discardTitle="Discard this habit?" onDiscard={() => setHabitTitle('')}
         footer={(close) => <DialogActions formId="dp-habit-add-form" onCancel={close} saveLabel="Add habit" saveDisabled={!habitTitle.trim() || habitAddBlocked} />}>
       <form
-        id="dp-habit-add-form"
+        id="dp-habit-add-form" data-action="habits.create"
         className="dp-stack"
         onSubmit={guardForm('form-2', async (e) => {
           e.preventDefault();

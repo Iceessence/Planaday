@@ -32,12 +32,11 @@ import { ModalDialog } from '../../Common/ModalDialog';
 import { ListRow, StateMessage, ToggleSwitch } from '../../Common/Mobile';
 import { RegistryIcon } from '../../Common/RegistryIcon';
 import type { CenterTarget } from '../../../core/registry/settingsCenterCategories';
+import { ComputerOptions, GameMenuOptions } from './ShellOptionsPanels';
 
 const PLANNED_NOTE: Partial<Record<PresentationModeId, string>> = {
   minimalist: 'Planned for a later update (Prompt 2.5). Not available yet.',
   custom: 'Planned for a later update (Prompt 2.6). Not available yet.',
-  game_menu: 'Not available in this version.',
-  computer: 'Not available in this version.',
 };
 
 export const modeLabel = (mode: string) => PRESENTATION_MODES.find(candidate => candidate.id === mode)?.label ?? mode;
@@ -77,7 +76,7 @@ export const ConfirmLayoutChange: React.FC<{
 
 // ── Presentation modes ──────────────────────────────────────────────────────────────────────────────────────────────
 
-export const PresentationModesPanel: React.FC<{ onNavigate: (target: CenterTarget) => void }> = ({ onNavigate }) => {
+export const PresentationModesPanel: React.FC<{ onNavigate: (target: CenterTarget) => void; settingId?: string }> = ({ onNavigate, settingId }) => {
   const layout = useLayout();
   const { settings, patchSettings, devicePrefs, patchDevicePrefs } = useApp();
   const [pending, setPending] = useState<{ plan: LayoutChangePlan; title: string } | null>(null);
@@ -159,6 +158,12 @@ export const PresentationModesPanel: React.FC<{ onNavigate: (target: CenterTarge
       </section>
 
       <Recommendations />
+
+      {current.mode === 'computer' ? (
+        <><ComputerOptions settingId={settingId} /><GameMenuOptions settingId={settingId} /></>
+      ) : (
+        <><GameMenuOptions settingId={settingId} /><ComputerOptions settingId={settingId} /></>
+      )}
 
       {(settings.interfaceMode ?? 'advanced') === 'simple' && (
         <section className="dp-card dp-stack" style={{ padding: 14 }}>

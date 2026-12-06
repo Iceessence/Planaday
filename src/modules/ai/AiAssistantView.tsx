@@ -359,7 +359,7 @@ export const AiAssistantView: React.FC = () => {
           </div>
 
           <form className="dp-card dp-stack" style={{ padding: 14, gap: 10 }} onSubmit={handleRunPrompt}>
-            <textarea
+            <textarea data-action="ai_assistant.ask"
               className="dp-textarea"
               rows={4}
               aria-label="AI prompt"

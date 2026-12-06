@@ -14,11 +14,12 @@
 //
 // Nothing here decides what a user may do: capability, permissions and entitlements are unchanged in every mode.
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
 import { PHONE_MODULE_MATRIX } from '../../core/phoneModeMatrix';
 import { ModulePresentationProvider, usePresentationHere, useResolvedModulePresentation } from '../../core/layout/modulePresentation';
 import type { NavView } from '../../core/types';
+import { ActionDispatcher } from './ActionDispatcher';
 import { ModalDialog } from './ModalDialog';
 import { ConfirmSheet } from './Mobile';
 import '../../styles/phone.css';
@@ -40,9 +41,11 @@ export function usePhoneMode(): boolean {
 export const ModuleStage: React.FC<{ view: NavView; children: React.ReactNode }> = ({ view, children }) => {
   const entry = PHONE_MODULE_MATRIX[view];
   const presentation = useResolvedModulePresentation(view);
+  const stageRef = useRef<HTMLDivElement>(null);
   return (
     <ModulePresentationProvider value={presentation}>
       <div
+        ref={stageRef}
         className="dp-module-stage"
         data-view={view}
         data-module={presentation.module}
@@ -51,16 +54,17 @@ export const ModuleStage: React.FC<{ view: NavView; children: React.ReactNode }>
         data-phone-layout={entry?.layout ?? 'list'}
       >
         {children}
+        <ActionDispatcher view={view} rootRef={stageRef} />
       </div>
     </ModulePresentationProvider>
   );
 };
 
 /** A module's primary action on a phone (New chore, New task, ...). Hidden while the on-screen keyboard is open. */
-export const PhoneFab: React.FC<{ label: string; onClick: () => void; icon?: React.ReactNode; showLabel?: boolean }> = ({
-  label, onClick, icon, showLabel = false,
+export const PhoneFab: React.FC<{ label: string; onClick: () => void; icon?: React.ReactNode; showLabel?: boolean; /** Prompt 2.4: the registered action this button performs. */ action?: string }> = ({
+  label, onClick, icon, showLabel = false, action,
 }) => (
-  <button type="button" className={`dp-phone-fab${showLabel ? ' with-label' : ''}`} aria-label={label} onClick={onClick}>
+  <button type="button" className={`dp-phone-fab${showLabel ? ' with-label' : ''}`} aria-label={label} onClick={onClick} data-action={action}>
     {icon ?? <Plus size={24} aria-hidden="true" />}
     {showLabel && <span>{label}</span>}
   </button>

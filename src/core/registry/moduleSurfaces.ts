@@ -85,7 +85,7 @@ export const MODULE_SURFACES: readonly SurfaceElement[] = [
   a('shopping', 'shopping.action.add', 'shopping.add', 'Add item', 'primary', FAB, { essential: true }),
 
   // Diary
-  a('diary', 'diary.action.create', 'diary.create', 'New entry', 'primary', FAB, { essential: true }),
+  a('diary', 'diary.action.create', 'diary.write', 'Write', 'primary', FAB, { essential: true }),
 ];
 
 const BY_ID = new Map(MODULE_SURFACES.map(element => [element.id, element]));

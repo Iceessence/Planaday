@@ -28,6 +28,8 @@ import { filterRecordsByViewScope, isRecordVisibleForProfile } from './recordVis
 import { evaluateAutomations, registerAutomationRuntime } from './automations';
 import { applyStopwatchCommand } from './stopwatchService';
 import { computeLogicalDateIso, ensureTemporal, formatTimeDisplay } from './temporal';
+import { parseSettingsHash } from './settingsCategories';
+import { parseViewHash } from './phoneModeMatrix';
 import { computeGuardedTheme, THEME_PRESETS } from '../data/themes';
 import {
   batchApplyChanges,
@@ -635,7 +637,11 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       const todayNow = computeLogicalDateIso(Date.now(), s.dayBoundaryHour, s.defaultTimeZone);
       setLogicalToday(todayNow);
       setActiveDate(todayNow);
-      if (s.startupView) setActiveViewRaw(s.startupView);
+      // Prompt 2.4: a deep link the app was opened with (`#settings/...`, `#view/<id>`) wins over the start-up view, which
+      // otherwise replaced it as soon as settings loaded.
+      const hash = typeof window === 'undefined' ? '' : window.location.hash;
+      const deepLinked = parseSettingsHash(hash).isSettings || parseViewHash(hash) !== null;
+      if (s.startupView && !deepLinked) setActiveViewRaw(s.startupView);
       setReady(true);
 
       // Load optional device-local overrides + maintenance non-blocking after UI mounts

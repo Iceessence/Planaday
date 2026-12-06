@@ -128,6 +128,7 @@ export const PeriodNavToolbar: React.FC<{
             type="button"
             className={`dp-btn dp-btn-sm ${activeDate !== logicalToday ? 'dp-btn-primary' : ''}`}
             onClick={() => setActiveDate(logicalToday)}
+            data-action={activePeriod === 'calendar' ? 'calendar.goToday' : undefined}
           >
             {activeDate === logicalToday ? 'Today' : 'Return to Today'}
           </button>

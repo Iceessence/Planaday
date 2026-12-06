@@ -434,7 +434,7 @@ export const DocumentScannerView: React.FC = () => {
           </p>
         </div>
         <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => cameraInputRef.current?.click()}>
+          <button data-action="scanner.scan" type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => cameraInputRef.current?.click()}>
             <Camera size={14} /> Camera Capture
           </button>
           <button type="button" className="dp-btn dp-btn-sm" onClick={() => fileInputRef.current?.click()}>

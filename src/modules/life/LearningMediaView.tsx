@@ -79,7 +79,7 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
             pushToast('Added Q&A review card');
           })}
         >
-          <input className="dp-input" placeholder="Question / Prompt…" value={question} onChange={(e) => setQuestion(e.target.value)} />
+          <input data-action="learning.createCard" className="dp-input" placeholder="Question / Prompt…" value={question} onChange={(e) => setQuestion(e.target.value)} />
           <textarea className="dp-textarea" style={{ minHeight: 68 }} placeholder="Answer / Key takeaway…" value={answer} onChange={(e) => setAnswer(e.target.value)} />
           <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Add Review Card</button>

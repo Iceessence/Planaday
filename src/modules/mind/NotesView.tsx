@@ -774,7 +774,7 @@ export const NotesView: React.FC = () => {
             <Camera size={14} /> Scan Physical Note
           </button>
           )}
-          <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={guardAction('action-1', () => handleCreateNote())}>
+          <button data-action="notes.create" type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={guardAction('action-1', () => handleCreateNote())}>
             <FilePlus size={14} /> {simpleMode ? 'Add Note' : 'New Note'}
           </button>
         </div>

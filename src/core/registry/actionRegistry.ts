@@ -66,7 +66,7 @@ export const ACTION_REGISTRY: readonly ActionDefinition[] = [
   // Planning
   create('tasks', 'tasks.create', 'New task', 'tasks', 'plus', 'Add a task with its own editor.', ['add task', 'todo']),
   open('tasks', 'tasks.openToday', 'Tasks due today', 'tasks', 'check-square', 'Open Tasks.'),
-  create('today', 'today.quickAdd', 'Quick add to today', 'today', 'plus', 'Add a task, note or event for today.', ['capture']),
+  create('today', 'today.quickAdd', 'Quick capture', 'today', 'plus', 'Capture a task, note, event or timer in one line.', ['capture', 'quick add']),
   create('calendar', 'calendar.createEvent', 'New event', 'calendar', 'calendar-plus', 'Add an event with the event editor.', ['add event', 'appointment']),
   command('calendar', 'calendar.goToday', 'Go to today', 'calendar', 'calendar', 'Jump the calendar to today.'),
   create('task_calendar', 'task_calendar.scheduleTask', 'Schedule a task', 'task_calendar', 'clock', 'Place a task into a time slot.'),
@@ -84,7 +84,7 @@ export const ACTION_REGISTRY: readonly ActionDefinition[] = [
 
   // Time
   create('time_suite', 'time.createAlarm', 'New alarm', 'alarms', 'alarm', 'Set an alarm.', ['wake up']),
-  create('time_suite', 'time.startTimer', 'Start a timer', 'timers', 'timer', 'Start a countdown timer.', ['countdown']),
+  create('time_suite', 'time.startTimer', 'Start a timer', 'timers', 'timer', 'Name and start a countdown timer.', ['countdown']),
   command('time_suite', 'time.stopwatch', 'Stopwatch', 'stopwatch', 'play', 'Open the stopwatch.', { handled: false, safety: 'safe' }),
   create('countdown', 'countdown.create', 'New countdown', 'countdown', 'hourglass', 'Count down to a date.'),
 
@@ -98,13 +98,13 @@ export const ACTION_REGISTRY: readonly ActionDefinition[] = [
   // Writing
   create('notes', 'notes.create', 'New note', 'notes', 'file-plus', 'Write a note.', ['add note', 'write']),
   create('thoughts', 'thoughts.capture', 'Capture a thought', 'thoughts', 'lightbulb', 'Drop a thought in the inbox.'),
-  create('diary', 'diary.create', 'New diary entry', 'diary', 'book', 'Write today’s entry.', ['journal']),
+  create('diary', 'diary.write', 'Write in the diary', 'diary', 'book', 'Start writing the entry for the selected day.', ['journal', 'diary entry']),
   create('book_writing', 'book_writing.createChapter', 'New chapter', 'book_writing', 'book-open', 'Add a chapter.'),
   create('learning', 'learning.createCard', 'New review card', 'learning', 'graduation-cap', 'Add a flashcard.'),
 
   // Kitchen and money
   create('finance', 'finance.createExpense', 'New expense', 'finance', 'wallet', 'Record an expense.', ['spend', 'payment']),
-  create('receipts', 'receipts.create', 'Add receipt', 'receipts', 'receipt', 'Add a receipt.'),
+  create('receipts', 'receipts.create', 'Capture a receipt', 'receipts', 'receipt', 'Photograph a receipt to review and file it.', ['scan receipt']),
   create('pantry', 'pantry.add', 'Add pantry item', 'pantry', 'package', 'Add something to the pantry.'),
   create('shopping', 'shopping.add', 'Add to shopping list', 'shopping', 'shopping-cart', 'Add an item to the list.', ['grocery']),
   create('meals', 'meals.log', 'Log a meal', 'meals', 'utensils', 'Record a meal.'),
@@ -117,17 +117,17 @@ export const ACTION_REGISTRY: readonly ActionDefinition[] = [
   open('shared', 'shared.open', 'Shared hub', 'shared', 'users', 'Open what you share with others.'),
 
   // Lab, health and reports
-  create('lab', 'lab.inventory.add', 'Add lab inventory', 'lab', 'flask', 'Add an item to lab inventory.'),
-  create('health', 'health.log', 'Log health', 'health', 'heart', 'Record a health entry.'),
+  open('lab', 'lab.open', 'Lab Management', 'lab', 'flask', 'Open samples, inventory, instruments and quality control.', ['laboratory']),
+  create('health', 'health.addMedication', 'Add medication', 'health', 'heart', 'Add a medication with its dose and schedule.', ['medicine', 'pills']),
   open('reports', 'reports.open', 'Reports', 'reports', 'bar-chart', 'Open reports.'),
   create('travel', 'travel.createTrip', 'New trip', 'travel', 'plane', 'Plan a trip.'),
   create('events', 'events.create', 'New life event', 'events', 'cake', 'Add a birthday, anniversary or milestone.'),
 
   // Studio and tools
-  create('spreadsheets', 'spreadsheets.create', 'New spreadsheet', 'spreadsheets', 'table', 'Start a spreadsheet.'),
+  create('spreadsheets', 'spreadsheets.create', 'New spreadsheet', 'spreadsheets', 'table', 'Start a spreadsheet from a template.'),
   create('presentations', 'presentations.create', 'New presentation', 'presentations', 'presentation', 'Start a slide deck.'),
   create('whiteboard', 'whiteboard.create', 'New whiteboard', 'whiteboard', 'pen', 'Start a whiteboard.'),
-  create('code_studio', 'code_studio.create', 'New code file', 'code_studio', 'code', 'Start a code file.'),
+  create('code_studio', 'code_studio.create', 'New code project', 'code_studio', 'code', 'Start a code project.'),
   create('scanner', 'scanner.scan', 'Scan a document', 'scanner', 'scan', 'Scan with the camera.'),
   open('files', 'files.open', 'Files', 'files', 'folder', 'Open your files.'),
   open('calculator', 'calculator.open', 'Calculator', 'calculator', 'calculator', 'Open the calculator.'),

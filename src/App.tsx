@@ -1,16 +1,17 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { AppProvider, useApp } from './core/AppContext';
 import { parseSettingsHash } from './core/settingsCategories';
-import { AppRecoveryBoundary, ModuleBoundary, ShellPartBoundary, type ModuleRecoveryActions } from './components/Common/ErrorBoundaries';
+import { AppRecoveryBoundary, ModuleBoundary, type ModuleRecoveryActions } from './components/Common/ErrorBoundaries';
 import type { NavView } from './core/types';
-import { needsReauthentication } from './core/credentialStore';
-import { db } from './core/db';
 import { Sidebar } from './components/Shell/Sidebar';
 import { TopBar } from './components/Shell/TopBar';
 import { MiniBar } from './components/Shell/MiniBar';
 import { MusicMiniPlayer, NowPlayingPortal } from './components/Shell/MusicMiniPlayer';
 import { MobileNav } from './components/Shell/MobileNav';
+import { openSettingsTab, Part, RecoveryNav, ShellBanners } from './components/Shell/ShellParts';
+import { GameMenuShell } from './components/Shell/GameMenuShell';
+import { ComputerShell } from './components/Shell/ComputerShell';
+import { useGlobalActionHandlers } from './core/registry/globalActions';
 import { ToastStack } from './components/Common/ToastStack';
 import { GlobalAlarmRingModal } from './components/Common/GlobalAlarmRingModal';
 import { QuickCaptureDialog } from './components/Common/QuickCaptureDialog';
@@ -77,39 +78,11 @@ const AiAssistantView = lazy(() => import('./modules/ai/AiAssistantView').then((
 const MusicView = lazy(() => import('./modules/music/MusicView').then((m) => ({ default: m.MusicView })));
 const SoftwareUpdateBootstrap = lazy(() => import('./components/Settings/SoftwareUpdateBootstrap'));
 
-// Prompt 2.0 (KI-114-2): Settings tabs reachable from recovery notices, even when the failing view is Settings itself.
-type RecoverySettingsTab = 'sync' | 'export' | 'updates';
-function openSettingsTab(activeView: NavView, setActiveView: (view: NavView) => void, tab: RecoverySettingsTab) {
-  if (activeView === 'settings') {
-    window.dispatchEvent(new CustomEvent('planaday:open-settings-tab', { detail: tab }));
-    return;
-  }
-  try { window.sessionStorage?.setItem('planaday.pending-settings-tab', tab); } catch { /* session storage is optional */ }
-  setActiveView('settings');
-}
-
 const moduleLabel = (view: NavView) => {
   const text = String(view).replace(/_/g, ' ');
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 };
 
-/** Shown in place of the sidebar or mobile navigation if either fails, so moving around is still possible. */
-const RecoveryNav: React.FC = () => {
-  const { activeView, setActiveView } = useApp();
-  return (
-    <nav className="dp-card dp-row" aria-label="Recovery navigation" data-testid="recovery-nav" style={{ gap: 6, flexWrap: 'wrap', margin: 8, alignSelf: 'start' }}>
-      <span className="dp-muted">The menu could not be shown.</span>
-      <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('home')}>Home</button>
-      <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('today')}>Today</button>
-      <button type="button" className="dp-btn dp-btn-sm" onClick={() => openSettingsTab(activeView, setActiveView, 'sync')}>Settings</button>
-      <button type="button" className="dp-btn dp-btn-sm" onClick={() => window.location.reload()}>Reload app</button>
-    </nav>
-  );
-};
-
-const Part: React.FC<React.PropsWithChildren<{ area: string; fallback?: React.ReactNode }>> = ({ area, fallback = null, children }) => (
-  <ShellPartBoundary area={area} fallback={fallback}>{children}</ShellPartBoundary>
-);
 const ActiveWorkspaceStage: React.FC = () => {
   const { activeView, activeCustomTabId } = useApp();
 
@@ -180,10 +153,10 @@ const ActiveWorkspaceStage: React.FC = () => {
 };
 
 const ShellFrame: React.FC = () => {
-  const { ready, storageHealth, openConflicts, setActiveView, activeView, activeCustomTabId, devicePrefs, patchDevicePrefs, settings, recordsNeedingRepair } = useApp();
+  const { ready, setActiveView, activeView, activeCustomTabId, devicePrefs, patchDevicePrefs, recordsNeedingRepair, presentationMode } = useApp();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(Boolean(devicePrefs.sidebarCollapsed));
+  useGlobalActionHandlers();
   const sidebarWidthPx = Math.max(210, Math.min(340, devicePrefs.sidebarWidthPx ?? 248));
-  const heldAlarmChanges = useLiveQuery(() => db.outbox.filter(op => Boolean(op.alarmRecovery)).count(), [], 0);
   useEffect(() => {
     const syncSettingsHash = () => {
       if (parseSettingsHash(window.location.hash).isSettings) {
@@ -213,6 +186,41 @@ const ShellFrame: React.FC = () => {
     );
   }
 
+  // One module stage in every presentation, so a module's own layout and its drafts are the same in each shell.
+  const main = (
+    <main id="dp-main-content" tabIndex={-1} className="dp-content">
+      <ModuleBoundary key={`${activeView}:${activeCustomTabId ?? ''}`} area={`View: ${activeView}`} moduleLabel={moduleLabel(activeView)} actions={moduleActions}>
+        <Suspense fallback={<div className="dp-card" role="status" style={{ padding: '1.5rem' }}>Loading Planaday studio…</div>}>
+          <ModuleStage view={activeView}><ActiveWorkspaceStage /></ModuleStage>
+        </Suspense>
+      </ModuleBoundary>
+    </main>
+  );
+
+  // Services every presentation keeps: capture, search, commands, updates, the record inspector, alarms and toasts.
+  const globalParts = (
+    <>
+      <Part area="Now playing"><NowPlayingPortal /></Part>
+      <Part area="Quick capture"><QuickCaptureDialog /></Part>
+      <Part area="Search"><GlobalSearchDialog /></Part>
+      <Part area="Command palette"><CommandPalette /></Part>
+      <Part area="Software updates"><Suspense fallback={null}><SoftwareUpdateBootstrap /></Suspense></Part>
+      <Part area="Item inspector"><RecordInspector /></Part>
+      <Part area="Onboarding"><OnboardingModal /></Part>
+      <Part area="Notifications"><ToastStack /></Part>
+      <Part area="Alarm ringing"><GlobalAlarmRingModal /></Part>
+      <Part area="Zen sheet"><ZenSheetOverlay /></Part>
+    </>
+  );
+
+  // Prompt 2.4 (UX-24-H1, UX-24-I1): Game Menu and Computer have their own shells; every other mode uses the classic one.
+  if (presentationMode === 'game_menu') {
+    return <><Part area="Game Menu" fallback={<RecoveryNav />}><GameMenuShell main={main} /></Part>{globalParts}</>;
+  }
+  if (presentationMode === 'computer') {
+    return <><Part area="Computer workspace" fallback={<RecoveryNav />}><ComputerShell main={main} /></Part>{globalParts}</>;
+  }
+
   return (
     <div
       className={`dp-app ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
@@ -235,83 +243,13 @@ const ShellFrame: React.FC = () => {
         <Part area="Top bar"><TopBar /></Part>
         <Part area="Music player"><MusicMiniPlayer slot="topbar" /></Part>
         <Part area="Mini bar"><MiniBar /></Part>
-
-        {recordsNeedingRepair.length > 0 && (
-          <div className="dp-banner" role="alert" data-testid="damaged-items-banner">
-            <span>
-              {recordsNeedingRepair.length} item(s) could not be shown because their stored data is damaged. They are kept safely apart and were not deleted.
-            </span>
-            <button type="button" className="dp-btn dp-btn-sm" onClick={() => openSettingsTab(activeView, setActiveView, 'sync')}>
-              Review
-            </button>
-          </div>
-        )}
-
-        {heldAlarmChanges > 0 && (
-          <div className="dp-banner" role="alert" data-testid="held-alarms-banner">
-            <span>
-              {heldAlarmChanges} restored alarm change(s) are held for your decision. Nothing was switched on or sent.
-            </span>
-            <button type="button" className="dp-btn dp-btn-sm" onClick={() => openSettingsTab(activeView, setActiveView, 'sync')}>
-              Review
-            </button>
-          </div>
-        )}
-
-        {storageHealth?.isNearFull && (
-          <div className="dp-banner danger" role="alert">
-            <span>
-              Storage space is nearly full ({storageHealth.percentUsed.toFixed(1)}% used). Export a ZIP backup or empty Trash to free space.
-            </span>
-            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('settings')}>
-              Manage Storage
-            </button>
-          </div>
-        )}
-
-        {settings?.signedInUserId && needsReauthentication(db.name) && !settings.syncAuthToken && (
-          <div className="dp-banner" role="alert">
-            <span>
-              Sign in again to resume sync. This device could not read its saved sign-in (for example after moving to a new phone). Your planner data and settings are safe here.
-            </span>
-            <button type="button" className="dp-btn dp-btn-sm" onClick={() => setActiveView('settings')}>
-              Sign in
-            </button>
-          </div>
-        )}
-
-        {openConflicts.length > 0 && (
-          <div className="dp-banner" role="alert">
-            <span>
-              {openConflicts.length} offline sync conflict(s) preserved safely — review side-by-side merge.
-            </span>
-            <button type="button" className="dp-btn dp-btn-sm" onClick={() => openSettingsTab(activeView, setActiveView, 'sync')}>
-              Resolve Conflicts
-            </button>
-          </div>
-        )}
-
-        <main id="dp-main-content" tabIndex={-1} className="dp-content">
-          <ModuleBoundary key={`${activeView}:${activeCustomTabId ?? ''}`} area={`View: ${activeView}`} moduleLabel={moduleLabel(activeView)} actions={moduleActions}>
-            <Suspense fallback={<div className="dp-card" role="status" style={{ padding: '1.5rem' }}>Loading Planaday studio…</div>}>
-              <ModuleStage view={activeView}><ActiveWorkspaceStage /></ModuleStage>
-            </Suspense>
-          </ModuleBoundary>
-        </main>
+        <ShellBanners />
+        {main}
         <Part area="Music player"><MusicMiniPlayer slot="bottom" /></Part>
       </div>
 
       <Part area="Mobile navigation" fallback={<RecoveryNav />}><MobileNav /></Part>
-      <Part area="Now playing"><NowPlayingPortal /></Part>
-      <Part area="Quick capture"><QuickCaptureDialog /></Part>
-      <Part area="Search"><GlobalSearchDialog /></Part>
-      <Part area="Command palette"><CommandPalette /></Part>
-      <Part area="Software updates"><Suspense fallback={null}><SoftwareUpdateBootstrap /></Suspense></Part>
-      <Part area="Item inspector"><RecordInspector /></Part>
-      <Part area="Onboarding"><OnboardingModal /></Part>
-      <Part area="Notifications"><ToastStack /></Part>
-      <Part area="Alarm ringing"><GlobalAlarmRingModal /></Part>
-      <Part area="Zen sheet"><ZenSheetOverlay /></Part>
+      {globalParts}
     </div>
   );
 };

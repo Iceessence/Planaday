@@ -1094,7 +1094,7 @@ export const ReceiptsView: React.FC = () => {
                       e.target.value = '';
                     }}
                   />
-                  <button type="button" className="dp-btn dp-btn-primary" onClick={() => cameraInputRef.current?.click()}>
+                  <button type="button" className="dp-btn dp-btn-primary" data-action="receipts.create" onClick={() => cameraInputRef.current?.click()}>
                     <Camera size={15} /> Take Photo
                   </button>
                   <button type="button" className="dp-btn" onClick={() => fileInputRef.current?.click()}>
