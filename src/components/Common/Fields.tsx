@@ -37,8 +37,18 @@ export const FieldWrapper: React.FC<FieldWrapperProps> = ({ label, hideLabel, hi
   const hintId = `${inputId}-hint`;
   const errorId = `${inputId}-error`;
   const describedBy = [hint ? hintId : '', error ? errorId : ''].filter(Boolean).join(' ') || undefined;
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLSpanElement>(null);
+  // Prompt 2.2 (on-screen keyboard): an error that appears while its field still has focus (Done or Enter on the
+  // keyboard) is brought into view. On a small phone with the keyboard open, the message below the field was left
+  // behind a sheet's sticky footer. A field the user has already left is not scrolled to.
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!error || !field || !field.contains(field.ownerDocument.activeElement)) return;
+    errorRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
   return (
-    <div className={`dp-field${error ? ' has-error' : ''}${className ? ` ${className}` : ''}`}>
+    <div ref={fieldRef} className={`dp-field${error ? ' has-error' : ''}${className ? ` ${className}` : ''}`}>
       <label htmlFor={inputId} className={hideLabel ? 'visually-hidden' : 'dp-field-label'}>
         {label}{required && <span aria-hidden="true" className="dp-field-required"> *</span>}
       </label>
@@ -47,7 +57,7 @@ export const FieldWrapper: React.FC<FieldWrapperProps> = ({ label, hideLabel, hi
         {unit && <span className="dp-field-unit">{unit}</span>}
       </div>
       {hint && <span id={hintId} className="dp-field-hint">{hint}</span>}
-      {error && <span id={errorId} className="dp-field-error" role="alert">{error}</span>}
+      {error && <span ref={errorRef} id={errorId} className="dp-field-error" role="alert">{error}</span>}
     </div>
   );
 };

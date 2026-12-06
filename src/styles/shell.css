@@ -305,6 +305,14 @@
   transform: translateY(0.5px);
 }
 
+/* Prompt 2.2: a disabled button looks disabled. Forms hold Save while a value is refused, and that Save looked ready
+   to tap. A pressed toggle that is disabled because it is already selected keeps its selected look. */
+.dp-btn:disabled:not([aria-pressed='true']),
+.dp-icon-btn:disabled:not([aria-pressed='true']) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .dp-btn-primary {
   background: var(--dp-accent);
   color: var(--dp-on-accent);
@@ -452,6 +460,9 @@ dialog.dp-dialog {
   color: var(--dp-ink);
   box-shadow: var(--dp-shadow-float);
   overflow: auto;
+  /* Prompt 2.2: the header and footer are sticky inside this scroll area, so a field or error message scrolled into
+     view (focus, the on-screen keyboard opening, a validation error) is kept clear of both. */
+  scroll-padding-block: 4.5rem 5.5rem;
 }
 
 dialog.dp-dialog.wide {
