@@ -15,9 +15,123 @@
 // QuantityInput, DurationInput, SearchInput, SelectInput, Combobox, CreatableCombobox, MultiSelect and FieldWrapper.
 // Each is a thin variant of the same few pieces. Developer guidance: docs/development-program/INPUT_CONTROLS.md.
 
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import '../../styles/fields.css';
+
+export type EnterActionMode = 'auto' | 'next' | 'done' | 'submit';
+
+function mergeRefs<T>(...refs: Array<React.Ref<T> | undefined>): React.RefCallback<T> {
+  return (node) => {
+    for (const ref of refs) {
+      if (!ref) continue;
+      if (typeof ref === 'function') ref(node);
+      else (ref as React.MutableRefObject<T | null>).current = node;
+    }
+  };
+}
+
+/** True when touch/Phone IME conventions apply (multi-field form IME Done/Next should advance or dismiss, never accidentally submit). */
+export function isTouchOrPhoneImeContext(): boolean {
+  if (typeof document === 'undefined') return false;
+  const { dataset } = document.documentElement;
+  if (dataset.presentation === 'phone' || dataset.keyboardInset === 'true' || dataset.keyboardOpen === 'true') return true;
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    try {
+      if (window.matchMedia('(pointer: coarse)').matches) return true;
+    } catch {
+      // ignore unsupported media queries
+    }
+  }
+  return false;
+}
+
+/** Enabled, visible editable fields inside a <form>, in DOM tab order. */
+export function getFormEditableFields(form: HTMLFormElement): HTMLElement[] {
+  const candidates = Array.from(form.querySelectorAll<HTMLElement>('input, textarea, select'));
+  return candidates.filter((el) => {
+    if ((el as HTMLInputElement).disabled || (el as HTMLInputElement).readOnly) return false;
+    if (el.tabIndex < 0) return false;
+    if (el.tagName === 'INPUT') {
+      const t = (el as HTMLInputElement).type;
+      if (['hidden', 'submit', 'button', 'reset', 'image', 'checkbox', 'radio', 'file', 'color', 'range'].includes(t)) return false;
+    }
+    if (el.closest('[hidden], [aria-hidden="true"]')) return false;
+    return true;
+  });
+}
+
+function resolveAutoEnterKeyHint(
+  el: HTMLInputElement | null,
+  enterAction: EnterActionMode,
+  explicitHint?: React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint'],
+): NonNullable<React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint']> {
+  if (explicitHint) return explicitHint;
+  if (enterAction === 'next') return 'next';
+  if (enterAction === 'done' || enterAction === 'submit') return 'done';
+  const form = el?.form;
+  if (form) {
+    const fields = getFormEditableFields(form);
+    const idx = el ? fields.indexOf(el) : -1;
+    if (fields.length >= 2 && idx >= 0 && idx < fields.length - 1) return 'next';
+  }
+  return 'done';
+}
+
+function applyEnterAction(
+  event: React.KeyboardEvent<HTMLInputElement>,
+  enterAction: EnterActionMode,
+  valid: boolean,
+): void {
+  const input = event.currentTarget;
+  if (!valid) {
+    // Never let an invalid field submit its enclosing form via Enter/IME Done.
+    event.preventDefault();
+    return;
+  }
+  const form = input.form;
+  if (enterAction === 'submit') return;
+  if (enterAction === 'next') {
+    event.preventDefault();
+    if (form) {
+      const fields = getFormEditableFields(form);
+      const idx = fields.indexOf(input);
+      if (idx >= 0 && idx < fields.length - 1) {
+        const next = fields[idx + 1];
+        next.focus();
+        next.scrollIntoView?.({ block: 'nearest' });
+        return;
+      }
+    }
+    input.blur();
+    return;
+  }
+  if (enterAction === 'done') {
+    event.preventDefault();
+    input.blur();
+    return;
+  }
+  // enterAction === 'auto':
+  // Preserve hardware-keyboard Enter-to-submit on desktop, and preserve single-field quick-add submit everywhere.
+  if (!isTouchOrPhoneImeContext()) return;
+  if (!form) {
+    // Standalone inline control on touch/Phone: Done dismisses the soft keyboard after committing.
+    event.preventDefault();
+    input.blur();
+    return;
+  }
+  const fields = getFormEditableFields(form);
+  if (fields.length <= 1) return; // single-field form submits naturally
+  event.preventDefault();
+  const idx = fields.indexOf(input);
+  if (idx >= 0 && idx < fields.length - 1) {
+    const next = fields[idx + 1];
+    next.focus();
+    next.scrollIntoView?.({ block: 'nearest' });
+  } else {
+    input.blur();
+  }
+}
 
 export interface FieldWrapperProps {
   label: React.ReactNode;
@@ -95,26 +209,46 @@ export const TextInput: React.FC<BaseFieldProps & {
   autoComplete?: string;
   maxLength?: number;
   enterKeyHint?: React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint'];
+  enterAction?: EnterActionMode;
   error?: string | null;
   inputRef?: React.Ref<HTMLInputElement>;
 }> = ({ label, hideLabel, hint, required, disabled, readOnly, className, placeholder, name, value, onChange, onCommit, type = 'text',
-  autoComplete = 'off', maxLength, enterKeyHint, error, inputRef }) => (
-  <FieldWrapper label={label} hideLabel={hideLabel} hint={hint} required={required} error={error} className={className}>
-    {({ inputId, describedBy, invalid }) => (
-      <input ref={inputRef} id={inputId} name={name} className="dp-input" type={type} value={value} placeholder={placeholder}
-        disabled={disabled} readOnly={readOnly} required={required} maxLength={maxLength} enterKeyHint={enterKeyHint}
-        autoComplete={type === 'password' ? 'current-password' : autoComplete}
-        autoCorrect={type === 'password' || type === 'email' || type === 'url' ? 'off' : undefined}
-        autoCapitalize={type === 'password' || type === 'email' || type === 'url' ? 'none' : undefined}
-        spellCheck={type === 'password' || type === 'email' || type === 'url' ? false : undefined}
-        inputMode={type === 'email' ? 'email' : type === 'url' ? 'url' : type === 'tel' ? 'tel' : undefined}
-        aria-describedby={describedBy} aria-invalid={invalid || undefined}
-        onChange={event => onChange(event.target.value)}
-        onBlur={event => onCommit?.(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Enter' && onCommit && !event.nativeEvent.isComposing) onCommit(event.currentTarget.value); }} />
-    )}
-  </FieldWrapper>
-);
+  autoComplete = 'off', maxLength, enterKeyHint, enterAction = 'auto', error, inputRef }) => {
+  const localRef = useRef<HTMLInputElement | null>(null);
+  const [resolvedHint, setResolvedHint] = useState<React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint']>(
+    enterKeyHint ?? (enterAction === 'next' ? 'next' : 'done'),
+  );
+  useLayoutEffect(() => {
+    const next = resolveAutoEnterKeyHint(localRef.current, enterAction, enterKeyHint);
+    setResolvedHint(next);
+  }, [enterAction, enterKeyHint]);
+  return (
+    <FieldWrapper label={label} hideLabel={hideLabel} hint={hint} required={required} error={error} className={className}>
+      {({ inputId, describedBy, invalid }) => (
+        <input ref={mergeRefs(localRef, inputRef)} id={inputId} name={name} className="dp-input" type={type} value={value} placeholder={placeholder}
+          disabled={disabled} readOnly={readOnly} required={required} maxLength={maxLength} enterKeyHint={resolvedHint}
+          autoComplete={type === 'password' ? 'current-password' : autoComplete}
+          autoCorrect={type === 'password' || type === 'email' || type === 'url' ? 'off' : undefined}
+          autoCapitalize={type === 'password' || type === 'email' || type === 'url' ? 'none' : undefined}
+          spellCheck={type === 'password' || type === 'email' || type === 'url' ? false : undefined}
+          inputMode={type === 'email' ? 'email' : type === 'url' ? 'url' : type === 'tel' ? 'tel' : undefined}
+          aria-describedby={describedBy} aria-invalid={invalid || undefined}
+          onFocus={event => {
+            const next = resolveAutoEnterKeyHint(event.currentTarget, enterAction, enterKeyHint);
+            event.currentTarget.setAttribute('enterkeyhint', next);
+            if (next !== resolvedHint) setResolvedHint(next);
+          }}
+          onChange={event => onChange(event.target.value)}
+          onBlur={event => onCommit?.(event.target.value)}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+            onCommit?.(event.currentTarget.value);
+            applyEnterAction(event, enterAction, !error);
+          }} />
+      )}
+    </FieldWrapper>
+  );
+};
 
 export const TextArea: React.FC<BaseFieldProps & {
   value: string;
@@ -204,18 +338,29 @@ export interface NumericInputProps extends BaseFieldProps, NumberRules {
   commitOnChange?: boolean;
   /** Prompt 2.2: the keyboard to request when the rules alone do not say (for example decimal for a signed integer). */
   inputMode?: 'numeric' | 'decimal';
+  /** Prompt 2.3: control Android IME Next/Done/Submit behavior; defaults to 'auto' (advance or dismiss in multi-field touch forms, never accidental submit). */
+  enterAction?: EnterActionMode;
+  enterKeyHint?: React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint'];
 }
 
 /** The one numeric field. Integer, decimal, currency, percentage and quantity inputs are thin variants of it. */
 export const NumericInput: React.FC<NumericInputProps> = props => {
   const { label, hideLabel, hint, required, disabled, readOnly, className, placeholder, name, value, onCommit, onValidityChange, unit,
-    prefix, step, commitOnChange = false, inputMode: inputModeOverride, format = (next: number | null) => (next === null ? '' : String(next)), ...rules } = props;
+    prefix, step, commitOnChange = false, inputMode: inputModeOverride, enterAction = 'auto', enterKeyHint,
+    format = (next: number | null) => (next === null ? '' : String(next)), ...rules } = props;
   const { draft, setDraft, editing } = useDraft(value, format);
   const [error, setError] = useState<string | null>(null);
+  const localRef = useRef<HTMLInputElement | null>(null);
+  const [resolvedHint, setResolvedHint] = useState<React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint']>(
+    enterKeyHint ?? (enterAction === 'next' ? 'next' : 'done'),
+  );
   const report = useRef(onValidityChange);
   report.current = onValidityChange;
   // Prompt 2.2: a field that leaves the form (a section collapses, a mode changes) no longer holds its Save.
   useEffect(() => () => report.current?.(true), []);
+  useLayoutEffect(() => {
+    setResolvedHint(resolveAutoEnterKeyHint(localRef.current, enterAction, enterKeyHint));
+  }, [enterAction, enterKeyHint]);
   const decimal = (rules.precision ?? 0) > 0;
   const negative = rules.allowNegative ?? (rules.min ?? 0) < 0;
 
@@ -248,13 +393,18 @@ export const NumericInput: React.FC<NumericInputProps> = props => {
         {step !== undefined && <button type="button" className="dp-field-step" aria-label="Decrease" disabled={disabled || readOnly}
           onClick={() => stepBy(-1)}>−</button>}
         {prefix && <span className="dp-field-prefix" aria-hidden="true">{prefix}</span>}
-        <input id={inputId} name={name} className="dp-input dp-numeric-input" value={draft} placeholder={placeholder}
+        <input ref={localRef} id={inputId} name={name} className="dp-input dp-numeric-input" value={draft} placeholder={placeholder}
           // A text field: the numeric keyboard of `type="number"` has no minus key on many Android keyboards, and
           // number fields rewrite or drop intermediate text such as "-" and "3.".
           type="text" inputMode={inputModeOverride ?? (decimal || negative ? 'decimal' : 'numeric')} autoComplete="off" autoCorrect="off" spellCheck={false}
-          enterKeyHint="done" disabled={disabled} readOnly={readOnly} required={required}
+          enterKeyHint={resolvedHint} disabled={disabled} readOnly={readOnly} required={required}
           aria-describedby={describedBy} aria-invalid={invalid || undefined}
-          onFocus={() => { editing.current = true; }}
+          onFocus={event => {
+            editing.current = true;
+            const next = resolveAutoEnterKeyHint(event.currentTarget, enterAction, enterKeyHint);
+            event.currentTarget.setAttribute('enterkeyhint', next);
+            if (next !== resolvedHint) setResolvedHint(next);
+          }}
           onChange={event => {
             setDraft(event.target.value);
             if (error || commitOnChange) {
@@ -269,8 +419,10 @@ export const NumericInput: React.FC<NumericInputProps> = props => {
           onBlur={event => { editing.current = false; commit(event.currentTarget.value); }}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return;
-            if (event.key === 'Enter') commit(event.currentTarget.value);
-            else if (event.key === 'Escape' && (draft !== format(value) || error)) {
+            if (event.key === 'Enter') {
+              const ok = commit(event.currentTarget.value);
+              applyEnterAction(event, enterAction, ok);
+            } else if (event.key === 'Escape' && (draft !== format(value) || error)) {
               event.stopPropagation();
               setDraft(format(value));
               setError(null);
@@ -413,6 +565,8 @@ export interface ComboboxProps extends BaseFieldProps {
   error?: string | null;
   emptyMessage?: string;
   inputRef?: React.Ref<HTMLInputElement>;
+  enterAction?: EnterActionMode;
+  enterKeyHint?: React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint'];
 }
 
 /**
@@ -421,7 +575,7 @@ export interface ComboboxProps extends BaseFieldProps {
  */
 export const Combobox: React.FC<ComboboxProps> = ({
   label, hideLabel, hint, required, disabled, readOnly, className, placeholder, name, options, value, onSelect, onTextChange, onCreate, createLabel,
-  clearable, error, emptyMessage = 'No matches', inputRef,
+  clearable, error, emptyMessage = 'No matches', inputRef, enterAction = 'auto', enterKeyHint,
 }) => {
   const selected = options.find(option => option.id === value) ?? null;
   const [text, setText] = useState(selected?.label ?? '');
@@ -430,7 +584,14 @@ export const Combobox: React.FC<ComboboxProps> = ({
   const [typed, setTyped] = useState(false);
   const listId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const localInputRef = useRef<HTMLInputElement | null>(null);
+  const [resolvedHint, setResolvedHint] = useState<React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint']>(
+    enterKeyHint ?? (enterAction === 'next' ? 'next' : 'done'),
+  );
   const editing = useRef(false);
+  useLayoutEffect(() => {
+    setResolvedHint(resolveAutoEnterKeyHint(localInputRef.current, enterAction, enterKeyHint));
+  }, [enterAction, enterKeyHint]);
   useEffect(() => {
     if (!editing.current) setText(selected?.label ?? '');
   }, [selected?.id, selected?.label]);
@@ -488,12 +649,17 @@ export const Combobox: React.FC<ComboboxProps> = ({
               close();
             }
           }}>
-          <input ref={inputRef} id={inputId} name={name} className="dp-input" role="combobox" value={text} placeholder={placeholder}
+          <input ref={mergeRefs(localInputRef, inputRef)} id={inputId} name={name} className="dp-input" role="combobox" value={text} placeholder={placeholder}
             disabled={disabled} readOnly={readOnly} required={required} autoComplete="off" autoCorrect="off" spellCheck={false}
-            enterKeyHint="done" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
+            enterKeyHint={resolvedHint} aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
             aria-activedescendant={open && items[activeIndex] ? `${listId}-${activeIndex}` : undefined}
             aria-describedby={describedBy} aria-invalid={invalid || undefined}
-            onFocus={() => { editing.current = true; }}
+            onFocus={event => {
+              editing.current = true;
+              const next = resolveAutoEnterKeyHint(event.currentTarget, enterAction, enterKeyHint);
+              event.currentTarget.setAttribute('enterkeyhint', next);
+              if (next !== resolvedHint) setResolvedHint(next);
+            }}
             onClick={() => { if (!readOnly && !disabled) setOpen(true); }}
             onChange={event => {
               setText(event.target.value);
@@ -511,9 +677,13 @@ export const Combobox: React.FC<ComboboxProps> = ({
               } else if (event.key === 'ArrowUp') {
                 event.preventDefault();
                 setActive(index => Math.max(0, index - 1));
-              } else if (event.key === 'Enter' && open && items.length) {
-                event.preventDefault();
-                void choose(activeIndex);
+              } else if (event.key === 'Enter') {
+                if (open && items.length) {
+                  event.preventDefault();
+                  void choose(activeIndex);
+                } else {
+                  applyEnterAction(event, enterAction, !error);
+                }
               } else if (event.key === 'Escape' && open) {
                 event.preventDefault();
                 event.stopPropagation();

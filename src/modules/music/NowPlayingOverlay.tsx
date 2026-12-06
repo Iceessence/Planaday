@@ -433,6 +433,9 @@ export const NowPlayingOverlay: React.FC = () => {
     if (!musicCfg?.swipeArtworkToSkip || e.touches.length !== 1 ||
         (e.target instanceof Element && e.target.closest('button, input, a, [role="button"]'))) return;
     const t = e.touches[0];
+    // Prompt 2.3: never hijack Android/OS edge-swipe gestures near the left/right screen edges.
+    const edgeGuardPx = 28;
+    if (typeof window !== 'undefined' && (t.clientX < edgeGuardPx || t.clientX > window.innerWidth - edgeGuardPx)) return;
     touchStartRef.current = { x: t.clientX, y: t.clientY, touchId: t.identifier, queueEntryId: track.queueEntryId };
   };
   const handleTouchEnd = (e: React.TouchEvent) => {

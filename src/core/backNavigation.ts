@@ -38,6 +38,7 @@ const layerSteps = new WeakMap<Element, BackStep>();
 let historyDepth = 0;
 let historyBack: (() => void) | null = null;
 let observer: MutationObserver | null = null;
+let rootObserver: MutationObserver | null = null;
 let installed = false;
 let removeInstalledListeners: (() => void) | null = null;
 let nativeEnabled: boolean | null = null;
@@ -63,7 +64,9 @@ function isEditable(element: Element | null): element is HTMLElement {
 }
 
 function keyboardOpen(): boolean {
-  return typeof document !== 'undefined' && document.documentElement.dataset.keyboardOpen === 'true' && isEditable(document.activeElement);
+  if (typeof document === 'undefined') return false;
+  const { dataset } = document.documentElement;
+  return (dataset.keyboardOpen === 'true' || dataset.keyboardInset === 'true') && isEditable(document.activeElement);
 }
 
 function openDomLayers(): Element[] {
@@ -231,6 +234,8 @@ export function installBackNavigation(): void {
   installed = true;
   observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(refreshLayers);
   observer?.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'popover'] });
+  rootObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(scheduleNativeSync);
+  rootObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-keyboard-open', 'data-keyboard-inset'] });
   const onMouseUp = (event: MouseEvent) => {
     if (event.button !== 3) return;
     if (handleBack()) event.preventDefault();
@@ -297,6 +302,8 @@ export function __resetBackNavigationForTests(): void {
   historyBack = null;
   observer?.disconnect();
   observer = null;
+  rootObserver?.disconnect();
+  rootObserver = null;
   removeInstalledListeners?.();
   removeInstalledListeners = null;
   installed = false;
