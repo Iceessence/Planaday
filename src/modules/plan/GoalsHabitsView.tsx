@@ -1,5 +1,5 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, Edit3, Flame, Info, Music2, Plane, Play, Plus, Target, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { evaluateMusicDiscoveryGoal, type EvaluatedMusicGoal } from '../../core/musicPlaylistStats';
@@ -11,9 +11,10 @@ import { scheduleActionOnCalendar } from '../../core/planActions';
 import { addDaysIso } from '../../core/temporal';
 import { createId } from '../../core/db';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { ModalDialog } from '../../components/Common/ModalDialog';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import type { GoalPayload, HabitPayload, LifeRecord } from '../../core/types';
+import { IntegerInput } from '../../components/Common/Fields';
+import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -73,6 +74,23 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
     targetQuantity: number;
   } | null>(null);
   const [editingRoutine, setEditingRoutine] = useState<{ id: string; title: string; stepsText: string } | null>(null);
+
+  // Prompt 2.2 (PHONE-02, S25.04): create forms open as sheets on a phone; edit dialogs keep their draft until it is
+  // saved or the discard is confirmed; number fields hold Save while their draft cannot be saved.
+  const isPhone = usePhoneMode();
+  const [goalAddOpen, setGoalAddOpen] = useState(false);
+  const [habitAddOpen, setHabitAddOpen] = useState(false);
+  const [habitInvalid, setHabitInvalid] = useState<Record<string, boolean>>({});
+  const [editInvalid, setEditInvalid] = useState<Record<string, boolean>>({});
+  const editOriginal = useRef('');
+  const openEditor = <T,>(set: (value: T) => void, value: T) => {
+    editOriginal.current = JSON.stringify(value);
+    setEditInvalid({});
+    set(value);
+  };
+  const isEdited = (value: unknown) => value !== null && JSON.stringify(value) !== editOriginal.current;
+  const habitAddBlocked = Object.values(habitInvalid).some(Boolean);
+  const editBlocked = Object.values(editInvalid).some(Boolean);
 
   // Routine creator
   const [routineTitle, setRoutineTitle] = useState('');
@@ -181,7 +199,12 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           Schedule individual milestones onto Calendar without prematurely completing the overall goal.
         </p>
 
+        {isPhone && <PhoneFab label="New goal" showLabel onClick={() => setGoalAddOpen(true)} />}
+        <PhoneFormSheet phone={isPhone} open={goalAddOpen} onClose={() => setGoalAddOpen(false)} title="New goal"
+          dirty={Boolean(goalTitle.trim())} discardTitle="Discard this goal?" onDiscard={() => setGoalTitle('')}
+          footer={(close) => <DialogActions formId="dp-goal-add-form" onCancel={close} saveLabel="Add goal" saveDisabled={!goalTitle.trim()} />}>
         <form
+          id="dp-goal-add-form"
           className="dp-row"
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
@@ -191,16 +214,21 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
               milestones: [],
             });
             setGoalTitle('');
+            setGoalAddOpen(false);
             pushToast('Goal created', { canUndo: true });
           })}
         >
-          <input className="dp-input" style={{ flex: 2 }} placeholder="New outcome goal…" value={goalTitle} onChange={(e) => setGoalTitle(e.target.value)} />
-          <input type="date" className="dp-input" style={{ width: 'auto' }} value={goalTarget} onChange={(e) => setGoalTarget(e.target.value)} />
+          <input aria-label="Goal title" enterKeyHint="done" className="dp-input" style={{ flex: 2 }} placeholder="New outcome goal…" value={goalTitle} onChange={(e) => setGoalTitle(e.target.value)} />
+          <input aria-label="Target date" type="date" className="dp-input" style={{ width: 'auto' }} value={goalTarget} onChange={(e) => setGoalTarget(e.target.value)} />
+          {!isPhone && (
           <button type="submit" className="dp-btn dp-btn-primary">
             <Plus size={15} /> Add Goal
           </button>
+          )}
         </form>
+        </PhoneFormSheet>
 
+        <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${filteredGoals.length} of ${goals.length}`}>
         <SortFilterBar
           search={ghSearch}
           onSearchChange={setGhSearch}
@@ -218,6 +246,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           shownCount={filteredGoals.length}
           onReset={() => setGhSearch('')}
         />
+        </PhoneDisclosure>
 
         <div className="dp-stack">
           {filteredGoals.map((g) => {
@@ -255,7 +284,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                       className="dp-icon-btn"
                       title="Edit goal"
                       aria-label={`Edit ${g.title}`}
-                      onClick={() => setEditingGoal({ id: g.id, title: g.title, targetDate: g.payload.targetDate || logicalToday })}
+                      onClick={() => openEditor(setEditingGoal, { id: g.id, title: g.title, targetDate: g.payload.targetDate || logicalToday })}
                     >
                       <Edit3 size={14} />
                     </button>
@@ -325,6 +354,8 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                   ))}
                   <div className="dp-row">
                     <input
+                      aria-label={`New milestone for ${g.title}`}
+                      enterKeyHint="done"
                       className="dp-input"
                       style={{ flex: 1 }}
                       placeholder="Add checkable milestone…"
@@ -357,9 +388,12 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           })}
         </div>
 
-        <ModalDialog open={Boolean(editingGoal)} onClose={() => setEditingGoal(null)} title="Edit Goal">
+        <ProtectedDialog open={Boolean(editingGoal)} onClose={() => setEditingGoal(null)} title="Edit Goal"
+          dirty={isEdited(editingGoal)} discardTitle="Discard changes to this goal?"
+          footer={(close) => <DialogActions formId="dp-goal-edit-form" onCancel={close} saveLabel="Save Goal" saveDisabled={!editingGoal?.title.trim()} />}>
           {editingGoal && (
             <form
+              id="dp-goal-edit-form"
               className="dp-stack"
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -381,13 +415,9 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                 <span className="dp-muted">Target Date</span>
                 <input type="date" className="dp-input" value={editingGoal.targetDate} onChange={(e) => setEditingGoal({ ...editingGoal, targetDate: e.target.value })} />
               </label>
-              <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" className="dp-btn" onClick={() => setEditingGoal(null)}>Cancel</button>
-                <button type="submit" className="dp-btn dp-btn-primary">Save Goal</button>
-              </div>
             </form>
           )}
-        </ModalDialog>
+        </ProtectedDialog>
       </div>
     );
   }
@@ -401,11 +431,16 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
         Track consistency with zero punitive overdue language. Excuse travel/rest days anytime.
       </p>
 
+      {isPhone && <PhoneFab label="New habit" showLabel onClick={() => setHabitAddOpen(true)} />}
+      <PhoneFormSheet phone={isPhone} open={habitAddOpen} onClose={() => setHabitAddOpen(false)} title="New habit"
+        dirty={Boolean(habitTitle.trim())} discardTitle="Discard this habit?" onDiscard={() => setHabitTitle('')}
+        footer={(close) => <DialogActions formId="dp-habit-add-form" onCancel={close} saveLabel="Add habit" saveDisabled={!habitTitle.trim() || habitAddBlocked} />}>
       <form
+        id="dp-habit-add-form"
         className="dp-stack"
         onSubmit={guardForm('form-2', async (e) => {
           e.preventDefault();
-          if (!habitTitle.trim()) return;
+          if (!habitTitle.trim() || habitAddBlocked) return;
           await createRecord<HabitPayload>('habit', habitTitle.trim(), {
             scheduleType: habitSchedule,
             weeklyTarget: habitSchedule === 'weekly_target' ? Math.max(1, Math.min(7, habitWeeklyTarget)) : 5,
@@ -415,26 +450,25 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
             logs: {},
           });
           setHabitTitle('');
+          setHabitAddOpen(false);
           pushToast('Habit added', { canUndo: true });
         })}
       >
         <div className="dp-row">
-          <input className="dp-input" style={{ flex: 2 }} placeholder="New gentle habit…" value={habitTitle} onChange={(e) => setHabitTitle(e.target.value)} />
+          <input aria-label="Habit name" enterKeyHint="done" className="dp-input" style={{ flex: 2 }} placeholder="New gentle habit…" value={habitTitle} onChange={(e) => setHabitTitle(e.target.value)} />
           <select aria-label="Schedule" className="dp-select" style={{ width: 'auto' }} value={habitSchedule} onChange={(e) => setHabitSchedule(e.target.value as HabitPayload['scheduleType'])}>
             <option value="daily">Daily</option>
             <option value="weekly_target">Weekly Target (1–7)</option>
             <option value="selected_days">Selected Days</option>
           </select>
           {habitSchedule === 'weekly_target' && (
-            <label className="dp-row" style={{ gap: 4 }}>
-              <input type="number" min={1} max={7} className="dp-input" style={{ width: 58 }} value={habitWeeklyTarget} onChange={(e) => setHabitWeeklyTarget(Math.max(1, Math.min(7, Number(e.target.value) || 1)))} />
-              <span className="dp-muted" style={{ fontSize: '0.8rem' }}>/wk</span>
-            </label>
+            <IntegerInput className="dp-field-xs" label="Times per week" hideLabel unit="/wk" min={1} max={7} value={habitWeeklyTarget}
+              onCommit={(next) => { if (next !== null) setHabitWeeklyTarget(next); }}
+              onValidityChange={(ok) => setHabitInvalid((s) => ({ ...s, weekly: !ok }))} />
           )}
-          <label className="dp-row" style={{ gap: 4 }}>
-            <span className="dp-muted" style={{ fontSize: '0.82rem' }}>Goal:</span>
-            <input type="number" min={1} className="dp-input" style={{ width: 68 }} value={habitTargetQty} onChange={(e) => setHabitTargetQty(Number(e.target.value) || 1)} />
-          </label>
+          <IntegerInput className="dp-field-inline dp-field-xs" label="Goal" min={1} max={100000} value={habitTargetQty}
+            onCommit={(next) => { if (next !== null) setHabitTargetQty(next); }}
+            onValidityChange={(ok) => setHabitInvalid((s) => ({ ...s, quantity: !ok }))} />
           <input list="dp-habit-units" className="dp-input" style={{ width: 96 }} value={habitUnit} onChange={(e) => setHabitUnit(e.target.value)} placeholder="unit…" aria-label="Habit unit" />
           <datalist id="dp-habit-units">
             <option value="min" />
@@ -446,9 +480,11 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
             <option value="miles" />
             <option value="times" />
           </datalist>
-          <button type="submit" className="dp-btn dp-btn-primary">
+          {!isPhone && (
+          <button type="submit" className="dp-btn dp-btn-primary" disabled={habitAddBlocked}>
             <Plus size={15} /> Add Habit
           </button>
+          )}
         </div>
         {habitSchedule === 'selected_days' && (
           <div className="dp-row" style={{ gap: 5 }}>
@@ -471,6 +507,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           </div>
         )}
       </form>
+      </PhoneFormSheet>
 
       <div className="dp-between" style={{ fontSize: '0.82rem', flexWrap: 'wrap', gap: 6 }}>
         <span className="dp-muted">Tap any day chip to mark Done (or toggle Rest/Travel Excuse mode for touchscreens).</span>
@@ -484,6 +521,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
         </button>
       </div>
 
+      <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${filteredHabits.length} of ${habits.length}`}>
       <SortFilterBar
         search={ghSearch}
         onSearchChange={setGhSearch}
@@ -511,6 +549,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           setHabitFilter('all');
         }}
       />
+      </PhoneDisclosure>
 
       <div className="dp-stack">
         {filteredHabits.map((h) => {
@@ -548,7 +587,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                     title="Edit habit"
                     aria-label={`Edit ${h.title}`}
                     onClick={() =>
-                      setEditingHabit({
+                      openEditor(setEditingHabit, {
                         id: h.id,
                         title: h.title,
                         scheduleType: h.payload.scheduleType || 'daily',
@@ -633,6 +672,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
       <div className="dp-section-title" style={{ marginTop: 12 }}>
         <span>Reusable Morning / Evening / Fitness Routines</span>
       </div>
+      <PhoneDisclosure phone={isPhone} label="New routine" summary={`${routines.length} saved`}>
       <form
         className="dp-row"
         onSubmit={guardForm('form-3', async (e) => {
@@ -651,10 +691,11 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           pushToast('Routine saved');
         })}
       >
-        <input className="dp-input" style={{ flex: 1 }} placeholder="Routine name (e.g., Morning Reset)" value={routineTitle} onChange={(e) => setRoutineTitle(e.target.value)} />
-        <input className="dp-input" style={{ flex: 2 }} value={routineSteps} onChange={(e) => setRoutineSteps(e.target.value)} />
+        <input aria-label="Routine name" className="dp-input" style={{ flex: 1 }} placeholder="Routine name (e.g., Morning Reset)" value={routineTitle} onChange={(e) => setRoutineTitle(e.target.value)} />
+        <input aria-label="Routine steps, each with minutes like (5m)" className="dp-input" style={{ flex: 2 }} value={routineSteps} onChange={(e) => setRoutineSteps(e.target.value)} />
         <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save Routine</button>
       </form>
+      </PhoneDisclosure>
       <div className="dp-grid-2">
         {routines.map((rt) => {
           const steps = ((rt.payload as { steps?: Array<{ name: string; minutes: number }> }).steps ?? []);
@@ -681,7 +722,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                     title="Edit routine"
                     aria-label={`Edit ${rt.title}`}
                     onClick={() =>
-                      setEditingRoutine({
+                      openEditor(setEditingRoutine, {
                         id: rt.id,
                         title: rt.title,
                         stepsText: steps.map((s) => `${s.name} (${s.minutes}m)`).join(', '),
@@ -707,13 +748,16 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           })}
         </div>
 
-        <ModalDialog open={Boolean(editingHabit)} onClose={() => setEditingHabit(null)} title="Edit Habit">
+        <ProtectedDialog open={Boolean(editingHabit)} onClose={() => setEditingHabit(null)} title="Edit Habit"
+          dirty={isEdited(editingHabit)} discardTitle="Discard changes to this habit?"
+          footer={(close) => <DialogActions formId="dp-habit-edit-form" onCancel={close} saveLabel="Save Habit" saveDisabled={!editingHabit?.title.trim() || editBlocked} />}>
           {editingHabit && (
             <form
+              id="dp-habit-edit-form"
               className="dp-stack"
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (!editingHabit.title.trim()) return;
+                if (!editingHabit.title.trim() || editBlocked) return;
                 await updateRecord<HabitPayload>(editingHabit.id, (c) => ({
                   ...c,
                   title: editingHabit.title.trim(),
@@ -730,18 +774,22 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                 pushToast('Updated habit', { canUndo: true });
               }}
             >
-              <input className="dp-input" value={editingHabit.title} onChange={(e) => setEditingHabit({ ...editingHabit, title: e.target.value })} placeholder="Habit name" />
+              <input aria-label="Habit name" className="dp-input" value={editingHabit.title} onChange={(e) => setEditingHabit({ ...editingHabit, title: e.target.value })} placeholder="Habit name" />
               <div className="dp-row">
-                <select className="dp-select" style={{ width: 'auto' }} value={editingHabit.scheduleType} onChange={(e) => setEditingHabit({ ...editingHabit, scheduleType: e.target.value as HabitPayload['scheduleType'] })}>
+                <select aria-label="Schedule" className="dp-select" style={{ width: 'auto' }} value={editingHabit.scheduleType} onChange={(e) => setEditingHabit({ ...editingHabit, scheduleType: e.target.value as HabitPayload['scheduleType'] })}>
                   <option value="daily">Daily</option>
                   <option value="weekly_target">Weekly Target (1–7)</option>
                   <option value="selected_days">Selected Days</option>
                 </select>
                 {editingHabit.scheduleType === 'weekly_target' && (
-                  <input type="number" min={1} max={7} className="dp-input" style={{ width: 68 }} value={editingHabit.weeklyTarget} onChange={(e) => setEditingHabit({ ...editingHabit, weeklyTarget: Math.max(1, Math.min(7, Number(e.target.value) || 1)) })} />
+                  <IntegerInput className="dp-field-xs" label="Times per week" hideLabel unit="/wk" min={1} max={7} value={editingHabit.weeklyTarget}
+                    onCommit={(next) => { if (next !== null) setEditingHabit((cur) => (cur ? { ...cur, weeklyTarget: next } : cur)); }}
+                    onValidityChange={(ok) => setEditInvalid((s) => ({ ...s, weekly: !ok }))} />
                 )}
-                <input type="number" min={1} className="dp-input" style={{ width: 76 }} value={editingHabit.targetQuantity} onChange={(e) => setEditingHabit({ ...editingHabit, targetQuantity: Math.max(1, Number(e.target.value) || 1) })} />
-                <input className="dp-input" style={{ width: 96 }} value={editingHabit.unit} onChange={(e) => setEditingHabit({ ...editingHabit, unit: e.target.value })} placeholder="unit" />
+                <IntegerInput className="dp-field-inline dp-field-xs" label="Goal" min={1} max={100000} value={editingHabit.targetQuantity}
+                  onCommit={(next) => { if (next !== null) setEditingHabit((cur) => (cur ? { ...cur, targetQuantity: next } : cur)); }}
+                  onValidityChange={(ok) => setEditInvalid((s) => ({ ...s, quantity: !ok }))} />
+                <input aria-label="Unit" className="dp-input" style={{ width: 96 }} value={editingHabit.unit} onChange={(e) => setEditingHabit({ ...editingHabit, unit: e.target.value })} placeholder="unit" />
               </div>
               {editingHabit.scheduleType === 'selected_days' && (
                 <div className="dp-row" style={{ gap: 5 }}>
@@ -765,17 +813,16 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                   })}
                 </div>
               )}
-              <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" className="dp-btn" onClick={() => setEditingHabit(null)}>Cancel</button>
-                <button type="submit" className="dp-btn dp-btn-primary">Save Habit</button>
-              </div>
             </form>
           )}
-        </ModalDialog>
+        </ProtectedDialog>
 
-        <ModalDialog open={Boolean(editingRoutine)} onClose={() => setEditingRoutine(null)} title="Edit Routine">
+        <ProtectedDialog open={Boolean(editingRoutine)} onClose={() => setEditingRoutine(null)} title="Edit Routine"
+          dirty={isEdited(editingRoutine)} discardTitle="Discard changes to this routine?"
+          footer={(close) => <DialogActions formId="dp-routine-edit-form" onCancel={close} saveLabel="Save Routine" saveDisabled={!editingRoutine?.title.trim()} />}>
           {editingRoutine && (
             <form
+              id="dp-routine-edit-form"
               className="dp-stack"
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -797,15 +844,11 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
                 pushToast('Updated routine', { canUndo: true });
               }}
             >
-              <input className="dp-input" value={editingRoutine.title} onChange={(e) => setEditingRoutine({ ...editingRoutine, title: e.target.value })} placeholder="Routine name" />
-              <textarea className="dp-textarea" value={editingRoutine.stepsText} onChange={(e) => setEditingRoutine({ ...editingRoutine, stepsText: e.target.value })} placeholder="Step 1 (5m), Step 2 (10m)…" />
-              <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" className="dp-btn" onClick={() => setEditingRoutine(null)}>Cancel</button>
-                <button type="submit" className="dp-btn dp-btn-primary">Save Routine</button>
-              </div>
+              <input aria-label="Routine name" className="dp-input" value={editingRoutine.title} onChange={(e) => setEditingRoutine({ ...editingRoutine, title: e.target.value })} placeholder="Routine name" />
+              <textarea aria-label="Routine steps" className="dp-textarea" value={editingRoutine.stepsText} onChange={(e) => setEditingRoutine({ ...editingRoutine, stepsText: e.target.value })} placeholder="Step 1 (5m), Step 2 (10m)…" />
             </form>
           )}
-        </ModalDialog>
+        </ProtectedDialog>
       </div>
     );
   };

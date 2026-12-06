@@ -9,6 +9,8 @@
 //                    unsaved-change protection on Back, swipe, Escape and Cancel; elsewhere it renders the form inline
 //   PhoneDisclosure  progressive disclosure: on a phone a secondary block (filters, analytics, display settings)
 //                    collapses under one labelled row; elsewhere it renders as it always did
+//   ProtectedDialog  an edit dialog in every presentation (a sheet on a phone) that asks before discarding a draft
+//   DialogActions    sticky Cancel and Save for a form in a dialog, submitting the caller's own form by id
 //
 // Nothing here decides what a user may do: capability, permissions and entitlements are unchanged in every mode.
 
@@ -71,21 +73,37 @@ export interface PhoneFormSheetProps {
  * On a phone, a create or edit form in a bottom sheet. The form element and its handlers are the caller's own, so
  * validation and saving are unchanged; closing with unsaved changes asks first, and Back never loses a draft.
  */
-export const PhoneFormSheet: React.FC<PhoneFormSheetProps> = ({
-  phone, open, onClose, title, dirty = false, footer, subtitle, discardTitle = 'Discard changes?', onDiscard, children,
+export const PhoneFormSheet: React.FC<PhoneFormSheetProps> = ({ phone, children, ...dialog }) => {
+  if (!phone) return <>{children}</>;
+  return <ProtectedDialog {...dialog} sheet><div className="dp-phone-form-sheet">{children}</div></ProtectedDialog>;
+};
+
+export interface ProtectedDialogProps extends Omit<PhoneFormSheetProps, 'phone'> {
+  /** Show as a bottom sheet. Defaults to Phone Mode; every dialog is a sheet on a phone anyway (phone.css). */
+  sheet?: boolean;
+  wide?: boolean;
+}
+
+/**
+ * Prompt 2.2 (S25.08): an edit dialog that never loses a draft. Cancel, the close button, Escape, a swipe and system
+ * Back all ask before discarding unsaved changes, in every presentation. Footer actions stay visible (sticky).
+ */
+export const ProtectedDialog: React.FC<ProtectedDialogProps> = ({
+  open, onClose, title, dirty = false, footer, subtitle, discardTitle = 'Discard changes?', onDiscard, sheet, wide, children,
 }) => {
+  const phone = usePhoneMode();
   const [confirming, setConfirming] = useState(false);
   useEffect(() => { if (!open) setConfirming(false); }, [open]);
-  if (!phone) return <>{children}</>;
   const requestClose = () => {
     if (dirty) setConfirming(true);
     else onClose();
   };
   return (
     <>
-      <ModalDialog open={open} onClose={requestClose} title={title} sheet footer={typeof footer === 'function' ? footer(requestClose) : footer}>
+      <ModalDialog open={open} onClose={requestClose} title={title} sheet={sheet ?? phone} wide={wide}
+        footer={typeof footer === 'function' ? footer(requestClose) : footer}>
         {subtitle && <div className="dp-sheet-subtitle">{subtitle}</div>}
-        <div className="dp-phone-form-sheet">{children}</div>
+        {children}
       </ModalDialog>
       <ConfirmSheet open={confirming} title={discardTitle} message="Your changes in this form have not been saved."
         confirmLabel="Discard" cancelLabel="Keep editing"
@@ -94,6 +112,28 @@ export const PhoneFormSheet: React.FC<PhoneFormSheetProps> = ({
     </>
   );
 };
+
+/**
+ * Sticky Cancel and Save for a form shown in a dialog or sheet. The Save button submits the form by id, so the form's
+ * own onSubmit (validation, guards, saving) is unchanged.
+ */
+export const DialogActions: React.FC<{
+  formId: string;
+  onCancel: () => void;
+  saveLabel: React.ReactNode;
+  cancelLabel?: string;
+  saveDisabled?: boolean;
+  /** Extra actions on the leading side (Delete, Duplicate). */
+  leading?: React.ReactNode;
+}> = ({ formId, onCancel, saveLabel, cancelLabel = 'Cancel', saveDisabled = false, leading }) => (
+  <div className="dp-between" style={{ width: '100%', gap: 8, flexWrap: 'wrap' }}>
+    {leading ?? <span />}
+    <div className="dp-row" style={{ gap: 8 }}>
+      <button type="button" className="dp-btn" onClick={onCancel}>{cancelLabel}</button>
+      <button type="submit" form={formId} className="dp-btn dp-btn-primary" disabled={saveDisabled}>{saveLabel}</button>
+    </div>
+  </div>
+);
 
 /**
  * Progressive disclosure on a phone: the block collapses under one labelled row that shows a summary of what is

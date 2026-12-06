@@ -70,6 +70,7 @@ export const ToastStack: React.FC = React.memo(() => {
       className="dp-toast-stack"
       role="region"
       aria-label="Notifications"
+      data-back="ignore"
       {...(SUPPORTS_POPOVER ? ({ popover: 'manual' } as Record<string, string>) : {})}
     >
       {toasts.map((t) => (

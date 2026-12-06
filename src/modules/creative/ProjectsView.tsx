@@ -19,6 +19,8 @@ import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor'
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { evaluateMathExpression } from '../../core/mathEngine';
 import type { LifeRecord } from '../../core/types';
+import { usePhoneMode } from '../../components/Common/PhoneLayout';
+import { useBackHandler } from '../../core/backNavigation';
 
 interface ProjectPayload {
   template: string;
@@ -103,6 +105,12 @@ export const ProjectsView: React.FC = () => {
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
   const [tab, setTab] = useState<'projects' | 'custom_types'>('projects');
+  // Prompt 2.2 (PHONE-02): on a phone the project list and the open project are separate screens; Back returns.
+  const isPhone = usePhoneMode();
+  const [phoneProjectOpen, setPhoneProjectOpen] = useState(false);
+  useBackHandler(isPhone && tab === 'projects' && phoneProjectOpen, 'detail', () => setPhoneProjectOpen(false));
+  const showProjectList = !isPhone || !phoneProjectOpen;
+  const showProjectDetail = !isPhone || phoneProjectOpen;
   useEffect(() => {
     if (recordToOpen?.type !== 'project') return;
     setTab('projects');
@@ -251,16 +259,17 @@ export const ProjectsView: React.FC = () => {
 
       {tab === 'projects' && (
         <div className="dp-studio-split">
+          {showProjectList && (
           <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <input className="dp-input" placeholder="New project title..." value={newProjName} onChange={(e) => setNewProjName(e.target.value)} />
-            <select className="dp-select" value={newProjTpl} onChange={(e) => setNewProjTpl(e.target.value)}>
+            <input aria-label="New project title" className="dp-input" placeholder="New project title..." value={newProjName} onChange={(e) => setNewProjName(e.target.value)} />
+            <select aria-label="Project template" className="dp-select" value={newProjTpl} onChange={(e) => setNewProjTpl(e.target.value)}>
               {PROJECT_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
-            <button type="button" className="dp-btn dp-btn-primary" onClick={() => void createProject(null)}>
+            <button type="button" className="dp-btn dp-btn-primary" onClick={() => { void createProject(null).then(() => { if (isPhone) setPhoneProjectOpen(true); }); }}>
               <Plus size={14} /> Create Project
             </button>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.3rem', maxHeight: 460, overflowY: 'auto' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.3rem', maxHeight: isPhone ? undefined : 460, overflowY: isPhone ? undefined : 'auto' }}>
               {projects.map((p) => {
                 const pl = p.payload as ProjectPayload;
                 const doneCount = (pl.milestones ?? []).filter((m) => m.done).length;
@@ -268,8 +277,13 @@ export const ProjectsView: React.FC = () => {
                 return (
                   <div
                     key={p.id}
-                    onClick={() => setSelectedProjectId(p.id)}
+                    role="button"
+                    tabIndex={0}
+                    aria-current={p.id === activeProj?.id ? 'true' : undefined}
+                    onClick={() => { setSelectedProjectId(p.id); setPhoneProjectOpen(true); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedProjectId(p.id); setPhoneProjectOpen(true); } }}
                     style={{
+                      minHeight: isPhone ? 48 : undefined,
                       padding: '0.5rem 0.65rem',
                       marginLeft: pl.parentProjectId ? 14 : 0,
                       borderRadius: 'var(--dp-radius)',
@@ -286,11 +300,18 @@ export const ProjectsView: React.FC = () => {
               })}
             </div>
           </div>
+          )}
 
-          {activeProj && projPayload ? (
+          {!showProjectDetail ? null : activeProj && projPayload ? (
             <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+              {isPhone && (
+                <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setPhoneProjectOpen(false)}>
+                  ← All projects
+                </button>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <SafeInput
+                  aria-label="Project title"
                   className="dp-input"
                   recordKey={`project-title:${activeProj.id}`}
                   externalValue={activeProj.title}
@@ -299,6 +320,7 @@ export const ProjectsView: React.FC = () => {
                 />
                 <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
                   <select
+                    aria-label="Project stage"
                     className="dp-select"
                     value={projPayload.stage}
                     onChange={(e) => void mutateProject((p) => ({ ...p, stage: e.target.value as ProjectPayload['stage'] }))}
@@ -318,9 +340,11 @@ export const ProjectsView: React.FC = () => {
                   <button
                     type="button"
                     className="dp-btn"
+                    aria-label="Move project to Trash"
                     onClick={guardAction('action-1', async () => {
                       await softDeleteRecord(activeProj.id);
                       setSelectedProjectId(null);
+                      setPhoneProjectOpen(false);
                       pushToast('Moved project to Trash', { tone: 'info' });
                     })}
                   >

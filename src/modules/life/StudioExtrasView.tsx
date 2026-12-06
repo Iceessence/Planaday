@@ -13,6 +13,9 @@ import { addDaysIso } from '../../core/temporal';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { THEME_PRESETS } from '../../data/themes';
 import type { DiaryPayload, LifeRecord } from '../../core/types';
+import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { IntegerInput } from '../../components/Common/Fields';
+import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 
 const BUILTIN_CONTEXT_MODES = [
   { id: 'work', name: 'Work Focus', theme: 'crisp-minimal', lowEnergy: false, desc: 'Clean graph grid + Work modules prioritized' },
@@ -28,7 +31,10 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
   const { settings, patchSettings, records, logicalToday, pushToast, setActiveView } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'danger' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
-
+  // Prompt 2.2 (PHONE-02): Phone layouts for Spaces, Rituals and the rule builder.
+  const isPhone = usePhoneMode();
+  const [spaceAddOpen, setSpaceAddOpen] = useState(false);
+  const [ruleThresholdValid, setRuleThresholdValid] = useState(true);
 
   // Custom Spaces state
   const [spaceTitle, setSpaceTitle] = useState('');
@@ -109,22 +115,29 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
           Create dedicated personal spaces scoped to Day, Week, Month, Year, Ongoing, or All Views with notes & checklists.
         </p>
 
+        {isPhone && <PhoneFab label="New space" showLabel onClick={() => setSpaceAddOpen(true)} />}
+        <PhoneFormSheet phone={isPhone} open={spaceAddOpen} onClose={() => setSpaceAddOpen(false)} title="New space"
+          dirty={Boolean(spaceTitle.trim())} discardTitle="Discard this space?" onDiscard={() => setSpaceTitle('')}
+          footer={(close) => <DialogActions formId="dp-space-add-form" onCancel={close} saveLabel="Create space" saveDisabled={!spaceTitle.trim()} />}>
         <form
+          id="dp-space-add-form"
           className="dp-row"
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
             if (!spaceTitle.trim()) return;
             await createRecord('custom_space', spaceTitle.trim(), { scope: spaceScope, notes: '', checklist: [] });
             setSpaceTitle('');
+            setSpaceAddOpen(false);
             pushToast('Created Custom Space');
           })}
         >
-          <input className="dp-input" style={{ flex: 2 }} placeholder="Space name (e.g., Q4 Garden Plan)" value={spaceTitle} onChange={(e) => setSpaceTitle(e.target.value)} />
+          <input aria-label="Space name" enterKeyHint="done" className="dp-input" style={{ flex: 2 }} placeholder="Space name (e.g., Q4 Garden Plan)" value={spaceTitle} onChange={(e) => setSpaceTitle(e.target.value)} />
           <select aria-label="Scope" className="dp-select" style={{ width: 'auto' }} value={spaceScope} onChange={(e) => setSpaceScope(e.target.value as typeof spaceScope)}>
             {(['Day', 'Week', 'Month', 'Year', 'Ongoing', 'All Views'] as const).map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
-          <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Create Space</button>
+          {!isPhone && <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Create Space</button>}
         </form>
+        </PhoneFormSheet>
 
         <div className="dp-grid-2">
           {spaces.map((sp) => {
@@ -149,11 +162,16 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
                     </button>
                   </div>
                 </div>
-                <textarea
+                {/* Prompt 2.2 (S25.04): buffered, IME-safe autosave instead of a database write on every keystroke. */}
+                <SafeTextarea
+                  aria-label={`${sp.title} notes`}
                   className="dp-textarea"
                   placeholder="Space notes, lists, and tracker blocks…"
-                  value={p.notes ?? ''}
-                  onChange={(e) => void updateRecord(sp.id, (c) => ({ ...c, payload: { ...c.payload, notes: e.target.value } }), { skipUndo: true })}
+                  recordKey={`space-notes:${sp.id}`}
+                  externalValue={p.notes ?? ''}
+                  onCommit={async (notes) => {
+                    await updateRecord(sp.id, (c) => ({ ...c, payload: { ...c.payload, notes } }), { skipUndo: true });
+                  }}
                 />
                 <div className="dp-stack" style={{ gap: 4 }}>
                   <strong style={{ fontSize: '0.8rem' }}>Checklist ({items.filter((x) => x.done).length}/{items.length})</strong>
@@ -197,6 +215,8 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
                   ))}
                   <div className="dp-row" style={{ gap: 4 }}>
                     <input
+                      aria-label={`Add checklist item to ${sp.title}`}
+                      enterKeyHint="done"
                       className="dp-input"
                       style={{ flex: 1, fontSize: '0.82rem', padding: '4px 8px' }}
                       placeholder="Add checklist item…"
@@ -279,7 +299,9 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
           <LayoutDashboard size={20} style={{ verticalAlign: '-3px' }} /> Planning Rituals, Context Modes & Layout Builder
         </h2>
 
-        {/* 1-Tap Context Modes (Section 14.05) */}
+        {/* 1-Tap Context Modes (Section 14.05). Prompt 2.2: on a phone the rituals come first and these fold away. */}
+        <PhoneDisclosure phone={isPhone} label="Context modes"
+          summary={BUILTIN_CONTEXT_MODES.find((cm) => cm.id === settings.activeContextModeId)?.name ?? 'None active'}>
         <div className="dp-card dp-stack">
           <h4>1-Tap Context Modes (Swap Theme, Modules & Calm Layout Simultaneously)</h4>
           <div className="dp-grid-3">
@@ -314,6 +336,7 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
             ))}
           </div>
         </div>
+        </PhoneDisclosure>
 
         {/* Guided 2-3 Minute Planning Rituals (Section 14.06) */}
         <div className="dp-card dp-stack">
@@ -344,6 +367,7 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
         </div>
 
         {/* Home & Today Layout Builder */}
+        <PhoneDisclosure phone={isPhone} label="Home layout" summary={`${settings.homeWidgets.length} widgets`}>
         <div className="dp-card dp-stack">
           <h4>Layout Builder — Reorder Home Dashboard Widgets</h4>
           <div className="dp-stack" style={{ gap: 6 }}>
@@ -351,13 +375,14 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
               <div key={w} className="dp-between" style={{ padding: '6px 10px', background: 'var(--dp-surface-2)', borderRadius: 6 }}>
                 <strong style={{ textTransform: 'capitalize' }}>{w.replace('_', ' ')}</strong>
                 <div className="dp-row">
-                  <button type="button" className="dp-btn dp-btn-sm" disabled={idx === 0} onClick={() => moveWidget(idx, -1)}>↑</button>
-                  <button type="button" className="dp-btn dp-btn-sm" disabled={idx === settings.homeWidgets.length - 1} onClick={() => moveWidget(idx, 1)}>↓</button>
+                  <button type="button" className="dp-btn dp-btn-sm" aria-label={`Move ${w.replace('_', ' ')} up`} disabled={idx === 0} onClick={() => moveWidget(idx, -1)}>↑</button>
+                  <button type="button" className="dp-btn dp-btn-sm" aria-label={`Move ${w.replace('_', ' ')} down`} disabled={idx === settings.homeWidgets.length - 1} onClick={() => moveWidget(idx, 1)}>↓</button>
                 </div>
               </div>
             ))}
           </div>
         </div>
+        </PhoneDisclosure>
       </div>
     );
   }
@@ -457,7 +482,7 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
           className="dp-stack"
           onSubmit={guardForm('form-2', async (e) => {
             e.preventDefault();
-            if (!ruleTitle.trim()) return;
+            if (!ruleTitle.trim() || !ruleThresholdValid) return;
             await createRecord<AutomationRulePayload>('automation_rule', ruleTitle.trim(), {
               enabled: true,
               trigger: ruleTrigger,
@@ -469,24 +494,22 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
           })}
         >
           <div className="dp-row">
-            <input className="dp-input" style={{ flex: 2 }} value={ruleTitle} onChange={(e) => setRuleTitle(e.target.value)} placeholder="Rule name…" />
+            <input aria-label="Rule name" className="dp-input" style={{ flex: 2 }} value={ruleTitle} onChange={(e) => setRuleTitle(e.target.value)} placeholder="Rule name…" />
             <select aria-label="When trigger" className="dp-select" style={{ width: 'auto' }} value={ruleTrigger} onChange={(e) => setRuleTrigger(e.target.value as AutomationTrigger)}>
               <option value="alarm_dismissed">When: Alarm dismissed</option>
               <option value="pantry_staple_zero">When: Pantry staple hits ≤</option>
               <option value="focus_timer_ended">When: Focus timer ends</option>
               <option value="med_low_stock">When: Med drops ≤</option>
             </select>
-            <label className="dp-row" style={{ gap: 4 }}>
-              <input type="number" className="dp-input" style={{ width: 68 }} value={ruleThreshold} onChange={(e) => setRuleThreshold(Number(e.target.value) || 0)} title="Threshold" />
-              <span className="dp-muted" style={{ fontSize: '0.8rem' }}>units</span>
-            </label>
+            <IntegerInput className="dp-field-xs" label="Threshold" hideLabel unit="units" min={0} max={100000} value={ruleThreshold}
+              onCommit={(next) => { if (next !== null) setRuleThreshold(next); }} onValidityChange={setRuleThresholdValid} />
             <select aria-label="Then action" className="dp-select" style={{ width: 'auto' }} value={ruleAction} onChange={(e) => setRuleAction(e.target.value as AutomationAction)}>
               <option value="open_morning_kickoff">Then: Open Morning Kickoff</option>
               <option value="add_to_grocery_list">Then: Add to Grocery List</option>
               <option value="create_refill_task">Then: Create Refill Task</option>
               <option value="prompt_break_timer">Then: Log Minutes & Prompt Break</option>
             </select>
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save Rule</button>
+            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={!ruleThresholdValid}>Save Rule</button>
           </div>
         </form>
 
@@ -516,6 +539,7 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
               </button>
               <input
                 type="checkbox"
+                aria-label={`Enable ${r.title}`}
                 checked={r.payload.enabled}
                 onChange={(e) => void updateRecord<AutomationRulePayload>(r.id, (c) => ({ ...c, payload: { ...c.payload, enabled: e.target.checked } }))}
               />
@@ -548,10 +572,15 @@ export const StudioExtrasView: React.FC<{ mode: 'spaces' | 'rituals' | 'insights
         {settings.aiEnabled && (
           <div className="dp-stack">
             <div className="dp-row">
-              <input className="dp-input" style={{ flex: 2 }} value={settings.aiEndpoint} onChange={(e) => void patchSettings({ aiEndpoint: e.target.value })} placeholder="Ollama endpoint e.g. http://localhost:11434" />
-              <input className="dp-input" style={{ flex: 1 }} value={settings.aiModel} onChange={(e) => void patchSettings({ aiModel: e.target.value })} placeholder="Model name (e.g. llama3.2)" />
+              {/* Prompt 2.2 (S25.04): saved on blur instead of a settings write on every keystroke. */}
+              <SafeInput aria-label="AI endpoint" type="url" inputMode="url" autoComplete="off" className="dp-input" style={{ flex: 2 }}
+                recordKey="settings:aiEndpoint" externalValue={settings.aiEndpoint}
+                onCommit={async (aiEndpoint) => { await patchSettings({ aiEndpoint }); }} placeholder="Ollama endpoint e.g. http://localhost:11434" />
+              <SafeInput aria-label="AI model" autoComplete="off" className="dp-input" style={{ flex: 1 }}
+                recordKey="settings:aiModel" externalValue={settings.aiModel}
+                onCommit={async (aiModel) => { await patchSettings({ aiModel }); }} placeholder="Model name (e.g. llama3.2)" />
             </div>
-            <textarea className="dp-textarea" placeholder="Paste rough thoughts or messy recipe text for a user-confirmed cleanup suggestion…" value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} />
+            <textarea aria-label="Text for the AI suggestion" className="dp-textarea" placeholder="Paste rough thoughts or messy recipe text for a user-confirmed cleanup suggestion…" value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} />
             <button
               type="button"
               className="dp-btn dp-btn-primary dp-btn-sm"

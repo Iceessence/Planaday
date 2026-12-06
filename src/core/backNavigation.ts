@@ -70,7 +70,9 @@ function openDomLayers(): Element[] {
   if (typeof document === 'undefined') return [];
   const found: Element[] = [...document.querySelectorAll('dialog[open]')];
   try {
-    found.push(...document.querySelectorAll('[popover]:popover-open'));
+    // Prompt 2.2: notifications (the toast stack) sit in the top layer but are not something Back closes, so a toast
+    // shown after saving never swallows the next Back press. They are marked data-back="ignore".
+    found.push(...document.querySelectorAll('[popover]:popover-open:not([data-back="ignore"])'));
   } catch {
     // Older engines without :popover-open have no popovers to close.
   }
