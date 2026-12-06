@@ -11,10 +11,10 @@ import { useBackHandler } from '../../../core/backNavigation';
 import { LAYOUT_MODULES, searchLayoutModules, type LayoutModuleDefinition } from '../../../core/layout/layoutModules';
 import { usePresentationHere } from '../../../core/layout/modulePresentation';
 import {
-  CENTER_CATEGORIES, CENTER_GROUPS, centerCategory, parseCenterHash, resolveCenterTarget, searchCenterCategories,
+  CENTER_CATEGORIES, CENTER_GROUPS, CENTER_RECOVERY_LINKS, centerCategory, parseCenterHash, resolveCenterTarget, searchCenterCategories,
   buildCenterHash, type CenterCategory, type CenterSource, type CenterTarget,
 } from '../../../core/registry/settingsCenterCategories';
-import { searchSettings, type SettingDefinition } from '../../../core/registry/settingsRegistry';
+import { searchSettings, SETTING_SCOPE_LABELS, type SettingDefinition } from '../../../core/registry/settingsRegistry';
 import { MODULE_SURFACES, type SurfaceElement } from '../../../core/registry/moduleSurfaces';
 import { SearchInput } from '../../Common/Fields';
 import { ListRow, StateMessage } from '../../Common/Mobile';
@@ -69,15 +69,19 @@ export function searchSettingsCenter(query: string): SearchResult[] {
   return results;
 }
 
+/** Prompt 2.4.1: a setting result names its module, category, description and where its value applies. */
+export function settingResultSubtitle(setting: SettingDefinition): string {
+  const where = setting.module === 'app' ? centerCategory(setting.category).title : `${moduleLabel(setting.module)} · ${centerCategory(setting.category).title}`;
+  return `${where} · ${setting.description} · Applies to: ${SETTING_SCOPE_LABELS[setting.scope].toLowerCase()}`;
+}
+
 const ResultRow: React.FC<{ result: SearchResult; onOpen: (target: CenterTarget) => void }> = ({ result, onOpen }) => {
   const open = () => onOpen(resultTarget(result));
   switch (result.kind) {
     case 'category':
       return <ListRow leading={<RegistryIcon name={result.category.icon} />} title={result.category.title} subtitle={`Category · ${result.category.description}`} onOpen={open} trailing={<ChevronRight size={16} aria-hidden="true" />} />;
-    case 'setting': {
-      const where = result.setting.module === 'app' ? centerCategory(result.setting.category).title : `${moduleLabel(result.setting.module)} · ${centerCategory(result.setting.category).title}`;
-      return <ListRow title={result.setting.label} subtitle={`${where} · ${result.setting.description}`} onOpen={open} trailing={<ChevronRight size={16} aria-hidden="true" />} />;
-    }
+    case 'setting':
+      return <ListRow title={result.setting.label} subtitle={settingResultSubtitle(result.setting)} onOpen={open} trailing={<ChevronRight size={16} aria-hidden="true" />} />;
     case 'module':
       return <ListRow leading={<RegistryIcon name={result.module.icon} />} title={`${result.module.label} settings`} subtitle={`Module settings · ${result.module.purpose}`} onOpen={open} trailing={<ChevronRight size={16} aria-hidden="true" />} />;
     case 'layout':
@@ -193,6 +197,18 @@ export const SettingsCenter: React.FC = () => {
     </div>
   ) : null;
 
+  // Prompt 2.4.1: recovery and essentials, always shown at the root of every presentation (see CENTER_RECOVERY_LINKS).
+  const recovery = (
+    <nav className="dp-center-recovery" aria-label="Recovery and essentials" data-testid="settings-recovery">
+      <span className="dp-center-recovery-title">Always here</span>
+      {CENTER_RECOVERY_LINKS.map(link => (
+        <button key={link.id} type="button" className="dp-btn dp-btn-sm" data-recovery={link.id} onClick={() => navigate({ category: link.category })}>
+          {link.label}
+        </button>
+      ))}
+    </nav>
+  );
+
   const categoryList = (
     <nav className="dp-center-nav" aria-label="Settings categories" data-testid="settings-center-nav">
       {CENTER_GROUPS.map(group => (
@@ -240,6 +256,7 @@ export const SettingsCenter: React.FC = () => {
           <div className="dp-stack" data-testid="settings-center-root">
             <header className="dp-center-header"><h2>Settings</h2><p className="dp-muted">Everything you can set up in Planaday, in one place.</p></header>
             {searchBox}
+            {recovery}
             {searchResults ?? categoryList}
           </div>
         )}
@@ -252,6 +269,7 @@ export const SettingsCenter: React.FC = () => {
       <aside className="dp-center-sidebar">
         <h2 className="dp-center-sidebar-title">Settings</h2>
         {searchBox}
+        {recovery}
         {searchResults ?? categoryList}
       </aside>
       {detail ?? <StateMessage kind="empty" title="Choose a category" />}

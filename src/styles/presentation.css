@@ -31,6 +31,10 @@
 .dp-center-sidebar-title { margin: 0; }
 .dp-center-nav { display: flex; flex-direction: column; gap: 14px; }
 .dp-center-group { display: flex; flex-direction: column; gap: 2px; }
+/* Prompt 2.4.1: recovery and essentials links, never hidden by any layout or customization. */
+.dp-center-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dp-center-recovery-title { flex-basis: 100%; font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dp-muted); }
+.dp-center-recovery .dp-btn { min-height: 44px; }
 .dp-center-group-title {
   margin: 4px 4px 2px;
   font-size: 0.74rem;

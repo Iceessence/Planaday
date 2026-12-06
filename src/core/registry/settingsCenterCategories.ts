@@ -192,6 +192,23 @@ export const CENTER_CATEGORIES: readonly CenterCategory[] = [
   },
 ];
 
+/**
+ * Prompt 2.4.1: the recovery and essentials links. The Settings Center shows them at its root in every presentation,
+ * and no layout, interface mode or customization can hide them, so a user who has hidden too much can always reach
+ * module settings, a safe layout reset (with confirmation and a restore point), their account, backups, export,
+ * diagnostics and Software Updates. Settings itself stays reachable from the top bar's gear, the Phone navigation
+ * sheet's pinned Settings button and Ctrl+, (Cmd+, on a Mac).
+ */
+export const CENTER_RECOVERY_LINKS: readonly { id: string; label: string; category: CenterCategoryId }[] = [
+  { id: 'modules', label: 'Module settings', category: 'module_settings' },
+  { id: 'layout-reset', label: 'Reset layouts safely', category: 'presentation_modes' },
+  { id: 'account', label: 'Account', category: 'accounts' },
+  { id: 'backups', label: 'Backups', category: 'backups' },
+  { id: 'export', label: 'Export', category: 'import_export' },
+  { id: 'diagnostics', label: 'Diagnostics', category: 'diagnostics' },
+  { id: 'updates', label: 'Software updates', category: 'updates' },
+];
+
 const BY_ID = new Map<CenterCategoryId, CenterCategory>(CENTER_CATEGORIES.map(category => [category.id, category]));
 
 export function centerCategory(id: CenterCategoryId): CenterCategory {

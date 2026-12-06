@@ -2367,6 +2367,13 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         return;
       }
 
+      // Prompt 2.4.1: Ctrl+, (Cmd+, on a Mac) opens Settings from any layout, a recovery path no customization can hide.
+      if (mod && !e.altKey && e.key === ',') {
+        if (dialogOpen) return;
+        e.preventDefault();
+        setActiveView('settings');
+        return;
+      }
       if (dialogOpen) return;
       if (mod && !inInput && e.key.toLowerCase() === 'z') {
         e.preventDefault();
