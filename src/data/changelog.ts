@@ -26,6 +26,7 @@ export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
       'Fixed clearing or editing numbers in Finance, Pantry, Shopping, Recipes, Lab, Music, Health, Travel, Household, Calculator and other modules silently saving 0, a default or a clamped value.',
       'Fixed formula multipliers refusing zero, return quantities above the purchase being clamped, and a saved smart playlist without a song limit reopening with one.',
       'Fixed the first Android Back after a save hiding the notification instead of navigating.',
+      'Fixed bottom sheets and dialogs being covered by the on-screen keyboard on Android 15 and later, which hid the field being typed in and the Save button.',
       'Fixed the desktop top bar overflowing at 1024 px and squeezing button labels, and file pickers growing past their row at large font sizes.',
     ],
     performanceAndSync: [

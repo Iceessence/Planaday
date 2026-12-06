@@ -8,6 +8,7 @@ import { ensureTemporal } from './core/temporal';
 import { checkAccountAtStartup, LegacyAccountRecoveryError, openLegacyRecoverySignIn } from './core/accountSession';
 import { ACCOUNT_DATABASE_KEY, db, getActiveDatabaseName } from './core/db';
 import { initCredentialStore } from './core/credentialStore';
+import { installKeyboardInsets } from './core/keyboardInsets';
 import { recordReleaseHistory } from './core/releaseHistory';
 import { loadStopwatches } from './core/stopwatchService';
 import { App } from './App';
@@ -38,6 +39,9 @@ async function bootstrap() {
     if (document.readyState === 'complete') register();
     else window.addEventListener('load', register, { once: true });
   }
+
+  // Prompt 2.2: dialogs and sheets stay above the on-screen keyboard on edge-to-edge Android.
+  installKeyboardInsets();
 
   ReactDOM.createRoot(root).render(
     <React.StrictMode>

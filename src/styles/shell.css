@@ -470,6 +470,23 @@ dialog.dp-dialog.sheet {
 /* MANDATORY: Prevent scroll chaining without locking html/body overflow */
 dialog:modal {
   overscroll-behavior: contain;
+  /* Prompt 2.2 (on-screen keyboard): stay inside the area the keyboard leaves visible. Android 17 draws the app edge to
+     edge, so the keyboard overlays the page and only the visual viewport shrinks; a bottom sheet anchored to the
+     layout viewport stayed under it. src/core/keyboardInsets.ts sets these values only while the keyboard is open. */
+  inset-block-start: var(--dp-keyboard-top, 0px);
+  inset-block-end: var(--dp-keyboard-inset, 0px);
+}
+
+/* While the keyboard is open a dialog may be at most as tall as the visible area, whatever its presentation's own
+   limit, and its footer needs no room for the system navigation bar, which the keyboard covers. */
+:root[data-keyboard-inset='true'] dialog:modal {
+  max-height: calc(var(--dp-visual-height, 100dvh) - 8px) !important;
+}
+:root[data-keyboard-inset='true'] dialog.dp-dialog:modal {
+  padding-bottom: 0 !important;
+}
+:root[data-keyboard-inset='true'] dialog.dp-dialog:modal .dp-dialog-footer {
+  padding-bottom: 12px !important;
 }
 
 dialog::backdrop {
