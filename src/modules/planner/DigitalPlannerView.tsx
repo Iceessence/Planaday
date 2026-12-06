@@ -18,6 +18,7 @@ import { createId } from '../../core/db';
 import { createRecord, updateRecord } from '../../core/repository';
 import { DecorCanvasOverlay } from '../../components/Decor/DecorCanvas';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { IntegerInput } from '../../components/Common/Fields';
 import type { CalendarEventPayload, ChorePayload, LifeRecord, TaskPayload } from '../../core/types';
 
 export type PlannerPageTemplate =
@@ -577,7 +578,8 @@ export const DigitalPlannerView: React.FC = () => {
               </select>
               <div className="dp-row" style={{ gap: 8 }}>
                 <label className="dp-row" style={{ gap: 4 }}>Color <input type="color" value={bookPayload.bindingColor} onChange={(e) => { const value = e.target.value; void saveBook(b => ({ ...b, bindingColor: value })).catch(error => pushToast(String(error), { tone: 'warn' })); }} /></label>
-                <label className="dp-row" style={{ gap: 4 }}>Rings <input type="number" min={2} max={24} className="dp-input" style={{ width: 60 }} value={bookPayload.ringCount} onChange={(e) => { const value = Math.max(2, Math.min(24, Number(e.target.value) || 6)); void saveBook(b => ({ ...b, ringCount: value })).catch(error => pushToast(String(error), { tone: 'warn' })); }} /></label>
+                <IntegerInput className="dp-field-inline dp-field-xs" label="Rings" min={2} max={24} value={bookPayload.ringCount}
+                  onCommit={(value) => { if (value !== null) void saveBook(b => ({ ...b, ringCount: value })).catch(error => pushToast(String(error), { tone: 'warn' })); }} />
               </div>
             </div>
 

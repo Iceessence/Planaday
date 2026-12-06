@@ -27,7 +27,8 @@ import { useApp } from '../../core/AppContext';
 import { createId, db, getBlobObjectUrl, storeBlob } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { downloadFile } from '../../core/backup';
-import { SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { IntegerInput } from '../../components/Common/Fields';
 import type { LifeRecord } from '../../core/types';
 
 interface SlideElement {
@@ -741,18 +742,21 @@ export const PresentationView: React.FC = () => {
             <h4 style={{ margin: 0 }}>Deck & Element Inspector</h4>
             <label style={{ fontSize: '0.76rem' }}>
               Presentation Title
-              <input
+              {/* Prompt 2.2: deck title, slide title and element text are saved when typing pauses or the field is left. */}
+              <SafeInput
                 className="dp-input"
-                value={activeDeck.title}
-                onChange={(e) => void updateRecord(activeDeck.id, { title: e.target.value })}
+                recordKey={`deck-title:${activeDeck.id}`}
+                externalValue={activeDeck.title}
+                onCommit={async (title) => { await updateRecord(activeDeck.id, { title }); }}
               />
             </label>
             <label style={{ fontSize: '0.76rem' }}>
               Slide Title
-              <input
+              <SafeInput
                 className="dp-input"
-                value={activeSlide.title}
-                onChange={(e) => void mutateActiveSlide((s) => ({ ...s, title: e.target.value }))}
+                recordKey={`slide-title:${activeDeck.id}:${activeSlide.id}`}
+                externalValue={activeSlide.title}
+                onCommit={async (title) => { await mutateActiveSlide((s) => ({ ...s, title })); }}
               />
             </label>
             <label style={{ fontSize: '0.76rem' }}>
@@ -840,17 +844,23 @@ export const PresentationView: React.FC = () => {
                     </button>
                   </div>
                 </div>
-                <textarea
+                <SafeTextarea
                   className="dp-textarea"
                   rows={4}
-                  value={selectedEl.content}
-                  onChange={(e) => void updateElement(selectedEl.id, { content: e.target.value })}
+                  aria-label="Element content"
+                  recordKey={`slide-element:${activeDeck.id}:${selectedEl.id}:content`}
+                  externalValue={selectedEl.content}
+                  onCommit={async (content) => { await updateElement(selectedEl.id, { content }); }}
                 />
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.73rem' }}>W %<input className="dp-input" type="number" min={5} max={100} value={selectedEl.w} onChange={(e) => void updateElement(selectedEl.id, { w: Number(e.target.value) })} /></label>
-                  <label style={{ fontSize: '0.73rem' }}>H %<input className="dp-input" type="number" min={5} max={100} value={selectedEl.h} onChange={(e) => void updateElement(selectedEl.id, { h: Number(e.target.value) })} /></label>
-                  <label style={{ fontSize: '0.73rem' }}>Font px<input className="dp-input" type="number" min={10} max={72} value={selectedEl.fontSize ?? 18} onChange={(e) => void updateElement(selectedEl.id, { fontSize: Number(e.target.value) })} /></label>
-                  <label style={{ fontSize: '0.73rem' }}>Rotate°<input className="dp-input" type="number" min={-180} max={180} value={selectedEl.rotate ?? 0} onChange={(e) => void updateElement(selectedEl.id, { rotate: Number(e.target.value) })} /></label>
+                <div className="dp-grid-2 dp-phone-kpi-grid" style={{ gap: '0.35rem' }}>
+                  <IntegerInput key={`${selectedEl.id}:w`} className="dp-field-compact" label="W" unit="%" min={5} max={100} value={selectedEl.w}
+                    onCommit={(next) => { if (next !== null) void updateElement(selectedEl.id, { w: next }); }} />
+                  <IntegerInput key={`${selectedEl.id}:h`} className="dp-field-compact" label="H" unit="%" min={5} max={100} value={selectedEl.h}
+                    onCommit={(next) => { if (next !== null) void updateElement(selectedEl.id, { h: next }); }} />
+                  <IntegerInput key={`${selectedEl.id}:font`} className="dp-field-compact" label="Font" unit="px" min={10} max={72} value={selectedEl.fontSize ?? 18}
+                    onCommit={(next) => { if (next !== null) void updateElement(selectedEl.id, { fontSize: next }); }} />
+                  <IntegerInput key={`${selectedEl.id}:rotate`} className="dp-field-compact" label="Rotate" unit="°" allowNegative min={-180} max={180} value={selectedEl.rotate ?? 0}
+                    onCommit={(next) => { if (next !== null) void updateElement(selectedEl.id, { rotate: next }); }} />
                 </div>
                 <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
                   <label style={{ fontSize: '0.73rem' }}>Text <input type="color" value={selectedEl.textColor || '#222222'} onChange={(e) => void updateElement(selectedEl.id, { textColor: e.target.value })} /></label>

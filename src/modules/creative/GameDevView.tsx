@@ -16,6 +16,7 @@ import { useApp } from '../../core/AppContext';
 import { createId } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
 import type { LifeRecord } from '../../core/types';
 
 type GameTab = 'gdd' | 'systems' | 'characters' | 'skills' | 'items' | 'world' | 'logic' | 'balance' | 'progress';
@@ -69,6 +70,10 @@ export const GameDevView: React.FC = () => {
   const [entitySub, setEntitySub] = useState('');
   const [entityStat1, setEntityStat1] = useState(100);
   const [entityStat2, setEntityStat2] = useState(10);
+  // Prompt 2.2: an invalid stat draft holds the Add button; balancing values are saved once when a field is left.
+  const [statInvalid, setStatInvalid] = useState<Record<string, boolean>>({});
+  const markStat = (key: string) => (ok: boolean) => setStatInvalid((prev) => (prev[key] === !ok ? prev : { ...prev, [key]: !ok }));
+  const statsBlocked = Boolean(statInvalid.stat1 || statInvalid.stat2);
   const [entityPrereq, setEntityPrereq] = useState('');
   const [entityDetails, setEntityDetails] = useState('');
   const [devTitle, setDevTitle] = useState('');
@@ -169,7 +174,7 @@ export const GameDevView: React.FC = () => {
         </div>
       ) : (
         <>
-          <div className="dp-card" style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', padding: '0.55rem' }}>
+          <div className="dp-card dp-phone-chip-scroll" role="group" aria-label="Game design sections" style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', padding: '0.55rem' }}>
             {(
               [
                 ['gdd', 'GDD & Loops', Gamepad2],
@@ -233,8 +238,12 @@ export const GameDevView: React.FC = () => {
                   )}
                   <input className="dp-input" placeholder="Name..." value={entityName} onChange={(e) => setEntityName(e.target.value)} style={{ flex: 1, minWidth: 150 }} />
                   <input className="dp-input" placeholder={tab === 'skills' ? 'Type (Active/Passive)' : 'Role / Biome / Tag'} value={entitySub} onChange={(e) => setEntitySub(e.target.value)} style={{ width: 150 }} />
-                  <input className="dp-input" type="number" placeholder="HP / Dmg / Value" value={entityStat1} onChange={(e) => setEntityStat1(Number(e.target.value))} style={{ width: 95 }} />
-                  <input className="dp-input" type="number" placeholder="CD / Cost / Lvl" value={entityStat2} onChange={(e) => setEntityStat2(Number(e.target.value))} style={{ width: 95 }} />
+                  <DecimalInput className="dp-field-inline dp-field-xs" label="HP / Dmg / Value" hideLabel placeholder="HP / Dmg / Value" allowNegative
+                    min={-1_000_000_000} max={1_000_000_000} value={entityStat1}
+                    onCommit={(next) => { if (next !== null) setEntityStat1(next); }} onValidityChange={markStat('stat1')} />
+                  <DecimalInput className="dp-field-inline dp-field-xs" label="CD / Cost / Lvl" hideLabel placeholder="CD / Cost / Lvl" allowNegative
+                    min={-1_000_000_000} max={1_000_000_000} value={entityStat2}
+                    onCommit={(next) => { if (next !== null) setEntityStat2(next); }} onValidityChange={markStat('stat2')} />
                   {tab === 'skills' && (
                     <input className="dp-input" placeholder="Prerequisite skill name" value={entityPrereq} onChange={(e) => setEntityPrereq(e.target.value)} style={{ width: 165 }} />
                   )}
@@ -258,7 +267,7 @@ export const GameDevView: React.FC = () => {
                       style={{ flex: 1 }}
                     />
                   )}
-                  <button type="button" className="dp-btn dp-btn-primary" onClick={guardAction('entity-create', () => addEntity(defaultK))}>
+                  <button type="button" className="dp-btn dp-btn-primary" disabled={statsBlocked} onClick={guardAction('entity-create', async () => { if (!statsBlocked) await addEntity(defaultK); })}>
                     <Plus size={13} /> Add
                   </button>
                 </div>
@@ -319,11 +328,16 @@ export const GameDevView: React.FC = () => {
             <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
               <h4 style={{ margin: 0 }}>XP Curve & Stat Progression Balancer (§31.8)</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.45rem' }}>
-                <label style={{ fontSize: '0.75rem' }}>Base XP<input className="dp-input" type="number" value={gPayload.balancing.baseXp} onChange={(e) => void mutateGame((p) => ({ ...p, balancing: { ...p.balancing, baseXp: Number(e.target.value) } }))} /></label>
-                <label style={{ fontSize: '0.75rem' }}>XP Growth Mult<input className="dp-input" type="number" step={0.05} value={gPayload.balancing.growthRate} onChange={(e) => void mutateGame((p) => ({ ...p, balancing: { ...p.balancing, growthRate: Number(e.target.value) } }))} /></label>
-                <label style={{ fontSize: '0.75rem' }}>Max Level<input className="dp-input" type="number" min={5} max={40} value={gPayload.balancing.maxLevel} onChange={(e) => void mutateGame((p) => ({ ...p, balancing: { ...p.balancing, maxLevel: Number(e.target.value) } }))} /></label>
-                <label style={{ fontSize: '0.75rem' }}>Base HP<input className="dp-input" type="number" value={gPayload.balancing.baseHp} onChange={(e) => void mutateGame((p) => ({ ...p, balancing: { ...p.balancing, baseHp: Number(e.target.value) } }))} /></label>
-                <label style={{ fontSize: '0.75rem' }}>HP / Level<input className="dp-input" type="number" value={gPayload.balancing.hpPerLvl} onChange={(e) => void mutateGame((p) => ({ ...p, balancing: { ...p.balancing, hpPerLvl: Number(e.target.value) } }))} /></label>
+                <IntegerInput className="dp-field-compact" label="Base XP" min={1} max={1_000_000_000} value={gPayload.balancing.baseXp}
+                  onCommit={(next) => { if (next !== null) void mutateGame((p) => ({ ...p, balancing: { ...p.balancing, baseXp: next } })); }} />
+                <DecimalInput className="dp-field-compact" label="XP Growth Mult" min={0.01} max={100} value={gPayload.balancing.growthRate}
+                  onCommit={(next) => { if (next !== null) void mutateGame((p) => ({ ...p, balancing: { ...p.balancing, growthRate: next } })); }} />
+                <IntegerInput className="dp-field-compact" label="Max Level" min={5} max={40} value={gPayload.balancing.maxLevel}
+                  onCommit={(next) => { if (next !== null) void mutateGame((p) => ({ ...p, balancing: { ...p.balancing, maxLevel: next } })); }} />
+                <IntegerInput className="dp-field-compact" label="Base HP" min={1} max={1_000_000_000} value={gPayload.balancing.baseHp}
+                  onCommit={(next) => { if (next !== null) void mutateGame((p) => ({ ...p, balancing: { ...p.balancing, baseHp: next } })); }} />
+                <IntegerInput className="dp-field-compact" label="HP / Level" min={0} max={1_000_000_000} value={gPayload.balancing.hpPerLvl}
+                  onCommit={(next) => { if (next !== null) void mutateGame((p) => ({ ...p, balancing: { ...p.balancing, hpPerLvl: next } })); }} />
               </div>
               <svg viewBox="0 0 600 180" style={{ width: '100%', height: 180, background: 'var(--dp-paper-alt)', borderRadius: 'var(--dp-radius)' }}>
                 {(() => {

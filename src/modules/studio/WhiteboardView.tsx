@@ -1,5 +1,6 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { IntegerInput } from '../../components/Common/Fields';
 import {
   Bookmark,
   Code,
@@ -229,7 +230,7 @@ export const WhiteboardView: React.FC = () => {
       ) : (
         <>
           {/* Toolbar */}
-          <div className="dp-card" style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', alignItems: 'center', padding: '0.5rem 0.7rem' }}>
+          <div className="dp-card dp-phone-chip-scroll" role="toolbar" aria-label="Whiteboard tools" style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', alignItems: 'center', padding: '0.5rem 0.7rem' }}>
             <button type="button" className={`dp-btn ${tool === 'select' ? 'dp-btn-primary' : ''}`} onClick={() => setTool('select')}><MousePointer2 size={13} /> Move</button>
             <button type="button" className={`dp-btn ${tool === 'pan' ? 'dp-btn-primary' : ''}`} onClick={() => setTool('pan')}><Hand size={13} /> Pan</button>
             <button type="button" className={`dp-btn ${tool === 'pen' ? 'dp-btn-primary' : ''}`} onClick={() => setTool('pen')}><PenTool size={13} /> Pen</button>
@@ -536,8 +537,11 @@ export const WhiteboardView: React.FC = () => {
                         }))
                       }
                     />
-                    <label style={{ fontSize: '0.74rem' }}>W <input className="dp-input" type="number" value={selectedNode.w} onChange={(e) => void mutateBoard((p) => ({ ...p, nodes: (p.nodes ?? []).map((n) => (n.id === selectedNode.id ? { ...n, w: Number(e.target.value) } : n)) }))} style={{ width: 65 }} /></label>
-                    <label style={{ fontSize: '0.74rem' }}>H <input className="dp-input" type="number" value={selectedNode.h} onChange={(e) => void mutateBoard((p) => ({ ...p, nodes: (p.nodes ?? []).map((n) => (n.id === selectedNode.id ? { ...n, h: Number(e.target.value) } : n)) }))} style={{ width: 65 }} /></label>
+                    {/* Prompt 2.2: node size is saved once when the field is left and refuses sizes the board cannot draw. */}
+                    <IntegerInput key={`${selectedNode.id}:w`} className="dp-field-inline dp-field-xs" label="W" min={10} max={10_000} value={selectedNode.w}
+                      onCommit={(next) => { if (next !== null) void mutateBoard((p) => ({ ...p, nodes: (p.nodes ?? []).map((n) => (n.id === selectedNode.id ? { ...n, w: next } : n)) })); }} />
+                    <IntegerInput key={`${selectedNode.id}:h`} className="dp-field-inline dp-field-xs" label="H" min={10} max={10_000} value={selectedNode.h}
+                      onCommit={(next) => { if (next !== null) void mutateBoard((p) => ({ ...p, nodes: (p.nodes ?? []).map((n) => (n.id === selectedNode.id ? { ...n, h: next } : n)) })); }} />
                     {selectedNode.linkedRecordId && (() => {
                       const linked = records.find((r) => r.id === selectedNode.linkedRecordId && !r.deletedAt);
                       if (!linked) return null;

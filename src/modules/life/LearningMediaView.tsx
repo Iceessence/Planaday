@@ -1,5 +1,6 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
+import { IntegerInput } from '../../components/Common/Fields';
 import { BookOpen, Compass, Film, Play, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
@@ -57,11 +58,8 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
               Turn note highlights into Q&A review cards · Again +1d / Good +3d / Easy +7d · 7-day gentle dismiss
             </p>
           </div>
-          <label className="dp-row" style={{ fontSize: '0.84rem' }}>
-            <span className="dp-muted">Daily limit:</span>
-            <input type="number" min={1} max={100} className="dp-input" style={{ width: 68 }} value={dailyLimit} onChange={(e) => setDailyLimit(Number(e.target.value) || 15)} />
-            <span className="dp-muted">cards/day</span>
-          </label>
+          <IntegerInput className="dp-field-inline dp-field-xs" label="Daily limit" unit="cards/day" min={1} max={100} value={dailyLimit}
+            onCommit={(next) => { if (next !== null) setDailyLimit(next); }} />
         </div>
 
         <form
@@ -208,7 +206,7 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
           <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Add</button>
         </form>
 
-        <div className="dp-row" style={{ gap: 5 }}>
+        <div className="dp-row dp-phone-chip-scroll" role="group" aria-label="Filter by status" style={{ gap: 5 }}>
           {(['All', 'Want to Start', 'In Progress', 'Completed', 'Paused'] as const).map((st) => (
             <button key={st} type="button" className={`dp-chip ${mediaFilterStatus === st ? 'active' : ''}`} onClick={() => setMediaFilterStatus(st)}>
               {st}

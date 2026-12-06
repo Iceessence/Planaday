@@ -133,7 +133,7 @@ export const FileManagerView: React.FC = () => {
             Centralized folders, favorites, recent documents, and Personal vs. Professional Lab separation across every Planaday studio.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+        <div className="dp-phone-chip-scroll" role="group" aria-label="Document category" style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
           {(
             [
               ['all', 'All Docs'],

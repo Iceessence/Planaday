@@ -1,5 +1,6 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { SafeInput } from '../../components/Common/SafeTextEditor';
 import {
   Camera,
   Copy,
@@ -335,10 +336,12 @@ export const PhotoStudioView: React.FC = () => {
         {activePhoto && pPayload ? (
           <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
-              <input
+              <SafeInput
                 className="dp-input"
-                value={activePhoto.title}
-                onChange={(e) => void updateRecord(activePhoto.id, { title: e.target.value })}
+                aria-label="Photo title"
+                recordKey={`${activePhoto.id}:title`}
+                externalValue={activePhoto.title}
+                onCommit={async (title) => { await updateRecord(activePhoto.id, { title }); }}
                 style={{ fontWeight: 700, flex: '1 1 130px', minWidth: 0 }}
               />
               <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>

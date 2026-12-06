@@ -17,7 +17,8 @@ import {
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { downloadFile } from '../../core/backup';
-import { SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { IntegerInput } from '../../components/Common/Fields';
 import type { LifeRecord } from '../../core/types';
 
 type BookTab = 'manuscript' | 'characters' | 'arcs' | 'world' | 'continuity';
@@ -101,7 +102,8 @@ export const BookStudioView: React.FC = () => {
   const [entTitle, setEntTitle] = useState('');
   const [entRole, setEntRole] = useState('');
   const [entAge, setEntAge] = useState('');
-  const [entDeathChap, setEntDeathChap] = useState('');
+  const [entDeathChap, setEntDeathChap] = useState<number | null>(null);
+  const [deathChapInvalid, setDeathChapInvalid] = useState(false);
   const [entDetails, setEntDetails] = useState('');
 
   const totalBookWords = useMemo(
@@ -255,7 +257,7 @@ export const BookStudioView: React.FC = () => {
       ) : (
         <>
           <div className="dp-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', padding: '0.55rem 0.75rem' }}>
-            <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+            <div className="dp-phone-chip-scroll" role="group" aria-label="Book sections" style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', maxWidth: '100%' }}>
               <button type="button" className={`dp-btn ${tab === 'manuscript' ? 'dp-btn-primary' : ''}`} onClick={() => setTab('manuscript')}><Feather size={13} /> Manuscript</button>
               <button type="button" className={`dp-btn ${tab === 'characters' ? 'dp-btn-primary' : ''}`} onClick={() => setTab('characters')}><Users size={13} /> Characters</button>
               <button type="button" className={`dp-btn ${tab === 'arcs' ? 'dp-btn-primary' : ''}`} onClick={() => setTab('arcs')}><GitBranch size={13} /> Plot Arcs & Twists</button>
@@ -265,34 +267,34 @@ export const BookStudioView: React.FC = () => {
               </button>
             </div>
             <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.8rem' }}>
-              <input
+              {/* Prompt 2.2: title, series and goal are saved when typing pauses or the field is left, never per keystroke. */}
+              <SafeInput
                 className="dp-input"
                 aria-label="Edit book title"
                 style={{ width: 150, padding: '3px 7px', fontWeight: 600 }}
-                value={activeBook.title}
-                onChange={(e) => void updateRecord(activeBook.id, { title: e.target.value })}
+                recordKey={`${activeBook.id}:title`}
+                externalValue={activeBook.title}
+                onCommit={async (title) => { await updateRecord(activeBook.id, { title }); }}
               />
-              <input
+              <SafeInput
                 className="dp-input"
                 aria-label="Edit series name"
                 placeholder="Series…"
                 style={{ width: 110, padding: '3px 7px' }}
-                value={bPayload.seriesName}
-                onChange={(e) => void updateRecord<BookProjectPayload>(activeBook.id, (c) => ({ ...c, payload: { ...c.payload, seriesName: e.target.value } }))}
+                recordKey={`${activeBook.id}:seriesName`}
+                externalValue={bPayload.seriesName ?? ''}
+                onCommit={async (seriesName) => { await updateRecord<BookProjectPayload>(activeBook.id, (c) => ({ ...c, payload: { ...c.payload, seriesName } })); }}
               />
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <span className="dp-muted">Goal:</span>
-                <input
-                  type="number"
-                  min={1000}
-                  step={1000}
-                  aria-label="Target word count"
-                  className="dp-input"
-                  style={{ width: 82, padding: '3px 6px' }}
-                  value={bPayload.targetWords}
-                  onChange={(e) => void updateRecord<BookProjectPayload>(activeBook.id, (c) => ({ ...c, payload: { ...c.payload, targetWords: Math.max(1000, Number(e.target.value) || 60000) } }))}
-                />
-              </label>
+              <IntegerInput
+                key={`${activeBook.id}:targetWords`}
+                className="dp-field-inline dp-field-compact"
+                label="Goal"
+                unit="words"
+                min={1000}
+                max={10_000_000}
+                value={bPayload.targetWords}
+                onCommit={(next) => { if (next !== null) void updateRecord<BookProjectPayload>(activeBook.id, (c) => ({ ...c, payload: { ...c.payload, targetWords: next } })); }}
+              />
               <span className="dp-badge">
                 <strong>{totalBookWords.toLocaleString()}</strong> / {bPayload.targetWords.toLocaleString()} words ({Math.min(100, Math.round((totalBookWords / Math.max(1, bPayload.targetWords)) * 100))}%)
               </span>
@@ -356,10 +358,12 @@ export const BookStudioView: React.FC = () => {
               {activeChapter && cPayload && (
                 <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                   <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                    <input
+                    <SafeInput
                       className="dp-input"
-                      value={activeChapter.title}
-                      onChange={(e) => void updateRecord(activeChapter.id, { title: e.target.value })}
+                      aria-label="Chapter title"
+                      recordKey={`${activeChapter.id}:title`}
+                      externalValue={activeChapter.title}
+                      onCommit={async (title) => { await updateRecord(activeChapter.id, { title }); }}
                       style={{ flex: 1, fontSize: '1.1rem', fontWeight: 700, minWidth: 180 }}
                     />
                     <input
@@ -417,7 +421,8 @@ export const BookStudioView: React.FC = () => {
                   {kind === 'character' && (
                     <>
                       <input className="dp-input" placeholder="Age" value={entAge} onChange={(e) => setEntAge(e.target.value)} style={{ width: 70 }} />
-                      <input className="dp-input" type="number" placeholder="Death Ch#" value={entDeathChap} onChange={(e) => setEntDeathChap(e.target.value)} style={{ width: 95 }} />
+                      <IntegerInput className="dp-field-inline dp-field-xs" label="Death chapter number" hideLabel placeholder="Death Ch#" allowEmpty
+                        min={1} max={100_000} value={entDeathChap} onCommit={setEntDeathChap} onValidityChange={(ok) => setDeathChapInvalid(!ok)} />
                     </>
                   )}
                 </div>
@@ -426,21 +431,23 @@ export const BookStudioView: React.FC = () => {
                   <button
                     type="button"
                     className="dp-btn dp-btn-primary"
+                    disabled={kind === 'character' && deathChapInvalid}
                     onClick={guardAction('action-4', async () => {
+                      if (kind === 'character' && deathChapInvalid) return;
                       const title = entTitle.trim() || `New ${kind}`;
                       await createRecord<BookEntityPayload>('book_entity', title, {
                         bookId: activeBook.id,
                         kind,
                         role: entRole,
                         age: entAge,
-                        deathChapterOrder: entDeathChap ? Number(entDeathChap) : null,
+                        deathChapterOrder: kind === 'character' ? entDeathChap : null,
                         resolved: false,
                         details: entDetails,
                       });
                       setEntTitle('');
                       setEntRole('');
                       setEntAge('');
-                      setEntDeathChap('');
+                      setEntDeathChap(null);
                       setEntDetails('');
                     })}
                   >

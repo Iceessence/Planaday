@@ -12,6 +12,7 @@ import { DIARY_PROMPTS, getDiaryPromptCategories } from '../../data/prompts';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
 import type { CustomDiaryCategoryDef, DiaryPayload, LifeRecord, PaperMaterial } from '../../core/types';
 
 const DEFAULT_MOODS = ['Great', 'Good', 'Okay', 'Low', 'Rough'];
@@ -392,43 +393,13 @@ export const DiaryView: React.FC = () => {
               </label>
             );
           })}
-          <label className="dp-between">
-            <span>Sleep (hrs)</span>
-            <input
-              type="number"
-              step={0.5}
-              min={0}
-              max={24}
-              className="dp-input"
-              style={{ width: 74, padding: '3px 6px' }}
-              value={entry.sleepHours ?? ''}
-              onChange={(e) => void saveDiary({ sleepHours: Number(e.target.value) || 0 })}
-            />
-          </label>
-          <label className="dp-between">
-            <span>Exercise (min)</span>
-            <input
-              type="number"
-              min={0}
-              max={600}
-              className="dp-input"
-              style={{ width: 74, padding: '3px 6px' }}
-              value={entry.exerciseMin ?? ''}
-              onChange={(e) => void saveDiary({ exerciseMin: Number(e.target.value) || 0 })}
-            />
-          </label>
-          <label className="dp-between">
-            <span>Water (cups)</span>
-            <input
-              type="number"
-              min={0}
-              max={40}
-              className="dp-input"
-              style={{ width: 74, padding: '3px 6px' }}
-              value={entry.waterCups ?? 0}
-              onChange={(e) => void saveDiary({ waterCups: Number(e.target.value) || 0 })}
-            />
-          </label>
+          {/* Prompt 2.2: each daily metric is saved once when its field is left; an empty field clears it. */}
+          <DecimalInput key={`${activeDate}:sleep`} className="dp-field-inline dp-field-xs dp-between" label="Sleep (hrs)" allowEmpty min={0} max={24}
+            value={entry.sleepHours ?? null} onCommit={(next) => void saveDiary({ sleepHours: next ?? undefined })} />
+          <IntegerInput key={`${activeDate}:exercise`} className="dp-field-inline dp-field-xs dp-between" label="Exercise (min)" allowEmpty min={0} max={600}
+            value={entry.exerciseMin ?? null} onCommit={(next) => void saveDiary({ exerciseMin: next ?? undefined })} />
+          <IntegerInput key={`${activeDate}:water`} className="dp-field-inline dp-field-xs dp-between" label="Water (cups)" allowEmpty min={0} max={40}
+            value={entry.waterCups ?? null} onCommit={(next) => void saveDiary({ waterCups: next ?? undefined })} />
         </div>
 
         {/* Voluntary Private Bathroom Tracking & Custom User-Defined Categories (Sections 13.1 & 13.2) */}
@@ -549,12 +520,22 @@ export const DiaryView: React.FC = () => {
                           onChange={(e) => void saveDiary({ customTrackers: { ...(entry.customTrackers ?? {}), [cat.id]: e.target.value } })}
                         />
                       ) : (
-                        <input
-                          type="number"
-                          className="dp-input"
-                          style={{ width: 90 }}
-                          value={typeof val === 'number' ? val : ''}
-                          onChange={(e) => void saveDiary({ customTrackers: { ...(entry.customTrackers ?? {}), [cat.id]: Number(e.target.value) || 0 } })}
+                        <DecimalInput
+                          key={`${activeDate}:${cat.id}`}
+                          className="dp-field-inline dp-field-xs"
+                          label={cat.name || 'Tracker value'}
+                          hideLabel
+                          allowEmpty
+                          allowNegative
+                          min={-1_000_000_000}
+                          max={1_000_000_000}
+                          value={typeof val === 'number' ? val : null}
+                          onCommit={(next) => {
+                            const trackers = { ...(entry.customTrackers ?? {}) };
+                            if (next === null) delete trackers[cat.id];
+                            else trackers[cat.id] = next;
+                            void saveDiary({ customTrackers: trackers });
+                          }}
                         />
                       )}
                       <button
@@ -1035,6 +1016,7 @@ export const DiaryView: React.FC = () => {
                 key={d}
                 type="button"
                 title={`${d}: ${m ?? 'No entry'}`}
+                aria-label={`${d}: ${m ?? 'No entry'}`}
                 onClick={() => setActiveDate(d)}
                 style={{
                   width: 24,

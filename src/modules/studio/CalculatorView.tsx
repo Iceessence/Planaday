@@ -19,6 +19,10 @@ import {
 import { useApp } from '../../core/AppContext';
 import { createId } from '../../core/db';
 import { createRecord, softDeleteRecord } from '../../core/repository';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
+
+/** Prompt 2.2: calculator inputs are live (results follow each valid keystroke); anything that is not a number is refused, never coerced to zero. */
+const LIVE_NUMBER = { allowNegative: true, min: -1e15, max: 1e15, precision: 10, commitOnChange: true } as const;
 import {
   MATH_CONSTANTS,
   OFFLINE_FALLBACK_FX_RATES,
@@ -90,7 +94,8 @@ export const CalculatorView: React.FC = () => {
   // Custom Variables & User-Defined Functions
   const [customVars, setCustomVars] = useState<Record<string, number>>({ a: 2, b: 1, c1: 100 });
   const [newVarName, setNewVarName] = useState('');
-  const [newVarVal, setNewVarVal] = useState('');
+  const [newVarVal, setNewVarVal] = useState<number | null>(null);
+  const [newVarInvalid, setNewVarInvalid] = useState(false);
   const [userFns, setUserFns] = useState<Record<string, { param: string; expr: string }>>({
     f: { param: 'x', expr: 'x^2 + 2*x - 3' },
   });
@@ -506,7 +511,7 @@ export const CalculatorView: React.FC = () => {
             Standard, Scientific, Laboratory Analytical, 2D & 3D Graphing, Currency & 23-Category Universal Unit Conversions.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+        <div className="dp-phone-chip-scroll" role="group" aria-label="Calculator mode" style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
           {(
             [
               ['standard', 'Standard', Calculator],
@@ -615,30 +620,10 @@ export const CalculatorView: React.FC = () => {
               )}
             </div>
             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <label style={{ fontSize: '0.76rem' }}>
-                Dec:{' '}
-                <input
-                  type="number"
-                  min={0}
-                  max={12}
-                  value={precision}
-                  onChange={(e) => setPrecision(Math.max(0, Math.min(12, Number(e.target.value) || 0)))}
-                  style={{ width: 48 }}
-                  className="dp-input"
-                />
-              </label>
-              <label style={{ fontSize: '0.76rem' }}>
-                SF:{' '}
-                <input
-                  type="number"
-                  min={1}
-                  max={12}
-                  value={sigFigs}
-                  onChange={(e) => setSigFigs(Math.max(1, Math.min(12, Number(e.target.value) || 4)))}
-                  style={{ width: 48 }}
-                  className="dp-input"
-                />
-              </label>
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Dec" min={0} max={12} value={precision} commitOnChange
+                onCommit={(next) => { if (next !== null) setPrecision(next); }} />
+              <IntegerInput className="dp-field-inline dp-field-xs" label="SF" min={1} max={12} value={sigFigs} commitOnChange
+                onCommit={(next) => { if (next !== null) setSigFigs(next); }} />
               <button
                 type="button"
                 className="dp-btn"
@@ -819,16 +804,17 @@ export const CalculatorView: React.FC = () => {
             </div>
             <div style={{ display: 'flex', gap: '0.35rem' }}>
               <input className="dp-input" placeholder="Var (e.g. k)" value={newVarName} onChange={(e) => setNewVarName(e.target.value)} style={{ width: 90 }} />
-              <input className="dp-input" type="number" placeholder="Value" value={newVarVal} onChange={(e) => setNewVarVal(e.target.value)} style={{ flex: 1 }} />
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-inline" label="Variable value" hideLabel placeholder="Value" allowEmpty value={newVarVal}
+                onCommit={setNewVarVal} onValidityChange={(ok) => setNewVarInvalid(!ok)} />
               <button
                 type="button"
                 className="dp-btn"
+                disabled={newVarInvalid}
                 onClick={() => {
-                  const n = Number(newVarVal);
-                  if (newVarName.trim() && Number.isFinite(n)) {
-                    setCustomVars((prev) => ({ ...prev, [newVarName.trim()]: n }));
+                  if (newVarName.trim() && newVarVal !== null && !newVarInvalid) {
+                    setCustomVars((prev) => ({ ...prev, [newVarName.trim()]: newVarVal }));
                     setNewVarName('');
-                    setNewVarVal('');
+                    setNewVarVal(null);
                   }
                 }}
               >
@@ -857,9 +843,11 @@ export const CalculatorView: React.FC = () => {
           <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
             <h4 style={{ margin: 0 }}>Complex Numbers & Matrices</h4>
             <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
-              <input className="dp-input" type="number" value={cxA.re} onChange={(e) => setCxA({ ...cxA, re: Number(e.target.value) })} style={{ width: 64 }} />
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-inline dp-field-xs" label="First number, real part" hideLabel value={cxA.re}
+                onCommit={(next) => { if (next !== null) setCxA((cur) => ({ ...cur, re: next })); }} />
               <span>+</span>
-              <input className="dp-input" type="number" value={cxA.im} onChange={(e) => setCxA({ ...cxA, im: Number(e.target.value) })} style={{ width: 64 }} />
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-inline dp-field-xs" label="First number, imaginary part" hideLabel value={cxA.im}
+                onCommit={(next) => { if (next !== null) setCxA((cur) => ({ ...cur, im: next })); }} />
               <span>i</span>
               <select className="dp-select" value={cxOp} onChange={(e) => setCxOp(e.target.value as '+' | '-' | '*' | '/')} style={{ width: 58 }}>
                 <option value="+">+</option>
@@ -867,9 +855,11 @@ export const CalculatorView: React.FC = () => {
                 <option value="*">×</option>
                 <option value="/">÷</option>
               </select>
-              <input className="dp-input" type="number" value={cxB.re} onChange={(e) => setCxB({ ...cxB, re: Number(e.target.value) })} style={{ width: 64 }} />
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-inline dp-field-xs" label="Second number, real part" hideLabel value={cxB.re}
+                onCommit={(next) => { if (next !== null) setCxB((cur) => ({ ...cur, re: next })); }} />
               <span>+</span>
-              <input className="dp-input" type="number" value={cxB.im} onChange={(e) => setCxB({ ...cxB, im: Number(e.target.value) })} style={{ width: 64 }} />
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-inline dp-field-xs" label="Second number, imaginary part" hideLabel value={cxB.im}
+                onCommit={(next) => { if (next !== null) setCxB((cur) => ({ ...cur, im: next })); }} />
               <span>i</span>
             </div>
             <div className="dp-badge" style={{ alignSelf: 'flex-start', fontFamily: 'monospace' }}>
@@ -886,13 +876,14 @@ export const CalculatorView: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${matSize}, 1fr)`, gap: '0.3rem', maxWidth: 220 }}>
               {Array.from({ length: matSize }).map((_, r) =>
                 Array.from({ length: matSize }).map((__, c) => (
-                  <input
-                    key={`${r}-${c}`}
-                    type="number"
-                    className="dp-input"
+                  <DecimalInput
+                    {...LIVE_NUMBER}
+                    key={`${matSize}:${r}-${c}`}
+                    label={`Row ${r + 1}, column ${c + 1}`}
+                    hideLabel
                     value={mat[r][c]}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
+                    onCommit={(v) => {
+                      if (v === null) return;
                       setMat((prev) => prev.map((row, ri) => (ri === r ? row.map((cell, ci) => (ci === c ? v : cell)) : row)));
                     }}
                   />
@@ -909,9 +900,9 @@ export const CalculatorView: React.FC = () => {
             </h4>
             <div style={{ fontSize: '0.8rem', fontWeight: 600 }}>Dilution Calculator (C₁V₁ = C₂V₂)</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.35rem' }}>
-              <label style={{ fontSize: '0.74rem' }}>C₁ Stock<input className="dp-input" type="number" value={dilC1} onChange={(e) => setDilC1(Number(e.target.value))} /></label>
-              <label style={{ fontSize: '0.74rem' }}>C₂ Target<input className="dp-input" type="number" value={dilC2} onChange={(e) => setDilC2(Number(e.target.value))} /></label>
-              <label style={{ fontSize: '0.74rem' }}>V₂ Final (mL)<input className="dp-input" type="number" value={dilV2} onChange={(e) => setDilV2(Number(e.target.value))} /></label>
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-compact" label="C₁ Stock" value={dilC1} onCommit={(next) => { if (next !== null) setDilC1(next); }} />
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-compact" label="C₂ Target" value={dilC2} onCommit={(next) => { if (next !== null) setDilC2(next); }} />
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-compact" label="V₂ Final (mL)" value={dilV2} onCommit={(next) => { if (next !== null) setDilV2(next); }} />
             </div>
             <div className="dp-badge" style={{ alignSelf: 'flex-start' }}>
               Pipette V₁ = <strong>{Number.isFinite(dilV1) ? dilV1.toFixed(4) : '—'} mL</strong> + {(dilV2 - (Number.isFinite(dilV1) ? dilV1 : 0)).toFixed(4)} mL diluent (DF = {dilC2 > 0 ? (dilC1 / dilC2).toFixed(2) : '—'}×)
@@ -919,9 +910,9 @@ export const CalculatorView: React.FC = () => {
 
             <div style={{ fontSize: '0.8rem', fontWeight: 600, marginTop: '0.25rem' }}>% Spike Recovery</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.35rem' }}>
-              <label style={{ fontSize: '0.74rem' }}>Spiked<input className="dp-input" type="number" value={recSpiked} onChange={(e) => setRecSpiked(Number(e.target.value))} /></label>
-              <label style={{ fontSize: '0.74rem' }}>Unspiked<input className="dp-input" type="number" value={recUnspiked} onChange={(e) => setRecUnspiked(Number(e.target.value))} /></label>
-              <label style={{ fontSize: '0.74rem' }}>Spike Added<input className="dp-input" type="number" value={recSpikeAdded} onChange={(e) => setRecSpikeAdded(Number(e.target.value))} /></label>
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-compact" label="Spiked" value={recSpiked} onCommit={(next) => { if (next !== null) setRecSpiked(next); }} />
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-compact" label="Unspiked" value={recUnspiked} onCommit={(next) => { if (next !== null) setRecUnspiked(next); }} />
+              <DecimalInput {...LIVE_NUMBER} className="dp-field-compact" label="Spike Added" value={recSpikeAdded} onCommit={(next) => { if (next !== null) setRecSpikeAdded(next); }} />
             </div>
             <div className="dp-badge" style={{ alignSelf: 'flex-start' }}>
               % Recovery = <strong>{Number.isFinite(pctRecovery) ? pctRecovery.toFixed(2) : '—'}%</strong>
@@ -1134,15 +1125,18 @@ export const CalculatorView: React.FC = () => {
               <div style={{ padding: '0.55rem', background: 'var(--dp-paper-alt)', borderRadius: 'var(--dp-radius)', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                 <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
                   <strong>Inspect x =</strong>
-                  <input className="dp-input" type="number" step={0.5} value={inspectX} onChange={(e) => setInspectX(Number(e.target.value))} style={{ width: 72 }} />
+                  <DecimalInput {...LIVE_NUMBER} className="dp-field-inline dp-field-xs" label="Inspect x" hideLabel value={inspectX}
+                    onCommit={(next) => { if (next !== null) setInspectX(next); }} />
                   <span>f(x) = <strong>{primaryAnalysis.yAt.toFixed(4)}</strong></span>
                   <span>f'(x) = <strong>{primaryAnalysis.deriv.toFixed(4)}</strong></span>
                 </div>
                 <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
                   <strong>∫ from</strong>
-                  <input className="dp-input" type="number" value={intA} onChange={(e) => setIntA(Number(e.target.value))} style={{ width: 64 }} />
+                  <DecimalInput {...LIVE_NUMBER} className="dp-field-inline dp-field-xs" label="Integral lower bound" hideLabel value={intA}
+                    onCommit={(next) => { if (next !== null) setIntA(next); }} />
                   <strong>to</strong>
-                  <input className="dp-input" type="number" value={intB} onChange={(e) => setIntB(Number(e.target.value))} style={{ width: 64 }} />
+                  <DecimalInput {...LIVE_NUMBER} className="dp-field-inline dp-field-xs" label="Integral upper bound" hideLabel value={intB}
+                    onCommit={(next) => { if (next !== null) setIntB(next); }} />
                   <span>= <strong>{Number.isFinite(primaryAnalysis.integ) ? primaryAnalysis.integ.toFixed(4) : '—'}</strong></span>
                 </div>
                 <div>Roots in [{xMin}, {xMax}]: <strong>{primaryAnalysis.roots.length ? primaryAnalysis.roots.slice(0, 8).join(', ') : 'None found'}</strong></div>
@@ -1202,7 +1196,7 @@ export const CalculatorView: React.FC = () => {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.5rem', alignItems: 'end' }}>
-            <label style={{ fontSize: '0.78rem' }}>Amount<input className="dp-input" type="number" value={fxAmount} onChange={(e) => setFxAmount(Number(e.target.value))} /></label>
+            <DecimalInput {...LIVE_NUMBER} className="dp-field-compact" label="Amount" value={fxAmount} onCommit={(next) => { if (next !== null) setFxAmount(next); }} />
             <label style={{ fontSize: '0.78rem' }}>From
               <select className="dp-select" value={fxFrom} onChange={(e) => setFxFrom(e.target.value)}>
                 {Object.keys(fxRates).map((c) => <option key={c} value={c}>{c}</option>)}
@@ -1224,7 +1218,7 @@ export const CalculatorView: React.FC = () => {
                 {Object.keys(fxRates).map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </label>
-            <label style={{ fontSize: '0.78rem' }}>Bank / FX Fee (%)<input className="dp-input" type="number" step={0.1} value={fxFeePct} onChange={(e) => setFxFeePct(Number(e.target.value))} /></label>
+            <DecimalInput {...LIVE_NUMBER} className="dp-field-compact" label="Bank / FX Fee (%)" min={0} max={100} value={fxFeePct} onCommit={(next) => { if (next !== null) setFxFeePct(next); }} />
             <label style={{ fontSize: '0.78rem' }}>Manual Rate Override<input className="dp-input" placeholder="Optional" value={fxManualRate} onChange={(e) => setFxManualRate(e.target.value)} /></label>
           </div>
 
@@ -1258,10 +1252,7 @@ export const CalculatorView: React.FC = () => {
                 ))}
               </select>
             </label>
-            <label style={{ fontSize: '0.78rem', width: 130 }}>
-              Value
-              <input className="dp-input" type="number" value={unitVal} onChange={(e) => setUnitVal(Number(e.target.value))} />
-            </label>
+            <DecimalInput {...LIVE_NUMBER} className="dp-field-compact" label="Value" value={unitVal} onCommit={(next) => { if (next !== null) setUnitVal(next); }} />
             <label style={{ fontSize: '0.78rem', minWidth: 160 }}>
               From
               <select className="dp-select" value={unitFrom} onChange={(e) => setUnitFrom(e.target.value)}>
@@ -1297,7 +1288,8 @@ export const CalculatorView: React.FC = () => {
             <strong style={{ fontSize: '0.82rem' }}>Custom Conversion Factor:</strong>
             <input className="dp-input" value={customFactorLabel} onChange={(e) => setCustomFactorLabel(e.target.value)} style={{ width: 170 }} />
             <span style={{ fontSize: '0.8rem' }}>×</span>
-            <input className="dp-input" type="number" value={customFactor} onChange={(e) => setCustomFactor(Number(e.target.value))} style={{ width: 100 }} />
+            <DecimalInput {...LIVE_NUMBER} className="dp-field-inline dp-field-xs" label="Custom conversion factor" hideLabel value={customFactor}
+              onCommit={(next) => { if (next !== null) setCustomFactor(next); }} />
             <span className="dp-badge">{unitVal} → {(unitVal * customFactor).toFixed(4)} ({customFactorLabel})</span>
           </div>
         </div>

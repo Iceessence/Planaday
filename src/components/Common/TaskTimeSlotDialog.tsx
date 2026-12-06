@@ -5,6 +5,7 @@ import { calendarBlockDuration, minutesToTime } from '../../core/planActions';
 import { formatTimeDisplay } from '../../core/temporal';
 import type { CalendarEventPayload, LifeRecord } from '../../core/types';
 import { ModalDialog } from './ModalDialog';
+import { IntegerInput } from './Fields';
 import { useMinuteClock } from './viewSafety';
 
 export type TaskTimeSlotRequest = { taskId: string; date: string; start?: number };
@@ -16,14 +17,16 @@ export function TaskTimeSlotDialog({ request, onClose }: { request: TaskTimeSlot
   const now = useMinuteClock();
   const clock = useMemo(() => plannerClock(now, settings.defaultTimeZone), [now, settings.defaultTimeZone]);
   const [date, setDate] = useState(request.date < clock.date ? clock.date : request.date);
-  const [length, setLength] = useState(String(calendarBlockDuration(task?.estimateMin ?? 30)));
+  const [length, setLength] = useState<number>(calendarBlockDuration(task?.estimateMin ?? 30));
+  // Prompt 2.2: openings follow each valid length as it is typed; an invalid draft offers no opening and holds Save.
+  const [lengthOk, setLengthOk] = useState(true);
   const [picked, setPicked] = useState(request.start);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const dateInput = useRef<HTMLInputElement>(null);
   const duration = Number(length);
-  const validDuration = Number.isInteger(duration) && duration >= 15 && duration <= 1440;
+  const validDuration = lengthOk && Number.isInteger(duration) && duration >= 15 && duration <= 1440;
   const availability = useMemo(() => date ? calendarDayAvailability(events, date, settings.defaultTimeZone) : null,
     [events, date, settings.defaultTimeZone]);
   const booked = Boolean(availability?.linkedTaskIds.has(request.taskId));
@@ -65,10 +68,9 @@ export function TaskTimeSlotDialog({ request, onClose }: { request: TaskTimeSlot
             <input ref={dateInput} type="date" className="dp-input" required min={clock.date} value={date} disabled={saving}
               onChange={event => { setDate(event.target.value); setPicked(undefined); setError(''); }} />
           </label>
-          <label className="dp-stack">Minutes to block
-            <input type="number" className="dp-input" required min={15} max={1440} step={1} value={length} disabled={saving}
-              onChange={event => { setLength(event.target.value); setPicked(undefined); setError(''); }} />
-          </label>
+          <IntegerInput label="Minutes to block" min={15} max={1440} value={length} disabled={saving} commitOnChange
+            onCommit={(next) => { if (next !== null && next !== length) { setLength(next); setPicked(undefined); setError(''); } }}
+            onValidityChange={setLengthOk} />
         </div>
         {gaps.length > 0 && (
           <label className="dp-stack">Available times

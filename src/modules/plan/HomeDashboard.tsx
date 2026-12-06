@@ -236,7 +236,7 @@ export const HomeDashboard: React.FC = () => {
           <strong style={{ fontSize: '0.88rem' }}>
             Today&apos;s Momentum ({completedDayTargets}/{totalDayTargets || 1} core targets)
           </strong>
-          <div className="dp-row" style={{ gap: 6 }}>
+          <div className="dp-row dp-phone-chip-scroll" role="group" aria-label="Quick actions" style={{ gap: 6 }}>
             <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setActiveView('calendar')}>
               <Calendar size={14} /> Flow Calendar
             </button>

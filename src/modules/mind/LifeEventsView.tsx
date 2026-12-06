@@ -1,10 +1,11 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Cake, Edit3, Gift, Hourglass, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { diffDaysIso, resolveAnnualFloatingDate } from '../../core/temporal';
-import { ModalDialog } from '../../components/Common/ModalDialog';
+import { DialogActions, ProtectedDialog } from '../../components/Common/PhoneLayout';
+import { IntegerInput } from '../../components/Common/Fields';
 import type { LifeRecord } from '../../core/types';
 
 const OCCASION_CATEGORIES = [
@@ -28,13 +29,19 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const [tab, setTab] = useState<'occasions' | 'countdowns'>(initialTab);
   const [catFilter, setCatFilter] = useState('All');
+  // Prompt 2.2: month, day and year drafts that are invalid hold their form (keys "add:*" and "edit:*").
+  const [numInvalid, setNumInvalid] = useState<Record<string, boolean>>({});
+  const markNum = (key: string) => (ok: boolean) => setNumInvalid((prev) => (prev[key] === !ok ? prev : { ...prev, [key]: !ok }));
+  const formInvalid = (prefix: 'add' | 'edit') => Object.entries(numInvalid).some(([key, bad]) => bad && key.startsWith(`${prefix}:`));
+  const occasionOriginal = useRef('');
+  const countdownOriginal = useRef('');
 
   // Occasion creator
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Birthday');
   const [month, setMonth] = useState(12);
   const [day, setDay] = useState(15);
-  const [birthYear, setBirthYear] = useState('');
+  const [birthYear, setBirthYear] = useState<number | null>(null);
   const [feb29Policy, setFeb29Policy] = useState<'feb28' | 'mar1' | 'skip'>('feb28');
   const [giftIdeas, setGiftIdeas] = useState('');
 
@@ -49,7 +56,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
     category: string;
     month: number;
     day: number;
-    birthYear: string;
+    birthYear: number | null;
     feb29Policy: 'feb28' | 'mar1' | 'skip';
     giftIdeas: string;
   } | null>(null);
@@ -156,15 +163,15 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
             style={{ padding: 12 }}
             onSubmit={guardForm('form-1', async (e) => {
               e.preventDefault();
-              if (!title.trim()) return;
-              if (!validMonthDay(month, day) || (birthYear.trim() && (!Number.isInteger(Number(birthYear)) || Number(birthYear) < 1 || Number(birthYear) > currentYear))) { pushToast('Enter a valid month, day and optional year.', { tone: 'warn' }); return; }
+              if (!title.trim() || formInvalid('add')) return;
+              if (!validMonthDay(month, day) || (birthYear !== null && (birthYear < 1 || birthYear > currentYear))) { pushToast('Enter a valid month, day and optional year.', { tone: 'warn' }); return; }
               await createRecord(
                 'life_event',
                 title.trim(),
                 {
                   month,
                   day,
-                  birthYear: birthYear.trim() ? Number(birthYear) : null,
+                  birthYear,
                   feb29Policy,
                   giftIdeas: giftIdeas.trim() || undefined,
                   muted: false,
@@ -172,7 +179,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                 { category }
               );
               setTitle('');
-              setBirthYear('');
+              setBirthYear(null);
               setGiftIdeas('');
               pushToast('Saved life event', { canUndo: true });
             })}
@@ -183,22 +190,19 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
               <datalist id="dp-occasion-cats">
                 {OCCASION_CATEGORIES.map((c) => <option key={c} value={c} />)}
               </datalist>
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted" style={{ fontSize: '0.8rem' }}>Mo:</span>
-                <input type="number" min={1} max={12} className="dp-input" style={{ width: 58 }} value={month} onChange={(e) => setMonth(Number(e.target.value) || 1)} title="Month (1-12)" />
-              </label>
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted" style={{ fontSize: '0.8rem' }}>Day:</span>
-                <input type="number" min={1} max={31} className="dp-input" style={{ width: 58 }} value={day} onChange={(e) => setDay(Number(e.target.value) || 1)} title="Day (1-31)" />
-              </label>
-              <button type="submit" className="dp-btn dp-btn-primary">
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Month" min={1} max={12} value={month}
+                onCommit={(next) => { if (next !== null) setMonth(next); }} onValidityChange={markNum('add:month')} />
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Day" min={1} max={31} value={day}
+                onCommit={(next) => { if (next !== null) setDay(next); }} onValidityChange={markNum('add:day')} />
+              <button type="submit" className="dp-btn dp-btn-primary" disabled={formInvalid('add')}>
                 <Plus size={14} /> Add
               </button>
             </div>
             <details className="dp-details">
               <summary>More options (Optional Birth Year, Feb 29 Policy, Gift Ideas)</summary>
               <div className="dp-row" style={{ marginTop: 8 }}>
-                <input type="number" className="dp-input" style={{ width: 140 }} placeholder="Birth year (optional)" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} />
+                <IntegerInput className="dp-field-inline dp-field-compact" label="Birth year (optional)" hideLabel placeholder="Birth year (optional)" allowEmpty
+                  min={1} max={currentYear} value={birthYear} onCommit={setBirthYear} onValidityChange={markNum('add:year')} />
                 <select aria-label="Feb 29 policy" className="dp-select" style={{ width: 'auto' }} value={feb29Policy} onChange={(e) => setFeb29Policy(e.target.value as 'feb28' | 'mar1' | 'skip')}>
                   <option value="feb28">Feb 29 → Feb 28 on non-leap years</option>
                   <option value="mar1">Feb 29 → Mar 1 on non-leap years</option>
@@ -209,7 +213,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
             </details>
           </form>
 
-          <div className="dp-row">
+          <div className="dp-row dp-phone-chip-scroll" role="group" aria-label="Filter by category">
             {['All', ...OCCASION_CATEGORIES].map((c) => (
               <button key={c} type="button" className={`dp-btn dp-btn-sm ${catFilter === c ? 'dp-btn-primary' : ''}`} onClick={() => setCatFilter(c)}>
                 {c}
@@ -237,18 +241,20 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                       className="dp-icon-btn"
                       title="Edit occasion"
                       aria-label={`Edit ${ev.title}`}
-                      onClick={() =>
-                        setEditingOccasion({
+                      onClick={() => {
+                        const next = {
                           id: ev.id,
                           title: ev.title,
                           category: ev.category || 'Birthday',
                           month: p.month || 1,
                           day: p.day || 1,
-                          birthYear: p.birthYear ? String(p.birthYear) : '',
+                          birthYear: p.birthYear ?? null,
                           feb29Policy: p.feb29Policy ?? 'feb28',
                           giftIdeas: p.giftIdeas || '',
-                        })
-                      }
+                        };
+                        occasionOriginal.current = JSON.stringify(next);
+                        setEditingOccasion(next);
+                      }}
                     >
                       <Edit3 size={14} />
                     </button>
@@ -298,7 +304,11 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                           className="dp-icon-btn"
                           title="Edit countdown"
                           aria-label={`Edit ${c.title}`}
-                          onClick={() => setEditingCountdown({ id: c.id, title: c.title, targetDate: c.targetDate })}
+                          onClick={() => {
+                            const next = { id: c.id, title: c.title, targetDate: c.targetDate };
+                            countdownOriginal.current = JSON.stringify(next);
+                            setEditingCountdown(next);
+                          }}
                         >
                           <Edit3 size={13} />
                         </button>
@@ -320,13 +330,16 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
         </div>
       )}
 
-      <ModalDialog open={Boolean(editingOccasion)} onClose={() => setEditingOccasion(null)} title="Edit Life Event / Occasion">
+      <ProtectedDialog open={Boolean(editingOccasion)} onClose={() => setEditingOccasion(null)} title="Edit Life Event / Occasion"
+        dirty={Boolean(editingOccasion) && JSON.stringify(editingOccasion) !== occasionOriginal.current} discardTitle="Discard changes to this occasion?"
+        footer={(close) => <DialogActions formId="dp-occasion-edit-form" onCancel={close} saveLabel="Save Occasion" saveDisabled={!editingOccasion?.title.trim() || formInvalid('edit')} />}>
         {editingOccasion && (
           <form
+            id="dp-occasion-edit-form"
             className="dp-stack"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!editingOccasion.title.trim()) return;
+              if (!editingOccasion.title.trim() || formInvalid('edit')) return;
               if (!validMonthDay(editingOccasion.month, editingOccasion.day)) {
                 pushToast('Enter a valid month and day.', { tone: 'warn' });
                 return;
@@ -339,7 +352,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
                   ...cur.payload,
                   month: editingOccasion.month,
                   day: editingOccasion.day,
-                  birthYear: editingOccasion.birthYear.trim() ? Number(editingOccasion.birthYear) : null,
+                  birthYear: editingOccasion.birthYear,
                   feb29Policy: editingOccasion.feb29Policy,
                   giftIdeas: editingOccasion.giftIdeas.trim() || undefined,
                 },
@@ -348,38 +361,35 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
               pushToast('Updated occasion', { canUndo: true });
             }}
           >
-            <input className="dp-input" value={editingOccasion.title} onChange={(e) => setEditingOccasion({ ...editingOccasion, title: e.target.value })} placeholder="Title" />
+            <input className="dp-input" aria-label="Occasion title" value={editingOccasion.title} onChange={(e) => setEditingOccasion({ ...editingOccasion, title: e.target.value })} placeholder="Title" />
             <div className="dp-row">
-              <input list="dp-occasion-cats" className="dp-input" style={{ flex: 1 }} value={editingOccasion.category} onChange={(e) => setEditingOccasion({ ...editingOccasion, category: e.target.value })} placeholder="Category" />
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Mo:</span>
-                <input type="number" min={1} max={12} className="dp-input" style={{ width: 60 }} value={editingOccasion.month} onChange={(e) => setEditingOccasion({ ...editingOccasion, month: Number(e.target.value) || 1 })} />
-              </label>
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Day:</span>
-                <input type="number" min={1} max={31} className="dp-input" style={{ width: 60 }} value={editingOccasion.day} onChange={(e) => setEditingOccasion({ ...editingOccasion, day: Number(e.target.value) || 1 })} />
-              </label>
+              <input list="dp-occasion-cats" aria-label="Occasion category" className="dp-input" style={{ flex: 1 }} value={editingOccasion.category} onChange={(e) => setEditingOccasion({ ...editingOccasion, category: e.target.value })} placeholder="Category" />
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Month" min={1} max={12} value={editingOccasion.month}
+                onCommit={(next) => { if (next !== null) setEditingOccasion((cur) => (cur ? { ...cur, month: next } : cur)); }} onValidityChange={markNum('edit:month')} />
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Day" min={1} max={31} value={editingOccasion.day}
+                onCommit={(next) => { if (next !== null) setEditingOccasion((cur) => (cur ? { ...cur, day: next } : cur)); }} onValidityChange={markNum('edit:day')} />
             </div>
             <div className="dp-row">
-              <input type="number" className="dp-input" style={{ width: 140 }} placeholder="Birth year (optional)" value={editingOccasion.birthYear} onChange={(e) => setEditingOccasion({ ...editingOccasion, birthYear: e.target.value })} />
+              <IntegerInput className="dp-field-inline dp-field-compact" label="Birth year (optional)" hideLabel placeholder="Birth year (optional)" allowEmpty
+                min={1} max={currentYear} value={editingOccasion.birthYear}
+                onCommit={(next) => setEditingOccasion((cur) => (cur ? { ...cur, birthYear: next } : cur))} onValidityChange={markNum('edit:year')} />
               <select className="dp-select" style={{ width: 'auto', flex: 1 }} value={editingOccasion.feb29Policy} onChange={(e) => setEditingOccasion({ ...editingOccasion, feb29Policy: e.target.value as 'feb28' | 'mar1' | 'skip' })}>
                 <option value="feb28">Feb 29 → Feb 28</option>
                 <option value="mar1">Feb 29 → Mar 1</option>
                 <option value="skip">Feb 29 → Skip</option>
               </select>
             </div>
-            <input className="dp-input" placeholder="Gift ideas…" value={editingOccasion.giftIdeas} onChange={(e) => setEditingOccasion({ ...editingOccasion, giftIdeas: e.target.value })} />
-            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="dp-btn" onClick={() => setEditingOccasion(null)}>Cancel</button>
-              <button type="submit" className="dp-btn dp-btn-primary">Save Occasion</button>
-            </div>
+            <input className="dp-input" aria-label="Gift ideas" placeholder="Gift ideas…" value={editingOccasion.giftIdeas} onChange={(e) => setEditingOccasion({ ...editingOccasion, giftIdeas: e.target.value })} />
           </form>
         )}
-      </ModalDialog>
+      </ProtectedDialog>
 
-      <ModalDialog open={Boolean(editingCountdown)} onClose={() => setEditingCountdown(null)} title="Edit Countdown">
+      <ProtectedDialog open={Boolean(editingCountdown)} onClose={() => setEditingCountdown(null)} title="Edit Countdown"
+        dirty={Boolean(editingCountdown) && JSON.stringify(editingCountdown) !== countdownOriginal.current} discardTitle="Discard changes to this countdown?"
+        footer={(close) => <DialogActions formId="dp-countdown-edit-form" onCancel={close} saveLabel="Save Countdown" saveDisabled={!editingCountdown?.title.trim()} />}>
         {editingCountdown && (
           <form
+            id="dp-countdown-edit-form"
             className="dp-stack"
             onSubmit={async (e) => {
               e.preventDefault();
@@ -393,15 +403,11 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
               pushToast('Updated countdown', { canUndo: true });
             }}
           >
-            <input className="dp-input" value={editingCountdown.title} onChange={(e) => setEditingCountdown({ ...editingCountdown, title: e.target.value })} placeholder="Countdown title" />
-            <input type="date" className="dp-input" value={editingCountdown.targetDate} onChange={(e) => setEditingCountdown({ ...editingCountdown, targetDate: e.target.value })} />
-            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="dp-btn" onClick={() => setEditingCountdown(null)}>Cancel</button>
-              <button type="submit" className="dp-btn dp-btn-primary">Save Countdown</button>
-            </div>
+            <input className="dp-input" aria-label="Countdown title" value={editingCountdown.title} onChange={(e) => setEditingCountdown({ ...editingCountdown, title: e.target.value })} placeholder="Countdown title" />
+            <input type="date" aria-label="Countdown date" className="dp-input" value={editingCountdown.targetDate} onChange={(e) => setEditingCountdown({ ...editingCountdown, targetDate: e.target.value })} />
           </form>
         )}
-      </ModalDialog>
+      </ProtectedDialog>
     </div>
   );
 };

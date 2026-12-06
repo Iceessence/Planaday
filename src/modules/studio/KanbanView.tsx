@@ -1,5 +1,6 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
+import { SafeInput } from '../../components/Common/SafeTextEditor';
 import {
   ArrowLeft,
   ArrowRight,
@@ -413,11 +414,12 @@ export const KanbanView: React.FC = () => {
                         {/* Expanded Details, Checklist & Comments for Custom Cards */}
                         {isOpen && !isLiveMode && (
                           <div style={{ borderTop: '1px dashed var(--dp-border)', paddingTop: '0.4rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.78rem' }}>
-                            <input
+                            <SafeInput
                               className="dp-input"
                               aria-label="Edit card title"
-                              value={it.rec.title}
-                              onChange={(e) => void updateRecord(it.rec.id, { title: e.target.value })}
+                              recordKey={`${it.rec.id}:title`}
+                              externalValue={it.rec.title}
+                              onCommit={async (title) => { await updateRecord(it.rec.id, { title }); }}
                             />
                             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                               <select

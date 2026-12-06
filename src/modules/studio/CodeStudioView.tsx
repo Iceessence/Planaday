@@ -1,5 +1,6 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
+import { IntegerInput } from '../../components/Common/Fields';
 import {
   CheckCircle2,
   Code2,
@@ -347,7 +348,8 @@ export const CodeStudioView: React.FC = () => {
               <button type="button" className="dp-btn" onClick={() => setEditorTheme((t) => (t === 'dark' ? 'light' : 'dark'))}>
                 {editorTheme === 'dark' ? '🌙 Dark' : '☀ Light'}
               </button>
-              <input type="number" min={11} max={22} value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))} className="dp-input" style={{ width: 55 }} />
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Editor font size" hideLabel unit="px" min={11} max={22} value={fontSize} commitOnChange
+                onCommit={(next) => { if (next !== null) setFontSize(next); }} />
             </div>
 
             {/* Find & Replace */}
