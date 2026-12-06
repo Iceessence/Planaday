@@ -156,6 +156,9 @@ Persisted free text uses `SafeInput` / `SafeTextarea` ([`SafeTextEditor.tsx`](..
 - Edit dialogs use `ProtectedDialog` in every presentation, with `DialogActions` (sticky Cancel and Save bound to the form `id`, `saveDisabled` while a field is invalid).
 - `PhoneFab` is the view's primary action; set `primaryAction` in its `phoneModeMatrix.ts` entry so the shell's Quick Capture button steps aside.
 - Secondary blocks (filters, analytics, display settings) go under `PhoneDisclosure`; nothing is removed.
+- **Keyboard insets & error visibility:** `src/core/keyboardInsets.ts` tracks `visualViewport` height so sheets and dialogs stay inside the visible region above Android 15+ edge-to-edge keyboards instead of being covered. `FieldWrapper` automatically scrolls a newly appearing validation error into view while its field has focus (paired with dialog `scroll-padding-block: 4.5rem 5.5rem` so errors stay visible above sticky footers).
+- **Disabled submit appearance:** `.dp-btn:disabled` and `.dp-icon-btn:disabled` (excluding pressed toggle buttons) dim to `opacity: 0.55` with `cursor: not-allowed` so a held Save/Add button is clearly distinguishable from an active primary action.
+- **IME `Done` / `Enter` inside forms (tracked for 2.3):** `NumericInput` currently uses `enterKeyHint="done"` and commits on `Enter` without `preventDefault()`, allowing standard HTML implicit submission when a valid numeric field is inside a `<form>` (invalid values still disable Submit and block submission). Refining non-terminal mobile fields so IME `Done` dismisses or advances focus instead of submitting multi-field forms is tracked in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) for Prompt 2.3.
 
 ### 4.6 Guards and inventory
 

@@ -1,5 +1,14 @@
 # Database migrations
 
+## Prompt 2.2 compatibility (5.1.3)
+
+Planaday `5.1.3` makes **zero database schema changes**: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), `planaday-offline-music-meta-v1` at v70, `planaday-connection-diagnostics` at v10, `planaday-software-updates` at v10, and the server SQLite schema (`server/`) and sync protocol (`2`) are completely unchanged from `5.1.2`.
+
+- **Buffered recovery drafts:** 36 additional persisted free-text fields now store temporary in-progress drafts in the existing `db.drafts` store using `${recordId}:${fieldPath}` keys (and `settings:<path>` for settings) until committed on pause, blur, Enter, or record switch. An existing cleanup gap where revoked shared-record purging matches only bare `recordId` keys (not composite or legacy prefixed keys) is tracked in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
+- **Rollback:** `5.1.2` opens the same IndexedDB stores and server database without modification. Docker rollback to `5.1.2` is a digest change covered by the 34-baseline Docker matrix.
+
+Verified by signed Android 17 (`5.1.2 (5186) → 5.1.3 (5205)`), Windows 11 portable (`5.1.2 → 5.1.3`), and live in-app self-updates on both platforms preserving storage origins (`http://localhost`, `http://127.0.0.1:41932`), IndexedDB v30, outbox entries, settings, and seeded sentinel records. [Verification](TESTING_AND_VERIFICATION.md#prompt-22-verification)
+
 ## Prompt 2.1 additive fields and local state (5.1.2)
 
 Planaday `5.1.2` changes no database schema: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), `planaday-offline-music-meta-v1` at v70, `planaday-connection-diagnostics` at v10, `planaday-software-updates` at v10, and the server SQLite schema and sync protocol (`2`) are unchanged. All additions are optional fields or records within existing stores:

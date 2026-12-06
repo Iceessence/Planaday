@@ -1,0 +1,113 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-06T04:59:31.950Z",
+ "version": "5.1.3",
+ "head": "e857a6cd6c4c66cbc4b1d691ebaf66677c9b6474",
+ "originMain": "e857a6cd6c4c66cbc4b1d691ebaf66677c9b6474",
+ "dirty": false,
+ "source": "e89ac07ac6abac79adaa001a984641142eea5341",
+ "acceptance": {
+  "schema": 1,
+  "version": "5.1.3",
+  "sourceCommit": "e89ac07ac6abac79adaa001a984641142eea5341",
+  "prompt": "2.2",
+  "checks": {
+   "android": {
+    "status": "passed",
+    "evidence": "Run 47606114904 signed build 5205 with the permanent certificate (b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9), minSdk 23, targetSdk 37, APK SHA-256 596caeb9558112c15bcbcf0b516a81591ebb17594bff48ef6686123cdf4b0079. Verified on two disposable Android 17 AOSP emulators (API 37 CE2A.260420.051.A3, WebView 145.0.7632.218, LatinIME): (1) 320x640 AVD upgraded in place from published 5.1.2 (5186) to final build 5205 preserving firstInstallTime (2026-12-04 07:15:22), http://localhost origin, Phone Mode presentation, and seeded sentinel chore with 0 Planaday crashes and 0 px horizontal overflow; Software Updates reported Installed 5.1.3 build 5205; with real software keyboard active (IME frame y 394-640), New chore sheet sat above the keyboard, 0 + Done displayed 'Enter a number from 1 to 3,650.' above the sticky footer with Add chore disabled and dimmed (opacity 0.55), and hardware Back hid the keyboard then opened 'Discard this chore?' with Keep editing focused, preserving draft on Keep editing and saving nothing on Discard; (2) Pixel 6 411x914 AVD upgraded in place via adb install -r to build 5205 preserving firstInstallTime (2026-12-05 16:04:22) and verified New chore sheet cleanly above the real numeric IME (visualViewportHeight 571, sheet bottom 571, 0 px overflow), inline refusal above footer with disabled opacity 0.55, and 0 Planaday crashes. Physical-device acceptance follows publication and is pending."
+   },
+   "windows": {
+    "status": "passed",
+    "evidence": "Run 47606114904 portable Planaday 5.1.3.exe (Electron 45.6.1, SHA-256 6f29493375684f04e7cfc399f41cfa583ede63d76c7738cce6c5ab76f89f9b69) verified on Windows 11 x64 using isolated disposable profiles. Published 5.1.2 profile (seeded sentinel chore, chore=1, room=1, outbox=2, IndexedDB v30) was replaced in place by 5.1.3: storage origin http://127.0.0.1:41932 unchanged, bridgeVersion and desktopVersion both 5.1.3, exact store/outbox counts and sentinel chore preserved, 0 px topbar and document overflow. Verified Chores numeric refusal ('Enter a number from 1 to 3,650.', aria-invalid=true, Add chore disabled with opacity 0.55 and cursor not-allowed), Escape restoring committed value 7, Finance CurrencyInput refusing 12.755 ('Use at most 2 decimal places.') and accepting 12.75, and Software Updates reporting 5.1.3 newer than Verified 5.1.2. Also verified onboarded 5.1.2 -> 5.1.3 replacement reopened with onboarding=false and tested protected editor Escape -> Discard prompt -> Keep Editing (draft preserved) -> Escape -> Discard (closed with no write)."
+   },
+   "integrations": {
+    "status": "passed",
+    "evidence": "Automated suite passed 1,148 tests (6 opt-in Windows helper tests skipped in standard jobs; helper job passed) across 116 files, including S30.02 numeric regression matrix, form integration tests, field error visibility tests, Phone Mode module coverage tests across all 62 routed views, and inputPolicyGuard22 enforcing 0 raw number inputs, 0 keystroke coercions, and 0 keystroke writes across 122 source files. Docker verify-only run 47606114879 passed 2,810 of 2,810 isolated assertions (2,786 distinct + 24 candidate identity checks) across all 34 historical baselines in 8 workers with 0 failures. Production server, Navidrome, Home Assistant, and physical devices were not modified; owner physical-device acceptance follows publication and is pending."
+   }
+  },
+  "native": {
+   "run": 47606114904,
+   "attempt": 1,
+   "artifacts": {
+    "Planaday-Android-Signed-Release-APK": {
+     "id": 15969272770,
+     "digest": "sha256:4b0680820e63cfa2b4cb285151fb3c66d44b42e0c5dfc13ac85dfb15b495e966"
+    },
+    "Planaday-Windows-Desktop-App": {
+     "id": 15969412594,
+     "digest": "sha256:5d6a375526bd94bd4bcef32624b03aafb2704ba9b7ed8606a15ae6fb208a7906"
+    }
+   }
+  },
+  "docker": {
+   "run": 47606114879,
+   "attempt": 1,
+   "artifacts": {
+    "docker-candidate": {
+     "id": 15969108107,
+     "digest": "sha256:92aeb32a8c8bbe433c4321257481f10e8be4c51937727851a0dd5d8a736fb999"
+    },
+    "docker-verification-summary": {
+     "id": 15969128010,
+     "digest": "sha256:176b0aac99ebb556754ca69e0bb739d1f135390c1c0e74fb6fd243eefaad66f2"
+    }
+   }
+  }
+ },
+ "releases": [
+  "v5.1.3-rc.1"
+ ],
+ "native": [
+  {
+   "id": 47606114904,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47606114904",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 47606114879,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47606114879",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  },
+  {
+   "id": 47610489727,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47610489727",
+   "verificationSummary": false,
+   "releaseFacts": true,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 47606114879,
+ "registry": {
+  "versionTag": "sha256:6f7a149a23e363fe2e9e140667ed86d5f3ca4a01e71519471da4ec094280fdf2",
+  "commitTag": "sha256:6f7a149a23e363fe2e9e140667ed86d5f3ca4a01e71519471da4ec094280fdf2",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.1.3",
+  "sequence": 9,
+  "expires": "2027-01-05T04:59:10Z"
+ },
+ "channelInput": true,
+ "next": "Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.",
+ "ownerAuthorizationRequired": [
+  "Docker latest or stable promotion",
+  "any production deployment",
+  "moving or replacing a published tag, release or asset"
+ ]
+}

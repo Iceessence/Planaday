@@ -1,5 +1,19 @@
 # Performance baseline
 
+## Prompt 2.2 CI and release timings (5.1.3)
+
+Measured December 5, 2026 on GitHub-hosted runners via `npm run ci:timings -- --limit 10` and Actions job API timestamps (34 historical baselines in `release/docker-baselines.json`, 8 verification shards, 2,810 assertions).
+
+| Workflow / run | Event | Commit | Wall time | Runner minutes | Outcome |
+| --- | --- | --- | ---: | ---: | --- |
+| [Docker verify `47606114879`](https://github.com/Iceessence/Planaday/actions/runs/47606114879) | `push` | `e89ac07` | 263 s | 26 min (12 jobs) | Passed (2,810/2,810, 34 baselines; `5.1.2` measured `11.368 s`) |
+| [Docker publish `47610489727`](https://github.com/Iceessence/Planaday/actions/runs/47610489727) | `workflow_dispatch` (reuse) | `f9af0d7` (source `e89ac07`) | 72 s | 4 min (4 jobs) | Passed (published `sha256:6f7a149a…`) |
+| [Docker push `47610698768`](https://github.com/Iceessence/Planaday/actions/runs/47610698768) | `push` | `e857a6c` | 289 s | 29 min (12 jobs) | Passed |
+| [Native `47606114904`](https://github.com/Iceessence/Planaday/actions/runs/47606114904) | `push` | `e89ac07` | 278 s (`desktop-windows` slowest) | 6 parallel jobs | Passed (`preflight` 8 s, `windows-helper-tests` 90 s, `linux-tests` 143 s, signed `android-apk` 150 s, `windows-tests` 175 s, `desktop-windows` 278 s) |
+| [Promote dry run `47610702511`](https://github.com/Iceessence/Planaday/actions/runs/47610702511) / [real `47610782752`](https://github.com/Iceessence/Planaday/actions/runs/47610782752) | `workflow_dispatch` | `e857a6c` | 52 s / 37 s | 1 min each | Passed (Verified sequence 9) |
+
+Rolling medians across recent passing Docker runs: `push` wall **261.0 s** (28 runner min, `n = 10`); `workflow_dispatch` reuse-publication wall **72.0 s** (4 runner min, `n = 1`).
+
 ## Prompt 2.1 CI and release timings (5.1.2)
 
 Measured December 5, 2026 on GitHub-hosted runners via `npm run ci:timings -- --limit 10` (33 historical baselines in `release/docker-baselines.json`, 8 verification shards, 2,732 assertions).

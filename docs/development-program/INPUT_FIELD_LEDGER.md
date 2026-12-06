@@ -170,6 +170,7 @@ Legitimate calculations that use `Number()`, `parseFloat()` or `Math.min/max` on
 
 ## 7. Remaining Work (Prompt 2.3 and later)
 
-- Native IME verification across all forms on Android 17 (the representative 2.2 forms are recorded in the release evidence); comprehensive keyboard and gesture checks are Prompt 2.3 scope.
-- Moving the label-first buffered draft keys to the ID-first form without losing a pending draft ([`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)).
+- Native IME verification across all forms on physical Android 17 hardware (`S30.03`); representative 2.2 forms (Chores `320×640` and `411×914`, keyboard insets, inline refusal above sticky footer, disabled submit styling, Back discard guard) are verified on Android 17 AOSP emulators in [`TESTING_AND_VERIFICATION.md`](TESTING_AND_VERIFICATION.md#prompt-22-verification).
+- Evaluating and refining mobile IME `Done` key implicit form submission on non-terminal numeric fields inside multi-field forms (such as Chores `Repeat every (days)`), tracked in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
+- Aligning revoked shared-record recovery-draft cleanup with composite `${recordId}:${fieldPath}` keys and migrating legacy label-prefixed draft keys (`gdd:`, `diary:`, `today:`) without losing active drafts ([`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)).
 - Owner physical-device acceptance of the 5.1.3 forms (pending under the current policy).
