@@ -1,5 +1,15 @@
 # Database migrations
 
+## Prompt 2.4 additive device layout state (5.1.5)
+
+Planaday `5.1.5` makes **zero database schema changes**: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), `planaday-offline-music-meta-v1` at v70, `planaday-connection-diagnostics` at v10, `planaday-software-updates` at v10, and the server SQLite schema (`server/`) and sync protocol (`2`) are unchanged from `5.1.4`.
+
+- **Device-local layout state (`DeviceLocalPrefs.layout`):** Optional additive versioned `layout` object (`contexts[contextKey]` scoped per device and family profile) holding per-module presentation overrides (`moduleOverrides`), per-(module, mode) surface customizations (`customizations`, including visibility, predefined placements, order, presets, settings exposure, and optional `layoutShortcut`), Game Menu favorites/options, Computer sidebar width and open module tabs, and previous-layout undo state. Stored locally in the existing `settings` store (`device-prefs` row); never auto-synced across devices unless exported. Normalized and recovered automatically when malformed (`normalizeLayoutState`).
+- **Named layout profiles (`AppSettings.layoutProfiles`):** Optional additive array of declarative layout profiles on `app-settings`, with versioned, validated import/export carrying no credentials or secrets.
+- **Rollback:** `5.1.4` opens the same IndexedDB stores and server database without modification and ignores the optional `layout` / `layoutProfiles` fields. Docker rollback to `5.1.4` is a digest change covered by the 37-baseline Docker matrix.
+
+Verified by signed Android 17 (`5.1.4 (5211) → 5.1.5 (5227)`), Windows 11 portable (`5.1.4 → 5.1.5`), and live in-app self-updates via Verified sequence 11 on both platforms preserving storage origins (`http://localhost`, `http://127.0.0.1:41932`), IndexedDB v30, settings, UI-created sentinel chores, and pending outbox operations with zero quarantine warnings. [Verification](TESTING_AND_VERIFICATION.md#prompt-24-verification)
+
 ## Prompt 2.3 compatibility (5.1.4)
 
 Planaday `5.1.4` makes **zero database schema changes**: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), `planaday-offline-music-meta-v1` at v70, `planaday-connection-diagnostics` at v10, `planaday-software-updates` at v10, and the server SQLite schema (`server/`) and sync protocol (`2`) are completely unchanged from `5.1.3`.

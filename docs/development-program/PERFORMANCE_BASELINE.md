@@ -76,6 +76,19 @@ Cold-load `firstUsableScreenMs` (`Today`, sample data, `n = 15` per series). Bot
 - †`pantry` (only 2 `data-action` markers added since `5.1.4`) varied between `125–164 ms` across repeated runs of both `5.1.4` (`134.6–148.2 ms`) and `5.1.5` (`129.5–164.4 ms`); not a Prompt 2.4 regression.
 - **Not measured here:** Large music libraries require a live music server (`src/modules/music` and `src/core/offlineMusic.ts` are unchanged since `5.1.4`; see Prompt 1.7/1.8/1.10F baselines below). Physical Android 17 and Windows 11 timing remains part of pending owner acceptance.
 
+### CI and release timings (5.1.5)
+
+Measured December 6, 2026 on GitHub-hosted runners via `npm run ci:timings -- --limit 10` and Actions job timestamps (36 historical baselines in `release/docker-baselines.json` during candidate build, 8 verification shards, 2,966 assertions).
+
+| Workflow / run | Event | Commit | Wall time | Runner minutes | Outcome |
+| --- | --- | --- | ---: | ---: | --- |
+| [Docker verify `47692002373`](https://github.com/Iceessence/Planaday/actions/runs/47692002373) | `push` | `0f21e9c` | 254 s | 28 min (12 jobs) | Passed (2,966/2,966, 36 baselines; `5.1.4` measured `11.392 s`) |
+| [Docker publish `47693783575`](https://github.com/Iceessence/Planaday/actions/runs/47693783575) | `workflow_dispatch` (reuse) | `6b519c4` (source `0f21e9c`) | 57 s | 4 min (4 jobs) | Passed (published `sha256:85083dd4…`, anonymous pull verified) |
+| [Native `47692002355`](https://github.com/Iceessence/Planaday/actions/runs/47692002355) | `push` | `0f21e9c` | 219 s (`desktop-windows` 211 s slowest) | 6 parallel jobs | Passed (`preflight` 7 s, `windows-helper-tests` 97 s, signed `android-apk` 148 s, `linux-tests` 154 s, `windows-tests` 205 s, `desktop-windows` 211 s) |
+| Promote [dry run `47694158706`](https://github.com/Iceessence/Planaday/actions/runs/47694158706) · [real `47694347941`](https://github.com/Iceessence/Planaday/actions/runs/47694347941) | `workflow_dispatch` | `78a844d` | 49 s · 56 s | 1 min each | Passed (Verified sequence 11) |
+
+Rolling medians across recent passing Docker runs (`npm run ci:timings -- --limit 10`): `push` wall **267 s** (29 runner min, `n = 9`); `workflow_dispatch` reuse-publication wall **57 s** (4 runner min, `n = 1`).
+
 ## Prompt 2.3 input latency and CI timings (5.1.4)
 
 ### Input latency and responsive accessibility (Chromium CDP on built `5.1.4` `dist/`)
