@@ -14,6 +14,36 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.3',
+    date: '2026-12-05',
+    title: 'Phone Mode for every module & shared input controls everywhere',
+    highlights: [
+      'Every module now has a dedicated Phone Mode layout: the main action as a floating button, forms as bottom sheets with sticky Cancel and Save, filters and secondary panels one tap away under collapsible sections, and list-and-detail modules that open the item as its own screen with Back.',
+      'Unsaved changes are protected everywhere: edit dialogs and sheets ask before discarding on Cancel, close, Escape, swipe and Android Back.',
+      'Every number field in the app uses the shared numeric controls: invalid or out-of-range values are refused with a message and hold Save, instead of being clamped, turned into 0 or snapped back to a default.',
+    ],
+    bugFixes: [
+      'Fixed clearing or editing numbers in Finance, Pantry, Shopping, Recipes, Lab, Music, Health, Travel, Household, Calculator and other modules silently saving 0, a default or a clamped value.',
+      'Fixed formula multipliers refusing zero, return quantities above the purchase being clamped, and a saved smart playlist without a song limit reopening with one.',
+      'Fixed the first Android Back after a save hiding the notification instead of navigating.',
+      'Fixed the desktop top bar overflowing at 1024 px and squeezing button labels, and file pickers growing past their row at large font sizes.',
+    ],
+    performanceAndSync: [
+      'Code Studio, spreadsheet cells, scanner text, presentation, game, book, project, Kanban, photo, whiteboard, diary and settings text fields save on pause, blur or Enter instead of on every keystroke, so typing no longer creates a database write and a sync operation per character.',
+    ],
+    mobileAndUx: [
+      'Pasted numbers with thousands separators (1,234.56, 1.234,56 or 1 234,5) are read correctly; an ambiguous 1,234 asks for clarification instead of guessing.',
+      'Icon-only buttons have accessible names and keep a reliable touch size on a phone; every view was checked from 320 to 3840 px, in landscape and at 150 % and 200 % text size.',
+    ],
+    storageAndData: [
+      'All data, sign-ins, settings, alarms, offline music and pending sync operations carry over from 5.1.2. Android package ID, permanent signer and Windows loopback storage origin are unchanged; no database schema or sync protocol change.',
+    ],
+    knownLimitations: [
+      'Game Menu, Computer, Custom and Minimalist presentation modes are later Prompt 2 work; this release completes Phone Mode only.',
+      'Owner physical-device testing follows publication and is pending.',
+    ],
+  },
+  {
     version: '5.1.2',
     date: '2026-12-05',
     title: 'Music reliability, Phone Mode, native Back, redesigned Alarms & shared inputs',
