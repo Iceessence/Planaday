@@ -1,9 +1,11 @@
-# Planaday Input Field Audit Ledger & Baseline (Prompt 2.1 -> 2.3)
+# Planaday Input Field Audit Ledger (Prompt 2.1 -> 2.3)
 
 **Created in:** Prompt 2.1 (Checkpoint G)  
 **Shared controls:** [`src/components/Common/Fields.tsx`](../../src/components/Common/Fields.tsx)  
 **Developer guide:** [`docs/development-program/INPUT_CONTROLS.md`](INPUT_CONTROLS.md)  
-**Static guard:** [`tests/inputPolicyGuard21.test.ts`](../../tests/inputPolicyGuard21.test.ts)
+**Static guards:** [`tests/inputPolicyGuard21.test.ts`](../../tests/inputPolicyGuard21.test.ts), [`tests/inputPolicyGuard22.test.ts`](../../tests/inputPolicyGuard22.test.ts)  
+**Inventory:** `npm run inventory:inputs` (`-- --open`, `-- --json`, `-- --screens`)  
+**Screen coverage:** [`PRESENTATION_COVERAGE_LEDGER.md`](PRESENTATION_COVERAGE_LEDGER.md)
 
 ---
 
@@ -32,19 +34,28 @@ Trace: `DOM input event -> onChange handler -> numeric coercion -> state/DB writ
 
 ---
 
-## 2. Baseline Metrics (For Prompt 2.2 Rollout & Prompt 2.3 Verification)
+## 2. Metrics: 5.1.2 Baseline and Prompt 2.2 Result
 
-Measured across `src/modules/` and `src/components/` (`120` source files scanned):
+Measured with the shared scanner in [`scripts/lib/inputInventory.mjs`](../../scripts/lib/inputInventory.mjs) (`npm run inventory:inputs`; `-- --open` lists open findings, `-- --json` prints every row). The scanner covers every `.tsx` file under `src/`. The baseline column is the same scanner run over the 5.1.2 release source, so both columns count the same things. [`tests/inputPolicyGuard22.test.ts`](../../tests/inputPolicyGuard22.test.ts) runs the scanner over the repository in CI and fails on any open finding.
 
-| Metric | Pre-2.1 (at 5.1.1) | After 2.1 Checkpoint G (+E planned) | Target (2.2 / 2.3) |
+| Metric | 5.1.2 (after Prompt 2.1) | After Prompt 2.2 | Target |
 | --- | ---: | ---: | ---: |
-| Files using `Fields.tsx` shared controls | 0 | 8 (+`TimeSuiteView.tsx` in E) | All form modules |
-| Migrated shared control instances | 0 | 55+ (Chores, Calendar, MusicView, Queue, Settings, PeriodNav; +Alarms in E) | 100% |
-| Remaining raw `<input type="number">` across codebase | ~195 | 168 (154 after E migrates TimeSuite alarms) | 0 (except documented exceptions) |
-| Remaining keystroke numeric fallback anti-patterns (`Number(e.target.value) \|\|` etc.) | ~130 | 109 (99 after E) | 0 |
-| Static regression guard coverage | None | Active (`tests/inputPolicyGuard21.test.ts`) | Zero allowlist entries |
+| Source files scanned | 121 | 122 | All of `src/` |
+| Files with editable fields | 97 | 97 | — |
+| Files with an open finding | 44 | **0** | 0 |
+| Shared `Fields.tsx` control instances | 54 | **209** | Every numeric and structured field |
+| Buffered text editors (`SafeInput`, `SafeTextarea` tags) | 31 | **67** | Every persisted free-text field |
+| Raw `<input type="number">` (including a computed type that can become `number`) | 155 | **0** | 0 |
+| Keystroke numeric coercions (`Number(e.target.value) \|\| fallback`) | 95 | **0** | 0 |
+| Text or number fields that write a record or setting on every keystroke (directly or through a same-file helper) | 63 | **0** | 0 |
+| Plain text inputs / textareas (local state, search, filters, dialog drafts) | 461 / 28 | 433 / 22 | — |
+| Documented exceptions (see section 6): selects / pickers / toggles / range sliders / file pickers | 348 / 97 / 254 / 56 / 58 | 348 / 98 / 254 / 56 / 58 | Counted, never flagged |
+| Static guard allowlist entries | 29 files | **0** | 0 |
+
+Earlier 2.1 estimates (about 195 raw number inputs and 130 coercions at 5.1.1) came from a narrower line-based count over `src/modules` and `src/components`. The table above supersedes them.
 
 ---
+
 
 ## 3. Prompt 2.1 Migrated & Audited Fields
 
@@ -68,39 +79,97 @@ Measured across `src/modules/` and `src/components/` (`120` source files scanned
 
 ---
 
-## 4. Remaining Codebase Inventory (Scheduled for Prompt 2.2 Full Rollout & 2.3 Verification)
+## 4. Prompt 2.2 Migrated Fields (S25.04–S25.06)
 
-Every file below was audited in Prompt 2.1 and is explicitly tracked in the Prompt 2.2 allowlist in `tests/inputPolicyGuard21.test.ts`:
+Every file that had an open finding at 5.1.2 (44 files) is listed. Unless a row says otherwise:
 
-| Module | Component / Path | Raw `type="number"` | Anti-pattern handlers | Target Prompt | Notes |
-| --- | --- | ---: | ---: | --- | --- |
-| Common | `src/components/Common/TaskTimeSlotDialog.tsx` | 1 | 0 | 2.2 | Task slot duration minutes |
-| Settings | `src/components/Settings/ConnectionManagerPanel.tsx` | 3 | 3 | 2.2 | Failover timeout, retry interval, health check ms |
-| Automations | `src/modules/automations/AutomationsView.tsx` | 2 | 1 | 2.2 | Trigger delay / threshold numbers |
-| Book Studio | `src/modules/creative/BookStudioView.tsx` | 2 | 1 | 2.2 | Word-count targets |
-| Game Dev | `src/modules/creative/GameDevView.tsx` | 7 | 0 | 2.2 | Balance / entity numeric fields |
-| Kitchen | `src/modules/kitchen/GroceryView.tsx` | 3 | 2 | 2.2 | Quantity & price (`QuantityInput`, `CurrencyInput`) |
-| Kitchen | `src/modules/kitchen/MealsView.tsx` | 1 | 1 | 2.2 | Servings count |
-| Kitchen | `src/modules/kitchen/PantryView.tsx` | 4 | 4 | 2.2 | Quantity, min stock, restock amount |
-| Kitchen | `src/modules/kitchen/ReceiptLibraryAndAnalytics.tsx` | 4 | 1 | 2.2 | Filter totals & tax ranges |
-| Kitchen | `src/modules/kitchen/ReceiptsView.tsx` | 5 | 1 | 2.2 | Line-item quantity, unit price, tax, tip |
-| Kitchen | `src/modules/kitchen/RecipesView.tsx` | 6 | 6 | 2.2 | Prep/cook time, servings, ingredient quantity |
-| Laboratory | `src/modules/lab/LabWorkspaceView.tsx` | 13 | 13 | 2.2 | Protocol concentrations, volumes, timers, runs |
-| Custom Tabs | `src/modules/life/CustomTabView.tsx` | 4 | 3 | 2.2 | Custom record numeric fields |
-| Finance | `src/modules/life/FinanceView.tsx` | 7 | 7 | 2.2 | Amounts, budgets, bill recurring day (`CurrencyInput`, `IntegerInput`) |
-| Household & Health | `src/modules/life/HouseholdHealthView.tsx` | 11 | 11 | 2.2 | Dosages, weight/reps/duration, effort weights |
-| Learning & Media | `src/modules/life/LearningMediaView.tsx` | 1 | 1 | 2.2 | Progress / episode count |
-| Studio Extras | `src/modules/life/StudioExtrasView.tsx` | 1 | 1 | 2.2 | Ritual duration |
-| Travel, People & Home | `src/modules/life/TravelPeopleHomeView.tsx` | 7 | 6 | 2.2 | Budgets, cadence days, mileage/maintenance intervals |
-| Diary | `src/modules/mind/DiaryView.tsx` | 4 | 4 | 2.2 | Mood/energy/sleep numeric trackers |
-| Life Events | `src/modules/mind/LifeEventsView.tsx` | 6 | 4 | 2.2 | Lead days, budget, recurring years |
-| Notes | `src/modules/mind/NotesView.tsx` | 0 | 2 | 2.2 | Font/padding numeric prefs |
-| Music Subviews | `src/modules/music/MusicDiscoveryView.tsx`, `MusicLibraryView.tsx`, `MusicPerformanceSettings.tsx`, `MusicRatingQueueView.tsx`, `MusicStatsView.tsx`, `SmartPlaylistBuilderModal.tsx` | 17 | 6 | 2.2 | Smart playlist rules, rating queue, cache/prefetch thresholds |
-| Goals & Habits | `src/modules/plan/GoalsHabitsView.tsx` | 4 | 4 | 2.2 | Target value, current progress, weekly frequency |
-| Quick Glance | `src/modules/plan/QuickGlanceView.tsx` | 1 | 1 | 2.2 | Lookahead window days |
-| Task Calendar | `src/modules/plan/TaskCalendarView.tsx` | 1 | 1 | 2.2 | Default duration minutes |
-| Tasks | `src/modules/plan/TasksView.tsx` | 5 | 6 | 2.2 | Estimate minutes, recurrence interval, snooze days |
-| Today Spread | `src/modules/plan/TodaySpread.tsx` | 4 | 5 | 2.2 | Quick task/chore estimates and water/focus counts |
-| Digital Planner | `src/modules/planner/DigitalPlannerView.tsx` | 1 | 1 | 2.2 | Grid/page zoom numeric value |
-| Studio | `src/modules/studio/CalculatorView.tsx`, `CodeStudioView.tsx`, `PresentationView.tsx`, `WhiteboardView.tsx` | 28 | 2 | 2.2 | Scientific/lab converter inputs, slide timing, canvas sizes |
-| Time Suite | `src/modules/time/TimeSuiteView.tsx`, `src/modules/time/AlarmEditorSheet.tsx` | 0 | 0 | **Completed 2.1 E** | Fully migrated to `Fields.tsx` and guarded by `tests/inputPolicyGuard21.test.ts` |
+- **Numeric fields** use `IntegerInput`, `DecimalInput` or `CurrencyInput` from `Fields.tsx`. The field keeps the raw draft while focused and commits on blur or Enter. An invalid draft (empty where required, out of range, too many decimals, not a number) shows an inline message, stays visible, is never clamped and is never written. In a form it disables Save or Add until it is valid. Escape restores the committed value.
+- **Live** fields (`commitOnChange`) report each valid value while typing. They are used only where nothing is persisted per keystroke (calculator inputs, filters, previews).
+- **Persistence** is the module's existing record or setting. The business rules (recurrence, money precision, inventory, ratings) are unchanged.
+- **Phone layout** is the view's dedicated presentation in [`PRESENTATION_COVERAGE_LEDGER.md`](PRESENTATION_COVERAGE_LEDGER.md).
+
+Tests: every shared field type runs the S30.02 matrix in [`tests/numericRegression22.test.tsx`](../../tests/numericRegression22.test.tsx). Forms marked **F** have a rendered-view integration test in [`tests/formIntegration22.test.tsx`](../../tests/formIntegration22.test.tsx). Every file is guarded by [`tests/inputPolicyGuard22.test.ts`](../../tests/inputPolicyGuard22.test.ts). Browser checks at 390 px are recorded in [`phases/02.md`](phases/02.md).
+
+| Batch | Module | File | Fields (control, limits) | Commit policy | Tests |
+| --- | --- | --- | --- | --- | --- |
+| C11 | Task time slot | `src/components/Common/TaskTimeSlotDialog.tsx` | Minutes to block (Integer 15–1440, live) | Schedule button, held while invalid | regression |
+| C9 | Connections | `src/components/Settings/ConnectionManagerPanel.tsx` | Probe timeout ms (Integer 500–15000), request timeout ms (Integer 2000–30000), failback cooldown s (Integer 5–600); route URLs with ports stay URL text fields | Blur / Enter; route Save | **F** |
+| C10 | Settings | `src/components/Settings/SettingsView.tsx` | 2.1 integer fields kept; planner title and mobile navigation labels buffered | Buffered: pause, blur, leave | guard, `calendarSettingsShell21` |
+| C9 | AI assistant | `src/modules/ai/AiAssistantView.tsx` | Endpoint and three model names buffered (were written per keystroke) | Buffered | guard |
+| C9 | Automations | `src/modules/automations/AutomationsView.tsx` | Threshold "IF ≤" (Decimal ±1e9, optional, negative allowed), delay s (Integer 0–300) | Rule sheet Save | regression |
+| C11 | Book Studio | `src/modules/creative/BookStudioView.tsx` | Word goal (Integer 1000–10,000,000), death chapter (Integer 1–100,000, optional); title, series, chapter title, POV and summary buffered | Blur / Enter; buffered | regression |
+| C11 | Game Dev | `src/modules/creative/GameDevView.tsx` | Entity stats (Decimal ±1e9), base XP (Integer ≥1), XP growth (Decimal 0.01–100), max level (Integer 5–40), base HP, HP per level; version, engine, genre and core loop buffered | Blur / Enter; buffered | regression |
+| C3 | Projects | `src/modules/creative/ProjectsView.tsx` | Custom number field (Decimal ±1e12, 6 places, optional), rating field (Decimal 1–10, 1 place, optional); text field buffered | Blur / Enter; buffered | regression |
+| C6 | Shopping | `src/modules/kitchen/GroceryView.tsx` | Quantity (Decimal 0.25–100,000) in add and edit, price (Currency 0–1,000,000, optional) | Sheet Add / Save | regression |
+| C6 | Meals | `src/modules/kitchen/MealsView.tsx` | Portion (Decimal 0.25–10,000) | Sheet Add | regression |
+| C6 | Pantry | `src/modules/kitchen/PantryView.tsx` | Quantity (Decimal 0–100,000), par level (Decimal, optional) in add and edit | Sheet Add / Save | **F** |
+| C4/C5 | Receipts | `src/modules/kitchen/ReceiptLibraryAndAnalytics.tsx` | Return quantity (Decimal 0–purchased), package size (Decimal, 3 places, optional), minimum level (optional), preferred buy quantity (Integer, optional) | Action buttons, held while invalid | regression |
+| C4/C5 | Receipts | `src/modules/kitchen/ReceiptsView.tsx` | Printed total (Currency ±1e6, optional), sales tax, line quantity (Decimal 3 places), package size (optional), extended total (Currency ±1e6) | Review step Save | regression |
+| C6 | Recipes | `src/modules/kitchen/RecipesView.tsx` | Custom servings (Decimal 0.5–1000, live scaling), servings (Integer 1–1000), prep and cook minutes (Integer 0–10,000), leftover portions (0–24), eat-by days (1–180) | Recipe sheet Save | **F** |
+| C10 | Lab | `src/modules/lab/LabWorkspaceView.tsx` | 7 money fields (Currency 0–1e7, limit to 1e8), quantity and minimum (Decimal 0–1e7), order quantity (Decimal 0.01–1e7), maintenance interval days (Integer 1–730), break minutes (0–1440), scheduled hours (Decimal 0–24); three notes buffered | Section Add / Save, held while invalid | **F** |
+| C10 | Custom tabs | `src/modules/life/CustomTabView.tsx` | Max items (Integer 1–30), timer minutes (0–600) and seconds (0–59), counter target (Decimal, optional); tab and widget text buffered | Widget Add held while invalid; buffered | regression |
+| C4/C5 | Finance | `src/modules/life/FinanceView.tsx` | Amounts, limits, expense and price (Currency 0–max money), adjustment amount (Currency, negative allowed) | Sheet Save | **F** |
+| C7 | Household and Health | `src/modules/life/HouseholdHealthView.tsx` | Load weight (Decimal 0.2–2), difficulty and energy multipliers (Decimal 0–5, live), medication supply, alert, days-before and refill (Integer), rest timer s (5–3600), steps (0–200,000) | Sheet Save; live multipliers preview only | regression |
+| C11 | Learning | `src/modules/life/LearningMediaView.tsx` | Daily review limit (Integer 1–100) | Blur / Enter | regression |
+| C3 | Spaces and Rituals | `src/modules/life/StudioExtrasView.tsx` | Threshold (Integer 0–100,000); AI endpoint, model and space notes buffered | Blur / Enter; buffered | regression |
+| C7 | Travel, People, Home | `src/modules/life/TravelPeopleHomeView.tsx` | Trip days (1–60), travelers (1–12), guests (2–200), keep-in-touch days (1–365), budget (Currency), mileage and service mileage (Integer 0–2,000,000, service optional) | Sheet Save | regression |
+| C11 | Diary | `src/modules/mind/DiaryView.tsx` | Sleep hours (Decimal 0–24), exercise minutes (0–600), water cups (0–40), number trackers (Decimal ±1e9) — all optional; text trackers buffered | Blur / Enter; buffered | regression |
+| C11 | Life Events | `src/modules/mind/LifeEventsView.tsx` | Month (1–12), day (1–31), birth year (optional, up to this year) in add and edit; edit dialogs protected | Dialog Save held while invalid | regression |
+| C2 | Notes | `src/modules/mind/NotesView.tsx` | Coercion removed from a preference control | Unchanged | guard |
+| C8 | Music discovery | `src/modules/music/MusicDiscoveryView.tsx` | Minimum plays (0–100), days since played (1–1000) | Blur / Enter (were per keystroke) | regression |
+| C8 | Music library | `src/modules/music/MusicLibraryView.tsx` | Year range (1000–9999), minimum duration, not played in days, completion % and skip % (Decimal 0–100, 1 place) — all optional filters | Live filter, nothing persisted | regression |
+| C8 | Music performance | `src/modules/music/MusicPerformanceSettings.tsx` | Custom cache size MiB (1–25,600), buffer sizes | Blur / Enter | regression |
+| C8 | Rating queue | `src/modules/music/MusicRatingQueueView.tsx` | Day windows (1–36,500) | Blur / Enter | regression |
+| C8 | Music stats | `src/modules/music/MusicStatsView.tsx` | Goal target (1–10,000), milestone target (1–10,000,000) | Add held while invalid | regression |
+| C8 | Smart playlists | `src/modules/music/SmartPlaylistBuilderModal.tsx` | Rule value and upper value (Decimal; ratings in half stars), maximum songs and minutes (optional); unsaved rules protected on Back, Cancel and close | Builder Save held while invalid | **F** |
+| C3 | Goals and Habits | `src/modules/plan/GoalsHabitsView.tsx` | Times per week (1–7), goal (1–100,000) in add and edit | Sheet Save | regression |
+| C2 | Quick Glance | `src/modules/plan/QuickGlanceView.tsx` | Timer seconds (Integer 5–7200) | Start held while invalid | **F** |
+| C2 | Task calendar | `src/modules/plan/TaskCalendarView.tsx` | Estimate minutes (5–360) | Add held while invalid | regression |
+| C2 | Tasks | `src/modules/plan/TasksView.tsx` | Estimate (1–480, quick add 5–480), actual time (1–720), breaks (0–240), distraction (0–360); title, notes and tags buffered | Add / Log held while invalid | **F** |
+| C2 | Today | `src/modules/plan/TodaySpread.tsx` | Duration (5–480), timer minutes (0–720) and seconds (0–59), sleep hours (Decimal 0–24, optional); notes buffered | Sheet Add / Start; buffered | regression |
+| C11 | Digital planner | `src/modules/planner/DigitalPlannerView.tsx` | Rings (Integer 2–24); page title and body buffered | Blur / Enter; buffered | regression |
+| C11 | Calculator | `src/modules/studio/CalculatorView.tsx` | 21 live Decimal / Integer fields (precision 10, ±1e15; decimals 0–12, significant figures 1–12, fee % 0–100) | Live calculation, nothing persisted | regression |
+| C11 / 2.2 | Code Studio | `src/modules/studio/CodeStudioView.tsx` | Font size (Integer 11–22 px, live); editor text through `useBufferedText` keyed by project and file | Buffered; Replace All, snippets and Tab insert save at once | browser |
+| 2.2 | Document scanner | `src/modules/studio/DocumentScannerView.tsx` | Page OCR text buffered | Buffered | guard |
+| C11 / 2.2 | Kanban | `src/modules/studio/KanbanView.tsx` | Card title and notes buffered | Buffered | guard |
+| C11 / 2.2 | Photo studio | `src/modules/studio/PhotoStudioView.tsx` | Title, caption and album buffered | Buffered | guard |
+| C11 / 2.2 | Presentations | `src/modules/studio/PresentationView.tsx` | Element W and H % (5–100), font px (10–72), rotation (−180–180); deck, slide and element text buffered | Blur / Enter; buffered | regression |
+| 2.2 | Spreadsheets | `src/modules/studio/SpreadsheetView.tsx` | Grid cells and formula bar edit a local cell draft | Enter or leaving the cell commits once; Escape cancels | browser |
+| C11 / 2.2 | Whiteboard | `src/modules/studio/WhiteboardView.tsx` | Board W and H (Integer 10–10,000); node text buffered | Blur / Enter; buffered | regression |
+
+Chores (2.1), the calendar event editor (2.1 plus the 2.2 protected sheet) and the Clock suite (2.1) keep their section 3 entries. Chore recurrence is also covered by a **F** test.
+
+---
+
+## 5. Buffered Text Fields
+
+`SafeInput`, `SafeTextarea` and `useBufferedText` ([`SafeTextEditor.tsx`](../../src/components/Common/SafeTextEditor.tsx)) keep the text locally and save it after a pause (550–650 ms), on blur, when the record changes, when the app is hidden or when the editor unmounts. The draft is stored durably under `recordKey` until it is saved, so a crash or reload does not lose it. Prompt 2.2 moved 36 more fields to this pattern (31 → 67 tags, plus the Code Studio editor through the hook). Rules:
+
+- `recordKey` is `${recordId}:<field path>`. Keys that start with `none:` are not persisted (no record yet).
+- A view whose editor has its own actions (find and replace, snippet insert, Tab insertion) uses `useBufferedText` and calls `flushNow` after a programmatic change, so the action is saved at once.
+- A grid with many cells keeps one local cell draft (`{ recordId, cell, raw }`) instead of one buffered field per cell. Enter or leaving the cell commits once; Escape cancels.
+
+---
+
+## 6. Documented Exceptions
+
+The scanner counts these but never flags them. They are not free-text entry, or the platform control is the right one.
+
+| Control | Count | Why it is not migrated |
+| --- | ---: | --- |
+| `<select>` closed-set dropdowns | 348 | The value is always one of the options; it cannot be empty or partial. Coercing the chosen option with `Number()` is safe. Long lists that need typing use `Combobox` / `CreatableCombobox` |
+| Native date, time and month pickers | 98 | The platform picker returns a complete value and gives the right Android and Windows keyboard or dial |
+| Checkboxes, radios and switches | 254 | Discrete toggles; they commit on change by design |
+| Range sliders | 56 | Continuous controls (volume, zoom, weight). Each slider writes on release or through the module's throttled path; numeric entry, where needed, is a shared field beside it |
+| File and color pickers | 58 | Platform pickers |
+| Local-state text inputs | 433 | Search boxes, filters and dialog drafts that save only through a form button. They never write per keystroke (guarded) |
+
+Legitimate calculations that use `Number()`, `parseFloat()` or `Math.min/max` on stored values (formulas, unit conversion, statistics) were reviewed and left alone; the guard only targets keystroke handlers.
+
+---
+
+## 7. Remaining Work (Prompt 2.3 and later)
+
+- Native IME verification across all forms on Android 17 (the representative 2.2 forms are recorded in the release evidence); comprehensive keyboard and gesture checks are Prompt 2.3 scope.
+- Moving the label-first buffered draft keys to the ID-first form without losing a pending draft ([`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)).
+- Owner physical-device acceptance of the 5.1.3 forms (pending under the current policy).

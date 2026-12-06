@@ -137,10 +137,25 @@ export interface NumberRules {
 
 export type NumberParseResult = { ok: true; value: number | null } | { ok: false; error: string };
 
+/**
+ * Prompt 2.2: reads the decimal and thousands separators of a draft. A point or a comma is the decimal separator;
+ * pasted grouped numbers ("1,234.56", "1.234,56", "1 234,5") are read with their grouping removed. A lone comma
+ * followed by exactly three digits ("1,234") could mean either 1234 or 1.234, so it is refused rather than guessed.
+ */
+function normalizeSeparators(draft: string): string | null {
+  const text = draft.trim().replace(/[\s  ]+/g, '');
+  if (/^[-+]?\d{1,3}(,\d{3})+\.\d*$/.test(text)) return text.replace(/,/g, '');
+  if (/^[-+]?\d{1,3}(\.\d{3})+,\d*$/.test(text)) return text.replace(/\./g, '').replace(',', '.');
+  if (/^[-+]?[1-9]\d{0,2},\d{3}$/.test(text)) return null;
+  if (/^[-+]?\d{1,3}(,\d{3}){2,}$/.test(text)) return text.replace(/,/g, '');
+  return text.replace(',', '.');
+}
+
 /** Parses a committed number draft. Accepts a comma or a point as the decimal separator; never clamps. */
 export function parseNumberInput(draft: string, rules: NumberRules = {}): NumberParseResult {
   const { min, max, precision = 0, allowNegative = (min ?? 0) < 0, allowEmpty = false, allowZero = true } = rules;
-  const text = draft.trim().replace(/\s+/g, '').replace(',', '.');
+  const text = normalizeSeparators(draft);
+  if (text === null) return { ok: false, error: 'Use a point for decimals (1.234) or no separator for thousands (1234).' };
   if (!text) return allowEmpty ? { ok: true, value: null } : { ok: false, error: 'Enter a number.' };
   const pattern = precision > 0 ? /^[-+]?(\d+\.?\d*|\.\d+)$/ : /^[-+]?\d+$/;
   if (!pattern.test(text)) {
@@ -148,6 +163,8 @@ export function parseNumberInput(draft: string, rules: NumberRules = {}): Number
   }
   const value = Number(text);
   if (!Number.isFinite(value)) return { ok: false, error: 'Enter a number.' };
+  // Beyond 2^53 a number can no longer be stored exactly; refuse it instead of saving a different value.
+  if (Math.abs(value) > Number.MAX_SAFE_INTEGER) return { ok: false, error: 'Enter a smaller number.' };
   if (value < 0 && !allowNegative) return { ok: false, error: 'Enter a number that is not negative.' };
   if (value === 0 && !allowZero) return { ok: false, error: 'Enter a number other than zero.' };
   const decimals = text.includes('.') ? text.split('.')[1].length : 0;

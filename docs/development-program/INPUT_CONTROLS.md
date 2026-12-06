@@ -3,7 +3,9 @@
 **Canonical module:** [`src/components/Common/Fields.tsx`](../../src/components/Common/Fields.tsx)  
 **Shared stylesheet:** [`src/styles/fields.css`](../../src/styles/fields.css)  
 **Audit ledger:** [`docs/development-program/INPUT_FIELD_LEDGER.md`](INPUT_FIELD_LEDGER.md)  
-**Static policy test:** [`tests/inputPolicyGuard21.test.ts`](../../tests/inputPolicyGuard21.test.ts)
+**Static policy tests:** [`tests/inputPolicyGuard21.test.ts`](../../tests/inputPolicyGuard21.test.ts), [`tests/inputPolicyGuard22.test.ts`](../../tests/inputPolicyGuard22.test.ts)  
+**Regression matrix:** [`tests/numericRegression22.test.tsx`](../../tests/numericRegression22.test.tsx), [`tests/formIntegration22.test.tsx`](../../tests/formIntegration22.test.tsx)  
+**Phone pieces:** [`src/components/Common/PhoneLayout.tsx`](../../src/components/Common/PhoneLayout.tsx), [`PRESENTATION_COVERAGE_LEDGER.md`](PRESENTATION_COVERAGE_LEDGER.md)
 
 All new forms, settings, dialogs, and migrated modules in Planaday must use the shared controls from `Fields.tsx` rather than ad-hoc `<input type="number">` or keystroke-persisted text inputs.
 
@@ -94,5 +96,69 @@ When a user enters an out-of-range value (for example `0` or `-5` in a field wit
 
 1. **`<input type="range">` sliders:** Continuous scrub sliders (for example audio loudness, equalizer gain, theme grid opacity) commit on gesture end (`CommitRange` in `SettingsView.tsx`) or directly adjust live audio preview; they are not text-entry numeric fields.
 2. **Closed-set `<select>` dropdowns with numeric option values:** Elements such as `Week Starts On` (`0`/`1`), `Default Event Lead Time`, or `Minimum Rating` select from a fixed discrete list and cannot enter an empty string.
-3. **Legacy `NumberField` (`src/components/Common/NumberField.tsx`):** Retained only for backwards compatibility with existing unit tests (`parseNumberDraft`) while modules complete migration to `Fields.tsx` during Prompt 2.2. Do not add new usages of `NumberField`.
-4. **Prompt 2.2 migration queue:** Unmigrated legacy modules are tracked in `INPUT_FIELD_LEDGER.md` and explicitly allowlisted in `tests/inputPolicyGuard21.test.ts`. No new file and no already-migrated file may introduce raw `Number(e.target.value) ||` / `parseInt(e.target.value) ||` / `parseFloat(e.target.value) ||` numeric clamping.
+3. **Legacy `NumberField` (`src/components/Common/NumberField.tsx`):** No view uses it after Prompt 2.2. It stays only for the `parseNumberDraft` unit tests that pin its old contract. Do not add new usages.
+4. **Native date, time, color and file pickers, checkboxes and switches:** platform controls that return complete values; they are counted by the inventory and never flagged.
+5. **Plain text inputs held in local state** (search boxes, filters, dialog drafts saved by a form button): allowed, as long as `onChange` never writes a record or setting. The guard follows same-file helpers to check this.
+
+The [field ledger](INPUT_FIELD_LEDGER.md#6-documented-exceptions) keeps the counts.
+
+---
+
+## 4. Prompt 2.2 Patterns
+
+### 4.1 Numeric fields in forms
+
+```tsx
+const [numInvalid, setNumInvalid] = useState<Record<string, boolean>>({});
+const markNum = (key: string) => (ok: boolean) =>
+  setNumInvalid(prev => (prev[key] === !ok ? prev : { ...prev, [key]: !ok }));
+const formInvalid = (prefix: string) =>
+  Object.entries(numInvalid).some(([key, bad]) => bad && key.startsWith(`${prefix}:`));
+
+<DecimalInput label="Qty" min={0} max={100000} value={qty}
+  onCommit={next => { if (next !== null) setQty(next); }} onValidityChange={markNum('add:qty')} />
+<button type="submit" disabled={formInvalid('add')}>Add</button>
+// and in onSubmit: if (formInvalid('add')) return;
+```
+
+- Pick the variant by meaning: `IntegerInput` for counts, days, minutes and ports; `DecimalInput` with an explicit `precision` for measurements and ratings (half stars: `precision={1}`); `CurrencyInput` for money (two decimals, never rounded: a third decimal is refused).
+- Give every field `min` and `max` from the business rule, not an arbitrary limit. Very large values beyond 2^53 are refused by the parser.
+- Optional fields use `allowEmpty`; the owner stores the absence (`null` or `undefined`), never `0`, unless 0 already meant "none" (then map `null` to that value in `onCommit`).
+- Commas and points are both accepted as decimal separators, and pasted grouped numbers (`1,234.56`, `1.234,56`, `1 234,5`) are read correctly. A lone `1,234` is refused as ambiguous.
+- A field that leaves the form (a section collapses, the dialog closes) reports itself valid on unmount, so it never holds Save.
+
+### 4.2 Live fields (`commitOnChange`)
+
+Use `commitOnChange` only where each valid value should take effect while typing and nothing is persisted per keystroke: calculators, converters, previews and filters. Partial drafts (`-`, `3.`) are not committed and the draft is never rewritten while focused.
+
+### 4.3 Layout
+
+- The shared field renders its own `<label>` inside `div.dp-field`. Never wrap it in another `<label>` (nested labels break the label association and the click target).
+- Compact rows: `className="dp-field-inline dp-field-xs"` (short numbers), `dp-field-compact` (money), `dp-field-inline` (label beside the input). Use `hideLabel` only where the row already names the value; the label stays for assistive technology.
+- Tab and chip rows on a phone: `dp-phone-chip-scroll` (one sideways-scrolling row, items never wrap). Summary tiles: add `dp-phone-kpi-grid` to the grid (two across on a phone).
+
+### 4.4 Buffered free text
+
+Persisted free text uses `SafeInput` / `SafeTextarea` ([`SafeTextEditor.tsx`](../../src/components/Common/SafeTextEditor.tsx)):
+
+```tsx
+<SafeInput recordKey={`${record.id}:title`} externalValue={record.title}
+  onCommit={title => updateRecord(record.id, c => ({ ...c, title }))} aria-label="Title" />
+```
+
+- `recordKey` starts with the record ID (`${recordId}:<field path>`); settings use `settings:<path>`. Keys that start with `none:` are not stored.
+- An editor with its own actions (find and replace, insert snippet, Tab indentation) uses `useBufferedText` and calls `flushNow(true)` after a programmatic change so the action is saved at once.
+- A grid with many cells keeps one local cell draft and commits on Enter or when the cell is left; Escape cancels (see `SpreadsheetView.tsx`).
+
+### 4.5 Forms on a phone
+
+- `PhoneFormSheet` turns an existing form into a bottom sheet in Phone Mode and leaves it inline elsewhere; pass `dirty` so Cancel, Back, swipe and Escape ask before discarding.
+- Edit dialogs use `ProtectedDialog` in every presentation, with `DialogActions` (sticky Cancel and Save bound to the form `id`, `saveDisabled` while a field is invalid).
+- `PhoneFab` is the view's primary action; set `primaryAction` in its `phoneModeMatrix.ts` entry so the shell's Quick Capture button steps aside.
+- Secondary blocks (filters, analytics, display settings) go under `PhoneDisclosure`; nothing is removed.
+
+### 4.6 Guards and inventory
+
+- `npm run inventory:inputs` prints the field inventory (`-- --open` for open findings, `-- --screens` for per-screen coverage).
+- [`tests/inputPolicyGuard22.test.ts`](../../tests/inputPolicyGuard22.test.ts) fails on any raw `<input type="number">`, keystroke coercion (`Number(e.target.value) || …`) or keystroke write (a text or number field whose `onChange` writes a record or setting, directly or through a helper in the same file). There is no allowlist; fix the field instead.
+- A new view must arrive with its Phone presentation: an entry in `phoneModeMatrix.ts` (enforced by the compiler and by [`tests/phoneModeModules22.test.tsx`](../../tests/phoneModeModules22.test.tsx)) and a regenerated table in the [presentation coverage ledger](PRESENTATION_COVERAGE_LEDGER.md).
