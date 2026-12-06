@@ -124,8 +124,8 @@ describe('Prompt 2.1 shuffle cycles', () => {
     expect(deck?.completedKeys).toEqual([shuffleTrackKey(a)]);
     expect(deck?.skippedKeys).toEqual([shuffleTrackKey(b)]);
     expect(deck?.failedKeys).toEqual([shuffleTrackKey(c)]);
-    // Older versions still read playedTrackIds; it lists only tracks that started.
-    expect(deck?.playedTrackIds).toEqual([a.id, b.id, d.id]);
+    // Older versions still read playedTrackIds; it lists unique track IDs that started (two servers may share a server-local ID).
+    expect(deck?.playedTrackIds).toEqual(Array.from(new Set([a.id, b.id, d.id])));
 
     const progress = await getShuffleCycleProgress(tracks, scope);
     expect(progress).toMatchObject({ heard: 3, remaining: 29, partial: true });
