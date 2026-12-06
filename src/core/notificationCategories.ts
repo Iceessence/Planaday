@@ -381,9 +381,9 @@ export function formatNotificationContent(
     if (resolved.detailLevel === 'private') {
       return { ...PRIVATE_FALLBACKS[category] };
     }
-    // hideSensitiveOnLockScreen with non-private detail keeps generic summary body so sensitive notes stay hidden
+    // hideSensitiveOnLockScreen with non-private detail keeps generic summary so sensitive alarm/reminder titles and notes stay hidden
     return {
-      title: category === 'reminders' ? PRIVATE_FALLBACKS.reminders.title : title,
+      title: (category === 'reminders' || category === 'alarms') ? PRIVATE_FALLBACKS[category].title : title,
       body: PRIVATE_FALLBACKS[category].body,
     };
   }

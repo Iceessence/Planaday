@@ -301,11 +301,13 @@ describe('Prompt 2.3 — Input performance & active-edit protection (S25.07, S29
     const today = '2026-12-06';
     const targetChore = await createRecord<ChorePayload>('chore', 'Vacuum Living Room', {
       room: 'Living Room',
-      choreMode: 'interval_days',
+      choreMode: 'fixed',
       intervalDays: 1,
+      difficulty: 2,
+      checklist: [],
+      linkedSupplies: [],
+      completions: [],
       nextDueDate: today,
-      streak: 0,
-      completionHistory: [],
     });
     // Seed 120 additional chores to exercise large-dataset responsiveness
     const bulk = Array.from({ length: 120 }, (_, i) => ({
@@ -324,11 +326,12 @@ describe('Prompt 2.3 — Input performance & active-edit protection (S25.07, S29
       deviceId: 'dev_test',
       payload: {
         room: i % 2 === 0 ? 'Kitchen' : 'Bedroom',
-        choreMode: 'interval_days',
+        choreMode: 'fixed',
         intervalDays: 7,
+        difficulty: 2,
+        checklist: [],
+        linkedSupplies: [],
         nextDueDate: today,
-        streak: 0,
-        completionHistory: [],
       },
     }));
     await db.records.bulkPut(bulk);

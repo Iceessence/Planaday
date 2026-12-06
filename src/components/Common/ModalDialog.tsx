@@ -19,12 +19,28 @@ interface ModalDialogProps {
 /** Prompt 2.1: a sheet follows a downward drag on its header and closes past this distance. */
 const SHEET_DISMISS_PX = 96;
 
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+function getDialogFocusables(dialog: HTMLDialogElement): HTMLElement[] {
+  return Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true' && !el.closest('[hidden], [aria-hidden="true"]'),
+  );
+}
+
 // Unmount closed content while explicitly closing the native dialog to restore focus.
 export const ModalDialog: React.FC<ModalDialogProps> = ({
   open, onClose, title, wide, sheet, footer, children, dismissible = true, initialFocusRef, backProtected = false,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef(onClose);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const backdropDown = useRef(false);
   const closing = useRef(false);
@@ -36,8 +52,10 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
     if (!open || !dialog) return;
     closing.current = false;
     if (!dialog.open) {
+      returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
-      initialFocusRef?.current?.focus({ preventScroll: true });
+      const target = initialFocusRef?.current ?? getDialogFocusables(dialog)[0] ?? dialog;
+      target.focus({ preventScroll: true });
     }
     const handleNativeClose = () => {
       if (!dialog.open && !closing.current) {
@@ -49,8 +67,37 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
     return () => {
       dialog.removeEventListener('close', handleNativeClose);
       if (dialog.open) dialog.close();
+      // Prompt 2.3 (A11Y): restore keyboard focus to the trigger control when no other modal took over.
+      const prev = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (prev && prev.isConnected && !document.querySelector('dialog[open]')) {
+        try { prev.focus({ preventScroll: true }); } catch { /* ignore unfocusable element */ }
+      }
     };
   }, [open, initialFocusRef]);
+  const handleTrapKeyDown = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key !== 'Tab') return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const focusables = getDialogFocusables(dialog);
+    if (focusables.length === 0) {
+      event.preventDefault();
+      dialog.focus({ preventScroll: true });
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+    if (event.shiftKey) {
+      if (!active || active === first || !dialog.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (!active || active === last || !dialog.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
   const requestClose = () => {
     if (!dismissible || closing.current) return;
     closeRef.current();
@@ -87,10 +134,12 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
   return (
     <dialog
       ref={dialogRef}
+      tabIndex={-1}
       aria-labelledby={titleId}
       className={`dp-dialog${wide ? ' wide' : ''}${sheet ? ' sheet' : ''}`}
       data-back={backProtected ? 'protect' : undefined}
       style={dragY ? { transform: `translateY(${dragY}px)` } : undefined}
+      onKeyDown={handleTrapKeyDown}
       onCancel={(event) => { event.preventDefault(); requestClose(); }}
       onPointerDown={(event) => { backdropDown.current = outside(event); }}
       onPointerCancel={() => { backdropDown.current = false; }}

@@ -2090,8 +2090,17 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       const isLiveSuiteSw = ev.id === 'primary_stopwatch' || ev.id.startsWith('extra_sw_');
       if (ev.action === 'open') {
         if (ev.linkedRecordId) {
-          setRecordToOpen({ type: 'task', id: ev.linkedRecordId });
-          setActiveViewRaw('tasks');
+          const linkedId = ev.linkedRecordId;
+          const fallbackView = ev.kind === 'stopwatch' ? 'stopwatch' : 'timers';
+          void db.records.get(linkedId).then((rec) => {
+            if (rec && !rec.deletedAt && rec.workspaceId === settings.activeWorkspaceId &&
+                isRecordVisibleForProfile(rec, settings.activeProfileId)) {
+              setRecordToOpen({ type: rec.type, id: rec.id });
+              setActiveViewRaw(rec.type === 'task' ? 'tasks' : fallbackView);
+            } else {
+              setActiveViewRaw(fallbackView);
+            }
+          }).catch(() => setActiveViewRaw(fallbackView));
         } else {
           setActiveViewRaw(ev.kind === 'stopwatch' ? 'stopwatch' : 'timers');
         }
@@ -2110,7 +2119,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       else if (ev.action === 'add_1m') void adjustTimer(ev.id, 60);
       else if (ev.action === 'sub_1m') void adjustTimer(ev.id, -60);
     });
-  }, [toggleTimerPause, dismissTimer, restartTimer, adjustTimer, settings.notificationPrefs.timerQuickAddSec]);
+  }, [toggleTimerPause, dismissTimer, restartTimer, adjustTimer, settings.notificationPrefs.timerQuickAddSec, settings.activeWorkspaceId, settings.activeProfileId]);
 
   const setActiveView = useCallback((nextView: NavView) => {
     // Prompt 2.1 (NAV-02): Back returns to the same place in the previous module.
