@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "5.1.4",
+  "sourceCommit": "e17f1b845405b11564a23f6de10de45780b2abb1",
+  "prompt": "2.3",
+  "checks": {
+    "android": {
+      "status": "passed",
+      "evidence": "Run 47616285923 signed build 5211 with permanent certificate b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9, minSdk 23, targetSdk 37, APK SHA-256 3c1c062f5491a592b47abb9fc2778f055f4bf0efdbf972499bfdfb163b3af0c7. Upgraded in place from published 5.1.3 (5205) on disposable Android 17 AOSP emulator (API 37, 1080x2400 / 411x914, WebView 145.0.7632.218, LatinIME) preserving firstInstallTime (2026-12-05 22:01:38), http://localhost origin, Phone Mode presentation, and seeded sentinel chore with 0 Planaday crashes and 0 px horizontal overflow. Verified Software Updates reports 5.1.4 build 5211. Executed all 23 original Android keyboard checks live with real OS touch injection and dumpsys input_method: checks 1-22 passed (real LatinIME activation on Chore Name, Chores Room combobox search and fresh room creation without stealing focus, numeric keyboard inputType 0x4002 with clear-to-empty and typing 25, selection-only dropdown without keyboard, close/reopen preserving input, field switching, dialog and navigation drawer inputs, clipboard paste, predictive text attributes, music search/metadata inputs, offline and background-timer editing, portrait 411x914 and landscape 914x411 multiline textarea editing with 0 px overflow); check 23 (artwork search input) recorded truthfully as deferred/not yet implemented. Verified Prompt 2.3 Android IME Next/Done (native IME_ACTION_NEXT 0x12000005, invalid 0 shows visible scrolled error and blocks submit while keeping focus, valid 25 advances focus without prematurely submitting form). Verified native Back order (keyboard first, dirty sheet discard prompt Keep editing -> Discard, module chain) and real Android OS Chronometer notification (planaday_chronometer) and AlarmManager schedule via dumpsys. Physical-device acceptance follows publication and is pending."
+    },
+    "windows": {
+      "status": "passed",
+      "evidence": "Run 47616285923 portable Planaday 5.1.4.exe (Electron 45.6.1, SHA-256 b3a243c2db189215347b6651da6dd190061f19a18f3e32afaa92a298a7d3afdb) verified on Windows 11 x64 using an isolated disposable profile upgraded in place from published 5.1.3. Preserved storage origin http://127.0.0.1:41932, seeded sentinel chore, onboarding=false, and 0 px overflow with 0 console/runtime errors. Verified desktop hardware-keyboard Enter behavior (invalid numeric 0 prevented form submit and showed alert; Escape cleared error and restored committed value; valid 10 allowed desktop Enter submission), ModalDialog Tab and Shift+Tab focus wraparound, and Software Updates displaying 5.1.4."
+    },
+    "integrations": {
+      "status": "passed",
+      "evidence": "Automated suite passed 1,167 tests (6 opt-in Windows helper tests skipped in standard jobs; Windows helper job passed) across 120 files on Windows and Linux, adding Prompt 2.3 suites for recovery-draft privacy across canonical, all 10 legacy label-prefixed, and all 6 scope-prefixed keys plus live editor non-resurrection, Android IME Next/Done and Back keyboard-inset sync, input performance and active-edit survival under concurrent Dexie remote sync (120-chore live fixture, 12,000+ char editing, rapid 50-char typing with 0 per-keystroke canonical writes), and modal focus-trap/reduced-motion/lock-screen alarm privacy. Input inventory confirmed 0 raw number inputs, 0 keystroke coercions, and 0 keystroke writes across 122 files. Real Chromium CDP benchmark measured 50-char keystroke-to-paint p50 33.2-33.3 ms / p95 34.2-34.3 ms (two 60 Hz animation frames), prefers-reduced-motion scroll-behavior auto and 0.01 ms transitions, and 0 px overflow across 12 viewports (320-3840 px) plus 150% and 200% text scaling. Docker verify-only run 47616285952 passed 2,888 of 2,888 isolated assertions (2,864 distinct + 24 candidate identity checks) across all 35 historical baselines in 8 workers with 0 failures. Production server, Navidrome, Home Assistant, and physical devices were not modified; owner physical-device acceptance follows publication and is pending."
+    }
+  },
+  "native": {
+    "run": 47616285923,
+    "attempt": 1,
+    "artifacts": {
+      "Planaday-Android-Signed-Release-APK": {
+        "id": 15973476903,
+        "digest": "sha256:00972c9d8db43bff6ceb5ef01b43d1032b1dea12eaf4893585fef8a489ad7de4"
+      },
+      "Planaday-Windows-Desktop-App": {
+        "id": 15973143569,
+        "digest": "sha256:8c009f3c68795da3ee8dc3cc1dd34f4d97af0b8f4aaca3d1309e65b84b5e0d83"
+      }
+    }
+  },
+  "docker": {
+    "run": 47616285952,
+    "attempt": 1,
+    "artifacts": {
+      "docker-candidate": {
+        "id": 15972839184,
+        "digest": "sha256:9657d9ed140a10f95b3f5e80e1375ecfa5f8834004a2ad3fc6f0d32928770efe"
+      },
+      "docker-verification-summary": {
+        "id": 15974035790,
+        "digest": "sha256:a1b9ba76f293f02df8cf767d46efda49b4c8dbd1dae4c8452edb303277f8208a"
+      }
+    }
+  }
+}
