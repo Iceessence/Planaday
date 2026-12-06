@@ -5,7 +5,7 @@
 // setting, every module's settings page, each module's layout and each screen element a user can show or hide; a
 // result opens the exact place and highlights the setting.
 
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useBackHandler } from '../../../core/backNavigation';
 import { LAYOUT_MODULES, searchLayoutModules, type LayoutModuleDefinition } from '../../../core/layout/layoutModules';
@@ -19,10 +19,14 @@ import { MODULE_SURFACES, type SurfaceElement } from '../../../core/registry/mod
 import { SearchInput } from '../../Common/Fields';
 import { ListRow, StateMessage } from '../../Common/Mobile';
 import { RegistryIcon } from '../../Common/RegistryIcon';
+import { runWhenIdle } from '../../Common/lazyWithPreload';
 import { PENDING_SETTINGS_KEY, SETTINGS_TARGET_EVENT } from './settingsNavigation';
-import { CenterPanel } from './CenterPanels';
+import { CenterPanel, preloadCenterPanels } from './CenterPanels';
+import { EmbeddedSettingsView as SettingsView } from './settingsViewLoader';
 
-const SettingsView = lazy(() => import('../SettingsView').then(module => ({ default: module.SettingsView })));
+// The established Settings content is part of the start-up bundle, so loading it here costs nothing and lets the first
+// page render without React's fallback delay.
+void SettingsView.preload();
 
 type SearchResult =
   | { kind: 'category'; key: string; category: CenterCategory }
@@ -127,6 +131,9 @@ export const SettingsCenter: React.FC = () => {
   const [target, setTarget] = useState<CenterTarget | null>(() => initialTarget() ?? (narrow || tiles ? null : { category: 'general' }));
   const [query, setQuery] = useState('');
   const detailRef = useRef<HTMLDivElement | null>(null);
+
+  // The Layout Explorer is a separate chunk: fetch it while the Settings Center is idle so its page opens at once.
+  useEffect(() => runWhenIdle(preloadCenterPanels), []);
 
   const setHash = useCallback((next: CenterTarget | null) => {
     if (typeof window === 'undefined') return;

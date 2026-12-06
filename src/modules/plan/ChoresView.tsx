@@ -1296,7 +1296,7 @@ export const ChoresView: React.FC = () => {
         {roomHealth.map(rh => (
           <button key={rh.room} type="button" className="dp-pk-chip" aria-pressed={phoneSegment === 'rooms' && phoneRoom === rh.room}
             aria-label={`${rh.room}: ${rh.healthPct}% fresh, ${rh.overdueCount} overdue`}
-            onClick={() => { setPhoneSegment('rooms'); setPhoneRoom(rh.room); }}>
+            onClick={() => { setPhoneSegment('rooms'); setPhoneRoom(rh.room); setPhoneLimit(CHORE_PAGE_SIZE); }}>
             <strong>{rh.room}</strong>
             <span className={`dp-pk-meter${rh.healthPct < 40 ? ' danger' : rh.healthPct < 70 ? ' warn' : ''}`} aria-hidden="true"><span style={{ width: `${rh.healthPct}%` }} /></span>
             <small className={rh.overdueCount ? 'danger' : undefined}>{rh.overdueCount ? `${rh.overdueCount} overdue` : `${rh.healthPct}% fresh`}</small>
@@ -1311,8 +1311,10 @@ export const ChoresView: React.FC = () => {
       order = [...data.overdue, ...data.dueToday];
       content = order.length ? (
         <>
-          {data.overdue.length > 0 && <PhoneSection title="Overdue" tone="danger" count={data.overdue.length}>{data.overdue.map(c => row(c))}</PhoneSection>}
-          {data.dueToday.length > 0 && <PhoneSection title={replaying ? `Due ${phoneDayPhrase(replayDate, logicalToday)}` : 'Due today'} count={data.dueToday.length}>{data.dueToday.map(c => row(c))}</PhoneSection>}
+          {data.overdue.length > 0 && <PhoneSection title="Overdue" tone="danger" count={data.overdue.length}>{data.overdue.slice(0, phoneLimit).map(c => row(c))}</PhoneSection>}
+          {data.overdue.length > phoneLimit && <button type="button" className="dp-btn" onClick={() => setPhoneLimit(n => n + CHORE_PAGE_SIZE)}>Show more ({data.overdue.length - phoneLimit})</button>}
+          {data.dueToday.length > 0 && <PhoneSection title={replaying ? `Due ${phoneDayPhrase(replayDate, logicalToday)}` : 'Due today'} count={data.dueToday.length}>{data.dueToday.slice(0, phoneLimit).map(c => row(c))}</PhoneSection>}
+          {data.dueToday.length > phoneLimit && <button type="button" className="dp-btn" onClick={() => setPhoneLimit(n => n + CHORE_PAGE_SIZE)}>Show more ({data.dueToday.length - phoneLimit})</button>}
         </>
       ) : (
         <PhoneEmpty title="Nothing due" detail={data.upcoming[0] ? `Next: ${data.upcoming[0].title}, ${phoneDayPhrase(freshnessById.get(data.upcoming[0].id)?.effectiveDueDate ?? data.upcoming[0].payload.nextDueDate, replayDate)}.` : 'Add a recurring chore with New chore.'}
@@ -1361,8 +1363,9 @@ export const ChoresView: React.FC = () => {
             )}
             <PhoneSection title={name} count={sorted.length}
               action={health && showChoreAnalytics ? <span className="dp-muted" style={{ fontSize: '0.8rem' }}>{health.healthPct}% fresh</span> : undefined}>
-              {sorted.map(c => row(c, false))}
+              {sorted.slice(0, phoneLimit).map(c => row(c, false))}
             </PhoneSection>
+            {sorted.length > phoneLimit && <button type="button" className="dp-btn" onClick={() => setPhoneLimit(n => n + CHORE_PAGE_SIZE)}>Show more ({sorted.length - phoneLimit})</button>}
           </>
         );
       } else {
@@ -1373,7 +1376,7 @@ export const ChoresView: React.FC = () => {
               const overdue = list.filter(c => freshnessById.get(c.id)?.status === 'overdue').length;
               const today = list.filter(c => freshnessById.get(c.id)?.status === 'due_today').length;
               return (
-                <PhoneItemRow key={name} title={name} openLabel={`Open ${name}`} onOpen={() => setPhoneRoom(name)}
+                <PhoneItemRow key={name} title={name} openLabel={`Open ${name}`} onOpen={() => { setPhoneRoom(name); setPhoneLimit(CHORE_PAGE_SIZE); }}
                   tone={overdue ? 'danger' : today ? 'warn' : 'default'}
                   facts={[
                     overdue ? <span className="danger">{overdue} overdue</span> : null,
@@ -1420,6 +1423,7 @@ export const ChoresView: React.FC = () => {
       ...(showChoreAnalytics ? [{ id: 'chores.sortFilter', label: 'Sort & filter', description: `Showing ${filtered.length} of ${chores.length}`, icon: <SlidersHorizontal size={18} />, onSelect: () => setPhoneFiltersOpen(true) }] : []),
       'separator' as const,
       ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
     const status = (
       <span data-testid="chores-phone-summary">

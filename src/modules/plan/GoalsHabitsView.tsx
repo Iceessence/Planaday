@@ -614,6 +614,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
       { id: 'goals.sortFilter', label: 'Sort', description: `By ${ghSortBy === 'target' ? 'target date' : ghSortBy === 'progress' ? 'completion' : 'title'}`, icon: <SlidersHorizontal size={18} />, onSelect: () => setPhoneFiltersOpen(true) },
       'separator' as const,
       ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
     let content: React.ReactNode;
     if (goals.length === 0) content = <PhoneEmpty title="No goals yet" detail="Add a goal with a target date, then break it into milestones." />;
@@ -782,6 +783,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
       ...(showRoutines ? [{ id: 'habits.newRoutine', label: 'New routine', icon: <ListOrdered size={18} />, onSelect: () => setRoutineAddOpen(true) }] : []),
       'separator' as const,
       ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
 
     let content: React.ReactNode;

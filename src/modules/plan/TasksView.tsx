@@ -1495,7 +1495,12 @@ export const TasksView: React.FC = () => {
     if (searching) {
       order = data.results;
       content = data.results.length
-        ? <PhoneSection title="Search results" count={data.results.length}>{limited(data.results).map(t => row(t, true))}</PhoneSection>
+        ? (
+          <>
+            <PhoneSection title="Search results" count={data.results.length}>{limited(data.results).map(t => row(t, true))}</PhoneSection>
+            {showMore(data.results)}
+          </>
+        )
         : <PhoneEmpty title={`No tasks match “${taskSearch.trim()}”`} detail="Search looks at titles, tags, notes and task types." />;
     } else if (viewMode === 'board') {
       const column = data.columns[phoneColumn];
@@ -1512,18 +1517,22 @@ export const TasksView: React.FC = () => {
       );
     } else if (phoneSegment === 'today') {
       order = [...data.overdue, ...data.earlier, ...data.today];
+      // Each section pages like the other segments, so a long backlog of overdue work cannot slow the screen down.
       content = order.length ? (
         <>
-          {data.overdue.length > 0 && <PhoneSection title="Overdue" tone="danger" count={data.overdue.length}>{data.overdue.map(t => row(t, true))}</PhoneSection>}
+          {data.overdue.length > 0 && <PhoneSection title="Overdue" tone="danger" count={data.overdue.length}>{limited(data.overdue).map(t => row(t, true))}</PhoneSection>}
+          {showMore(data.overdue)}
           {data.earlier.length > 0 && (
             <PhoneSection title="From earlier days" count={data.earlier.length}
               action={allowCarryForward && activeDate === logicalToday
                 ? <button type="button" className="dp-btn dp-btn-sm" onClick={guardAction('action-1', () => handleCarryForwardPast())}>Move to today</button>
                 : undefined}>
-              {data.earlier.map(t => row(t, true))}
+              {limited(data.earlier).map(t => row(t, true))}
             </PhoneSection>
           )}
-          {data.today.length > 0 && <PhoneSection title={dayName} count={data.today.length}>{data.today.map(t => row(t))}</PhoneSection>}
+          {showMore(data.earlier)}
+          {data.today.length > 0 && <PhoneSection title={dayName} count={data.today.length}>{limited(data.today).map(t => row(t))}</PhoneSection>}
+          {showMore(data.today)}
         </>
       ) : (
         <PhoneEmpty title={`Nothing planned for ${dayName === 'Today' ? 'today' : dayName}`}
@@ -1619,6 +1628,7 @@ export const TasksView: React.FC = () => {
       ...(simpleMode ? [{ id: 'tasks.carryForwardSimple', label: 'Allow carry-forward', pressed: Boolean(settings.carryForwardTasksInSimpleMode), onSelect: () => void patchSettings({ carryForwardTasksInSimpleMode: !settings.carryForwardTasksInSimpleMode }) }] : []),
       'separator' as const,
       ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
     const status = surface.visible('tasks.section.summary') ? (
       <span data-testid="tasks-phone-summary">

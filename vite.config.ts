@@ -149,6 +149,10 @@ export default defineConfig({
           ) {
             return 'appCore';
           }
+          // Keep Layout Explorer's 63 KB presentation comparison catalog out of the eager startup studioShared chunk.
+          if (norm.includes('/src/core/registry/presentationRegistry.ts')) {
+            return 'presentationRegistry';
+          }
           // Non-boot shared helpers & catalogs live in a single lazy studioShared chunk (zero circularity!)
           if (
             norm.includes('/src/core/') ||

@@ -219,4 +219,71 @@ describe('settings exposure choices (UX-24-F3)', () => {
       expect(normalizeCustomization({ settingsExposure: reserved })?.settingsExposure).toBe(reserved);
     }
   });
+
+  it('stores the optional layout shortcut only when turned on (UX-24-J6)', () => {
+    expect(normalizeCustomization({ layoutShortcut: true })?.layoutShortcut).toBe(true);
+    expect(normalizeCustomization({ layoutShortcut: 'yes' })?.layoutShortcut).toBeUndefined();
+    expect(normalizeCustomization({})?.layoutShortcut).toBeUndefined();
+  });
+
+  it('completes the full 17-step global, override, bulk, profile, restart, device and reset workflow (UX-24-Q5)', () => {
+    // 1–2. Global default Phone -> all inheriting modules resolve to Phone.
+    let phoneDevice = input();
+    phoneDevice = apply(phoneDevice, planLayoutChange(phoneDevice, { scope: 'global-preserve', mode: 'phone' }, NOW));
+    expect(LAYOUT_MODULES.every(m => resolveModuleLayout(phoneDevice, m.id).mode === 'phone')).toBe(true);
+    // 3–5. Independent module overrides: Music=Computer, Notes=Simple, Chores=Game Menu.
+    phoneDevice = apply(phoneDevice, planLayoutChange(phoneDevice, { scope: 'module', module: 'music', mode: 'computer' }, NOW));
+    phoneDevice = apply(phoneDevice, planLayoutChange(phoneDevice, { scope: 'module', module: 'notes', mode: 'simple' }, NOW));
+    phoneDevice = apply(phoneDevice, planLayoutChange(phoneDevice, { scope: 'module', module: 'chores', mode: 'game_menu' }, NOW));
+    expect(resolveModuleLayout(phoneDevice, 'music')).toMatchObject({ mode: 'computer', source: 'device-override' });
+    expect(resolveModuleLayout(phoneDevice, 'notes')).toMatchObject({ mode: 'simple', source: 'device-override' });
+    expect(resolveModuleLayout(phoneDevice, 'chores')).toMatchObject({ mode: 'game_menu', source: 'device-override' });
+    // 6–9. Global Advanced preserves explicit overrides while updating inheriting modules.
+    phoneDevice = apply(phoneDevice, planLayoutChange(phoneDevice, { scope: 'global-preserve', mode: 'advanced' }, NOW));
+    expect(resolveShellLayout(phoneDevice).mode).toBe('advanced');
+    expect(resolveModuleLayout(phoneDevice, 'tasks')).toMatchObject({ mode: 'advanced', source: 'device-default' });
+    expect(resolveModuleLayout(phoneDevice, 'music').mode).toBe('computer');
+    expect(resolveModuleLayout(phoneDevice, 'notes').mode).toBe('simple');
+    expect(resolveModuleLayout(phoneDevice, 'chores').mode).toBe('game_menu');
+    // 10. Restore Notes to inherited mode -> follows Advanced.
+    phoneDevice = apply(phoneDevice, planLayoutChange(phoneDevice, { scope: 'inherit', modules: ['notes'] }, NOW));
+    expect(resolveModuleLayout(phoneDevice, 'notes')).toMatchObject({ mode: 'advanced', source: 'device-default' });
+    // 11. Bulk apply to selected modules with count & confirmation.
+    const bulk = planLayoutChange(phoneDevice, { scope: 'modules', modules: ['goals', 'habits'], mode: 'phone' }, NOW);
+    expect(bulk.requiresConfirmation).toBe(true);
+    expect(bulk.affected.sort()).toEqual(['goals', 'habits']);
+    phoneDevice = apply(phoneDevice, bulk);
+    // 12–14. Save custom profile, switch to another layout, then restore saved profile.
+    const savedProfile = createProfileFromCurrent(phoneDevice, 'Mixed Test', 'lp_mixed', 'phone', NOW);
+    const otherProfile = BUILTIN_LAYOUT_PROFILES.find(p => p.id === 'builtin:minimal_distraction')!;
+    phoneDevice = { ...apply(phoneDevice, planApplyProfile(phoneDevice, otherProfile, NOW)), profile: otherProfile };
+    expect(resolveModuleLayout(phoneDevice, 'music').mode).toBe('simple');
+    phoneDevice = { ...apply(phoneDevice, planApplyProfile(phoneDevice, savedProfile, NOW)), profile: savedProfile };
+    expect(resolveModuleLayout(phoneDevice, 'music')).toMatchObject({ mode: 'computer', source: 'profile-override' });
+    expect(resolveModuleLayout(phoneDevice, 'chores')).toMatchObject({ mode: 'game_menu', source: 'profile-override' });
+    expect(resolveModuleLayout(phoneDevice, 'goals')).toMatchObject({ mode: 'phone', source: 'profile-override' });
+    // 15. Simulated restart round-trip through JSON serialization & normalizer preserves preferences.
+    const stored = normalizeDeviceLayout(JSON.parse(JSON.stringify({ version: 1, contexts: { default: phoneDevice.context } })));
+    const restoredProfiles = normalizeLayoutProfiles(JSON.parse(JSON.stringify([savedProfile])));
+    const reopened = buildLayoutInput(
+      { familyProfiles: [], activeProfileId: 'all', layoutProfiles: restoredProfiles },
+      { presentationMode: phoneDevice.deviceDefault, layout: stored },
+    ).saved;
+    expect(resolveModuleLayout(reopened, 'music').mode).toBe('computer');
+    expect(resolveModuleLayout(reopened, 'chores').mode).toBe('game_menu');
+    // 16. Independent second device/profile keeps its own Computer default without overwriting the phone.
+    const desktopDevice = buildLayoutInput(
+      { familyProfiles: [], activeProfileId: 'all', layoutProfiles: restoredProfiles },
+      { presentationMode: 'computer', layout: normalizeDeviceLayout({ version: 1, contexts: { default: { moduleOverrides: { lab: 'advanced' } } } }) },
+    ).saved;
+    expect(resolveShellLayout(desktopDevice).mode).toBe('computer');
+    expect(resolveModuleLayout(desktopDevice, 'music').mode).toBe('computer');
+    expect(resolveModuleLayout(desktopDevice, 'chores').mode).toBe('computer');
+    expect(resolveModuleLayout(desktopDevice, 'lab').mode).toBe('advanced');
+    // 17. Explicit global reset clears device overrides only with confirmation naming count.
+    const withDeviceOverrides = apply(reopened, planLayoutChange(reopened, { scope: 'modules', modules: ['music', 'chores'], mode: 'phone' }, NOW));
+    const resetPlan = planLayoutChange(withDeviceOverrides, { scope: 'global-reset', mode: 'advanced' }, NOW);
+    expect(resetPlan.requiresConfirmation).toBe(true);
+    expect(resetPlan.removedOverrides.sort()).toEqual(['chores', 'music']);
+  });
 });

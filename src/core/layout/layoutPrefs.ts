@@ -75,6 +75,8 @@ export interface ModuleCustomization {
   order?: Partial<Record<PlacementId, string[]>>;
   settingsExposure?: SettingsExposure;
   exposedSettings?: string[];
+  /** UX-24-J6: a Layout entry in this module's menu that opens its layouts in the Layout Explorer. Off by default. */
+  layoutShortcut?: boolean;
   density?: 'comfortable' | 'compact';
 }
 
@@ -250,6 +252,7 @@ export function normalizeCustomization(value: unknown): ModuleCustomization | nu
     out.settingsExposure = value.settingsExposure as SettingsExposure;
   }
   const exposed = idList(value.exposedSettings, 40); if (exposed.length) out.exposedSettings = exposed;
+  if (value.layoutShortcut === true) out.layoutShortcut = true;
   if (value.density === 'comfortable' || value.density === 'compact') out.density = value.density;
   return out;
 }

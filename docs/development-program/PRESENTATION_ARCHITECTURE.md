@@ -115,6 +115,7 @@ Customization is stored per module, mode and device. It covers:
 
 - **Module surface elements:** visibility, placement among their allowed placements, and order within a placement. At 5.1.5 these are the sections and actions of the six purpose-designed Phone screens.
 - **The preset:** `clean`, `recommended`, `compact`, `detailed` or `power`.
+- **A layout shortcut** (`layoutShortcut`, off by default): a Layout entry beside the module's Settings entry that opens the module in the Layout Explorer.
 - **Settings exposure**, with the settings chosen to expose locally. The choices offered are `hidden`, `shortcut` (the default), `sheet` and `inline`. `menu`, `tab`, `panel` and `header` are valid stored values reserved for later presentations; they are not offered while they would only open the same sheet.
 
 User changes are stored as differences from the preset, so the preset's defaults are never lost. The placement vocabulary (`header`, `primaryToolbar`, `secondaryToolbar`, `fab`, `bottomNav`, `contextMenu`, `overflowMenu`, `sidebar`, `dashboard`, `detailPanel`, `inline`, `quickActions`, `secondaryPage`) is shared with Custom Mode (2.6). An element only lists the placements its screen renders.
@@ -128,6 +129,8 @@ One Settings Center with the categories below. Existing panels are reconciled in
 General · Appearance · Presentation modes · Layout Explorer · Layout profiles · Navigation · Module customization · Module settings · Notifications · Accounts and profiles · Workspaces and families · Connections and integrations · Offline · Data and storage · Security and privacy · Accessibility · Performance · Backups and recovery · Import and export · Software updates · Diagnostics · Advanced administration · About.
 
 Phone shows a searchable category list with nested pages; Computer shows category, list and detail panes; Game Menu shows focusable category tiles. Unsaved changes are protected by the existing protected-dialog flow.
+
+Pages load on demand through `lazyWithPreload` (`src/components/Common/lazyWithPreload.tsx`). Once React shows a Suspense fallback it keeps it for about 300 ms, so a plain `lazy()` page flashed "Loading…" on every first visit even when its code was already loaded. A preloadable page renders directly once its code is loaded. The Settings Center loads the embedded settings content (part of the start-up bundle) when its own chunk runs and the Layout Explorer when idle. A module loads its settings panel while it is open. Use `lazyWithPreload` for any new lazy page that is reached from a list.
 
 ## 8. Layout Explorer and previews
 

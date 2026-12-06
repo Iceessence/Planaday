@@ -1,0 +1,568 @@
+{
+ "mode": "phone",
+ "width": 390,
+ "height": 844,
+ "textScale": 100,
+ "sampleRecords": 16,
+ "sampleDay": "2026-12-06",
+ "views": [
+  {
+   "view": "music",
+   "title": "Music | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 6467,
+   "contentHeight": 6406,
+   "controlsInFirstScreen": 20,
+   "stage": "music"
+  },
+  {
+   "view": "alarms",
+   "title": "Alarms | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1337,
+   "contentHeight": 1276,
+   "controlsInFirstScreen": 23,
+   "stage": "alarms"
+  },
+  {
+   "view": "clock",
+   "title": "Clock | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1438,
+   "contentHeight": 1377,
+   "controlsInFirstScreen": 22,
+   "stage": "clock"
+  },
+  {
+   "view": "timers",
+   "title": "Timers | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 920,
+   "contentHeight": 859,
+   "controlsInFirstScreen": 25,
+   "stage": "timers"
+  },
+  {
+   "view": "stopwatch",
+   "title": "Stopwatch | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 933,
+   "contentHeight": 872,
+   "controlsInFirstScreen": 14,
+   "stage": "stopwatch"
+  },
+  {
+   "view": "chores",
+   "title": "Chores | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 13,
+   "stage": "chores"
+  },
+  {
+   "view": "calendar",
+   "title": "Calendar | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 3340,
+   "contentHeight": 3279,
+   "controlsInFirstScreen": 32,
+   "stage": "calendar"
+  },
+  {
+   "view": "settings",
+   "title": "Settings | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1836,
+   "contentHeight": 1775,
+   "controlsInFirstScreen": 11,
+   "stage": "settings"
+  },
+  {
+   "view": "all_in_one",
+   "title": "All In One | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 4229,
+   "contentHeight": 4168,
+   "controlsInFirstScreen": 56,
+   "stage": "all_in_one"
+  },
+  {
+   "view": "quick_glance",
+   "title": "Quick Glance | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1881,
+   "contentHeight": 1820,
+   "controlsInFirstScreen": 16,
+   "stage": "quick_glance"
+  },
+  {
+   "view": "home",
+   "title": "Home | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 2241,
+   "contentHeight": 2180,
+   "controlsInFirstScreen": 19,
+   "stage": "home"
+  },
+  {
+   "view": "today",
+   "title": "Daily Spread | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1384,
+   "contentHeight": 1323,
+   "controlsInFirstScreen": 21,
+   "stage": "today"
+  },
+  {
+   "view": "digital_planner",
+   "title": "Digital Planner | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 2116,
+   "contentHeight": 2055,
+   "controlsInFirstScreen": 30,
+   "stage": "digital_planner"
+  },
+  {
+   "view": "planner",
+   "title": "Week Spread | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1861,
+   "contentHeight": 1800,
+   "controlsInFirstScreen": 28,
+   "stage": "planner"
+  },
+  {
+   "view": "task_calendar",
+   "title": "Task Calendar | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1710,
+   "contentHeight": 1649,
+   "controlsInFirstScreen": 20,
+   "stage": "task_calendar"
+  },
+  {
+   "view": "tasks",
+   "title": "Tasks | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 18,
+   "stage": "tasks"
+  },
+  {
+   "view": "history",
+   "title": "History | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1386,
+   "contentHeight": 1325,
+   "controlsInFirstScreen": 8,
+   "stage": "history"
+  },
+  {
+   "view": "reports",
+   "title": "Reports | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1287,
+   "contentHeight": 1226,
+   "controlsInFirstScreen": 11,
+   "stage": "reports"
+  },
+  {
+   "view": "events",
+   "title": "Events | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 21,
+   "stage": "events"
+  },
+  {
+   "view": "notes",
+   "title": "Notes | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1115,
+   "contentHeight": 1054,
+   "controlsInFirstScreen": 25,
+   "stage": "notes"
+  },
+  {
+   "view": "thoughts",
+   "title": "Thoughts | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 993,
+   "contentHeight": 932,
+   "controlsInFirstScreen": 12,
+   "stage": "thoughts"
+  },
+  {
+   "view": "diary",
+   "title": "Diary | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 4889,
+   "contentHeight": 4828,
+   "controlsInFirstScreen": 26,
+   "stage": "diary"
+  },
+  {
+   "view": "learning",
+   "title": "Learning | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 5,
+   "stage": "learning"
+  },
+  {
+   "view": "countdown",
+   "title": "Countdown | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 5,
+   "stage": "countdown"
+  },
+  {
+   "view": "recipes",
+   "title": "Recipes | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 5,
+   "stage": "recipes"
+  },
+  {
+   "view": "pantry",
+   "title": "Pantry | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1055,
+   "contentHeight": 994,
+   "controlsInFirstScreen": 28,
+   "stage": "pantry"
+  },
+  {
+   "view": "meals",
+   "title": "Meals | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 2674,
+   "contentHeight": 2613,
+   "controlsInFirstScreen": 19,
+   "stage": "meals"
+  },
+  {
+   "view": "shopping",
+   "title": "Shopping | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 10,
+   "stage": "shopping"
+  },
+  {
+   "view": "receipts",
+   "title": "Receipts | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 999,
+   "contentHeight": 938,
+   "controlsInFirstScreen": 16,
+   "stage": "receipts"
+  },
+  {
+   "view": "goals",
+   "title": "Goals | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 4,
+   "stage": "goals"
+  },
+  {
+   "view": "habits",
+   "title": "Habits | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 9,
+   "stage": "habits"
+  },
+  {
+   "view": "household",
+   "title": "Household | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 4,
+   "stage": "household"
+  },
+  {
+   "view": "people",
+   "title": "People | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 5,
+   "stage": "people"
+  },
+  {
+   "view": "health",
+   "title": "Health | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 966,
+   "contentHeight": 905,
+   "controlsInFirstScreen": 9,
+   "stage": "health"
+  },
+  {
+   "view": "finance",
+   "title": "Finance | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1317,
+   "contentHeight": 1256,
+   "controlsInFirstScreen": 19,
+   "stage": "finance"
+  },
+  {
+   "view": "media",
+   "title": "Media | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 12,
+   "stage": "media"
+  },
+  {
+   "view": "travel",
+   "title": "Travel | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 5,
+   "stage": "travel"
+  },
+  {
+   "view": "home_assets",
+   "title": "Home Assets | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 12,
+   "stage": "home_assets"
+  },
+  {
+   "view": "lab",
+   "title": "Lab | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 860,
+   "contentHeight": 799,
+   "controlsInFirstScreen": 19,
+   "stage": "lab"
+  },
+  {
+   "view": "calculator",
+   "title": "Calculator | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1415,
+   "contentHeight": 1354,
+   "controlsInFirstScreen": 34,
+   "stage": "calculator"
+  },
+  {
+   "view": "spreadsheets",
+   "title": "Spreadsheets | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 974,
+   "contentHeight": 913,
+   "controlsInFirstScreen": 10,
+   "stage": "spreadsheets"
+  },
+  {
+   "view": "presentations",
+   "title": "Presentations | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 2,
+   "stage": "presentations"
+  },
+  {
+   "view": "projects",
+   "title": "Projects | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 7,
+   "stage": "projects"
+  },
+  {
+   "view": "game_dev",
+   "title": "Game Dev | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 3,
+   "stage": "game_dev"
+  },
+  {
+   "view": "book_writing",
+   "title": "Book Writing | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 4,
+   "stage": "book_writing"
+  },
+  {
+   "view": "kanban",
+   "title": "Kanban | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1133,
+   "contentHeight": 1072,
+   "controlsInFirstScreen": 23,
+   "stage": "kanban"
+  },
+  {
+   "view": "whiteboard",
+   "title": "Whiteboard | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 2,
+   "stage": "whiteboard"
+  },
+  {
+   "view": "code_studio",
+   "title": "Code Studio | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 2,
+   "stage": "code_studio"
+  },
+  {
+   "view": "photo_studio",
+   "title": "Photo Studio | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 867,
+   "contentHeight": 806,
+   "controlsInFirstScreen": 7,
+   "stage": "photo_studio"
+  },
+  {
+   "view": "scanner",
+   "title": "Scanner | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 4,
+   "stage": "scanner"
+  },
+  {
+   "view": "pdf_studio",
+   "title": "Pdf Studio | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 4,
+   "stage": "pdf_studio"
+  },
+  {
+   "view": "files",
+   "title": "Files | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1884,
+   "contentHeight": 1823,
+   "controlsInFirstScreen": 15,
+   "stage": "files"
+  },
+  {
+   "view": "spaces",
+   "title": "Spaces | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 1,
+   "stage": "spaces"
+  },
+  {
+   "view": "custom_tab",
+   "title": "Calendar | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 3340,
+   "contentHeight": 3279,
+   "controlsInFirstScreen": 32,
+   "stage": "calendar"
+  },
+  {
+   "view": "insights",
+   "title": "Insights | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 4,
+   "stage": "insights"
+  },
+  {
+   "view": "rituals",
+   "title": "Rituals | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 10,
+   "stage": "rituals"
+  },
+  {
+   "view": "automations",
+   "title": "Automations | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 3,
+   "stage": "automations"
+  },
+  {
+   "view": "shared",
+   "title": "Shared | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 12,
+   "stage": "shared"
+  },
+  {
+   "view": "smart_home",
+   "title": "Smart Home | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1139,
+   "contentHeight": 1078,
+   "controlsInFirstScreen": 13,
+   "stage": "smart_home"
+  },
+  {
+   "view": "ai_assistant",
+   "title": "Ai Assistant | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 1145,
+   "contentHeight": 1084,
+   "controlsInFirstScreen": 9,
+   "stage": "ai_assistant"
+  },
+  {
+   "view": "guide",
+   "title": "Guide | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 10614,
+   "contentHeight": 10553,
+   "controlsInFirstScreen": 6,
+   "stage": "guide"
+  },
+  {
+   "view": "trash",
+   "title": "Trash | Planaday",
+   "overflowPx": 0,
+   "pageHeight": 844,
+   "contentHeight": 783,
+   "controlsInFirstScreen": 3,
+   "stage": "trash"
+  }
+ ]
+}

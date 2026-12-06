@@ -308,6 +308,7 @@ export const GroceryView: React.FC = () => {
       { id: 'shopping.sortFilter', label: 'Sort & filter', description: `Showing ${items.length} of ${allActiveItems.length}`, icon: <SlidersHorizontal size={18} />, onSelect: () => setPhoneFiltersOpen(true) },
       'separator' as const,
       ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
 
     let content: React.ReactNode;

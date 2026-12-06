@@ -299,6 +299,7 @@ Each redesign so far followed the same steps. Keep the desktop screen as it is a
    - its customization elements;
    - the absence of unregistered settings on the phone screen.
 6. **Check it in a browser.** Use 320, 390 and 480 px wide, with the sample data, at 150% and 200% text. Record the before and after captures and the workflow counts here.
+7. **Check it with many records.** Page every long list with Show more (30 tasks or 100 chores per section), as Tasks and Chores do, including overdue and earlier sections. Format dates with `formatDateLocalized` or `phoneDayLabel`, never `toLocaleString` per row, since each such call builds a new formatter. Compare the module's navigation time with the published build using `node scripts/bench-presentation.mjs --scale 1` (about 4,700 records; see [PERFORMANCE_BASELINE.md](PERFORMANCE_BASELINE.md)).
 
 **Splice-script pitfalls:**
 - In JavaScript, `String.replace` treats `$$`, `$&` and `$'` in the replacement as patterns. Insert code with `split`/`join` instead.

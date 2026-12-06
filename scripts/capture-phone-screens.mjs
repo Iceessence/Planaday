@@ -8,7 +8,9 @@
 //
 // Usage:
 //   node scripts/capture-phone-screens.mjs --dist <dir> --fixture <fixture.json> --out <dir>
-//        [--mode phone] [--width 390] [--height 844] [--views a,b,c] [--settle 1400]
+//        [--mode phone] [--width 390] [--height 844] [--views a,b,c] [--settle 1400] [--text-scale 150]
+// --text-scale enlarges all text by that percentage (the app's own font size and the root font size), as a large
+// system text setting does, to check that nothing spills sideways at 150 % and 200 %.
 // (CHROME_PATH selects the browser binary.)
 
 import { spawn } from 'node:child_process';
@@ -28,6 +30,8 @@ const mode = args.mode || 'phone';
 const width = Number(args.width || 390);
 const height = Number(args.height || 844);
 const settleMs = Number(args.settle || 1400);
+const textScale = Number(args['text-scale'] || 100);
+if (!(textScale >= 50 && textScale <= 400)) throw new Error('--text-scale must be a percentage from 50 to 400.');
 if (!args.fixture) throw new Error('--fixture <fixture.json> is required (scripts/phone-capture-fixture.ts writes it).');
 const fixture = JSON.parse(await readFile(path.resolve(args.fixture), 'utf8'));
 const views = (args.views ? args.views.split(',') : fixture.views ?? []).map(view => view.trim()).filter(view => /^[a-z_]+$/.test(view));
@@ -179,6 +183,13 @@ try {
   await delay(500);
   if (!await cdp.eval(waitForApp)) throw new Error('The application did not start with sample data.');
   await delay(1500);
+  if (textScale !== 100) {
+    await cdp.eval(`(() => { const root = document.documentElement; const base = parseFloat(getComputedStyle(root).getPropertyValue('--dp-font-size')) || 16;
+      const style = document.createElement('style'); style.id = 'capture-text-scale';
+      style.textContent = ':root { --dp-font-size: ' + (base * ${textScale} / 100) + 'px !important; font-size: ${textScale}% !important; }';
+      document.head.appendChild(style); return base; })()`);
+    await delay(300);
+  }
   await mkdir(out, { recursive: true });
   for (const view of views) {
     await cdp.eval(`(() => { location.hash = '#view/${view}'; })()`);
@@ -194,7 +205,7 @@ try {
     summary.push({ view, ...facts });
     console.log(`${view}: ${facts.title}${facts.overflowPx ? ` (overflow ${facts.overflowPx}px)` : ''}`);
   }
-  await writeFile(path.join(out, 'index.json'), `${JSON.stringify({ mode, width, height, sampleRecords: seeded.records, sampleDay: fixture.today, views: summary }, null, 1)}\n`);
+  await writeFile(path.join(out, 'index.json'), `${JSON.stringify({ mode, width, height, textScale, sampleRecords: seeded.records, sampleDay: fixture.today, views: summary }, null, 1)}\n`);
 } finally {
   browser.proc.kill();
   server.close();

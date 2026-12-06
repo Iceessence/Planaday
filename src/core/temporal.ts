@@ -115,12 +115,19 @@ export function formatDateLocalized(
   options: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }
 ): string {
   const T = globalThis.Temporal;
+  let y: number, m: number, d: number;
   if (T) {
     const pd = T.PlainDate.from(dateIso);
-    return pd.toLocaleString(locale, options);
+    // PlainDate.toLocaleString builds a new Intl formatter on every call, which made long Phone lists slow.
+    // An ISO date formats identically through a cached UTC formatter; other calendars keep the Temporal path.
+    if (pd.calendarId !== 'iso8601') return pd.toLocaleString(locale, options);
+    ({ year: y, month: m, day: d } = pd);
+  } else {
+    [y, m, d] = dateIso.split('-').map(Number);
   }
-  const [y, m, d] = dateIso.split('-').map(Number);
-  return getDateFormatter(locale, { ...options, timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
+  const instant = new Date(0);
+  instant.setUTCFullYear(y, m - 1, d);
+  return getDateFormatter(locale, { ...options, timeZone: 'UTC' }).format(instant);
 }
 
 export function formatTimeDisplay(hhmm: string, format: '12h' | '24h' = '12h'): string {

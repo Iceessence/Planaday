@@ -1,6 +1,6 @@
 // Prompt 2.4 (UX-24-D1, UX-24-D2): the Settings Center's own panels, and each module's settings page.
 
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { ChevronRight, Download, Upload } from 'lucide-react';
 import { useApp } from '../../../core/AppContext';
 import { requestPersistentStorage } from '../../../core/db';
@@ -15,11 +15,17 @@ import { SearchInput } from '../../Common/Fields';
 import { ListRow, StateMessage, ToggleSwitch } from '../../Common/Mobile';
 import { RegistryIcon } from '../../Common/RegistryIcon';
 import { SettingList } from './SettingControl';
+import { lazyWithPreload } from '../../Common/lazyWithPreload';
 import { MODULE_SETTINGS_PANELS } from './modulePanels';
+import { EmbeddedSettingsView as SettingsView } from './settingsViewLoader';
 import { LayoutProfilesPanel, ModuleCustomizer, ModuleLayoutsPanel, PresentationModesPanel, modeLabel } from './LayoutPanels';
 
-const LayoutExplorer = lazy(() => import('./LayoutExplorer'));
-const SettingsView = lazy(() => import('../SettingsView').then(module => ({ default: module.SettingsView })));
+const LayoutExplorer = lazyWithPreload(() => import('./LayoutExplorer'));
+
+/** Loads the Layout Explorer's code while the Settings Center is idle. */
+export function preloadCenterPanels(): void {
+  void LayoutExplorer.preload();
+}
 
 const Loading = () => <StateMessage kind="loading" title="Loading…" />;
 

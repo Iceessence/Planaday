@@ -14,6 +14,35 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.5',
+    date: '2026-12-06',
+    title: 'Layouts per module, Game Menu and Computer, Settings Center, Layout Explorer & redesigned Phone screens',
+    highlights: [
+      'Two new layouts: Game Menu (a hub of large tiles you can drive with arrow keys, touch or a game controller) and Computer (a desktop workspace with a resizable sidebar, tabs, an inspector and a status bar).',
+      'Choose one layout for the whole app and give any module its own. Modules follow the app-wide layout until you change them, changing the app-wide layout never overwrites a module you set, and named layout profiles save and restore whole arrangements.',
+      'Today, Tasks, Chores, Goals, Habits & Routines and Shopping have new Phone screens built around what you do most on a phone. Each item opens in a focused sheet, and less-used tools are in the module menu. The other modules keep their earlier Phone layout for now.',
+      'One Settings Center with 23 categories, a settings page for every module and search across every setting, module and layout option.',
+      'The Layout Explorer compares the layouts for the whole app or one module, shows live previews on sample data, and lets you try a layout before keeping it.',
+    ],
+    bugFixes: [
+      'All-in-One: the section shortcuts no longer shrink into overlapping labels, and expanding every section no longer stacks each module’s floating button in one place.',
+    ],
+    performanceAndSync: [
+      'Settings panels, the Layout Explorer and its previews load only when opened. Previews run sealed off from your data, the network, notifications and sync.',
+    ],
+    mobileAndUx: [
+      'Module customization: show, hide, move and reorder the sections and buttons of the redesigned Phone screens, choose a preset, choose how a module reaches its settings, and optionally add a Layout entry to a module’s menu. Essential actions can be moved but never hidden.',
+    ],
+    storageAndData: [
+      'Layout choices are stored on this device beside your existing preferences; no database schema or sync protocol change. Data, sign-ins, settings, alarms, offline music, pending sync operations, Android package (com.dayplana.planner), permanent signing certificate and Windows storage origin (http://127.0.0.1:41932) carry over from 5.1.4.',
+    ],
+    knownLimitations: [
+      'Owner physical-device testing follows publication and is pending, including a physical game controller in the Game Menu layout.',
+      'Purpose-designed Phone screens cover Today, Tasks, Chores, Goals, Habits & Routines and Shopping; the other modules keep their 5.1.4 Phone layout until their redesign.',
+      'Minimalist and Custom layouts are listed as planned and cannot be selected yet.',
+    ],
+  },
+  {
     version: '5.1.4',
     date: '2026-12-06',
     title: 'Recovery-draft privacy, Android IME Next/Done, active-edit hardening & accessibility',

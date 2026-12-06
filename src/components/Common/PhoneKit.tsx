@@ -247,9 +247,24 @@ export const PhoneEmpty: React.FC<{ title: string; detail?: React.ReactNode; act
   </div>
 );
 
-/** A date as people say it on a phone: Today, Tomorrow, Yesterday, a weekday this week, otherwise a short date. */
+const dayLabelCache = new Map<string, string>();
+
+/**
+ * A date as people say it on a phone: Today, Tomorrow, Yesterday, a weekday this week, otherwise a short date.
+ * Long Phone lists label the same few dates many times, so labels are kept per day and date.
+ */
 export function phoneDayLabel(dateIso: string, todayIso: string): string {
   if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dateIso)) return dateIso;
+  const key = `${todayIso}|${dateIso}`;
+  const cached = dayLabelCache.get(key);
+  if (cached !== undefined) return cached;
+  const label = computePhoneDayLabel(dateIso, todayIso);
+  if (dayLabelCache.size >= 512) dayLabelCache.clear();
+  dayLabelCache.set(key, label);
+  return label;
+}
+
+function computePhoneDayLabel(dateIso: string, todayIso: string): string {
   const days = diffDaysIso(todayIso, dateIso);
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';

@@ -1,5 +1,81 @@
 # Performance baseline
 
+## Prompt 2.4 presentation, bundle and startup comparison (5.1.5 vs published 5.1.4)
+
+Measured December 6, 2026 on Windows 11 x64 in isolated headless Chrome profiles over loopback HTTP using [`scripts/bench-presentation.mjs`](../../scripts/bench-presentation.mjs) against the published `5.1.4` production build and the `5.1.5` production build on identical built-in sample data (`16` records) and a scaled collection (`4,687` records spread across 4 months + a 600-paragraph note). These are host-side browser measurements, not physical Android or Windows hardware baselines.
+
+### Bundle size (`5.1.4` → final `5.1.5`, after lazy `presentationRegistry` split)
+
+| Scope | `5.1.4` raw / gzip (level 9) | `5.1.5` pre-split raw / gzip | `5.1.5` final raw / gzip | Delta vs `5.1.4` |
+| --- | ---: | ---: | ---: | ---: |
+| Entry / start-up chunks (JS + CSS in `index.html`) | `3,458.6 KiB` / `1,113.4 KB` | `3,711.7 KiB` / `1,191.6 KB` (`+7.3%` raw) | **`3,670.1 KiB` / `1,176.7 KB`** | `+211.5 KiB` (`+6.1%` raw) / `+63.3 KB` (`+5.7%` gz) |
+| All shipped JS + CSS (42 JS chunks + CSS) | `5,170.5 KiB` / `1,595.8 KB` | `5,562.3 KiB` / `1,715.7 KB` | **`5,562.9 KiB` / `1,715.9 KB`** | `+392.4 KiB` (`+7.6%` raw) / `+120.1 KB` (`+7.5%` gz) |
+
+- **What accounts for the growth:** `studioShared.js` `+124.4 KiB` raw (`PhoneKit`, module frames, layout preferences/profiles, action/widget/settings/surface registries — reduced by **`−41.6 KiB` raw / `−14.5 KiB` gz** after splitting `presentationRegistry.ts` out of eager `studioShared` in `vite.config.ts`); `appCore.js` `+49.5 KiB` (`GameMenuShell`, `ComputerShell`, `ShellParts`, `ShellWidgets`); `calendarPlan.js` `+46.6 KiB` (Tasks, Chores, Goals, Habits Phone screens); `todaySpread.js` `+9.3 KiB`; `kitchenLife.js` `+8.9 KiB`; `mindTime.js` `−12.3 KiB` (Time Suite settings moved out); CSS `+39.4 KiB` (`index.css` `+27.1 KiB`, `studioShared.css` `+12.3 KiB`).
+- **Loaded on demand (not in start-up preload):** `SettingsCenter` (`48.8 KiB`), `presentationRegistry` (`41.6 KiB`, moved out of `studioShared`), `LayoutExplorer` (`28.5 KiB`), and `TimeSuiteSettings` (`9.3 KiB`). Both Android and Windows ship these assets inside the local package, so size affects parse time rather than network download.
+
+### Repeated 15-cold-load startup measurements (`bench5` pre-split & `bench6` post-split)
+
+Cold-load `firstUsableScreenMs` (`Today`, sample data, `n = 15` per series). Both `5.1.4` and `5.1.5` occasionally exhibit `~362–382 ms` single-load outliers (`1.5 × IQR` rule).
+
+| Pass / Configuration | `n` | DCL med | Min | Q1 | **Median** | Mean | Q3 | IQR | p90 / p95 | Max | SD | Outliers (`1.5×IQR`) | Trimmed med |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| `bench5` `5.1.4` Phone (seq #1) | 15 | 41.0 ms | 67.2 | 72.1 | **83.2 ms** | 84.8 | 87.3 | 15.3 | 91.6 / 112.1 | 154.1 | 20.9 | `154.1` (`n=14`) | 82.4 ms |
+| `bench5` `5.1.5` Phone pre-split (seq #2) | 15 | 40.7 ms | 68.0 | 70.4 | **72.0 ms** | 93.9 | 78.0 | 7.5 | 84.5 / 172.9 | 374.5 | 77.8 | `374.5` (`n=14`) | 71.8 ms |
+| `bench5` `5.1.4` Advanced (seq #3) | 15 | 34.5 ms | 65.1 | 70.0 | **76.4 ms** | 100.7 | 84.3 | 14.2 | 137.1 / 227.9 | 365.2 | 77.4 | `169.0, 365.2` (`n=13`) | 74.5 ms |
+| `bench5` `5.1.5` Advanced pre-split (seq #4) | 15 | 43.0 ms | 79.7 | 86.8 | **99.9 ms** | 99.0 | 106.6 | 19.8 | 115.3 / 121.8 | 130.2 | 14.2 | none (`n=15`) | 99.9 ms |
+| `bench5` `5.1.5` Computer pre-split (seq #5) | 15 | 44.8 ms | 85.3 | 90.2 | **101.6 ms** | 106.6 | 106.8 | 16.6 | 132.7 / 155.8 | 184.1 | 25.9 | `143.7, 184.1` (`n=13`) | 96.8 ms |
+| `bench6` `5.1.5` Advanced **final** (rev #1) | 15 | 42.6 ms | 73.6 | 76.6 | **80.4 ms** | 86.5 | 88.6 | 12.0 | 95.6 / 113.6 | 147.4 | 18.3 | `147.4` (`n=14`) | 80.1 ms |
+| `bench6` `5.1.4` Advanced **final** (rev #2) | 15 | 36.3 ms | 67.7 | 72.9 | **77.0 ms** | 115.9 | 86.3 | 13.4 | 253.8 / 365.4 | 371.4 | 102.2 | `362.8, 371.4` (`n=13`) | 76.7 ms |
+| `bench6` `5.1.5` Phone **final** (rev #3) | 15 | 40.9 ms | 68.3 | 71.3 | **77.9 ms** | 135.7 | 84.7 | 13.4 | 370.9 / 374.3 | 381.6 | 123.7 | `370.7, 371.1, 381.6` (`n=12`) | 76.2 ms |
+
+- **Interpretation & statistical checks (two-sided Mann-Whitney U, non-parametric):**
+  - Earlier 5-load runs (`bench2`–`bench4`) showed `5.1.5` Advanced `+3.9` to `+10.6 ms` over `5.1.4` (`75.2→79.8`, `74.2→78.1`, `77.8→88.4 ms`) and Phone nearly flat (`73.2→76.5`, `74.6→74.8`, `73.3→75.9 ms`).
+  - In `bench5` (pre-split, sequential), Phone `5.1.5` median was `−11.2 ms` (`−13.5%`, `U = 74`, `p = 0.1103`), while Advanced `5.1.5` was `+23.5 ms` (`+30.8%`, `U = 39`, `z = −3.05`, `p = 0.0023`; DCL `+8.5 ms`) and Computer `5.1.5` was `+25.2 ms` vs `5.1.4` Advanced (`+1.7 ms` vs `5.1.5` Advanced, `p = 0.4679`). Note `bench5` ran sequentially rather than interleaved, so host drift could amplify part of the difference.
+  - Code inspection found `src/core/registry/presentationRegistry.ts` (`62.9 KB` source, `41.6 KiB` minified) was imported solely by lazy `LayoutExplorer.tsx` yet pulled into the eager `studioShared` startup chunk by `vite.config.ts`. After splitting it out, counterbalanced `bench6` (`5.1.5` first, then `5.1.4`) measured Advanced `5.1.5` at **`80.4 ms` vs `77.0 ms`** (`+3.4 ms`, `+4.4%`, trimmed `+3.4 ms`, DCL `+6.3 ms`; `U = 86.5`, `z = −1.08`, `p = 0.2808` — consistent with the remaining `+6.1%` eager entry bundle parse cost for `GameMenuShell`/`ComputerShell`/registries and no longer statistically distinguishable at `n = 15`). `Layout Explorer` first open stayed fast (`15.1 ms` Phone / `21.0 ms` Advanced / `32.6 ms` at 4,687 records) because `SettingsCenter` preloads it on idle via `lazyWithPreload`.
+
+### Sample-data matrix (`bench4`, 16 records, `n = 5` runs)
+
+| Measure | `5.1.4` Phone | `5.1.5` Phone | `5.1.4` Advanced | `5.1.5` Advanced | `5.1.5` Computer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Module navigation (median, 12 views × 3) | 14.3 ms | 12.4 ms | 17.0 ms | 17.3 ms | 18.3 ms |
+| JS heap after full round (post-GC) | 13.5 MB | 13.2 MB | 14.0 MB | 14.4 MB | 15.0 MB |
+| DOM nodes / listeners | 1,027 / 343 | 1,178 / 353 | 1,541 / 418 | 1,767 / 368 | 2,015 / 391 |
+| Idle main-thread time (per 10 s) | 6.8 ms | 0.4 ms | 6.8 ms | 6.9 ms | 0.5 ms |
+| Guide scroll frame p50 / p95 (over 50 ms) | 4.2 / 4.7 ms (0) | 4.2 / 4.9 ms (0) | 4.2 / 5.2 ms (0) | 4.2 / 4.7 ms (0) | 4.2 / 4.4 ms (0) |
+| Typing 50 chars p50 / p95 / max | 7.9 / 8.0 / 9.0 ms | 8.0 / 8.0 / 9.3 ms | 7.9 / 8.1 / 9.1 ms | 8.0 / 8.1 / 9.0 ms | 7.7 / 8.0 / 9.6 ms |
+| Typing after 60,000 chars p50 / max | 9.5 / 12.0 ms | 8.0 / 11.2 ms | 8.0 / 12.2 ms | 8.2 / 13.0 ms | 8.0 / 11.0 ms |
+| Settings open / search / page med | 10.3 / 6.8 / 10.3 ms | 10.1 / 5.5 / 10.7 ms | 18.3 / 7.2 / 13.4 ms | 14.9 / 8.1 / 13.5 ms | 15.1 / 8.1 / 14.4 ms |
+| Layout Explorer 1st / later / Compare | — | 17.7 / 15.1 / 11.8 ms | — | 18.8 / 16.6 / 15.4 ms | 18.7 / 18.0 / 12.9 ms |
+| Sandboxed live preview frame load | — | 324.5 ms | — | 296.3 ms | 322.4 ms |
+| Whole-app layout switch / back | — | 26.1 / 20.9 ms | — | 121.1 / 20.8 ms | 91.5 / 37.3 ms |
+| Module own layout change / open (`tasks→simple`) | — | 16.2 / 11.7 ms | — | 16.7 / 16.8 ms | 16.7 / 15.7 ms |
+| Mixed-layout nav median (3 overrides) | — | 12.2 ms | — | 15.7 ms | 17.5 ms |
+| Profile apply / sidebar keyboard resize p50 | — | 16.2 ms / — | — | 64.8 ms / — | 67.2 ms / 12.0 ms |
+| IndexedDB writes (start / 36 nav / idle / typing) | 1 / 2 / 0 / 0 | 1 / 2 / 0 / 0 | 1 / 2 / 0 / 0 | 1 / 2 / 0 / 0 | 1 / 18\* / 0 / 0 |
+
+\*In Computer Mode, `16` of the `18` navigation IDB writes are intentional `settings:device-prefs` updates persisting the open module tabs and remembered tab view (`UX-24-I3`). Zero writes occur while idle or typing in every mode.
+
+### Large-dataset matrix (4,687 records, `bench4` & final `bench6` Phone re-check)
+
+| Measure | `5.1.4` Phone (`bench4`) | `5.1.5` Phone unopt (`bench3`) | `5.1.5` Phone (`bench4`) | `5.1.5` Phone **final** (`bench6`) | `5.1.4` Adv (`bench4`) | `5.1.5` Adv (`bench4`) | `5.1.5` Comp (`bench4`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Startup DCL / first usable | 42.2 / 117.6 ms | 48.1 / 128.5 ms | 41.4 / 122.9 ms | **39.3 / 122.6 ms** | 36.3 / 118.0 ms | 48.1 / 123.1 ms | 41.8 / 123.9 ms |
+| Nav median (12 views × 3) | 41.0 ms | 42.5 ms | 37.2 ms | **39.4 ms** | 51.2 ms | 46.2 ms | 43.9 ms |
+| `today` | 40.2 ms | — | 38.9 ms | 46.7 ms | 44.0 ms | 46.2 ms | 43.9 ms |
+| `tasks` | 40.1 ms | **106.2 ms** | 37.4 ms | **44.2 ms** | 44.9 ms | 43.0 ms | 42.1 ms |
+| `chores` | 80.6 ms | 49.2 ms | 37.2 ms | **37.8 ms** | 100.2 ms | 96.2 ms | 102.1 ms |
+| `goals` / `habits` | 82.2 / 50.1 ms | — | 30.6 / 34.2 ms | **33.1 / 39.4 ms** | 93.4 / 56.6 ms | 99.4 / 59.4 ms | 93.9 / 52.0 ms |
+| `shopping` | 32.5 ms | — | 31.3 ms | **28.2 ms** | 42.2 ms | 40.8 ms | 29.8 ms |
+| `pantry` (slowest, unchanged) | 117.8 ms | 114.4 ms | 120.9 ms | 119.3 ms | 134.6 ms | 164.4 ms† | 130.9 ms |
+
+- **Regressions caught and resolved in 2.4:**
+  1. **First Settings Center page flash (`306 ms → 27–28 ms`):** React held a Suspense fallback ~300 ms even when the `SettingsView` chunk was already in the startup graph. Fixed with `lazyWithPreload` (`src/components/Common/lazyWithPreload.tsx`) and idle preloading of `LayoutExplorer` and per-module settings panels (`settingsViewLoader.ts`, `SettingsCenter.tsx`, `ModuleSettingsAccess.tsx`).
+  2. **Phone Tasks large-dataset regression (`106.2 ms → 37.4–44.2 ms`):** Fixed cached UTC `Intl.DateTimeFormat` formatting for ISO dates (`src/core/temporal.ts`), cached `phoneDayLabel` per `(todayIso, dateIso)` (`PhoneKit.tsx`), and `Show more` pagination (`30` per section) on Tasks `Overdue` / `Earlier` / `Today` / `Search results` and Chores `Overdue` / `Due today` / `Upcoming` / single `Room` / `All` (`100` per section).
+  3. **Eager `presentationRegistry` bundle split (`−41.6 KiB` raw / `−14.5 KiB` gz):** Moved `presentationRegistry.ts` into its own lazy chunk (`vite.config.ts`).
+- †`pantry` (only 2 `data-action` markers added since `5.1.4`) varied between `125–164 ms` across repeated runs of both `5.1.4` (`134.6–148.2 ms`) and `5.1.5` (`129.5–164.4 ms`); not a Prompt 2.4 regression.
+- **Not measured here:** Large music libraries require a live music server (`src/modules/music` and `src/core/offlineMusic.ts` are unchanged since `5.1.4`; see Prompt 1.7/1.8/1.10F baselines below). Physical Android 17 and Windows 11 timing remains part of pending owner acceptance.
+
 ## Prompt 2.3 input latency and CI timings (5.1.4)
 
 ### Input latency and responsive accessibility (Chromium CDP on built `5.1.4` `dist/`)

@@ -1773,6 +1773,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
       { id: 'today.lowEnergy', label: 'Calm mode', description: 'Only the essentials still ahead', icon: <Timer size={18} />, onSelect: () => void patchSettings({ lowEnergyMode: true }) },
       'separator' as const,
       ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
     const status = surface.visible('today.section.summary') ? (
       <span data-testid="today-phone-summary">

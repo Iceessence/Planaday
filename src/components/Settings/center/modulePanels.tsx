@@ -4,9 +4,9 @@
 // in the Settings Center and, when a user exposes it, inside the module (ModuleSettingsAccess). It is one component in
 // both places, writing the same stored values.
 
-import React, { lazy } from 'react';
+import { lazyWithPreload, type PreloadableComponent } from '../../Common/lazyWithPreload';
 
-type Panel = React.LazyExoticComponent<React.ComponentType>;
+type Panel = PreloadableComponent<object>;
 
 export const MODULE_SETTINGS_PANELS: Record<string, Panel> = {};
 
@@ -14,9 +14,14 @@ export function registerModuleSettingsPanel(id: string, panel: Panel): void {
   MODULE_SETTINGS_PANELS[id] = panel;
 }
 
-registerModuleSettingsPanel('today', lazy(() => import('../../../modules/plan/settings/TodaySettings')));
-registerModuleSettingsPanel('calendar', lazy(() => import('../../../modules/plan/settings/CalendarSettings')));
-registerModuleSettingsPanel('task_calendar', lazy(() => import('../../../modules/plan/settings/TaskCalendarSettings')));
-registerModuleSettingsPanel('time_suite', lazy(() => import('../../../modules/time/TimeSuiteSettings')));
-registerModuleSettingsPanel('diary', lazy(() => import('../../../modules/mind/DiarySettings')));
-registerModuleSettingsPanel('quick_glance', lazy(() => import('../../../modules/plan/settings/QuickGlanceSettings')));
+/** Loads a panel's code ahead of its page (used while its module is open, when that code is usually loaded already). */
+export function preloadModuleSettingsPanel(id: string): void {
+  void MODULE_SETTINGS_PANELS[id]?.preload();
+}
+
+registerModuleSettingsPanel('today', lazyWithPreload(() => import('../../../modules/plan/settings/TodaySettings')));
+registerModuleSettingsPanel('calendar', lazyWithPreload(() => import('../../../modules/plan/settings/CalendarSettings')));
+registerModuleSettingsPanel('task_calendar', lazyWithPreload(() => import('../../../modules/plan/settings/TaskCalendarSettings')));
+registerModuleSettingsPanel('time_suite', lazyWithPreload(() => import('../../../modules/time/TimeSuiteSettings')));
+registerModuleSettingsPanel('diary', lazyWithPreload(() => import('../../../modules/mind/DiarySettings')));
+registerModuleSettingsPanel('quick_glance', lazyWithPreload(() => import('../../../modules/plan/settings/QuickGlanceSettings')));

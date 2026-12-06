@@ -136,11 +136,49 @@ describe('Prompt 2.4 Phone screen: Tasks', () => {
     });
   });
 
+  it('pages a long overdue backlog instead of rendering every task (UX-24-O1)', async () => {
+    const day = await today();
+    for (let i = 1; i <= 35; i += 1) {
+      await createRecord<TaskPayload>('task', `Overdue chore ${i}`, { subtasks: [] }, { doDate: addDaysIso(day, -5), dueDate: addDaysIso(day, -2) });
+    }
+    await createRecord<TaskPayload>('task', 'Planned for today', { subtasks: [] }, { doDate: day });
+    const container = await mountPhone('tasks');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="tasks-phone"]')?.textContent?.includes('Planned for today')))).toBe(true);
+    const screen = container.querySelector('[data-testid="tasks-phone"]')!;
+    const overdueRows = () => screen.querySelectorAll('.dp-pk-section.danger [data-testid^="phone-task-"]').length;
+    expect(screen.querySelector('.dp-pk-section.danger h3')?.textContent).toMatch(/Overdue\s*35/);
+    expect(overdueRows()).toBe(30);
+    // Today's own work stays visible below the paged backlog.
+    expect(screen.textContent).toContain('Planned for today');
+    await press(buttonNamed(screen, 'Show more (5)'));
+    expect(await until(() => overdueRows() === 35)).toBe(true);
+    expect(buttonNamed(screen, 'Show more (5)')).toBeUndefined();
+  });
+
+  it('pages long search results with Show more so every matching task stays reachable (UX-24-O1)', async () => {
+    const day = await today();
+    for (let i = 1; i <= 34; i += 1) {
+      await createRecord<TaskPayload>('task', `Audit needle ${i}`, { subtasks: [] }, { doDate: day });
+    }
+    const container = await mountPhone('tasks');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="tasks-phone"]')))).toBe(true);
+    const screen = container.querySelector('[data-testid="tasks-phone"]')!;
+    await press(buttonNamed(screen, 'Search tasks'));
+    expect(await until(() => Boolean(container.querySelector('input[type="search"]')))).toBe(true);
+    await type(container.querySelector<HTMLInputElement>('input[type="search"]')!, 'Audit needle');
+    const resultRows = () => screen.querySelectorAll('[data-testid^="phone-task-"]').length;
+    expect(await until(() => Boolean(screen.querySelector('.dp-pk-section h3')?.textContent?.includes('Search results')) && resultRows() === 30)).toBe(true);
+    expect(screen.querySelector('.dp-pk-section h3')?.textContent).toMatch(/Search results\s*34/);
+    await press(buttonNamed(screen, 'Show more (4)'));
+    expect(await until(() => resultRows() === 34)).toBe(true);
+  });
+
   it('keeps secondary tools in the menu and follows Module customization', async () => {
     const container = await mountPhone('tasks', {
       'tasks::phone': {
         hide: ['tasks.section.summary', 'tasks.section.quickAdd'],
         placement: { 'tasks.action.create': 'header', 'tasks.action.search': 'overflowMenu' },
+        layoutShortcut: true,
       },
     });
     expect(await until(() => Boolean(container.querySelector('[data-testid="tasks-phone"]')))).toBe(true);
@@ -159,6 +197,8 @@ describe('Prompt 2.4 Phone screen: Tasks', () => {
     expect(items.some(text => text?.startsWith('Sort & filter'))).toBe(true);
     expect(items.some(text => text?.startsWith('Board view'))).toBe(true);
     expect(items.some(text => text?.startsWith('Tasks settings'))).toBe(true);
+    // The optional Layout entry (UX-24-J6) is there because this customization turned it on.
+    expect(items.some(text => text?.startsWith('Tasks layout'))).toBe(true);
   });
 });
 
@@ -199,6 +239,39 @@ describe('Prompt 2.4 Phone screen: Chores', () => {
     // The chore's full card opens in a sheet.
     await press(container.querySelector('[aria-label="Open Defrost the freezer"]'));
     expect(await until(() => Array.from(document.querySelectorAll('dialog[open]')).some(d => d.textContent!.includes('Done on another date')))).toBe(true);
+  });
+
+  it('pages overdue and due-today chores with accurate Room Health, Show more and completion (UX-24-O1)', async () => {
+    const day = await today();
+    const mk = (title: string, room: string, nextDueDate: string) => createRecord<ChorePayload>('chore', title, {
+      room, choreMode: 'after_completion', intervalDays: 7, usageCount: 0, difficulty: 2, checklist: [], linkedSupplies: [],
+      nextDueDate, notifyEnabled: false, customReminderTime: null, completions: [],
+    }, { estimateMin: 5, category: room });
+    for (let i = 1; i <= 105; i += 1) {
+      await mk(`Overdue task ${String(i).padStart(3, '0')}`, 'Kitchen', addDaysIso(day, -3));
+    }
+    for (let i = 1; i <= 3; i += 1) {
+      await mk(`Today task ${i}`, 'Bathroom', day);
+    }
+    const container = await mountPhone('chores');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="chores-phone"]')?.textContent?.includes('Today task 1')))).toBe(true);
+    const screen = container.querySelector('[data-testid="chores-phone"]')!;
+    const overdueRows = () => screen.querySelectorAll('.dp-pk-section.danger [data-testid^="phone-chore-"]');
+    expect(screen.querySelector('.dp-pk-section.danger h3')?.textContent).toMatch(/Overdue\s*105/);
+    expect(overdueRows().length).toBe(100);
+    // Room Health computes across all 105 Kitchen chores, not only the 100 currently rendered rows.
+    const kitchenChip = screen.querySelector('[data-testid="chores-room-health"] button[aria-label^="Kitchen:"]');
+    expect(kitchenChip?.getAttribute('aria-label')).toContain('105 overdue');
+    // Show more expands to all 105 unique overdue chores without duplicates.
+    await press(buttonNamed(screen, 'Show more (5)'));
+    expect(await until(() => overdueRows().length === 105)).toBe(true);
+    const renderedIds = new Set(Array.from(overdueRows()).map(el => el.getAttribute('data-testid')));
+    expect(renderedIds.size).toBe(105);
+    expect(buttonNamed(screen, 'Show more (5)')).toBeUndefined();
+    // Completing one chore updates the overdue count cleanly to 104.
+    await press(screen.querySelector('[aria-label="Mark \\"Overdue task 001\\" done today"]'));
+    expect(await until(() => Boolean(screen.querySelector('.dp-pk-section.danger h3')?.textContent?.match(/Overdue\s*104/)))).toBe(true);
+    expect(overdueRows().length).toBe(104);
   });
 });
 
@@ -290,6 +363,8 @@ describe('Prompt 2.4 Phone screen: Today', () => {
     expect(items.some(text => text?.startsWith('Open Calendar'))).toBe(true);
     expect(items.some(text => text?.startsWith('Week spread'))).toBe(true);
     expect(items.some(text => text?.startsWith('Today settings'))).toBe(true);
+    // No Layout entry unless the user turns it on (UX-24-J6).
+    expect(items.some(text => text?.startsWith('Today layout'))).toBe(false);
   });
 });
 

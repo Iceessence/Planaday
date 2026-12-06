@@ -459,7 +459,7 @@ export const GuideView: React.FC = () => {
               key={item.title}
               type="button"
               className="dp-card dp-stack"
-              style={{ textAlign: 'start', padding: 12, gap: 5, cursor: 'pointer' }}
+              style={{ textAlign: 'start', padding: 12, gap: 5, cursor: 'pointer', minWidth: 0, overflowWrap: 'anywhere' }}
               onClick={() => setActiveView(item.view)}
             >
               <div className="dp-between">

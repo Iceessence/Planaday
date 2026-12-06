@@ -4,6 +4,45 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.5] — December 6, 2026 — Layouts per module, Game Menu and Computer, Settings Center, Layout Explorer & redesigned Phone screens (Prompt 2.4)
+
+- **Game Menu and Computer layouts:**
+  - Game Menu is a hub of large category and module tiles with live summaries, favorites and quick actions. It works with arrow keys, touch, mouse or a standard game controller, and text fields keep their own keys.
+  - Computer is a desktop workspace with a resizable sidebar, one tab per module, an inspector with widgets, a status bar, context menus and keyboard resizing.
+  - Both keep a recovery route to Settings, backups, updates and layout selection.
+  - Minimalist and Custom are listed as planned and cannot be selected.
+- **Layouts per module:**
+  - Choose an app-wide layout and give any module its own.
+  - Modules follow the app-wide layout until changed, and the source of each module's layout is shown. Changing the app-wide layout never overwrites a module's own layout unless you choose to reset them, with the count shown first.
+  - Named layout profiles can be created, applied, duplicated, exported and imported, with the previous layout restorable. Layout choices stay on the device unless exported.
+- **Purpose-designed Phone screens** for Today, Tasks, Chores, Goals, Habits & Routines and Shopping:
+  - Each has its own status line, the lists people need first and one-tap completion.
+  - Each item opens a focused sheet, and less-used tools sit in one module menu.
+  - The desktop screens are unchanged, and nothing was removed.
+  - The other modules keep their 5.1.4 Phone layout until their redesign. [UI/UX redesign ledger](docs/development-program/UI_REDESIGN_LEDGER.md)
+- **Settings Center:**
+  - 23 categories, a settings page for every module, and search across settings, modules and layout options with deep links.
+  - The module settings drawers of Today, Calendar, Task Calendar, the Time Suite, Diary and Quick Glance moved there.
+  - Each setting has one stored value, whether it is changed in the Settings Center or in its module.
+- **Module customization:**
+  - Show, hide, move and reorder the sections and buttons of the redesigned Phone screens, and pick a preset (Clean to Power User).
+  - Choose how a module reaches its settings: a shortcut, a sheet, inline, or hidden.
+  - Optionally add a Layout entry to a module's menu.
+  - Essential actions can be moved but never hidden.
+- **Layout Explorer:**
+  - Compare layouts for the whole app or one module across 16 aspects, filter, and show differences only.
+  - Ask questions offline.
+  - Watch live previews on sample data in a sealed frame: no access to your data, the network, notifications or sync.
+  - Try a layout with Keep, Exit or Restore previous.
+- **Registries:** actions, widgets, settings and customizable screen parts have stable IDs. Shortcuts, Game Menu tiles and the Computer toolbar run actions through the owning module, with its own validation, confirmation and permissions, and never on load or in a preview. [Registry inventory](docs/development-program/REGISTRY_INVENTORY.md)
+- **All-in-One:**
+  - The section shortcuts keep readable labels.
+  - Expanded sections show each module's primary action in place instead of stacking floating buttons.
+- **Compatibility:**
+  - Layout choices are stored on this device beside existing preferences. No database schema or sync protocol change.
+  - Data, sign-ins, settings, alarms, offline music, pending sync operations, the Android package (`com.dayplana.planner`), the permanent signing certificate and the Windows storage origin (`http://127.0.0.1:41932`) carry over from 5.1.4.
+  - Owner physical-device testing follows publication and is pending.
+
 ## [5.1.4] — December 6, 2026 — Recovery-draft privacy, Android IME Next/Done, active-edit hardening & accessibility (Prompt 2.3)
 
 - **Recovery-draft privacy on shared-record revocation:** Added unified draft-key parsing and revocation purging (`src/core/draftKeys.ts`) covering canonical `${recordId}:${field}` keys, all 10 legacy label-prefixed keys (`book-chap`, `gdd`, `project-title`, `project-desc`, `lab_res`, `lab_email`, `lab_mt`, `space-notes`, `thought`, `slide-notes`), and all 6 scope-prefixed keys (`digipg`, `digibook`, `diary`, `today`, `priorities`, `reflection`, including colon-containing period keys and orphaned canonical IDs). Locally owned non-shared records, `settings:*`, `none:*`, and prefix-colliding IDs (`rec-10` vs `rec-1`) are strictly protected. Live `useBufferedText` editors subscribe to revocation broadcasts so blur, typing, switching, or unmounting can never resurrect a revoked draft.

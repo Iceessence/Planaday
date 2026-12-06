@@ -276,6 +276,13 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
         options={SETTINGS_EXPOSURES.filter(item => OFFERED_SETTINGS_EXPOSURES.has(item.id) || item.id === exposure)
           .map(item => ({ value: item.id, label: `${item.label} — ${item.description}` }))}
         onChange={next => save({ ...customization, settingsExposure: next as SettingsExposure })} />
+      <div className="dp-setting-row" data-testid="module-layout-shortcut-toggle">
+        <div className="dp-setting-text">
+          <span className="dp-setting-label">Layout shortcut in this module</span>
+          <span className="dp-setting-description">Adds a Layout entry beside Settings that opens this module in the Layout Explorer. Off unless you turn it on.</span>
+        </div>
+        <ToggleSwitch checked={customization.layoutShortcut === true} label="Layout shortcut in this module" hideLabel onChange={on => save({ ...customization, layoutShortcut: on || undefined })} />
+      </div>
       {exposable.length > 0 && exposure !== 'hidden' && exposure !== 'shortcut' && (
         <fieldset className="dp-stack" style={{ gap: 4, border: 0, padding: 0, margin: 0 }}>
           <legend className="dp-setting-label">Settings to show in the module</legend>
