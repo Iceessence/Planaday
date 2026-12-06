@@ -20,6 +20,7 @@ import { PHONE_MODULE_MATRIX } from '../../core/phoneModeMatrix';
 import { ModulePresentationProvider, usePresentationHere, useResolvedModulePresentation } from '../../core/layout/modulePresentation';
 import type { NavView } from '../../core/types';
 import { ActionDispatcher } from './ActionDispatcher';
+import { moduleFrameFor, ModuleMenuBand, ModuleWorkspaceFrame } from './ModuleFrames';
 import { ModalDialog } from './ModalDialog';
 import { ConfirmSheet } from './Mobile';
 import '../../styles/phone.css';
@@ -42,6 +43,8 @@ export const ModuleStage: React.FC<{ view: NavView; children: React.ReactNode }>
   const entry = PHONE_MODULE_MATRIX[view];
   const presentation = useResolvedModulePresentation(view);
   const stageRef = useRef<HTMLDivElement>(null);
+  // Game Menu or Computer chosen for this module alone: its frame around the module's own screen.
+  const frame = moduleFrameFor(presentation.mode, presentation.shellMode);
   return (
     <ModulePresentationProvider value={presentation}>
       <div
@@ -52,8 +55,10 @@ export const ModuleStage: React.FC<{ view: NavView; children: React.ReactNode }>
         data-module-presentation={presentation.mode}
         data-shell-presentation={presentation.shellMode}
         data-phone-layout={entry?.layout ?? 'list'}
+        data-module-frame={frame ?? undefined}
       >
-        {children}
+        {frame === 'game_menu' && <ModuleMenuBand module={presentation.module} />}
+        {frame === 'computer' ? <ModuleWorkspaceFrame module={presentation.module}>{children}</ModuleWorkspaceFrame> : children}
         <ActionDispatcher view={view} rootRef={stageRef} />
       </div>
     </ModulePresentationProvider>

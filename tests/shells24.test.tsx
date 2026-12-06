@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../src/App';
 import { __resetBackNavigationForTests, handleBack } from '../src/core/backNavigation';
 import { db, getDevicePrefs, getOrInitSettings, saveDevicePrefs } from '../src/core/db';
+import { emptyLayoutContext, layoutContextKey } from '../src/core/layout/layoutPrefs';
 import { moduleSummary, type SummaryInput } from '../src/core/layout/moduleSummaries';
 import { ACTION_REGISTRY } from '../src/core/registry/actionRegistry';
 import { GLOBAL_ACTION_IDS } from '../src/core/registry/globalActions';
@@ -282,6 +283,58 @@ describe('Prompt 2.4 Game Menu shell', () => {
     expect(container.querySelector('[data-testid="game-menu-hub"]')).toBeNull();
     field.remove();
   });
+});
+
+describe('Prompt 2.4 module frames for one module', () => {
+  async function overrideNotes(mode: string, shell: string) {
+    const settings = await getOrInitSettings();
+    await saveDevicePrefs({
+      presentationMode: shell,
+      layout: { version: 1, contexts: { [layoutContextKey(settings)]: { ...emptyLayoutContext(), moduleOverrides: { notes: mode } } } },
+    } as Parameters<typeof saveDevicePrefs>[0]);
+    window.history.replaceState(null, '', '#view/notes');
+    return mountApp();
+  }
+
+  it('gives a module set to Game Menu its menu band of action tiles inside another layout', async () => {
+    const container = await overrideNotes('game_menu', 'advanced');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="module-menu-band"]')))).toBe(true);
+    const stage = container.querySelector('.dp-module-stage[data-view="notes"]')!;
+    expect(stage.getAttribute('data-module-frame')).toBe('game_menu');
+    const tiles = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-testid="module-menu-band"] .dp-mmb-tile'));
+    expect(tiles.map(tile => tile.textContent?.trim())).toEqual(expect.arrayContaining(['New note', 'Layout and settings']));
+    // Arrow keys move between the tiles (jsdom has no layout, so the tiles get a row of boxes).
+    tiles.forEach((tile, index) => {
+      const rect = { left: index * 120, top: 0, width: 110, height: 80, right: index * 120 + 110, bottom: 80, x: index * 120, y: 0, toJSON: () => ({}) };
+      tile.getBoundingClientRect = () => rect as DOMRect;
+      tile.getClientRects = () => [rect] as unknown as DOMRectList;
+    });
+    tiles[0].focus();
+    await act(async () => { tiles[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
+    expect(document.activeElement).toBe(tiles[1]);
+    // Other modules keep the app's own layout.
+    expect(container.querySelector('[data-testid="module-workspace"]')).toBeNull();
+  }, 30_000);
+
+  it('gives a module set to Computer its toolbar and widgets panel', async () => {
+    const container = await overrideNotes('computer', 'advanced');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="module-workspace"]')))).toBe(true);
+    const toolbar = container.querySelector('[data-testid="module-workspace"] [role="toolbar"]')!;
+    expect(toolbar.textContent).toContain('New note');
+    const toggle = toolbar.querySelector<HTMLButtonElement>('button[aria-pressed]')!;
+    const open = toggle.getAttribute('aria-pressed') === 'true';
+    await act(async () => { toggle.click(); });
+    expect(container.querySelector('[data-testid="module-workspace"]')!.getAttribute('data-panel')).toBe(open ? 'closed' : 'open');
+    expect(container.querySelector('[data-testid="module-menu-band"]')).toBeNull();
+  }, 30_000);
+
+  it('draws no extra frame when the whole app already uses that layout', async () => {
+    const container = await overrideNotes('game_menu', 'game_menu');
+    expect(await until(() => Boolean(container.querySelector('.dp-module-stage[data-view="notes"]')))).toBe(true);
+    await tick(200);
+    expect(container.querySelector('[data-testid="module-menu-band"]')).toBeNull();
+    expect(container.querySelector('.dp-module-stage[data-view="notes"]')!.hasAttribute('data-module-frame')).toBe(false);
+  }, 30_000);
 });
 
 describe('Prompt 2.4 deep links at start-up', () => {

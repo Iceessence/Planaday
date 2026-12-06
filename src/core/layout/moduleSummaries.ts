@@ -84,6 +84,11 @@ function timeLabel(ms: number, now: Date): string {
 }
 
 /** The live summary of a module, or null when there is nothing to report. */
+/** Modules whose Game Menu tile can show a live summary (the cases below; tests keep the two in step). */
+export const MODULES_WITH_SUMMARIES: ReadonlySet<LayoutModuleId> = new Set<LayoutModuleId>([
+  'today', 'calendar', 'tasks', 'chores', 'thoughts', 'notes', 'diary', 'shopping', 'goals', 'habits', 'time_suite', 'countdown', 'music', 'trash',
+]);
+
 export function moduleSummary(module: LayoutModuleId, input: SummaryInput): ModuleSummary | null {
   const { records, today, now } = input;
   switch (module) {
