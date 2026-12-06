@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "5.1.5",
+  "sourceCommit": "0f21e9cb7ce96e0bb5f4a2debdc852629238603d",
+  "prompt": "2.4",
+  "checks": {
+    "android": {
+      "status": "passed",
+      "evidence": "Run 47692002355 signed build 5227 with permanent certificate b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9, minSdk 23, compileSdk 37, targetSdk 37, non-debuggable, APK SHA-256 4b30542adc8df4bcaa505308feb6c386727b2ca2bc2d63862319f794fa462c8a (6,258,945 B). Upgraded in place from published 5.1.4 (5211) on disposable Android 17 AOSP emulator (API 37, 320x640 logical viewport, com.android.webview 145.0.7632.218, com.android.inputmethod.latin/.LatinIME) preserving firstInstallTime (2026-12-06 11:47:43), http://localhost origin, IndexedDB v30, Phone Mode presentation, UI-created sentinel chore (Android Sentinel 515), and 2 pending outbox operations with zero quarantine warnings, 0 Planaday crashes, and 0 runtime errors. Verified all 6 purpose-designed Phone screens (Today, Tasks, Chores, Goals, Habits & Routines, Shopping) render with 0 px horizontal overflow. Verified real LatinIME touch activation via dumpsys input_method (text inputType 0x28c0a1, numeric inputType 0x4002), numeric invalid 0 inline alert blocking submit and valid 25 acceptance, hardware Back order (first Back dismissed keyboard with mInputShown true->false leaving sheet open; second Back displayed dirty discard prompt with Keep editing keeping sheet open and Discard closing cleanly), Settings Center search (0 px overflow), Software Updates displaying 5.1.5 build 5227, Layout Explorer sealed live preview iframe (data-layout-preview, .dp-module-stage rendered, 0 px overflow), mixed layout overrides (Phone shell with music=computer and chores=game_menu, 0 px overflow, single shell nav bar), and dumpsys notification/alarm registration. Physical-device acceptance follows publication and is pending."
+    },
+    "windows": {
+      "status": "passed",
+      "evidence": "Run 47692002355 portable Planaday 5.1.5.exe (Electron 45.6.1, SHA-256 7c5b5b063634c1372b2d2c6b6d4f58ceb821364aa44400e38b386dd807e5801a, 113,036,986 B) verified on Windows 11 x64 in an isolated disposable profile upgraded in place from published 5.1.4. Preserved storage origin http://127.0.0.1:41932, IndexedDB v30, bridge/desktop version 5.1.5, UI-created sentinel chore (Windows Sentinel 515), 2 pending outbox operations, onboarding=false, zero quarantine warnings, 0 px overflow, and 0 runtime errors. Verified Settings Center (23 categories) and search, Software Updates reporting 5.1.5, Layout Explorer (Minimalist and Custom labeled planned) with Compare tab and sealed live preview iframe (data-layout-preview, .dp-module-stage rendered), Layout Profiles, Computer Mode with persistent module tabs (4 tabs) and keyboard sidebar resize (248->264), mixed-layout overrides (Computer shell with chores=phone displaying Windows Sentinel 515 with zero duplicate mobile nav bar, notes=simple, today=computer), numeric modal input invalid 0 alert blocking submit and Escape restoring committed value, and Game Menu hub (0 px overflow). Owner desktop profile was untouched; physical-device acceptance follows publication and is pending."
+    },
+    "integrations": {
+      "status": "passed",
+      "evidence": "Automated suite passed 1,264 tests (6 opt-in Windows helper tests skipped in standard jobs; Windows helper job passed in CI) across 129 files (+97 tests vs 5.1.4), covering Prompt 2.4 module registries, 17-step layout preference/profile/reset persistence workflow, date label DST/midnight/dayBoundaryHour/locale cache isolation, Phone screen workflows including Tasks search pagination and Chores 105-item overdue pagination with full-dataset room health, Settings Center, Layout Explorer sealed preview, Game Menu keyboard and simulated gamepad navigation, and Computer shell. Input inventory confirmed 0 raw number inputs, 0 anti-patterns, and 0 keystroke writes across 148 files (111 with fields). Production build and bundle verification passed (42 JS chunks, production update trust only, 0 errors). Responsive matrix verified 0 px horizontal overflow across all 62 views in 15 mode/width/text-scaling configs plus 5 post-split checks (412x914, 430x932, 844x390, 3440x1440, and 1440x900 at 200% text). Splitting presentationRegistry.ts into a lazy chunk kept counterbalanced n=15 cold-load delta at +3.4 ms (+4.4%, Mann-Whitney p=0.2808; 5.1.5 Advanced 80.4 ms vs 5.1.4 Advanced 77.0 ms) and 4,687-record scale chores at 37.8 ms (vs 5.1.4 80.6 ms). Docker verify-only run 47692002373 passed 2966 of 2966 isolated assertions (2942 distinct + 24 candidate identity checks) across all 36 historical baselines in 8 shards with 0 failures (5.1.4 measured 11.392 s). Production server, Navidrome, Home Assistant, physical controllers, screen readers, and physical devices were not modified; owner physical-device acceptance follows publication and is pending."
+    }
+  },
+  "native": {
+    "run": 47692002355,
+    "attempt": 1,
+    "artifacts": {
+      "Planaday-Android-Signed-Release-APK": {
+        "id": 16005796242,
+        "digest": "sha256:18b64622e33cb8cd51fdbd4fd6e3a8074645a859d1aa8aa72a7446e146413a6a"
+      },
+      "Planaday-Windows-Desktop-App": {
+        "id": 16004514371,
+        "digest": "sha256:e411512ef6f283698f4c418035cf8b79f4feaed7617eb43765857f245694d931"
+      }
+    }
+  },
+  "docker": {
+    "run": 47692002373,
+    "attempt": 1,
+    "artifacts": {
+      "docker-candidate": {
+        "id": 16005617125,
+        "digest": "sha256:1daac09d2c00ca6b1aeddc44f4250d43355f0e6d09ba623e91b9afd96adaa7e7"
+      },
+      "docker-verification-summary": {
+        "id": 16005746882,
+        "digest": "sha256:9e19321a7039c79953492e534c46660a3525d0a3f57d0f62b374b44b83b4666c"
+      }
+    }
+  }
+}
