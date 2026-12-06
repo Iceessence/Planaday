@@ -31,6 +31,7 @@ import { endpointProofTokenHash, requestEndpointProof } from './syncEndpointProo
 import { replayApprovedAlarms } from './alarmRecovery';
 import { notifyRevokedRecords, purgeRevokedDraftsFromDb } from './draftKeys';
 import { pendingOperationIssue, preservedJson, recordRenderIssue, validRecordId } from './recordValidation';
+import { isLayoutPreview } from './layout/previewSandbox';
 import type {
   AppSettings,
   ChoreCompletionEntry,
@@ -2341,6 +2342,8 @@ export async function resolveConflict(
 
 export async function startSyncDaemon(): Promise<void> {
   stopSyncDaemon();
+  // Prompt 2.4: a Layout Explorer preview holds sample data only and never syncs.
+  if (isLayoutPreview()) return;
   const generation = daemonGeneration;
   const settings = await getOrInitSettings();
   if (generation !== daemonGeneration) return;

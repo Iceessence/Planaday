@@ -1,11 +1,14 @@
 // Prompt 2.4: pieces every shell shares (classic, Game Menu and Computer), so a presentation never drops a warning,
 // a recovery route or a global service.
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../../core/AppContext';
 import { needsReauthentication } from '../../core/credentialStore';
 import { db } from '../../core/db';
+import { layoutModule } from '../../core/layout/layoutModules';
+import type { LayoutChangePlan } from '../../core/layout/layoutPrefs';
+import { useLayout } from '../../core/layout/useLayout';
 import type { NavView } from '../../core/types';
 import { ShellPartBoundary } from '../Common/ErrorBoundaries';
 
@@ -38,12 +41,85 @@ export const Part: React.FC<React.PropsWithChildren<{ area: string; fallback?: R
   <ShellPartBoundary area={area} fallback={fallback}>{children}</ShellPartBoundary>
 );
 
+/** The plan that keeps a layout being tried, or null when it cannot be kept as it is. */
+function planForTrial(layout: ReturnType<typeof useLayout>): LayoutChangePlan | null {
+  const preview = layout.preview;
+  if (!preview) return null;
+  if (preview.profileId) return layout.planProfile(preview.profileId);
+  if (preview.deviceDefault) return layout.plan({ scope: 'global-preserve', mode: preview.deviceDefault });
+  const entries = Object.entries(preview.moduleOverrides ?? {}) as Array<[Parameters<typeof layoutModule>[0], NonNullable<typeof preview.deviceDefault>]>;
+  if (entries.length === 1) return layout.plan({ scope: 'module', module: entries[0][0], mode: entries[0][1] });
+  if (entries.length > 1 && entries.every(([, mode]) => mode === entries[0][1])) {
+    return layout.plan({ scope: 'modules', modules: entries.map(([module]) => module), mode: entries[0][1] });
+  }
+  return null;
+}
+
+/** Prompt 2.4 (UX-24-L9): shown in every presentation while a layout is being tried. Nothing is saved until the user
+ *  keeps it; a change that affects several modules shows exactly what changes first. */
+export const LayoutTrialBanner: React.FC = () => {
+  const layout = useLayout();
+  const [confirming, setConfirming] = useState<{ plan: LayoutChangePlan; title: string } | null>(null);
+  const [error, setError] = useState('');
+  const preview = layout.preview;
+  if (!preview) return null;
+
+  const commit = async (plan: LayoutChangePlan) => {
+    try {
+      await layout.commit(plan);
+      setConfirming(null);
+      layout.exitPreview();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'The layout could not be saved.');
+    }
+  };
+  const keep = () => {
+    const plan = planForTrial(layout);
+    if (!plan) { setError('This preview cannot be kept as it is. Choose the layout in Settings instead.'); return; }
+    if (plan.requiresConfirmation || plan.removedOverrides.length) setConfirming({ plan, title: `Keep ${preview.label}` });
+    else void commit(plan);
+  };
+  const restore = () => {
+    const plan = layout.planRestore();
+    if (plan) setConfirming({ plan, title: 'Restore the previous layout' });
+  };
+  const names = (ids: readonly string[]) => ids.map(id => layoutModule(id as Parameters<typeof layoutModule>[0]).label);
+
+  return (
+    <div className="dp-banner dp-layout-trial" role="status" data-testid="layout-trial-banner">
+      {confirming ? (
+        <>
+          <span data-testid="layout-trial-summary">
+            <strong>{confirming.title}?</strong> {confirming.plan.summary}{' '}
+            {confirming.plan.affected.length > 0 && confirming.plan.affected.length <= 8 && `Changes: ${names(confirming.plan.affected).join(', ')}. `}
+            {confirming.plan.removedOverrides.length > 0 && `${names(confirming.plan.removedOverrides).join(', ')} stop using their own layout. `}
+            Records and settings stay as they are.
+          </span>
+          <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={() => void commit(confirming.plan)}>Apply</button>
+          <button type="button" className="dp-btn dp-btn-sm" onClick={() => setConfirming(null)}>Back</button>
+        </>
+      ) : (
+        <>
+          <span>
+            <strong>Trying {preview.label}.</strong> This layout is not saved until you keep it, and quick actions are paused while you try it.
+            {error && <span role="alert"> {error}</span>}
+          </span>
+          <button type="button" className="dp-btn dp-btn-sm dp-btn-primary" onClick={keep}>Keep this layout</button>
+          <button type="button" className="dp-btn dp-btn-sm" onClick={() => layout.exitPreview()}>Exit preview</button>
+          {layout.context.restorePoint && <button type="button" className="dp-btn dp-btn-sm" onClick={restore}>Restore previous layout</button>}
+        </>
+      )}
+    </div>
+  );
+};
+
 /** Data-safety and connection warnings, shown above the content in every presentation. */
 export const ShellBanners: React.FC = () => {
   const { storageHealth, openConflicts, setActiveView, activeView, settings, recordsNeedingRepair } = useApp();
   const heldAlarmChanges = useLiveQuery(() => db.outbox.filter(op => Boolean(op.alarmRecovery)).count(), [], 0);
   return (
     <>
+      <LayoutTrialBanner />
       {recordsNeedingRepair.length > 0 && (
         <div className="dp-banner" role="alert" data-testid="damaged-items-banner">
           <span>

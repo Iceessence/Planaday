@@ -39,6 +39,8 @@ export interface LayoutApi {
   patchComputer: (patch: Partial<ComputerWorkspaceState>) => Promise<void>;
   patchGameMenu: (patch: Partial<GameMenuState>) => Promise<void>;
   createProfile: (name: string, deviceClass?: LayoutDeviceClass) => Promise<LayoutProfile>;
+  /** Saves what a planned change would produce as a new profile, without applying it (UX-24-L13). */
+  saveProfileFromPlan: (plan: LayoutChangePlan, name: string) => Promise<LayoutProfile>;
   renameProfile: (id: string, name: string) => Promise<void>;
   duplicateProfile: (id: string) => Promise<LayoutProfile>;
   deleteProfile: (id: string) => Promise<void>;
@@ -127,6 +129,16 @@ export function useLayout(): LayoutApi {
       },
       createProfile: async (name, deviceClass = 'any') => {
         const profile = createProfileFromCurrent(savedLayoutInput, name, createId('lp'), deviceClass);
+        await writeProfiles([...layoutProfiles, profile]);
+        return profile;
+      },
+      saveProfileFromPlan: async (plan, name) => {
+        const input = {
+          ...savedLayoutInput, context: plan.context,
+          profile: findLayoutProfile(layoutProfiles, plan.context.activeLayoutProfileId),
+          deviceDefault: plan.deviceDefault ?? (plan.clearDeviceDefault ? undefined : savedLayoutInput.deviceDefault),
+        };
+        const profile = createProfileFromCurrent(input, name, createId('lp'));
         await writeProfiles([...layoutProfiles, profile]);
         return profile;
       },

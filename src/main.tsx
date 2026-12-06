@@ -5,6 +5,8 @@ import './styles/shell.css';
 import './styles/modules.css';
 import './styles/presentation.css';
 import './styles/print.css';
+import { activeLayoutPreview, installLayoutPreviewSandbox } from './core/layout/previewSandbox';
+import { prepareLayoutPreview, showLayoutPreviewBadge } from './core/layout/previewBoot';
 import { ensureTemporal } from './core/temporal';
 import { checkAccountAtStartup, LegacyAccountRecoveryError, openLegacyRecoverySignIn } from './core/accountSession';
 import { ACCOUNT_DATABASE_KEY, db, getActiveDatabaseName } from './core/db';
@@ -14,7 +16,25 @@ import { recordReleaseHistory } from './core/releaseHistory';
 import { loadStopwatches } from './core/stopwatchService';
 import { App } from './App';
 
+// Prompt 2.4: a Layout Explorer live preview frame is sealed off from the user's data before anything else runs.
+installLayoutPreviewSandbox();
+
+/** A live preview: sample data in storage of its own, no sign-in, no sync, no service worker. */
+async function bootstrapLayoutPreview(root: HTMLElement) {
+  const preview = activeLayoutPreview()!;
+  await ensureTemporal();
+  await prepareLayoutPreview(preview);
+  ReactDOM.createRoot(root).render(<App />);
+  showLayoutPreviewBadge(preview);
+}
+
 async function bootstrap() {
+  if (activeLayoutPreview()) {
+    const root = document.getElementById('root');
+    if (!root) throw new Error('Planaday root element is missing');
+    await bootstrapLayoutPreview(root);
+    return;
+  }
   // Feature-detect native Temporal; dynamically load offline bundled polyfill if needed
   recordReleaseHistory();
   // Credentials must be joined back onto settings before anything reads them (Prompt 1.6). A vault problem

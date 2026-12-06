@@ -633,7 +633,7 @@ export function planRestorePrevious(input: LayoutResolutionInput, now = new Date
   return {
     context, ...(restoredDefault ? { deviceDefault: restoredDefault } : {}), deviceDefaultCleared: !restoredDefault, clearDeviceDefault: !restoredDefault,
     affected: LAYOUT_MODULES.map(module => module.id).filter(id => before.get(id) !== after.get(id)),
-    removedOverrides: [], requiresConfirmation: false, summary: `Restore: ${point.label.replace(/^Before:?\s*/i, '')}`,
+    removedOverrides: [], requiresConfirmation: false, summary: `Go back to the layout from before “${point.label.replace(/^Before:?\s*/i, '')}”.`,
   };
 }
 

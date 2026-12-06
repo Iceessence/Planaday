@@ -61,7 +61,7 @@ export const ConfirmLayoutChange: React.FC<{
       <div className="dp-stack" style={{ gap: 8 }} data-testid="layout-change-summary">
         <p style={{ margin: 0 }}>{plan.summary}</p>
         <p className="dp-muted" style={{ margin: 0 }}>
-          {affected.length === 0 ? 'No module’s layout changes.' : `${affected.length} module${affected.length === 1 ? '' : 's'} change layout${affected.length <= 8 ? `: ${affected.join(', ')}` : ''}.`}
+          {affected.length === 0 ? 'No module’s layout changes.' : `${affected.length} module${affected.length === 1 ? ' changes' : 's change'} layout${affected.length <= 8 ? `: ${affected.join(', ')}` : ''}.`}
         </p>
         {removed.length > 0 && (
           <p className="dp-banner" role="note" style={{ margin: 0 }}>
