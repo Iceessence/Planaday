@@ -745,7 +745,7 @@ export const PresentationView: React.FC = () => {
               {/* Prompt 2.2: deck title, slide title and element text are saved when typing pauses or the field is left. */}
               <SafeInput
                 className="dp-input"
-                recordKey={`deck-title:${activeDeck.id}`}
+                recordKey={`${activeDeck.id}:title`}
                 externalValue={activeDeck.title}
                 onCommit={async (title) => { await updateRecord(activeDeck.id, { title }); }}
               />
@@ -754,7 +754,7 @@ export const PresentationView: React.FC = () => {
               Slide Title
               <SafeInput
                 className="dp-input"
-                recordKey={`slide-title:${activeDeck.id}:${activeSlide.id}`}
+                recordKey={`${activeDeck.id}:slide.${activeSlide.id}.title`}
                 externalValue={activeSlide.title}
                 onCommit={async (title) => { await mutateActiveSlide((s) => ({ ...s, title })); }}
               />
@@ -848,7 +848,7 @@ export const PresentationView: React.FC = () => {
                   className="dp-textarea"
                   rows={4}
                   aria-label="Element content"
-                  recordKey={`slide-element:${activeDeck.id}:${selectedEl.id}:content`}
+                  recordKey={`${activeDeck.id}:element.${selectedEl.id}.content`}
                   externalValue={selectedEl.content}
                   onCommit={async (content) => { await updateElement(selectedEl.id, { content }); }}
                 />

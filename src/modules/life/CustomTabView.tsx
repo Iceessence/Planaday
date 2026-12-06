@@ -27,6 +27,7 @@ import { WeatherCard } from '../../components/Common/WeatherCard';
 import { SmartHomeWidget } from '../../components/Common/SmartHomeWidget';
 import { MusicWidget } from '../../components/Common/MusicWidget';
 import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
+import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
 import type {
   CalendarEventPayload,
   ChorePayload,
@@ -319,19 +320,22 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
       {/* Customize Tab Settings Bar */}
       {editingHeader && (
         <div className="dp-card dp-row" style={{ padding: 12, background: 'var(--dp-surface-2)', flexWrap: 'wrap', gap: 8 }}>
-          <input
+          {/* Prompt 2.2: tab and widget text is saved after a typing pause or when left, never per keystroke. */}
+          <SafeInput
             className="dp-input"
             style={{ width: 56, textAlign: 'center' }}
-            value={tab.emoji}
             aria-label="Tab emoji"
-            onChange={(e) => updateThisTab((c) => ({ ...c, emoji: e.target.value }))}
+            recordKey={`settings:customTab.${tab.id}.emoji`}
+            externalValue={tab.emoji ?? ''}
+            onCommit={(emoji) => updateThisTab((c) => ({ ...c, emoji }))}
           />
-          <input
+          <SafeInput
             className="dp-input"
             style={{ flex: '1 1 160px' }}
-            value={tab.name}
             aria-label="Tab name"
-            onChange={(e) => updateThisTab((c) => ({ ...c, name: e.target.value }))}
+            recordKey={`settings:customTab.${tab.id}.name`}
+            externalValue={tab.name}
+            onCommit={(name) => updateThisTab((c) => ({ ...c, name }))}
           />
           <label className="dp-row" style={{ gap: 5, fontSize: '0.82rem' }}>
             <span className="dp-muted">Accent:</span>
@@ -492,12 +496,13 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                 {isEditing && (
                   <div className="dp-card dp-stack" style={{ padding: 10, gap: 8, background: 'var(--dp-surface-2)', borderColor: 'var(--dp-accent)' }}>
                     <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-                      <input
+                      <SafeInput
                         aria-label="Edit widget title"
                         className="dp-input"
                         style={{ flex: '2 1 160px' }}
-                        value={w.title}
-                        onChange={(e) => patchWidget(w.id, (cur) => ({ ...cur, title: e.target.value }))}
+                        recordKey={`settings:customTab.${tab.id}.${w.id}.title`}
+                        externalValue={w.title ?? ''}
+                        onCommit={(title) => patchWidget(w.id, (cur) => ({ ...cur, title }))}
                         placeholder="Widget title"
                       />
                       <label className="dp-row" style={{ gap: 4, fontSize: '0.78rem' }}>
@@ -549,12 +554,14 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
 
                     {w.type === 'tasks' && (
                       <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem' }}>
-                        <input
+                        <SafeInput
                           className="dp-input"
                           style={{ width: 150 }}
+                          aria-label="Filter by tag"
                           placeholder="Filter #tag (blank = all)"
-                          value={w.filterTag || ''}
-                          onChange={(e) => patchWidget(w.id, (cur) => ({ ...cur, filterTag: e.target.value.replace(/^#/, '') || undefined }))}
+                          recordKey={`settings:customTab.${tab.id}.${w.id}.filterTag`}
+                          externalValue={w.filterTag || ''}
+                          onCommit={(tag) => patchWidget(w.id, (cur) => ({ ...cur, filterTag: tag.replace(/^#/, '') || undefined }))}
                         />
                         <select
                           aria-label="Filter task priority"
@@ -582,13 +589,15 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
 
                     {w.type === 'chores' && (
                       <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem' }}>
-                        <input
+                        <SafeInput
                           className="dp-input"
                           list="custom-tab-rooms"
                           style={{ width: 170 }}
+                          aria-label="Filter by room"
                           placeholder="Filter Room (blank = all)"
-                          value={w.filterRoom || ''}
-                          onChange={(e) => patchWidget(w.id, (cur) => ({ ...cur, filterRoom: e.target.value || undefined }))}
+                          recordKey={`settings:customTab.${tab.id}.${w.id}.filterRoom`}
+                          externalValue={w.filterRoom || ''}
+                          onCommit={(room) => patchWidget(w.id, (cur) => ({ ...cur, filterRoom: room || undefined }))}
                         />
                         <datalist id="custom-tab-rooms">
                           {Array.from(new Set(allChores.map((c) => c.payload.room))).map((r) => (
@@ -1097,12 +1106,14 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
 
                 {/* LIVE SCRATCHPAD NOTE WIDGET */}
                 {w.type === 'note' && (
-                  <textarea
+                  <SafeTextarea
                     className="dp-textarea"
                     style={{ minHeight: 140 }}
+                    aria-label={`${w.title || 'Scratchpad'} note`}
                     placeholder="Write anything here — checklists, ideas, reference info…"
-                    value={w.noteContent ?? ''}
-                    onChange={(e) => patchWidget(w.id, (cur) => ({ ...cur, noteContent: e.target.value }))}
+                    recordKey={`settings:customTab.${tab.id}.${w.id}.noteContent`}
+                    externalValue={w.noteContent ?? ''}
+                    onCommit={(noteContent) => patchWidget(w.id, (cur) => ({ ...cur, noteContent }))}
                   />
                 )}
 

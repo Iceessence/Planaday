@@ -1,6 +1,6 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { SafeInput } from '../../components/Common/SafeTextEditor';
+import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
 import {
   ArrowLeft,
   ArrowRight,
@@ -453,17 +453,19 @@ export const KanbanView: React.FC = () => {
                                 }
                               />
                             </div>
-                            <textarea
+                            <SafeTextarea
                               className="dp-textarea"
                               rows={2}
+                              aria-label="Card notes"
                               placeholder="Card notes…"
-                              value={(it.rec.payload as KanbanCardPayload).notes ?? ''}
-                              onChange={(e) =>
-                                void updateRecord<KanbanCardPayload>(it.rec.id, (c) => ({
+                              recordKey={`${it.rec.id}:notes`}
+                              externalValue={(it.rec.payload as KanbanCardPayload).notes ?? ''}
+                              onCommit={async (notes) => {
+                                await updateRecord<KanbanCardPayload>(it.rec.id, (c) => ({
                                   ...c,
-                                  payload: { ...c.payload, notes: e.target.value },
-                                }))
-                              }
+                                  payload: { ...c.payload, notes },
+                                }));
+                              }}
                             />
                             <div style={{ display: 'flex', gap: 4 }}>
                               <input className="dp-input" placeholder="Add subtask..." value={subtaskText} onChange={(e) => setSubtaskText(e.target.value)} style={{ flex: 1 }} />

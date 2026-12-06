@@ -1,6 +1,7 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { IntegerInput } from '../../components/Common/Fields';
+import { SafeTextarea } from '../../components/Common/SafeTextEditor';
 import {
   Bookmark,
   Code,
@@ -515,16 +516,19 @@ export const WhiteboardView: React.FC = () => {
               <strong style={{ fontSize: '0.84rem' }}>Selected Node Inspector</strong>
               {selectedNode ? (
                 <>
-                  <textarea
+                  <SafeTextarea
                     className="dp-textarea"
                     rows={3}
-                    value={selectedNode.text}
-                    onChange={(e) =>
-                      void mutateBoard((p) => ({
+                    aria-label="Node text"
+                    recordKey={`${activeBoard?.id ?? 'none'}:node.${selectedNode.id}.text`}
+                    externalValue={selectedNode.text ?? ''}
+                    onCommit={async (text) => {
+                      const nodeId = selectedNode.id;
+                      await mutateBoard((p) => ({
                         ...p,
-                        nodes: (p.nodes ?? []).map((n) => (n.id === selectedNode.id ? { ...n, text: e.target.value } : n)),
-                      }))
-                    }
+                        nodes: (p.nodes ?? []).map((n) => (n.id === nodeId ? { ...n, text } : n)),
+                      }));
+                    }}
                   />
                   <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
                     <input

@@ -211,6 +211,9 @@ export const SpreadsheetView: React.FC = () => {
   );
 
   const [selectedCell, setSelectedCell] = useState<string>('A1');
+  // Prompt 2.2: a cell is edited as a draft and written once on Enter or when the cell or formula bar is left;
+  // Escape restores the saved value. Nothing is written per keystroke.
+  const [cellDraft, setCellDraft] = useState<{ recId: string; sheetId: string; key: string; raw: string } | null>(null);
   const [gridPage, setGridPage] = useState({ row: 0, col: 0 });
   const [printFull, setPrintFull] = useState(false);
   const [confirmLargePrint, setConfirmLargePrint] = useState(false);
@@ -291,6 +294,37 @@ export const SpreadsheetView: React.FC = () => {
           : s
       ),
     }));
+  };
+
+  const draftFor = (key: string): string | null =>
+    cellDraft && activeRec && activeSheet && cellDraft.recId === activeRec.id && cellDraft.sheetId === activeSheet.id && cellDraft.key === key
+      ? cellDraft.raw
+      : null;
+  const editCell = (key: string, raw: string) => {
+    if (!activeRec || !activeSheet) return;
+    setCellDraft({ recId: activeRec.id, sheetId: activeSheet.id, key, raw });
+  };
+  const commitCellDraft = () => {
+    const draft = cellDraft;
+    if (!draft) return;
+    setCellDraft(null);
+    void updateRecord<WorkbookPayload>(draft.recId, (cur) => {
+      const sheet = cur.payload.sheets.find((s) => s.id === draft.sheetId);
+      if (!sheet || (sheet.cells[draft.key]?.raw ?? '') === draft.raw) return cur;
+      return {
+        ...cur,
+        payload: {
+          ...cur.payload,
+          sheets: cur.payload.sheets.map((s) =>
+            s.id === draft.sheetId ? { ...s, cells: { ...s.cells, [draft.key]: { ...s.cells[draft.key], raw: draft.raw } } } : s
+          ),
+        },
+      };
+    });
+  };
+  const cellKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') { e.preventDefault(); commitCellDraft(); }
+    else if (e.key === 'Escape' && cellDraft) { e.preventDefault(); e.stopPropagation(); setCellDraft(null); }
   };
 
   const handlePullPlanadayData = async (source: 'tasks' | 'lab_inventory' | 'diary' | 'game_entities') => {
@@ -515,8 +549,10 @@ export const SpreadsheetView: React.FC = () => {
               <input
                 className="dp-input"
                 aria-label="Formula bar"
-                value={curCell?.raw ?? ''}
-                onChange={(e) => void updateCell(selectedCell, { raw: e.target.value })}
+                value={draftFor(selectedCell) ?? curCell?.raw ?? ''}
+                onChange={(e) => editCell(selectedCell, e.target.value)}
+                onBlur={commitCellDraft}
+                onKeyDown={cellKeyDown}
                 placeholder="Enter value or formula starting with = (e.g. =SUM(B2:B5), =Sheet2!A1)"
                 style={{ flex: 1, minWidth: 220, fontFamily: 'monospace' }}
               />
@@ -759,9 +795,12 @@ export const SpreadsheetView: React.FC = () => {
                             </div>
                           ) : (
                             <input
-                              value={displayVal}
+                              value={draftFor(k) ?? displayVal}
+                              aria-label={`Cell ${k}`}
                               onFocus={() => setSelectedCell(k)}
-                              onChange={(e) => void updateCell(k, { raw: e.target.value })}
+                              onChange={(e) => editCell(k, e.target.value)}
+                              onBlur={commitCellDraft}
+                              onKeyDown={cellKeyDown}
                               style={{
                                 width: '100%',
                                 border: 'none',

@@ -18,6 +18,9 @@
 //   calendar, clock, music, settings   the dedicated 2.1 layouts of those modules
 //
 // The count of views is whatever this inventory holds; 53 was an earlier tested count, not a limit.
+//
+// Prompt 2.2 completed the rollout: every view is dedicated. tests/phoneModeModules22.test.tsx keeps it that way;
+// a new view must arrive with its Phone presentation.
 
 import type { NavView } from './types';
 
@@ -37,8 +40,6 @@ export interface PhoneModuleEntry {
   primaryAction?: boolean;
 }
 
-const pending = (layout: PhoneLayoutPattern): PhoneModuleEntry =>
-  ({ presentation: 'responsive', layout, scope: 'Existing responsive layout; dedicated mobile screens in 2.2', completes: '2.2' });
 
 const done = (layout: PhoneLayoutPattern, scope: string, primaryAction = false): PhoneModuleEntry =>
   ({ presentation: 'dedicated', layout, scope, completes: '2.2', ...(primaryAction ? { primaryAction } : {}) });

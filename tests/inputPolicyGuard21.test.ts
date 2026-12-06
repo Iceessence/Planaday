@@ -53,40 +53,11 @@ const MIGRATED_FILES = [
 ] as const;
 
 /**
- * Explicit Prompt 2.2 migration queue (documented in docs/development-program/INPUT_FIELD_LEDGER.md).
- * Values are upper bounds so counts can only go down as modules migrate; any new file or increase fails CI.
+ * The Prompt 2.2 migration queue is empty: every module moved to the shared fields, so no file may contain a keystroke
+ * numeric fallback. tests/inputPolicyGuard22.test.ts enforces the wider 2.2 policy (no raw number fields, no
+ * keystroke writes) over the whole of src/ with the inventory scanner.
  */
-const PROMPT_22_ALLOWLIST: Record<string, number> = {
-  'src/components/Settings/ConnectionManagerPanel.tsx': 3,
-  'src/modules/automations/AutomationsView.tsx': 1,
-  'src/modules/creative/BookStudioView.tsx': 1,
-  'src/modules/kitchen/GroceryView.tsx': 2,
-  'src/modules/kitchen/MealsView.tsx': 1,
-  'src/modules/kitchen/PantryView.tsx': 4,
-  'src/modules/kitchen/ReceiptLibraryAndAnalytics.tsx': 1,
-  'src/modules/kitchen/ReceiptsView.tsx': 1,
-  'src/modules/kitchen/RecipesView.tsx': 6,
-  'src/modules/lab/LabWorkspaceView.tsx': 13,
-  'src/modules/life/CustomTabView.tsx': 3,
-  'src/modules/life/FinanceView.tsx': 7,
-  'src/modules/life/HouseholdHealthView.tsx': 11,
-  'src/modules/life/LearningMediaView.tsx': 1,
-  'src/modules/life/StudioExtrasView.tsx': 1,
-  'src/modules/life/TravelPeopleHomeView.tsx': 6,
-  'src/modules/mind/DiaryView.tsx': 4,
-  'src/modules/mind/LifeEventsView.tsx': 4,
-  'src/modules/mind/NotesView.tsx': 2,
-  'src/modules/music/MusicDiscoveryView.tsx': 2,
-  'src/modules/music/MusicRatingQueueView.tsx': 2,
-  'src/modules/music/MusicStatsView.tsx': 2,
-  'src/modules/plan/GoalsHabitsView.tsx': 4,
-  'src/modules/plan/QuickGlanceView.tsx': 1,
-  'src/modules/plan/TaskCalendarView.tsx': 1,
-  'src/modules/plan/TasksView.tsx': 6,
-  'src/modules/plan/TodaySpread.tsx': 5,
-  'src/modules/planner/DigitalPlannerView.tsx': 1,
-  'src/modules/studio/CalculatorView.tsx': 2,
-};
+const PROMPT_22_ALLOWLIST: Record<string, number> = {};
 
 describe('Prompt 2.1 input policy static guard', () => {
   it('keeps all migrated Prompt 2.1 files free of raw type="number" and keystroke numeric fallback clamping', () => {

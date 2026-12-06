@@ -16,7 +16,8 @@
 //   range        range sliders (documented exception: gesture controls, not text entry)
 //   file         file and color pickers
 //   antiPattern  `Number(x.value) ||` style keystroke coercion with a fallback (the 2.1 root cause), outside <select>
-//   keystrokeWrite  a text or number field whose onChange writes a record or setting directly on every keystroke
+//   keystrokeWrite  a text or number field whose onChange writes a record or setting on every keystroke, directly or
+//                   through a helper defined in the same file (for example patchWidget -> updateThisTab -> patchSettings)
 //
 // Comments are stripped before counting, so prose that mentions `type="number"` is not a field.
 
@@ -36,7 +37,85 @@ export const ANTI_PATTERN =
   /(Number|parseInt|parseFloat)\([^)]*\.value\)\s*(\|\||\?\?)|Math\.(min|max)\([^)]*(Number|parseInt|parseFloat)\([^)]*\.value\)/;
 
 /** Calls that persist a record or a setting. A text or number field must not call them from onChange. */
-const PERSIST_CALL = /\b(updateRecord|patchSettings|patchModulePrefs|patchMusicConfig|updateSettings|saveSettings|db\.[a-zA-Z]+\.(put|update|add))\s*\(/;
+const PERSIST_CALL = /\b(updateRecord|createRecord|patchSettings|patchModulePrefs|patchMusicConfig|patchDevicePrefs|updateSettings|saveSettings|db\.[a-zA-Z]+\.(put|update|add|bulkPut))\s*(<[^()]*?>)?\s*\(/;
+
+/** The balanced `{ … }` block that opens at `open`. */
+function block(source, open) {
+  let depth = 0;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    else if (source[i] === '}') { depth -= 1; if (depth === 0) return source.slice(open, i + 1); }
+  }
+  return source.slice(open);
+}
+
+/**
+ * The body of a function whose declaration ends at `from`: just after an arrow function's `=>`, or just after the
+ * `(` of `function name(`. Arrow parameter types such as `(p: T) => T` are already behind `from`.
+ */
+function functionBody(source, from, isArrow) {
+  if (isArrow) {
+    let i = from;
+    while (/\s/.test(source[i] ?? '')) i += 1;
+    if (source[i] === '{') return block(source, i);
+    // Expression body: up to the end of the statement at bracket depth zero.
+    let depth = 0;
+    for (let j = i; j < source.length; j += 1) {
+      const ch = source[j];
+      if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+      else if (ch === ')' || ch === ']' || ch === '}') { if (depth === 0) return source.slice(i, j); depth -= 1; }
+      else if ((ch === ';' || ch === '\n' || ch === ',') && depth === 0) return source.slice(i, j);
+    }
+    return source.slice(i);
+  }
+  let depth = 1;
+  let j = from;
+  for (; j < source.length && depth > 0; j += 1) {
+    if (source[j] === '(') depth += 1;
+    else if (source[j] === ')') depth -= 1;
+  }
+  const open = source.indexOf('{', j);
+  return open < 0 ? '' : block(source, open);
+}
+
+/** Matches a call of `name(` that is not part of a longer identifier or a property access such as `x.name(`. */
+function callPattern(name) {
+  const escaped = name.replace(/[$]/g, '[$]');
+  return new RegExp(`(^|[^\\w$.])${escaped}\\s*\\(`);
+}
+
+/**
+ * Names of helpers in this file that persist, directly or by calling another persisting helper. Only helpers that
+ * look like functions are considered (`const name = (...) =>`, `const name = async (...) =>`, `function name(`),
+ * so local state setters such as `setDraft` never qualify unless their body persists.
+ */
+export function persistingHelpers(source) {
+  const declared = new Map();
+  const declaration = /(?:\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*(?:useCallback\(\s*)?(?:async\s*)?(?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[A-Za-z_$][\w$]*)\s*(?::\s*[^=]+)?=>|\bfunction\s+([A-Za-z_$][\w$]*)\s*\()/g;
+  let match;
+  while ((match = declaration.exec(source))) {
+    const name = match[1] ?? match[2];
+    if (!declared.has(name)) declared.set(name, functionBody(source, match.index + match[0].length, Boolean(match[1])));
+  }
+  const persisting = new Set();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [name, body] of declared) {
+      if (persisting.has(name)) continue;
+      const callsKnown = [...persisting].some(other => callPattern(other).test(body));
+      if (PERSIST_CALL.test(body) || callsKnown) { persisting.add(name); grew = true; }
+    }
+  }
+  return persisting;
+}
+
+function writesOnChange(onChange, helpers) {
+  if (!onChange) return false;
+  if (PERSIST_CALL.test(onChange)) return true;
+  for (const name of helpers) if (callPattern(name).test(onChange)) return true;
+  return false;
+}
 
 /** Removes // and /* *\/ comments while keeping line numbers. Strings are left alone. */
 export function stripComments(source) {
@@ -100,7 +179,11 @@ function lineOf(source, index) {
 function inputType(tag) {
   const literal = tag.match(/\btype=(?:"([^"]+)"|'([^']+)'|\{\s*['"]([^'"]+)['"]\s*\})/);
   if (literal) return (literal[1] ?? literal[2] ?? literal[3]).toLowerCase();
-  if (/\btype=\{/.test(tag)) return 'dynamic';
+  if (/\btype=\{/.test(tag)) {
+    // A computed type that can become a number field is a number field (for example kind === 'number' ? 'number' : 'text').
+    const expression = tag.slice(tag.search(/\btype=\{/));
+    return /['"`]number['"`]/.test(expression.slice(0, expression.indexOf('}') + 1)) ? 'number' : 'dynamic';
+  }
   return 'text';
 }
 
@@ -127,6 +210,7 @@ export function scanSource(rawSource) {
     antiPattern: 0, keystrokeWrite: 0,
   };
   const findings = { number: [], antiPattern: [], keystrokeWrite: [] };
+  const helpers = persistingHelpers(source);
 
   for (const name of SHARED_CONTROLS) counts.shared += (source.match(new RegExp(`<${name}\\b`, 'g')) ?? []).length;
   for (const name of BUFFERED_CONTROLS) counts.buffered += (source.match(new RegExp(`<${name}\\b`, 'g')) ?? []).length;
@@ -151,7 +235,7 @@ export function scanSource(rawSource) {
       else if (type === 'hidden' || type === 'submit' || type === 'button') { /* not an editable field */ }
       else { counts.text += 1; writable = true; }
     }
-    if (writable && PERSIST_CALL.test(onChangeOf(tag)) && !/\breadOnly\b(?!=\{false\})/.test(tag)) {
+    if (writable && writesOnChange(onChangeOf(tag), helpers) && !/\breadOnly\b(?!=\{false\})/.test(tag)) {
       counts.keystrokeWrite += 1;
       findings.keystrokeWrite.push(line);
     }

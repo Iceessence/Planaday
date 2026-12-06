@@ -16,6 +16,7 @@ import { createId } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { getRelatedRecords, projectAssetIds } from '../../core/relationships';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { DecimalInput } from '../../components/Common/Fields';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { evaluateMathExpression } from '../../core/mathEngine';
 import type { LifeRecord } from '../../core/types';
@@ -635,12 +636,36 @@ export const ProjectsView: React.FC = () => {
                                     <option value="">—</option>
                                     {(f.options ?? '').split(',').map((o) => o.trim()).filter(Boolean).map((o) => <option key={o} value={o}>{o}</option>)}
                                   </select>
-                                ) : (
+                                ) : f.kind === 'number' || f.kind === 'rating' ? (
+                                  // Prompt 2.2: numbers and ratings are validated and saved once when the field is left;
+                                  // an empty field clears the value instead of storing 0.
+                                  <DecimalInput
+                                    className="dp-field-inline dp-field-xs"
+                                    label={`${f.name} for ${ent.title}`}
+                                    hideLabel
+                                    allowEmpty
+                                    allowNegative={f.kind === 'number'}
+                                    min={f.kind === 'rating' ? 1 : -1e12}
+                                    max={f.kind === 'rating' ? 10 : 1e12}
+                                    precision={f.kind === 'rating' ? 1 : 6}
+                                    value={vals[f.name] === undefined || vals[f.name] === '' || !Number.isFinite(Number(vals[f.name])) ? null : Number(vals[f.name])}
+                                    onCommit={(next) => setVal(f.name, next ?? '')}
+                                  />
+                                ) : f.kind === 'date' ? (
                                   <input
                                     className="dp-input"
-                                    type={f.kind === 'number' || f.kind === 'rating' ? 'number' : f.kind === 'date' ? 'date' : 'text'}
+                                    type="date"
+                                    aria-label={`${f.name} for ${ent.title}`}
                                     value={String(vals[f.name] ?? '')}
-                                    onChange={(e) => setVal(f.name, f.kind === 'number' || f.kind === 'rating' ? Number(e.target.value) : e.target.value)}
+                                    onChange={(e) => setVal(f.name, e.target.value)}
+                                  />
+                                ) : (
+                                  <SafeInput
+                                    className="dp-input"
+                                    aria-label={`${f.name} for ${ent.title}`}
+                                    recordKey={`${ent.id}:value.${f.id}`}
+                                    externalValue={String(vals[f.name] ?? '')}
+                                    onCommit={(text) => setVal(f.name, text)}
                                   />
                                 )}
                               </td>

@@ -1,5 +1,6 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { SafeTextarea } from '../../components/Common/SafeTextEditor';
 import {
   AlertTriangle,
   Camera,
@@ -798,12 +799,15 @@ export const DocumentScannerView: React.FC = () => {
                 </div>
               )}
 
-              <textarea
+              {/* Prompt 2.2: transcription is saved after a typing pause or when the field is left, never per keystroke. */}
+              <SafeTextarea
                 className="dp-textarea"
+                aria-label="Extracted text"
                 style={{ minHeight: 240, fontFamily: 'var(--dp-font-mono)', fontSize: '0.88rem' }}
                 placeholder="Extracted text appears here (or transcribe manually while looking at your scan on the left)…"
-                value={activePage.extractedText}
-                onChange={(e) => void updateCurrentPage((pg) => ({ ...pg, extractedText: e.target.value }))}
+                recordKey={`${activeScan.id}:page.${activePage.id}.text`}
+                externalValue={activePage.extractedText ?? ''}
+                onCommit={async (extractedText) => { await updateCurrentPage((pg) => ({ ...pg, extractedText })); }}
               />
 
               {detectedTable && (

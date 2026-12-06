@@ -2616,15 +2616,17 @@ export const SettingsView: React.FC = () => {
                         <div className="dp-row" style={{ gap: 8, flex: '1 1 220px' }}>
                           <span className="dp-pill">#{idx + 1}</span>
                           <strong style={{ fontSize: '0.82rem' }}>{defaultLabel}</strong>
-                          <input
+                          {/* Prompt 2.2: the label is saved after a typing pause or when the field is left, never per keystroke. */}
+                          <SafeInput
                             className="dp-input"
                             style={{ width: 130, padding: '4px 8px', fontSize: '0.8rem' }}
                             aria-label={`Custom label for ${defaultLabel}`}
                             placeholder="Short label…"
-                            value={customLabels[key] ?? ''}
-                            onChange={(e) => {
+                            recordKey={`settings:mobileNavLabel.${scope}.${key}`}
+                            externalValue={customLabels[key] ?? ''}
+                            onCommit={(label) => {
                               const nextLabels = { ...customLabels };
-                              if (e.target.value) nextLabels[key] = e.target.value;
+                              if (label) nextLabels[key] = label;
                               else delete nextLabels[key];
                               writeTabs(pinnedTabs, nextLabels);
                             }}

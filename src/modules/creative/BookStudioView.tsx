@@ -366,11 +366,13 @@ export const BookStudioView: React.FC = () => {
                       onCommit={async (title) => { await updateRecord(activeChapter.id, { title }); }}
                       style={{ flex: 1, fontSize: '1.1rem', fontWeight: 700, minWidth: 180 }}
                     />
-                    <input
+                    <SafeInput
                       className="dp-input"
+                      aria-label="POV character"
                       placeholder="POV Character"
-                      value={cPayload.povCharacter}
-                      onChange={(e) => void updateRecord<BookChapterPayload>(activeChapter.id, (c) => ({ ...c, payload: { ...c.payload, povCharacter: e.target.value } }))}
+                      recordKey={`${activeChapter.id}:povCharacter`}
+                      externalValue={cPayload.povCharacter ?? ''}
+                      onCommit={async (povCharacter) => { await updateRecord<BookChapterPayload>(activeChapter.id, (c) => ({ ...c, payload: { ...c.payload, povCharacter } })); }}
                       style={{ width: 140 }}
                     />
                     <select
@@ -387,11 +389,13 @@ export const BookStudioView: React.FC = () => {
                       {focusMode ? 'Exit Focus' : 'Distraction-Free'}
                     </button>
                   </div>
-                  <input
+                  <SafeInput
                     className="dp-input"
+                    aria-label="Chapter summary"
                     placeholder="Chapter beat / scene summary..."
-                    value={cPayload.summary}
-                    onChange={(e) => void updateRecord<BookChapterPayload>(activeChapter.id, (c) => ({ ...c, payload: { ...c.payload, summary: e.target.value } }))}
+                    recordKey={`${activeChapter.id}:summary`}
+                    externalValue={cPayload.summary ?? ''}
+                    onCommit={async (summary) => { await updateRecord<BookChapterPayload>(activeChapter.id, (c) => ({ ...c, payload: { ...c.payload, summary } })); }}
                   />
                   <SafeTextarea
                     recordKey={`book-chap:${activeChapter.id}`}

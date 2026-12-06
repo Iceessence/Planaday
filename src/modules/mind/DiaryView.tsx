@@ -11,7 +11,7 @@ import { addDaysIso, formatDateLocalized } from '../../core/temporal';
 import { DIARY_PROMPTS, getDiaryPromptCategories } from '../../data/prompts';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
-import { SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
+import { SafeInput, SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
 import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
 import type { CustomDiaryCategoryDef, DiaryPayload, LifeRecord, PaperMaterial } from '../../core/types';
 
@@ -513,11 +513,13 @@ export const DiaryView: React.FC = () => {
                           onChange={(e) => void saveDiary({ customTrackers: { ...(entry.customTrackers ?? {}), [cat.id]: e.target.checked } })}
                         />
                       ) : cat.kind === 'text' ? (
-                        <input
+                        <SafeInput
                           className="dp-input"
                           style={{ width: 180 }}
-                          value={String(val ?? '')}
-                          onChange={(e) => void saveDiary({ customTrackers: { ...(entry.customTrackers ?? {}), [cat.id]: e.target.value } })}
+                          aria-label={cat.name || 'Tracker note'}
+                          recordKey={`diary:${scopeKey(settings)}:${activeDate}:tracker.${cat.id}`}
+                          externalValue={String(val ?? '')}
+                          onCommit={(text) => saveDiary({ customTrackers: { ...(entry.customTrackers ?? {}), [cat.id]: text } })}
                         />
                       ) : (
                         <DecimalInput

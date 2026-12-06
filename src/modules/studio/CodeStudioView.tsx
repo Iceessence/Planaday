@@ -1,5 +1,6 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { useBufferedText } from '../../components/Common/SafeTextEditor';
 import { IntegerInput } from '../../components/Common/Fields';
 import {
   CheckCircle2,
@@ -111,6 +112,29 @@ export const CodeStudioView: React.FC = () => {
 
   const langInfo = LANGUAGES.find((l) => l.id === activeFile?.language) ?? LANGUAGES[0];
 
+  // Prompt 2.2: the editor keeps a local draft written after a typing pause, on leaving the editor, switching files or
+  // hiding the app, never per keystroke. Run, tests, preview, download, find & replace and snippets use the latest draft.
+  const codeProjId = activeProj?.id ?? null;
+  const codeFileId = activeFile?.id ?? null;
+  const commitCode = useCallback(async (content: string) => {
+    if (!codeProjId || !codeFileId) return;
+    await updateRecord<CodeProjectPayload>(codeProjId, (c) => ({
+      ...c,
+      payload: { ...c.payload, files: c.payload.files.map((f) => (f.id === codeFileId ? { ...f, content } : f)) },
+    }));
+  }, [codeProjId, codeFileId]);
+  const codeBuf = useBufferedText({
+    recordKey: codeProjId && codeFileId ? `${codeProjId}:file.${codeFileId}.content` : 'none:code',
+    externalValue: activeFile?.content ?? '',
+    titleHint: activeFile?.name,
+    onCommit: commitCode,
+  });
+  const code = codeBuf.value;
+  const replaceCode = (next: string) => {
+    codeBuf.handleChange(next);
+    void codeBuf.flushNow(true);
+  };
+
   const mutateProj = async (updater: (p: CodeProjectPayload) => CodeProjectPayload) => {
     if (!activeProj) return;
     await updateRecord<CodeProjectPayload>(activeProj.id, (c) => ({ ...c, payload: updater(c.payload) }));
@@ -136,7 +160,7 @@ export const CodeStudioView: React.FC = () => {
     }
     setRunning(true);
     try {
-    const res = await runSandboxedJs(activeFile.content, {
+    const res = await runSandboxedJs(code, {
       timeoutMs: 2000,
       isTypeScript: activeFile.language === 'typescript',
     });
@@ -159,7 +183,7 @@ export const CodeStudioView: React.FC = () => {
       } catch {
         // treat as literal string
       }
-      const res = await runSandboxedJs(activeFile.content, {
+      const res = await runSandboxedJs(code, {
         input: parsedInput,
         timeoutMs: 2000,
         isTypeScript: activeFile.language === 'typescript',
@@ -182,7 +206,7 @@ export const CodeStudioView: React.FC = () => {
     } finally { setRunning(false); }
   };
 
-  const lineCount = (activeFile?.content ?? '').split('\n').length;
+  const lineCount = code.split('\n').length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
@@ -299,7 +323,7 @@ export const CodeStudioView: React.FC = () => {
                 className="dp-btn"
                 onClick={guardAction('action-3', async () => {
                   const title = snipTitle.trim() || `${activeFile.name} snippet`;
-                  await createRecord('code_snippet', title, { language: activeFile.language, content: activeFile.content });
+                  await createRecord('code_snippet', title, { language: activeFile.language, content: code });
                   setSnipTitle('');
                   pushToast(`Saved snippet "${title}"`, { tone: 'ok' });
                 })}
@@ -314,7 +338,7 @@ export const CodeStudioView: React.FC = () => {
                   <div key={sn.id} style={{ padding: '0.35rem 0.45rem', border: '1px solid var(--dp-border)', borderRadius: 6, fontSize: '0.76rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span
                       style={{ cursor: 'pointer', flex: 1 }}
-                      onClick={() => void updateActiveFile({ content: `${activeFile.content}\n${sp.content ?? ''}` })}
+                      onClick={() => replaceCode(`${code}\n${sp.content ?? ''}`)}
                       title="Click to insert into active file"
                     >
                       {sn.title} ({sp.language})
@@ -341,7 +365,7 @@ export const CodeStudioView: React.FC = () => {
               <button
                 type="button"
                 className="dp-btn"
-                onClick={() => downloadFile({ filename: activeFile.name, content: activeFile.content, mimeType: 'text/plain;charset=utf-8' })}
+                onClick={() => downloadFile({ filename: activeFile.name, content: code, mimeType: 'text/plain;charset=utf-8' })}
               >
                 <Download size={13} /> Download
               </button>
@@ -362,13 +386,13 @@ export const CodeStudioView: React.FC = () => {
                 className="dp-btn"
                 onClick={() => {
                   if (!findText) return;
-                  const parts = activeFile.content.split(findText);
+                  const parts = code.split(findText);
                   const count = parts.length - 1;
                   if (count === 0) {
                     pushToast(`No occurrences of "${findText}" found`, { tone: 'info' });
                     return;
                   }
-                  void updateActiveFile({ content: parts.join(replaceText) });
+                  replaceCode(parts.join(replaceText));
                   pushToast(`Replaced ${count} occurrence${count === 1 ? '' : 's'} of "${findText}"`, { tone: 'ok' });
                 }}
               >
@@ -404,16 +428,20 @@ export const CodeStudioView: React.FC = () => {
                 {Array.from({ length: Math.max(12, lineCount) }, (_, i) => i + 1).join('\n')}
               </pre>
               <textarea
-                value={activeFile.content}
-                onChange={(e) => void updateActiveFile({ content: e.target.value })}
+                aria-label={`Code editor, ${activeFile.name}`}
+                value={code}
+                onChange={(e) => codeBuf.handleChange(e.target.value)}
+                onCompositionStart={() => codeBuf.handleCompositionStart()}
+                onCompositionEnd={(e) => codeBuf.handleCompositionEnd(e.currentTarget.value)}
+                onBlur={() => codeBuf.handleBlur()}
                 onKeyDown={(e) => {
                   if (e.key === 'Tab') {
                     e.preventDefault();
                     const el = e.currentTarget;
                     const start = el.selectionStart;
                     const end = el.selectionEnd;
-                    const nextVal = `${activeFile.content.slice(0, start)}  ${activeFile.content.slice(end)}`;
-                    void updateActiveFile({ content: nextVal });
+                    const nextVal = `${code.slice(0, start)}  ${code.slice(end)}`;
+                    codeBuf.handleChange(nextVal);
                     requestAnimationFrame(() => {
                       el.selectionStart = el.selectionEnd = start + 2;
                     });
@@ -443,7 +471,7 @@ export const CodeStudioView: React.FC = () => {
                 <iframe
                   title="Planaday HTML Sandbox Preview"
                   sandbox=""
-                  srcDoc={activeFile.content}
+                  srcDoc={code}
                   style={{ width: '100%', height: 220, border: '1px solid var(--dp-border)', borderRadius: 6, background: '#fff' }}
                 />
               </div>

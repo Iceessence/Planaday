@@ -436,18 +436,22 @@ export const PhotoStudioView: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-              <input
+              <SafeInput
                 className="dp-input"
+                aria-label="Caption"
                 placeholder="Caption / description..."
-                value={pPayload.caption ?? ''}
-                onChange={(e) => void updateRecord<PhotoAssetPayload>(activePhoto.id, (c) => ({ ...c, payload: { ...c.payload, caption: e.target.value } }))}
+                recordKey={`${activePhoto.id}:caption`}
+                externalValue={pPayload.caption ?? ''}
+                onCommit={async (caption) => { await updateRecord<PhotoAssetPayload>(activePhoto.id, (c) => ({ ...c, payload: { ...c.payload, caption } })); }}
                 style={{ flex: 1 }}
               />
-              <input
+              <SafeInput
                 className="dp-input"
+                aria-label="Album"
                 placeholder="Album"
-                value={pPayload.album ?? 'General'}
-                onChange={(e) => void updateRecord<PhotoAssetPayload>(activePhoto.id, (c) => ({ ...c, payload: { ...c.payload, album: e.target.value } }))}
+                recordKey={`${activePhoto.id}:album`}
+                externalValue={pPayload.album ?? 'General'}
+                onCommit={async (album) => { await updateRecord<PhotoAssetPayload>(activePhoto.id, (c) => ({ ...c, payload: { ...c.payload, album } })); }}
                 style={{ width: 130 }}
               />
             </div>

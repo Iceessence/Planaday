@@ -15,7 +15,7 @@ import {
 import { useApp } from '../../core/AppContext';
 import { createId } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
-import { SafeTextarea } from '../../components/Common/SafeTextEditor';
+import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
 import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
 import type { LifeRecord } from '../../core/types';
 
@@ -197,13 +197,14 @@ export const GameDevView: React.FC = () => {
           {tab === 'gdd' && (
             <div className="dp-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.45rem' }}>
-                <label style={{ fontSize: '0.76rem' }}>Version<input className="dp-input" value={gPayload.version} onChange={(e) => void mutateGame((p) => ({ ...p, version: e.target.value }))} /></label>
-                <label style={{ fontSize: '0.76rem' }}>Engine<input className="dp-input" value={gPayload.engine} onChange={(e) => void mutateGame((p) => ({ ...p, engine: e.target.value }))} /></label>
-                <label style={{ fontSize: '0.76rem' }}>Genre<input className="dp-input" value={gPayload.genre} onChange={(e) => void mutateGame((p) => ({ ...p, genre: e.target.value }))} /></label>
+                {/* Prompt 2.2: design fields are saved after a typing pause or when left, never per keystroke. */}
+                <label style={{ fontSize: '0.76rem' }}>Version<SafeInput className="dp-input" recordKey={`${activeGame.id}:version`} externalValue={gPayload.version ?? ''} onCommit={async (version) => { await mutateGame((p) => ({ ...p, version })); }} /></label>
+                <label style={{ fontSize: '0.76rem' }}>Engine<SafeInput className="dp-input" recordKey={`${activeGame.id}:engine`} externalValue={gPayload.engine ?? ''} onCommit={async (engine) => { await mutateGame((p) => ({ ...p, engine })); }} /></label>
+                <label style={{ fontSize: '0.76rem' }}>Genre<SafeInput className="dp-input" recordKey={`${activeGame.id}:genre`} externalValue={gPayload.genre ?? ''} onCommit={async (genre) => { await mutateGame((p) => ({ ...p, genre })); }} /></label>
               </div>
               <label style={{ fontSize: '0.78rem' }}>
                 Core Gameplay Loop
-                <input className="dp-input" value={gPayload.coreLoop} onChange={(e) => void mutateGame((p) => ({ ...p, coreLoop: e.target.value }))} />
+                <SafeInput className="dp-input" recordKey={`${activeGame.id}:coreLoop`} externalValue={gPayload.coreLoop ?? ''} onCommit={async (coreLoop) => { await mutateGame((p) => ({ ...p, coreLoop })); }} />
               </label>
               <label style={{ fontSize: '0.78rem' }}>Game Design Document (GDD)</label>
               <SafeTextarea
