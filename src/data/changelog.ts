@@ -14,6 +14,36 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.4',
+    date: '2026-12-06',
+    title: 'Recovery-draft privacy, Android IME Next/Done, active-edit hardening & accessibility',
+    highlights: [
+      'Revoking shared-record access now purges both canonical and legacy-prefixed recovery drafts (including Book Studio, Game Dev, Projects, Lab, Studio Spaces, Thought Inbox, Presentation slides, Diary, Today, Period Planner and Physical Planner) and immediately stops mounted editors from resurrecting revoked text.',
+      'Android on-screen keyboard Next and Done buttons in multi-field forms now advance to the next field or dismiss the keyboard cleanly instead of accidentally submitting an incomplete form, while single-field quick-add forms and desktop Enter-to-submit continue working.',
+      'Modal dialogs and sheets now trap Tab/Shift+Tab focus cleanly and restore keyboard focus to the control that opened them.',
+    ],
+    bugFixes: [
+      'Fixed legacy-prefixed and scope-prefixed local recovery drafts surviving when shared access to a record was revoked, and ensured newly persisted drafts store their canonical record ID.',
+      'Fixed pressing Enter or Android IME Done on an invalid numeric field inside a form still allowing implicit form submission, and cleared stale validation errors when a valid external value replaces an unfocused draft.',
+      'Fixed clearing or changing a Music library search leaving an earlier in-flight search request able to overwrite the cleared state.',
+      'Fixed Back navigation on tablets ignoring keyboard-inset state when the Phone bottom bar is not mounted, and excluded edge-swipe margins from Now Playing artwork skip gestures.',
+      'Fixed lock-screen privacy mode for alarms and medications keeping sensitive titles visible, and validated linked record visibility before opening from a chronometer notification tap.',
+    ],
+    performanceAndSync: [
+      'Verified rapid 50-character typing, 12,000+ character document edits, large 120-chore live datasets, and concurrent remote-sync / background churn keep active drafts intact with zero per-keystroke canonical database writes.',
+    ],
+    mobileAndUx: [
+      'Extended global reduced-motion styling to disable smooth scrolling and animations consistently, and added visible focus rings across tabs, menus, disclosures and combobox options.',
+    ],
+    storageAndData: [
+      'Data, sign-ins, settings, alarms, offline music, pending sync operations, Android package (com.dayplana.planner), permanent signing certificate and Windows storage origin (http://127.0.0.1:41932) carry over cleanly from 5.1.3 with no database schema or sync protocol change.',
+    ],
+    knownLimitations: [
+      'Owner physical-device testing follows publication and is pending.',
+      'Tasks, Routines, Sync, Backup and Smart Home OS notification producers and per-reminder quick actions remain scheduled for Consolidated Prompt 12.',
+    ],
+  },
+  {
     version: '5.1.3',
     date: '2026-12-05',
     title: 'Phone Mode for every module & shared input controls everywhere',

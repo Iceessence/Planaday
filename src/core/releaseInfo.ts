@@ -1,6 +1,6 @@
 // Single Authoritative Planaday Release Identity (PD-017 / PF-52)
 export const PLANADAY_RELEASE = Object.freeze({
-  version: '5.1.3',
+  version: '5.1.4',
   revision: import.meta.env?.VITE_PLANADAY_BUILD_REVISION as string | undefined,
   syncProtocolVersion: 2,
   indexedDbSchemaVersion: 3,
