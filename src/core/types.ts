@@ -2163,6 +2163,11 @@ export interface AppSettings {
   modulePrefs?: ModuleCustomizationPrefs;
   // Simple vs Advanced interface mode (decoupled from commercial entitlements!)
   interfaceMode?: InterfaceMode;
+  /**
+   * Prompt 2.4 (UX-24-K1): saved layout profiles of this installation. Presentation preferences only; which profile a
+   * device uses is chosen on that device (DeviceLocalPrefs.layout), never applied automatically.
+   */
+  layoutProfiles?: import('./layout/layoutPrefs').LayoutProfile[];
   simpleModeOverrides?: Partial<Record<AdvancedFeatureKey, boolean>>;
   carryForwardTasksInSimpleMode?: boolean;
   // Family sharing view scope & signed-in server user identity

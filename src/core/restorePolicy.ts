@@ -151,6 +151,7 @@ export const SETTINGS_KEY_CLASS: Record<keyof AppSettings, SettingsKeyClass> = {
   recentStickerIds: 'preferences',
   modulePrefs: 'modules',
   interfaceMode: 'modules',
+  layoutProfiles: 'appearance',
   simpleModeOverrides: 'modules',
   carryForwardTasksInSimpleMode: 'modules',
   activeViewScope: 'preferences',

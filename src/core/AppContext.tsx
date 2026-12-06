@@ -90,7 +90,9 @@ import { expandRecurrenceDates } from './recurrence';
 import { isChoreDueForReminder } from './choreEngine';
 import { partitionRenderableRecords } from './recordValidation';
 import { installBackNavigation, setBackHistory } from './backNavigation';
-import { capabilityForPresentation, presentationModeChoice, presentationModeDefinition, resolvePresentationMode, type PresentationModeId } from './presentationMode';
+import { capabilityForPresentation, presentationModeChoice, presentationModeDefinition, type PresentationModeId } from './presentationMode';
+import { buildLayoutInput, resolveShellLayout, type LayoutResolutionInput, type DeviceLayoutPrefs, type LayoutProfile } from './layout/layoutPrefs';
+import { useLayoutPreview } from './layout/layoutPreview';
 import type {
   AppSettings,
   CalendarEventPayload,
@@ -173,6 +175,15 @@ interface AppContextValue {
   presentationMode: PresentationModeId;
   /** Saves a presentation mode for this device and the capability it implies; nothing else changes. */
   setPresentationMode: (mode: PresentationModeId) => Promise<void>;
+  /**
+   * Prompt 2.4 (UX-24-J3, UX-24-K3): what layout resolution reads. `layoutInput` includes an active preview;
+   * `savedLayoutInput` is what is stored. The shell's mode is `presentationMode`; modules resolve their own.
+   */
+  layoutInput: LayoutResolutionInput;
+  savedLayoutInput: LayoutResolutionInput;
+  layoutContextKey: string;
+  deviceLayout: DeviceLayoutPrefs;
+  layoutProfiles: LayoutProfile[];
   inspectedRecordId: string | null;
   setInspectedRecordId: (id: string | null) => void;
   activeCustomTabId: string | null;
@@ -420,6 +431,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   navHistoryRef.current = navHistory;
   const [recentViews, setRecentViews] = useState<NavView[]>([]);
   const [devicePrefs, setDevicePrefs] = useState<DeviceLocalPrefs>({ id: 'device-prefs' });
+  const layoutPreview = useLayoutPreview();
+  const devicePresentationMode = devicePrefs.presentationMode;
+  const deviceLayoutPrefs = devicePrefs.layout;
   const [inspectedRecordId, setInspectedRecordId] = useState<string | null>(null);
   const [calendarUiState, setCalendarUiState] = useState<CalendarUiState>({
     mode: 'timeline',
@@ -590,10 +604,19 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     const merged = inFlightSettingsPatches.reduce((acc, item) => mergeSettingsObject(acc, item.patch), base);
     // Prompt 2.1 (PHONE-02): an explicit presentation choice on this device decides the capability it implies, so
     // Phone always has the full Advanced capability even if a restored workspace preference says Simple.
-    const capability = capabilityForPresentation(resolvePresentationMode(merged, devicePrefs.presentationMode));
+    // Prompt 2.4: the shell's mode comes from the layout resolution (device default, layout profile, workspace).
+    const capability = capabilityForPresentation(resolveShellLayout(buildLayoutInput(merged, { presentationMode: devicePresentationMode, layout: deviceLayoutPrefs }, layoutPreview).effective).mode);
     return merged.interfaceMode === capability ? merged : { ...merged, interfaceMode: capability };
-  }, [liveSettings, bootSettings, inFlightSettingsPatches, defaults, devicePrefs.presentationMode]);
-  const presentationMode = resolvePresentationMode(settings, devicePrefs.presentationMode);
+  }, [liveSettings, bootSettings, inFlightSettingsPatches, defaults, devicePresentationMode, deviceLayoutPrefs, layoutPreview]);
+  const layoutAssembly = useMemo(
+    () => buildLayoutInput(
+      { interfaceMode: settings.interfaceMode, layoutProfiles: settings.layoutProfiles, familyProfiles: settings.familyProfiles, activeProfileId: settings.activeProfileId },
+      { presentationMode: devicePresentationMode, layout: deviceLayoutPrefs },
+      layoutPreview,
+    ),
+    [settings.interfaceMode, settings.layoutProfiles, settings.familyProfiles, settings.activeProfileId, devicePresentationMode, deviceLayoutPrefs, layoutPreview],
+  );
+  const presentationMode = resolveShellLayout(layoutAssembly.effective).mode;
 
   const [logicalToday, setLogicalToday] = useState<string>(() =>
     computeLogicalDateIso(Date.now(), settings.dayBoundaryHour, settings.defaultTimeZone)
@@ -2206,9 +2229,15 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const setPresentationMode = useCallback(async (mode: PresentationModeId) => {
     const choice = presentationModeChoice(mode);
-    await patchDevicePrefs(choice.device);
+    const key = layoutAssembly.key;
+    if (key === 'default') await patchDevicePrefs(choice.device);
+    else {
+      // Prompt 2.4 (UX-24-D5): with several family profiles, each keeps its own application-wide default.
+      const context = { ...layoutAssembly.saved.context, defaultMode: mode };
+      await patchDevicePrefs({ layout: { ...layoutAssembly.device, contexts: { ...layoutAssembly.device.contexts, [key]: context } } });
+    }
     await patchSettings(choice.settings);
-  }, [patchDevicePrefs, patchSettings]);
+  }, [patchDevicePrefs, patchSettings, layoutAssembly]);
 
   const openEventInCalendar = useCallback((eventId: string, dateIso?: string) => {
     if (dateIso) setActiveDate(dateIso);
@@ -2329,6 +2358,11 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       patchDevicePrefs,
       presentationMode,
       setPresentationMode,
+      layoutInput: layoutAssembly.effective,
+      savedLayoutInput: layoutAssembly.saved,
+      layoutContextKey: layoutAssembly.key,
+      deviceLayout: layoutAssembly.device,
+      layoutProfiles: layoutAssembly.profiles,
       inspectedRecordId,
       setInspectedRecordId,
       activeCustomTabId,
@@ -2415,6 +2449,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       patchDevicePrefs,
       presentationMode,
       setPresentationMode,
+      layoutAssembly,
       inspectedRecordId,
       activeCustomTabId,
       openCustomTab,

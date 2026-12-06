@@ -22,6 +22,7 @@ import {
   Watch,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { usePhoneMode } from '../../components/Common/PhoneLayout';
 import { persistedTimeState, saveStopwatches, subscribeStopwatchState, type ExtraStopwatchItem, type StopwatchLap } from '../../core/stopwatchService';
 import { COMMON_TIMEZONES, convertEventTimeZone, formatTimeDisplay } from '../../core/temporal';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
@@ -148,9 +149,8 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     dismissTimer,
     triggerAlarmRing,
     notifyUser,
-    presentationMode,
   } = useApp();
-  const isPhone = presentationMode === 'phone';
+  const isPhone = usePhoneMode();
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
 
   const runtimeInfo = useMemo(() => detectRuntimePlatform(), []);

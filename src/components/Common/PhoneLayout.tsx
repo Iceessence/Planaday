@@ -16,25 +16,43 @@
 
 import React, { useEffect, useId, useState } from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
-import { useApp } from '../../core/AppContext';
 import { PHONE_MODULE_MATRIX } from '../../core/phoneModeMatrix';
+import { ModulePresentationProvider, usePresentationHere, useResolvedModulePresentation } from '../../core/layout/modulePresentation';
 import type { NavView } from '../../core/types';
 import { ModalDialog } from './ModalDialog';
 import { ConfirmSheet } from './Mobile';
 import '../../styles/phone.css';
 
-/** Whether the Phone presentation is in effect on this device. */
+/**
+ * Whether the Phone presentation is in effect here. Prompt 2.4: inside a module this is the module's own presentation
+ * (a module may be set to Phone while the application uses another layout, and the reverse); elsewhere the shell's.
+ */
 export function usePhoneMode(): boolean {
-  return useApp().presentationMode === 'phone';
+  return usePresentationHere() === 'phone';
 }
 
-/** The stage around the active view. The layout pattern only takes effect in Phone Mode (see phone.css). */
+/**
+ * The stage around the active view. Prompt 2.4: it resolves the module's own presentation and provides it to
+ * everything inside (usePhoneMode, useModulePresentation), and names it in data-module-presentation so module styles
+ * follow the module while shell styles follow the application layout. The Phone layout pattern only takes effect when
+ * the module is presented in Phone (see phone.css).
+ */
 export const ModuleStage: React.FC<{ view: NavView; children: React.ReactNode }> = ({ view, children }) => {
   const entry = PHONE_MODULE_MATRIX[view];
+  const presentation = useResolvedModulePresentation(view);
   return (
-    <div className="dp-module-stage" data-view={view} data-phone-layout={entry?.layout ?? 'list'}>
-      {children}
-    </div>
+    <ModulePresentationProvider value={presentation}>
+      <div
+        className="dp-module-stage"
+        data-view={view}
+        data-module={presentation.module}
+        data-module-presentation={presentation.mode}
+        data-shell-presentation={presentation.shellMode}
+        data-phone-layout={entry?.layout ?? 'list'}
+      >
+        {children}
+      </div>
+    </ModulePresentationProvider>
   );
 };
 

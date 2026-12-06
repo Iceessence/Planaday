@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Download, Image as ImageIcon, Plus, Save, Shuffle, Sparkles, Trash2 } from 'lucide-react';
 import { useApp, useSyncState } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
+import { useModuleCapabilitySettings } from '../../core/layout/modulePresentation';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { createId, storeBlob } from '../../core/db';
 import { useBlobUrls } from '../../core/useBlobUrl';
@@ -34,8 +35,10 @@ const WELLNESS_RATINGS = [
 export const DiaryView: React.FC = () => {
   const syncState = useSyncState();
   const { settings, patchSettings, records, activeDate, setActiveDate, logicalToday, pushToast } = useApp();
-  const simpleMode = isSimpleMode(settings);
-  const showDiaryTrackers = hasAdvancedFeature(settings, 'diary_trackers');
+  // Prompt 2.4: the module's own presentation decides Simple or full capability here.
+  const capabilitySettings = useModuleCapabilitySettings();
+  const simpleMode = isSimpleMode(capabilitySettings);
+  const showDiaryTrackers = hasAdvancedFeature(capabilitySettings, 'diary_trackers');
   const [diarySaveState, setDiarySaveState] = useState<LocalSaveState>('clean');
   const [promptCategory, setPromptCategory] = useState('All');
   const [promptIdx, setPromptIdx] = useState(0);

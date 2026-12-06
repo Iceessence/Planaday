@@ -67,6 +67,8 @@ import { DEFAULT_MOBILE_NAV_CONFIG } from '../../core/db';
 import { isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
 import { shellPartRef } from '../../core/shellInsets';
 import { hasPhonePrimaryAction } from '../../core/phoneModeMatrix';
+import { layoutModuleForView } from '../../core/layout/layoutModules';
+import { resolveModuleLayout } from '../../core/layout/layoutPrefs';
 import { ModalDialog } from '../Common/ModalDialog';
 import type { MobileNavLayoutConfig, ModuleId, NavView } from '../../core/types';
 
@@ -359,7 +361,7 @@ export const MobileNav: React.FC = () => {
     undo,
     redo,
     pushToast,
-    presentationMode,
+    layoutInput,
   } = useApp();
   const [menuQuery, setMenuQuery] = useState('');
   const [newTabName, setNewTabName] = useState('');
@@ -510,7 +512,8 @@ export const MobileNav: React.FC = () => {
   );
 
   // Prompt 2.2: a view with its own Phone primary action (the matrix names them) replaces the Quick Capture button.
-  const hasDedicatedPhoneFab = presentationMode === 'phone' && hasPhonePrimaryAction(activeView);
+  // Prompt 2.4: the module's own presentation decides whether it shows its Phone primary action.
+  const hasDedicatedPhoneFab = resolveModuleLayout(layoutInput, layoutModuleForView(activeView).id).mode === 'phone' && hasPhonePrimaryAction(activeView);
 
   return (
     <>

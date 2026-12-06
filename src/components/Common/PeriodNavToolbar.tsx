@@ -5,6 +5,7 @@ import { daysInMonth, getWeekDateRange, isLeapYear } from '../../core/periodSpre
 import { addDaysIso, formatDateLocalized } from '../../core/temporal';
 import { IntegerInput } from './Fields';
 import { SegmentedTabs } from './Mobile';
+import { usePhoneMode } from './PhoneLayout';
 
 export type UnifiedPeriod = 'calendar' | 'day' | 'week' | 'month' | 'year';
 
@@ -32,9 +33,9 @@ export const PeriodNavToolbar: React.FC<{
     openPeriodSpread,
     canGoBack,
     goBack,
-    presentationMode,
   } = useApp();
-  const isPhone = presentationMode === 'phone';
+  // Prompt 2.4: the toolbar sits inside a module, so it follows that module's presentation.
+  const isPhone = usePhoneMode();
   const yearNum = Number(activeDate.slice(0, 4)) || Number(logicalToday.slice(0, 4));
 
   const headingLabel = (() => {

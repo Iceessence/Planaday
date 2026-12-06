@@ -6,6 +6,7 @@ import { IsolatedItem } from '../../components/Common/ErrorBoundaries';
 import { CreatableCombobox, IntegerInput, TextInput, type ComboboxOption } from '../../components/Common/Fields';
 import { useApp } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
+import { useModuleCapabilitySettings } from '../../core/layout/modulePresentation';
 import { DEFAULT_MODULE_PREFS } from '../../core/db';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { buildRoomOptions, cleanRoomName, ensureRoom, findRoomByName, normalizeRoomName, renameRoom } from '../../core/choreRooms';
@@ -30,8 +31,10 @@ export const ChoresView: React.FC = () => {
   const { settings, patchSettings, records, logicalToday, activeDate, pushToast } = useApp();
   const isPhone = usePhoneMode();
   const [addOpen, setAddOpen] = useState(false);
-  const simpleMode = isSimpleMode(settings);
-  const showChoreAnalytics = hasAdvancedFeature(settings, 'chore_analytics');
+  // Prompt 2.4: the module's own presentation decides Simple or full capability here.
+  const capabilitySettings = useModuleCapabilitySettings();
+  const simpleMode = isSimpleMode(capabilitySettings);
+  const showChoreAnalytics = hasAdvancedFeature(capabilitySettings, 'chore_analytics');
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const mp = useMemo<ModuleCustomizationPrefs>(
     () => ({ ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) }),

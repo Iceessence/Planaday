@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { isRecordVisibleForProfile, useApp, useSyncState } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
+import { useModuleCapabilitySettings } from '../../core/layout/modulePresentation';
 import {
   createNamedNoteCheckpoint,
   createRecord,
@@ -703,8 +704,12 @@ export const NotesView: React.FC = () => {
     setDailyCalendarMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   };
 
-  const simpleMode = isSimpleMode(settings);
-  const showKnowledgeGraph = !simpleMode || hasAdvancedFeature(settings, 'extra_modules');
+  // Prompt 2.4: the module's own presentation decides Simple or full capability here.
+
+  const capabilitySettings = useModuleCapabilitySettings();
+
+  const simpleMode = isSimpleMode(capabilitySettings);
+  const showKnowledgeGraph = !simpleMode || hasAdvancedFeature(capabilitySettings, 'extra_modules');
   return (
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-4)' }}>
       <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>

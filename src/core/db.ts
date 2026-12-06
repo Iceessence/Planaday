@@ -1034,6 +1034,11 @@ export interface DeviceLocalPrefs {
   phoneModeRecommendationDismissed?: boolean;
   /** Prompt 2.1 (MUSIC-21-14): the mini-player layout this device uses in each presentation mode. */
   miniPlayerLayoutByMode?: Partial<Record<PresentationModeId, MiniPlayerLayoutId>>;
+  /**
+   * Prompt 2.4 (UX-24-J2, UX-24-K2): module layout overrides, customization, Computer and Game Menu state and the active
+   * layout profile, per family-profile context. Device-local; read through normalizeDeviceLayout().
+   */
+  layout?: import('./layout/layoutPrefs').DeviceLayoutPrefs;
 }
 
 export async function getDevicePrefs(): Promise<DeviceLocalPrefs> {

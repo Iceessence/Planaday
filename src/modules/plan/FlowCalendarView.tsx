@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode } from '../../core/interfaceMode';
+import { useModuleCapabilitySettings } from '../../core/layout/modulePresentation';
+import { usePhoneMode } from '../../components/Common/PhoneLayout';
 import {
   addDaysIso,
   COMMON_TIMEZONES,
@@ -105,12 +107,13 @@ export const FlowCalendarView: React.FC = () => {
     calendarUiState,
     setCalendarUiState,
     setSelectedNoteId,
-    presentationMode,
   } = useApp();
-  const isPhone = presentationMode === 'phone';
+  const isPhone = usePhoneMode();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
-  const simpleMode = isSimpleMode(settings);
-  const showAdvancedCalendar = hasAdvancedFeature(settings, 'advanced_calendar_tools');
+  // Prompt 2.4: the module's own presentation decides Simple or full capability here.
+  const capabilitySettings = useModuleCapabilitySettings();
+  const simpleMode = isSimpleMode(capabilitySettings);
+  const showAdvancedCalendar = hasAdvancedFeature(capabilitySettings, 'advanced_calendar_tools');
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
 
   const calPrefs: CalendarViewPrefs = settings.calendarPrefs ?? {

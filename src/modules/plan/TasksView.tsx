@@ -3,6 +3,7 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'r
 import { ArrowDown, ArrowUp, CalendarPlus, Check, GripVertical, Pause, Pencil, Play, Plus, Star, Timer, Trash2, X } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode, shouldCarryForwardTasks } from '../../core/interfaceMode';
+import { useModuleCapabilitySettings } from '../../core/layout/modulePresentation';
 import { batchApplyChanges, createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { completeActionAtomically } from '../../core/planActions';
 import { computeDurationAnalytics, computeLearnedTaskDurations, computeTaskAgeMetadata } from '../../core/taskScheduler';
@@ -107,9 +108,11 @@ export const TasksView: React.FC = () => {
   } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
-  const simpleMode = isSimpleMode(settings);
-  const showAdvancedTaskTools = hasAdvancedFeature(settings, 'advanced_task_filters');
-  const allowCarryForward = shouldCarryForwardTasks(settings);
+  // Prompt 2.4: the module's own presentation decides Simple or full capability here.
+  const capabilitySettings = useModuleCapabilitySettings();
+  const simpleMode = isSimpleMode(capabilitySettings);
+  const showAdvancedTaskTools = hasAdvancedFeature(capabilitySettings, 'advanced_task_filters');
+  const allowCarryForward = shouldCarryForwardTasks(capabilitySettings);
   const mp = useMemo<ModuleCustomizationPrefs>(
     () => ({ ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) }),
     [settings.modulePrefs]

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { isRecordVisibleForProfile, useApp } from '../../core/AppContext';
 import { hasAdvancedFeature, isSimpleMode, shouldCarryForwardTasks } from '../../core/interfaceMode';
+import { useModuleCapabilitySettings } from '../../core/layout/modulePresentation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addDaysIso, formatDateLocalized, formatTimeDisplay } from '../../core/temporal';
 import { computeChoreFreshnessAtDate } from '../../core/recurrence';
@@ -310,9 +311,11 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
   const diary: DiaryPayload = diaryRecord?.payload ?? { date: activeDate };
 
   const dailyNotesMode = settings.dailyNotesMode ?? 'both';
-  const simpleMode = isSimpleMode(settings);
-  const allowIndependentDailyNotes = hasAdvancedFeature(settings, 'independent_daily_notes');
-  const allowCarryForward = shouldCarryForwardTasks(settings);
+  // Prompt 2.4: the module's own presentation decides Simple or full capability here.
+  const capabilitySettings = useModuleCapabilitySettings();
+  const simpleMode = isSimpleMode(capabilitySettings);
+  const allowIndependentDailyNotes = hasAdvancedFeature(capabilitySettings, 'independent_daily_notes');
+  const allowCarryForward = shouldCarryForwardTasks(capabilitySettings);
   const effectiveDailyNotesMode: DailyNotesMode =
     simpleMode && !allowIndependentDailyNotes ? 'journal' : dailyNotesMode;
   const canonicalDailyNote = useMemo(

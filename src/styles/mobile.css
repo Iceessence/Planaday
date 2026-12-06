@@ -311,7 +311,7 @@ button.dp-list-row-main { cursor: pointer; }
   display: none;
 }
 
-:root[data-presentation='phone'] .dp-calendar-shell {
+.dp-module-stage[data-module-presentation='phone'] .dp-calendar-shell {
   padding-bottom: calc(var(--dp-shell-bottom-inset, 72px) + 74px);
 }
 
@@ -381,6 +381,6 @@ button.dp-list-row-main { cursor: pointer; }
   padding-inline-end: 2px;
 }
 
-:root[data-presentation='phone'] .dp-alarms-stage {
+.dp-module-stage[data-module-presentation='phone'] .dp-alarms-stage {
   padding-bottom: calc(var(--dp-shell-bottom-inset, 72px) + 74px);
 }
