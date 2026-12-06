@@ -27,7 +27,7 @@
   grid-template-columns: minmax(0, 1fr) !important;
 }
 
-:root[data-presentation='phone'] .dp-module-stage :is(.dp-kpi-grid, .dp-stats-kpi-grid, .dp-music-kpi-grid) {
+:root[data-presentation='phone'] .dp-module-stage :is(.dp-kpi-grid, .dp-stats-kpi-grid, .dp-music-kpi-grid, .dp-phone-kpi-grid) {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
 }
 

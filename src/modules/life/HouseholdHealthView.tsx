@@ -1,12 +1,13 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Activity, Bell, Check, Dumbbell, Edit3, Pill, Plus, RefreshCw, SkipForward, Trash2, Users } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { addDaysIso, diffDaysIso, formatTimeDisplay } from '../../core/temporal';
 import { evaluateAutomations } from '../../core/automations';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { ModalDialog } from '../../components/Common/ModalDialog';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
+import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 import type { ChorePayload, LifeRecord, TaskPayload } from '../../core/types';
 
 export interface MedicationPayload {
@@ -99,7 +100,13 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
   const { settings, records, logicalToday, pushToast, startCountdownTimer } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'danger' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
-
+  const isPhone = usePhoneMode();
+  const [addOpen, setAddOpen] = useState(false);
+  // Prompt 2.2: a numeric field holding an invalid draft blocks its form's Save.
+  const [numInvalid, setNumInvalid] = useState<Record<string, boolean>>({});
+  const markNum = (field: string) => (ok: boolean) => setNumInvalid(prev => (prev[field] === !ok ? prev : { ...prev, [field]: !ok }));
+  const medFormInvalid = Boolean(numInvalid.medPills || numInvalid.medAlertDoses || numInvalid.medDaysBefore);
+  const editMedInvalid = Boolean(numInvalid.editPills || numInvalid.editAlertDoses);
 
   // Household member state
   const [memberName, setMemberName] = useState('');
@@ -137,6 +144,8 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
     refillByDate: string;
     refillAlertDoses: number;
   } | null>(null);
+  const medOriginal = useRef('');
+  const openMedEditor = (value: NonNullable<typeof editingMed>) => { medOriginal.current = JSON.stringify(value); setEditingMed(value); };
 
   // Workout & Wellness state
   const [workoutTitle, setWorkoutTitle] = useState('');
@@ -220,21 +229,27 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           4-week rolling formula: <code>minutes × (1 + difficulty × {diffCoeff} + energy × {energyCoeff})</code> · Informational only, zero punitive debt.
         </p>
 
+        {isPhone && <PhoneFab label="Add member" showLabel onClick={() => setAddOpen(true)} />}
+        <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add household member"
+          dirty={Boolean(memberName.trim())} discardTitle="Discard this member?" onDiscard={() => setMemberName('')}
+          footer={(close) => <DialogActions formId="dp-member-add-form" onCancel={close} saveLabel="Add Member" saveDisabled={!memberName.trim() || Boolean(numInvalid.memberWeight)} />}>
         <form
-          className="dp-row"
+          id="dp-member-add-form"
+          className={isPhone ? 'dp-stack' : 'dp-row'}
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
-            if (!memberName.trim()) return;
+            if (!memberName.trim() || numInvalid.memberWeight) return;
             await createRecord('household_member', memberName.trim(), {
               role: memberRole.trim() || 'Member',
               weight: memberWeight,
               rewardPoints: 0,
             });
             setMemberName('');
+            setAddOpen(false);
             pushToast('Added household member', { canUndo: true });
           })}
         >
-          <input className="dp-input" style={{ flex: 2 }} placeholder="Member name…" value={memberName} onChange={(e) => setMemberName(e.target.value)} />
+          <input aria-label="Member name" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Member name…" value={memberName} onChange={(e) => setMemberName(e.target.value)} />
           <input
             list="dp-hh-roles"
             className="dp-input"
@@ -251,29 +266,24 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
             <option value="Teen" />
             <option value="Roommate" />
           </datalist>
-          <label className="dp-row">
-            <span className="dp-muted">Load weight:</span>
-            <input type="number" step={0.1} min={0.2} max={2} className="dp-input" style={{ width: 68 }} value={memberWeight} onChange={(e) => setMemberWeight(Number(e.target.value) || 1)} />
-            <span className="dp-muted">×</span>
-          </label>
-          <button type="submit" className="dp-btn dp-btn-primary">
+          <DecimalInput className="dp-field-inline dp-field-xs" label="Load weight" unit="×" precision={1} min={0.2} max={2} value={memberWeight}
+            onCommit={(next) => { if (next !== null) setMemberWeight(next); }} onValidityChange={markNum('memberWeight')} />
+          {!isPhone && (
+          <button type="submit" className="dp-btn dp-btn-primary" disabled={Boolean(numInvalid.memberWeight)}>
             <Plus size={14} /> Add Member
           </button>
+          )}
         </form>
+        </PhoneFormSheet>
 
         <details className="dp-details">
           <summary>Editable Fairness Formula Assumptions</summary>
+          {/* Prompt 2.2: zero is a valid multiplier (it no longer snaps back to the default); the shares follow each valid value. */}
           <div className="dp-row" style={{ marginTop: 8 }}>
-            <label className="dp-row">
-              <span>Difficulty multiplier:</span>
-              <input type="number" step={0.05} className="dp-input" style={{ width: 74 }} value={diffCoeff} onChange={(e) => setDiffCoeff(Number(e.target.value) || 0.2)} />
-              <span className="dp-muted">×</span>
-            </label>
-            <label className="dp-row">
-              <span>Energy multiplier:</span>
-              <input type="number" step={0.05} className="dp-input" style={{ width: 74 }} value={energyCoeff} onChange={(e) => setEnergyCoeff(Number(e.target.value) || 0.15)} />
-              <span className="dp-muted">×</span>
-            </label>
+            <DecimalInput className="dp-field-inline dp-field-xs" label="Difficulty multiplier" unit="×" min={0} max={5} commitOnChange value={diffCoeff}
+              onCommit={(next) => { if (next !== null) setDiffCoeff(next); }} />
+            <DecimalInput className="dp-field-inline dp-field-xs" label="Energy multiplier" unit="×" min={0} max={5} commitOnChange value={energyCoeff}
+              onCommit={(next) => { if (next !== null) setEnergyCoeff(next); }} />
           </div>
         </details>
 
@@ -339,12 +349,17 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           {MED_DOSE_OPTIONS.map((opt) => <option key={opt} value={opt} />)}
         </datalist>
 
+        {isPhone && <PhoneFab label="Add medication" showLabel onClick={() => setAddOpen(true)} />}
+        <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add medication"
+          dirty={Boolean(medName.trim() || medSecondTime)} discardTitle="Discard this medication?" onDiscard={() => { setMedName(''); setMedSecondTime(''); }}
+          footer={(close) => <DialogActions formId="dp-med-add-form" onCancel={close} saveLabel="Add Med" saveDisabled={!medName.trim() || medFormInvalid} />}>
         <form
+          id="dp-med-add-form"
           className="dp-stack"
           style={{ gap: 10 }}
           onSubmit={guardForm('form-2', async (e) => {
             e.preventDefault();
-            if (!medName.trim()) return;
+            if (!medName.trim() || medFormInvalid) return;
             await createRecord<MedicationPayload>('medication', medName.trim(), {
               dose: medDose.trim() || '1 dose',
               frequency: medFrequency.trim() || 'Once daily',
@@ -361,11 +376,12 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
             });
             setMedName('');
             setMedSecondTime('');
+            setAddOpen(false);
             pushToast('Medication added with reminder & refill tracking', { canUndo: true });
           })}
         >
           <div className="dp-row">
-            <input className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Medication / supplement name…" value={medName} onChange={(e) => setMedName(e.target.value)} />
+            <input aria-label="Medication or supplement name" enterKeyHint="next" className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Medication / supplement name…" value={medName} onChange={(e) => setMedName(e.target.value)} />
             <input
               list="dp-med-doses"
               className="dp-input"
@@ -392,13 +408,16 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
               <input type="checkbox" checked={medReminder} onChange={(e) => setMedReminder(e.target.checked)} />
               <span><Bell size={13} /> Remind</span>
             </label>
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">
+            {!isPhone && (
+            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={medFormInvalid}>
               <Plus size={14} /> Add Med
             </button>
+            )}
           </div>
 
           <div className="dp-row" style={{ fontSize: '0.82rem', gap: 10 }}>
             <input
+              aria-label="Food or timing note"
               list="dp-med-notes"
               className="dp-input"
               style={{ width: 170 }}
@@ -406,29 +425,25 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
               onChange={(e) => setMedFoodNote(e.target.value)}
               placeholder="Food / timing note…"
             />
-            <label className="dp-row" style={{ gap: 4 }}>
-              <span className="dp-muted">Supply:</span>
-              <input type="number" min={0} className="dp-input" style={{ width: 68 }} value={medPills} onChange={(e) => setMedPills(Math.max(0, Number(e.target.value) || 0))} />
-              <span className="dp-muted">doses</span>
-            </label>
+            <IntegerInput className="dp-field-inline dp-field-xs" label="Supply" unit="doses" min={0} max={100000} value={medPills}
+              onCommit={(next) => { if (next !== null) setMedPills(next); }} onValidityChange={markNum('medPills')} />
             <label className="dp-row" style={{ gap: 4 }}>
               <span className="dp-muted">Refill by:</span>
               <input type="date" aria-label="Refill by date" className="dp-input" style={{ width: 'auto' }} value={medRefillByDate} onChange={(e) => setMedRefillByDate(e.target.value)} />
             </label>
-            <label className="dp-row" style={{ gap: 4 }}>
-              <span className="dp-muted">Alert ≤</span>
-              <input type="number" min={1} max={90} className="dp-input" style={{ width: 58 }} value={medRefillAlertDoses} onChange={(e) => setMedRefillAlertDoses(Math.max(1, Number(e.target.value) || 7))} />
-              <span className="dp-muted">doses or</span>
-              <input type="number" min={1} max={60} className="dp-input" style={{ width: 58 }} value={medRefillDaysBefore} onChange={(e) => setMedRefillDaysBefore(Math.max(1, Number(e.target.value) || 7))} />
-              <span className="dp-muted">days before</span>
-            </label>
+            <IntegerInput className="dp-field-inline dp-field-xs" label="Alert at or below" unit="doses" min={1} max={90} value={medRefillAlertDoses}
+              onCommit={(next) => { if (next !== null) setMedRefillAlertDoses(next); }} onValidityChange={markNum('medAlertDoses')} />
+            <IntegerInput className="dp-field-inline dp-field-xs" label="or" unit="days before" min={1} max={60} value={medRefillDaysBefore}
+              onCommit={(next) => { if (next !== null) setMedRefillDaysBefore(next); }} onValidityChange={markNum('medDaysBefore')} />
             <label className="dp-row" style={{ gap: 4 }}>
               <span className="dp-muted">2nd dose (opt):</span>
               <input type="time" aria-label="Optional second dose time" className="dp-input" style={{ width: 112 }} value={medSecondTime} onChange={(e) => setMedSecondTime(e.target.value)} />
             </label>
           </div>
         </form>
+        </PhoneFormSheet>
 
+        <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${filteredMeds.length} of ${meds.length}`}>
         <SortFilterBar
           search={medSearch}
           onSearchChange={setMedSearch}
@@ -458,6 +473,7 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
             setMedFilter('all');
           }}
         />
+        </PhoneDisclosure>
 
         {filteredMeds.map((m) => {
           const p = m.payload as Partial<MedicationPayload>;
@@ -622,7 +638,7 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
                     title="Edit medication"
                     aria-label={`Edit ${m.title}`}
                     onClick={() =>
-                      setEditingMed({
+                      openMedEditor({
                         id: m.id,
                         title: m.title,
                         dose: p.dose || '1 dose',
@@ -661,21 +677,13 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
                 </summary>
                 <div className="dp-stack" style={{ marginTop: 8, gap: 6, fontSize: '0.8rem' }}>
                   <div className="dp-row" style={{ gap: 8 }}>
-                    <label className="dp-row" style={{ gap: 4 }}>
-                      <span className="dp-muted">Refill amount:</span>
-                      <input
-                        type="number"
-                        min={1}
-                        className="dp-input"
-                        style={{ width: 64, padding: '2px 6px' }}
-                        value={refillAddQty[m.id] ?? 30}
-                        onChange={(e) => setRefillAddQty((prev) => ({ ...prev, [m.id]: Math.max(1, Number(e.target.value) || 30) }))}
-                      />
-                      <span className="dp-muted">doses</span>
-                    </label>
+                    {/* The Refill button uses the last valid amount; an invalid draft is refused, never clamped. */}
+                    <IntegerInput className="dp-field-inline dp-field-xs" label="Refill amount" unit="doses" min={1} max={10000} value={refillAddQty[m.id] ?? 30}
+                      onCommit={(next) => { if (next !== null) setRefillAddQty((prev) => ({ ...prev, [m.id]: next })); }} />
                     <label className="dp-row" style={{ gap: 4 }}>
                       <span className="dp-muted">Refill By Date:</span>
                       <input
+                        aria-label={`Refill by date for ${m.title}`}
                         type="date"
                         className="dp-input"
                         style={{ width: 'auto', padding: '2px 6px' }}
@@ -713,21 +721,18 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
             className="dp-stack"
             onSubmit={guardForm('form-3', async (e) => {
               e.preventDefault();
-              if (!workoutTitle.trim()) return;
+              if (!workoutTitle.trim() || numInvalid.restSec) return;
               await createRecord('workout', workoutTitle.trim(), { details: workoutDetails, restSec, logs: [] });
               setWorkoutTitle('');
               pushToast('Saved workout template', { canUndo: true });
             })}
           >
-            <input className="dp-input" placeholder="Workout template (e.g., Full Body A)" value={workoutTitle} onChange={(e) => setWorkoutTitle(e.target.value)} />
-            <input className="dp-input" value={workoutDetails} onChange={(e) => setWorkoutDetails(e.target.value)} placeholder="Sets/reps/weight or cardio" />
+            <input aria-label="Workout template name" className="dp-input" placeholder="Workout template (e.g., Full Body A)" value={workoutTitle} onChange={(e) => setWorkoutTitle(e.target.value)} />
+            <input aria-label="Workout details" className="dp-input" value={workoutDetails} onChange={(e) => setWorkoutDetails(e.target.value)} placeholder="Sets/reps/weight or cardio" />
             <div className="dp-row">
-              <label className="dp-row">
-                <span className="dp-muted">Rest timer:</span>
-                <input type="number" min={5} className="dp-input" style={{ width: 72 }} value={restSec} onChange={(e) => setRestSec(Number(e.target.value) || 60)} />
-                <span className="dp-muted">sec</span>
-              </label>
-              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save Template</button>
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Rest timer" unit="sec" min={5} max={3600} value={restSec}
+                onCommit={(next) => { if (next !== null) setRestSec(next); }} onValidityChange={markNum('restSec')} />
+              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={Boolean(numInvalid.restSec)}>Save Template</button>
             </div>
           </form>
           {workouts.map((w) => {
@@ -746,6 +751,7 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
                     type="button"
                     className="dp-icon-btn"
                     title="Delete workout template"
+                    aria-label={`Delete ${w.title}`}
                     onClick={guardAction('action-4', async () => {
                       await softDeleteRecord(w.id);
                       pushToast(`Moved "${w.title}" to Trash`, { canUndo: true });
@@ -761,18 +767,15 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
 
         <div className="dp-card dp-stack">
           <h4>Private Wellness Check-In</h4>
-          <label className="dp-between">
-            <span>Steps today</span>
-            <span className="dp-row" style={{ gap: 5 }}>
-              <input type="number" min={0} className="dp-input" style={{ width: 100 }} value={stepsToday} onChange={(e) => setStepsToday(Number(e.target.value) || 0)} />
-              <span className="dp-muted">steps</span>
-            </span>
-          </label>
-          <input className="dp-input" placeholder="Vitals / symptoms / cycle note (optional)…" value={vitalsNote} onChange={(e) => setVitalsNote(e.target.value)} />
+          <IntegerInput className="dp-field-inline" label="Steps today" unit="steps" min={0} max={200000} value={stepsToday}
+            onCommit={(next) => { if (next !== null) setStepsToday(next); }} onValidityChange={markNum('steps')} />
+          <input aria-label="Vitals, symptoms or cycle note" className="dp-input" placeholder="Vitals / symptoms / cycle note (optional)…" value={vitalsNote} onChange={(e) => setVitalsNote(e.target.value)} />
           <button
             type="button"
             className="dp-btn dp-btn-primary dp-btn-sm"
+            disabled={Boolean(numInvalid.steps)}
             onClick={guardAction('action-5', async () => {
+              if (numInvalid.steps) return;
               await createRecord('wellness_log', `Wellness ${logicalToday}`, { date: logicalToday, steps: stepsToday, note: vitalsNote });
               setVitalsNote('');
               pushToast('Logged wellness check-in', { canUndo: true });
@@ -792,6 +795,7 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
                   className="dp-icon-btn"
                   style={{ width: 22, height: 22 }}
                   title="Delete wellness log"
+                  aria-label={`Delete wellness log for ${p.date}`}
                   onClick={() => void softDeleteRecord(wl.id)}
                 >
                   <Trash2 size={12} />
@@ -802,13 +806,16 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
         </div>
       </div>
 
-      <ModalDialog open={Boolean(editingMed)} onClose={() => setEditingMed(null)} title="Edit Medication">
+      <ProtectedDialog open={Boolean(editingMed)} onClose={() => setEditingMed(null)} title="Edit Medication"
+        dirty={Boolean(editingMed) && JSON.stringify(editingMed) !== medOriginal.current} discardTitle="Discard changes to this medication?"
+        footer={(close) => <DialogActions formId="dp-med-edit-form" onCancel={close} saveLabel="Save Medication" saveDisabled={!editingMed?.title.trim() || editMedInvalid} />}>
         {editingMed && (
           <form
+            id="dp-med-edit-form"
             className="dp-stack"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!editingMed.title.trim()) return;
+              if (!editingMed.title.trim() || editMedInvalid) return;
               await updateRecord<MedicationPayload>(editingMed.id, (c) => ({
                 ...c,
                 title: editingMed.title.trim(),
@@ -828,10 +835,10 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
               pushToast('Updated medication', { canUndo: true });
             }}
           >
-            <input className="dp-input" value={editingMed.title} onChange={(e) => setEditingMed({ ...editingMed, title: e.target.value })} placeholder="Medication name" />
+            <input aria-label="Medication name" className="dp-input" value={editingMed.title} onChange={(e) => setEditingMed({ ...editingMed, title: e.target.value })} placeholder="Medication name" />
             <div className="dp-row">
-              <input list="dp-med-doses" className="dp-input" style={{ flex: 1 }} value={editingMed.dose} onChange={(e) => setEditingMed({ ...editingMed, dose: e.target.value })} placeholder="Dose" />
-              <input list="dp-med-freqs" className="dp-input" style={{ flex: 1 }} value={editingMed.frequency} onChange={(e) => setEditingMed({ ...editingMed, frequency: e.target.value })} placeholder="Frequency" />
+              <input aria-label="Dose" list="dp-med-doses" className="dp-input" style={{ flex: 1 }} value={editingMed.dose} onChange={(e) => setEditingMed({ ...editingMed, dose: e.target.value })} placeholder="Dose" />
+              <input aria-label="Frequency" list="dp-med-freqs" className="dp-input" style={{ flex: 1 }} value={editingMed.frequency} onChange={(e) => setEditingMed({ ...editingMed, frequency: e.target.value })} placeholder="Frequency" />
             </div>
             <div className="dp-row">
               <label className="dp-row" style={{ gap: 4 }}>
@@ -844,27 +851,19 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
               </label>
             </div>
             <div className="dp-row">
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Supply:</span>
-                <input type="number" min={0} className="dp-input" style={{ width: 72 }} value={editingMed.pillsRemaining} onChange={(e) => setEditingMed({ ...editingMed, pillsRemaining: Math.max(0, Number(e.target.value) || 0) })} />
-              </label>
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Supply" unit="doses" min={0} max={100000} value={editingMed.pillsRemaining}
+                onCommit={(next) => { if (next !== null) setEditingMed(prev => (prev ? { ...prev, pillsRemaining: next } : prev)); }} onValidityChange={markNum('editPills')} />
               <label className="dp-row" style={{ gap: 4 }}>
                 <span className="dp-muted">Refill by:</span>
                 <input type="date" className="dp-input" style={{ width: 'auto' }} value={editingMed.refillByDate} onChange={(e) => setEditingMed({ ...editingMed, refillByDate: e.target.value })} />
               </label>
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Alert ≤</span>
-                <input type="number" min={1} className="dp-input" style={{ width: 60 }} value={editingMed.refillAlertDoses} onChange={(e) => setEditingMed({ ...editingMed, refillAlertDoses: Math.max(1, Number(e.target.value) || 7) })} />
-              </label>
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Alert at or below" unit="doses" min={1} max={100000} value={editingMed.refillAlertDoses}
+                onCommit={(next) => { if (next !== null) setEditingMed(prev => (prev ? { ...prev, refillAlertDoses: next } : prev)); }} onValidityChange={markNum('editAlertDoses')} />
             </div>
-            <input list="dp-med-notes" className="dp-input" value={editingMed.foodNote} onChange={(e) => setEditingMed({ ...editingMed, foodNote: e.target.value })} placeholder="Food / timing note" />
-            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="dp-btn" onClick={() => setEditingMed(null)}>Cancel</button>
-              <button type="submit" className="dp-btn dp-btn-primary">Save Medication</button>
-            </div>
+            <input aria-label="Food or timing note" list="dp-med-notes" className="dp-input" value={editingMed.foodNote} onChange={(e) => setEditingMed({ ...editingMed, foodNote: e.target.value })} placeholder="Food / timing note" />
           </form>
         )}
-      </ModalDialog>
+      </ProtectedDialog>
     </div>
   );
 };

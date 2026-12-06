@@ -5,6 +5,7 @@ import { addDaysIso } from '../../core/temporal';
 import { computeDurationAnalytics } from '../../core/taskScheduler';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import type { ChorePayload, DiaryPayload, FoodLogPayload, LifeRecord, TaskPayload } from '../../core/types';
+import { PhoneDisclosure, usePhoneMode } from '../../components/Common/PhoneLayout';
 
 type PeriodPreset = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'all' | 'custom';
 
@@ -44,6 +45,7 @@ function computeDateRange(preset: PeriodPreset, todayIso: string, customStart: s
  */
 export const ReportsView: React.FC = () => {
   const { settings, records, logicalToday, pushToast } = useApp();
+  const isPhone = usePhoneMode();
   const [period, setPeriod] = useState<PeriodPreset>('month');
   const [customStart, setCustomStart] = useState(() => addDaysIso(logicalToday, -14));
   const [customEnd, setCustomEnd] = useState(logicalToday);
@@ -198,9 +200,9 @@ export const ReportsView: React.FC = () => {
         ))}
         {period === 'custom' && (
           <>
-            <input type="date" className="dp-input" style={{ width: 'auto' }} value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
+            <input aria-label="Report start date" type="date" className="dp-input" style={{ width: 'auto' }} value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
             <span>to</span>
-            <input type="date" className="dp-input" style={{ width: 'auto' }} value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
+            <input aria-label="Report end date" type="date" className="dp-input" style={{ width: 'auto' }} value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
           </>
         )}
         <select aria-label="Filter category" className="dp-select" style={{ width: 'auto' }} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
@@ -215,8 +217,8 @@ export const ReportsView: React.FC = () => {
         </label>
       </div>
 
-      {/* Task & Chore KPI Grid (Section 20.2) */}
-      <div className="dp-grid-4" style={{ gap: 10 }}>
+      {/* Task & Chore KPI Grid (Section 20.2). Two tiles across on a phone. */}
+      <div className="dp-grid-4 dp-phone-kpi-grid" style={{ gap: 10 }}>
         <div className="dp-card dp-stack" style={{ padding: 12, gap: 4 }}>
           <span className="dp-muted" style={{ fontSize: '0.76rem' }}>Tasks Completed / Created</span>
           <strong style={{ fontSize: '1.3rem' }}>{cur.completed} / {cur.created}</strong>
@@ -264,7 +266,8 @@ export const ReportsView: React.FC = () => {
           )}
         </section>
 
-        {/* Laboratory Management Report (Section 20.3) */}
+        {/* Laboratory Management Report (Section 20.3). On a phone, one tap away under a disclosure. */}
+        <PhoneDisclosure phone={isPhone} label="Laboratory report" summary={`${cur.labSamplesDone} / ${cur.labSamplesTotal} samples`}>
         <section className="dp-card dp-stack" style={{ padding: 14, gap: 8 }}>
           <h4>🧪 Laboratory Operations Report ({range.label})</h4>
           <div className="dp-grid-2" style={{ gap: 8, fontSize: '0.84rem' }}>
@@ -276,9 +279,11 @@ export const ReportsView: React.FC = () => {
             <div>Calibrations Passed: <strong>{cur.labCalPassed} / {cur.labCalTotal}</strong></div>
           </div>
         </section>
+        </PhoneDisclosure>
       </div>
 
       {/* Automatic Summaries Digest (Section 20.4) */}
+      <PhoneDisclosure phone={isPhone} label="Summary digest" summary={`End-of-${digestType}`}>
       <section className="dp-card dp-stack" style={{ padding: 14, gap: 8, background: 'var(--dp-surface-2)' }}>
         <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
           <h4>✨ Automatic End-of-Period Summary Digest</h4>
@@ -305,6 +310,7 @@ export const ReportsView: React.FC = () => {
           );
         })()}
       </section>
+      </PhoneDisclosure>
     </div>
   );
 };

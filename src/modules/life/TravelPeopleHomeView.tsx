@@ -5,12 +5,19 @@ import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { addDaysIso } from '../../core/temporal';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { CurrencyInput, IntegerInput } from '../../components/Common/Fields';
+import { DialogActions, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 
 export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_assets' }> = ({ mode }) => {
   const { settings, records, logicalToday, pushToast } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'danger' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'danger' }));
-
+  const isPhone = usePhoneMode();
+  const [addOpen, setAddOpen] = useState(false);
+  // Prompt 2.2: a numeric field holding an invalid draft blocks its form's Save.
+  const [numInvalid, setNumInvalid] = useState<Record<string, boolean>>({});
+  const markNum = (field: string) => (ok: boolean) => setNumInvalid(prev => (prev[field] === !ok ? prev : { ...prev, [field]: !ok }));
+  const tripInvalid = Boolean(numInvalid.tripDays || numInvalid.tripTravelers);
 
   // Travel & Party state
   const [tripTitle, setTripTitle] = useState('');
@@ -42,7 +49,8 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
   const [vehicleMileage, setVehicleMileage] = useState(45000);
   const [newPackItem, setNewPackItem] = useState<Record<string, string>>({});
   const [newRsvpName, setNewRsvpName] = useState<Record<string, string>>({});
-  const [vehicleServiceLog, setVehicleServiceLog] = useState<Record<string, { mileage: string; note: string }>>({});
+  // Empty mileage keeps the vehicle's current reading.
+  const [vehicleServiceLog, setVehicleServiceLog] = useState<Record<string, { mileage: number | null; note: string }>>({});
 
   const trips = useMemo(() => records.filter((r) => r.type === 'trip'), [records]);
   const parties = useMemo(() => records.filter((r) => r.type === 'party'), [records]);
@@ -65,12 +73,17 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
           </button>
         </div>
 
+        {isPhone && <PhoneFab label="Plan trip" showLabel onClick={() => setAddOpen(true)} />}
+        <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Plan a trip"
+          dirty={Boolean(tripTitle.trim() || tripNotes.trim())} discardTitle="Discard this trip?" onDiscard={() => { setTripTitle(''); setTripNotes(''); }}
+          footer={(close) => <DialogActions formId="dp-trip-add-form" onCancel={close} saveLabel="Plan Trip" saveDisabled={!tripTitle.trim() || tripInvalid} />}>
         <form
+          id="dp-trip-add-form"
           className="dp-card dp-stack"
           style={{ padding: 12 }}
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
-            if (!tripTitle.trim()) return;
+            if (!tripTitle.trim() || tripInvalid) return;
             const packing = [
               { item: 'Outfits / Tops', qty: tripDays * tripTravelers, packed: false },
               { item: 'Socks & Underwear', qty: (tripDays + 1) * tripTravelers, packed: false },
@@ -88,26 +101,22 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             });
             setTripTitle('');
             setTripNotes('');
+            setAddOpen(false);
             pushToast('Created trip with auto-multiplied packing list (projected to Countdowns!)');
           })}
         >
           <div className="dp-row">
-            <input className="dp-input" style={{ flex: 2 }} placeholder="Trip destination…" value={tripTitle} onChange={(e) => setTripTitle(e.target.value)} />
-            <input type="date" className="dp-input" style={{ width: 'auto' }} value={tripStart} onChange={(e) => setTripStart(e.target.value)} />
-            <label className="dp-row">
-              <span className="dp-muted">Duration:</span>
-              <input type="number" min={1} max={60} className="dp-input" style={{ width: 64 }} value={tripDays} onChange={(e) => setTripDays(Number(e.target.value) || 3)} />
-              <span className="dp-muted">days</span>
-            </label>
-            <label className="dp-row">
-              <span className="dp-muted">Travelers:</span>
-              <input type="number" min={1} max={12} className="dp-input" style={{ width: 60 }} value={tripTravelers} onChange={(e) => setTripTravelers(Number(e.target.value) || 1)} />
-              <span className="dp-muted">ppl</span>
-            </label>
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Plan Trip</button>
+            <input aria-label="Trip destination" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Trip destination…" value={tripTitle} onChange={(e) => setTripTitle(e.target.value)} />
+            <input aria-label="Trip start date" type="date" className="dp-input" style={{ width: 'auto' }} value={tripStart} onChange={(e) => setTripStart(e.target.value)} />
+            <IntegerInput className="dp-field-inline dp-field-xs" label="Duration" unit="days" min={1} max={60} value={tripDays}
+              onCommit={(next) => { if (next !== null) setTripDays(next); }} onValidityChange={markNum('tripDays')} />
+            <IntegerInput className="dp-field-inline dp-field-xs" label="Travelers" unit="ppl" min={1} max={12} value={tripTravelers}
+              onCommit={(next) => { if (next !== null) setTripTravelers(next); }} onValidityChange={markNum('tripTravelers')} />
+            {!isPhone && <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={tripInvalid}><Plus size={14} /> Plan Trip</button>}
           </div>
-          <input className="dp-input" placeholder="Flights, lodging confirmations, addresses…" value={tripNotes} onChange={(e) => setTripNotes(e.target.value)} />
+          <input aria-label="Trip notes" className="dp-input" placeholder="Flights, lodging confirmations, addresses…" value={tripNotes} onChange={(e) => setTripNotes(e.target.value)} />
         </form>
+        </PhoneFormSheet>
 
         <div className="dp-grid-2">
           {trips.map((tr) => {
@@ -124,12 +133,13 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                   <strong>✈️ {tr.title}</strong>
                   <div className="dp-row" style={{ gap: 6 }}>
                     <span className="dp-pill">{p.startDate} → {p.endDate} ({p.travelers} ppl)</span>
-                    <button type="button" className="dp-icon-btn" title="Delete trip" onClick={() => void softDeleteRecord(tr.id)}>
+                    <button type="button" className="dp-icon-btn" title="Delete trip" aria-label={`Delete trip ${tr.title}`} onClick={() => void softDeleteRecord(tr.id)}>
                       <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
                 <textarea
+                  aria-label={`Itinerary for ${tr.title}`}
                   className="dp-textarea"
                   style={{ minHeight: 54, fontSize: '0.84rem' }}
                   placeholder="Flights, lodging confirmations, itinerary…"
@@ -165,6 +175,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                         type="button"
                         className="dp-icon-btn"
                         style={{ width: 22, height: 22 }}
+                        aria-label={`Remove ${pk.item}`}
                         onClick={() =>
                           void updateRecord(tr.id, (c) => ({
                             ...c,
@@ -178,6 +189,8 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                   ))}
                   <div className="dp-row" style={{ gap: 4, marginTop: 4 }}>
                     <input
+                      aria-label={`Add packing item to ${tr.title}`}
+                      enterKeyHint="done"
                       className="dp-input"
                       style={{ flex: 1, fontSize: '0.82rem', padding: '4px 8px' }}
                       placeholder="+ Add custom packing item (e.g., Passport)…"
@@ -224,18 +237,16 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             className="dp-row"
             onSubmit={guardForm('form-2', async (e) => {
               e.preventDefault();
-              if (!partyTitle.trim()) return;
+              if (!partyTitle.trim() || numInvalid.partyGuests) return;
               await createRecord('party', partyTitle.trim(), { guestCount: partyGuests, dietaryNotes: 'None', rsvps: [] });
               setPartyTitle('');
               pushToast('Created party hosting workspace');
             })}
           >
-            <input className="dp-input" style={{ flex: 2 }} placeholder="Gathering / dinner party…" value={partyTitle} onChange={(e) => setPartyTitle(e.target.value)} />
-            <label className="dp-row">
-              <span className="dp-muted">Guests:</span>
-              <input type="number" min={2} max={200} className="dp-input" style={{ width: 72 }} value={partyGuests} onChange={(e) => setPartyGuests(Number(e.target.value) || 4)} />
-            </label>
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Create Party</button>
+            <input aria-label="Gathering or dinner party" className="dp-input" style={{ flex: 2 }} placeholder="Gathering / dinner party…" value={partyTitle} onChange={(e) => setPartyTitle(e.target.value)} />
+            <IntegerInput className="dp-field-inline dp-field-xs" label="Guests" min={2} max={200} value={partyGuests}
+              onCommit={(next) => { if (next !== null) setPartyGuests(next); }} onValidityChange={markNum('partyGuests')} />
+            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={Boolean(numInvalid.partyGuests)}>Create Party</button>
           </form>
           {parties.map((pt) => {
             const p = pt.payload as { guestCount: number; dietaryNotes?: string; rsvps?: Array<{ name: string; status: 'Going' | 'Maybe' | 'Declined' }> };
@@ -248,12 +259,13 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                   <div className="dp-row">
                     <button type="button" className="dp-btn dp-btn-sm" onClick={() => void updateRecord(pt.id, (c) => ({ ...c, payload: { ...c.payload, guestCount: Math.max(1, p.guestCount - 1) } }))}>−1 Guest</button>
                     <button type="button" className="dp-btn dp-btn-sm" onClick={() => void updateRecord(pt.id, (c) => ({ ...c, payload: { ...c.payload, guestCount: p.guestCount + 1 } }))}>+1 Guest</button>
-                    <button type="button" className="dp-icon-btn" title="Delete party" onClick={() => void softDeleteRecord(pt.id)}>
+                    <button type="button" className="dp-icon-btn" title="Delete party" aria-label={`Delete party ${pt.title}`} onClick={() => void softDeleteRecord(pt.id)}>
                       <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
                 <input
+                  aria-label={`Dietary notes for ${pt.title}`}
                   className="dp-input"
                   style={{ fontSize: '0.8rem', padding: '4px 8px' }}
                   placeholder="Dietary notes (e.g., 2 gluten-free, 1 nut allergy)…"
@@ -280,6 +292,8 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                     </button>
                   ))}
                   <input
+                    aria-label={`Add guest RSVP to ${pt.title}`}
+                    enterKeyHint="done"
                     className="dp-input"
                     style={{ width: 145, fontSize: '0.78rem', padding: '3px 7px' }}
                     placeholder="+ Guest RSVP…"
@@ -313,12 +327,18 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
           <HeartHandshake size={20} style={{ verticalAlign: '-3px' }} /> People, Keep-in-Touch & Gift Planner
         </h2>
 
+        {isPhone && <PhoneFab label="Add person" showLabel onClick={() => setAddOpen(true)} />}
+        <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add a person"
+          dirty={Boolean(personName.trim() || personCoffee.trim() || personSizes.trim())} discardTitle="Discard this person?"
+          onDiscard={() => { setPersonName(''); setPersonCoffee(''); setPersonSizes(''); }}
+          footer={(close) => <DialogActions formId="dp-person-add-form" onCancel={close} saveLabel="Add Person" saveDisabled={!personName.trim() || Boolean(numInvalid.personCadence)} />}>
         <form
-          className="dp-card dp-row"
-          style={{ padding: 12 }}
+          id="dp-person-add-form"
+          className={isPhone ? 'dp-stack' : 'dp-card dp-row'}
+          style={{ padding: isPhone ? 0 : 12 }}
           onSubmit={guardForm('form-3', async (e) => {
             e.preventDefault();
-            if (!personName.trim()) return;
+            if (!personName.trim() || numInvalid.personCadence) return;
             await createRecord('person', personName.trim(), {
               keepInTouchDays: personCadence,
               nextReachOutDate: addDaysIso(logicalToday, personCadence),
@@ -328,19 +348,18 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             setPersonName('');
             setPersonCoffee('');
             setPersonSizes('');
+            setAddOpen(false);
             pushToast('Saved relationship card');
           })}
         >
-          <input className="dp-input" style={{ flex: 2 }} placeholder="Person's name…" value={personName} onChange={(e) => setPersonName(e.target.value)} />
-          <input className="dp-input" style={{ flex: 1 }} placeholder="Favorite coffee / food…" value={personCoffee} onChange={(e) => setPersonCoffee(e.target.value)} />
-          <input className="dp-input" style={{ flex: 1 }} placeholder="Clothing / shoe sizes…" value={personSizes} onChange={(e) => setPersonSizes(e.target.value)} />
-          <label className="dp-row">
-            <span className="dp-muted">Keep in touch every:</span>
-            <input type="number" min={1} max={365} className="dp-input" style={{ width: 64 }} value={personCadence} onChange={(e) => setPersonCadence(Number(e.target.value) || 14)} />
-            <span className="dp-muted">days</span>
-          </label>
-          <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Add Person</button>
+          <input aria-label="Person's name" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Person's name…" value={personName} onChange={(e) => setPersonName(e.target.value)} />
+          <input aria-label="Favorite coffee or food" className="dp-input" style={{ flex: 1 }} placeholder="Favorite coffee / food…" value={personCoffee} onChange={(e) => setPersonCoffee(e.target.value)} />
+          <input aria-label="Clothing or shoe sizes" className="dp-input" style={{ flex: 1 }} placeholder="Clothing / shoe sizes…" value={personSizes} onChange={(e) => setPersonSizes(e.target.value)} />
+          <IntegerInput className="dp-field-inline dp-field-xs" label="Keep in touch every" unit="days" min={1} max={365} value={personCadence}
+            onCommit={(next) => { if (next !== null) setPersonCadence(next); }} onValidityChange={markNum('personCadence')} />
+          {!isPhone && <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={Boolean(numInvalid.personCadence)}><Plus size={14} /> Add Person</button>}
         </form>
+        </PhoneFormSheet>
 
         <div className="dp-grid-2">
           {people.map((pr) => {
@@ -386,19 +405,17 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             className="dp-row"
             onSubmit={guardForm('form-4', async (e) => {
               e.preventDefault();
-              if (!giftIdea.trim()) return;
+              if (!giftIdea.trim() || numInvalid.giftBudget) return;
               await createRecord('gift', giftIdea.trim(), { recipient: giftFor || 'Friend', budget: giftBudget, stage: 'Idea' });
               setGiftIdea('');
               pushToast('Saved gift idea');
             })}
           >
-            <input className="dp-input" style={{ flex: 2 }} placeholder="Gift idea…" value={giftIdea} onChange={(e) => setGiftIdea(e.target.value)} />
-            <input className="dp-input" style={{ flex: 1 }} placeholder="For whom?" value={giftFor} onChange={(e) => setGiftFor(e.target.value)} />
-            <label className="dp-row" style={{ gap: 4 }}>
-              <span className="dp-muted">$</span>
-              <input type="number" className="dp-input" style={{ width: 84 }} value={giftBudget} onChange={(e) => setGiftBudget(Number(e.target.value) || 0)} />
-            </label>
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Add Gift</button>
+            <input aria-label="Gift idea" className="dp-input" style={{ flex: 2 }} placeholder="Gift idea…" value={giftIdea} onChange={(e) => setGiftIdea(e.target.value)} />
+            <input aria-label="Gift recipient" className="dp-input" style={{ flex: 1 }} placeholder="For whom?" value={giftFor} onChange={(e) => setGiftFor(e.target.value)} />
+            <CurrencyInput className="dp-field-inline dp-field-xs" label="Budget" min={0} max={1_000_000} value={giftBudget}
+              onCommit={(next) => { if (next !== null) setGiftBudget(next); }} onValidityChange={markNum('giftBudget')} />
+            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={Boolean(numInvalid.giftBudget)}>Add Gift</button>
           </form>
           {gifts.map((g) => {
             const p = g.payload as { recipient: string; budget: number; stage: string };
@@ -415,7 +432,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                   >
                     Stage: {p.stage} → {nextStage}
                   </button>
-                  <button type="button" className="dp-icon-btn" title="Delete gift idea" onClick={() => void softDeleteRecord(g.id)}>
+                  <button type="button" className="dp-icon-btn" title="Delete gift idea" aria-label={`Delete gift idea ${g.title}`} onClick={() => void softDeleteRecord(g.id)}>
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -481,8 +498,8 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               pushToast('Indexed storage item for Global Search');
             })}
           >
-            <input className="dp-input" style={{ flex: 1 }} placeholder='Item (e.g., "holiday lights")' value={storageItemName} onChange={(e) => setStorageItemName(e.target.value)} />
-            <input className="dp-input" style={{ flex: 1 }} placeholder="Room / Shelf / Bin #" value={storageBinLocation} onChange={(e) => setStorageBinLocation(e.target.value)} />
+            <input aria-label="Storage item" className="dp-input" style={{ flex: 1 }} placeholder='Item (e.g., "holiday lights")' value={storageItemName} onChange={(e) => setStorageItemName(e.target.value)} />
+            <input aria-label="Room, shelf or bin" className="dp-input" style={{ flex: 1 }} placeholder="Room / Shelf / Bin #" value={storageBinLocation} onChange={(e) => setStorageBinLocation(e.target.value)} />
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save</button>
           </form>
           {storageItems.map((si) => (
@@ -490,7 +507,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               <strong>{si.title}</strong>
               <div className="dp-row" style={{ gap: 6 }}>
                 <span className="dp-pill highlight">📦 {String((si.payload as { binLocation?: string }).binLocation)}</span>
-                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete storage item" onClick={() => void softDeleteRecord(si.id)}>
+                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete storage item" aria-label={`Delete ${si.title}`} onClick={() => void softDeleteRecord(si.id)}>
                   <Trash2 size={12} />
                 </button>
               </div>
@@ -512,8 +529,8 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               pushToast('Saved home asset');
             })}
           >
-            <input className="dp-input" style={{ flex: 1 }} placeholder="Asset (e.g., HVAC Furnace)" value={assetName} onChange={(e) => setAssetName(e.target.value)} />
-            <input className="dp-input" style={{ flex: 1 }} placeholder="Filter size / paint code / serial" value={assetSpec} onChange={(e) => setAssetSpec(e.target.value)} />
+            <input aria-label="Home asset" className="dp-input" style={{ flex: 1 }} placeholder="Asset (e.g., HVAC Furnace)" value={assetName} onChange={(e) => setAssetName(e.target.value)} />
+            <input aria-label="Filter size, paint code or serial" className="dp-input" style={{ flex: 1 }} placeholder="Filter size / paint code / serial" value={assetSpec} onChange={(e) => setAssetSpec(e.target.value)} />
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save</button>
           </form>
           {homeAssets.map((a) => (
@@ -521,7 +538,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               <strong>{a.title}</strong>
               <div className="dp-row" style={{ gap: 6 }}>
                 <span className="dp-muted">{String((a.payload as { modelNumber?: string }).modelNumber || '')}</span>
-                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete home asset" onClick={() => void softDeleteRecord(a.id)}>
+                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete home asset" aria-label={`Delete ${a.title}`} onClick={() => void softDeleteRecord(a.id)}>
                   <Trash2 size={12} />
                 </button>
               </div>
@@ -536,54 +553,52 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
             className="dp-row"
             onSubmit={guardForm('form-7', async (e) => {
               e.preventDefault();
-              if (!vehicleName.trim()) return;
+              if (!vehicleName.trim() || numInvalid.vehicleMileage) return;
               await createRecord('vehicle', vehicleName.trim(), { mileage: vehicleMileage, nextOilChangeMileage: vehicleMileage + 5000 });
               setVehicleName('');
               pushToast('Saved vehicle service log');
             })}
           >
-            <input className="dp-input" style={{ flex: 1 }} placeholder="Vehicle (e.g., Subaru Outback)" value={vehicleName} onChange={(e) => setVehicleName(e.target.value)} />
-            <label className="dp-row" style={{ gap: 4 }}>
-              <input type="number" className="dp-input" style={{ width: 96 }} value={vehicleMileage} onChange={(e) => setVehicleMileage(Number(e.target.value) || 0)} />
-              <span className="dp-muted">mi</span>
-            </label>
-            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save</button>
+            <input aria-label="Vehicle" className="dp-input" style={{ flex: 1 }} placeholder="Vehicle (e.g., Subaru Outback)" value={vehicleName} onChange={(e) => setVehicleName(e.target.value)} />
+            <IntegerInput className="dp-field-inline dp-field-compact" label="Mileage" hideLabel unit="mi" min={0} max={2_000_000} value={vehicleMileage}
+              onCommit={(next) => { if (next !== null) setVehicleMileage(next); }} onValidityChange={markNum('vehicleMileage')} />
+            <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={Boolean(numInvalid.vehicleMileage)}>Save</button>
           </form>
           {vehicles.map((v) => {
             const p = v.payload as { mileage: number; nextOilChangeMileage: number; serviceHistory?: Array<{ date: string; mileage: number; note: string }> };
-            const draft = vehicleServiceLog[v.id] ?? { mileage: String(p.mileage), note: '' };
+            const draft = vehicleServiceLog[v.id] ?? { mileage: p.mileage, note: '' };
+            const draftInvalid = Boolean(numInvalid[`svc-${v.id}`]);
             return (
               <div key={v.id} className="dp-stack" style={{ padding: 8, background: 'var(--dp-surface-2)', borderRadius: 6, gap: 6, fontSize: '0.84rem' }}>
                 <div className="dp-between">
                   <strong>{v.title}</strong>
                   <div className="dp-row" style={{ gap: 6 }}>
                     <span className="dp-pill">{p.mileage.toLocaleString()} mi · Next oil: {p.nextOilChangeMileage.toLocaleString()} mi</span>
-                    <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete vehicle" onClick={() => void softDeleteRecord(v.id)}>
+                    <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete vehicle" aria-label={`Delete ${v.title}`} onClick={() => void softDeleteRecord(v.id)}>
                       <Trash2 size={12} />
                     </button>
                   </div>
                 </div>
                 <div className="dp-row" style={{ gap: 4 }}>
+                  <IntegerInput className="dp-field-inline dp-field-compact" label={`Service mileage for ${v.title}`} hideLabel unit="mi" allowEmpty min={0} max={2_000_000}
+                    placeholder="Mileage" value={draft.mileage}
+                    onCommit={(next) => setVehicleServiceLog((prev) => ({ ...prev, [v.id]: { ...(prev[v.id] ?? draft), mileage: next } }))}
+                    onValidityChange={markNum(`svc-${v.id}`)} />
                   <input
-                    type="number"
-                    className="dp-input"
-                    style={{ width: 92, padding: '3px 6px', fontSize: '0.78rem' }}
-                    placeholder="Mileage"
-                    value={draft.mileage}
-                    onChange={(e) => setVehicleServiceLog((prev) => ({ ...prev, [v.id]: { ...draft, mileage: e.target.value } }))}
-                  />
-                  <input
+                    aria-label={`Service note for ${v.title}`}
                     className="dp-input"
                     style={{ flex: 1, padding: '3px 6px', fontSize: '0.78rem' }}
                     placeholder="Service note (e.g., Oil change + tire rotation)"
                     value={draft.note}
-                    onChange={(e) => setVehicleServiceLog((prev) => ({ ...prev, [v.id]: { ...draft, note: e.target.value } }))}
+                    onChange={(e) => setVehicleServiceLog((prev) => ({ ...prev, [v.id]: { ...(prev[v.id] ?? draft), note: e.target.value } }))}
                   />
                   <button
                     type="button"
                     className="dp-btn dp-btn-sm"
+                    disabled={draftInvalid}
                     onClick={async () => {
-                      const mi = Number(draft.mileage) || p.mileage;
+                      if (draftInvalid) return;
+                      const mi = draft.mileage ?? p.mileage;
                       const note = draft.note.trim() || 'Mileage update';
                       const isOil = /oil/i.test(note);
                       await updateRecord(v.id, (c) => ({
@@ -595,7 +610,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
                           serviceHistory: [{ date: logicalToday, mileage: mi, note }, ...(p.serviceHistory ?? [])].slice(0, 20),
                         },
                       }));
-                      setVehicleServiceLog((prev) => ({ ...prev, [v.id]: { mileage: String(mi), note: '' } }));
+                      setVehicleServiceLog((prev) => ({ ...prev, [v.id]: { mileage: mi, note: '' } }));
                       pushToast(`Logged service for ${v.title}`);
                     }}
                   >
@@ -626,8 +641,8 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               pushToast('Saved care card');
             })}
           >
-            <input className="dp-input" style={{ flex: 1 }} placeholder="Pet or Plant name…" value={petPlantName} onChange={(e) => setPetPlantName(e.target.value)} />
-            <input className="dp-input" style={{ flex: 1 }} placeholder="Feeding / vet / watering light notes" value={petPlantCare} onChange={(e) => setPetPlantCare(e.target.value)} />
+            <input aria-label="Pet or plant name" className="dp-input" style={{ flex: 1 }} placeholder="Pet or Plant name…" value={petPlantName} onChange={(e) => setPetPlantName(e.target.value)} />
+            <input aria-label="Care notes" className="dp-input" style={{ flex: 1 }} placeholder="Feeding / vet / watering light notes" value={petPlantCare} onChange={(e) => setPetPlantCare(e.target.value)} />
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">Save</button>
           </form>
           {petsPlants.map((pp) => (
@@ -635,7 +650,7 @@ export const TravelPeopleHomeView: React.FC<{ mode: 'travel' | 'people' | 'home_
               <strong>{pp.title}</strong>
               <div className="dp-row" style={{ gap: 6 }}>
                 <span className="dp-muted">{String((pp.payload as { careNotes?: string }).careNotes || '')}</span>
-                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete care card" onClick={() => void softDeleteRecord(pp.id)}>
+                <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} title="Delete care card" aria-label={`Delete ${pp.title}`} onClick={() => void softDeleteRecord(pp.id)}>
                   <Trash2 size={12} />
                 </button>
               </div>
