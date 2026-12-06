@@ -358,6 +358,13 @@ export const NumericInput: React.FC<NumericInputProps> = props => {
   report.current = onValidityChange;
   // Prompt 2.2: a field that leaves the form (a section collapses, a mode changes) no longer holds its Save.
   useEffect(() => () => report.current?.(true), []);
+  // Prompt 2.3: if a valid external value replaces a non-focused draft while a stale error was shown, clear the error.
+  useEffect(() => {
+    if (!editing.current) {
+      setError(null);
+      report.current?.(true);
+    }
+  }, [value, editing]);
   useLayoutEffect(() => {
     setResolvedHint(resolveAutoEnterKeyHint(localRef.current, enterAction, enterKeyHint));
   }, [enterAction, enterKeyHint]);

@@ -186,6 +186,7 @@ describe('Prompt 2.3 — Recovery-draft privacy correction', () => {
     });
 
     const sharedNote = makeRecord({ id: 'rec-1', type: 'note', sharePermission: 'edit' });
+    const sharedChap = makeRecord({ id: 'rec-chap', type: 'note', sharePermission: 'edit' });
     const sharedGame = makeRecord({ id: 'rec-gdd', type: 'note', sharePermission: 'edit' });
     const sharedProj = makeRecord({ id: 'rec-proj', type: 'project', sharePermission: 'edit' });
     const sharedLabRes = makeRecord({ id: 'rec-lres', type: 'note', sharePermission: 'edit' });
@@ -218,7 +219,7 @@ describe('Prompt 2.3 — Recovery-draft privacy correction', () => {
     const locallyOwned = makeRecord({ id: 'rec-owned', type: 'note', workspaceId: 'ws_private' });
 
     await db.records.bulkPut([
-      sharedNote, sharedGame, sharedProj, sharedLabRes, sharedLabEmail, sharedLabMt,
+      sharedNote, sharedChap, sharedGame, sharedProj, sharedLabRes, sharedLabEmail, sharedLabMt,
       sharedSpace, sharedThought, sharedDeck, sharedBook, sharedDiary, sharedReflection,
       keptCollision, locallyOwned,
     ]);
@@ -231,6 +232,7 @@ describe('Prompt 2.3 — Recovery-draft privacy correction', () => {
       // Should be PURGED:
       makeDraft('rec-1:body', 'rec-1', 'body'),
       makeDraft('rec-1:title', 'rec-1', 'title'),
+      makeDraft('book-chap:rec-chap', 'book-chap', 'rec-chap'),
       makeDraft('gdd:rec-gdd', 'gdd', 'rec-gdd'),
       makeDraft('project-title:rec-proj', 'project-title', 'rec-proj'),
       makeDraft('project-desc:rec-proj', 'project-desc', 'rec-proj'),
@@ -261,7 +263,7 @@ describe('Prompt 2.3 — Recovery-draft privacy correction', () => {
     ]);
 
     const revokedIds = [
-      'rec-1', 'rec-gdd', 'rec-proj', 'rec-lres', 'rec-lemail', 'rec-lmt',
+      'rec-1', 'rec-chap', 'rec-gdd', 'rec-proj', 'rec-lres', 'rec-lemail', 'rec-lmt',
       'rec-space', 'rec-thought', 'rec-deck', 'rec-book', 'rec-diary', 'rec-refl',
       'rec-orphan', orphanJournalId, orphanReflId,
       // Even if server sends an ID matching a locally owned non-shared record, local ownership is protected!

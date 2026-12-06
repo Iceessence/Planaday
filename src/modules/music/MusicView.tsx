@@ -663,6 +663,9 @@ export const MusicView: React.FC = () => {
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q || !activeServer) {
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = null;
+      setSearching(false);
       setSearchResults(null);
       return;
     }
@@ -683,7 +686,10 @@ export const MusicView: React.FC = () => {
           if (!ctrl.signal.aborted) setSearching(false);
         });
     }, 240);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      searchAbortRef.current?.abort();
+    };
   }, [searchQuery, activeServer?.id]);
 
   // --- Single-Flight Guarded Async Actions (Section 3: Zero duplicate taps, Cancelable, Latest-Intent-Wins!) ---

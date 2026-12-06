@@ -7,6 +7,7 @@ import type { LifeRecord } from './types';
  * (`<prefix>:<recordId>` or `<prefix>:<recordId>:<subId>`).
  */
 export const LEGACY_RECORD_PREFIXES = new Set<string>([
+  'book-chap',
   'gdd',
   'project-title',
   'project-desc',
