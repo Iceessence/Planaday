@@ -1,0 +1,66 @@
+{
+  "version": "5.1.6",
+  "summary": [
+    "Rolling 12-hour Upcoming Alarms overview (configurable 1–48h) with per-occurrence \"Skip this one\" and \"Undo skip\" that leave repeating alarms enabled and sync deterministically across devices.",
+    "Native Android grouped silent notifications (Format 3 alarm ledger, legacy static slot 910004 removed) with independent per-occurrence \"Skip this one\" actions even while the app is closed, plus optional pre-alarm advance reminders cleared immediately on fire, snooze, dismiss, skip, edit, disable, deletion, or reboot.",
+    "Chores multi-unit recurrence (days, weeks, months, years) using true UTC calendar arithmetic (month-end clamping, leap years, fixed anchor days, zero 30d/365d approximations), accurate Room Health cycle lengths, global default and per-chore snooze overrides, dynamic quick-snooze labels, custom snooze with save-as-default, and Snooze until date picker."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.5"
+      ],
+      "windows": [
+        "5.1.5"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2",
+        "5.1.3",
+        "5.1.4",
+        "5.1.5"
+      ]
+    },
+    "notes": [
+      "Signed Android 17 (5.1.5 build 5227 -> 5.1.6 build 5231) and Windows 11 portable (5.1.5 -> 5.1.6) in-place upgrades preserved application identities, storage origins, IndexedDB v30, settings, module layout overrides, legacy 30-day chores without silent rewriting, alarms, and pending outbox operations.",
+      "The fail-closed Docker gate passed 3,044 assertions across 37 historical baselines."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "All Prompt 2.4-F1 alarm skip and chore recurrence/snooze fields are additive and backward-compatible. IndexedDB (v30), server SQLite schemas, sync protocol 2, application identities, and storage origins are unchanged. Pre-5.1.6 day-based chores remain exact days without silent conversion to months or years. Android native alarm ledger upgrades transparently to Format 3 while reading Format 1 and Format 2 records."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "On Windows and web browsers, OS notifications remain informational while the app is running; use the in-app Upcoming Alarms view to skip or restore individual alarm occurrences (native closed-app notification Skip actions are Android-only).",
+    "Android emulator verification audited native notification grouping and action metadata via dumpsys notification --noredact because SwiftShader software graphics aborts OS screencap on the API 37 AOSP image.",
+    "Large-scale 5-mode presentation redesigns remain scheduled across Prompts 2.4.1 through 2.8 (6 purpose-designed Phone screens, 5 dedicated 2.1 screens, 51 fitted Phone layouts unchanged in 5.1.6).",
+    "Owner physical-device testing (Android 17 phone and Windows 11 PC, real overnight alarms, Doze/battery behavior, TalkBack or Narrator, audio accessories, off-LAN sync, and manual Dockge server update) is pending."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "On the owner's Android 17 phone and Windows 11 PC, update via Settings → Software Updates, then verify existing data and legacy day-based chores, grouped silent Upcoming Alarms notifications and lock-screen/closed-app Skip this one actions on Android, absence of stale pre-alarm notifications after fire/snooze/dismiss, multi-unit chore recurrence and custom snooze controls, and overnight alarm delivery."
+    ]
+  }
+}
