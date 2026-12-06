@@ -50,6 +50,12 @@ export const SETTINGS_EXPOSURES: readonly { id: SettingsExposure; label: string;
   { id: 'header', label: 'Selected settings in the header', description: 'Chosen settings in the module’s header or toolbar.' },
 ] as const;
 
+/**
+ * The exposures modules render as described. `menu`, `tab`, `panel` and `header` stay valid stored values (a later
+ * prompt renders them), but today they would open the same sheet as `sheet`, so they are not offered as choices.
+ */
+export const OFFERED_SETTINGS_EXPOSURES: ReadonlySet<SettingsExposure> = new Set<SettingsExposure>(['hidden', 'shortcut', 'sheet', 'inline']);
+
 export type PresetId = 'clean' | 'recommended' | 'compact' | 'detailed' | 'power';
 
 export const PRESETS: readonly { id: PresetId; label: string; description: string }[] = [

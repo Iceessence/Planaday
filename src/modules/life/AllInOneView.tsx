@@ -145,7 +145,7 @@ export const AllInOneView: React.FC = () => {
               key={s.id}
               type="button"
               className="dp-btn dp-btn-sm"
-              style={{ whiteSpace: 'nowrap' }}
+              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
               onClick={() => {
                 setCollapsed((p) => ({ ...p, [s.id]: false }));
                 requestAnimationFrame(() => {
@@ -162,7 +162,7 @@ export const AllInOneView: React.FC = () => {
       {visibleSections.map((sec) => {
         const isClosed = (collapsed[sec.id] ?? (sec.id !== 'sec-today'));
         return (
-          <section key={sec.id} id={sec.id} style={{ scrollMarginTop: 148 }} className="dp-stack">
+          <section key={sec.id} id={sec.id} style={{ scrollMarginTop: 148 }} className="dp-stack" data-aio-embedded={sec.id === 'sec-today' ? undefined : 'true'}>
             <div className="dp-between" style={{ padding: '4px 6px' }}>
               <button
                 type="button"

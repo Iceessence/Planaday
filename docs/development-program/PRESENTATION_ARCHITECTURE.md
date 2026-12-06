@@ -96,17 +96,30 @@ Before any saving change the previous state is kept as the context's restore poi
 
 All in `src/core/registry/`. IDs are namespaced by layout module (`chores.create`) and permanent. Tests reject duplicates, dangling references and module entries without settings pages or comparison rows.
 
-- **Actions** — label, description, icon, module, context (`module`, `record`, `global`), record type, permission requirement, offline availability, safety class (`normal`, `destructive`, `safety-critical`, `secure-entry`), confirmation, supported modes, default and supported placements, shortcut and controller eligibility, placement exceptions with reasons. The handler is the same function the module's own button calls: a mounted module registers it with `useActionHandler(id, fn)`. From another screen (Game Menu quick action, Computer command bar) an action navigates to its module with an intent the module consumes, so validation, confirmation and permissions run unchanged. Nothing executes because a layout is loaded, previewed or rearranged.
-- **Widgets** — reconciles the existing Home, Quick Glance, Today and Custom Tab widget IDs; data requirements, supported layouts, sizes, refresh, offline, permission, configuration schema, empty and unavailable states.
-- **Settings** — every user-facing setting: ID, module, category, label, description, type, default, validation, scope, dependencies, platforms, modes, permission, local placements, search terms, and an accessor to the one underlying value (`AppSettings`, `modulePrefs`, or device prefs). Settings the generic control cannot edit (connection forms, server lists) are `panel` settings that open their dedicated page.
-- **Sections** — each module's navigable sections (`chores.section.due`, `music.section.albums`). Module tabs bind to the section state with `useModuleSection()`, so the Computer section rail, the Game Menu section tiles and the module's own tabs always agree and are never shown twice.
+- **Actions** (`actionRegistry.ts`). Each action records:
+  - label, description, icon, module and view;
+  - whether the module performs it (`handled`) or opening the view is the whole action;
+  - requirements (signed in, online, a selected record) and the server role the module checks;
+  - confirmation and safety class (`safe`, `reversible`, `destructive`, `external`);
+  - supported modes, default and supported placements, shortcut and controller eligibility, offline availability and search keywords.
+
+  Every placement calls `executeAction`. It checks availability, confirms when needed, opens the module's view and leaves a short-lived pending request. The module takes the request with `useActionHandler(ids, fn)` (`useActions.ts`), or `ActionDispatcher` clicks its `data-action` button. Either way, the module's own editor, validation, confirmation and permissions run unchanged. Global actions (music transport, quick capture; `globalActions.ts`) call the same services as the mini player. Nothing executes because a layout is loaded, previewed or rearranged.
+- **Widgets** (`widgetRegistry.ts`) — keeps the existing Home, Quick Glance and Today widget IDs. Each entry records its data needs, hosts (Quick Glance, Home, Today, Computer inspector, Game Menu, the future Custom editor), size range, resizability, refresh, offline support, required service, and empty and unavailable states.
+- **Settings** (`settingsRegistry.ts`) — 104 registered settings. Each records its ID, owner (a module or the app), Settings Center category, label, description, control and its validation, scope, platforms, modes, owner permission, dependencies and related modules. It also records whether it may be exposed locally and where, its search keywords, and a reader and writer for the one underlying value (`AppSettings` or device prefs). Settings the generic control cannot edit (calendar layers, theme designer, music audio) are `panel` settings that open their dedicated page. Configuration not yet registered stays in the legacy Settings sections the Settings Center embeds.
+- **Module surfaces** (`moduleSurfaces.ts`) — the sections, statistics and actions of a module screen that a user can show, hide, move and reorder (`tasks.section.upcoming`, `shopping.action.scan`). Each records its tier (`primary`, `recommended`, `detailed`, `power`), allowed placements, the registered action it runs, whether it is essential, and the presentations whose screens render it. Only rendered elements are registered: at 5.1.5 these are the six purpose-designed Phone screens (44 elements). There is no separate sections registry. The Game Menu module band and the Computer module toolbar show the module's handled actions, and module tabs keep their own state. A shared section model, so that a Computer rail and Game Menu section tiles follow a module's tabs, is future work for the modules that need it.
 - **Presentations** — per module and mode: implementation status, navigation, primary workflow, default visible and hidden controls, settings exposure, placements, screen sizes, input methods, customization, previews, limitations and the comparison text. It is the single capability ledger behind the Layout Explorer, the coverage ledger and `LAYOUT_COMPARISON.md`.
 
 ## 6. Customization
 
-Per module, mode and context: visibility of every registered action, section, widget, panel, filter and settings shortcut; individual settings exposed locally; settings exposure (`hidden`, `shortcut`, `menu`, `sheet`, `tab`, `panel`, `inline`, `header`); placement of actions among their supported placements (`header`, `primaryToolbar`, `secondaryToolbar`, `fab`, `bottomNav`, `contextMenu`, `overflowMenu`, `sidebar`, `dashboard`, `detailPanel`, `inline`, `quickActions`, `secondaryPage`); order within a placement; a module-specific preset (`clean`, `recommended`, `compact`, `detailed`, `power`). Presets are data in the presentation registry. User changes are stored as differences from the preset, so the preset's defaults are never lost.
+Customization is stored per module, mode and device. It covers:
 
-Essential controls (`essential: true`: Settings access, navigation, record editing entry points, alarm dismissal, safety warnings, confirmation dialogs) cannot be hidden; the customization UI shows them as locked with the reason. Resetting presentation never touches business settings, data or integrations.
+- **Module surface elements:** visibility, placement among their allowed placements, and order within a placement. At 5.1.5 these are the sections and actions of the six purpose-designed Phone screens.
+- **The preset:** `clean`, `recommended`, `compact`, `detailed` or `power`.
+- **Settings exposure**, with the settings chosen to expose locally. The choices offered are `hidden`, `shortcut` (the default), `sheet` and `inline`. `menu`, `tab`, `panel` and `header` are valid stored values reserved for later presentations; they are not offered while they would only open the same sheet.
+
+User changes are stored as differences from the preset, so the preset's defaults are never lost. The placement vocabulary (`header`, `primaryToolbar`, `secondaryToolbar`, `fab`, `bottomNav`, `contextMenu`, `overflowMenu`, `sidebar`, `dashboard`, `detailPanel`, `inline`, `quickActions`, `secondaryPage`) is shared with Custom Mode (2.6). An element only lists the placements its screen renders.
+
+Essential elements (`essential: true`, at 5.1.5 each redesigned module's create action) can be moved but not hidden. The customization UI shows them locked with the reason. Settings access, navigation, record editing, alarm dismissal, safety warnings and confirmation dialogs are not registered as surface elements, so no customization can hide them. Resetting presentation never touches business settings, data or integrations.
 
 ## 7. Settings Center
 
@@ -134,7 +147,19 @@ The preview starts only inside a same-origin frame. The Explorer removes a frame
 
 ## 9. Design system
 
-Shared tokens (`src/styles/tokens.css`), shared input controls (`Fields.tsx`), shared Phone pieces (`PhoneLayout.tsx`) and the composition primitives in `src/components/Presentation/` (section rail, section tiles, split panes with keyboard-accessible resizers, inspector, toolbar, action menu, settings access, dashboard grid). Consistency means shared typography, spacing, icons, focus rings, feedback, empty, loading and error states; it does not mean identical layouts. Primary mobile actions target 44–48 px. Motion respects `prefers-reduced-motion` and the app's reduced-motion setting.
+The shared pieces:
+
+- **Foundations:** shared tokens (`src/styles/tokens.css`) and shared input controls (`Fields.tsx`).
+- **Phone Mode** (`src/components/Common/`):
+  - **`PhoneLayout.tsx`** (2.2): module stage, floating primary action, form sheets, disclosures, protected dialogs and Back.
+  - **PhoneKit** (2.4, `PhoneKit.tsx` with `src/styles/phoneKit.css`): the parts of the purpose-designed phone screens. These are the toolbar with its status line, tools and one module menu; sections and item rows with a one-tap check or Done; focused detail sheets; search; day labels; and `useModuleSurface` / `menuEntriesFor` for module customization. `useModuleSettingsEntry` (`ModuleSettingsAccess.tsx`) gives each module one Settings entry.
+- **Game Menu and Computer:**
+  - **shells** (`src/components/Shell/`): `GameMenuShell.tsx`, `ComputerShell.tsx` and `ShellParts.tsx` (recovery navigation, banners), plus `ShellWidgets.tsx`, `ContextMenu.tsx`, `spatialFocus.ts` and `useGamepad.ts`;
+  - **module frames** (`ModuleFrames.tsx`): the Game Menu module band and the Computer workspace frame (toolbar, inspector with widgets, resizable panel).
+
+How each phone screen is redesigned and the status of every view: [UI/UX redesign ledger](UI_REDESIGN_LEDGER.md).
+
+Consistency means shared typography, spacing, icons, focus rings, feedback, and empty, loading and error states. It does not mean identical layouts: each redesigned module arranges these parts around its own work. Primary mobile actions target 44–48 px. Motion respects `prefers-reduced-motion` and the app's reduced-motion setting.
 
 ## 10. Rules for new work
 

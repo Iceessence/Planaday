@@ -143,6 +143,16 @@
   font-weight: 600;
 }
 
+/* Prompt 2.4: a module embedded in All-in-One keeps its primary action, but in place at the end of its section. Only
+   Today's (All-in-One's own primary action) floats, so expanded sections never stack their buttons in one spot. */
+[data-aio-embedded] .dp-phone-fab {
+  position: static;
+  align-self: flex-end;
+  height: 44px;
+  margin: 4px 0 0;
+  box-shadow: none;
+}
+
 /* ---------- Progressive disclosure ---------- */
 
 .dp-phone-disclosure {

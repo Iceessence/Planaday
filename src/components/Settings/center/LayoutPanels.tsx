@@ -14,7 +14,7 @@ import {
   LAYOUT_CATEGORIES, LAYOUT_MODULES, searchLayoutModules, type LayoutCategoryId, type LayoutModuleId,
 } from '../../../core/layout/layoutModules';
 import {
-  exportLayoutProfile, importLayoutProfile, LAYOUT_SOURCE_LABELS, PLACEMENTS, PRESETS, recommendLayouts, SETTINGS_EXPOSURES,
+  exportLayoutProfile, importLayoutProfile, LAYOUT_SOURCE_LABELS, OFFERED_SETTINGS_EXPOSURES, PLACEMENTS, PRESETS, recommendLayouts, SETTINGS_EXPOSURES,
   type LayoutChangePlan, type LayoutDeviceClass, type ModuleCustomization, type PresetId, type SettingsExposure,
 } from '../../../core/layout/layoutPrefs';
 import { useLayout } from '../../../core/layout/useLayout';
@@ -273,7 +273,8 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
       )}
 
       <SelectInput label="Settings inside this module" value={exposure}
-        options={SETTINGS_EXPOSURES.map(item => ({ value: item.id, label: `${item.label} — ${item.description}` }))}
+        options={SETTINGS_EXPOSURES.filter(item => OFFERED_SETTINGS_EXPOSURES.has(item.id) || item.id === exposure)
+          .map(item => ({ value: item.id, label: `${item.label} — ${item.description}` }))}
         onChange={next => save({ ...customization, settingsExposure: next as SettingsExposure })} />
       {exposable.length > 0 && exposure !== 'hidden' && exposure !== 'shortcut' && (
         <fieldset className="dp-stack" style={{ gap: 4, border: 0, padding: 0, margin: 0 }}>

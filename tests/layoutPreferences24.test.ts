@@ -6,7 +6,7 @@ import { LAYOUT_CATEGORIES, LAYOUT_MODULES, layoutModuleForView, searchLayoutMod
 import {
   BUILTIN_LAYOUT_PROFILES, buildLayoutInput, createProfileFromCurrent, emptyLayoutContext, exportLayoutProfile,
   importLayoutProfile, layoutContextKey, moduleInherits, normalizeCustomization, normalizeDeviceLayout,
-  normalizeLayoutProfiles, planApplyProfile, planLayoutChange, planRestorePrevious, recommendLayouts,
+  normalizeLayoutProfiles, OFFERED_SETTINGS_EXPOSURES, planApplyProfile, planLayoutChange, planRestorePrevious, recommendLayouts,
   resolveCustomization, resolveModuleLayout, resolveShellLayout, type LayoutResolutionInput,
 } from '../src/core/layout/layoutPrefs';
 import { isDeliveredPresentationMode } from '../src/core/presentationMode';
@@ -207,6 +207,16 @@ describe('Prompt 2.4 contexts, validation and profiles', () => {
         expect(list.every(item => ['simple', 'advanced', 'phone', 'game_menu', 'computer'].includes(item.mode))).toBe(true);
         expect(list.filter(item => !isDeliveredPresentationMode(item.mode)).every(item => ['game_menu', 'computer'].includes(item.mode))).toBe(true);
       }
+    }
+  });
+});
+
+describe('settings exposure choices (UX-24-F3)', () => {
+  it('offers only the exposures modules render as described, and keeps reserved stored values', () => {
+    expect([...OFFERED_SETTINGS_EXPOSURES].sort()).toEqual(['hidden', 'inline', 'sheet', 'shortcut']);
+    for (const reserved of ['menu', 'tab', 'panel', 'header'] as const) {
+      expect(OFFERED_SETTINGS_EXPOSURES.has(reserved)).toBe(false);
+      expect(normalizeCustomization({ settingsExposure: reserved })?.settingsExposure).toBe(reserved);
     }
   });
 });
