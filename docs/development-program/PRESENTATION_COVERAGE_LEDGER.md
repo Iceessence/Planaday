@@ -1,6 +1,7 @@
 # Presentation Coverage Ledger
 
-**Version:** 1 (Prompt 2.2, release 5.1.3)  
+**Version:** 2 (status note updated at Prompt 2.4-F1, release 5.1.6; baseline matrix from 5.1.3)  
+**Revised schedule note (`5.1.6`):** Simple, Advanced, Phone, Game Menu, and Computer are implemented (`6` purpose-designed Phone screens, `5` dedicated 2.1 screens, `51` fitted 2.2/5.1.4 layouts — unchanged in `5.1.6`). Under the December 6, 2026 revised Prompt 02 schedule (`phases/02.md`), all 62 routed views undergo full five-mode redesign across `2.4.1`–`2.4.9` (Gate 1), Minimalist across `2.5.1`–`2.5.4` (Gate 2), Custom Mode across `2.6.1`–`2.6.6` (Gate 3), and final seven-mode integration in `2.7.1`–`2.8` (Gate 4, `5.2.0`).  
 **Regenerate the per-screen table:** `npm run inventory:inputs -- --screens` (add `--json` for every file and count)  
 **Sources:** [`scripts/lib/screenCoverage.mjs`](../../scripts/lib/screenCoverage.mjs), [`src/core/phoneModeMatrix.ts`](../../src/core/phoneModeMatrix.ts), [`src/App.tsx`](../../src/App.tsx)  
 **Guards:** [`tests/phoneModeModules22.test.tsx`](../../tests/phoneModeModules22.test.tsx), [`tests/inputPolicyGuard22.test.ts`](../../tests/inputPolicyGuard22.test.ts)  

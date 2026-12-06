@@ -1,5 +1,27 @@
 # Performance baseline
 
+## Prompt 2.4-F1 core calculation and CI timings (5.1.6)
+
+Measured December 6, 2026 on Windows 11 x64 (`tsx` micro-benchmarks on release commit `d50818a`, host-side, not physical Android hardware). Event-driven native Android scheduling (`PlanadayUpcomingAlarmNotifier` scheduling a single `AlarmManager.RTC` transition at `nextUpcomingTransitionMs`) replaces the legacy 30-second foreground JS `setInterval` for slot `910004` whenever `hasNativeAlarmLedger()` is true.
+
+| Benchmark | Workload | `p50` | `p95` |
+| --- | --- | ---: | ---: |
+| `computeUpcomingAlarmsInWindow` | 500 alarms, 12-hour window, `includeSkipped: true` | **1.202 ms** | **2.205 ms** |
+| `skipAlarmOccurrencePayload` | Single occurrence skip payload construction | **0.006 ms** | **0.012 ms** |
+| `computeRoomHealthSummary` | 1,000 chores, 12 rooms, 4 units (`days`/`weeks`/`months`/`years`) | **1.264 ms** | **1.462 ms** |
+| `addCalendarIntervalIso` | 10,000 UTC calendar operations (`Jan 31` anchor clamping) | **4.754 ms** | **4.988 ms** |
+| `planChoreSnooze` | 1,000 chores (global + per-chore overrides) | **1.331 ms** | **1.733 ms** |
+
+- **Production bundle (`5.1.6`):** `dist/assets` = `45` files (`7,031,145` B total; lazy `TimeSuiteSettings` chunk `12,287` B). Passes `npm run verify:bundle` with `0` errors.
+- **Native CI run (`47707297433` on `d50818a`):** `preflight` `6 s`, `windows-helper-tests` `91 s`, `linux-tests` `127 s`, signed `android-apk` (`5231`) `154 s`, `windows-tests` `226 s`, `desktop-windows` `258 s`.
+- **Docker CI timings (`npm run ci:timings`, 37 baselines / 8 shards):**
+  - Candidate push `47707297351` (`d50818a`): **240 s wall**, `32 min` runner, `12` jobs (`5.1.5` upgrade measured **`9.29 s`**).
+  - Accepted candidate publish `47709168524` (`f067d27`, reusing `47707297351`): **72 s wall**, `4 min` runner, `4` jobs.
+  - Metadata push runs: `47709147570` (`f067d27`, `257 s` wall), `47709723452` (`9ce6750`, `266 s` wall).
+  - Verified promotion `47709822812`: **42 s**.
+  - Rolling medians reported by `npm run ci:timings`: Docker push `266.5 s` wall (`29 min` runner, `n = 10`); Docker `workflow_dispatch` publish `64.5 s` wall (`4 min` runner, `n = 2`).
+- **Not measured here:** Real Android physical-device Doze / overnight battery impact remains pending owner physical-device testing.
+
 ## Prompt 2.4 presentation, bundle and startup comparison (5.1.5 vs published 5.1.4)
 
 Measured December 6, 2026 on Windows 11 x64 in isolated headless Chrome profiles over loopback HTTP using [`scripts/bench-presentation.mjs`](../../scripts/bench-presentation.mjs) against the published `5.1.4` production build and the `5.1.5` production build on identical built-in sample data (`16` records) and a scaled collection (`4,687` records spread across 4 months + a 600-paragraph note). These are host-side browser measurements, not physical Android or Windows hardware baselines.

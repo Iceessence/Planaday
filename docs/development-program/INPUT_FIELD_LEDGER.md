@@ -1,4 +1,4 @@
-# Planaday Input Field Audit Ledger (Prompt 2.1 -> 2.3)
+# Planaday Input Field Audit Ledger (Prompt 2.1 -> 2.4-F1)
 
 **Created in:** Prompt 2.1 (Checkpoint G)  
 **Shared controls:** [`src/components/Common/Fields.tsx`](../../src/components/Common/Fields.tsx)  
@@ -38,19 +38,19 @@ Trace: `DOM input event -> onChange handler -> numeric coercion -> state/DB writ
 
 Measured with the shared scanner in [`scripts/lib/inputInventory.mjs`](../../scripts/lib/inputInventory.mjs) (`npm run inventory:inputs`; `-- --open` lists open findings, `-- --json` prints every row). The scanner covers every `.tsx` file under `src/`. The baseline column is the same scanner run over the 5.1.2 release source, so both columns count the same things. [`tests/inputPolicyGuard22.test.ts`](../../tests/inputPolicyGuard22.test.ts) runs the scanner over the repository in CI and fails on any open finding.
 
-| Metric | 5.1.2 (after Prompt 2.1) | After Prompt 2.2 | Target |
-| --- | ---: | ---: | ---: |
-| Source files scanned | 121 | 122 | All of `src/` |
-| Files with editable fields | 97 | 97 | — |
-| Files with an open finding | 44 | **0** | 0 |
-| Shared `Fields.tsx` control instances | 54 | **209** | Every numeric and structured field |
-| Buffered text editors (`SafeInput`, `SafeTextarea` tags) | 31 | **67** | Every persisted free-text field |
-| Raw `<input type="number">` (including a computed type that can become `number`) | 155 | **0** | 0 |
-| Keystroke numeric coercions (`Number(e.target.value) \|\| fallback`) | 95 | **0** | 0 |
-| Text or number fields that write a record or setting on every keystroke (directly or through a same-file helper) | 63 | **0** | 0 |
-| Plain text inputs / textareas (local state, search, filters, dialog drafts) | 461 / 28 | 433 / 22 | — |
-| Documented exceptions (see section 6): selects / pickers / toggles / range sliders / file pickers | 348 / 97 / 254 / 56 / 58 | 348 / 98 / 254 / 56 / 58 | Counted, never flagged |
-| Static guard allowlist entries | 29 files | **0** | 0 |
+| Metric | 5.1.2 (after Prompt 2.1) | After Prompt 2.2 | 5.1.6 (after Prompt 2.4-F1) | Target |
+| --- | ---: | ---: | ---: | ---: |
+| Source files scanned | 121 | 122 | **148** | All of `src/` |
+| Files with editable fields | 97 | 97 | **111** | — |
+| Files with an open finding | 44 | **0** | **0** | 0 |
+| Shared `Fields.tsx` control instances | 54 | **209** | **243** (`+5` vs `5.1.5`) | Every numeric and structured field |
+| Buffered text editors (`SafeInput`, `SafeTextarea` tags) | 31 | **67** | **67** | Every persisted free-text field |
+| Raw `<input type="number">` (including a computed type that can become `number`) | 155 | **0** | **0** | 0 |
+| Keystroke numeric coercions (`Number(e.target.value) \|\| fallback`) | 95 | **0** | **0** | 0 |
+| Text or number fields that write a record or setting on every keystroke (directly or through a same-file helper) | 63 | **0** | **0** | 0 |
+| Plain text inputs / textareas (local state, search, filters, dialog drafts) | 461 / 28 | 433 / 22 | Checked by CI guard | — |
+| Documented exceptions (see section 6): selects / pickers / toggles / range sliders / file pickers | 348 / 97 / 254 / 56 / 58 | 348 / 98 / 254 / 56 / 58 | Counted, never flagged | Counted, never flagged |
+| Static guard allowlist entries | 29 files | **0** | **0** | 0 |
 
 Earlier 2.1 estimates (about 195 raw number inputs and 130 coercions at 5.1.1) came from a narrower line-based count over `src/modules` and `src/components`. The table above supersedes them.
 

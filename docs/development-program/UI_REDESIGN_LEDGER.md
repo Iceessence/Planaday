@@ -35,7 +35,9 @@ A view counts as purpose-designed only when all four of these hold:
 
 The Layout Explorer and [LAYOUT_COMPARISON.md](LAYOUT_COMPARISON.md) only describe a phone redesign where one exists. Every other module's Phone description still says what the fitted screen does.
 
-## 1. Status at 5.1.5
+## 1. Status at 5.1.5 / 5.1.6 (`2.4-F1`)
+
+*(Unchanged in `5.1.6` / Prompt `2.4-F1`, which intentionally delivered immediate functional Alarm & Chores improvements without starting the revised 5-mode visual redesign batches `2.4.1`–`2.4.9`. All 62 routed views map once across `2.4.2`–`2.4.8` in [`phases/02.md`](phases/02.md#consolidated-prompt-02-sub-prompts).)*
 
 | Status | Views | Meaning |
 | --- | --- | --- |

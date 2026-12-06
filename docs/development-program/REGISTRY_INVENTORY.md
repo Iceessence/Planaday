@@ -1,6 +1,6 @@
 # Registry Inventory
 
-**Version:** 1 (Prompt 2.4, release 5.1.5)
+**Version:** 2 (Prompt 2.4-F1, release 5.1.6; initialized in Prompt 2.4, release 5.1.5)
 **Location:** [`src/core/registry/`](../../src/core/registry/), [`src/core/layout/`](../../src/core/layout/), [`src/core/presentationMode.ts`](../../src/core/presentationMode.ts), [`src/core/phoneModeMatrix.ts`](../../src/core/phoneModeMatrix.ts)
 **Guards:**
 - [`tests/registry24.test.ts`](../../tests/registry24.test.ts)
@@ -14,7 +14,7 @@
 
 Prompt 2.4 gives every action, widget, setting, customizable screen part and presentation one stable, namespaced ID. Layouts, preferences, profiles, shortcuts and tests store and refer to these IDs, never to component instances or translated labels. Rename a label freely; never rename an ID.
 
-Counts are taken from the registries at the 5.1.5 release source. The guards fail when a registry and the screens that use it disagree.
+Counts updated for the `5.1.6` release source (`d50818a`; `+1` action `time.upcomingAlarms` and `+9` centralized settings covering Chores default repeat/snooze and Time Suite upcoming-alarm/advance-reminder controls). The guards fail when a registry and the screens that use it disagree.
 
 ## 1. Summary
 
@@ -23,9 +23,9 @@ Counts are taken from the registries at the 5.1.5 release source. The guards fai
 | Presentation modes | `presentationMode.ts` | 7: Simple, Advanced, Phone, Game Menu, Computer delivered; Minimalist, Custom planned | A mode and whether it can be selected. Planned modes are reserved IDs that no selector, profile or import can activate. |
 | Layout modules | `layout/layoutModules.ts` | 59 modules covering the 62 routed views | The unit a layout, customization and settings page belong to (for example, `time_suite` covers Alarms, Clock, Timers and Stopwatch) |
 | Phone matrix | `phoneModeMatrix.ts` | 62 views (6 marked `redesigned`) | How each view is presented in Phone Mode, and whether it has a purpose-designed phone screen |
-| Actions | `registry/actionRegistry.ts` | 54 actions in 45 modules, plus 5 global handlers (`globalActions.ts`) | A command with one ID wherever it is placed |
+| Actions | `registry/actionRegistry.ts` | **55** actions in 45 modules (`+1` in `5.1.6`: `time.upcomingAlarms`), plus 5 global handlers (`globalActions.ts`) | A command with one ID wherever it is placed |
 | Widgets | `registry/widgetRegistry.ts` | 19 widgets in 11 modules | A glanceable card that a host can show |
-| Settings | `registry/settingsRegistry.ts` | 104 settings: 36 application-wide, 68 owned by 13 modules | One stored value with its control, scope and placements |
+| Settings | `registry/settingsRegistry.ts` | **113** settings (`+9` in `5.1.6`: Chores default repeat/snooze & Time Suite upcoming/advance controls) | One stored value with its control, scope and placements |
 | Settings Center categories | `registry/settingsCenterCategories.ts` | 23 categories in 5 groups | A page of the Settings Center, with its deep link `#settings/<category>` |
 | Module surfaces | `registry/moduleSurfaces.ts` | 44 elements in 6 modules | A section, statistic or action of a module screen that a user can show, hide, move or reorder |
 | Presentation comparison | `registry/presentationRegistry.ts` | 7 mode profiles, 16 aspects, 11 comparison groups, 59 modules | The facts the Layout Explorer and [LAYOUT_COMPARISON.md](LAYOUT_COMPARISON.md) show |

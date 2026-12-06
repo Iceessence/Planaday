@@ -1,0 +1,102 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-06T22:28:54.536Z",
+ "version": "5.1.6",
+ "head": "9ce6750a454adfea7d331d290566de1e3dce8879",
+ "originMain": "9ce6750a454adfea7d331d290566de1e3dce8879",
+ "dirty": true,
+ "source": "d50818a2ffb93291a7917c5e18463b836209d05a",
+ "acceptance": {
+  "schema": 1,
+  "version": "5.1.6",
+  "sourceCommit": "d50818a2ffb93291a7917c5e18463b836209d05a",
+  "prompt": "2.4-F1",
+  "checks": {
+   "android": {
+    "status": "passed",
+    "evidence": "Run 47707297433 signed build 5231 with permanent certificate b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9, minSdk 23, compileSdk 37, targetSdk 37, non-debuggable, APK SHA-256 417cc6abd00746eb2edc67415534174f62ba0d4fdcebc8c0ffe5e8464571089c (6,287,117 B). Upgraded in place from published 5.1.5 (5227) on disposable Android 17 AOSP emulator (API 37, 320x640 logical viewport, x86_64) preserving firstInstallTime (2026-12-06 14:13:21), http://localhost origin, IndexedDB v30, Phone Mode presentation, legacy 30-day UI-seeded chore (Android 30d Sentinel, intervalDays=30 with intervalUnit absent), and 3 everyday alarms (+2h/+4h/+6h) with zero quarantine warnings, 0 Planaday crashes, and 0 WebView runtime errors. Verified via dumpsys notification --noredact that the legacy 5.1.5 slot 910004 notification was automatically cleared on upgrade and replaced by silent grouped summary 931000 (channel planaday_status, group com.dayplana.planner.UPCOMING_ALARMS) plus 3 independent silent child notifications with native Skip this one actions. Verified native NATIVE_ALARM_SKIP_OCCURRENCE on the +6h alarm reduced child cards 3->2, kept the +2h alarm armed at the same timestamp, advanced the +6h alarm to the next day while keeping it enabled, and synced immediately to the live WebView Upcoming Alarms view (0 px overflow). Verified optional pre-alarm advance reminder posted with Skip this one action, cleared immediately on snooze (1->0) while showing Snoozed child card, and cleared immediately on NATIVE_ALARM_DISMISS (1->0). Verified app-closed (am force-stop) native Skip this one broadcast on the +4h alarm persisted in Format 3 ledger and reconciled into IndexedDB on reopen without resurrection (midSkippedInIdb=true, midStillEnabled=true, midNextAtMsAdvanced=true), and MY_PACKAGE_REPLACED rearm kept legacy slot 910004 cleared. Verified real Android numeric IME activation (mInputShown=true, inputType=0x4002), backspace clear-to-empty, Biweekly Sheets 516 creation (every 2 weeks, custom 1 month snooze, 0 px overflow), detail sheet showing dynamic Snooze 1 month and Custom snooze buttons, and Software Updates showing Installed 5.1.6 build 5231. Note: OS shade screencap was omitted because emulator SwiftShader TaskSnapshotPer/screencap aborts on hasReadColorBufferDma; native notification state was audited via dumpsys notification --noredact. Physical-device acceptance follows publication and is pending."
+   },
+   "windows": {
+    "status": "passed",
+    "evidence": "Run 47707297433 portable Planaday 5.1.6.exe (Electron 45.6.1, SHA-256 e0d83cba54451bac0d1b93e4d70464e9b10cfe96f7620207963e791b4d23ff88, 113,051,287 B) verified on Windows 11 x64 in an isolated disposable profile upgraded in place from published 5.1.5. Preserved storage origin http://127.0.0.1:41932, IndexedDB v30, desktop bridge version 5.1.6, module layout override (music=computer), 4 UI-created records and 4 pending outbox entries, onboarding=false, zero quarantine warnings, 0 px horizontal overflow, and 0 runtime errors. Preserved Legacy 30d Sentinel verbatim at intervalDays=30 with intervalUnit absent (displayed as every 30 days, not converted to 1 month). Verified Upcoming Alarms (next 12h) view displays honest Windows/web platform note, skips only the later (+5h) alarm while keeping earlier (+2h) active, supports Undo skip restoring the skipped occurrence, and persists a re-applied skip across full process restart while keeping the repeating alarm enabled. Verified creating Quarterly Filter 516 (3 months, live preview Repeats every 3 months - Next after first due: Sat, Mar 6, 2027, custom 1 week snooze override), dynamic quick-snooze button labels (Snooze 1 week vs Snooze 2 days), custom snooze panel opening, quick-snoozing Legacy 30d Sentinel to 2026-12-08 with (snoozed) badge, centralized Settings Center module settings (Chores and Clock/Time), Computer mode Chores layout (0 px overflow), and full cold-restart persistence of all Prompt 2.4-F1 fields. Owner desktop profile was untouched; physical-device acceptance follows publication and is pending."
+   },
+   "integrations": {
+    "status": "passed",
+    "evidence": "Automated suite passed 1,283 tests (6 opt-in Windows helper tests skipped in standard jobs; Windows helper job passed in CI run 47707297433) across 131 files (+19 tests across 2 new test files plus expanded Java native ledger Format 2->3 and release engineering tests vs 5.1.5), covering Prompt 2.4-F1 rolling 12-hour upcoming alarms, per-occurrence skip/undo, LWW multi-device skip merge, Format 3 native ledger upgrade/pendingSkips/KIND_ADVANCE/timezone retention, pure UTC calendar arithmetic for days/weeks/months/years (month-end clamping, leap years, fixed anchor-day preservation, zero 30d/365d approximations), Room Health true calendar cycle lengths, global default and per-chore snooze override resolution, idempotent requestId deduplication, record validation and safe repair, and centralized Settings Center/action registries. Input inventory passed across 148 files (111 with fields): 243 shared controls (+5), 67 buffered, 0 raw number inputs, 0 anti-patterns, and 0 keystroke writes. Production build and bundle verification passed (45 dist/assets, 7,031,145 B, production update trust only, 0 errors). Core performance benchmarks (tsx): computeUpcomingAlarmsInWindow (500 alarms) p50 1.202 ms / p95 2.205 ms; skipAlarmOccurrencePayload p50 0.006 ms / p95 0.012 ms; computeRoomHealthSummary (1,000 chores, 12 rooms, 4 units) p50 1.264 ms / p95 1.462 ms; addCalendarIntervalIso (10,000 ops) p50 4.754 ms / p95 4.988 ms; planChoreSnooze (1,000 chores) p50 1.331 ms / p95 1.733 ms. Docker verify-only candidate run 47707297351 passed 3,044 of 3,044 isolated assertions (3,020 distinct + 24 candidate identity checks) across all 37 historical baselines in 8 shards with 0 failures (5.1.5 measured 9.29 s). Production server, Navidrome, Home Assistant, physical devices, screen readers, and overnight battery tests were not executed; owner physical-device acceptance follows publication and is pending."
+   }
+  },
+  "native": {
+   "run": 47707297433,
+   "attempt": 1,
+   "artifacts": {
+    "Planaday-Android-Signed-Release-APK": {
+     "id": 16012475279,
+     "digest": "sha256:98829126607dbaec27c405e111319b02e8a72f24c85f3f2e0363b7e55d474047"
+    },
+    "Planaday-Windows-Desktop-App": {
+     "id": 16012395560,
+     "digest": "sha256:d996e2475c59b4a9dc041a2133d13b5d9345e8187bb4d68eac4caef591b87fcd"
+    }
+   }
+  },
+  "docker": {
+   "run": 47707297351,
+   "attempt": 1,
+   "artifacts": {
+    "docker-candidate": {
+     "id": 16011342334,
+     "digest": "sha256:fedc5986f8f7e830057891ab41b4b319803881ed6ed5e04b0702a99ac46cb498"
+    },
+    "docker-verification-summary": {
+     "id": 16011648724,
+     "digest": "sha256:541233d6b195927d67d6d7c0b28110f3f563afb381be69ac1e31a297452c8482"
+    }
+   }
+  }
+ },
+ "releases": [
+  "v5.1.6-rc.1"
+ ],
+ "native": [
+  {
+   "id": 47707297433,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47707297433",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 47707297351,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47707297351",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 47707297351,
+ "registry": {
+  "versionTag": "sha256:a87f9bef76ceb4f0688e77d1521780d0f37567a43183770a32a847fa9ba85d96",
+  "commitTag": "sha256:a87f9bef76ceb4f0688e77d1521780d0f37567a43183770a32a847fa9ba85d96",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.1.6",
+  "sequence": 12,
+  "expires": "2027-01-05T22:24:14Z"
+ },
+ "channelInput": true,
+ "next": "Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.",
+ "ownerAuthorizationRequired": [
+  "Docker latest or stable promotion",
+  "any production deployment",
+  "moving or replacing a published tag, release or asset"
+ ]
+}

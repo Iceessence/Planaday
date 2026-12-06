@@ -7,7 +7,7 @@
 **Regression matrix:** [`tests/numericRegression22.test.tsx`](../../tests/numericRegression22.test.tsx), [`tests/formIntegration22.test.tsx`](../../tests/formIntegration22.test.tsx)  
 **Phone pieces:** [`src/components/Common/PhoneLayout.tsx`](../../src/components/Common/PhoneLayout.tsx), [`PRESENTATION_COVERAGE_LEDGER.md`](PRESENTATION_COVERAGE_LEDGER.md)
 
-All new forms, settings, dialogs, and migrated modules in Planaday must use the shared controls from `Fields.tsx` rather than ad-hoc `<input type="number">` or keystroke-persisted text inputs.
+All new forms, settings, dialogs, and migrated modules in Planaday must use the shared controls from `Fields.tsx` rather than ad-hoc `<input type="number">` or keystroke-persisted text inputs. As of `5.1.6` (Prompt `2.4-F1`), all 5 new multi-unit recurrence, custom snooze, and upcoming/advance alarm window inputs use shared `IntegerInput` + labeled `<select>` controls (`243` shared instances across `148` scanned files, `0` open findings).
 
 ---
 
