@@ -66,6 +66,7 @@ import { useApp } from '../../core/AppContext';
 import { DEFAULT_MOBILE_NAV_CONFIG } from '../../core/db';
 import { isViewVisibleInInterfaceMode } from '../../core/interfaceMode';
 import { shellPartRef } from '../../core/shellInsets';
+import { hasPhonePrimaryAction } from '../../core/phoneModeMatrix';
 import { ModalDialog } from '../Common/ModalDialog';
 import type { MobileNavLayoutConfig, ModuleId, NavView } from '../../core/types';
 
@@ -508,7 +509,8 @@ export const MobileNav: React.FC = () => {
     [recentViews, activeView],
   );
 
-  const hasDedicatedPhoneFab = presentationMode === 'phone' && (activeView === 'calendar' || activeView === 'alarms');
+  // Prompt 2.2: a view with its own Phone primary action (the matrix names them) replaces the Quick Capture button.
+  const hasDedicatedPhoneFab = presentationMode === 'phone' && hasPhonePrimaryAction(activeView);
 
   return (
     <>

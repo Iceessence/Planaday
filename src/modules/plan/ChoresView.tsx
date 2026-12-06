@@ -18,6 +18,7 @@ import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
 import { SafeInput } from '../../components/Common/SafeTextEditor';
+import { PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 import { ChoreCompletePanel, ChoreHistoryPanel, ChoreReschedulePanel, describeActionFailure, friendlyChoreDate } from './ChoreActionPanels';
 import type { ChorePayload, ItemTitleClickAction, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
 import '../../styles/fields.css';
@@ -27,6 +28,8 @@ const CHORE_PAGE_SIZE = 100;
 
 export const ChoresView: React.FC = () => {
   const { settings, patchSettings, records, logicalToday, activeDate, pushToast } = useApp();
+  const isPhone = usePhoneMode();
+  const [addOpen, setAddOpen] = useState(false);
   const simpleMode = isSimpleMode(settings);
   const showChoreAnalytics = hasAdvancedFeature(settings, 'chore_analytics');
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
@@ -253,8 +256,17 @@ export const ChoresView: React.FC = () => {
     setChoreReminderTime('');
     setChoreNotify(true);
     setMarkImportant(false);
+    setAddOpen(false);
     pushToast('Chore created', { canUndo: true });
   };
+  const resetAddForm = () => {
+    setTitle('');
+    setSupplies('');
+    setFirstDueDate('');
+    setChoreReminderTime('');
+  };
+  // Prompt 2.2: what closing the phone's New chore sheet would lose.
+  const addDirty = Boolean(title.trim() || supplies.trim() || firstDueDate || choreReminderTime);
 
   const handleExportCsv = () => {
     const csv = recordsToCsv(
@@ -425,6 +437,8 @@ export const ChoresView: React.FC = () => {
 
       {/* Room Health & Freshness Decay Bars (Advanced Mode) */}
       {showChoreAnalytics && roomHealth.length > 0 && (
+        <PhoneDisclosure phone={isPhone} label="Room Health"
+          summary={`${roomHealth.length} room${roomHealth.length === 1 ? '' : 's'} · ${roomHealth.reduce((n, rh) => n + rh.overdueCount, 0)} overdue`}>
         <div className="dp-grid-3">
           {roomHealth.map((rh) => (
             <div key={rh.room} className="dp-card dp-stack" style={{ padding: 12, gap: 6 }}>
@@ -482,10 +496,21 @@ export const ChoresView: React.FC = () => {
             </div>
           ))}
         </div>
+        </PhoneDisclosure>
       )}
 
-      {/* Add Chore Form */}
-      <form className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleAdd)}>
+      {/* Add Chore Form. Prompt 2.2 (PHONE-02): on a phone it opens from the New chore button as a sheet with Cancel and
+          Add always in reach; the form, its validation and handleAdd are the same in every mode. */}
+      {isPhone && <PhoneFab label="New chore" showLabel onClick={() => setAddOpen(true)} />}
+      <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="New chore" dirty={addDirty}
+        discardTitle="Discard this chore?" onDiscard={resetAddForm}
+        footer={requestClose => <>
+          <button type="button" className="dp-btn" onClick={requestClose}>Cancel</button>
+          <button type="submit" form="dp-chore-add-form" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid}>
+            <Plus size={15} /> Add chore
+          </button>
+        </>}>
+      <form id="dp-chore-add-form" className="dp-card dp-stack" style={{ padding: 12 }} onSubmit={guardForm('form-1', handleAdd)}>
         <TextInput
           className="dp-chore-field dp-chore-field-wide"
           label="Chore name"
@@ -521,11 +546,13 @@ export const ChoresView: React.FC = () => {
             <input type="date" className="dp-input" value={firstDueDate || logicalToday} onChange={(e) => setFirstDueDate(e.target.value)} />
           </label>
         </div>
+        {!isPhone && (
         <div className="dp-row">
           <button type="submit" className="dp-btn dp-btn-primary" disabled={!title.trim() || !intervalValid}>
             <Plus size={15} /> Add chore
           </button>
         </div>
+        )}
         {showChoreAnalytics && (
         <details className="dp-details">
           <summary>More options (7 Recurrence Modes, Difficulty, Energy, Time, Linked Supplies)</summary>
@@ -609,10 +636,11 @@ export const ChoresView: React.FC = () => {
         ))}
       </div>
       )}
+      </PhoneFormSheet>
 
       {/* Easy Sort & Filter Bar */}
       {showChoreAnalytics ? (
-      <>
+      <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${filtered.length} of ${chores.length}`}>
       <SortFilterBar
         search={choreSearch}
         onSearchChange={setChoreSearch}
@@ -675,7 +703,7 @@ export const ChoresView: React.FC = () => {
           <input type="range" min={5} max={120} step={5} value={maxMinFilter} onChange={(e) => setMaxMinFilter(Number(e.target.value))} />
         </label>
       </div>
-      </>
+      </PhoneDisclosure>
       ) : (
         <div className="dp-row" style={{ gap: 6 }}>
           <input
@@ -1028,7 +1056,10 @@ export const ChoresView: React.FC = () => {
                   </button>
                 </div>
               </div>
+              {/* Prompt 2.2 (PHONE-02): on a phone each action panel opens in a sheet; the panels and their Save and
+                  Cancel are unchanged, and inline everywhere else. */}
               {openPanel?.id === c.id && openPanel.kind === 'complete' && (
+                <PhoneFormSheet phone={isPhone} open onClose={() => setOpenPanel(null)} title={`Complete “${c.title}”`}>
                 <ChoreCompletePanel
                   key={`complete-${c.id}`}
                   chore={c}
@@ -1039,14 +1070,24 @@ export const ChoresView: React.FC = () => {
                   onSaved={onPanelSaved}
                   onCancel={() => setOpenPanel(null)}
                 />
+                </PhoneFormSheet>
               )}
               {openPanel?.id === c.id && openPanel.kind === 'reschedule' && (
+                <PhoneFormSheet phone={isPhone} open onClose={() => setOpenPanel(null)} title={`Reschedule “${c.title}”`}>
                 <ChoreReschedulePanel key={`reschedule-${c.id}`} chore={c} today={logicalToday} onSaved={onPanelSaved} onCancel={() => setOpenPanel(null)} />
+                </PhoneFormSheet>
               )}
               {openPanel?.id === c.id && openPanel.kind === 'history' && (
+                <PhoneFormSheet phone={isPhone} open onClose={() => setOpenPanel(null)} title={`History of “${c.title}”`}
+                  footer={<button type="button" className="dp-btn" onClick={() => setOpenPanel(null)}>Close</button>}>
                 <ChoreHistoryPanel key={`history-${c.id}`} chore={c} today={logicalToday} onSaved={(m) => pushToast(m, { canUndo: true })} />
+                </PhoneFormSheet>
               )}
               {editingChoreId === c.id && (
+                // Prompt 2.2 (PHONE-02): on a phone the chore's settings open in a sheet. Each field still saves on its
+                // own commit exactly as inline, so Done only closes the sheet.
+                <PhoneFormSheet phone={isPhone} open onClose={() => setEditingChoreId(null)} title={`Edit “${c.title}”`}
+                  footer={<button type="button" className="dp-btn dp-btn-primary" onClick={() => setEditingChoreId(null)}>Done</button>}>
                 <div className="dp-stack" style={{ gap: 8, padding: 10, borderRadius: 8, background: 'var(--dp-surface-muted)' }}>
                   <strong style={{ fontSize: '0.82rem' }}>✏️ Edit Chore Settings</strong>
                   <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -1366,6 +1407,8 @@ export const ChoresView: React.FC = () => {
                       <input
                         className="dp-input"
                         style={{ flex: 1, fontSize: '0.82rem', padding: '4px 8px' }}
+                        aria-label="Add checklist step"
+                        enterKeyHint="enter"
                         placeholder="Add checklist step and press Enter…"
                         onKeyDown={(e) => {
                           if (e.key !== 'Enter') return;
@@ -1386,6 +1429,7 @@ export const ChoresView: React.FC = () => {
                   </div>
                   <RelatedRecordsPanel record={c} compact />
                 </div>
+                </PhoneFormSheet>
               )}
               <div className="dp-progress-track">
                 <div

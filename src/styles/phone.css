@@ -1,0 +1,272 @@
+/* Prompt 2.2 (PHONE-02): Phone Mode module layouts.
+ *
+ * Every rule is scoped to :root[data-presentation='phone'] and to the stage around the active view, so Simple,
+ * Advanced, the Windows layouts and every other presentation are unchanged. The pattern of each view comes from
+ * src/core/phoneModeMatrix.ts through ModuleStage (data-phone-layout). Spacing, colours and radii use the theme
+ * tokens, so custom themes apply. The bottom shell (navigation and mini player) is reserved through the measured
+ * --dp-shell-bottom-inset of 2.1, never a fixed number.
+ */
+
+/* ---------- Shared by every pattern ---------- */
+
+:root[data-presentation='phone'] .dp-module-stage {
+  min-width: 0;
+  max-width: 100%;
+  /* Room for the module's primary action above the navigation and the mini player. */
+  padding-bottom: 72px;
+}
+
+/* Paper sheets keep their material but use phone margins instead of the desktop gutter. */
+:root[data-presentation='phone'] .dp-module-stage .dp-paper-sheet {
+  padding: 14px 12px !important;
+  border-radius: var(--dp-radius-md);
+}
+
+/* Multi-column grids become one column; summary tiles stay two across. */
+:root[data-presentation='phone'] .dp-module-stage :is(.dp-grid-2, .dp-grid-3, .dp-grid-4, .dp-chore-form-grid, .dp-custom-settings-grid) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+:root[data-presentation='phone'] .dp-module-stage :is(.dp-kpi-grid, .dp-stats-kpi-grid, .dp-music-kpi-grid) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+/* Rows wrap instead of pushing past the screen; their children may shrink. */
+:root[data-presentation='phone'] .dp-module-stage :is(.dp-row, .dp-between, .dp-row-between) {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+:root[data-presentation='phone'] .dp-module-stage :is(.dp-row, .dp-between, .dp-row-between, .dp-stack) > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Desktop minimum widths written inline (for example minWidth: 220) never force sideways scrolling on a phone; a
+   field that wanted that much room in a row takes the whole row instead. */
+:root[data-presentation='phone'] .dp-module-stage:not([data-phone-layout='tool']):not([data-phone-layout='board']) [style*='min-width'] {
+  min-width: 0 !important;
+}
+
+:root[data-presentation='phone'] .dp-module-stage:not([data-phone-layout='tool']):not([data-phone-layout='board']) :is(.dp-row, .dp-between, .dp-row-between) > [style*='min-width'] {
+  flex: 1 1 100% !important;
+}
+
+/* Cards use the full width with phone padding; long words wrap instead of overflowing. */
+:root[data-presentation='phone'] .dp-module-stage .dp-card {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+:root[data-presentation='phone'] .dp-module-stage h2 {
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+/* Text entry: 16 px text (no zoom on focus) and full width inside its row. Fixed inline widths stay usable. */
+:root[data-presentation='phone'] .dp-module-stage :is(input.dp-input:not([type='checkbox']):not([type='radio']):not([type='range']), select.dp-select, select.dp-input, textarea.dp-input, textarea.dp-textarea) {
+  max-width: 100%;
+  font-size: max(16px, 1rem);
+}
+
+/* Wide tables scroll inside their own box instead of widening the page. */
+:root[data-presentation='phone'] .dp-module-stage table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Sort and filter bars: one scrolling row of chips. */
+:root[data-presentation='phone'] .dp-module-stage .dp-sort-filter-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* Media never exceeds the column. */
+:root[data-presentation='phone'] .dp-module-stage :is(img, video, canvas, svg) {
+  max-width: 100%;
+}
+
+:root[data-presentation='phone'] .dp-module-stage :is(img, video) {
+  height: auto;
+}
+
+/* ---------- Dialogs: every dialog is a bottom sheet on a phone ---------- */
+
+:root[data-presentation='phone'] dialog.dp-dialog:not(.dp-dialog-fullscreen) {
+  width: 100dvw;
+  max-width: 100dvw;
+  max-height: 92dvh;
+  margin-bottom: 0;
+  margin-top: auto;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+:root[data-presentation='phone'] dialog.dp-dialog .dp-dialog-body :is(.dp-grid-2, .dp-grid-3, .dp-grid-4) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+:root[data-presentation='phone'] dialog.dp-dialog .dp-dialog-footer {
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+}
+
+:root[data-presentation='phone'] dialog.dp-dialog .dp-dialog-footer > .dp-btn {
+  flex: 1 1 auto;
+  min-height: 48px;
+}
+
+.dp-phone-form-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* A form shown in a sheet drops its card frame: the sheet is the card. */
+.dp-phone-form-sheet > form.dp-card,
+.dp-phone-form-sheet > .dp-card {
+  border: 0;
+  box-shadow: none;
+  padding: 0 !important;
+  background: transparent;
+}
+
+/* ---------- Primary action ---------- */
+
+.dp-phone-fab.with-label {
+  padding: 0 20px 0 16px;
+  font-weight: 600;
+}
+
+/* ---------- Progressive disclosure ---------- */
+
+.dp-phone-disclosure {
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius-md);
+  background: var(--dp-surface-1, var(--dp-paper));
+}
+
+.dp-phone-disclosure-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.dp-phone-disclosure-label {
+  font-weight: 600;
+}
+
+.dp-phone-disclosure-summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--dp-muted);
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: end;
+}
+
+.dp-phone-disclosure-chevron {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+
+.dp-phone-disclosure.open .dp-phone-disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+.dp-phone-disclosure-body {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dp-phone-disclosure-body[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dp-phone-disclosure-chevron { transition: none; }
+}
+
+/* ---------- list ---------- */
+
+:root[data-presentation='phone'] .dp-module-stage[data-phone-layout='list'] .dp-card {
+  padding: 12px;
+}
+
+/* ---------- dashboard ---------- */
+
+:root[data-presentation='phone'] .dp-module-stage[data-phone-layout='dashboard'] :is(.dp-kpi-card, .dp-stats-kpi) {
+  min-width: 0;
+  padding: 10px;
+}
+
+/* ---------- editor and reader: a readable column ---------- */
+
+:root[data-presentation='phone'] .dp-module-stage:is([data-phone-layout='editor'], [data-phone-layout='reader']) :is(p, li) {
+  line-height: 1.55;
+}
+
+:root[data-presentation='phone'] .dp-module-stage:is([data-phone-layout='editor'], [data-phone-layout='reader']) textarea {
+  min-height: 40dvh;
+}
+
+/* ---------- tool: professional tools on a full-screen canvas ---------- */
+
+:root[data-presentation='phone'] .dp-module-stage[data-phone-layout='tool'] :is(.dp-studio-split, .dp-studio-split-3, .dp-split-pane, .dp-presenter-split, .dp-receipt-review-split) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* The tool's work area pans inside itself, so the page does not scroll sideways. */
+:root[data-presentation='phone'] .dp-module-stage[data-phone-layout='tool'] .dp-phone-tool-canvas {
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+/* Toolbars: one row that scrolls sideways, with touch-sized buttons. */
+:root[data-presentation='phone'] .dp-module-stage .dp-phone-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
+}
+
+:root[data-presentation='phone'] .dp-module-stage .dp-phone-toolbar > * {
+  flex: none;
+}
+
+/* ---------- board ---------- */
+
+:root[data-presentation='phone'] .dp-module-stage[data-phone-layout='board'] .dp-phone-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(86vw, 340px);
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+}
+
+:root[data-presentation='phone'] .dp-module-stage[data-phone-layout='board'] .dp-phone-board > * {
+  scroll-snap-align: start;
+  min-width: 0;
+}

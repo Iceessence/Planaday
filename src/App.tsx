@@ -18,6 +18,8 @@ import { GlobalSearchDialog } from './components/Common/GlobalSearchDialog';
 import { CommandPalette } from './components/Common/CommandPalette';
 import { OnboardingModal } from './components/Settings/OnboardingModal';
 import { RecordInspector } from './components/Common/RecordInspector';
+import { ModuleStage } from './components/Common/PhoneLayout';
+import { parseViewHash } from './core/phoneModeMatrix';
 const TodaySpread = lazy(() => import('./modules/plan/TodaySpread').then((m) => ({ default: m.TodaySpread })));
 import { ZenSheetOverlay } from './modules/time/ZenSheetOverlay';
 const DecorCanvasOverlay = lazy(() => import('./components/Decor/DecorCanvas').then((m) => ({ default: m.DecorCanvasOverlay })));
@@ -184,7 +186,13 @@ const ShellFrame: React.FC = () => {
   const heldAlarmChanges = useLiveQuery(() => db.outbox.filter(op => Boolean(op.alarmRecovery)).count(), [], 0);
   useEffect(() => {
     const syncSettingsHash = () => {
-      if (parseSettingsHash(window.location.hash).isSettings) setActiveView('settings');
+      if (parseSettingsHash(window.location.hash).isSettings) {
+        setActiveView('settings');
+        return;
+      }
+      // Prompt 2.2 (NAV-02): `#view/<id>` opens any registered destination directly (deep links and Phone Mode checks).
+      const view = parseViewHash(window.location.hash);
+      if (view) setActiveView(view);
     };
     syncSettingsHash();
     window.addEventListener('hashchange', syncSettingsHash);
@@ -286,7 +294,7 @@ const ShellFrame: React.FC = () => {
         <main id="dp-main-content" tabIndex={-1} className="dp-content">
           <ModuleBoundary key={`${activeView}:${activeCustomTabId ?? ''}`} area={`View: ${activeView}`} moduleLabel={moduleLabel(activeView)} actions={moduleActions}>
             <Suspense fallback={<div className="dp-card" role="status" style={{ padding: '1.5rem' }}>Loading Planaday studio…</div>}>
-              <ActiveWorkspaceStage />
+              <ModuleStage view={activeView}><ActiveWorkspaceStage /></ModuleStage>
             </Suspense>
           </ModuleBoundary>
         </main>

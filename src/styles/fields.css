@@ -89,3 +89,12 @@
 .dp-multiselect-chips button { min-width: 32px; min-height: 32px; border: 0; background: transparent; color: inherit; cursor: pointer; }
 :root[data-presentation='phone'] .dp-field .dp-input,
 :root[data-presentation='phone'] .dp-field .dp-select { min-height: 44px; font-size: 16px; }
+/* Prompt 2.2: compact sizes for numeric fields that sit inside a row of other controls. The label stays visible
+   (or is kept for assistive technology with hideLabel); only the width of the box changes. */
+.dp-field.dp-field-compact { flex: 0 1 auto; }
+.dp-field.dp-field-compact .dp-field-control > .dp-input { flex: 0 1 auto; width: 7.5rem; }
+.dp-field.dp-field-xs .dp-field-control > .dp-input { flex: 0 1 auto; width: 4.75rem; }
+.dp-field.dp-field-inline { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dp-field.dp-field-inline > .dp-field-label { font-weight: 500; }
+.dp-field.dp-field-inline > .dp-field-error,
+.dp-field.dp-field-inline > .dp-field-hint { flex-basis: 100%; }

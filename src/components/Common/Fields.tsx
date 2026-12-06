@@ -169,12 +169,20 @@ export interface NumericInputProps extends BaseFieldProps, NumberRules {
   format?: (value: number | null) => string;
   /** Show − and + buttons that step by this amount (QuantityInput). */
   step?: number;
+  /**
+   * Prompt 2.2: also commit each valid draft while typing, for live calculators and converters whose result updates as
+   * the user types. The draft is never rewritten while the field is focused, and an empty, partial ("-", "3.") or
+   * out-of-range draft is not committed, so typing behaves exactly as without it.
+   */
+  commitOnChange?: boolean;
+  /** Prompt 2.2: the keyboard to request when the rules alone do not say (for example decimal for a signed integer). */
+  inputMode?: 'numeric' | 'decimal';
 }
 
 /** The one numeric field. Integer, decimal, currency, percentage and quantity inputs are thin variants of it. */
 export const NumericInput: React.FC<NumericInputProps> = props => {
   const { label, hideLabel, hint, required, disabled, readOnly, className, placeholder, name, value, onCommit, onValidityChange, unit,
-    prefix, step, format = (next: number | null) => (next === null ? '' : String(next)), ...rules } = props;
+    prefix, step, commitOnChange = false, inputMode: inputModeOverride, format = (next: number | null) => (next === null ? '' : String(next)), ...rules } = props;
   const { draft, setDraft, editing } = useDraft(value, format);
   const [error, setError] = useState<string | null>(null);
   const report = useRef(onValidityChange);
@@ -214,15 +222,19 @@ export const NumericInput: React.FC<NumericInputProps> = props => {
         <input id={inputId} name={name} className="dp-input dp-numeric-input" value={draft} placeholder={placeholder}
           // A text field: the numeric keyboard of `type="number"` has no minus key on many Android keyboards, and
           // number fields rewrite or drop intermediate text such as "-" and "3.".
-          type="text" inputMode={decimal || negative ? 'decimal' : 'numeric'} autoComplete="off" autoCorrect="off" spellCheck={false}
+          type="text" inputMode={inputModeOverride ?? (decimal || negative ? 'decimal' : 'numeric')} autoComplete="off" autoCorrect="off" spellCheck={false}
           enterKeyHint="done" disabled={disabled} readOnly={readOnly} required={required}
           aria-describedby={describedBy} aria-invalid={invalid || undefined}
           onFocus={() => { editing.current = true; }}
           onChange={event => {
             setDraft(event.target.value);
-            if (error) {
+            if (error || commitOnChange) {
               const parsed = parseNumberInput(event.target.value, rules);
-              if (parsed.ok) { setError(null); report.current?.(true); }
+              if (parsed.ok) {
+                if (error) { setError(null); report.current?.(true); }
+                // A valid draft is committed as typed; the draft itself is left alone while the field is focused.
+                if (commitOnChange && parsed.value !== value) onCommit(parsed.value);
+              }
             }
           }}
           onBlur={event => { editing.current = false; commit(event.currentTarget.value); }}

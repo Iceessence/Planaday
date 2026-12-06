@@ -59,11 +59,11 @@ describe('Prompt 2.1 presentation modes', () => {
     const rendered = new Set([...app.matchAll(/activeView === '([a-z_]+)'/g)].map(match => match[1]));
     expect(rendered.size).toBeGreaterThan(40);
     for (const view of rendered) expect(PHONE_MODULE_MATRIX, view).toHaveProperty(view);
-    const dedicated = Object.entries(PHONE_MODULE_MATRIX).filter(([, entry]) => entry.presentation !== 'responsive').map(([view]) => view).sort();
-    expect(dedicated).toEqual(['alarms', 'calendar', 'chores', 'clock', 'music', 'settings', 'stopwatch', 'timers']);
-    for (const entry of Object.values(PHONE_MODULE_MATRIX)) {
-      expect(entry.presentation === 'dedicated' ? '2.1' : '2.2').toBe(entry.completes);
-    }
+    // The five views 2.1 completed stay dedicated and attributed to 2.1; every other view is completed by 2.2
+    // (tests/phoneModeModules22.test.tsx checks that rollout).
+    const completedIn21 = Object.entries(PHONE_MODULE_MATRIX).filter(([, entry]) => entry.completes === '2.1').map(([view]) => view).sort();
+    expect(completedIn21).toEqual(['alarms', 'clock', 'music', 'stopwatch', 'timers']);
+    for (const view of completedIn21) expect(PHONE_MODULE_MATRIX[view as keyof typeof PHONE_MODULE_MATRIX].presentation).toBe('dedicated');
   });
 });
 

@@ -1,11 +1,21 @@
-// Prompt 2.1 (PHONE-02): the per-module Phone Mode presentation, feature and verification matrix.
+// Prompt 2.1 (PHONE-02) and 2.2: the per-module Phone Mode presentation, feature and verification matrix.
 //
 // Every navigable view is listed (the Record type makes the compiler reject a missing one). Phone Mode always grants
 // the full Advanced capability; this matrix records how each screen is presented in it:
 //
-//   dedicated   a mobile-first screen built on the shared mobile components in this batch
-//   partial     the named part is dedicated; the rest uses the existing responsive layout until 2.2
-//   responsive  the existing responsive layout, with every feature reachable; its dedicated migration is in 2.2
+//   dedicated   a mobile-first presentation: the view's Phone layout pattern (below) plus the module's own Phone
+//               pieces (sheets, primary action, disclosure, cards), verified at phone widths
+//   partial     the named part is dedicated; the rest uses the existing responsive layout
+//   responsive  the existing responsive layout, with every feature reachable
+//
+// Layout patterns (src/styles/phone.css, applied by ModuleStage in Phone Mode only):
+//   list       records as full-width cards in one column; toolbars and chips scroll sideways; forms in sheets
+//   dashboard  summary tiles two across, then stacked sections
+//   editor     a readable full-width writing surface with its tools in a scrolling bar
+//   reader     a readable single column for long text and conversations
+//   tool       a professional tool on a full-screen canvas: panes stack, toolbars scroll, the tool itself pans
+//   board      columns scroll sideways one board column at a time
+//   calendar, clock, music, settings   the dedicated 2.1 layouts of those modules
 //
 // The count of views is whatever this inventory holds; 53 was an earlier tested count, not a limit.
 
@@ -13,78 +23,103 @@ import type { NavView } from './types';
 
 export type PhonePresentation = 'dedicated' | 'partial' | 'responsive';
 
+export type PhoneLayoutPattern =
+  | 'list' | 'dashboard' | 'editor' | 'reader' | 'tool' | 'board' | 'calendar' | 'clock' | 'music' | 'settings';
+
 export interface PhoneModuleEntry {
   presentation: PhonePresentation;
-  /** What is dedicated now, or what the 2.2 migration covers. */
+  layout: PhoneLayoutPattern;
+  /** What is dedicated, in this module's own words. */
   scope: string;
   /** The sub-prompt that completes this view's Phone presentation. */
   completes: '2.1' | '2.2';
+  /** The view shows its own Phone primary action (PhoneFab), so the shell's Quick Capture button steps aside. */
+  primaryAction?: boolean;
 }
 
-const responsive = (scope = 'Existing responsive layout; dedicated mobile screens in 2.2'): PhoneModuleEntry =>
-  ({ presentation: 'responsive', scope, completes: '2.2' });
+const pending = (layout: PhoneLayoutPattern): PhoneModuleEntry =>
+  ({ presentation: 'responsive', layout, scope: 'Existing responsive layout; dedicated mobile screens in 2.2', completes: '2.2' });
+
+const done = (layout: PhoneLayoutPattern, scope: string, primaryAction = false): PhoneModuleEntry =>
+  ({ presentation: 'dedicated', layout, scope, completes: '2.2', ...(primaryAction ? { primaryAction } : {}) });
 
 export const PHONE_MODULE_MATRIX: Record<NavView, PhoneModuleEntry> = {
-  music: { presentation: 'dedicated', scope: 'Mini player, Now Playing with direct destinations, queue, library rows, downloads, action sheet', completes: '2.1' },
-  alarms: { presentation: 'dedicated', scope: 'Alarm cards and the tap-to-edit sheet with a local draft and persistent Save/Cancel', completes: '2.1' },
-  clock: { presentation: 'dedicated', scope: 'Clock tabs: Alarms, Clock, Timers, Stopwatch, Focus', completes: '2.1' },
-  timers: { presentation: 'dedicated', scope: 'Clock tabs', completes: '2.1' },
-  stopwatch: { presentation: 'dedicated', scope: 'Clock tabs', completes: '2.1' },
-  chores: { presentation: 'partial', scope: 'Location entry (searchable, creatable rooms); the full Chores layout follows in 2.2', completes: '2.2' },
-  calendar: { presentation: 'partial', scope: 'Calendar shell (header, view switcher, content space); event editors follow in 2.2', completes: '2.2' },
-  settings: { presentation: 'partial', scope: 'Nested Settings: section list, then one section at a time with Back; section contents follow in 2.2', completes: '2.2' },
-  all_in_one: responsive(),
-  quick_glance: responsive(),
-  home: responsive(),
-  today: responsive(),
-  digital_planner: responsive(),
-  planner: responsive(),
-  task_calendar: responsive(),
-  tasks: responsive(),
-  history: responsive(),
-  reports: responsive(),
-  events: responsive(),
-  notes: responsive(),
-  thoughts: responsive(),
-  diary: responsive(),
-  learning: responsive(),
-  countdown: responsive(),
-  recipes: responsive(),
-  pantry: responsive(),
-  meals: responsive(),
-  shopping: responsive(),
-  receipts: responsive(),
-  goals: responsive(),
-  habits: responsive(),
-  household: responsive(),
-  people: responsive(),
-  health: responsive(),
-  finance: responsive(),
-  media: responsive(),
-  travel: responsive(),
-  home_assets: responsive(),
-  lab: responsive(),
-  calculator: responsive(),
-  spreadsheets: responsive(),
-  presentations: responsive(),
-  projects: responsive(),
-  game_dev: responsive(),
-  book_writing: responsive(),
-  kanban: responsive(),
-  whiteboard: responsive(),
-  code_studio: responsive(),
-  photo_studio: responsive(),
-  scanner: responsive(),
-  pdf_studio: responsive(),
-  files: responsive(),
-  spaces: responsive(),
-  custom_tab: responsive('User-built custom tabs keep their own layout'),
-  insights: responsive(),
-  rituals: responsive(),
-  automations: responsive(),
-  shared: responsive(),
-  smart_home: responsive(),
-  ai_assistant: responsive(),
-  guide: responsive(),
-  trash: responsive(),
+  music: { presentation: 'dedicated', layout: 'music', scope: 'Mini player, Now Playing with direct destinations, queue, library rows, downloads, action sheet', completes: '2.1' },
+  alarms: { presentation: 'dedicated', layout: 'clock', scope: 'Alarm cards and the tap-to-edit sheet with a local draft and persistent Save/Cancel', completes: '2.1', primaryAction: true },
+  clock: { presentation: 'dedicated', layout: 'clock', scope: 'Clock tabs: Alarms, Clock, Timers, Stopwatch, Focus', completes: '2.1' },
+  timers: { presentation: 'dedicated', layout: 'clock', scope: 'Clock tabs', completes: '2.1' },
+  stopwatch: { presentation: 'dedicated', layout: 'clock', scope: 'Clock tabs', completes: '2.1' },
+  chores: done('list', 'New chore sheet with sticky Cancel/Add and draft protection, searchable creatable rooms (2.1), Room Health and Sort & filter under disclosures, chore settings, completion, rescheduling and history in sheets', true),
+  calendar: { presentation: 'partial', layout: 'calendar', scope: 'Calendar shell (header, view switcher, content space); event editors follow in 2.2', completes: '2.2', primaryAction: true },
+  settings: { presentation: 'partial', layout: 'settings', scope: 'Nested Settings: section list, then one section at a time with Back; section contents follow in 2.2', completes: '2.2' },
+  all_in_one: pending('dashboard'),
+  quick_glance: pending('dashboard'),
+  home: pending('dashboard'),
+  today: pending('dashboard'),
+  digital_planner: pending('tool'),
+  planner: pending('tool'),
+  task_calendar: pending('tool'),
+  tasks: pending('list'),
+  history: pending('list'),
+  reports: pending('dashboard'),
+  events: pending('list'),
+  notes: pending('editor'),
+  thoughts: pending('list'),
+  diary: pending('editor'),
+  learning: pending('list'),
+  countdown: pending('list'),
+  recipes: pending('list'),
+  pantry: pending('list'),
+  meals: pending('list'),
+  shopping: pending('list'),
+  receipts: pending('list'),
+  goals: pending('list'),
+  habits: pending('list'),
+  household: pending('list'),
+  people: pending('list'),
+  health: pending('dashboard'),
+  finance: pending('dashboard'),
+  media: pending('list'),
+  travel: pending('list'),
+  home_assets: pending('list'),
+  lab: pending('tool'),
+  calculator: pending('tool'),
+  spreadsheets: pending('tool'),
+  presentations: pending('tool'),
+  projects: pending('list'),
+  game_dev: pending('tool'),
+  book_writing: pending('editor'),
+  kanban: pending('board'),
+  whiteboard: pending('tool'),
+  code_studio: pending('tool'),
+  photo_studio: pending('tool'),
+  scanner: pending('tool'),
+  pdf_studio: pending('tool'),
+  files: pending('list'),
+  spaces: pending('list'),
+  custom_tab: pending('list'),
+  insights: pending('dashboard'),
+  rituals: pending('list'),
+  automations: pending('list'),
+  shared: pending('list'),
+  smart_home: pending('dashboard'),
+  ai_assistant: pending('reader'),
+  guide: pending('reader'),
+  trash: pending('list'),
 };
+
+/** Kept for later batches that mark a view delivered. */
+export const phoneEntry = done;
+
+/** Prompt 2.2 (NAV-02): `#view/<id>` names a registered destination; anything else is not a view link. */
+export function parseViewHash(hash: string): NavView | null {
+  const match = /^#view\/([a-z_]+)$/.exec(hash.trim());
+  if (!match) return null;
+  const id = match[1] as NavView;
+  return Object.prototype.hasOwnProperty.call(PHONE_MODULE_MATRIX, id) && id !== 'custom_tab' ? id : null;
+}
+
+/** Views that show their own Phone primary action; the shell hides its Quick Capture button on them in Phone Mode. */
+export function hasPhonePrimaryAction(view: NavView): boolean {
+  return PHONE_MODULE_MATRIX[view]?.primaryAction === true;
+}
