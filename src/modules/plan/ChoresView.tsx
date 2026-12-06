@@ -516,7 +516,6 @@ export const ChoresView: React.FC = () => {
           label="Chore name"
           placeholder="e.g. Wash bedsheets"
           value={title}
-          enterKeyHint="done"
           onChange={setTitle}
         />
         <CreatableCombobox
