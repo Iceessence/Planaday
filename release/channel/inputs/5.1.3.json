@@ -1,0 +1,62 @@
+{
+  "version": "5.1.3",
+  "summary": [
+    "Dedicated Phone Mode layouts now cover all 62 routed views with sticky-action sheets, progressive disclosures, list/detail Back navigation, and keyboard-safe dialogs that keep validation errors visible above sheet footers.",
+    "All remaining raw numeric inputs, keystroke coercions and keystroke record/setting writes across 122 source files have been migrated to shared Fields.tsx controls and buffered text editors, enforced by static guards.",
+    "Accessible names were added to 57 icon-only buttons, desktop top-bar wrapping eliminates medium-width overflow, and all existing data, identities, origins, schemas and sync protocol 2 stay unchanged."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.2"
+      ],
+      "windows": [
+        "5.1.2"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2"
+      ]
+    },
+    "notes": [
+      "Signed Android 17 (5.1.2 build 5186 -> 5.1.3 build 5205) and Windows 11 portable (5.1.2 -> 5.1.3) in-place upgrades preserved application identities, storage origins, settings, outbox entries and sentinel records.",
+      "The fail-closed Docker gate passed 2,810 assertions across 34 historical baselines."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "Uses existing application identities, storage origins, IndexedDB/SQLite schemas and sync protocol 2 with no schema changes."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "Pressing Done on a valid numeric field inside a multi-field form (such as Chores) currently triggers standard HTML implicit form submission; mobile IME Done-key refinement is tracked for Prompt 2.3.",
+    "Revoked shared-record cleanup does not yet purge composite or legacy-prefixed recovery draft keys (tracked in KNOWN_ISSUES.md); full native physical keyboard, performance, gesture and notification verification belongs to Prompt 2.3.",
+    "Owner physical-device testing (physical Android keyboard/IME, overnight alarms, hardware audio accessories, off-LAN connections and production server update) is pending."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "On the owner's Android 17 phone and Windows 11 PC, update via Settings → Software Updates, then verify existing data, Phone Mode sheets above the live keyboard, numeric and currency editing, Back/Escape discard guards, and overnight alarms."
+    ]
+  }
+}
