@@ -1,5 +1,5 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarClock, CalendarPlus, Check, Copy, Download, History, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { IsolatedItem } from '../../components/Common/ErrorBoundaries';
@@ -17,7 +17,7 @@ import { isValidIsoDate, latestCompletion } from '../../core/choreEngine';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
+import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
 import { SafeInput } from '../../components/Common/SafeTextEditor';
 import { PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 import { ChoreCompletePanel, ChoreHistoryPanel, ChoreReschedulePanel, describeActionFailure, friendlyChoreDate } from './ChoreActionPanels';
@@ -47,6 +47,14 @@ export const ChoresView: React.FC = () => {
   const [room, setRoom] = useState(mp.defaultChoreRoom || 'Kitchen');
   const [defaultRoomDraft, setDefaultRoomDraft] = useState(mp.defaultChoreRoom || 'Kitchen');
   const [intervalDays, setIntervalDays] = useState(mp.defaultChoreIntervalDays || 3);
+  // Prompt 2.4: defaults are edited in Settings; a new-chore form not yet typed in follows them.
+  useEffect(() => {
+    if (title.trim()) return;
+    setRoom(mp.defaultChoreRoom || 'Kitchen');
+    setDefaultRoomDraft(mp.defaultChoreRoom || 'Kitchen');
+    setIntervalDays(mp.defaultChoreIntervalDays || 3);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mp.defaultChoreRoom, mp.defaultChoreIntervalDays]);
   const [intervalValid, setIntervalValid] = useState(true);
   const [renamingRoomName, setRenamingRoomName] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -333,110 +341,7 @@ export const ChoresView: React.FC = () => {
       </div>
 
       {/* In-Tab Chore Reminder & Display Settings Drawer */}
-      <TabSettingsDrawer
-        title="Chore Click, Reminder & Display Settings"
-        subtitle="Decide what clicking a chore's name does, set default room & interval, and configure reminders & card display."
-      >
-        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, fontSize: '0.83rem' }}>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Clicking chore name:</span>
-            <select
-              aria-label="When clicking chore title"
-              className="dp-select"
-              style={{ width: 'auto' }}
-              value={mp.choreTitleClickAction}
-              onChange={(e) => patchModulePrefs({ choreTitleClickAction: e.target.value as ItemTitleClickAction })}
-            >
-              <option value="edit_title">Edit title inline (won&apos;t mark done)</option>
-              <option value="open_details">Open chore details</option>
-              <option value="toggle_done">Mark done today</option>
-            </select>
-          </label>
-          <div style={{ minWidth: 160 }}>
-            <TextInput
-              label="Default chore room"
-              value={defaultRoomDraft}
-              onChange={setDefaultRoomDraft}
-              onCommit={(val) => {
-                const cleaned = cleanRoomName(val) || 'Kitchen';
-                setDefaultRoomDraft(cleaned);
-                if (cleaned !== mp.defaultChoreRoom) {
-                  patchModulePrefs({ defaultChoreRoom: cleaned });
-                  if (!title.trim()) setRoom(cleaned);
-                }
-              }}
-            />
-          </div>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Default interval:</span>
-            <select
-              aria-label="Default chore interval days"
-              className="dp-select"
-              style={{ width: 'auto' }}
-              value={mp.defaultChoreIntervalDays}
-              onChange={(e) => {
-                const next = Number(e.target.value) || 7;
-                patchModulePrefs({ defaultChoreIntervalDays: next });
-                if (!title.trim()) setIntervalDays(next);
-              }}
-            >
-              {[1, 2, 3, 5, 7, 14, 30].map((d) => (
-                <option key={d} value={d}>Every {d}d</option>
-              ))}
-            </select>
-          </label>
-          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={mp.showChoreFreshnessBar}
-              onChange={(e) => patchModulePrefs({ showChoreFreshnessBar: e.target.checked })}
-            />
-            <span>Show freshness bar</span>
-          </label>
-          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={mp.showChoreExplanation}
-              onChange={(e) => patchModulePrefs({ showChoreExplanation: e.target.checked })}
-            />
-            <span>Show schedule explanation</span>
-          </label>
-          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={mp.autoDeductSuppliesDefault}
-              onChange={(e) => patchModulePrefs({ autoDeductSuppliesDefault: e.target.checked })}
-            />
-            <span>Auto-deduct supplies</span>
-          </label>
-          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={settings.notificationPrefs.notifyChores}
-              onChange={(e) =>
-                void patchSettings({
-                  notificationPrefs: { ...settings.notificationPrefs, notifyChores: e.target.checked },
-                })
-              }
-            />
-            <span>Enable Chore Reminders</span>
-          </label>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Daily Digest Time:</span>
-            <input
-              type="time"
-              className="dp-input"
-              style={{ width: 126 }}
-              value={settings.notificationPrefs.choreReminderTime}
-              onChange={(e) =>
-                void patchSettings({
-                  notificationPrefs: { ...settings.notificationPrefs, choreReminderTime: e.target.value || '09:00' },
-                })
-              }
-            />
-          </label>
-        </div>
-      </TabSettingsDrawer>
+      <ModuleSettingsAccess module="chores" />
 
       {/* Room Health & Freshness Decay Bars (Advanced Mode) */}
       {showChoreAnalytics && roomHealth.length > 0 && (

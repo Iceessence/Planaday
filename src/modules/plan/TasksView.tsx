@@ -10,7 +10,7 @@ import { computeDurationAnalytics, computeLearnedTaskDurations, computeTaskAgeMe
 import { createId, db, DEFAULT_MODULE_PREFS, getOrInitSettings } from '../../core/db';
 import { isRecordVisibleForProfile } from '../../core/recordVisibility';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
+import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
 import { SafeInput, SafeTextarea } from '../../components/Common/SafeTextEditor';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
@@ -129,6 +129,13 @@ export const TasksView: React.FC = () => {
   const isPhone = usePhoneMode();
   const [addOpen, setAddOpen] = useState(false);
   const [priority, setPriority] = useState<'none' | 'low' | 'medium' | 'high' | 'urgent'>(mp.defaultTaskPriority);
+  // Prompt 2.4: defaults are edited in Settings; a new-task form not yet typed in follows them.
+  useEffect(() => {
+    if (title.trim()) return;
+    setPriority(mp.defaultTaskPriority);
+    setEstimateMin(mp.defaultTaskEstimateMin);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mp.defaultTaskPriority, mp.defaultTaskEstimateMin]);
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
   const [editingTitleDraft, setEditingTitleDraft] = useState('');
   const [taskType, setTaskType] = useState('');
@@ -1177,89 +1184,7 @@ export const TasksView: React.FC = () => {
       </div>
 
       {/* In-Tab Task Display & Click Behavior Settings */}
-      <TabSettingsDrawer
-        title="Task Click & Display Settings"
-        subtitle="Decide what happens when you click a task's words, set new-task defaults, and customize task card density."
-      >
-        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, fontSize: '0.83rem' }}>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Clicking task title:</span>
-            <select
-              aria-label="When clicking task title"
-              className="dp-select"
-              style={{ width: 'auto' }}
-              value={mp.taskTitleClickAction}
-              onChange={(e) => patchModulePrefs({ taskTitleClickAction: e.target.value as ItemTitleClickAction })}
-            >
-              <option value="edit_title">Edit title inline (won&apos;t check off)</option>
-              <option value="open_details">Open full details</option>
-              <option value="toggle_done">Check off / toggle done</option>
-            </select>
-          </label>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Default priority:</span>
-            <select
-              aria-label="Default task priority"
-              className="dp-select"
-              style={{ width: 'auto' }}
-              value={mp.defaultTaskPriority}
-              onChange={(e) => {
-                const next = e.target.value as ModuleCustomizationPrefs['defaultTaskPriority'];
-                patchModulePrefs({ defaultTaskPriority: next });
-                if (!title.trim()) setPriority(next);
-              }}
-            >
-              <option value="none">None</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="urgent">Urgent</option>
-            </select>
-          </label>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Default estimate:</span>
-            <select
-              aria-label="Default task estimate minutes"
-              className="dp-select"
-              style={{ width: 'auto' }}
-              value={mp.defaultTaskEstimateMin}
-              onChange={(e) => {
-                const next = Number(e.target.value) || 25;
-                patchModulePrefs({ defaultTaskEstimateMin: next });
-                if (!title.trim()) setEstimateMin(next);
-              }}
-            >
-              {[10, 15, 25, 30, 45, 60, 90].map((m) => (
-                <option key={m} value={m}>{m} min</option>
-              ))}
-            </select>
-          </label>
-          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={mp.showTaskEstimates}
-              onChange={(e) => patchModulePrefs({ showTaskEstimates: e.target.checked })}
-            />
-            <span>Show time estimates</span>
-          </label>
-          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={mp.showSubtaskProgress}
-              onChange={(e) => patchModulePrefs({ showSubtaskProgress: e.target.checked })}
-            />
-            <span>Show subtask progress bar</span>
-          </label>
-          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={mp.compactTaskCards}
-              onChange={(e) => patchModulePrefs({ compactTaskCards: e.target.checked })}
-            />
-            <span>Compact task cards</span>
-          </label>
-        </div>
-      </TabSettingsDrawer>
+      <ModuleSettingsAccess module="tasks" />
 
       {/* Add Task Form (Progressive Disclosure). Prompt 2.2 (PHONE-02): on a phone it opens from New task as a sheet
           with Cancel and Add always in reach; the same form and handleCreate in every mode. */}

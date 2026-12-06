@@ -25,7 +25,7 @@ import { ZenSheetOverlay } from './modules/time/ZenSheetOverlay';
 const DecorCanvasOverlay = lazy(() => import('./components/Decor/DecorCanvas').then((m) => ({ default: m.DecorCanvasOverlay })));
 
 // On-demand lazy chunks for ALL non-initial views & studios (v4.2.0 §2 cold-start optimization)
-const SettingsView = lazy(() => import('./components/Settings/SettingsView').then((m) => ({ default: m.SettingsView })));
+const SettingsCenter = lazy(() => import('./components/Settings/center/SettingsCenter').then((m) => ({ default: m.SettingsCenter })));
 const TrashView = lazy(() => import('./components/Settings/TrashView').then((m) => ({ default: m.TrashView })));
 const HomeDashboard = lazy(() => import('./modules/plan/HomeDashboard').then((m) => ({ default: m.HomeDashboard })));
 const QuickGlanceView = lazy(() => import('./modules/plan/QuickGlanceView').then((m) => ({ default: m.QuickGlanceView })));
@@ -116,7 +116,7 @@ const ActiveWorkspaceStage: React.FC = () => {
   if (activeView === 'all_in_one') return <AllInOneView />;
   if (activeView === 'guide') return <GuideView />;
   if (activeView === 'custom_tab') return <CustomTabView tabId={activeCustomTabId} />;
-  if (activeView === 'settings') return <SettingsView />;
+  if (activeView === 'settings') return <SettingsCenter />;
   if (activeView === 'trash') return <TrashView />;
   if (activeView === 'home') return <HomeDashboard />;
   if (activeView === 'quick_glance') return <QuickGlanceView />;

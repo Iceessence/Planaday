@@ -1,11 +1,11 @@
 import { useViewFormGuard } from '../../components/Common/viewSafety';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Edit3, Info, Plus, Receipt, ScanLine, ShieldCheck, Trash2, Wallet } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { addDaysIso, diffDaysIso, shiftCalendarMonth } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
+import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
 import { CurrencyInput } from '../../components/Common/Fields';
 import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 
@@ -74,6 +74,11 @@ export const FinanceView: React.FC = () => {
   const [expAmount, setExpAmount] = useState(25);
   const [expCategory, setExpCategory] = useState('Groceries');
   const [expCurrency, setExpCurrency] = useState(settings.defaultCurrency || 'USD');
+  // Prompt 2.4: the default currency is edited in Settings; forms follow it when it changes.
+  useEffect(() => {
+    const currency = settings.defaultCurrency || 'USD';
+    setBillCurrency(currency); setEnvCurrency(currency); setExpCurrency(currency);
+  }, [settings.defaultCurrency]);
 
   // Warranty & Wishlist forms
   const [warrantyItem, setWarrantyItem] = useState('');
@@ -192,27 +197,7 @@ export const FinanceView: React.FC = () => {
         </div>
       </div>
 
-      <TabSettingsDrawer title="Finance Settings" subtitle="Default currency for new bills, budget envelopes, and quick expenses.">
-        <div className="dp-row" style={{ gap: 8, fontSize: '0.83rem' }}>
-          <span className="dp-muted">Default Currency:</span>
-          {['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY'].map((cur) => (
-            <button
-              key={cur}
-              type="button"
-              className={`dp-btn dp-btn-sm ${settings.defaultCurrency === cur ? 'dp-btn-primary' : ''}`}
-              onClick={() => {
-                void patchSettings({ defaultCurrency: cur });
-                setBillCurrency(cur);
-                setEnvCurrency(cur);
-                setExpCurrency(cur);
-                pushToast(`Default currency set to ${cur}`);
-              }}
-            >
-              {cur}
-            </button>
-          ))}
-        </div>
-      </TabSettingsDrawer>
+      <ModuleSettingsAccess module="finance" />
 
       {trialAlerts.length > 0 && (
         <div className="dp-banner danger" style={{ margin: 0 }}>

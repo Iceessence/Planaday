@@ -3,9 +3,8 @@ import { useMinuteClock } from '../../components/Common/viewSafety';
 import { expandRecurrenceDates } from '../../core/recurrence';
 import { diffDaysIso } from '../../core/temporal';
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Check, Clock, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { CalendarPlus, Check, Clock, Plus, RefreshCw, Sparkles } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
-import { createId } from '../../core/db';
 import { createRecord, updateRecord } from '../../core/repository';
 import { addDaysIso, formatDateLocalized, formatTimeDisplay, getZonedClockParts } from '../../core/temporal';
 import {
@@ -13,7 +12,7 @@ import {
   computeTaskAgeMetadata,
 } from '../../core/taskScheduler';
 import { completeActionAtomically, scheduleActionOnCalendar } from '../../core/planActions';
-import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
+import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
 import { IntegerInput } from '../../components/Common/Fields';
 import type {
   CalendarEventPayload,
@@ -22,7 +21,6 @@ import type {
   TaskPayload,
 } from '../../core/types';
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /**
  * Dedicated Intelligent Task Calendar (Section 10):
@@ -35,11 +33,6 @@ export const TaskCalendarView: React.FC = () => {
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
   const [contextFilterId, setContextFilterId] = useState<string>('all');
-  const [newCtxName, setNewCtxName] = useState('');
-  const [newCtxEmoji, setNewCtxEmoji] = useState('🧭');
-  const [newCtxStart, setNewCtxStart] = useState('09:00');
-  const [newCtxEnd, setNewCtxEnd] = useState('17:00');
-  const [newCtxDays, setNewCtxDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
   const [quickTaskMin, setQuickTaskMin] = useState(30);
   const [quickTaskMinValid, setQuickTaskMinValid] = useState(true);
@@ -122,23 +115,6 @@ export const TaskCalendarView: React.FC = () => {
     );
   };
 
-  const addContext = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCtxName.trim()) return;
-    const next: SchedulingContextDef = {
-      id: createId('ctx'),
-      name: newCtxName.trim(),
-      emoji: newCtxEmoji || '🧭',
-      color: '#3b6ea5',
-      days: newCtxDays.length > 0 ? newCtxDays : [0, 1, 2, 3, 4, 5, 6],
-      startTime: newCtxStart,
-      endTime: newCtxEnd,
-    };
-    await patchSettings({ schedulingContexts: [...contexts, next] });
-    setNewCtxName('');
-    pushToast(`Added scheduling context "${next.name}"`);
-  };
-
   return (
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-5)' }}>
       <div className="dp-between" style={{ flexWrap: 'wrap', gap: 10 }}>
@@ -171,107 +147,7 @@ export const TaskCalendarView: React.FC = () => {
       </div>
 
       {/* Preferred Daily End Time & Custom Scheduling Contexts Drawer */}
-      <TabSettingsDrawer
-        title="Task Calendar Rules, Preferred End Time & Context Windows"
-        subtitle="Control when you prefer to stop tasks each day and define unlimited work/home/lab/relationship scheduling contexts."
-      >
-        <div className="dp-stack" style={{ gap: 10 }}>
-          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, fontSize: '0.84rem' }}>
-            <label className="dp-row" style={{ gap: 6 }}>
-              <span className="dp-muted">Preferred Daily End Time:</span>
-              <input
-                type="time"
-                className="dp-input"
-                style={{ width: 124 }}
-                value={preferredEndTime}
-                onChange={(e) => void patchSettings({ preferredDailyEndTime: e.target.value || '21:00' })}
-              />
-            </label>
-            <label className="dp-row" style={{ gap: 6, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={allowPastEnd}
-                onChange={(e) => void patchSettings({ allowSchedulePastEndTime: e.target.checked })}
-              />
-              <span>Allow auto-scheduling past preferred end time</span>
-            </label>
-            <label className="dp-row" style={{ gap: 6, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={settings.autoCarryOverTasks !== false}
-                onChange={(e) => void patchSettings({ autoCarryOverTasks: e.target.checked })}
-              />
-              <span>Auto-carry unfinished tasks forward</span>
-            </label>
-          </div>
-
-          <div className="dp-stack" style={{ gap: 6 }}>
-            <strong style={{ fontSize: '0.84rem' }}>Scheduling Contexts ({contexts.length})</strong>
-            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-              {contexts.map((ctx) => (
-                <div key={ctx.id} className="dp-pill" style={{ gap: 6, padding: '4px 10px' }}>
-                  <span>{ctx.emoji} <strong>{ctx.name}</strong></span>
-                  <span className="dp-muted">
-                    {ctx.startTime}–{ctx.endTime} ({ctx.days.map((d) => DAY_LABELS[d]).join(',')})
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${ctx.name}`}
-                    style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--dp-danger)' }}
-                    onClick={() =>
-                      void patchSettings({ schedulingContexts: contexts.filter((x) => x.id !== ctx.id) })
-                    }
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              ))}
-            </div>
-            <form className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }} onSubmit={guardForm('form-1', addContext)}>
-              <input
-                className="dp-input"
-                style={{ width: 46 }}
-                value={newCtxEmoji}
-                onChange={(e) => setNewCtxEmoji(e.target.value)}
-                aria-label="Context emoji"
-              />
-              <input
-                className="dp-input"
-                style={{ flex: 1, minWidth: 140 }}
-                placeholder="New context (e.g., Lab Bench, Spouse Time, Study)…"
-                value={newCtxName}
-                onChange={(e) => setNewCtxName(e.target.value)}
-              />
-              <input type="time" className="dp-input" style={{ width: 112 }} value={newCtxStart} onChange={(e) => setNewCtxStart(e.target.value)} />
-              <span>to</span>
-              <input type="time" className="dp-input" style={{ width: 112 }} value={newCtxEnd} onChange={(e) => setNewCtxEnd(e.target.value)} />
-              <div className="dp-row" style={{ gap: 3 }}>
-                {DAY_LABELS.map((lbl, dIdx) => {
-                  const active = newCtxDays.includes(dIdx);
-                  return (
-                    <button
-                      key={lbl}
-                      type="button"
-                      className={`dp-btn dp-btn-sm ${active ? 'dp-btn-primary' : ''}`}
-                      style={{ padding: '2px 6px', fontSize: '0.72rem' }}
-                      onClick={() =>
-                        setNewCtxDays((prev) =>
-                          prev.includes(dIdx) ? prev.filter((x) => x !== dIdx) : [...prev, dIdx].sort()
-                        )
-                      }
-                    >
-                      {lbl[0]}
-                    </button>
-                  );
-                })}
-              </div>
-              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm">
-                <Plus size={13} /> Add Context
-              </button>
-            </form>
-          </div>
-        </div>
-      </TabSettingsDrawer>
+      <ModuleSettingsAccess module="task_calendar" />
 
       {/* Context Filter Chips & Quick Add Task */}
       {/* Prompt 2.2: one scrolling row of context chips on a phone. */}

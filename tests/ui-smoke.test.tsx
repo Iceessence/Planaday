@@ -119,7 +119,7 @@ describe('Full App UI Smoke & Zero-Stub Navigation Check', () => {
       ['Groceries', 'Smart Aisle-Sorted Grocery List'],
       ['Automations', 'Local Automation Engine'],
       ['Guide & Help', 'Where Do I Find'],
-      ['Settings & Themes', 'Theme Studio Presets'],
+      ['Settings & Themes', 'Layout Explorer'],
       ['Trash (30d)', '30-Day Trash Bin'],
     ];
 

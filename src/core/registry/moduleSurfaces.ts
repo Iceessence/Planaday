@@ -1,0 +1,159 @@
+// Prompt 2.4 (UX-24-C1, UX-24-F1–F8): the parts of each module's screen a user can show, hide, move and reorder.
+//
+// An element is a section, panel, filter, statistic or action button of one module, with a stable ID. Presets decide
+// what shows by default (Clean shows the primary workflow only); a user's choices are stored as differences from the
+// preset (ModuleCustomization.show/hide/placement/order) per module and presentation, on this device. Essential
+// elements can be moved but never hidden, so no customization can remove a module's primary workflow.
+//
+// Only elements a module actually renders through `useModuleSurface` belong here (tests/registry24 checks it).
+
+import type { LayoutModuleId } from '../layout/layoutModules';
+import type { ModuleCustomization, PlacementId, PresetId } from '../layout/layoutPrefs';
+
+export type SurfaceElementKind = 'section' | 'panel' | 'filter' | 'stat' | 'action';
+
+/** The least detailed preset that shows the element by default. */
+export type SurfaceTier = 'primary' | 'recommended' | 'detailed' | 'power';
+
+export interface SurfaceElement {
+  id: string;
+  module: LayoutModuleId;
+  kind: SurfaceElementKind;
+  label: string;
+  description: string;
+  tier: SurfaceTier;
+  essential?: boolean;
+  /** Where it may be placed; the first is its default. Elements with one placement can only be shown or hidden. */
+  placements: readonly PlacementId[];
+  /** The registered action it runs, for action elements. */
+  action?: string;
+}
+
+const PRESET_TIERS: Record<PresetId, ReadonlySet<SurfaceTier>> = {
+  clean: new Set(['primary']),
+  recommended: new Set(['primary', 'recommended']),
+  compact: new Set(['primary', 'recommended']),
+  detailed: new Set(['primary', 'recommended', 'detailed']),
+  power: new Set(['primary', 'recommended', 'detailed', 'power']),
+};
+
+const s = (module: LayoutModuleId, id: string, label: string, description: string, tier: SurfaceTier, extra: Partial<SurfaceElement> = {}): SurfaceElement =>
+  ({ id, module, kind: 'section', label, description, tier, placements: ['inline'], ...extra });
+const a = (module: LayoutModuleId, id: string, action: string, label: string, tier: SurfaceTier, placements: PlacementId[], extra: Partial<SurfaceElement> = {}): SurfaceElement =>
+  ({ id, module, kind: 'action', label, description: `${label} button.`, tier, placements, action, ...extra });
+
+const MENU: PlacementId[] = ['overflowMenu', 'header', 'primaryToolbar'];
+const FAB: PlacementId[] = ['fab', 'header', 'primaryToolbar', 'overflowMenu'];
+
+export const MODULE_SURFACES: readonly SurfaceElement[] = [
+  // Tasks
+  a('tasks', 'tasks.action.create', 'tasks.create', 'New task', 'primary', FAB, { essential: true }),
+  s('tasks', 'tasks.section.summary', 'Summary', 'Counts for overdue, today and upcoming.', 'recommended', { kind: 'stat' }),
+  s('tasks', 'tasks.section.filters', 'Filters', 'Search, priority, tag and status filters.', 'detailed', { kind: 'filter' }),
+  s('tasks', 'tasks.section.quickAdd', 'Quick add', 'A one-line field to add a task.', 'recommended'),
+
+  // Chores
+  a('chores', 'chores.action.create', 'chores.create', 'New chore', 'primary', FAB, { essential: true }),
+  s('chores', 'chores.section.roomHealth', 'Room health', 'How fresh each room is.', 'recommended', { kind: 'panel' }),
+  s('chores', 'chores.section.filters', 'Filters', 'Room, person and status filters.', 'detailed', { kind: 'filter' }),
+  s('chores', 'chores.section.analytics', 'Statistics', 'Completion statistics and fairness.', 'power', { kind: 'stat' }),
+
+  // Notes
+  a('notes', 'notes.action.create', 'notes.create', 'New note', 'primary', FAB, { essential: true }),
+  s('notes', 'notes.section.notebooks', 'Notebooks', 'Notebook chips to filter notes.', 'recommended', { kind: 'filter' }),
+  s('notes', 'notes.section.pinned', 'Pinned', 'Pinned notes at the top.', 'recommended'),
+
+  // Calendar
+  a('calendar', 'calendar.action.create', 'calendar.createEvent', 'New event', 'primary', FAB, { essential: true }),
+  a('calendar', 'calendar.action.today', 'calendar.goToday', 'Today', 'primary', ['header', 'primaryToolbar', 'overflowMenu']),
+  s('calendar', 'calendar.section.layers', 'Calendar layers', 'Which calendars are shown.', 'detailed', { kind: 'filter' }),
+
+  // Today
+  a('today', 'today.action.quickAdd', 'today.quickAdd', 'Quick add', 'primary', FAB, { essential: true }),
+
+  // Time
+  a('time_suite', 'time.action.alarm', 'time.createAlarm', 'New alarm', 'primary', FAB),
+  a('time_suite', 'time.action.timer', 'time.startTimer', 'Start a timer', 'primary', FAB),
+
+  // Music
+  a('music', 'music.action.search', 'music.search', 'Search', 'primary', ['header', 'primaryToolbar', 'overflowMenu']),
+
+  // Finance
+  a('finance', 'finance.action.expense', 'finance.createExpense', 'New expense', 'primary', FAB, { essential: true }),
+
+  // Shopping
+  a('shopping', 'shopping.action.add', 'shopping.add', 'Add item', 'primary', FAB, { essential: true }),
+
+  // Diary
+  a('diary', 'diary.action.create', 'diary.create', 'New entry', 'primary', FAB, { essential: true }),
+];
+
+const BY_ID = new Map(MODULE_SURFACES.map(element => [element.id, element]));
+
+export function surfaceElement(id: string): SurfaceElement | undefined {
+  return BY_ID.get(id);
+}
+
+export function surfaceForModule(module: LayoutModuleId): SurfaceElement[] {
+  return MODULE_SURFACES.filter(element => element.module === module);
+}
+
+export function effectivePreset(customization: ModuleCustomization): PresetId {
+  return customization.preset ?? 'recommended';
+}
+
+/** Whether the element shows, after the preset and the user's own choices. Essential elements always show. */
+export function isElementVisible(element: SurfaceElement, customization: ModuleCustomization): boolean {
+  if (element.essential) return true;
+  if (customization.hide?.includes(element.id)) return false;
+  if (customization.show?.includes(element.id)) return true;
+  return PRESET_TIERS[effectivePreset(customization)].has(element.tier);
+}
+
+export function elementPlacement(element: SurfaceElement, customization: ModuleCustomization): PlacementId {
+  const chosen = customization.placement?.[element.id];
+  return chosen && element.placements.includes(chosen) ? chosen : element.placements[0];
+}
+
+/** The visible elements in one placement, in the user's order, then registry order. */
+export function elementsIn(module: LayoutModuleId, placement: PlacementId, customization: ModuleCustomization): SurfaceElement[] {
+  const elements = surfaceForModule(module).filter(element => isElementVisible(element, customization) && elementPlacement(element, customization) === placement);
+  const order = customization.order?.[placement] ?? [];
+  return elements.sort((x, y) => {
+    const ix = order.indexOf(x.id);
+    const iy = order.indexOf(y.id);
+    return (ix === -1 ? Number.MAX_SAFE_INTEGER : ix) - (iy === -1 ? Number.MAX_SAFE_INTEGER : iy);
+  });
+}
+
+/** A change to one element's visibility, kept minimal: no entry when it matches the preset. */
+export function withElementVisibility(customization: ModuleCustomization, element: SurfaceElement, visible: boolean): ModuleCustomization {
+  if (element.essential && !visible) return customization;
+  const show = (customization.show ?? []).filter(id => id !== element.id);
+  const hide = (customization.hide ?? []).filter(id => id !== element.id);
+  const byPreset = PRESET_TIERS[effectivePreset(customization)].has(element.tier);
+  if (visible && !byPreset) show.push(element.id);
+  if (!visible && byPreset) hide.push(element.id);
+  const next: ModuleCustomization = { ...customization };
+  if (show.length) next.show = show; else delete next.show;
+  if (hide.length) next.hide = hide; else delete next.hide;
+  return next;
+}
+
+export function withElementPlacement(customization: ModuleCustomization, element: SurfaceElement, placement: PlacementId): ModuleCustomization {
+  if (!element.placements.includes(placement)) return customization;
+  const map = { ...customization.placement };
+  if (placement === element.placements[0]) delete map[element.id]; else map[element.id] = placement;
+  const next: ModuleCustomization = { ...customization };
+  if (Object.keys(map).length) next.placement = map; else delete next.placement;
+  return next;
+}
+
+export function withElementMoved(customization: ModuleCustomization, module: LayoutModuleId, placement: PlacementId, id: string, delta: -1 | 1): ModuleCustomization {
+  const ids = elementsIn(module, placement, customization).map(element => element.id);
+  const index = ids.indexOf(id);
+  const target = index + delta;
+  if (index < 0 || target < 0 || target >= ids.length) return customization;
+  [ids[index], ids[target]] = [ids[target], ids[index]];
+  return { ...customization, order: { ...customization.order, [placement]: ids } };
+}

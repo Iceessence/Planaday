@@ -7,6 +7,8 @@ import { createRecord } from '../src/core/repository';
 import { stopSyncDaemon } from '../src/core/sync';
 import type { ChorePayload, NotePayload, TaskPayload } from '../src/core/types';
 import { TasksView } from '../src/modules/plan/TasksView';
+import { SettingControl } from '../src/components/Settings/center/SettingControl';
+import { settingDefinition } from '../src/core/registry/settingsRegistry';
 import { ChoresView } from '../src/modules/plan/ChoresView';
 import { FlowCalendarView } from '../src/modules/plan/FlowCalendarView';
 import { TodaySpread } from '../src/modules/plan/TodaySpread';
@@ -68,7 +70,8 @@ describe('Customizations, Click-to-Edit Titles & Full-Page Calendar Scroll', () 
 
   it('TasksView: clicking task words edits title inline without checking off, and Edit Title button is separate from Details', async () => {
     const task = await createRecord<TaskPayload>('task', 'Buy Milk', { subtasks: [] }, { doDate: '2026-11-29' });
-    const mounted = await mountWithApp(<TasksView />);
+    // Prompt 2.4: the title-click setting is a registered setting; its Settings Center control sits beside the module.
+    const mounted = await mountWithApp(<><SettingControl setting={settingDefinition('tasks.titleClick')!} /><TasksView /></>);
     try {
       await act(async () => {
         await vi.waitFor(() => {
@@ -109,12 +112,8 @@ describe('Customizations, Click-to-Edit Titles & Full-Page Calendar Scroll', () 
         });
       });
 
-      // Switching taskTitleClickAction to 'toggle_done' via the real Task Settings drawer lets clicking words check the task off
-      const settingsToggle = Array.from(mounted.container.querySelectorAll('summary, button')).find(
-        (el) => el.textContent?.includes('Task Click & Display Settings')
-      ) as HTMLElement | undefined;
-      if (settingsToggle) await act(async () => settingsToggle.click());
-      const clickModeSelect = mounted.container.querySelector<HTMLSelectElement>('[aria-label="When clicking task title"]')!;
+      // Switching taskTitleClickAction to 'toggle_done' with the real registered setting control lets clicking words check the task off
+      const clickModeSelect = mounted.container.querySelector<HTMLSelectElement>('[data-setting-id="tasks.titleClick"] select')!;
       expect(clickModeSelect).toBeTruthy();
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(clickModeSelect, 'toggle_done');

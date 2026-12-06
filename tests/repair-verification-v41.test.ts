@@ -31,6 +31,7 @@ import { FileManagerView } from '../src/modules/studio/FileManagerView';
 import { ProjectsView } from '../src/modules/creative/ProjectsView';
 import { PhotoStudioView } from '../src/modules/studio/PhotoStudioView';
 import { FlowCalendarView } from '../src/modules/plan/FlowCalendarView';
+import CalendarSettings from '../src/modules/plan/settings/CalendarSettings';
 
 function sha256(buf: Buffer | Uint8Array): string {
   return createHash('sha256').update(buf).digest('hex');
@@ -605,14 +606,11 @@ describe('Planaday v4.1.0 Repair Verification Suite (PD-001..PD-020, CONT-001..C
       expect(container.querySelector('.dp-studio-split')).toBeTruthy();
 
       // 3. Flow Calendar CAL-002 (R-0005): Adaptive Text checkbox toggles synchronously and persists in IndexedDB!
+      // Prompt 2.4: the calendar grid and text settings moved from the in-tab drawer to Calendar's settings page.
       await mountView(FlowCalendarView);
-      const drawerBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Calendar Zoom, Gridlines, Text Scaling')
-      );
-      expect(drawerBtn).toBeTruthy();
-      await act(async () => {
-        drawerBtn!.click();
-      });
+      expect(container.querySelector('[data-testid="module-settings-shortcut"]')).toBeTruthy();
+      await mountView(CalendarSettings);
+      await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 
       const adaptiveLabel = Array.from(container.querySelectorAll('label')).find((l) =>
         l.textContent?.includes('Adaptive Text')

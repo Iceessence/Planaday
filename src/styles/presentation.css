@@ -1,0 +1,112 @@
+/* Prompt 2.4: the Settings Center, the Layout Explorer, module settings access, and the Game Menu and Computer shells. */
+
+/* ── Settings Center ─────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.dp-settings-center {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: var(--dp-space-4, 16px);
+}
+.dp-settings-center.split {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  gap: var(--dp-space-5, 20px);
+  align-items: start;
+}
+.dp-settings-center.stacked,
+.dp-settings-center.tiles {
+  padding: var(--dp-space-3, 12px);
+}
+.dp-center-sidebar {
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - 80px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+.dp-center-sidebar-title { margin: 0; }
+.dp-center-nav { display: flex; flex-direction: column; gap: 14px; }
+.dp-center-group { display: flex; flex-direction: column; gap: 2px; }
+.dp-center-group-title {
+  margin: 4px 4px 2px;
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--dp-ink-muted, var(--dp-muted));
+}
+.dp-center-pane { min-width: 0; display: flex; flex-direction: column; gap: 12px; outline: none; }
+.dp-center-header { display: flex; flex-direction: column; gap: 4px; }
+.dp-center-header h2 { margin: 0; }
+.dp-center-header p { margin: 0; font-size: 0.86rem; }
+.dp-center-back { align-self: flex-start; min-height: 44px; }
+.dp-center-results { gap: 4px; }
+.dp-center-source-title { margin: 4px 0 0; font-size: 1rem; }
+.dp-center-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.dp-center-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 96px;
+  padding: 14px;
+  border-radius: var(--dp-radius, 12px);
+  border: 2px solid var(--dp-border);
+  background: var(--dp-paper);
+  color: var(--dp-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dp-center-tile:focus-visible,
+.dp-center-tile:hover { border-color: var(--dp-accent); outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--dp-accent) 30%, transparent); }
+.dp-center-tile-title { font-weight: 600; }
+
+.dp-setting-list { display: flex; flex-direction: column; }
+.dp-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid color-mix(in oklch, var(--dp-border) 60%, transparent);
+  border-radius: 6px;
+  transition: background-color 400ms ease;
+}
+.dp-setting-row:last-child { border-bottom: 0; }
+.dp-setting-row.highlighted { background: color-mix(in oklch, var(--dp-accent) 14%, transparent); }
+.dp-setting-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.dp-setting-label { font-weight: 600; }
+.dp-setting-description { font-size: 0.82rem; color: var(--dp-ink-muted, var(--dp-muted)); }
+.dp-setting-scope { font-size: 0.72rem; color: var(--dp-ink-muted, var(--dp-muted)); }
+.dp-setting-field { flex: 0 0 auto; max-width: 55%; display: flex; justify-content: flex-end; }
+.dp-setting-field .dp-field { margin: 0; }
+.dp-presentation-mode.planned { opacity: 0.6; cursor: not-allowed; }
+.dp-module-layout-row { padding: 10px 12px; }
+.dp-module-layout-row.open { border-color: var(--dp-accent); }
+.dp-about-list { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.dp-about-list dt { font-weight: 600; }
+.dp-about-list dd { margin: 0; }
+.dp-settings-embedded > .dp-card { margin: 0; }
+
+@media (max-width: 760px) {
+  .dp-settings-center.split { grid-template-columns: 1fr; }
+  .dp-center-sidebar { position: static; max-height: none; }
+  .dp-setting-row { flex-wrap: wrap; }
+  .dp-setting-field { max-width: 100%; width: 100%; justify-content: flex-start; }
+}
+
+/* ── Module settings access (replaces the in-module settings drawers) ────────────────────────────────────────────── */
+
+.dp-module-settings-access { display: flex; justify-content: flex-end; }
+.dp-module-settings-access .dp-btn { min-height: 36px; }
+.dp-module-stage[data-module-presentation='phone'] .dp-module-settings-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.dp-module-stage[data-module-presentation='phone'] .dp-module-settings-access .dp-btn { min-width: 44px; min-height: 44px; }
+.dp-module-settings-inline { padding: 10px 12px; }

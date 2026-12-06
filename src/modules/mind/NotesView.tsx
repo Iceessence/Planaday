@@ -51,7 +51,7 @@ import { extractInlineEntities } from '../../core/mindActions';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { useOpenRecord } from '../../components/Common/recordNavigation';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
+import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
 import { computeLineDiff, useBufferedText } from '../../components/Common/SafeTextEditor';
 import { usePhoneMode } from '../../components/Common/PhoneLayout';
 import { useBackHandler } from '../../core/backNavigation';
@@ -944,122 +944,7 @@ export const NotesView: React.FC = () => {
       )}
 
       {/* In-Tab Notes Typography & Paper Settings Drawer */}
-      <TabSettingsDrawer title="Notes Editor Settings" subtitle="Customize default font, text size, editor width, Edit/Split/Preview default, word stats, and auto-timestamps.">
-        <div className="dp-grid-3" style={{ gap: 8, fontSize: '0.83rem' }}>
-          <label className="dp-stack" style={{ gap: 4 }}>
-            <span className="dp-muted">Paper Surface</span>
-            <select
-              className="dp-select"
-              value={settings.paperMaterial}
-              onChange={(e) => void patchSettings({ paperMaterial: e.target.value as PaperMaterial })}
-            >
-              <option value="plain">Plain</option>
-              <option value="dot">Dot Grid</option>
-              <option value="lined">Lined</option>
-              <option value="grid">Grid</option>
-              <option value="cornell">Cornell</option>
-            </select>
-          </label>
-          <label className="dp-stack" style={{ gap: 4 }}>
-            <span className="dp-muted">Global Font Pairing</span>
-            <select
-              className="dp-select"
-              value={settings.fontPairing}
-              onChange={(e) => void patchSettings({ fontPairing: e.target.value as FontPairing })}
-            >
-              <option value="editorial-serif">Editorial Serif</option>
-              <option value="modern-sans">Modern Sans</option>
-              <option value="mono-studio">Mono Studio</option>
-              <option value="warm-humanist">Warm Humanist</option>
-              <option value="dyslexia-friendly">Dyslexia-Friendly</option>
-            </select>
-          </label>
-          <label className="dp-stack" style={{ gap: 4 }}>
-            <span className="dp-muted">Default Note Font Family</span>
-            <select
-              aria-label="Default note font family"
-              className="dp-select"
-              value={mp.noteFontFamily}
-              onChange={(e) => patchModulePrefs({ noteFontFamily: e.target.value as ModuleCustomizationPrefs['noteFontFamily'] })}
-            >
-              <option value="sans">Clean Sans-Serif</option>
-              <option value="serif">Editorial Serif</option>
-              <option value="mono">Monospace Code</option>
-            </select>
-          </label>
-          <label className="dp-stack" style={{ gap: 4 }}>
-            <span className="dp-muted">Default Note Text Size ({mp.noteFontSizePx}px)</span>
-            <input
-              type="range"
-              aria-label="Default note font size"
-              min={13}
-              max={22}
-              value={mp.noteFontSizePx}
-              onChange={(e) => patchModulePrefs({ noteFontSizePx: Number(e.target.value) })}
-            />
-          </label>
-          <label className="dp-stack" style={{ gap: 4 }}>
-            <span className="dp-muted">Editor Column Width</span>
-            <select
-              aria-label="Note editor column width"
-              className="dp-select"
-              value={mp.noteEditorWidth}
-              onChange={(e) => patchModulePrefs({ noteEditorWidth: e.target.value as ModuleCustomizationPrefs['noteEditorWidth'] })}
-            >
-              <option value="narrow">Focused Narrow (640px)</option>
-              <option value="standard">Standard Reading (860px)</option>
-              <option value="wide">Full Width (100%)</option>
-            </select>
-          </label>
-          <label className="dp-stack" style={{ gap: 4 }}>
-            <span className="dp-muted">Default Note View Mode</span>
-            <select
-              aria-label="Default note view mode"
-              className="dp-select"
-              value={mp.defaultNoteViewMode}
-              onChange={(e) => {
-                const next = e.target.value as ModuleCustomizationPrefs['defaultNoteViewMode'];
-                patchModulePrefs({ defaultNoteViewMode: next });
-                if (viewMode !== 'graph') setViewMode(next);
-              }}
-            >
-              <option value="edit">Edit Only</option>
-              <option value="split">Split (Edit + Live Preview)</option>
-              <option value="preview">Rich Preview</option>
-            </select>
-          </label>
-        </div>
-        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 14, marginTop: 8, fontSize: '0.83rem' }}>
-          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={mp.showNoteWordStats}
-              onChange={(e) => patchModulePrefs({ showNoteWordStats: e.target.checked })}
-            />
-            <span>Show Word Count &amp; Read-Time Stats</span>
-          </label>
-          <label className="dp-row" style={{ gap: 5, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={mp.autoTimestampNewNotes}
-              onChange={(e) => patchModulePrefs({ autoTimestampNewNotes: e.target.checked })}
-            />
-            <span>Auto-Insert Date &amp; Time Header on New Notes</span>
-          </label>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Line Height ({settings.lineHeight}):</span>
-            <input
-              type="range"
-              min={1.3}
-              max={1.9}
-              step={0.05}
-              style={{ width: 90 }}
-              value={settings.lineHeight}
-              onChange={(e) => void patchSettings({ lineHeight: Number(e.target.value) })}
-            />
-          </label>
-        </div>
-      </TabSettingsDrawer>
+      <ModuleSettingsAccess module="notes" />
 
       {/* Subject Notebooks Bar (Advanced Mode — hidden in Simple Mode) */}
       {!simpleMode && (

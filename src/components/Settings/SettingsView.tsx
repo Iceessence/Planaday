@@ -209,7 +209,12 @@ function conflictPayloadPreview(record: unknown): string {
   }
 }
 
-export const SettingsView: React.FC = () => {
+/** Prompt 2.4 (UX-24-D1): inside the Settings Center, SettingsView shows one tab's content without its own navigation. */
+export interface SettingsViewProps {
+  embedded?: { tab: SettingsTabId; anchorId?: string };
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({ embedded }) => {
   const syncState = useSyncState();
   const {
     settings,
@@ -233,8 +238,9 @@ export const SettingsView: React.FC = () => {
     .filter((r) => r.type === 'alarm' && r.status === 'active' && (r.payload as { enabled?: boolean }).enabled !== false)
     .map((r) => r.payload as Record<string, unknown>), [records]);
 
-  const isPhone = presentationMode === 'phone';
+  const isPhone = !embedded && presentationMode === 'phone';
   const initialTarget = useMemo(() => {
+    if (embedded) return null;
     try {
       const pending = window.sessionStorage?.getItem('planaday.pending-settings-tab');
       if (pending) {
@@ -252,13 +258,16 @@ export const SettingsView: React.FC = () => {
     return null;
   }, []);
 
-  const [tab, setTab] = useState<SettingsTabId>(() => initialTarget?.tab ?? 'theme');
+  const [ownTab, setTab] = useState<SettingsTabId>(() => initialTarget?.tab ?? 'theme');
+  const tab = embedded ? embedded.tab : ownTab;
   const [activeCategoryId, setActiveCategoryId] = useState<SettingsCategoryId | null>(() =>
     initialTarget ? initialTarget.id : (isPhone ? null : 'appearance')
   );
   const explicitCategoryRef = useRef<boolean>(Boolean(initialTarget));
   const [settingsSearch, setSettingsSearch] = useState('');
-  const pendingAnchorRef = useRef<string | null>(initialTarget?.anchorId ?? null);
+  const pendingAnchorRef = useRef<string | null>(embedded?.anchorId ?? initialTarget?.anchorId ?? null);
+  const embeddedAnchor = embedded?.anchorId;
+  useEffect(() => { if (embeddedAnchor) pendingAnchorRef.current = embeddedAnchor; }, [embeddedAnchor]);
 
   useEffect(() => {
     if (isPhone && !explicitCategoryRef.current && activeCategoryId !== null) {
@@ -300,7 +309,7 @@ export const SettingsView: React.FC = () => {
       document.getElementById(anchor)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [tab, activeCategoryId]);
+  }, [tab, activeCategoryId, embeddedAnchor]);
 
   useBackHandler(
     isPhone && activeCategoryId !== null,
@@ -313,6 +322,7 @@ export const SettingsView: React.FC = () => {
   );
 
   useEffect(() => {
+    if (embedded) return undefined;
     const onSwitchTab = (e: Event) => {
       const detail = (e as CustomEvent<string>).detail;
       const resolved = resolveSettingsCategory(detail);
@@ -333,14 +343,14 @@ export const SettingsView: React.FC = () => {
       window.removeEventListener('planaday:open-settings-tab', onSwitchTab);
       window.removeEventListener('hashchange', onHashChange);
     };
-  }, [isPhone, openCategory]);
+  }, [embedded, isPhone, openCategory]);
 
   const matchedCategories = useMemo(() => searchSettingsCategories(settingsSearch), [settingsSearch]);
   const activeCategory = useMemo(
     () => (activeCategoryId ? SETTINGS_CATEGORIES.find((c) => c.id === activeCategoryId) ?? categoryForTab(tab) : null),
     [activeCategoryId, tab],
   );
-  const showDetailContent = !isPhone || activeCategoryId !== null;
+  const showDetailContent = Boolean(embedded) || !isPhone || activeCategoryId !== null;
 
   const categoryIcon = (id: SettingsCategoryId): React.ReactNode => {
     switch (id) {
@@ -696,8 +706,8 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <div className="dp-paper-sheet" data-paper={settings.paperMaterial} style={{ padding: isPhone ? 'var(--dp-space-3)' : 'var(--dp-space-5)' }}>
-      {isPhone ? (
+    <div className={embedded ? 'dp-settings-embedded dp-stack' : 'dp-paper-sheet'} data-paper={embedded ? undefined : settings.paperMaterial} style={embedded ? { gap: 12 } : { padding: isPhone ? 'var(--dp-space-3)' : 'var(--dp-space-5)' }}>
+      {embedded ? null : isPhone ? (
         activeCategoryId === null ? (
           <div className="dp-stack" style={{ gap: 12 }} data-testid="settings-phone-root">
             <div>
@@ -1576,7 +1586,7 @@ export const SettingsView: React.FC = () => {
       {/* --- TAB: FAMILY MEMBER PROFILES & SHARING --- */}
       {showDetailContent && tab === 'profiles' && (
         <div className="dp-stack">
-          <div className="dp-card dp-stack" style={{ padding: 14 }}>
+          <div id="dp-settings-profiles" className="dp-card dp-stack" style={{ padding: 14 }}>
             <h4><Users size={16} /> Family Member Profiles &amp; Cross-Profile Sharing</h4>
             <p className="dp-muted" style={{ margin: 0, fontSize: '0.86rem' }}>
               Create profiles for everyone in your household. Switch between <strong>Everyone (Family)</strong> or an individual profile from the Top Bar.
@@ -1654,7 +1664,7 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
 
-          <div className="dp-card dp-stack" style={{ padding: 14 }}>
+          <div id="dp-settings-workspaces" className="dp-card dp-stack" style={{ padding: 14 }}>
             <h4>Workspaces (Separate Planners like Personal / Work / Home)</h4>
             <div className="dp-row">
               {settings.workspaces.map((ws) => (
@@ -1706,7 +1716,8 @@ export const SettingsView: React.FC = () => {
       {/* --- TAB: THEME, BRANDING, EVENT CATEGORIES & PERSONALIZATION --- */}
       {showDetailContent && tab === 'theme' && (
         <div className="dp-stack">
-          {/* Global Interface Mode: Simple Planner vs Advanced Personal OS (decoupled from Free/Pro!) */}
+          {/* Prompt 2.4: inside the Settings Center the layout choice lives in Presentation modes. */}
+          {!embedded && (
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
             <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
               <div>
@@ -1780,6 +1791,7 @@ export const SettingsView: React.FC = () => {
               </div>
             )}
           </div>
+          )}
 
           {/* Custom Planner Name, Card Roundness & Quick Accent Swatches */}
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
@@ -1976,7 +1988,7 @@ export const SettingsView: React.FC = () => {
           </div>
 
           {/* Event Categories Manager */}
-          <div className="dp-card dp-stack" style={{ padding: 14 }}>
+          <div id="dp-settings-categories" className="dp-card dp-stack" style={{ padding: 14 }}>
             <h4>Custom Event Categories ({settings.eventCategories.length})</h4>
             <div className="dp-row" style={{ gap: 6 }}>
               {settings.eventCategories.map((cat) => (
@@ -2066,10 +2078,12 @@ export const SettingsView: React.FC = () => {
             </div>
           </details>
 
+          {/* Prompt 2.4: these values are registered settings, shown on each module's settings page in the Settings Center. */}
+          {!embedded && (
           <div className="dp-card dp-stack" style={{ padding: 14 }}>
             <h4>Interaction, Scroll &amp; Module Behavior Preferences</h4>
             <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
-              Synced across all your devices — also adjustable inside each tab&apos;s own settings drawer.
+              Saved on this installation. Each module's settings page in Settings shows the same values.
             </p>
             {(() => {
               const mp: ModuleCustomizationPrefs = { ...DEFAULT_MODULE_PREFS, ...(settings.modulePrefs ?? {}) };
@@ -2165,6 +2179,7 @@ export const SettingsView: React.FC = () => {
               );
             })()}
           </div>
+          )}
         </div>
       )}
 
@@ -2233,7 +2248,7 @@ export const SettingsView: React.FC = () => {
             )}
           </div>
 
-          <p className="dp-muted" style={{ margin: 0 }}>
+          <p id="dp-settings-enabled-modules" className="dp-muted" style={{ margin: 0 }}>
             Hide any module in 1 click without deleting underlying data. Active timers or alarms remain running in the mini-bar.
           </p>
           <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>

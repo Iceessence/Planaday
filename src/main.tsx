@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import './styles/tokens.css';
 import './styles/shell.css';
 import './styles/modules.css';
+import './styles/presentation.css';
 import './styles/print.css';
 import { ensureTemporal } from './core/temporal';
 import { checkAccountAtStartup, LegacyAccountRecoveryError, openLegacyRecoverySignIn } from './core/accountSession';

@@ -11,7 +11,7 @@ import { triggerBrowserDownload } from '../../core/backup';
 import { addDaysIso, formatDateLocalized } from '../../core/temporal';
 import { DIARY_PROMPTS, getDiaryPromptCategories } from '../../data/prompts';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { TabSettingsDrawer } from '../../components/Common/TabSettingsDrawer';
+import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
 import { SafeInput, SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
 import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
 import type { CustomDiaryCategoryDef, DiaryPayload, LifeRecord, PaperMaterial } from '../../core/types';
@@ -235,85 +235,7 @@ export const DiaryView: React.FC = () => {
       </div>
 
       {/* In-Tab Diary Settings Drawer */}
-      <TabSettingsDrawer title="Diary Settings" subtitle="Customize journal paper surface, moods, and custom reflection prompts.">
-        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 12, fontSize: '0.83rem' }}>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Paper Surface:</span>
-            <select
-              className="dp-select"
-              style={{ width: 'auto' }}
-              value={settings.paperMaterial}
-              onChange={(e) => void patchSettings({ paperMaterial: e.target.value as PaperMaterial })}
-            >
-              <option value="plain">Plain Stationery</option>
-              <option value="dot">Dot Grid</option>
-              <option value="lined">Lined Journal</option>
-              <option value="grid">Graph Grid</option>
-              <option value="cornell">Cornell</option>
-            </select>
-          </label>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Rating Scale:</span>
-            <select
-              aria-label="Diary rating scale"
-              className="dp-select"
-              style={{ width: 'auto' }}
-              value={`${ratingScale.min}-${ratingScale.max}-${ratingScale.step}`}
-              onChange={(e) => {
-                const [mn, mx, st] = e.target.value.split('-').map(Number);
-                void patchSettings({ diaryRatingScale: { min: mn, max: mx, step: st } });
-              }}
-            >
-              <option value="1-10-1">1 – 10 (Default)</option>
-              <option value="1-10-0.5">1 – 10 (Decimals 0.5)</option>
-              <option value="0-10-1">0 – 10</option>
-              <option value="1-5-1">1 – 5</option>
-              <option value="1-100-1">1 – 100</option>
-            </select>
-          </label>
-          <label className="dp-row" style={{ gap: 6 }}>
-            <span className="dp-muted">Font Size:</span>
-            <input
-              type="range"
-              min={13}
-              max={22}
-              value={settings.fontSizePx}
-              onChange={(e) => void patchSettings({ fontSizePx: Number(e.target.value) })}
-            />
-            <span>{settings.fontSizePx}px</span>
-          </label>
-        </div>
-        {(settings.customMoods?.length > 0 || settings.customDiaryPrompts?.length > 0) && (
-          <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6, fontSize: '0.78rem' }}>
-            {(settings.customMoods ?? []).map((cm) => (
-              <span key={cm} className="dp-pill">
-                Mood: {cm}
-                <button
-                  type="button"
-                  aria-label={`Remove custom mood ${cm}`}
-                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', paddingInlineStart: 4, minWidth: 24, minHeight: 24, color: 'inherit' }}
-                  onClick={() => void patchSettings({ customMoods: (settings.customMoods ?? []).filter((x) => x !== cm) })}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            {(settings.customDiaryPrompts ?? []).map((cp, i) => (
-              <span key={i} className="dp-pill">
-                Prompt: {cp.slice(0, 28)}…
-                <button
-                  type="button"
-                  aria-label="Remove custom diary prompt"
-                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', paddingInlineStart: 4, minWidth: 24, minHeight: 24, color: 'inherit' }}
-                  onClick={() => void patchSettings({ customDiaryPrompts: (settings.customDiaryPrompts ?? []).filter((_, idx) => idx !== i) })}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-      </TabSettingsDrawer>
+      <ModuleSettingsAccess module="diary" />
 
       {/* Mood, Wellness Trackers, Prompt Deck & Structured Prompts (Advanced Mode or Diary Trackers enabled) */}
       {showDiaryTrackers && (
