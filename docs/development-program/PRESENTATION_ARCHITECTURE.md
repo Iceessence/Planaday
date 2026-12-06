@@ -118,14 +118,19 @@ Phone shows a searchable category list with nested pages; Computer shows categor
 
 ## 8. Layout Explorer and previews
 
-The Layout Explorer (Settings → Layout Explorer) reads only the presentation registry. It offers the seven-mode overview, side-by-side comparison of two or more modes (stacked or swipeable on phones), the module × mode matrix with all comparison aspects, filters and Show differences only, search over registered capabilities (offline, no AI), recommendations, and apply actions with an explicit scope.
+The Layout Explorer (Settings → Layout Explorer, `#settings/layout_explorer[/<module>]`) reads the presentation registry (`src/core/registry/presentationRegistry.ts`). It has four tabs: an overview of all seven modes, Compare (whole app, one module across modes, current against another, default against customized, several modules in one mode; columns stack on phones), the module × mode matrix with all sixteen aspects, and Ask (offline capability search, no AI). Compare has filters, Show differences only and recommendations. Apply actions always show the exact scope first. Details: [Layout comparison](LAYOUT_COMPARISON.md).
 
-Previews are of two kinds, both safe:
+**Live previews** run the real application in a frame at a real device size (small phone, large phone, tablet, desktop, wide), in light or dark, on the application's own sample data. The frame is sealed before anything starts (`src/core/layout/previewSandbox.ts`):
 
-- **Screenshots** captured from the implemented interface with synthetic records (`npm run capture:layout-previews`), loaded on demand.
-- **Live layout diagram** drawn from the same registry and resolver that render the module, so it reflects the user's visibility, placement and exposure choices. It is labeled as a diagram.
+- Every IndexedDB database and Cache Storage cache it opens is renamed under `planaday-layout-preview.<id>.`.
+- Local and session storage are in memory.
+- Network requests are refused except same-origin downloads of the application's files, and so are WebSocket, EventSource and beacons.
+- Notifications, vibration, media playback, pop-ups, cross-tab channels, Web Lock names and native bridges (Capacitor, desktop) are off.
+- Sync never starts, and links that would leave the frame do nothing.
 
-**Try this layout** applies the layout in memory only (`preview` scope) to the real application, with a fixed banner: Apply, Exit preview, Restore previous. Exiting restores the exact prior state; restarting the app also exits. The banner says that records shown are the user's own and that actions taken are real; previews themselves never run an action, schedule a notification or write a record. Rendering the whole application against a separate synthetic database is not possible without duplicating the data layer and native services, which the shared-services rule forbids; this is recorded as a 2.4 decision.
+The preview starts only inside a same-origin frame. The Explorer removes a frame's storage when the frame closes, and removes leftovers older than six hours when it opens. This replaces the screenshot-and-diagram plan in the earlier draft of this section.
+
+**Try this layout** applies the layout in memory only to the real application, with a banner in every shell: Keep this layout, Exit preview, Restore previous layout. Nothing is saved until the user keeps it. Registered quick actions are paused while trying. Exiting restores the exact prior state, and restarting the app also exits.
 
 ## 9. Design system
 

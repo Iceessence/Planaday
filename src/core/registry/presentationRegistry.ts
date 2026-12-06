@@ -335,6 +335,13 @@ export interface ComparisonEntry {
   widgets: string[];
 }
 
+/** The first phrase of a module's screen description, for the one-line matrix headline: "Flow Calendar". */
+function screenGist(screen: string): string {
+  const first = screen.split(/[:;,(]| with | beside | for the | of the /)[0].trim().replace(/^(?:the|a|an)s+/i, '');
+  const short = first.length > 48 ? `${first.slice(0, 46).replace(/s+S*$/, '')}…` : first;
+  return short.charAt(0).toUpperCase() + short.slice(1);
+}
+
 const PATTERN_TEXT: Record<WorkPattern, string> = {
   dashboard: 'a dashboard of cards and summary tiles',
   list: 'a list of records with their actions',
@@ -511,6 +518,7 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
   let availability = '';
   let status = '';
   let headline = '';
+  const gist = screenGist(facts.screen);
   let entryStatus: ImplementationStatus = 'delivered';
   const tags = [...baseTags];
 
@@ -530,7 +538,7 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
         mainScreen = hides.length
           ? `${sentence(facts.screen)} Simple hides some advanced controls: ${hides.map(text => text.replace(/\.$/, '').replace(/^Show /, '').toLowerCase()).join('; ')}.`
           : `${sentence(facts.screen)} Simple shows it as in Advanced.`;
-        headline = simple.shown === 'core' ? (hides.length ? 'Core module, advanced controls hidden' : 'Core module') : 'Always available';
+        headline = hides.length ? `${gist}; advanced controls hidden` : simple.shown === 'core' ? `${gist}, as in Advanced` : `${gist}; always available`;
         availability = hides.length
           ? `The hidden controls return one at a time with ${list(simple.hides.map(key => `“${featureLabel(key)}”`))} in Presentation modes; no data is removed.${needsLine}`
           : `Every ${label} feature is available.${needsLine}`;
@@ -558,7 +566,7 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
     }
     case 'advanced': {
       mainScreen = `${sentence(facts.screen)} Every control is on screen and the layout adapts to the window width.`;
-      headline = 'Full screen with every control';
+      headline = `${gist}, every control`;
       navigation = `Open ${label} from the ${category} group of the sidebar or the menu drawer, or search for it.${sectionsLine}`;
       primaryText = sentence(actionsSentence(primaryLabels, 'in the module’s header or toolbar'));
       secondaryText = secondaryLabels.length ? sentence(`${list(secondaryLabels)} in the module and the command palette`) : 'Everything else is on the module’s screen and in the command palette.';
@@ -581,7 +589,7 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
       const scope = phoneScope(module);
       const phonePat = phonePattern(module);
       mainScreen = `${sentence(scope)} Laid out as ${PHONE_PATTERN_TEXT[phonePat]}.`;
-      headline = PHONE_HEADLINE[phonePat];
+      headline = `${gist}: ${PHONE_HEADLINE[phonePat].charAt(0).toLowerCase()}${PHONE_HEADLINE[phonePat].slice(1)}`;
       navigation = `Open ${label} from the bottom navigation if it is one of your tabs, otherwise from More; the system Back gesture leaves sheets and screens in order.${sectionsLine}`;
       {
         const floating = phoneHasPrimaryAction(module) ? primary.filter(action => action.defaultPlacement === 'fab') : [];
@@ -616,7 +624,7 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
       const quick = moduleActions(moduleId).filter(action => action.controller && action.handled).map(action => action.label);
       entryStatus = 'delivered_frame';
       mainScreen = `A ${label} tile in the ${category} section${summary ? ', with a live summary when there is something to report' : ''}. Selecting it shows its purpose${quick.length ? ` and quick actions (${list(quick)})` : ''}; opening it shows ${facts.screen} under a module bar with Menu and a breadcrumb. Used for ${label} alone, a menu band of large action tiles sits above the same screen.`;
-      headline = summary ? 'Menu tile with live summary' : 'Menu tile, details and quick actions';
+      headline = `${gist} behind a menu tile ${summary ? 'with a live summary' : 'with details'}`;
       navigation = `Move to the ${category} section with the arrow keys, a controller’s shoulder buttons or touch, select ${label}, then Enter or A to open; Escape, Back or B returns to the menu.${sectionsLine}`;
       primaryText = quick.length ? `${list(quick)} as ${quick.length === 1 ? 'a quick action' : 'quick actions'} in ${possessive(label)} details panel and the quick-actions bar, and in the module bar once open.` : sentence(actionsSentence(primaryLabels, 'in the module bar once the module is open'));
       secondaryText = secondaryLabels.length ? sentence(`${list(secondaryLabels)} on ${possessive(label)} own screen`) : `Everything else is on ${possessive(label)} own screen.`;
@@ -641,7 +649,7 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
       const inspectorWidgets = widgets.filter(widget => widget.hosts.includes('computer_inspector'));
       entryStatus = 'delivered_frame';
       mainScreen = `${label} opens in a tab beside your other open modules, with the module sidebar, an optional inspector and a status bar showing its layout${summary ? ' and what is due' : ''}. The tab shows ${facts.screen}. Used for ${label} alone, a compact action toolbar and its widgets panel sit beside the same screen.`;
-      headline = 'Tab in a desktop workspace';
+      headline = `${gist} in a workspace tab`;
       navigation = `Open ${label} from the sidebar (pin it to keep it at the top), switch tabs with the arrow keys, close a tab with Delete or a middle click, and use context menus on the module and its tab.${sectionsLine}`;
       primaryText = sentence(actionsSentence(primaryLabels, `on ${possessive(label)} screen in its tab`));
       secondaryText = `Context menus on ${label} and its tab: open, pin, module settings, layout for this module, close, close others and set as the landing page.`;
