@@ -15,6 +15,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
+import { IntegerInput } from '../../components/Common/Fields';
 import { createId } from '../../core/db';
 import {
   buildEntityRankings,
@@ -162,6 +163,8 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
   const [newMsTitle, setNewMsTitle] = useState('');
   const [newMsMetric, setNewMsMetric] = useState<MusicCustomMilestoneDef['metric']>('hours');
   const [newMsTarget, setNewMsTarget] = useState(50);
+  // Prompt 2.2: a target holding an invalid draft blocks its Create button.
+  const [targetInvalid, setTargetInvalid] = useState<{ goal?: boolean; milestone?: boolean }>({});
 
   // Rating History state
   const [rhDir, setRhDir] = useState<'all' | 'increased' | 'decreased'>('all');
@@ -389,6 +392,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
 
   const handleCreateGoal = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (targetInvalid.goal) return;
     const title = newGoalTitle.trim() || `Music Goal (${newGoalKind.replace(/_/g, ' ')})`;
     const cfg: MusicDiscoveryGoalConfig = {
       kind: newGoalKind,
@@ -407,7 +411,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
 
   const handleAddCustomMilestone = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMsTitle.trim()) return;
+    if (!newMsTitle.trim() || targetInvalid.milestone) return;
     const next: MusicCustomMilestoneDef = {
       id: createId('cms'),
       title: newMsTitle.trim(),
@@ -1019,7 +1023,8 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
                 <option value="year">Yearly</option>
                 <option value="lifetime">Lifetime</option>
               </select>
-              <input type="number" className="dp-input" min={1} max={10000} value={newGoalTarget} onChange={(e) => setNewGoalTarget(Number(e.target.value) || 1)} style={{ width: 78 }} />
+              <IntegerInput className="dp-field-compact dp-field-xs" label="Goal target" hideLabel min={1} max={10000} value={newGoalTarget}
+                onCommit={(next) => { if (next !== null) setNewGoalTarget(next); }} onValidityChange={(ok) => setTargetInvalid(prev => ({ ...prev, goal: !ok }))} />
               {(newGoalKind === 'explore_genre' || newGoalKind === 'complete_artist_discography' || newGoalKind === 'complete_playlist') && (
                 <input
                   className="dp-input"
@@ -1028,7 +1033,7 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
                   onChange={(e) => setNewGoalExtra(e.target.value)}
                 />
               )}
-              <button type="submit" className="dp-btn dp-btn-sm dp-btn-primary">Create Goal</button>
+              <button type="submit" className="dp-btn dp-btn-sm dp-btn-primary" disabled={Boolean(targetInvalid.goal)}>Create Goal</button>
             </form>
 
             {evaluatedGoals.length === 0 ? (
@@ -1082,8 +1087,9 @@ export const MusicStatsView: React.FC<MusicStatsViewProps> = ({
                 <option value="streak_days">Streak Days</option>
                 <option value="genres">Genres Explored</option>
               </select>
-              <input type="number" className="dp-input" min={1} value={newMsTarget} onChange={(e) => setNewMsTarget(Number(e.target.value) || 1)} style={{ width: 84 }} />
-              <button type="submit" className="dp-btn dp-btn-sm dp-btn-primary"><Plus size={12} /> Add Milestone</button>
+              <IntegerInput className="dp-field-compact dp-field-xs" label="Milestone target" hideLabel min={1} max={10_000_000} value={newMsTarget}
+                onCommit={(next) => { if (next !== null) setNewMsTarget(next); }} onValidityChange={(ok) => setTargetInvalid(prev => ({ ...prev, milestone: !ok }))} />
+              <button type="submit" className="dp-btn dp-btn-sm dp-btn-primary" disabled={Boolean(targetInvalid.milestone)}><Plus size={12} /> Add Milestone</button>
             </form>
 
             <div className="dp-music-grid-2">

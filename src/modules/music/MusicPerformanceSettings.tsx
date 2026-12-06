@@ -8,6 +8,7 @@ import {
 } from '../../core/musicPerformance';
 import { getOfflineProfileScope, offlineMusicManager } from '../../core/offlineMusic';
 import type { MusicConfig } from '../../core/types';
+import { IntegerInput } from '../../components/Common/Fields';
 
 type Metrics = Record<string, unknown>;
 type Diagnostics = Awaited<ReturnType<typeof musicPlayer.getPerformanceDiagnostics>>;
@@ -153,9 +154,10 @@ export function MusicCacheSettings({ musicCfg, onPatch }: { musicCfg: MusicConfi
           <option value="custom">Custom</option>
           <option value="unlimited">Unlimited (keeps 1 GB free)</option>
         </select></label>
-        {choice === 'custom' && <label>Custom size in MiB<input type="number" className="dp-input" min={1} max={25600} disabled={!nativeDevice}
+        {/* Prompt 2.2: saved once when the field is left; a value outside 1–25600 is refused, never clamped. */}
+        {choice === 'custom' && <IntegerInput label="Custom size in MiB" min={1} max={25600} disabled={!nativeDevice}
           value={configured.cacheMb ?? musicPerformanceSettings(configured).cacheMb}
-          onChange={event => { if (Number.isFinite(event.target.valueAsNumber)) update({ cacheUnlimited: false, cacheMb: event.target.valueAsNumber }); }} /></label>}
+          onCommit={next => { if (next !== null) update({ cacheUnlimited: false, cacheMb: next }); }} />}
       </div>
       <dl className="dp-cache-usage">
         <div><dt>Total music storage</dt><dd>{formatStorageBytes(total)}</dd></div>
@@ -214,10 +216,10 @@ export function MusicPerformanceSettings({ musicCfg, onPatch }: { musicCfg: Musi
             <option value="low_latency">Ultra-Low Latency</option><option value="balanced">Balanced</option><option value="stable">Stable Streaming</option><option value="custom">Custom</option>
           </select></label>
           {prefs.map(([id, label]) => <label key={id}><input type="checkbox" disabled={!nativeDevice} checked={Boolean(configured[id])} onChange={event => update({ [id]: event.target.checked })} /> {label}</label>)}
-          {sizes.map(([id, label, min, max]) => <label key={id}>{label}<input type="number" className="dp-input" min={min} max={max}
+          {sizes.map(([id, label, min, max]) => <IntegerInput key={id} label={label} min={min} max={max}
             value={configured[id] ?? defaults[id]} disabled={!nativeDevice || (id.endsWith('Ms') ? configured.bufferMode !== 'custom' :
               (id === 'nextTracks' || id === 'previousTracks' || id === 'preloadSeconds') && configured.preloadMode !== 'custom')}
-            onChange={event => { if (Number.isFinite(event.target.valueAsNumber)) update({ [id]: event.target.valueAsNumber }); }} /></label>)}
+            onCommit={next => { if (next !== null) update({ [id]: next }); }} />)}
         </div>
         <button className="dp-btn" type="button" onClick={() => onPatch({ performance: {} })}>Restore recommended performance settings</button>
         {(nativeDevice || backend === 'web_audio') && <PlaybackPerformance />}

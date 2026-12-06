@@ -26,6 +26,7 @@ import {
   type StatisticalQueueCondition,
 } from '../../core/musicPlaylistStats';
 import { formatHalfStars } from '../../core/musicRatings';
+import { IntegerInput } from '../../components/Common/Fields';
 import type { ArtistAttribution } from '../../core/musicArtistAttribution';
 import type { NavidromeTrack } from '../../core/navidrome';
 import type { MusicConfig, MusicForgottenFavoritesCriteria, MusicRecommendationWeights } from '../../core/types';
@@ -213,30 +214,11 @@ export const MusicDiscoveryView: React.FC<MusicDiscoveryViewProps> = ({
                 ))}
               </select>
             </label>
-            <label className="dp-field-inline">
-              <span>Min Historical Plays</span>
-              <input
-                type="number"
-                className="dp-input"
-                min={0}
-                max={100}
-                value={ffCriteria.minHistoricalPlays}
-                onChange={(e) => updateFF({ minHistoricalPlays: Math.max(0, Number(e.target.value) || 0) })}
-                style={{ width: 76 }}
-              />
-            </label>
-            <label className="dp-field-inline">
-              <span>Days Since Last Played</span>
-              <input
-                type="number"
-                className="dp-input"
-                min={1}
-                max={1000}
-                value={ffCriteria.minDaysSinceLastPlayed}
-                onChange={(e) => updateFF({ minDaysSinceLastPlayed: Math.max(1, Number(e.target.value) || 30) })}
-                style={{ width: 84 }}
-              />
-            </label>
+            {/* Prompt 2.2: saved to music settings once when the field is left, never on each keystroke. */}
+            <IntegerInput className="dp-field-inline dp-field-xs" label="Min Historical Plays" min={0} max={100} value={ffCriteria.minHistoricalPlays}
+              onCommit={(next) => { if (next !== null) updateFF({ minHistoricalPlays: next }); }} />
+            <IntegerInput className="dp-field-inline dp-field-xs" label="Days Since Last Played" min={1} max={1000} value={ffCriteria.minDaysSinceLastPlayed}
+              onCommit={(next) => { if (next !== null) updateFF({ minDaysSinceLastPlayed: next }); }} />
           </div>
 
           {forgotten.length === 0 ? (

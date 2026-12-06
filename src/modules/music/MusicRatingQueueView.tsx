@@ -7,6 +7,7 @@ import { formatHalfStars, musicRatings } from '../../core/musicRatings';
 import type { NavidromeTrack } from '../../core/navidrome';
 import type { MusicConfig } from '../../core/types';
 import { StarRatingControl } from './StarRatingControl';
+import { IntegerInput } from '../../components/Common/Fields';
 import type { ArtistAttribution } from '../../core/musicArtistAttribution';
 
 interface MusicRatingQueueViewProps {
@@ -182,16 +183,12 @@ export const MusicRatingQueueView: React.FC<MusicRatingQueueViewProps> = ({
             <input className="dp-input" placeholder="Album title…" value={albumQuery} onChange={(e) => setAlbumQuery(e.target.value)} />
           )}
           {sourceMode === 'recently_added' && (
-            <label className="dp-field-inline">
-              <span>Days</span>
-              <input type="number" className="dp-input" style={{ width: 76 }} value={recentDays} onChange={(e) => setRecentDays(Math.max(1, Number(e.target.value) || 30))} />
-            </label>
+            <IntegerInput className="dp-field-inline dp-field-xs" label="Days" min={1} max={36500} value={recentDays}
+              onCommit={(next) => { if (next !== null) setRecentDays(next); }} />
           )}
           {sourceMode === 'stale_ratings' && (
-            <label className="dp-field-inline">
-              <span>Older than days</span>
-              <input type="number" className="dp-input" style={{ width: 84 }} value={staleDays} onChange={(e) => setStaleDays(Math.max(1, Number(e.target.value) || 180))} />
-            </label>
+            <IntegerInput className="dp-field-inline dp-field-xs" label="Older than days" min={1} max={36500} value={staleDays}
+              onCommit={(next) => { if (next !== null) setStaleDays(next); }} />
           )}
           {sourceMode === 'custom_filter' && (
             <>

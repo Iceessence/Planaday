@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderPlus, Plus, Trash2, X } from 'lucide-react';
 import { MUSIC_SORT_FIELDS, type EnrichedLibraryTrack, type MusicSortField } from '../../core/musicCatalog';
 import {
@@ -11,6 +11,9 @@ import {
 } from '../../core/musicSmartPlaylists';
 import type { CustomSmartPlaylistRecord } from '../../core/offlineMusic';
 import type { ArtistAttribution } from '../../core/musicArtistAttribution';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
+import { ConfirmSheet } from '../../components/Common/Mobile';
+import { useBackHandler } from '../../core/backNavigation';
 
 interface SmartPlaylistBuilderModalProps {
   open: boolean;
@@ -92,10 +95,22 @@ export const SmartPlaylistBuilderModal: React.FC<SmartPlaylistBuilderModalProps>
   );
   const [sortField, setSortField] = useState<MusicSortField>((initial?.sortField as MusicSortField) || 'rating');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(initial?.sortDir || 'desc');
-  const [maxTracks, setMaxTracks] = useState<string>(initial?.maxTracks ? String(initial.maxTracks) : '100');
-  const [maxDurationMin, setMaxDurationMin] = useState<string>(initial?.maxDurationMin ? String(initial.maxDurationMin) : '');
+  // Empty means no limit. A saved playlist without a limit reopens without one (it used to reopen at 100).
+  const [maxTracks, setMaxTracks] = useState<number | null>(initial ? (initial.maxTracks ?? null) : 100);
+  const [maxDurationMin, setMaxDurationMin] = useState<number | null>(initial?.maxDurationMin ?? null);
   const [autoUpdate, setAutoUpdate] = useState(initial?.autoUpdate !== false);
   const [autoDownloadOffline, setAutoDownloadOffline] = useState(Boolean(initial?.autoDownloadOffline));
+  // Prompt 2.2: a numeric rule or limit holding an invalid draft blocks Save; closing with unsaved rules asks first.
+  const [numInvalid, setNumInvalid] = useState<Record<string, boolean>>({});
+  const markNum = (field: string) => (ok: boolean) => setNumInvalid(prev => (prev[field] === !ok ? prev : { ...prev, [field]: !ok }));
+  const builderInvalid = Object.values(numInvalid).some(Boolean);
+  const snapshot = JSON.stringify({ name, emoji, description, ruleGroup, sortField, sortDir, maxTracks, maxDurationMin, autoUpdate, autoDownloadOffline });
+  const baseline = useRef<string | null>(null);
+  useEffect(() => { baseline.current = open ? snapshot : null; }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = open && baseline.current !== null && baseline.current !== snapshot;
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const requestClose = () => { if (dirty) setConfirmDiscard(true); else onClose(); };
+  useBackHandler(open && !confirmDiscard, 'unsaved', requestClose);
 
   const previewTracks = useMemo(() => {
     if (!open) return [];
@@ -104,8 +119,8 @@ export const SmartPlaylistBuilderModal: React.FC<SmartPlaylistBuilderModalProps>
         ruleGroup,
         sortField,
         sortDir,
-        maxTracks: maxTracks ? Number(maxTracks) : null,
-        maxDurationMin: maxDurationMin ? Number(maxDurationMin) : null,
+        maxTracks,
+        maxDurationMin,
       },
       allTracks, undefined, undefined, artistAttribution,
     );
@@ -256,33 +271,30 @@ export const SmartPlaylistBuilderModal: React.FC<SmartPlaylistBuilderModalProps>
               ))}
             </select>
 
-            {needsValue && (
+            {/* Prompt 2.2: numeric, rating and day-count rules use the shared decimal field; the preview follows each valid value. */}
+            {needsValue && (meta.valueType === 'text' ? (
               <input
-                type={meta.valueType === 'number' || meta.valueType === 'rating' || meta.valueType === 'date' ? 'number' : 'text'}
-                step={meta.valueType === 'rating' ? 0.5 : 1}
+                aria-label="Rule value"
                 className="dp-input"
                 style={{ width: 120 }}
                 placeholder={meta.unit || 'value'}
                 value={String(ch.value ?? '')}
-                onChange={(e) =>
-                  updateCond({
-                    value: meta.valueType === 'text' ? e.target.value : Number(e.target.value),
-                  })
-                }
+                onChange={(e) => updateCond({ value: e.target.value })}
               />
-            )}
+            ) : (
+              <DecimalInput className="dp-field-compact dp-field-xs" label="Rule value" hideLabel commitOnChange placeholder={meta.unit || 'value'}
+                precision={meta.valueType === 'rating' ? 1 : 2} min={0} max={meta.valueType === 'rating' ? 10 : 1_000_000_000}
+                value={typeof ch.value === 'number' ? ch.value : null}
+                onCommit={(next) => { if (next !== null) updateCond({ value: next }); }} onValidityChange={markNum(`${ch.id}:value`)} />
+            ))}
 
             {ch.operator === 'between' && (
               <>
                 <span className="dp-muted">and</span>
-                <input
-                  type="number"
-                  step={meta.valueType === 'rating' ? 0.5 : 1}
-                  className="dp-input"
-                  style={{ width: 100 }}
-                  value={String(ch.valueTo ?? '')}
-                  onChange={(e) => updateCond({ valueTo: Number(e.target.value) })}
-                />
+                <DecimalInput className="dp-field-compact dp-field-xs" label="Upper rule value" hideLabel commitOnChange
+                  precision={meta.valueType === 'rating' ? 1 : 2} min={0} max={meta.valueType === 'rating' ? 10 : 1_000_000_000}
+                  value={typeof ch.valueTo === 'number' ? ch.valueTo : null}
+                  onCommit={(next) => { if (next !== null) updateCond({ valueTo: next }); }} onValidityChange={markNum(`${ch.id}:valueTo`)} />
               </>
             )}
 
@@ -311,6 +323,7 @@ export const SmartPlaylistBuilderModal: React.FC<SmartPlaylistBuilderModalProps>
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (builderInvalid) return;
     const now = new Date().toISOString();
     void onSave({
       id: initial?.id || `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -321,8 +334,8 @@ export const SmartPlaylistBuilderModal: React.FC<SmartPlaylistBuilderModalProps>
       ruleGroup,
       sortField,
       sortDir,
-      maxTracks: maxTracks ? Math.max(1, Number(maxTracks)) : null,
-      maxDurationMin: maxDurationMin ? Math.max(1, Number(maxDurationMin)) : null,
+      maxTracks,
+      maxDurationMin,
       autoUpdate,
       autoDownloadOffline,
       materializedNavidromeId: initial?.materializedNavidromeId ?? null,
@@ -361,15 +374,15 @@ export const SmartPlaylistBuilderModal: React.FC<SmartPlaylistBuilderModalProps>
       >
         <div className="dp-row-between">
           <strong>{initial ? 'Edit Smart Playlist' : 'Build Advanced Smart Playlist'}</strong>
-          <button type="button" className="dp-btn dp-btn-sm" aria-label="Close builder" onClick={onClose}>
+          <button type="button" className="dp-btn dp-btn-sm" aria-label="Close builder" onClick={requestClose}>
             <X size={15} aria-hidden="true" />
           </button>
         </div>
 
         <div className="dp-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
           <input className="dp-input" style={{ width: 64 }} value={emoji} onChange={(e) => setEmoji(e.target.value)} aria-label="Emoji" />
-          <input className="dp-input" style={{ flex: 1, minWidth: 200 }} value={name} onChange={(e) => setName(e.target.value)} placeholder="Smart playlist name…" required />
-          <input className="dp-input" style={{ flex: 1, minWidth: 200 }} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional description…" />
+          <input aria-label="Smart playlist name" className="dp-input" style={{ flex: 1, minWidth: 200 }} value={name} onChange={(e) => setName(e.target.value)} placeholder="Smart playlist name…" required />
+          <input aria-label="Description" className="dp-input" style={{ flex: 1, minWidth: 200 }} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional description…" />
         </div>
 
         {renderGroup(ruleGroup, 0)}
@@ -381,18 +394,14 @@ export const SmartPlaylistBuilderModal: React.FC<SmartPlaylistBuilderModalProps>
               {MUSIC_SORT_FIELDS.map((f) => <option key={f.field} value={f.field}>{f.label}</option>)}
             </select>
           </label>
-          <select className="dp-input" value={sortDir} onChange={(e) => setSortDir(e.target.value as 'asc' | 'desc')}>
+          <select aria-label="Sort direction" className="dp-input" value={sortDir} onChange={(e) => setSortDir(e.target.value as 'asc' | 'desc')}>
             <option value="desc">Descending</option>
             <option value="asc">Ascending</option>
           </select>
-          <label className="dp-row" style={{ gap: 4, fontSize: '0.82rem' }}>
-            Max Songs:
-            <input type="number" className="dp-input" style={{ width: 84 }} placeholder="All" value={maxTracks} onChange={(e) => setMaxTracks(e.target.value)} />
-          </label>
-          <label className="dp-row" style={{ gap: 4, fontSize: '0.82rem' }}>
-            Max Minutes:
-            <input type="number" className="dp-input" style={{ width: 84 }} placeholder="All" value={maxDurationMin} onChange={(e) => setMaxDurationMin(e.target.value)} />
-          </label>
+          <IntegerInput className="dp-field-inline dp-field-xs" label="Max Songs" allowEmpty commitOnChange min={1} max={100000} placeholder="All"
+            value={maxTracks} onCommit={setMaxTracks} onValidityChange={markNum('maxTracks')} />
+          <IntegerInput className="dp-field-inline dp-field-xs" label="Max Minutes" allowEmpty commitOnChange min={1} max={100000} placeholder="All"
+            value={maxDurationMin} onCommit={setMaxDurationMin} onValidityChange={markNum('maxDurationMin')} />
         </div>
 
         <div className="dp-row" style={{ gap: '0.85rem', flexWrap: 'wrap', fontSize: '0.82rem' }}>
@@ -417,10 +426,13 @@ export const SmartPlaylistBuilderModal: React.FC<SmartPlaylistBuilderModalProps>
         </div>
 
         <div className="dp-row-between">
-          <button type="button" className="dp-btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="dp-btn dp-btn-primary">Save Smart Playlist</button>
+          <button type="button" className="dp-btn" onClick={requestClose}>Cancel</button>
+          <button type="submit" className="dp-btn dp-btn-primary" disabled={builderInvalid}>Save Smart Playlist</button>
         </div>
       </form>
+      <ConfirmSheet open={confirmDiscard} title="Discard this smart playlist?" message="Your changes in this form have not been saved."
+        confirmLabel="Discard" cancelLabel="Keep editing" onCancel={() => setConfirmDiscard(false)}
+        onConfirm={() => { setConfirmDiscard(false); onClose(); }} />
     </div>
   );
 };

@@ -29,6 +29,7 @@ import type { NavidromeTrack } from '../../core/navidrome';
 import type { MusicConfig, MusicSavedLibraryView, NavidromeServerConfig } from '../../core/types';
 import { MusicArtwork } from './MusicArtwork';
 import { StarRatingControl } from './StarRatingControl';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
 import { openPlaylistPanel } from '../../core/musicPlaylistPanel';
 
 function fmtDur(sec: number): string {
@@ -573,71 +574,19 @@ export const MusicLibraryView: React.FC<MusicLibraryViewProps> = ({
                 </select>
               </label>
 
-              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
-                <span>Released After Year</span>
-                <input
-                  type="number"
-                  className="dp-input"
-                  placeholder="e.g. 2010"
-                  value={filter.minYear ?? ''}
-                  onChange={(e) => setFilter((f) => ({ ...f, minYear: e.target.value ? Number(e.target.value) : null }))}
-                />
-              </label>
-
-              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
-                <span>Released Before Year</span>
-                <input
-                  type="number"
-                  className="dp-input"
-                  placeholder="e.g. 2024"
-                  value={filter.maxYear ?? ''}
-                  onChange={(e) => setFilter((f) => ({ ...f, maxYear: e.target.value ? Number(e.target.value) : null }))}
-                />
-              </label>
-
-              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
-                <span>Min Duration (sec)</span>
-                <input
-                  type="number"
-                  className="dp-input"
-                  placeholder="e.g. 180"
-                  value={filter.minDurationSec ?? ''}
-                  onChange={(e) => setFilter((f) => ({ ...f, minDurationSec: e.target.value ? Number(e.target.value) : null }))}
-                />
-              </label>
-
-              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
-                <span>Not Played In (days)</span>
-                <input
-                  type="number"
-                  className="dp-input"
-                  placeholder="e.g. 30"
-                  value={filter.notPlayedInDays ?? ''}
-                  onChange={(e) => setFilter((f) => ({ ...f, notPlayedInDays: e.target.value ? Number(e.target.value) : null }))}
-                />
-              </label>
-
-              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
-                <span>Min Avg Completion %</span>
-                <input
-                  type="number"
-                  className="dp-input"
-                  placeholder="e.g. 90"
-                  value={filter.minAvgCompletionPct ?? ''}
-                  onChange={(e) => setFilter((f) => ({ ...f, minAvgCompletionPct: e.target.value ? Number(e.target.value) : null }))}
-                />
-              </label>
-
-              <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
-                <span>Max Skip %</span>
-                <input
-                  type="number"
-                  className="dp-input"
-                  placeholder="e.g. 20"
-                  value={filter.maxSkipPct ?? ''}
-                  onChange={(e) => setFilter((f) => ({ ...f, maxSkipPct: e.target.value ? Number(e.target.value) : null }))}
-                />
-              </label>
+              {/* Prompt 2.2: filters follow each valid value as it is typed; empty means no limit; invalid drafts are refused. */}
+              <IntegerInput className="dp-field-compact" label="Released After Year" allowEmpty commitOnChange min={1000} max={9999} placeholder="e.g. 2010"
+                value={filter.minYear ?? null} onCommit={(next) => setFilter((f) => ({ ...f, minYear: next }))} />
+              <IntegerInput className="dp-field-compact" label="Released Before Year" allowEmpty commitOnChange min={1000} max={9999} placeholder="e.g. 2024"
+                value={filter.maxYear ?? null} onCommit={(next) => setFilter((f) => ({ ...f, maxYear: next }))} />
+              <IntegerInput className="dp-field-compact" label="Min Duration (sec)" allowEmpty commitOnChange min={0} max={100000} placeholder="e.g. 180"
+                value={filter.minDurationSec ?? null} onCommit={(next) => setFilter((f) => ({ ...f, minDurationSec: next }))} />
+              <IntegerInput className="dp-field-compact" label="Not Played In (days)" allowEmpty commitOnChange min={0} max={36500} placeholder="e.g. 30"
+                value={filter.notPlayedInDays ?? null} onCommit={(next) => setFilter((f) => ({ ...f, notPlayedInDays: next }))} />
+              <DecimalInput className="dp-field-compact" label="Min Avg Completion %" allowEmpty commitOnChange precision={1} min={0} max={100} placeholder="e.g. 90"
+                value={filter.minAvgCompletionPct ?? null} onCommit={(next) => setFilter((f) => ({ ...f, minAvgCompletionPct: next }))} />
+              <DecimalInput className="dp-field-compact" label="Max Skip %" allowEmpty commitOnChange precision={1} min={0} max={100} placeholder="e.g. 20"
+                value={filter.maxSkipPct ?? null} onCommit={(next) => setFilter((f) => ({ ...f, maxSkipPct: next }))} />
 
               {allCustomTags.length > 0 && (
                 <label className="dp-stack" style={{ gap: 2, fontSize: '0.8rem' }}>
