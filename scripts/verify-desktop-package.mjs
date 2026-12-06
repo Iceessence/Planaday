@@ -80,6 +80,28 @@ if (process.argv.includes('--smoke')) {
       await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
       const manifest = await fetch(`${origin}/offline-manifest.json`, { cache: 'no-store' }).then(response => response.json());
       assert.equal(manifest.version, expectedVersion);
+      // The target list can already name the app's URL while the window still shows its initial blank document, whose
+      // opaque origin is denied storage (a 5.1.3 candidate run failed this way on the 5.0.26 baseline). Wait until the
+      // renderer has committed the storage origin and finished loading before opening the profile.
+      let probeId = 100;
+      const probe = () => new Promise(resolve => {
+        const id = probeId++;
+        const timeout = setTimeout(() => resolve(''), 5_000);
+        socket.onmessage = ({ data }) => {
+          const response = JSON.parse(data);
+          if (response.id !== id) return;
+          clearTimeout(timeout);
+          resolve(String(response.result?.result?.value ?? ''));
+        };
+        socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: {
+          expression: '`${location.origin} ${document.readyState}`', returnByValue: true } }));
+      });
+      let committed = '';
+      for (let attempt = 0; attempt < 60 && committed !== `${origin} complete`; attempt++) {
+        committed = await probe();
+        if (committed !== `${origin} complete`) await delay(250);
+      }
+      assert.equal(committed, `${origin} complete`, 'The packaged renderer committed its storage origin and loaded');
       await delay(3500);
       const evidence = await new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('Packaged renderer startup timed out')), 20_000);
