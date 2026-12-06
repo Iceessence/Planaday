@@ -31,7 +31,7 @@ describe('Prompt 2.4 Layout Explorer comparison ledger', () => {
         expect(entry.headline.length).toBeGreaterThan(3);
       }
     }
-    expect(ASPECTS).toHaveLength(16);
+    expect(ASPECTS).toHaveLength(17);
   });
 
   it('never repeats one description across modules', () => {

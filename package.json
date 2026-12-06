@@ -12,6 +12,8 @@
     "build:server": "tsc -p tsconfig.server.json",
     "verify:bundle": "node scripts/verify-production-bundle.mjs dist",
     "inventory:inputs": "node scripts/input-inventory.mjs",
+    "inventory:presentation": "node scripts/presentation-inventory.mjs",
+    "redesign:gate": "tsx scripts/redesign-gate.ts",
     "build:desktop-updater": "node scripts/build-desktop-updater.mjs",
     "preview": "vite preview",
     "start": "node dist-server/index.js",

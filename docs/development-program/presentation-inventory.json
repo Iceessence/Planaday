@@ -1,0 +1,3689 @@
+{
+ "format": "planaday-presentation-inventory",
+ "version": 1,
+ "views": 62,
+ "totals": {
+  "form": 140,
+  "tab": 130,
+  "action": 58,
+  "sheet": 57,
+  "confirm": 7,
+  "menu": 5,
+  "dialog": 44
+ },
+ "entries": [
+  {
+   "view": "ai_assistant",
+   "component": "AiAssistantView",
+   "files": [
+    "src/modules/ai/AiAssistantView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "ai_assistant/form:AiAssistantView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/ai/AiAssistantView.tsx"
+    },
+    {
+     "id": "ai_assistant/tab:assistant",
+     "kind": "tab",
+     "component": "state",
+     "label": "assistant",
+     "file": "src/modules/ai/AiAssistantView.tsx"
+    },
+    {
+     "id": "ai_assistant/tab:setup",
+     "kind": "tab",
+     "component": "state",
+     "label": "setup",
+     "file": "src/modules/ai/AiAssistantView.tsx"
+    },
+    {
+     "id": "ai_assistant/action:ai_assistant.ask",
+     "kind": "action",
+     "component": "action",
+     "label": "ai_assistant.ask",
+     "file": "src/modules/ai/AiAssistantView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "alarms",
+   "component": "TimeSuiteView",
+   "files": [
+    "src/modules/time/AlarmEditorSheet.tsx",
+    "src/modules/time/TimeSuiteView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "alarms/sheet:AlarmEditorSheet-sheet-1",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "alarms/confirm:discard-alarm-changes",
+     "kind": "confirm",
+     "component": "ConfirmSheet",
+     "label": "Discard alarm changes?",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "alarms/form:dp-alarm-editor-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-alarm-editor-form",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "alarms/tab:edit",
+     "kind": "tab",
+     "component": "state",
+     "label": "edit",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "alarms/menu:TimeSuiteView-menu-1",
+     "kind": "menu",
+     "component": "ActionSheet",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/sheet:TimeSuiteView-sheet-1",
+     "kind": "sheet",
+     "component": "AlarmEditorSheet",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/form:TimeSuiteView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/tab:alarms",
+     "kind": "tab",
+     "component": "state",
+     "label": "alarms",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/tab:clock",
+     "kind": "tab",
+     "component": "state",
+     "label": "clock",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/tab:focus",
+     "kind": "tab",
+     "component": "state",
+     "label": "focus",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/tab:stopwatch",
+     "kind": "tab",
+     "component": "state",
+     "label": "stopwatch",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/tab:timers",
+     "kind": "tab",
+     "component": "state",
+     "label": "timers",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/action:time.createAlarm",
+     "kind": "action",
+     "component": "action",
+     "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/action:time.startTimer",
+     "kind": "action",
+     "component": "action",
+     "label": "time.startTimer",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/action:time.upcomingAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.upcomingAlarms",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "all_in_one",
+   "component": "AllInOneView",
+   "files": [
+    "src/modules/life/AllInOneView.tsx"
+   ],
+   "pieces": []
+  },
+  {
+   "view": "automations",
+   "component": "AutomationsView",
+   "files": [
+    "src/modules/automations/AutomationsView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "automations/sheet:new-automation-rule",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "New automation rule",
+     "file": "src/modules/automations/AutomationsView.tsx"
+    },
+    {
+     "id": "automations/form:dp-automation-create-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-automation-create-form",
+     "file": "src/modules/automations/AutomationsView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "book_writing",
+   "component": "BookStudioView",
+   "files": [
+    "src/modules/creative/BookStudioView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "book_writing/tab:arcs",
+     "kind": "tab",
+     "component": "state",
+     "label": "arcs",
+     "file": "src/modules/creative/BookStudioView.tsx"
+    },
+    {
+     "id": "book_writing/tab:characters",
+     "kind": "tab",
+     "component": "state",
+     "label": "characters",
+     "file": "src/modules/creative/BookStudioView.tsx"
+    },
+    {
+     "id": "book_writing/tab:continuity",
+     "kind": "tab",
+     "component": "state",
+     "label": "continuity",
+     "file": "src/modules/creative/BookStudioView.tsx"
+    },
+    {
+     "id": "book_writing/tab:manuscript",
+     "kind": "tab",
+     "component": "state",
+     "label": "manuscript",
+     "file": "src/modules/creative/BookStudioView.tsx"
+    },
+    {
+     "id": "book_writing/tab:world",
+     "kind": "tab",
+     "component": "state",
+     "label": "world",
+     "file": "src/modules/creative/BookStudioView.tsx"
+    },
+    {
+     "id": "book_writing/action:book_writing.createChapter",
+     "kind": "action",
+     "component": "action",
+     "label": "book_writing.createChapter",
+     "file": "src/modules/creative/BookStudioView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "calculator",
+   "component": "CalculatorView",
+   "files": [
+    "src/modules/studio/CalculatorView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "calculator/tab:cartesian",
+     "kind": "tab",
+     "component": "state",
+     "label": "cartesian",
+     "file": "src/modules/studio/CalculatorView.tsx"
+    },
+    {
+     "id": "calculator/tab:currency",
+     "kind": "tab",
+     "component": "state",
+     "label": "currency",
+     "file": "src/modules/studio/CalculatorView.tsx"
+    },
+    {
+     "id": "calculator/tab:graph",
+     "kind": "tab",
+     "component": "state",
+     "label": "graph",
+     "file": "src/modules/studio/CalculatorView.tsx"
+    },
+    {
+     "id": "calculator/tab:ineq_gt",
+     "kind": "tab",
+     "component": "state",
+     "label": "ineq_gt",
+     "file": "src/modules/studio/CalculatorView.tsx"
+    },
+    {
+     "id": "calculator/tab:ineq_lt",
+     "kind": "tab",
+     "component": "state",
+     "label": "ineq_lt",
+     "file": "src/modules/studio/CalculatorView.tsx"
+    },
+    {
+     "id": "calculator/tab:parametric",
+     "kind": "tab",
+     "component": "state",
+     "label": "parametric",
+     "file": "src/modules/studio/CalculatorView.tsx"
+    },
+    {
+     "id": "calculator/tab:polar",
+     "kind": "tab",
+     "component": "state",
+     "label": "polar",
+     "file": "src/modules/studio/CalculatorView.tsx"
+    },
+    {
+     "id": "calculator/tab:scientific",
+     "kind": "tab",
+     "component": "state",
+     "label": "scientific",
+     "file": "src/modules/studio/CalculatorView.tsx"
+    },
+    {
+     "id": "calculator/tab:standard",
+     "kind": "tab",
+     "component": "state",
+     "label": "standard",
+     "file": "src/modules/studio/CalculatorView.tsx"
+    },
+    {
+     "id": "calculator/tab:units",
+     "kind": "tab",
+     "component": "state",
+     "label": "units",
+     "file": "src/modules/studio/CalculatorView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "calendar",
+   "component": "FlowCalendarView",
+   "files": [
+    "src/modules/plan/FlowCalendarView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "calendar/sheet:FlowCalendarView-sheet-1",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/plan/FlowCalendarView.tsx"
+    },
+    {
+     "id": "calendar/sheet:FlowCalendarView-sheet-2",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/plan/FlowCalendarView.tsx"
+    },
+    {
+     "id": "calendar/sheet:FlowCalendarView-sheet-3",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/plan/FlowCalendarView.tsx"
+    },
+    {
+     "id": "calendar/sheet:conflict-inspector",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Conflict Inspector",
+     "file": "src/modules/plan/FlowCalendarView.tsx"
+    },
+    {
+     "id": "calendar/sheet:FlowCalendarView-sheet-4",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/plan/FlowCalendarView.tsx"
+    },
+    {
+     "id": "calendar/sheet:FlowCalendarView-sheet-5",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/plan/FlowCalendarView.tsx"
+    },
+    {
+     "id": "calendar/confirm:FlowCalendarView-confirm-1",
+     "kind": "confirm",
+     "component": "ConfirmSheet",
+     "label": null,
+     "file": "src/modules/plan/FlowCalendarView.tsx"
+    },
+    {
+     "id": "calendar/form:dp-cal-event-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-cal-event-form",
+     "file": "src/modules/plan/FlowCalendarView.tsx"
+    },
+    {
+     "id": "calendar/tab:delete",
+     "kind": "tab",
+     "component": "state",
+     "label": "delete",
+     "file": "src/modules/plan/FlowCalendarView.tsx"
+    },
+    {
+     "id": "calendar/action:calendar.createEvent",
+     "kind": "action",
+     "component": "action",
+     "label": "calendar.createEvent",
+     "file": "src/modules/plan/FlowCalendarView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "chores",
+   "component": "ChoresView",
+   "files": [
+    "src/modules/plan/ChoreActionPanels.tsx",
+    "src/modules/plan/ChoresView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "chores/tab:duration",
+     "kind": "tab",
+     "component": "state",
+     "label": "duration",
+     "file": "src/modules/plan/ChoreActionPanels.tsx"
+    },
+    {
+     "id": "chores/tab:until",
+     "kind": "tab",
+     "component": "state",
+     "label": "until",
+     "file": "src/modules/plan/ChoreActionPanels.tsx"
+    },
+    {
+     "id": "chores/sheet:sort-filter-chores",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Sort & filter chores",
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/sheet:replay-another-date",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Replay another date",
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/sheet:ChoresView-sheet-1",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": null,
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/sheet:ChoresView-sheet-2",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": null,
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/sheet:ChoresView-sheet-3",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": null,
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/sheet:ChoresView-sheet-4",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": null,
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/sheet:ChoresView-sheet-5",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": null,
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/sheet:new-chore",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "New chore",
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/form:dp-chore-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-chore-add-form",
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/form:ChoresView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/tab:custom",
+     "kind": "tab",
+     "component": "state",
+     "label": "custom",
+     "file": "src/modules/plan/ChoresView.tsx"
+    },
+    {
+     "id": "chores/action:chores.create",
+     "kind": "action",
+     "component": "action",
+     "label": "chores.create",
+     "file": "src/modules/plan/ChoresView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "clock",
+   "component": "TimeSuiteView",
+   "files": [
+    "src/modules/time/AlarmEditorSheet.tsx",
+    "src/modules/time/TimeSuiteView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "clock/sheet:AlarmEditorSheet-sheet-1",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "clock/confirm:discard-alarm-changes",
+     "kind": "confirm",
+     "component": "ConfirmSheet",
+     "label": "Discard alarm changes?",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "clock/form:dp-alarm-editor-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-alarm-editor-form",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "clock/tab:edit",
+     "kind": "tab",
+     "component": "state",
+     "label": "edit",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "clock/menu:TimeSuiteView-menu-1",
+     "kind": "menu",
+     "component": "ActionSheet",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/sheet:TimeSuiteView-sheet-1",
+     "kind": "sheet",
+     "component": "AlarmEditorSheet",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/form:TimeSuiteView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/tab:alarms",
+     "kind": "tab",
+     "component": "state",
+     "label": "alarms",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/tab:clock",
+     "kind": "tab",
+     "component": "state",
+     "label": "clock",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/tab:focus",
+     "kind": "tab",
+     "component": "state",
+     "label": "focus",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/tab:stopwatch",
+     "kind": "tab",
+     "component": "state",
+     "label": "stopwatch",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/tab:timers",
+     "kind": "tab",
+     "component": "state",
+     "label": "timers",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/action:time.createAlarm",
+     "kind": "action",
+     "component": "action",
+     "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/action:time.startTimer",
+     "kind": "action",
+     "component": "action",
+     "label": "time.startTimer",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/action:time.upcomingAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.upcomingAlarms",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "code_studio",
+   "component": "CodeStudioView",
+   "files": [
+    "src/modules/studio/CodeStudioView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "code_studio/action:code_studio.create",
+     "kind": "action",
+     "component": "action",
+     "label": "code_studio.create",
+     "file": "src/modules/studio/CodeStudioView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "countdown",
+   "component": "LifeEventsView",
+   "files": [
+    "src/modules/mind/LifeEventsView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "countdown/dialog:edit-life-event-occasion",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Life Event / Occasion",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "countdown/dialog:edit-countdown",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Countdown",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "countdown/form:dp-occasion-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-occasion-edit-form",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "countdown/form:dp-countdown-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-countdown-edit-form",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "countdown/form:LifeEventsView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "countdown/form:LifeEventsView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "countdown/tab:countdowns",
+     "kind": "tab",
+     "component": "state",
+     "label": "countdowns",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "countdown/tab:occasions",
+     "kind": "tab",
+     "component": "state",
+     "label": "occasions",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "countdown/action:countdown.create",
+     "kind": "action",
+     "component": "action",
+     "label": "countdown.create",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "countdown/action:events.create",
+     "kind": "action",
+     "component": "action",
+     "label": "events.create",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "custom_tab",
+   "component": "CustomTabView",
+   "files": [
+    "src/modules/life/CustomTabView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "custom_tab/form:CustomTabView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/CustomTabView.tsx"
+    },
+    {
+     "id": "custom_tab/form:CustomTabView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/CustomTabView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "diary",
+   "component": "DiaryView",
+   "files": [
+    "src/modules/mind/DiaryView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "diary/action:diary.write",
+     "kind": "action",
+     "component": "action",
+     "label": "diary.write",
+     "file": "src/modules/mind/DiaryView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "digital_planner",
+   "component": "DigitalPlannerView",
+   "files": [
+    "src/modules/planner/DigitalPlannerView.tsx"
+   ],
+   "pieces": []
+  },
+  {
+   "view": "events",
+   "component": "LifeEventsView",
+   "files": [
+    "src/modules/mind/LifeEventsView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "events/dialog:edit-life-event-occasion",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Life Event / Occasion",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "events/dialog:edit-countdown",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Countdown",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "events/form:dp-occasion-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-occasion-edit-form",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "events/form:dp-countdown-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-countdown-edit-form",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "events/form:LifeEventsView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "events/form:LifeEventsView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "events/tab:countdowns",
+     "kind": "tab",
+     "component": "state",
+     "label": "countdowns",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "events/tab:occasions",
+     "kind": "tab",
+     "component": "state",
+     "label": "occasions",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "events/action:countdown.create",
+     "kind": "action",
+     "component": "action",
+     "label": "countdown.create",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    },
+    {
+     "id": "events/action:events.create",
+     "kind": "action",
+     "component": "action",
+     "label": "events.create",
+     "file": "src/modules/mind/LifeEventsView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "files",
+   "component": "FileManagerView",
+   "files": [
+    "src/modules/studio/FileManagerView.tsx"
+   ],
+   "pieces": []
+  },
+  {
+   "view": "finance",
+   "component": "FinanceView",
+   "files": [
+    "src/modules/life/FinanceView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "finance/dialog:edit-bill-subscription",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Bill / Subscription",
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/dialog:edit-budget-envelope",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Budget Envelope",
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/dialog:edit-expense",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Expense",
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/sheet:log-expense",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Log expense",
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/form:dp-expense-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-expense-add-form",
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/form:dp-bill-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-bill-edit-form",
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/form:dp-envelope-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-envelope-edit-form",
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/form:dp-expense-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-expense-edit-form",
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/form:FinanceView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/form:FinanceView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/form:FinanceView-form-3",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/form:FinanceView-form-4",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/FinanceView.tsx"
+    },
+    {
+     "id": "finance/action:finance.createExpense",
+     "kind": "action",
+     "component": "action",
+     "label": "finance.createExpense",
+     "file": "src/modules/life/FinanceView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "game_dev",
+   "component": "GameDevView",
+   "files": [
+    "src/modules/creative/GameDevView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "game_dev/tab:balance",
+     "kind": "tab",
+     "component": "state",
+     "label": "balance",
+     "file": "src/modules/creative/GameDevView.tsx"
+    },
+    {
+     "id": "game_dev/tab:gdd",
+     "kind": "tab",
+     "component": "state",
+     "label": "gdd",
+     "file": "src/modules/creative/GameDevView.tsx"
+    },
+    {
+     "id": "game_dev/tab:logic",
+     "kind": "tab",
+     "component": "state",
+     "label": "logic",
+     "file": "src/modules/creative/GameDevView.tsx"
+    },
+    {
+     "id": "game_dev/tab:progress",
+     "kind": "tab",
+     "component": "state",
+     "label": "progress",
+     "file": "src/modules/creative/GameDevView.tsx"
+    },
+    {
+     "id": "game_dev/tab:skills",
+     "kind": "tab",
+     "component": "state",
+     "label": "skills",
+     "file": "src/modules/creative/GameDevView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "goals",
+   "component": "GoalsHabitsView",
+   "files": [
+    "src/modules/plan/GoalsHabitsView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "goals/sheet:sort-goals",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Sort goals",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/sheet:new-routine",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "New routine",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/sheet:sort-filter-habits",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Sort & filter habits",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/dialog:edit-goal",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Goal",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/dialog:edit-habit",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Habit",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/dialog:edit-routine",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Routine",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/sheet:new-goal",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "New goal",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/sheet:new-habit",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "New habit",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/form:dp-goal-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-goal-add-form",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/form:dp-goal-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-goal-edit-form",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/form:dp-habit-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-habit-add-form",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/form:dp-habit-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-habit-edit-form",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/form:dp-routine-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-routine-edit-form",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/form:GoalsHabitsView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/form:GoalsHabitsView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/tab:goals",
+     "kind": "tab",
+     "component": "state",
+     "label": "goals",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/tab:habits",
+     "kind": "tab",
+     "component": "state",
+     "label": "habits",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/action:goals.create",
+     "kind": "action",
+     "component": "action",
+     "label": "goals.create",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "goals/action:habits.create",
+     "kind": "action",
+     "component": "action",
+     "label": "habits.create",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "guide",
+   "component": "GuideView",
+   "files": [
+    "src/modules/life/GuideView.tsx"
+   ],
+   "pieces": []
+  },
+  {
+   "view": "habits",
+   "component": "GoalsHabitsView",
+   "files": [
+    "src/modules/plan/GoalsHabitsView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "habits/sheet:sort-goals",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Sort goals",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/sheet:new-routine",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "New routine",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/sheet:sort-filter-habits",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Sort & filter habits",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/dialog:edit-goal",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Goal",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/dialog:edit-habit",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Habit",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/dialog:edit-routine",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Routine",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/sheet:new-goal",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "New goal",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/sheet:new-habit",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "New habit",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/form:dp-goal-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-goal-add-form",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/form:dp-goal-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-goal-edit-form",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/form:dp-habit-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-habit-add-form",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/form:dp-habit-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-habit-edit-form",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/form:dp-routine-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-routine-edit-form",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/form:GoalsHabitsView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/form:GoalsHabitsView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/tab:goals",
+     "kind": "tab",
+     "component": "state",
+     "label": "goals",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/tab:habits",
+     "kind": "tab",
+     "component": "state",
+     "label": "habits",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/action:goals.create",
+     "kind": "action",
+     "component": "action",
+     "label": "goals.create",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    },
+    {
+     "id": "habits/action:habits.create",
+     "kind": "action",
+     "component": "action",
+     "label": "habits.create",
+     "file": "src/modules/plan/GoalsHabitsView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "health",
+   "component": "HouseholdHealthView",
+   "files": [
+    "src/modules/life/HouseholdHealthView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "health/dialog:edit-medication",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Medication",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "health/sheet:add-household-member",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Add household member",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "health/sheet:add-medication",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Add medication",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "health/form:dp-member-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-member-add-form",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "health/form:dp-med-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-med-add-form",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "health/form:dp-med-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-med-edit-form",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "health/form:HouseholdHealthView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "health/tab:household",
+     "kind": "tab",
+     "component": "state",
+     "label": "household",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "health/action:health.addMedication",
+     "kind": "action",
+     "component": "action",
+     "label": "health.addMedication",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "health/action:household.addMember",
+     "kind": "action",
+     "component": "action",
+     "label": "household.addMember",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "history",
+   "component": "HistoryView",
+   "files": [
+    "src/modules/life/HistoryView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "history/dialog:HistoryView-dialog-1",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/life/HistoryView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "home",
+   "component": "HomeDashboard",
+   "files": [
+    "src/modules/plan/ChoreActionPanels.tsx",
+    "src/modules/plan/HomeDashboard.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "home/tab:duration",
+     "kind": "tab",
+     "component": "state",
+     "label": "duration",
+     "file": "src/modules/plan/ChoreActionPanels.tsx"
+    },
+    {
+     "id": "home/tab:until",
+     "kind": "tab",
+     "component": "state",
+     "label": "until",
+     "file": "src/modules/plan/ChoreActionPanels.tsx"
+    },
+    {
+     "id": "home/form:HomeDashboard-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/HomeDashboard.tsx"
+    }
+   ]
+  },
+  {
+   "view": "home_assets",
+   "component": "TravelPeopleHomeView",
+   "files": [
+    "src/modules/life/TravelPeopleHomeView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "home_assets/dialog:TravelPeopleHomeView-dialog-1",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/sheet:plan-a-trip",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Plan a trip",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/sheet:add-a-person",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Add a person",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/form:dp-trip-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-trip-add-form",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/form:dp-person-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-person-add-form",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/form:TravelPeopleHomeView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/form:TravelPeopleHomeView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/form:TravelPeopleHomeView-form-3",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/form:TravelPeopleHomeView-form-4",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/form:TravelPeopleHomeView-form-5",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/form:TravelPeopleHomeView-form-6",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/tab:people",
+     "kind": "tab",
+     "component": "state",
+     "label": "people",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/tab:travel",
+     "kind": "tab",
+     "component": "state",
+     "label": "travel",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/action:home_assets.create",
+     "kind": "action",
+     "component": "action",
+     "label": "home_assets.create",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/action:people.create",
+     "kind": "action",
+     "component": "action",
+     "label": "people.create",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "home_assets/action:travel.createTrip",
+     "kind": "action",
+     "component": "action",
+     "label": "travel.createTrip",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "household",
+   "component": "HouseholdHealthView",
+   "files": [
+    "src/modules/life/HouseholdHealthView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "household/dialog:edit-medication",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Medication",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "household/sheet:add-household-member",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Add household member",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "household/sheet:add-medication",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Add medication",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "household/form:dp-member-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-member-add-form",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "household/form:dp-med-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-med-add-form",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "household/form:dp-med-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-med-edit-form",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "household/form:HouseholdHealthView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "household/tab:household",
+     "kind": "tab",
+     "component": "state",
+     "label": "household",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "household/action:health.addMedication",
+     "kind": "action",
+     "component": "action",
+     "label": "health.addMedication",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    },
+    {
+     "id": "household/action:household.addMember",
+     "kind": "action",
+     "component": "action",
+     "label": "household.addMember",
+     "file": "src/modules/life/HouseholdHealthView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "insights",
+   "component": "StudioExtrasView",
+   "files": [
+    "src/modules/life/StudioExtrasView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "insights/sheet:new-space",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "New space",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "insights/form:dp-space-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-space-add-form",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "insights/form:StudioExtrasView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "insights/tab:insights",
+     "kind": "tab",
+     "component": "state",
+     "label": "insights",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "insights/tab:rituals",
+     "kind": "tab",
+     "component": "state",
+     "label": "rituals",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "insights/tab:spaces",
+     "kind": "tab",
+     "component": "state",
+     "label": "spaces",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "kanban",
+   "component": "KanbanView",
+   "files": [
+    "src/modules/studio/KanbanView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "kanban/action:kanban.createCard",
+     "kind": "action",
+     "component": "action",
+     "label": "kanban.createCard",
+     "file": "src/modules/studio/KanbanView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "lab",
+   "component": "LabWorkspaceView",
+   "files": [
+    "src/modules/lab/LabWetNirView.tsx",
+    "src/modules/lab/LabWorkspaceView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "lab/form:LabWetNirView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWetNirView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-3",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-4",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-5",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-6",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-7",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-8",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-9",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-10",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-11",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-12",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    },
+    {
+     "id": "lab/form:LabWorkspaceView-form-13",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/lab/LabWorkspaceView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "learning",
+   "component": "LearningMediaView",
+   "files": [
+    "src/modules/life/LearningMediaView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "learning/form:LearningMediaView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/LearningMediaView.tsx"
+    },
+    {
+     "id": "learning/form:LearningMediaView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/LearningMediaView.tsx"
+    },
+    {
+     "id": "learning/form:LearningMediaView-form-3",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/LearningMediaView.tsx"
+    },
+    {
+     "id": "learning/tab:learning",
+     "kind": "tab",
+     "component": "state",
+     "label": "learning",
+     "file": "src/modules/life/LearningMediaView.tsx"
+    },
+    {
+     "id": "learning/action:learning.createCard",
+     "kind": "action",
+     "component": "action",
+     "label": "learning.createCard",
+     "file": "src/modules/life/LearningMediaView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "meals",
+   "component": "MealsView",
+   "files": [
+    "src/modules/kitchen/MealsView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "meals/sheet:log-meal-or-drink",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Log meal or drink",
+     "file": "src/modules/kitchen/MealsView.tsx"
+    },
+    {
+     "id": "meals/form:dp-food-log-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-food-log-form",
+     "file": "src/modules/kitchen/MealsView.tsx"
+    },
+    {
+     "id": "meals/action:meals.log",
+     "kind": "action",
+     "component": "action",
+     "label": "meals.log",
+     "file": "src/modules/kitchen/MealsView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "media",
+   "component": "LearningMediaView",
+   "files": [
+    "src/modules/life/LearningMediaView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "media/form:LearningMediaView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/LearningMediaView.tsx"
+    },
+    {
+     "id": "media/form:LearningMediaView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/LearningMediaView.tsx"
+    },
+    {
+     "id": "media/form:LearningMediaView-form-3",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/LearningMediaView.tsx"
+    },
+    {
+     "id": "media/tab:learning",
+     "kind": "tab",
+     "component": "state",
+     "label": "learning",
+     "file": "src/modules/life/LearningMediaView.tsx"
+    },
+    {
+     "id": "media/action:learning.createCard",
+     "kind": "action",
+     "component": "action",
+     "label": "learning.createCard",
+     "file": "src/modules/life/LearningMediaView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "music",
+   "component": "MusicView",
+   "files": [
+    "src/modules/music/ArtworkEditorModal.tsx",
+    "src/modules/music/MusicArtistCreditControls.tsx",
+    "src/modules/music/MusicArtwork.tsx",
+    "src/modules/music/MusicLibraryView.tsx",
+    "src/modules/music/MusicPerformanceSettings.tsx",
+    "src/modules/music/MusicPlayerCustomization.tsx",
+    "src/modules/music/MusicSoundSettings.tsx",
+    "src/modules/music/MusicView.tsx",
+    "src/modules/music/PlaylistManagerModal.tsx",
+    "src/modules/music/SmartPlaylistBuilderModal.tsx",
+    "src/modules/music/StarRatingControl.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "music/form:MusicArtistCreditControls-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/music/MusicArtistCreditControls.tsx"
+    },
+    {
+     "id": "music/tab:all",
+     "kind": "tab",
+     "component": "state",
+     "label": "all",
+     "file": "src/modules/music/MusicArtistCreditControls.tsx"
+    },
+    {
+     "id": "music/tab:separate",
+     "kind": "tab",
+     "component": "state",
+     "label": "separate",
+     "file": "src/modules/music/MusicArtistCreditControls.tsx"
+    },
+    {
+     "id": "music/tab:pure",
+     "kind": "tab",
+     "component": "state",
+     "label": "pure",
+     "file": "src/modules/music/MusicSoundSettings.tsx"
+    },
+    {
+     "id": "music/sheet:continue-this-shuffle",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Continue this shuffle?",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/confirm:MusicView-confirm-1",
+     "kind": "confirm",
+     "component": "ConfirmSheet",
+     "label": null,
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/form:MusicView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:albums",
+     "kind": "tab",
+     "component": "state",
+     "label": "albums",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:artists",
+     "kind": "tab",
+     "component": "state",
+     "label": "artists",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:diagnostics",
+     "kind": "tab",
+     "component": "state",
+     "label": "diagnostics",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:discover",
+     "kind": "tab",
+     "component": "state",
+     "label": "discover",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:downloads",
+     "kind": "tab",
+     "component": "state",
+     "label": "downloads",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:explore",
+     "kind": "tab",
+     "component": "state",
+     "label": "explore",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:favorites",
+     "kind": "tab",
+     "component": "state",
+     "label": "favorites",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:genres",
+     "kind": "tab",
+     "component": "state",
+     "label": "genres",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:library",
+     "kind": "tab",
+     "component": "state",
+     "label": "library",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:no_repeat",
+     "kind": "tab",
+     "component": "state",
+     "label": "no_repeat",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:playlists",
+     "kind": "tab",
+     "component": "state",
+     "label": "playlists",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:radio",
+     "kind": "tab",
+     "component": "state",
+     "label": "radio",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:rating_queue",
+     "kind": "tab",
+     "component": "state",
+     "label": "rating_queue",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:servers",
+     "kind": "tab",
+     "component": "state",
+     "label": "servers",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/tab:stats",
+     "kind": "tab",
+     "component": "state",
+     "label": "stats",
+     "file": "src/modules/music/MusicView.tsx"
+    },
+    {
+     "id": "music/form:PlaylistManagerModal-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/music/PlaylistManagerModal.tsx"
+    },
+    {
+     "id": "music/tab:existing",
+     "kind": "tab",
+     "component": "state",
+     "label": "existing",
+     "file": "src/modules/music/PlaylistManagerModal.tsx"
+    },
+    {
+     "id": "music/tab:new",
+     "kind": "tab",
+     "component": "state",
+     "label": "new",
+     "file": "src/modules/music/PlaylistManagerModal.tsx"
+    },
+    {
+     "id": "music/confirm:discard-this-smart-playlist",
+     "kind": "confirm",
+     "component": "ConfirmSheet",
+     "label": "Discard this smart playlist?",
+     "file": "src/modules/music/SmartPlaylistBuilderModal.tsx"
+    },
+    {
+     "id": "music/form:SmartPlaylistBuilderModal-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/music/SmartPlaylistBuilderModal.tsx"
+    },
+    {
+     "id": "music/tab:compact",
+     "kind": "tab",
+     "component": "state",
+     "label": "compact",
+     "file": "src/modules/music/StarRatingControl.tsx"
+    }
+   ]
+  },
+  {
+   "view": "notes",
+   "component": "NotesView",
+   "files": [
+    "src/modules/mind/NotesView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "notes/dialog:NotesView-dialog-1",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/mind/NotesView.tsx"
+    },
+    {
+     "id": "notes/dialog:stylus-mouse-sketch-block",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Stylus / Mouse Sketch Block",
+     "file": "src/modules/mind/NotesView.tsx"
+    },
+    {
+     "id": "notes/dialog:attachment-preview",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Attachment Preview",
+     "file": "src/modules/mind/NotesView.tsx"
+    },
+    {
+     "id": "notes/form:NotesView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/mind/NotesView.tsx"
+    },
+    {
+     "id": "notes/action:notes.create",
+     "kind": "action",
+     "component": "action",
+     "label": "notes.create",
+     "file": "src/modules/mind/NotesView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "pantry",
+   "component": "PantryView",
+   "files": [
+    "src/modules/kitchen/PantryView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "pantry/dialog:edit-pantry-lot",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Pantry Lot",
+     "file": "src/modules/kitchen/PantryView.tsx"
+    },
+    {
+     "id": "pantry/sheet:add-pantry-item",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Add pantry item",
+     "file": "src/modules/kitchen/PantryView.tsx"
+    },
+    {
+     "id": "pantry/form:dp-pantry-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-pantry-add-form",
+     "file": "src/modules/kitchen/PantryView.tsx"
+    },
+    {
+     "id": "pantry/form:dp-pantry-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-pantry-edit-form",
+     "file": "src/modules/kitchen/PantryView.tsx"
+    },
+    {
+     "id": "pantry/action:pantry.add",
+     "kind": "action",
+     "component": "action",
+     "label": "pantry.add",
+     "file": "src/modules/kitchen/PantryView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "pdf_studio",
+   "component": "PdfStudioView",
+   "files": [
+    "src/modules/studio/PdfStudioView.tsx"
+   ],
+   "pieces": []
+  },
+  {
+   "view": "people",
+   "component": "TravelPeopleHomeView",
+   "files": [
+    "src/modules/life/TravelPeopleHomeView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "people/dialog:TravelPeopleHomeView-dialog-1",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/sheet:plan-a-trip",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Plan a trip",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/sheet:add-a-person",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Add a person",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/form:dp-trip-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-trip-add-form",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/form:dp-person-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-person-add-form",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/form:TravelPeopleHomeView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/form:TravelPeopleHomeView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/form:TravelPeopleHomeView-form-3",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/form:TravelPeopleHomeView-form-4",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/form:TravelPeopleHomeView-form-5",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/form:TravelPeopleHomeView-form-6",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/tab:people",
+     "kind": "tab",
+     "component": "state",
+     "label": "people",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/tab:travel",
+     "kind": "tab",
+     "component": "state",
+     "label": "travel",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/action:home_assets.create",
+     "kind": "action",
+     "component": "action",
+     "label": "home_assets.create",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/action:people.create",
+     "kind": "action",
+     "component": "action",
+     "label": "people.create",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "people/action:travel.createTrip",
+     "kind": "action",
+     "component": "action",
+     "label": "travel.createTrip",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "photo_studio",
+   "component": "PhotoStudioView",
+   "files": [
+    "src/modules/studio/PhotoStudioView.tsx"
+   ],
+   "pieces": []
+  },
+  {
+   "view": "planner",
+   "component": "PeriodPlannerView",
+   "files": [
+    "src/modules/plan/PeriodPlannerView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "planner/form:PeriodPlannerView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/PeriodPlannerView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "presentations",
+   "component": "PresentationView",
+   "files": [
+    "src/modules/studio/PresentationView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "presentations/action:presentations.create",
+     "kind": "action",
+     "component": "action",
+     "label": "presentations.create",
+     "file": "src/modules/studio/PresentationView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "projects",
+   "component": "ProjectsView",
+   "files": [
+    "src/modules/creative/ProjectsView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "projects/tab:custom_types",
+     "kind": "tab",
+     "component": "state",
+     "label": "custom_types",
+     "file": "src/modules/creative/ProjectsView.tsx"
+    },
+    {
+     "id": "projects/tab:projects",
+     "kind": "tab",
+     "component": "state",
+     "label": "projects",
+     "file": "src/modules/creative/ProjectsView.tsx"
+    },
+    {
+     "id": "projects/action:projects.create",
+     "kind": "action",
+     "component": "action",
+     "label": "projects.create",
+     "file": "src/modules/creative/ProjectsView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "quick_glance",
+   "component": "QuickGlanceView",
+   "files": [
+    "src/modules/plan/QuickGlanceView.tsx",
+    "src/modules/plan/quickGlanceCatalog.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "quick_glance/form:QuickGlanceView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/QuickGlanceView.tsx"
+    },
+    {
+     "id": "quick_glance/form:QuickGlanceView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/QuickGlanceView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "receipts",
+   "component": "ReceiptsView",
+   "files": [
+    "src/modules/kitchen/ReceiptLibraryAndAnalytics.tsx",
+    "src/modules/kitchen/ReceiptsView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "receipts/dialog:ReceiptLibraryAndAnalytics-dialog-1",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/kitchen/ReceiptLibraryAndAnalytics.tsx"
+    },
+    {
+     "id": "receipts/dialog:safely-reverse-receipt-import",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Safely Reverse Receipt Import?",
+     "file": "src/modules/kitchen/ReceiptLibraryAndAnalytics.tsx"
+    },
+    {
+     "id": "receipts/form:ReceiptLibraryAndAnalytics-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/kitchen/ReceiptLibraryAndAnalytics.tsx"
+    },
+    {
+     "id": "receipts/form:ReceiptLibraryAndAnalytics-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/kitchen/ReceiptLibraryAndAnalytics.tsx"
+    },
+    {
+     "id": "receipts/dialog:import-existing-document-from-planaday",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Import Existing Document from Planaday",
+     "file": "src/modules/kitchen/ReceiptsView.tsx"
+    },
+    {
+     "id": "receipts/dialog:scan-printed-packaging-expiration-date",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Scan Printed Packaging Expiration Date",
+     "file": "src/modules/kitchen/ReceiptsView.tsx"
+    },
+    {
+     "id": "receipts/tab:scan",
+     "kind": "tab",
+     "component": "state",
+     "label": "scan",
+     "file": "src/modules/kitchen/ReceiptsView.tsx"
+    },
+    {
+     "id": "receipts/action:receipts.create",
+     "kind": "action",
+     "component": "action",
+     "label": "receipts.create",
+     "file": "src/modules/kitchen/ReceiptsView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "recipes",
+   "component": "RecipesView",
+   "files": [
+    "src/modules/kitchen/RecipesView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "recipes/dialog:bundled-cooking-density-reference-appendix-b",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Bundled Cooking Density Reference (Appendix B)",
+     "file": "src/modules/kitchen/RecipesView.tsx"
+    },
+    {
+     "id": "recipes/dialog:finish-flow-deduct-pantry-log-leftovers",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Finish Flow — Deduct Pantry & Log Leftovers",
+     "file": "src/modules/kitchen/RecipesView.tsx"
+    },
+    {
+     "id": "recipes/dialog:smart-recipe-clipper-url-or-offline-text",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Smart Recipe Clipper (URL or Offline Text)",
+     "file": "src/modules/kitchen/RecipesView.tsx"
+    },
+    {
+     "id": "recipes/dialog:RecipesView-dialog-1",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": null,
+     "file": "src/modules/kitchen/RecipesView.tsx"
+    },
+    {
+     "id": "recipes/form:dp-recipe-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-recipe-edit-form",
+     "file": "src/modules/kitchen/RecipesView.tsx"
+    },
+    {
+     "id": "recipes/action:recipes.create",
+     "kind": "action",
+     "component": "action",
+     "label": "recipes.create",
+     "file": "src/modules/kitchen/RecipesView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "reports",
+   "component": "ReportsView",
+   "files": [
+    "src/modules/life/ReportsView.tsx"
+   ],
+   "pieces": []
+  },
+  {
+   "view": "rituals",
+   "component": "StudioExtrasView",
+   "files": [
+    "src/modules/life/StudioExtrasView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "rituals/sheet:new-space",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "New space",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "rituals/form:dp-space-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-space-add-form",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "rituals/form:StudioExtrasView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "rituals/tab:insights",
+     "kind": "tab",
+     "component": "state",
+     "label": "insights",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "rituals/tab:rituals",
+     "kind": "tab",
+     "component": "state",
+     "label": "rituals",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "rituals/tab:spaces",
+     "kind": "tab",
+     "component": "state",
+     "label": "spaces",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "scanner",
+   "component": "DocumentScannerView",
+   "files": [
+    "src/modules/studio/DocumentScannerView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "scanner/action:scanner.scan",
+     "kind": "action",
+     "component": "action",
+     "label": "scanner.scan",
+     "file": "src/modules/studio/DocumentScannerView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "settings",
+   "component": "SettingsCenter",
+   "files": [
+    "src/components/Settings/AlarmReliabilityPanel.tsx",
+    "src/components/Settings/AndroidReliabilityPanel.tsx",
+    "src/components/Settings/AuthorizedDevices.tsx",
+    "src/components/Settings/ConnectionManagerPanel.tsx",
+    "src/components/Settings/NotificationCategoriesPanel.tsx",
+    "src/components/Settings/RecoveryPanels.tsx",
+    "src/components/Settings/RestorePanel.tsx",
+    "src/components/Settings/SettingsView.tsx",
+    "src/components/Settings/SoftwareUpdatesPanel.tsx",
+    "src/components/Settings/StorageDiagnosticsPanel.tsx",
+    "src/components/Settings/center/CenterPanels.tsx",
+    "src/components/Settings/center/LayoutPanels.tsx",
+    "src/components/Settings/center/SettingControl.tsx",
+    "src/components/Settings/center/SettingsCenter.tsx",
+    "src/components/Settings/center/ShellOptionsPanels.tsx",
+    "src/components/Settings/center/modulePanels.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "settings/dialog:remove-device-sign-in",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Remove device sign-in?",
+     "file": "src/components/Settings/AuthorizedDevices.tsx"
+    },
+    {
+     "id": "settings/dialog:rename-device",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Rename device",
+     "file": "src/components/Settings/AuthorizedDevices.tsx"
+    },
+    {
+     "id": "settings/form:AuthorizedDevices-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/components/Settings/AuthorizedDevices.tsx"
+    },
+    {
+     "id": "settings/form:ConnectionManagerPanel-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/components/Settings/ConnectionManagerPanel.tsx"
+    },
+    {
+     "id": "settings/form:ConnectionManagerPanel-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/components/Settings/ConnectionManagerPanel.tsx"
+    },
+    {
+     "id": "settings/form:ConnectionManagerPanel-form-3",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/components/Settings/ConnectionManagerPanel.tsx"
+    },
+    {
+     "id": "settings/tab:replace",
+     "kind": "tab",
+     "component": "state",
+     "label": "replace",
+     "file": "src/components/Settings/RestorePanel.tsx"
+    },
+    {
+     "id": "settings/form:SettingsView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:connections",
+     "kind": "tab",
+     "component": "state",
+     "label": "connections",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:export",
+     "kind": "tab",
+     "component": "state",
+     "label": "export",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:integrations",
+     "kind": "tab",
+     "component": "state",
+     "label": "integrations",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:modules",
+     "kind": "tab",
+     "component": "state",
+     "label": "modules",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:music",
+     "kind": "tab",
+     "component": "state",
+     "label": "music",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:notifications",
+     "kind": "tab",
+     "component": "state",
+     "label": "notifications",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:plan",
+     "kind": "tab",
+     "component": "state",
+     "label": "plan",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:profiles",
+     "kind": "tab",
+     "component": "state",
+     "label": "profiles",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:schedule",
+     "kind": "tab",
+     "component": "state",
+     "label": "schedule",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:sync",
+     "kind": "tab",
+     "component": "state",
+     "label": "sync",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:theme",
+     "kind": "tab",
+     "component": "state",
+     "label": "theme",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/tab:updates",
+     "kind": "tab",
+     "component": "state",
+     "label": "updates",
+     "file": "src/components/Settings/SettingsView.tsx"
+    },
+    {
+     "id": "settings/dialog:LayoutPanels-dialog-1",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/components/Settings/center/LayoutPanels.tsx"
+    },
+    {
+     "id": "settings/dialog:reset-this-screen",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Reset this screen?",
+     "file": "src/components/Settings/center/LayoutPanels.tsx"
+    },
+    {
+     "id": "settings/dialog:rename-profile",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Rename profile",
+     "file": "src/components/Settings/center/LayoutPanels.tsx"
+    },
+    {
+     "id": "settings/dialog:delete-this-profile",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Delete this profile?",
+     "file": "src/components/Settings/center/LayoutPanels.tsx"
+    },
+    {
+     "id": "settings/form:LayoutPanels-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/components/Settings/center/LayoutPanels.tsx"
+    },
+    {
+     "id": "settings/tab:computer",
+     "kind": "tab",
+     "component": "state",
+     "label": "computer",
+     "file": "src/components/Settings/center/LayoutPanels.tsx"
+    }
+   ]
+  },
+  {
+   "view": "shared",
+   "component": "SharedHubView",
+   "files": [
+    "src/modules/plan/SharedHubView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "shared/form:SharedHubView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/SharedHubView.tsx"
+    },
+    {
+     "id": "shared/form:SharedHubView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/SharedHubView.tsx"
+    },
+    {
+     "id": "shared/form:SharedHubView-form-3",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/SharedHubView.tsx"
+    },
+    {
+     "id": "shared/form:SharedHubView-form-4",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/SharedHubView.tsx"
+    },
+    {
+     "id": "shared/form:SharedHubView-form-5",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/SharedHubView.tsx"
+    },
+    {
+     "id": "shared/tab:activity",
+     "kind": "tab",
+     "component": "state",
+     "label": "activity",
+     "file": "src/modules/plan/SharedHubView.tsx"
+    },
+    {
+     "id": "shared/tab:family",
+     "kind": "tab",
+     "component": "state",
+     "label": "family",
+     "file": "src/modules/plan/SharedHubView.tsx"
+    },
+    {
+     "id": "shared/tab:items",
+     "kind": "tab",
+     "component": "state",
+     "label": "items",
+     "file": "src/modules/plan/SharedHubView.tsx"
+    },
+    {
+     "id": "shared/tab:shares",
+     "kind": "tab",
+     "component": "state",
+     "label": "shares",
+     "file": "src/modules/plan/SharedHubView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "shopping",
+   "component": "GroceryView",
+   "files": [
+    "src/modules/kitchen/GroceryView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "shopping/sheet:sort-filter-the-list",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Sort & filter the list",
+     "file": "src/modules/kitchen/GroceryView.tsx"
+    },
+    {
+     "id": "shopping/dialog:edit-grocery-item",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": "Edit Grocery Item",
+     "file": "src/modules/kitchen/GroceryView.tsx"
+    },
+    {
+     "id": "shopping/sheet:add-grocery-item",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Add grocery item",
+     "file": "src/modules/kitchen/GroceryView.tsx"
+    },
+    {
+     "id": "shopping/form:dp-grocery-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-grocery-add-form",
+     "file": "src/modules/kitchen/GroceryView.tsx"
+    },
+    {
+     "id": "shopping/form:dp-grocery-edit-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-grocery-edit-form",
+     "file": "src/modules/kitchen/GroceryView.tsx"
+    },
+    {
+     "id": "shopping/form:GroceryView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/kitchen/GroceryView.tsx"
+    },
+    {
+     "id": "shopping/action:shopping.add",
+     "kind": "action",
+     "component": "action",
+     "label": "shopping.add",
+     "file": "src/modules/kitchen/GroceryView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "smart_home",
+   "component": "SmartHomeView",
+   "files": [
+    "src/modules/smarthome/SmartHomeView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "smart_home/dialog:confirm-sensitive-security-device-action",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Confirm Sensitive Security Device Action",
+     "file": "src/modules/smarthome/SmartHomeView.tsx"
+    },
+    {
+     "id": "smart_home/form:SmartHomeView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/smarthome/SmartHomeView.tsx"
+    },
+    {
+     "id": "smart_home/tab:controls",
+     "kind": "tab",
+     "component": "state",
+     "label": "controls",
+     "file": "src/modules/smarthome/SmartHomeView.tsx"
+    },
+    {
+     "id": "smart_home/tab:dashboard",
+     "kind": "tab",
+     "component": "state",
+     "label": "dashboard",
+     "file": "src/modules/smarthome/SmartHomeView.tsx"
+    },
+    {
+     "id": "smart_home/tab:energy",
+     "kind": "tab",
+     "component": "state",
+     "label": "energy",
+     "file": "src/modules/smarthome/SmartHomeView.tsx"
+    },
+    {
+     "id": "smart_home/tab:setup",
+     "kind": "tab",
+     "component": "state",
+     "label": "setup",
+     "file": "src/modules/smarthome/SmartHomeView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "spaces",
+   "component": "StudioExtrasView",
+   "files": [
+    "src/modules/life/StudioExtrasView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "spaces/sheet:new-space",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "New space",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "spaces/form:dp-space-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-space-add-form",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "spaces/form:StudioExtrasView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "spaces/tab:insights",
+     "kind": "tab",
+     "component": "state",
+     "label": "insights",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "spaces/tab:rituals",
+     "kind": "tab",
+     "component": "state",
+     "label": "rituals",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    },
+    {
+     "id": "spaces/tab:spaces",
+     "kind": "tab",
+     "component": "state",
+     "label": "spaces",
+     "file": "src/modules/life/StudioExtrasView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "spreadsheets",
+   "component": "SpreadsheetView",
+   "files": [
+    "src/modules/studio/SpreadsheetView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "spreadsheets/dialog:print-very-large-sheet",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Print Very Large Sheet?",
+     "file": "src/modules/studio/SpreadsheetView.tsx"
+    },
+    {
+     "id": "spreadsheets/action:spreadsheets.create",
+     "kind": "action",
+     "component": "action",
+     "label": "spreadsheets.create",
+     "file": "src/modules/studio/SpreadsheetView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "stopwatch",
+   "component": "TimeSuiteView",
+   "files": [
+    "src/modules/time/AlarmEditorSheet.tsx",
+    "src/modules/time/TimeSuiteView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "stopwatch/sheet:AlarmEditorSheet-sheet-1",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "stopwatch/confirm:discard-alarm-changes",
+     "kind": "confirm",
+     "component": "ConfirmSheet",
+     "label": "Discard alarm changes?",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "stopwatch/form:dp-alarm-editor-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-alarm-editor-form",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "stopwatch/tab:edit",
+     "kind": "tab",
+     "component": "state",
+     "label": "edit",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "stopwatch/menu:TimeSuiteView-menu-1",
+     "kind": "menu",
+     "component": "ActionSheet",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/sheet:TimeSuiteView-sheet-1",
+     "kind": "sheet",
+     "component": "AlarmEditorSheet",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/form:TimeSuiteView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/tab:alarms",
+     "kind": "tab",
+     "component": "state",
+     "label": "alarms",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/tab:clock",
+     "kind": "tab",
+     "component": "state",
+     "label": "clock",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/tab:focus",
+     "kind": "tab",
+     "component": "state",
+     "label": "focus",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/tab:stopwatch",
+     "kind": "tab",
+     "component": "state",
+     "label": "stopwatch",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/tab:timers",
+     "kind": "tab",
+     "component": "state",
+     "label": "timers",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/action:time.createAlarm",
+     "kind": "action",
+     "component": "action",
+     "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/action:time.startTimer",
+     "kind": "action",
+     "component": "action",
+     "label": "time.startTimer",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/action:time.upcomingAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.upcomingAlarms",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "task_calendar",
+   "component": "TaskCalendarView",
+   "files": [
+    "src/modules/plan/TaskCalendarView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "task_calendar/form:TaskCalendarView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/TaskCalendarView.tsx"
+    },
+    {
+     "id": "task_calendar/action:task_calendar.scheduleTask",
+     "kind": "action",
+     "component": "action",
+     "label": "task_calendar.scheduleTask",
+     "file": "src/modules/plan/TaskCalendarView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "tasks",
+   "component": "TasksView",
+   "files": [
+    "src/modules/plan/TasksView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "tasks/dialog:TasksView-dialog-1",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/plan/TasksView.tsx"
+    },
+    {
+     "id": "tasks/sheet:sort-filter-tasks",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Sort & filter tasks",
+     "file": "src/modules/plan/TasksView.tsx"
+    },
+    {
+     "id": "tasks/sheet:new-task",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "New task",
+     "file": "src/modules/plan/TasksView.tsx"
+    },
+    {
+     "id": "tasks/menu:favorite-limit",
+     "kind": "menu",
+     "component": "ActionSheet",
+     "label": "Favorite limit",
+     "file": "src/modules/plan/TasksView.tsx"
+    },
+    {
+     "id": "tasks/form:dp-task-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-task-add-form",
+     "file": "src/modules/plan/TasksView.tsx"
+    },
+    {
+     "id": "tasks/form:TasksView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/TasksView.tsx"
+    },
+    {
+     "id": "tasks/tab:board",
+     "kind": "tab",
+     "component": "state",
+     "label": "board",
+     "file": "src/modules/plan/TasksView.tsx"
+    },
+    {
+     "id": "tasks/action:tasks.create",
+     "kind": "action",
+     "component": "action",
+     "label": "tasks.create",
+     "file": "src/modules/plan/TasksView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "thoughts",
+   "component": "ThoughtInboxView",
+   "files": [
+    "src/modules/mind/ThoughtInboxView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "thoughts/action:thoughts.capture",
+     "kind": "action",
+     "component": "action",
+     "label": "thoughts.capture",
+     "file": "src/modules/mind/ThoughtInboxView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "timers",
+   "component": "TimeSuiteView",
+   "files": [
+    "src/modules/time/AlarmEditorSheet.tsx",
+    "src/modules/time/TimeSuiteView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "timers/sheet:AlarmEditorSheet-sheet-1",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "timers/confirm:discard-alarm-changes",
+     "kind": "confirm",
+     "component": "ConfirmSheet",
+     "label": "Discard alarm changes?",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "timers/form:dp-alarm-editor-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-alarm-editor-form",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "timers/tab:edit",
+     "kind": "tab",
+     "component": "state",
+     "label": "edit",
+     "file": "src/modules/time/AlarmEditorSheet.tsx"
+    },
+    {
+     "id": "timers/menu:TimeSuiteView-menu-1",
+     "kind": "menu",
+     "component": "ActionSheet",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/sheet:TimeSuiteView-sheet-1",
+     "kind": "sheet",
+     "component": "AlarmEditorSheet",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/form:TimeSuiteView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/tab:alarms",
+     "kind": "tab",
+     "component": "state",
+     "label": "alarms",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/tab:clock",
+     "kind": "tab",
+     "component": "state",
+     "label": "clock",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/tab:focus",
+     "kind": "tab",
+     "component": "state",
+     "label": "focus",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/tab:stopwatch",
+     "kind": "tab",
+     "component": "state",
+     "label": "stopwatch",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/tab:timers",
+     "kind": "tab",
+     "component": "state",
+     "label": "timers",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/action:time.createAlarm",
+     "kind": "action",
+     "component": "action",
+     "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/action:time.startTimer",
+     "kind": "action",
+     "component": "action",
+     "label": "time.startTimer",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/action:time.upcomingAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.upcomingAlarms",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "today",
+   "component": "TodaySpread",
+   "files": [
+    "src/modules/plan/ChoreActionPanels.tsx",
+    "src/modules/plan/TodaySpread.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "today/tab:duration",
+     "kind": "tab",
+     "component": "state",
+     "label": "duration",
+     "file": "src/modules/plan/ChoreActionPanels.tsx"
+    },
+    {
+     "id": "today/tab:until",
+     "kind": "tab",
+     "component": "state",
+     "label": "until",
+     "file": "src/modules/plan/ChoreActionPanels.tsx"
+    },
+    {
+     "id": "today/sheet:TodaySpread-sheet-1",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/sheet:go-to-a-date",
+     "kind": "sheet",
+     "component": "ModalDialog",
+     "label": "Go to a date",
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/dialog:TodaySpread-dialog-1",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": null,
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/dialog:TodaySpread-dialog-2",
+     "kind": "dialog",
+     "component": "ProtectedDialog",
+     "label": null,
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/sheet:add-to-today",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Add to Today",
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/form:TodaySpread-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/form:TodaySpread-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/form:TodaySpread-form-3",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/form:TodaySpread-form-4",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/tab:compact",
+     "kind": "tab",
+     "component": "state",
+     "label": "compact",
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/tab:open_book",
+     "kind": "tab",
+     "component": "state",
+     "label": "open_book",
+     "file": "src/modules/plan/TodaySpread.tsx"
+    },
+    {
+     "id": "today/action:today.quickAdd",
+     "kind": "action",
+     "component": "action",
+     "label": "today.quickAdd",
+     "file": "src/modules/plan/TodaySpread.tsx"
+    }
+   ]
+  },
+  {
+   "view": "trash",
+   "component": "TrashView",
+   "files": [
+    "src/components/Settings/TrashView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "trash/dialog:confirm-permanent-deletion",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": "Confirm permanent deletion",
+     "file": "src/components/Settings/TrashView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "travel",
+   "component": "TravelPeopleHomeView",
+   "files": [
+    "src/modules/life/TravelPeopleHomeView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "travel/dialog:TravelPeopleHomeView-dialog-1",
+     "kind": "dialog",
+     "component": "ModalDialog",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/sheet:plan-a-trip",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Plan a trip",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/sheet:add-a-person",
+     "kind": "sheet",
+     "component": "PhoneFormSheet",
+     "label": "Add a person",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/form:dp-trip-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-trip-add-form",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/form:dp-person-add-form",
+     "kind": "form",
+     "component": "form",
+     "label": "dp-person-add-form",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/form:TravelPeopleHomeView-form-1",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/form:TravelPeopleHomeView-form-2",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/form:TravelPeopleHomeView-form-3",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/form:TravelPeopleHomeView-form-4",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/form:TravelPeopleHomeView-form-5",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/form:TravelPeopleHomeView-form-6",
+     "kind": "form",
+     "component": "form",
+     "label": null,
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/tab:people",
+     "kind": "tab",
+     "component": "state",
+     "label": "people",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/tab:travel",
+     "kind": "tab",
+     "component": "state",
+     "label": "travel",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/action:home_assets.create",
+     "kind": "action",
+     "component": "action",
+     "label": "home_assets.create",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/action:people.create",
+     "kind": "action",
+     "component": "action",
+     "label": "people.create",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    },
+    {
+     "id": "travel/action:travel.createTrip",
+     "kind": "action",
+     "component": "action",
+     "label": "travel.createTrip",
+     "file": "src/modules/life/TravelPeopleHomeView.tsx"
+    }
+   ]
+  },
+  {
+   "view": "whiteboard",
+   "component": "WhiteboardView",
+   "files": [
+    "src/modules/studio/WhiteboardView.tsx"
+   ],
+   "pieces": [
+    {
+     "id": "whiteboard/action:whiteboard.create",
+     "kind": "action",
+     "component": "action",
+     "label": "whiteboard.create",
+     "file": "src/modules/studio/WhiteboardView.tsx"
+    }
+   ]
+  }
+ ]
+}

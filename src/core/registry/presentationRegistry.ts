@@ -22,6 +22,7 @@ import { settingsForModule } from './settingsRegistry';
 import { surfaceForModule } from './moduleSurfaces';
 import { WIDGET_REGISTRY } from './widgetRegistry';
 import type { AdvancedFeatureKey, NavView } from '../types';
+import { REDESIGN_STATUSES, redesignEntry, type LedgerMode } from './redesignCoverage';
 
 // ── Mode profiles (UX-24-L1) ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -297,7 +298,7 @@ export function moduleLevelModes(): PresentationModeId[] {
 export type AspectId =
   | 'mainScreen' | 'navigation' | 'primaryActions' | 'secondaryActions' | 'hiddenByDefault' | 'settingsAccess'
   | 'createEdit' | 'pattern' | 'widgets' | 'customization' | 'devices' | 'input' | 'differences' | 'tradeoffs'
-  | 'availability' | 'status';
+  | 'availability' | 'status' | 'redesign';
 
 export const ASPECTS: readonly { id: AspectId; label: string; groups: readonly ComparisonGroup[] }[] = [
   { id: 'mainScreen', label: 'Main screen', groups: ['density', 'panels'] },
@@ -316,6 +317,9 @@ export const ASPECTS: readonly { id: AspectId; label: string; groups: readonly C
   { id: 'tradeoffs', label: 'Workflow tradeoffs', groups: ['devices', 'editing'] },
   { id: 'availability', label: 'Features and limitations', groups: ['settings', 'accessibility'] },
   { id: 'status', label: 'Implementation status', groups: [] },
+  // Prompt 2.4.1: whether this module has been redesigned for this layout yet (redesignCoverage.ts), kept apart from
+  // whether the layout itself exists, so an available layout is never read as a finished redesign.
+  { id: 'redesign', label: 'Redesign status', groups: [] },
 ];
 
 export type ImplementationStatus = 'delivered' | 'delivered_frame' | 'hidden_in_simple' | 'planned';
@@ -505,7 +509,7 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
       ? `nested menus you arrange, for example ${category} › ${label}${facts.sections ? ` › ${facts.sections.split(/,| and /)[0].trim()}` : ''}`
       : `${possessive(label)} pieces (${facts.screen.split(':')[0]}) arranged and sized as you choose`;
     const text = `Planned for ${planned}: ${path}. Not available yet; nothing about it is offered as working.`;
-    const aspects = Object.fromEntries(ASPECTS.map(aspect => [aspect.id, aspect.id === 'mainScreen' ? text : aspect.id === 'status' ? `Planned for ${planned}. Not implemented.` : `Planned for ${planned}.`])) as Record<AspectId, string>;
+    const aspects = Object.fromEntries(ASPECTS.map(aspect => [aspect.id, aspect.id === 'mainScreen' ? text : aspect.id === 'status' ? `Planned for ${planned}. Not implemented.` : aspect.id === 'redesign' ? redesignText(moduleId, mode) : `Planned for ${planned}.`])) as Record<AspectId, string>;
     return { module: moduleId, mode, status: 'planned', headline: `Planned (${planned})`, aspects, tags: [...baseTags, 'planned'], actions: [], widgets: [] };
   }
 
@@ -696,7 +700,7 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
   const aspects: Record<AspectId, string> = {
     mainScreen, navigation, primaryActions: primaryText, secondaryActions: secondaryText, hiddenByDefault: hiddenText,
     settingsAccess, createEdit, pattern, widgets: widgetText, customization, devices, input, differences, tradeoffs,
-    availability, status,
+    availability, status, redesign: redesignText(moduleId, mode),
   };
   return {
     module: moduleId, mode, status: entryStatus, headline, aspects,
@@ -705,6 +709,20 @@ function buildEntry(moduleId: LayoutModuleId, mode: PresentationModeId): Compari
 }
 
 const cache = new Map<string, ComparisonEntry>();
+
+/** Prompt 2.4.1: the module's redesign status in this layout, from the per-view coverage ledger. */
+export function redesignText(module: LayoutModuleId, mode: PresentationModeId): string {
+  const views = LAYOUT_MODULES.find(item => item.id === module)?.views ?? [];
+  if (!views.length) return 'Not a routed screen.';
+  const entries = views.map(view => redesignEntry(view, mode as LedgerMode));
+  const first = entries[0];
+  const label = REDESIGN_STATUSES[first.status].label;
+  const same = entries.every(entry => entry.status === first.status);
+  const where = first.status === 'future' ? '' : ` Redesign batch: Prompt ${first.batch}.`;
+  return same
+    ? `${label}. ${first.current}${where}`
+    : `${entries.map(entry => `${entry.view}: ${REDESIGN_STATUSES[entry.status].label.toLowerCase()}`).join('; ')}.${where}`;
+}
 
 /** The comparison of one module in one mode. */
 export function comparisonEntry(module: LayoutModuleId, mode: PresentationModeId): ComparisonEntry {
