@@ -212,12 +212,20 @@ describe('Prompt 2.4 contexts, validation and profiles', () => {
 });
 
 describe('settings exposure choices (UX-24-F3)', () => {
-  it('offers only the exposures modules render as described, and keeps reserved stored values', () => {
-    expect([...OFFERED_SETTINGS_EXPOSURES].sort()).toEqual(['hidden', 'inline', 'sheet', 'shortcut']);
-    for (const reserved of ['menu', 'tab', 'panel', 'header'] as const) {
-      expect(OFFERED_SETTINGS_EXPOSURES.has(reserved)).toBe(false);
-      expect(normalizeCustomization({ settingsExposure: reserved })?.settingsExposure).toBe(reserved);
+  it('offers every exposure, each one rendered as described (Prompt 2.4.1 replaced the reserved placeholders)', () => {
+    expect([...OFFERED_SETTINGS_EXPOSURES].sort()).toEqual(
+      ['dropdown', 'header', 'hidden', 'inline', 'menu', 'page', 'panel', 'sheet', 'shortcut', 'sidebar', 'tab', 'toolbar']);
+    // Values stored by 5.1.5 and 5.1.6 (including the former placeholders) are kept exactly.
+    for (const stored of ['menu', 'tab', 'panel', 'header', 'sheet', 'inline', 'hidden', 'shortcut'] as const) {
+      expect(normalizeCustomization({ settingsExposure: stored })?.settingsExposure).toBe(stored);
     }
+    expect(normalizeCustomization({ settingsExposure: 'drawer' })?.settingsExposure).toBeUndefined();
+  });
+
+  it('keeps per-setting placements that name a real container and drops the rest', () => {
+    const normalized = normalizeCustomization({ settingPlacement: { 'tasks.defaultSort': 'header', 'tasks.x': 'drawer', 'bad id!': 'sheet', 'tasks.y': 3 } });
+    expect(normalized?.settingPlacement).toEqual({ 'tasks.defaultSort': 'header' });
+    expect(normalizeCustomization({ settingPlacement: 'sheet' })?.settingPlacement).toBeUndefined();
   });
 
   it('stores the optional layout shortcut only when turned on (UX-24-J6)', () => {

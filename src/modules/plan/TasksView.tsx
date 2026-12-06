@@ -1627,7 +1627,7 @@ export const TasksView: React.FC = () => {
       ...(showAdvancedTaskTools ? [{ id: 'tasks.favoriteLimit', label: `Favorite limit: ${favoriteLimit}`, description: 'How many tasks can be favorites for a day', icon: <Star size={18} />, onSelect: () => setFavoriteSheetOpen(true) }] : []),
       ...(simpleMode ? [{ id: 'tasks.carryForwardSimple', label: 'Allow carry-forward', pressed: Boolean(settings.carryForwardTasksInSimpleMode), onSelect: () => void patchSettings({ carryForwardTasksInSimpleMode: !settings.carryForwardTasksInSimpleMode }) }] : []),
       'separator' as const,
-      ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...settingsEntry.actions,
       ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
     const status = surface.visible('tasks.section.summary') ? (
@@ -1666,7 +1666,6 @@ export const TasksView: React.FC = () => {
               ]} />
           )}
         </PhoneToolbar>
-        {settingsEntry.inline}
         {surface.visible('tasks.section.filters') && (
           <PhoneDisclosure phone label="Sort & filter" summary={`${priorityFilter === 'all' && energyFilter === 'all' ? 'No filters' : 'Filtered'} · ${taskSortBy === 'custom' ? 'your order' : taskSortBy}`}>
             {renderSortFilterBar(false)}
@@ -1683,7 +1682,6 @@ export const TasksView: React.FC = () => {
         {createPlacement === 'fab' && <PhoneFab label="New task" showLabel action="tasks.create" onClick={() => setAddOpen(true)} />}
         {createPlacement === 'overflowMenu' && <SurfaceActionProxy action="tasks.create" label="New task" onRun={() => setAddOpen(true)} />}
         {addTaskForm}
-        {settingsEntry.dialog}
         <PhoneDetailSheet open={Boolean(detailTask)} title={detailTask?.title ?? 'Task'} onClose={closePhoneTask}>
           {detailTask && renderTaskCard(detailTask, order.length ? order : [detailTask], index)}
         </PhoneDetailSheet>

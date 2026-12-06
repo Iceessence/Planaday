@@ -12,23 +12,14 @@ import { NumericInput, SelectInput, TextInput } from '../../Common/Fields';
 import { ToggleSwitch } from '../../Common/Mobile';
 import { openSettingsTarget } from './settingsNavigation';
 
-export const SettingControl: React.FC<{
-  setting: SettingDefinition;
-  highlighted?: boolean;
-  /** Show where the value applies (Settings Center); omitted inside modules. */
-  showScope?: boolean;
-  /** Opens a panel setting's editor; defaults to opening it in the Settings Center. */
-  onOpenPanel?: (setting: SettingDefinition) => void;
-}> = ({ setting, highlighted, showScope = true, onOpenPanel }) => {
+/**
+ * The one way to read and change a registered setting's stored value (validation, then the registry's own write).
+ * The Settings Center rows and every in-module placement, including menu items, use it.
+ */
+export function useSettingValue(setting: SettingDefinition): { value: unknown; error: string | null; commit: (next: unknown) => Promise<void> } {
   const { settings, devicePrefs, patchSettings, patchDevicePrefs, pushToast } = useApp();
   const value = readSetting(setting, settings, devicePrefs);
   const [error, setError] = useState<string | null>(null);
-  const rowRef = React.useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (highlighted) rowRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-  }, [highlighted]);
-
   const commit = async (next: unknown) => {
     const problem = validateSettingValue(setting, next);
     setError(problem);
@@ -41,6 +32,25 @@ export const SettingControl: React.FC<{
       pushToast(err instanceof Error ? err.message : 'That setting could not be saved.', { tone: 'danger' });
     }
   };
+  return { value, error, commit };
+}
+
+export const SettingControl: React.FC<{
+  setting: SettingDefinition;
+  highlighted?: boolean;
+  /** Show where the value applies (Settings Center); omitted inside modules. */
+  showScope?: boolean;
+  /** Opens a panel setting's editor; defaults to opening it in the Settings Center. */
+  onOpenPanel?: (setting: SettingDefinition) => void;
+  /** Prompt 2.4.1: a one-line row for header and toolbar placements (the description stays available to assistive technology). */
+  compact?: boolean;
+}> = ({ setting, highlighted, showScope = true, onOpenPanel, compact = false }) => {
+  const { value, error, commit } = useSettingValue(setting);
+  const rowRef = React.useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (highlighted) rowRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [highlighted]);
 
   const control = setting.control;
   const labelId = `dp-setting-${setting.id.replace(/[^a-z0-9]/gi, '-')}`;
@@ -94,10 +104,10 @@ export const SettingControl: React.FC<{
   }
 
   return (
-    <div ref={rowRef} className={`dp-setting-row${highlighted ? ' highlighted' : ''}`} data-setting-id={setting.id}>
+    <div ref={rowRef} className={`dp-setting-row${highlighted ? ' highlighted' : ''}${compact ? ' compact' : ''}`} data-setting-id={setting.id}>
       <div className="dp-setting-text">
         <span id={labelId} className="dp-setting-label">{setting.label}</span>
-        <span className="dp-setting-description">{setting.description}</span>
+        <span className={compact ? 'visually-hidden' : 'dp-setting-description'}>{setting.description}</span>
         {showScope && <span className="dp-setting-scope">{SETTING_SCOPE_LABELS[setting.scope]}</span>}
         {error && control.kind !== 'text' && <span className="dp-field-error" role="alert">{error}</span>}
       </div>

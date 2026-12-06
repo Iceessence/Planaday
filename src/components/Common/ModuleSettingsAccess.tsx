@@ -1,57 +1,55 @@
-// Prompt 2.4 (UX-24-E1–E3, UX-24-F3): how a module reaches its settings.
+// Prompt 2.4 (UX-24-E1–E3, UX-24-F3) and 2.4.1 (Checkpoint C): how a module reaches its settings.
 //
 // By default a module shows one small Settings button that opens its page in the Settings Center; the configuration
-// itself is no longer part of the module's content. A user can hide even that (the page stays reachable from
-// Settings and the module menu), or expose chosen settings in a sheet or inline. Exposed settings are the registered
-// settings, so they change the same values as the Settings Center.
+// itself is not part of the module's content. A user can hide even that (the page stays reachable from Settings,
+// search and the module menu), or show chosen settings inside the module in a container of their choice. Since
+// Prompt 2.4.1 those containers are rendered by the shared ModuleSettingsHost in the module stage, for every module,
+// and this component only renders the default shortcut and the optional Layout entry (UX-24-J6, off by default).
 //
-// Phone layouts put the same entry in the module's own menu (useModuleSettingsEntry) instead of a separate button.
-// A user may also add a Layout entry (UX-24-J6, off by default) that opens the module in the Layout Explorer.
+// Phone layouts put the same entries in the module's own menu (useModuleSettingsEntry) instead of separate buttons;
+// that menu then opens the host's containers, so there is never a second Settings button.
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { LayoutTemplate, Settings, SlidersHorizontal } from 'lucide-react';
 import { layoutModuleForView, LAYOUT_MODULES, type LayoutModuleId } from '../../core/layout/layoutModules';
 import { useModulePresentationContext } from '../../core/layout/modulePresentation';
-import { settingDefinition, type SettingDefinition } from '../../core/registry/settingsRegistry';
+import { settingsContainer } from '../../core/layout/settingsPlacement';
 import { useApp } from '../../core/AppContext';
-import { ModalDialog } from './ModalDialog';
-import { StateMessage, type SheetAction } from './Mobile';
-import { SettingControl } from '../Settings/center/SettingControl';
-import { MODULE_SETTINGS_PANELS, preloadModuleSettingsPanel } from '../Settings/center/modulePanels';
+import type { SheetAction } from './Mobile';
+import { preloadModuleSettingsPanel } from '../Settings/center/modulePanels';
 import { runWhenIdle } from './lazyWithPreload';
 import { openSettingsTarget } from '../Settings/center/settingsNavigation';
+import { useClaimSettingsTrigger, useModuleSettingsHost } from './ModuleSettingsHost';
 
-function ExposedSetting({ setting }: { setting: SettingDefinition }) {
-  if (setting.control.kind === 'panel' && 'modulePanel' in setting.control.panel) {
-    const Panel = MODULE_SETTINGS_PANELS[setting.control.panel.modulePanel];
-    if (Panel) return <Suspense fallback={<StateMessage kind="loading" title="Loading…" />}><Panel /></Suspense>;
-  }
-  return <SettingControl setting={setting} showScope={false} />;
-}
+export { ExposedSetting } from './ModuleSettingsHost';
 
 export interface ModuleSettingsEntry {
   module: LayoutModuleId;
   label: string;
   /** The module menu entry, or null when the user hid local settings access. */
   action: SheetAction | null;
-  /** The exposed-settings sheet (rendered closed until the entry opens it). */
+  /** Every settings entry for the module menu: one per on-demand container the user chose (Prompt 2.4.1). */
+  actions: SheetAction[];
+  /** Kept for compatibility: the host renders every container, so this is always null. */
   dialog: React.ReactNode;
-  /** Settings the user chose to show inline above the module content. */
+  /** Kept for compatibility: the host renders inline settings, so this is always null. */
   inline: React.ReactNode;
   /** The optional Layout entry (UX-24-J6), or null while the user has not turned it on for this module. */
   layoutAction: SheetAction | null;
 }
 
-/** The module's settings access as a menu entry plus the sheet or inline block it may need. */
+/** The module's settings access as module menu entries. The containers themselves are the host's. */
 export function useModuleSettingsEntry(moduleProp?: LayoutModuleId): ModuleSettingsEntry {
   const context = useModulePresentationContext();
   const { activeView } = useApp();
   const module = moduleProp ?? context?.module ?? layoutModuleForView(activeView).id;
   const label = LAYOUT_MODULES.find(item => item.id === module)?.label ?? 'Module';
   const customization = context?.module === module ? context.customization : {};
-  const exposure = customization.settingsExposure ?? 'shortcut';
-  const exposed = (customization.exposedSettings ?? []).map(id => settingDefinition(id)).filter((s): s is SettingDefinition => Boolean(s && s.module === module));
-  const [open, setOpen] = useState(false);
+  const hostAny = useModuleSettingsHost();
+  const host = hostAny?.module === module ? hostAny : null;
+  const resolution = host?.resolution;
+  // This screen's menu offers the containers, so the host shows no trigger of its own.
+  useClaimSettingsTrigger(host, Boolean(resolution?.onDemand.length));
   // The module is open, so its settings panel's code is usually loaded already. Preparing the panel lets the module's
   // settings page open without a loading flash (UX-24-O1).
   useEffect(() => runWhenIdle(() => preloadModuleSettingsPanel(module)), [module]);
@@ -60,62 +58,55 @@ export function useModuleSettingsEntry(moduleProp?: LayoutModuleId): ModuleSetti
     ? { id: `${module}.layout`, label: `${label} layout`, description: 'Compare, preview and change how this module looks', icon: <LayoutTemplate size={18} />, onSelect: () => openSettingsTarget({ category: 'layout_explorer', module }) }
     : null;
 
-  if (exposure === 'hidden') return { module, label, action: null, dialog: null, inline: null, layoutAction };
-
-  const inline = exposure === 'inline' && exposed.length ? (
-    <section className="dp-card dp-stack dp-module-settings-inline" aria-label={`${label} settings`} data-testid="module-settings-inline">
-      {exposed.map(setting => <ExposedSetting key={setting.id} setting={setting} />)}
-      <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" onClick={openCenter}><Settings size={14} aria-hidden="true" /> All {label} settings</button>
-    </section>
-  ) : null;
-
-  const useSheet = exposure !== 'shortcut' && exposure !== 'inline' && exposed.length > 0;
-  const action: SheetAction = useSheet
-    ? { id: `${module}.settings`, label: `${label} settings`, description: `${exposed.length} chosen setting${exposed.length === 1 ? '' : 's'} here, the rest in Settings`, icon: <SlidersHorizontal size={18} />, onSelect: () => setOpen(true) }
-    : { id: `${module}.settings`, label: `${label} settings`, description: 'Opens this module’s page in Settings', icon: <Settings size={18} />, onSelect: openCenter };
-
-  const dialog = useSheet ? (
-    <ModalDialog open={open} sheet title={`${label} settings`} onClose={() => setOpen(false)} footer={(
-      <>
-        <button type="button" className="dp-btn" onClick={() => { setOpen(false); openCenter(); }}>All {label} settings</button>
-        <button type="button" className="dp-btn dp-btn-primary" onClick={() => setOpen(false)}>Done</button>
-      </>
-    )}>
-      <div className="dp-stack" data-testid="module-settings-sheet">
-        {exposed.map(setting => <ExposedSetting key={setting.id} setting={setting} />)}
-      </div>
-    </ModalDialog>
-  ) : null;
-
-  return { module, label, action, dialog, inline, layoutAction };
+  if ((customization.settingsExposure ?? 'shortcut') === 'hidden') {
+    return { module, label, action: null, actions: [], dialog: null, inline: null, layoutAction };
+  }
+  const shortcut: SheetAction = { id: `${module}.settings`, label: `${label} settings`, description: 'Opens this module’s page in Settings', icon: <Settings size={18} />, onSelect: openCenter };
+  const onDemand = resolution?.access === 'containers' ? resolution.onDemand : [];
+  const actions: SheetAction[] = onDemand.length
+    ? onDemand.map((container, index) => {
+      const count = resolution?.byContainer[container]?.length ?? 0;
+      return {
+        id: index === 0 ? `${module}.settings` : `${module}.settings.${container}`,
+        label: index === 0 ? `${label} settings` : `${label} settings (${settingsContainer(container).label.toLowerCase()})`,
+        description: `${count} chosen setting${count === 1 ? '' : 's'} here, the rest in Settings`,
+        icon: <SlidersHorizontal size={18} />,
+        onSelect: () => host?.open(container),
+      };
+    })
+    : [shortcut];
+  return { module, label, action: actions[0] ?? null, actions, dialog: null, inline: null, layoutAction };
 }
 
 export const ModuleSettingsAccess: React.FC<{ module?: LayoutModuleId; className?: string }> = ({ module: moduleProp, className }) => {
-  const entry = useModuleSettingsEntry(moduleProp);
-  const layoutButton = entry.layoutAction ? (
-    <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" onClick={entry.layoutAction.onSelect} data-testid="module-layout-shortcut" aria-label={entry.layoutAction.label}>
+  const context = useModulePresentationContext();
+  const { activeView } = useApp();
+  const module = moduleProp ?? context?.module ?? layoutModuleForView(activeView).id;
+  const label = LAYOUT_MODULES.find(item => item.id === module)?.label ?? 'Module';
+  const customization = context?.module === module ? context.customization : {};
+  const hostAny = useModuleSettingsHost();
+  const host = hostAny?.module === module ? hostAny : null;
+  useEffect(() => runWhenIdle(() => preloadModuleSettingsPanel(module)), [module]);
+  const exposure = customization.settingsExposure ?? 'shortcut';
+  // The host shows the chosen containers (and their Settings buttons) whenever the user chose any.
+  const hostShows = host?.resolution.access === 'containers';
+  const layoutButton = customization.layoutShortcut ? (
+    <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" onClick={() => openSettingsTarget({ category: 'layout_explorer', module })}
+      data-testid="module-layout-shortcut" aria-label={`${label} layout`}>
       <LayoutTemplate size={14} aria-hidden="true" /> <span className="dp-module-settings-label">Layout</span>
     </button>
   ) : null;
-  if (!entry.action) return layoutButton ? <div className={`dp-module-settings-access${className ? ` ${className}` : ''}`}>{layoutButton}</div> : null;
-  if (entry.inline) return <div className={className}>{entry.inline}{layoutButton}</div>;
-  if (!entry.dialog) {
-    return (
-      <div className={`dp-module-settings-access${className ? ` ${className}` : ''}`}>
-        {layoutButton}
-        <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" onClick={entry.action.onSelect} data-testid="module-settings-shortcut" aria-label={`${entry.label} settings`}>
-          <Settings size={14} aria-hidden="true" /> <span className="dp-module-settings-label">Settings</span>
-        </button>
-      </div>
-    );
-  }
+  const showShortcut = exposure !== 'hidden' && !hostShows;
+  if (!layoutButton && !showShortcut) return null;
   return (
     <div className={`dp-module-settings-access${className ? ` ${className}` : ''}`}>
       {layoutButton}
-      <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" aria-haspopup="dialog" onClick={entry.action.onSelect} data-testid="module-settings-sheet-button">
-        <SlidersHorizontal size={14} aria-hidden="true" /> <span className="dp-module-settings-label">Settings</span>
-      </button>
-      {entry.dialog}
+      {showShortcut && (
+        <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" onClick={() => openSettingsTarget({ category: 'module_settings', module })}
+          data-testid="module-settings-shortcut" aria-label={`${label} settings`}>
+          <Settings size={14} aria-hidden="true" /> <span className="dp-module-settings-label">Settings</span>
+        </button>
+      )}
     </div>
   );
 };

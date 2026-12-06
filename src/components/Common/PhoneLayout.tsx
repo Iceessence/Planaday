@@ -22,6 +22,7 @@ import type { NavView } from '../../core/types';
 import { ActionDispatcher } from './ActionDispatcher';
 import { moduleFrameFor, ModuleMenuBand, ModuleWorkspaceFrame } from './ModuleFrames';
 import { ModalDialog } from './ModalDialog';
+import { ModuleSettingsHost } from './ModuleSettingsHost';
 import { ConfirmSheet } from './Mobile';
 import '../../styles/phone.css';
 
@@ -58,7 +59,9 @@ export const ModuleStage: React.FC<{ view: NavView; children: React.ReactNode }>
         data-module-frame={frame ?? undefined}
       >
         {frame === 'game_menu' && <ModuleMenuBand module={presentation.module} />}
-        {frame === 'computer' ? <ModuleWorkspaceFrame module={presentation.module}>{children}</ModuleWorkspaceFrame> : children}
+        {frame === 'computer'
+          ? <ModuleWorkspaceFrame module={presentation.module}><ModuleSettingsHost measureRef={stageRef}>{children}</ModuleSettingsHost></ModuleWorkspaceFrame>
+          : <ModuleSettingsHost measureRef={stageRef}>{children}</ModuleSettingsHost>}
         <ActionDispatcher view={view} rootRef={stageRef} />
       </div>
     </ModulePresentationProvider>

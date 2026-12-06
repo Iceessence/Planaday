@@ -26,7 +26,7 @@ import {
   type AspectId, type ComparisonGroup, type ImplementationStatus,
 } from '../../../core/registry/presentationRegistry';
 import type { CenterTarget } from '../../../core/registry/settingsCenterCategories';
-import { PLACEMENTS } from '../../../core/layout/layoutPrefs';
+import { PLACEMENTS, SETTINGS_EXPOSURES } from '../../../core/layout/layoutPrefs';
 import { SearchInput, SelectInput, TextInput } from '../../Common/Fields';
 import { StateMessage, ToggleSwitch } from '../../Common/Mobile';
 import { RegistryIcon } from '../../Common/RegistryIcon';
@@ -340,7 +340,15 @@ function customizationRows(module: LayoutModuleId, customization: ModuleCustomiz
     return { id: element.id, label: element.label, text: visible ? (element.placements.length > 1 ? `Shown · ${place}` : 'Shown') : 'Hidden' };
   });
   rows.unshift({ id: 'preset', label: 'Preset', text: customization.preset ? customization.preset : 'Recommended (default)' });
-  rows.push({ id: 'settingsExposure', label: 'Settings in the module', text: customization.settingsExposure ?? 'Shortcut (default)' });
+  const exposure = SETTINGS_EXPOSURES.find(item => item.id === (customization.settingsExposure ?? 'shortcut'));
+  const chosen = customization.exposedSettings?.length ?? 0;
+  const own = Object.keys(customization.settingPlacement ?? {}).length;
+  rows.push({
+    id: 'settingsExposure', label: 'Settings in the module',
+    text: customization.settingsExposure && customization.settingsExposure !== 'shortcut'
+      ? `${exposure?.label ?? customization.settingsExposure}${chosen ? ` · ${chosen} chosen` : ''}${own ? ` · ${own} placed individually` : ''}`
+      : 'Shortcut (default)',
+  });
   if (customization.density) rows.push({ id: 'density', label: 'Density', text: customization.density });
   return rows;
 }

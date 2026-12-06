@@ -14,7 +14,7 @@ import {
   LAYOUT_CATEGORIES, LAYOUT_MODULES, searchLayoutModules, type LayoutCategoryId, type LayoutModuleId,
 } from '../../../core/layout/layoutModules';
 import {
-  exportLayoutProfile, importLayoutProfile, LAYOUT_SOURCE_LABELS, OFFERED_SETTINGS_EXPOSURES, PLACEMENTS, PRESETS, recommendLayouts, SETTINGS_EXPOSURES,
+  exportLayoutProfile, importLayoutProfile, LAYOUT_SOURCE_LABELS, PLACEMENTS, PRESETS, recommendLayouts, SETTINGS_EXPOSURES,
   type LayoutChangePlan, type LayoutDeviceClass, type ModuleCustomization, type PresetId, type SettingsExposure,
 } from '../../../core/layout/layoutPrefs';
 import { useLayout } from '../../../core/layout/useLayout';
@@ -26,6 +26,9 @@ import {
   elementPlacement, elementsIn, isElementVisible, surfaceForModule, withElementMoved, withElementPlacement, withElementVisibility,
 } from '../../../core/registry/moduleSurfaces';
 import { settingsForModule } from '../../../core/registry/settingsRegistry';
+import {
+  containersForControl, effectiveContainer, modeAllowsSideColumns, PLACEMENT_FALLBACK_TEXT, settingsContainer, SIDE_COLUMN_MIN_WIDTH, type SettingsContainer,
+} from '../../../core/layout/settingsPlacement';
 import type { AdvancedFeatureKey } from '../../../core/types';
 import { SearchInput, SelectInput, TextInput } from '../../Common/Fields';
 import { ModalDialog } from '../../Common/ModalDialog';
@@ -218,6 +221,24 @@ export const Recommendations: React.FC<{ module?: LayoutModuleId }> = ({ module 
   );
 };
 
+/** Whether a layout offers an exposure: side columns are not part of the Phone layout (a stored choice is kept). */
+function exposureOffered(id: string, mode: PresentationModeId): boolean {
+  return !((id === 'sidebar' || id === 'panel') && !modeAllowsSideColumns(mode));
+}
+
+/** What the chosen container does in this layout, including when it falls back. */
+function containerNote(id: SettingsExposure, mode: PresentationModeId): string {
+  if (id === 'hidden' || id === 'shortcut') return '';
+  const container = settingsContainer(id);
+  const shown = effectiveContainer(id, mode, true);
+  if (shown.fallback === 'mode') return `${container.label}: ${PLACEMENT_FALLBACK_TEXT.mode} In ${modeLabel(mode)} they appear in the ${settingsContainer(shown.container).label.toLowerCase()}.`;
+  if (container.side) {
+    const fallback = settingsContainer(effectiveContainer(id, mode, false).container).label.toLowerCase();
+    return `${container.description} Needs a module area at least ${SIDE_COLUMN_MIN_WIDTH} px wide; narrower, they appear in the ${fallback} until there is room.`;
+  }
+  return container.description;
+}
+
 // ── Module layouts and customization ────────────────────────────────────────────────────────────────────────────────
 
 export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: PresentationModeId }> = ({ module, mode }) => {
@@ -229,6 +250,13 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
   const save = (next: ModuleCustomization) => void layout.saveCustomization(module, mode, next);
   const exposure: SettingsExposure = customization.settingsExposure ?? 'shortcut';
   const placementsInUse = [...new Set(elements.map(element => elementPlacement(element, customization)))];
+  // Containers need settings to hold; side columns are not part of the Phone layout. A stored choice is always kept.
+  const offered = (id: string) => (id === 'hidden' || id === 'shortcut' || exposable.length > 0) && exposureOffered(id, mode);
+  // Chosen settings first, in the user's order, then the rest in registry order.
+  const orderedExposable = [
+    ...(customization.exposedSettings ?? []).map(id => exposable.find(setting => setting.id === id)).filter((setting): setting is (typeof exposable)[number] => Boolean(setting)),
+    ...exposable.filter(setting => !(customization.exposedSettings ?? []).includes(setting.id)),
+  ];
 
   return (
     <div className="dp-stack dp-module-customizer" data-testid="module-customizer" data-module={module} style={{ gap: 12 }}>
@@ -273,9 +301,14 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
       )}
 
       <SelectInput label="Settings inside this module" value={exposure}
-        options={SETTINGS_EXPOSURES.filter(item => OFFERED_SETTINGS_EXPOSURES.has(item.id) || item.id === exposure)
-          .map(item => ({ value: item.id, label: `${item.label} — ${item.description}` }))}
+        options={SETTINGS_EXPOSURES.filter(item => offered(item.id) || item.id === exposure)
+          .map(item => ({ value: item.id, label: `${item.label} — ${item.description}${offered(item.id) ? '' : ' (not available here)'}` }))}
         onChange={next => save({ ...customization, settingsExposure: next as SettingsExposure })} />
+      {exposable.length === 0 ? (
+        <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }} data-testid="module-settings-exposure-note">This module has no settings that can be shown inside it yet, so it offers the shortcut or nothing; all of its settings are in the Settings Center.</p>
+      ) : exposure !== 'hidden' && exposure !== 'shortcut' && (
+        <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }} data-testid="module-settings-exposure-note">{containerNote(exposure, mode)}</p>
+      )}
       <div className="dp-setting-row" data-testid="module-layout-shortcut-toggle">
         <div className="dp-setting-text">
           <span className="dp-setting-label">Layout shortcut in this module</span>
@@ -284,17 +317,55 @@ export const ModuleCustomizer: React.FC<{ module: LayoutModuleId; mode: Presenta
         <ToggleSwitch checked={customization.layoutShortcut === true} label="Layout shortcut in this module" hideLabel onChange={on => save({ ...customization, layoutShortcut: on || undefined })} />
       </div>
       {exposable.length > 0 && exposure !== 'hidden' && exposure !== 'shortcut' && (
-        <fieldset className="dp-stack" style={{ gap: 4, border: 0, padding: 0, margin: 0 }}>
+        <fieldset className="dp-stack" style={{ gap: 4, border: 0, padding: 0, margin: 0 }} data-testid="module-exposed-settings">
           <legend className="dp-setting-label">Settings to show in the module</legend>
-          {exposable.map(setting => {
-            const on = customization.exposedSettings?.includes(setting.id) ?? false;
+          <p className="dp-muted" style={{ margin: 0, fontSize: '0.84rem' }}>Shown in this order. Each one uses the container above unless you choose its own.</p>
+          {orderedExposable.map(setting => {
+            const exposedList = customization.exposedSettings ?? [];
+            const on = exposedList.includes(setting.id);
+            const index = exposedList.indexOf(setting.id);
+            const own = customization.settingPlacement?.[setting.id];
+            const fits = containersForControl(setting.control.kind).filter(id => exposureOffered(id, mode) || id === own);
+            const requested: SettingsContainer = own ?? (exposure as SettingsContainer);
+            const shown = effectiveContainer(requested, mode, true);
+            const misfit = !settingsContainer(shown.container).fits.includes(setting.control.kind);
+            const note = misfit ? PLACEMENT_FALLBACK_TEXT.control : shown.fallback === 'mode' ? `${PLACEMENT_FALLBACK_TEXT.mode} (${settingsContainer(shown.container).label})` : null;
+            const move = (step: -1 | 1) => {
+              const list = [...exposedList];
+              const target = index + step;
+              if (index < 0 || target < 0 || target >= list.length) return;
+              [list[index], list[target]] = [list[target], list[index]];
+              save({ ...customization, exposedSettings: list });
+            };
             return (
-              <ListRow key={setting.id} title={setting.label} subtitle={setting.description}
-                trailing={<ToggleSwitch checked={on} label={`Show ${setting.label} in the module`} hideLabel onChange={next => {
-                  const list = (customization.exposedSettings ?? []).filter(id => id !== setting.id);
-                  if (next) list.push(setting.id);
-                  save({ ...customization, exposedSettings: list });
-                }} />} />
+              <div key={setting.id} className="dp-setting-row" data-exposable-setting={setting.id}>
+                <div className="dp-setting-text">
+                  <span className="dp-setting-label">{setting.label}</span>
+                  <span className="dp-setting-description">{setting.description}</span>
+                  {on && note && <span className="dp-setting-scope" data-testid="module-setting-fallback-note">{note}</span>}
+                </div>
+                <div className="dp-setting-field dp-row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  {on && (
+                    <SelectInput label={`Where ${setting.label} appears`} hideLabel value={own ?? ''}
+                      options={[{ value: '', label: `Same as the module (${settingsContainer(exposure as SettingsContainer).label})` },
+                        ...fits.map(id => ({ value: id, label: settingsContainer(id).label }))]}
+                      onChange={next => {
+                        const map = { ...(customization.settingPlacement ?? {}) };
+                        if (next) map[setting.id] = next as SettingsContainer; else delete map[setting.id];
+                        save({ ...customization, settingPlacement: Object.keys(map).length ? map : undefined });
+                      }} />
+                  )}
+                  {on && <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" aria-label={`Move ${setting.label} earlier`} disabled={index <= 0} onClick={() => move(-1)}><ArrowUp size={14} aria-hidden="true" /></button>}
+                  {on && <button type="button" className="dp-btn dp-btn-sm dp-btn-ghost" aria-label={`Move ${setting.label} later`} disabled={index >= exposedList.length - 1} onClick={() => move(1)}><ArrowDown size={14} aria-hidden="true" /></button>}
+                  <ToggleSwitch checked={on} label={`Show ${setting.label} in the module`} hideLabel onChange={next => {
+                    const list = exposedList.filter(id => id !== setting.id);
+                    if (next) list.push(setting.id);
+                    const map = { ...(customization.settingPlacement ?? {}) };
+                    if (!next) delete map[setting.id];
+                    save({ ...customization, exposedSettings: list, settingPlacement: Object.keys(map).length ? map : undefined });
+                  }} />
+                </div>
+              </div>
             );
           })}
         </fieldset>

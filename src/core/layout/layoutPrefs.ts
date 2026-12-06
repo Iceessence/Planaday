@@ -10,6 +10,7 @@
 
 import { isDeliveredPresentationMode, presentationModeDefinition, type PresentationModeId } from '../presentationMode';
 import type { NavView } from '../types';
+import { isSettingsContainer, SETTINGS_CONTAINERS, type SettingsContainer } from './settingsPlacement';
 import {
   isLayoutModuleId, LAYOUT_MODULES, layoutModulesInCategory, type LayoutCategoryId, type LayoutModuleId,
 } from './layoutModules';
@@ -37,24 +38,23 @@ export const PLACEMENTS: readonly { id: PlacementId; label: string }[] = [
   { id: 'secondaryPage', label: 'Secondary page' },
 ] as const;
 
-export type SettingsExposure = 'hidden' | 'shortcut' | 'menu' | 'sheet' | 'tab' | 'panel' | 'inline' | 'header';
+/**
+ * How a module offers its settings locally (Prompt 2.4.1): no local access, one shortcut to its Settings Center page,
+ * or the chosen settings in a container (see settingsPlacement.ts). Every value here is rendered as described.
+ */
+export type SettingsExposure = 'hidden' | 'shortcut' | SettingsContainer;
 
 export const SETTINGS_EXPOSURES: readonly { id: SettingsExposure; label: string; description: string }[] = [
   { id: 'hidden', label: 'Hide all local settings', description: 'Settings stay in the Settings Center only.' },
   { id: 'shortcut', label: 'Settings shortcut only', description: 'One button that opens this module’s page in Settings.' },
-  { id: 'menu', label: 'Selected settings in a menu', description: 'Chosen settings in the module’s menu.' },
-  { id: 'sheet', label: 'Selected settings in a sheet', description: 'Chosen settings in a sheet opened from the module.' },
-  { id: 'tab', label: 'Selected settings in a tab', description: 'Chosen settings on their own tab or section.' },
-  { id: 'panel', label: 'Selected settings in a side panel', description: 'Chosen settings in a panel beside the content.' },
-  { id: 'inline', label: 'Selected settings inline', description: 'Chosen settings shown above the module content.' },
-  { id: 'header', label: 'Selected settings in the header', description: 'Chosen settings in the module’s header or toolbar.' },
+  ...SETTINGS_CONTAINERS.map(container => ({ id: container.id, label: `Chosen settings: ${container.label.toLowerCase()}`, description: container.description })),
 ] as const;
 
 /**
- * The exposures modules render as described. `menu`, `tab`, `panel` and `header` stay valid stored values (a later
- * prompt renders them), but today they would open the same sheet as `sheet`, so they are not offered as choices.
+ * Every exposure is rendered as described (Prompt 2.4.1 replaced the 2.4 placeholders), so all are offered. Side
+ * columns still fall back in Phone and on narrow screens, with the reason shown and the choice kept.
  */
-export const OFFERED_SETTINGS_EXPOSURES: ReadonlySet<SettingsExposure> = new Set<SettingsExposure>(['hidden', 'shortcut', 'sheet', 'inline']);
+export const OFFERED_SETTINGS_EXPOSURES: ReadonlySet<SettingsExposure> = new Set<SettingsExposure>(SETTINGS_EXPOSURES.map(exposure => exposure.id));
 
 export type PresetId = 'clean' | 'recommended' | 'compact' | 'detailed' | 'power';
 
@@ -75,6 +75,8 @@ export interface ModuleCustomization {
   order?: Partial<Record<PlacementId, string[]>>;
   settingsExposure?: SettingsExposure;
   exposedSettings?: string[];
+  /** Prompt 2.4.1: a container for a single exposed setting, overriding settingsExposure for that setting. */
+  settingPlacement?: Record<string, SettingsContainer>;
   /** UX-24-J6: a Layout entry in this module's menu that opens its layouts in the Layout Explorer. Off by default. */
   layoutShortcut?: boolean;
   density?: 'comfortable' | 'compact';
@@ -252,6 +254,13 @@ export function normalizeCustomization(value: unknown): ModuleCustomization | nu
     out.settingsExposure = value.settingsExposure as SettingsExposure;
   }
   const exposed = idList(value.exposedSettings, 40); if (exposed.length) out.exposedSettings = exposed;
+  if (isRecord(value.settingPlacement)) {
+    const own: Record<string, SettingsContainer> = {};
+    for (const [id, where] of Object.entries(value.settingPlacement)) {
+      if (ID_PATTERN.test(id) && isSettingsContainer(where) && Object.keys(own).length < 40) own[id] = where;
+    }
+    if (Object.keys(own).length) out.settingPlacement = own;
+  }
   if (value.layoutShortcut === true) out.layoutShortcut = true;
   if (value.density === 'comfortable' || value.density === 'compact') out.density = value.density;
   return out;

@@ -1772,7 +1772,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
       ...(leftovers.length ? [{ id: 'today.rollover', label: `Rollover (${leftovers.length})`, description: `Unfinished from ${phoneDayLabel(yesterday, logicalToday)}`, icon: <Redo2 size={18} />, onSelect: () => setRolloverOpen(true) }] : []),
       { id: 'today.lowEnergy', label: 'Calm mode', description: 'Only the essentials still ahead', icon: <Timer size={18} />, onSelect: () => void patchSettings({ lowEnergyMode: true }) },
       'separator' as const,
-      ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...settingsEntry.actions,
       ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
     const status = surface.visible('today.section.summary') ? (
@@ -1923,13 +1923,11 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
               ]} />
           )}
         </PhoneToolbar>
-        {settingsEntry.inline}
         {content}
 
         {!simpleMode && createPlacement === 'fab' && <PhoneFab label="Add to Today" showLabel action="today.quickAdd" onClick={() => setQuickAddOpen(true)} />}
         {!simpleMode && createPlacement === 'overflowMenu' && <SurfaceActionProxy action="today.quickAdd" label="Add to Today" onRun={() => setQuickAddOpen(true)} />}
         {!simpleMode && quickAddSheet}
-        {settingsEntry.dialog}
         {timeSlotRequest && <TaskTimeSlotDialog request={timeSlotRequest} onClose={() => setTimeSlotRequest(null)} />}
 
         <PhoneDetailSheet open={Boolean(detailEvent)} title={detailEvent?.title ?? 'Event'} onClose={() => setPhoneEventId(null)}>

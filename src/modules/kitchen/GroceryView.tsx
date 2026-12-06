@@ -307,7 +307,7 @@ export const GroceryView: React.FC = () => {
       { id: 'shopping.financeLink', label: 'Log the total in Finance', description: 'When you finish shopping', pressed: logExpenseOnCheckout, icon: <Wallet size={18} />, onSelect: () => setLogExpenseOnCheckout(value => !value) },
       { id: 'shopping.sortFilter', label: 'Sort & filter', description: `Showing ${items.length} of ${allActiveItems.length}`, icon: <SlidersHorizontal size={18} />, onSelect: () => setPhoneFiltersOpen(true) },
       'separator' as const,
-      ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...settingsEntry.actions,
       ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
 
@@ -356,7 +356,6 @@ export const GroceryView: React.FC = () => {
             </div>
           )}
         </PhoneToolbar>
-        {settingsEntry.inline}
         {surface.visible('shopping.section.quickAdd') && !searching && (
           <form className="dp-pk-quick-add" onSubmit={guardForm('shopping-quick-add', async (event) => { event.preventDefault(); await quickAddItem(); })} data-testid="shopping-quick-add">
             <input aria-label="Add to the list" placeholder={`Add to the list${storeFilter !== 'All Stores' ? ` for ${storeFilter}` : ''}`} value={phoneQuick}
@@ -368,7 +367,6 @@ export const GroceryView: React.FC = () => {
         {createPlacement === 'fab' && <PhoneFab label="Add item" showLabel action="shopping.add" onClick={() => setAddOpen(true)} />}
         {createPlacement === 'overflowMenu' && <SurfaceActionProxy action="shopping.add" label="Add item" onRun={() => setAddOpen(true)} />}
         {addItemSheet}
-        {settingsEntry.dialog}
         <PhoneDetailSheet open={Boolean(detail)} title={detail?.title ?? 'Item'} onClose={() => setPhoneItemId(null)}>
           {detail && (
             <>

@@ -613,7 +613,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
       ...menuEntriesFor(surface, handlers),
       { id: 'goals.sortFilter', label: 'Sort', description: `By ${ghSortBy === 'target' ? 'target date' : ghSortBy === 'progress' ? 'completion' : 'title'}`, icon: <SlidersHorizontal size={18} />, onSelect: () => setPhoneFiltersOpen(true) },
       'separator' as const,
-      ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...settingsEntry.actions,
       ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
     let content: React.ReactNode;
@@ -643,12 +643,10 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
           })}>
           {phoneSearch('Search goals', 'Search goals…')}
         </PhoneToolbar>
-        {settingsEntry.inline}
         {content}
         {createPlacement === 'fab' && <PhoneFab label="New goal" showLabel action="goals.create" onClick={() => setGoalAddOpen(true)} />}
         {createPlacement === 'overflowMenu' && <SurfaceActionProxy action="goals.create" label="New goal" onRun={() => setGoalAddOpen(true)} />}
         {goalAddSheet}
-        {settingsEntry.dialog}
         <PhoneDetailSheet open={Boolean(detail)} title={detail?.title ?? 'Goal'} onClose={() => setPhoneItemId(null)}>
           {detail && (() => {
             const p = progressOf(detail);
@@ -782,7 +780,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
       { id: 'habits.sortFilter', label: 'Sort & filter', description: `Showing ${filteredHabits.length} of ${habits.length}`, icon: <SlidersHorizontal size={18} />, onSelect: () => setPhoneFiltersOpen(true) },
       ...(showRoutines ? [{ id: 'habits.newRoutine', label: 'New routine', icon: <ListOrdered size={18} />, onSelect: () => setRoutineAddOpen(true) }] : []),
       'separator' as const,
-      ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...settingsEntry.actions,
       ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
 
@@ -863,12 +861,10 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
               ]} />
           )}
         </PhoneToolbar>
-        {settingsEntry.inline}
         {content}
         {createPlacement === 'fab' && <PhoneFab label="New habit" showLabel action="habits.create" onClick={() => setHabitAddOpen(true)} />}
         {createPlacement === 'overflowMenu' && <SurfaceActionProxy action="habits.create" label="New habit" onRun={() => setHabitAddOpen(true)} />}
         {habitAddSheet}
-        {settingsEntry.dialog}
         <PhoneDetailSheet open={Boolean(detail)} title={detail?.title ?? 'Habit'} onClose={() => setPhoneItemId(null)}>
           {detail && (() => {
             const stats = habitStatsById.get(detail.id)!;

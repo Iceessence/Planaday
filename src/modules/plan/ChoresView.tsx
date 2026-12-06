@@ -1719,7 +1719,7 @@ export const ChoresView: React.FC = () => {
       ...menuEntriesFor(surface, handlers),
       ...(showChoreAnalytics ? [{ id: 'chores.sortFilter', label: 'Sort & filter', description: `Showing ${filtered.length} of ${chores.length}`, icon: <SlidersHorizontal size={18} />, onSelect: () => setPhoneFiltersOpen(true) }] : []),
       'separator' as const,
-      ...(settingsEntry.action ? [settingsEntry.action] : []),
+      ...settingsEntry.actions,
       ...(settingsEntry.layoutAction ? [settingsEntry.layoutAction] : []),
     ];
     const status = (
@@ -1754,7 +1754,6 @@ export const ChoresView: React.FC = () => {
               { id: 'all', label: 'All' },
             ]} />
         </PhoneToolbar>
-        {settingsEntry.inline}
         {phoneSegment !== 'rooms' && roomChips}
         {showChoreAnalytics && surface.visible('chores.section.filters') && (
           <PhoneDisclosure phone label="Sort & filter" summary={`Showing ${filtered.length} of ${chores.length}`}>{renderChoreFilters(false)}</PhoneDisclosure>
@@ -1764,7 +1763,6 @@ export const ChoresView: React.FC = () => {
         {createPlacement === 'fab' && <PhoneFab label="New chore" showLabel action="chores.create" onClick={() => setAddOpen(true)} />}
         {createPlacement === 'overflowMenu' && <SurfaceActionProxy action="chores.create" label="New chore" onRun={() => setAddOpen(true)} />}
         {addChoreForm}
-        {settingsEntry.dialog}
         <PhoneDetailSheet open={Boolean(detailChore)} title={detailChore?.title ?? 'Chore'} onClose={() => { setPhoneDetailId(null); setEditingTitleId(null); }}>
           {detailChore && renderChoreCard(detailChore)}
         </PhoneDetailSheet>
