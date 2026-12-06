@@ -78,6 +78,22 @@ export const MODULE_SURFACES: readonly SurfaceElement[] = [
   tool('today', 'today.action.calendar', 'Open Calendar', 'Open this day in the Calendar.', 'recommended'),
   tool('today', 'today.action.plannedActual', 'Planned vs. actual', 'Log when events really started and ended.', 'detailed'),
 
+  // Goals (Phone screen: src/modules/plan/GoalsHabitsView.tsx)
+  a('goals', 'goals.action.create', 'goals.create', 'New goal', 'primary', FAB, { essential: true }),
+  tool('goals', 'goals.action.search', 'Search', 'Search goals by title.', 'primary', SEARCH),
+  s('goals', 'goals.section.summary', 'Summary', 'Goals in progress, reached, and the average progress.', 'recommended', { kind: 'stat' }),
+  s('goals', 'goals.section.nextMilestone', 'Next milestone', 'The next open milestone under each goal.', 'recommended'),
+  s('goals', 'goals.section.reached', 'Reached goals', 'Goals at 100%, in their own section below the ones in progress.', 'recommended'),
+
+  // Habits and routines (Phone screen: src/modules/plan/GoalsHabitsView.tsx)
+  a('habits', 'habits.action.create', 'habits.create', 'New habit', 'primary', FAB, { essential: true }),
+  tool('habits', 'habits.action.search', 'Search', 'Search habits by name.', 'primary', SEARCH),
+  s('habits', 'habits.section.summary', 'Summary', 'Check-ins done today and the best current streak.', 'recommended', { kind: 'stat' }),
+  s('habits', 'habits.section.streaks', 'Streaks', 'Each habit’s streak and its last 28 days.', 'recommended', { kind: 'stat' }),
+  s('habits', 'habits.section.week', 'Week tab', 'The last seven days of every habit, one tap per day.', 'recommended', { kind: 'panel' }),
+  s('habits', 'habits.section.routines', 'Routines tab', 'Routines to run step by step.', 'recommended', { kind: 'panel' }),
+  tool('habits', 'habits.action.excuse', 'Mark rest or travel days', 'Tapping a day marks it as a rest or travel day, which keeps the streak.', 'recommended'),
+
   // Chores (Phone screen: src/modules/plan/ChoresView.tsx)
   a('chores', 'chores.action.create', 'chores.create', 'New chore', 'primary', FAB, { essential: true }),
   tool('chores', 'chores.action.search', 'Search', 'Search chores by name, room or notes.', 'primary', SEARCH),

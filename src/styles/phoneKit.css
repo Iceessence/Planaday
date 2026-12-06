@@ -479,3 +479,83 @@
 
 .dp-pk-sheet-actions { display: flex; flex-direction: column; gap: 8px; }
 .dp-pk-sheet-actions .dp-btn { min-height: 44px; justify-content: flex-start; }
+
+/* ---------- Progress, week of days and ordered steps (Goals, Habits, Routines) ---------- */
+
+.dp-pk-pct {
+  flex: 0 0 auto;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 52px;
+  margin-inline-start: 10px;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-pk-week { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 10px; border-top: 1px solid var(--dp-border); list-style: none; }
+.dp-pk-week:first-child { border-top: 0; }
+.dp-pk-week-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--dp-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.dp-pk-week-title small { color: var(--dp-muted); font-size: 0.76rem; white-space: nowrap; }
+
+.dp-pk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.dp-pk-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 48px;
+  padding: 2px 0;
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius-md);
+  background: var(--dp-surface);
+  color: var(--dp-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.dp-pk-day small { font-size: 0.66rem; color: var(--dp-muted); }
+.dp-pk-day > span { font-size: 1rem; font-weight: 700; line-height: 1; }
+.dp-pk-day.on { background: var(--dp-accent); border-color: var(--dp-accent); color: var(--dp-on-accent); }
+.dp-pk-day.on small { color: inherit; opacity: 0.85; }
+.dp-pk-day.excused { border-style: dashed; color: var(--dp-muted); }
+.dp-pk-day:focus-visible { outline: 2px solid var(--dp-accent); outline-offset: 1px; }
+
+.dp-pk-steps { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; counter-reset: step; list-style: none; }
+.dp-pk-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 4px;
+  border-top: 1px solid var(--dp-border);
+  counter-increment: step;
+}
+.dp-pk-steps li:first-child { border-top: 0; }
+.dp-pk-steps li::before {
+  content: counter(step);
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--dp-surface-2);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.dp-pk-steps li span { flex: 1; min-width: 0; }
+.dp-pk-steps li small { color: var(--dp-muted); }

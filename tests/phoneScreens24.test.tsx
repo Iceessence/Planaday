@@ -15,7 +15,7 @@ import { emptyLayoutContext, layoutContextKey, type ModuleCustomization } from '
 import { createRecord } from '../src/core/repository';
 import { MODULE_SURFACES } from '../src/core/registry/moduleSurfaces';
 import { addDaysIso, computeLogicalDateIso } from '../src/core/temporal';
-import type { CalendarEventPayload, ChorePayload, TaskPayload } from '../src/core/types';
+import type { CalendarEventPayload, ChorePayload, GoalPayload, HabitPayload, TaskPayload } from '../src/core/types';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 async function until(check: () => boolean, attempts = 400) {
@@ -293,12 +293,89 @@ describe('Prompt 2.4 Phone screen: Today', () => {
   });
 });
 
+describe('Prompt 2.4 Phone screens: Goals and Habits', () => {
+  it('leads Goals with progress and opens a goal with its milestones', async () => {
+    const day = await today();
+    await createRecord<GoalPayload>('goal', 'Run a half marathon', {
+      targetDate: addDaysIso(day, 20),
+      milestones: [{ id: 'ms_a', title: 'Run 10 km', done: true }, { id: 'ms_b', title: 'Run 15 km', done: false }],
+    });
+    await createRecord<GoalPayload>('goal', 'Read twelve books', { targetDate: addDaysIso(day, 200), milestones: [{ id: 'ms_c', title: 'Book one', done: true }] });
+    const container = await mountPhone('goals');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="goals-phone"]')))).toBe(true);
+    const screen = container.querySelector('[data-testid="goals-phone"]')!;
+    expect(await until(() => screen.textContent!.includes('Run a half marathon'))).toBe(true);
+    expect(container.querySelector('[data-testid="goals-phone-summary"]')?.textContent).toMatch(/1 in progress · 1 reached · 75% average/);
+    expect(Array.from(screen.querySelectorAll('.dp-pk-section h3')).map(h => h.textContent?.replace(/\d+$/, ''))).toEqual(['In progress', 'Reached']);
+    expect(screen.textContent).toContain('20 days left');
+    expect(screen.textContent).toContain('Next: Run 15 km');
+    expect(screen.querySelector('[aria-label="50% complete"]')).toBeTruthy();
+
+    await press(container.querySelector('[aria-label="Open Run a half marathon"]'));
+    const sheet = () => Array.from(document.querySelectorAll('dialog[open]')).find(d => d.textContent!.includes('Milestones'));
+    expect(await until(() => Boolean(sheet()))).toBe(true);
+    await press(sheet()!.querySelector('[aria-label="Mark milestone \\"Run 15 km\\" done"]'));
+    await act(async () => {
+      await expect.poll(async () => ((await db.records.filter(r => r.title === 'Run a half marathon').first())?.payload as GoalPayload).milestones.every(m => m.done)).toBe(true);
+    });
+    const input = sheet()!.querySelector<HTMLInputElement>('[aria-label="New milestone for Run a half marathon"]')!;
+    await type(input, 'Race day');
+    await act(async () => { input.form!.requestSubmit(); });
+    await act(async () => {
+      await expect.poll(async () => ((await db.records.filter(r => r.title === 'Run a half marathon').first())?.payload as GoalPayload).milestones.map(m => m.title)).toContain('Race day');
+    });
+    expect(buttonNamed(sheet()!, 'Edit goal')).toBeTruthy();
+  });
+
+  it('checks in today’s habits with one tap, taps days in Week and runs routines in order', async () => {
+    const day = await today();
+    await createRecord<HabitPayload>('habit', 'Stretch', { scheduleType: 'daily', unit: 'times', targetQuantity: 1, logs: { [addDaysIso(day, -1)]: { value: 1 } } });
+    await createRecord<HabitPayload>('habit', 'Drink water', { scheduleType: 'daily', unit: 'cups', targetQuantity: 8, logs: {} });
+    await createRecord('routine', 'Morning reset', { steps: [{ name: 'Drink water', minutes: 2 }, { name: 'Stretch', minutes: 5 }] });
+    const container = await mountPhone('habits');
+    expect(await until(() => Boolean(container.querySelector('[data-testid="habits-phone"]')))).toBe(true);
+    const screen = container.querySelector('[data-testid="habits-phone"]')!;
+    expect(await until(() => screen.textContent!.includes('Stretch'))).toBe(true);
+    expect(container.querySelector('[data-testid="habits-phone-summary"]')?.textContent).toMatch(/0 of 2 done today · best streak 1 day$/);
+    expect(screen.textContent).toContain('1-day streak');
+    expect(screen.textContent).toContain('0/8 cups');
+
+    await press(container.querySelector('[aria-label="Check in Stretch today"]'));
+    await act(async () => {
+      await expect.poll(async () => ((await db.records.filter(r => r.title === 'Stretch').first())?.payload as HabitPayload).logs[day]?.value).toBe(1);
+    });
+    await press(container.querySelector('[aria-label="Add 1 cups to Drink water"]'));
+    await act(async () => {
+      await expect.poll(async () => ((await db.records.filter(r => r.title === 'Drink water').first())?.payload as HabitPayload).logs[day]?.value).toBe(1);
+    });
+
+    // Week: seven days per habit; a past day toggles with one tap.
+    await press(tab(container, 'Week'));
+    expect(await until(() => Boolean(container.querySelector('[aria-label="Drink water, Yesterday: not done"]')))).toBe(true);
+    await press(container.querySelector('[aria-label="Drink water, Yesterday: not done"]'));
+    await act(async () => {
+      await expect.poll(async () => ((await db.records.filter(r => r.title === 'Drink water').first())?.payload as HabitPayload).logs[addDaysIso(day, -1)]?.value).toBe(8);
+    });
+
+    // Routines: run from the row; the routine opens with its steps in order.
+    await press(tab(container, 'Routines'));
+    expect(await until(() => Boolean(container.querySelector('[aria-label="Run Morning reset"]')))).toBe(true);
+    await press(container.querySelector('[aria-label="Open Morning reset"]'));
+    const sheet = () => Array.from(document.querySelectorAll('dialog[open]')).find(d => d.querySelector('.dp-pk-steps'));
+    expect(await until(() => Boolean(sheet()))).toBe(true);
+    expect(Array.from(sheet()!.querySelectorAll('.dp-pk-steps li span')).map(s => s.textContent)).toEqual(['Drink water', 'Stretch']);
+    expect(sheet()!.textContent).toContain('Run all 2 steps (7 min)');
+  });
+});
+
 describe('Prompt 2.4 Module customization only offers what a screen renders', () => {
   it('names each customizable part in the source of the screen that renders it', () => {
     const SCREENS: Record<string, string> = {
       tasks: 'src/modules/plan/TasksView.tsx',
       chores: 'src/modules/plan/ChoresView.tsx',
       today: 'src/modules/plan/TodaySpread.tsx',
+      goals: 'src/modules/plan/GoalsHabitsView.tsx',
+      habits: 'src/modules/plan/GoalsHabitsView.tsx',
     };
     for (const element of MODULE_SURFACES) {
       expect(element.modes.length, element.id).toBeGreaterThan(0);
