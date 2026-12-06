@@ -1,5 +1,5 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { CheckCheck, Edit3, Plus, Receipt, ScanLine, ShoppingCart, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
@@ -10,7 +10,8 @@ import {
   reconcileFinishedShopping,
 } from '../../core/kitchenActions';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { ModalDialog } from '../../components/Common/ModalDialog';
+import { CurrencyInput, DecimalInput } from '../../components/Common/Fields';
+import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 import type { GroceryItemPayload, LifeRecord } from '../../core/types';
 
 const STORES = ['All Stores', 'Local Market', 'Costco', 'Farmers Market', 'Hardware / Home'];
@@ -19,6 +20,11 @@ export const GroceryView: React.FC = () => {
   const { settings, records, logicalToday, pushToast, openReceiptScanner } = useApp();
   const guardForm = useViewFormGuard(message => pushToast(message, { tone: 'warn' }));
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
+  const isPhone = usePhoneMode();
+  const [addOpen, setAddOpen] = useState(false);
+  // Prompt 2.2: a quantity field that holds an invalid draft blocks its form's Save.
+  const [qtyInvalid, setQtyInvalid] = useState<Record<string, boolean>>({});
+  const markQty = (field: string) => (ok: boolean) => setQtyInvalid(prev => (prev[field] === !ok ? prev : { ...prev, [field]: !ok }));
   const [storeFilter, setStoreFilter] = useState('All Stores');
   const [grocSearch, setGrocSearch] = useState('');
   const [grocStatusFilter, setGrocStatusFilter] = useState<'all' | 'unchecked' | 'checked'>('all');
@@ -37,6 +43,8 @@ export const GroceryView: React.FC = () => {
     aisle: string;
     store: string;
   } | null>(null);
+  const editOriginal = useRef('');
+  const openEditor = (value: NonNullable<typeof editingItem>) => { editOriginal.current = JSON.stringify(value); setEditingItem(value); };
 
   const allActiveItems = useMemo(
     () =>
@@ -151,12 +159,18 @@ export const GroceryView: React.FC = () => {
         </div>
       </div>
 
-      {/* Add Item + Store Filter */}
+      {/* Add Item + Store Filter. Prompt 2.2: a sheet behind the Add item button on a phone. */}
+      {isPhone && <PhoneFab label="Add item" showLabel onClick={() => setAddOpen(true)} />}
+      <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add grocery item"
+        dirty={Boolean(newItemName.trim())} discardTitle="Discard this item?"
+        onDiscard={() => setNewItemName('')}
+        footer={(close) => <DialogActions formId="dp-grocery-add-form" onCancel={close} saveLabel="Add item" saveDisabled={!newItemName.trim() || Boolean(qtyInvalid.newQty)} />}>
       <form
-        className="dp-row"
+        id="dp-grocery-add-form"
+        className={isPhone ? 'dp-stack' : 'dp-row'}
         onSubmit={guardForm('form-1', async (e) => {
           e.preventDefault();
-          if (!newItemName.trim()) return;
+          if (!newItemName.trim() || qtyInvalid.newQty) return;
           if (!Number.isFinite(newItemQty) || newItemQty <= 0) { pushToast('Enter a positive quantity.', { tone: 'warn' }); return; }
           const aisle = inferAisle(newItemName);
           await createRecord<GroceryItemPayload>('grocery_item', newItemName.trim(), {
@@ -170,14 +184,13 @@ export const GroceryView: React.FC = () => {
             targetZone: aisle === 'Produce' || aisle === 'Dairy & Eggs' ? 'Fridge' : 'Dry Pantry',
           });
           setNewItemName('');
+          setAddOpen(false);
           pushToast('Added to grocery list', { canUndo: true });
         })}
       >
-        <input className="dp-input" style={{ flex: 2 }} placeholder="Add grocery item…" value={newItemName} onChange={(e) => setNewItemName(e.target.value)} />
-        <label className="dp-row" style={{ gap: 4 }}>
-          <span className="dp-muted" style={{ fontSize: '0.8rem' }}>Qty:</span>
-          <input type="number" step={0.5} min={0.5} className="dp-input" style={{ width: 68 }} value={newItemQty} onChange={(e) => setNewItemQty(Number(e.target.value) || 1)} />
-        </label>
+        <input aria-label="Grocery item" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Add grocery item…" value={newItemName} onChange={(e) => setNewItemName(e.target.value)} />
+        <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0.25} max={100000} value={newItemQty}
+          onCommit={(next) => { if (next !== null) setNewItemQty(next); }} onValidityChange={markQty('newQty')} />
         <input list="dp-groc-units" className="dp-input" style={{ width: 92 }} value={newItemUnit} onChange={(e) => setNewItemUnit(e.target.value)} placeholder="unit…" aria-label="Grocery unit" />
         <datalist id="dp-groc-units">
           {['item', 'pack', 'bag', 'box', 'can', 'bottle', 'bunch', 'lb', 'oz', 'kg', 'g', 'L', 'gallon', 'dozen'].map((u) => (
@@ -188,13 +201,16 @@ export const GroceryView: React.FC = () => {
         <datalist id="dp-groc-stores">
           {storeOptions.slice(1).map((s) => <option key={s} value={s} />)}
         </datalist>
-        <button type="submit" className="dp-btn dp-btn-primary">
+        {!isPhone && (
+        <button type="submit" className="dp-btn dp-btn-primary" disabled={Boolean(qtyInvalid.newQty)}>
           <Plus size={14} /> Add
         </button>
+        )}
       </form>
+      </PhoneFormSheet>
 
       <div className="dp-between">
-        <div className="dp-row">
+        <div className="dp-row dp-phone-chip-scroll" role="group" aria-label="Filter by store">
           {storeOptions.map((s) => (
             <button key={s} type="button" className={`dp-btn dp-btn-sm ${storeFilter === s ? 'dp-btn-primary' : ''}`} onClick={() => setStoreFilter(s)}>
               {s}
@@ -226,6 +242,7 @@ export const GroceryView: React.FC = () => {
       </div>
 
       {/* Easy Sort & Filter Bar for Groceries */}
+      <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${items.length} of ${allActiveItems.length}`}>
       <SortFilterBar
         search={grocSearch}
         onSearchChange={setGrocSearch}
@@ -254,6 +271,7 @@ export const GroceryView: React.FC = () => {
           setStoreFilter('All Stores');
         }}
       />
+      </PhoneDisclosure>
 
       {groupedByAisle.length === 0 ? (
         <div className="dp-empty">
@@ -313,17 +331,10 @@ export const GroceryView: React.FC = () => {
                     >
                       +
                     </button>
-                    <input
-                      aria-label={`Price for ${item.title}`}
-                      type="number"
-                      step={0.01}
-                      min={0}
-                      className="dp-input"
-                      style={{ width: 78, padding: '3px 6px', fontSize: '0.82rem' }}
-                      placeholder="$ price"
-                      value={item.payload.price ?? ''}
-                      onChange={(e) => { const price = e.target.value === '' ? undefined : Number(e.target.value); if (price !== undefined && (!Number.isFinite(price) || price < 0)) return; void updateRecord<GroceryItemPayload>(item.id, c => ({ ...c, payload: { ...c.payload, price } }), { skipUndo: true }).catch(error => pushToast(String(error), { tone: 'warn' })); }}
-                    />
+                    {/* Prompt 2.2: the price is saved once when the field is left, never on each keystroke. Empty clears it. */}
+                    <CurrencyInput className="dp-field-compact" label={`Price for ${item.title}`} hideLabel allowEmpty min={0} max={1_000_000}
+                      placeholder="price" value={typeof item.payload.price === 'number' ? item.payload.price : null}
+                      onCommit={(next) => { const price = next ?? undefined; void updateRecord<GroceryItemPayload>(item.id, c => ({ ...c, payload: { ...c.payload, price } }), { skipUndo: true }).catch(error => pushToast(String(error), { tone: 'warn' })); }} />
                     <input
                       aria-label={`Expiry date for ${item.title}`}
                       type="date"
@@ -338,7 +349,7 @@ export const GroceryView: React.FC = () => {
                       title="Edit grocery item"
                       aria-label={`Edit ${item.title}`}
                       onClick={() =>
-                        setEditingItem({
+                        openEditor({
                           id: item.id,
                           title: item.title,
                           quantity: item.payload.quantity || 1,
@@ -350,7 +361,7 @@ export const GroceryView: React.FC = () => {
                     >
                       <Edit3 size={14} />
                     </button>
-                    <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(item.id)}>
+                    <button type="button" className="dp-icon-btn" aria-label={`Delete ${item.title}`} title="Delete grocery item" onClick={() => void softDeleteRecord(item.id)}>
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -361,13 +372,16 @@ export const GroceryView: React.FC = () => {
         </div>
       )}
 
-      <ModalDialog open={Boolean(editingItem)} onClose={() => setEditingItem(null)} title="Edit Grocery Item">
+      <ProtectedDialog open={Boolean(editingItem)} onClose={() => setEditingItem(null)} title="Edit Grocery Item"
+        dirty={Boolean(editingItem) && JSON.stringify(editingItem) !== editOriginal.current} discardTitle="Discard changes to this item?"
+        footer={(close) => <DialogActions formId="dp-grocery-edit-form" onCancel={close} saveLabel="Save Item" saveDisabled={!editingItem?.title.trim() || Boolean(qtyInvalid.editQty)} />}>
         {editingItem && (
           <form
+            id="dp-grocery-edit-form"
             className="dp-stack"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!editingItem.title.trim()) return;
+              if (!editingItem.title.trim() || qtyInvalid.editQty) return;
               await updateRecord<GroceryItemPayload>(editingItem.id, (c) => ({
                 ...c,
                 title: editingItem.title.trim(),
@@ -384,23 +398,17 @@ export const GroceryView: React.FC = () => {
               pushToast('Updated grocery item', { canUndo: true });
             }}
           >
-            <input className="dp-input" value={editingItem.title} onChange={(e) => setEditingItem({ ...editingItem, title: e.target.value })} placeholder="Item name" />
+            <input aria-label="Item name" className="dp-input" value={editingItem.title} onChange={(e) => setEditingItem({ ...editingItem, title: e.target.value })} placeholder="Item name" />
             <div className="dp-row">
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Qty:</span>
-                <input type="number" step={0.5} min={0.25} className="dp-input" style={{ width: 80 }} value={editingItem.quantity} onChange={(e) => setEditingItem({ ...editingItem, quantity: Number(e.target.value) || 1 })} />
-              </label>
-              <input list="dp-groc-units" className="dp-input" style={{ width: 100 }} value={editingItem.unit} onChange={(e) => setEditingItem({ ...editingItem, unit: e.target.value })} placeholder="unit" />
-              <input list="dp-groc-stores" className="dp-input" style={{ flex: 1 }} value={editingItem.store} onChange={(e) => setEditingItem({ ...editingItem, store: e.target.value })} placeholder="Store" />
+              <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0.25} max={100000} value={editingItem.quantity}
+                onCommit={(next) => { if (next !== null) setEditingItem(prev => (prev ? { ...prev, quantity: next } : prev)); }} onValidityChange={markQty('editQty')} />
+              <input aria-label="Unit" list="dp-groc-units" className="dp-input" style={{ width: 100 }} value={editingItem.unit} onChange={(e) => setEditingItem({ ...editingItem, unit: e.target.value })} placeholder="unit" />
+              <input aria-label="Store" list="dp-groc-stores" className="dp-input" style={{ flex: 1 }} value={editingItem.store} onChange={(e) => setEditingItem({ ...editingItem, store: e.target.value })} placeholder="Store" />
             </div>
-            <input className="dp-input" value={editingItem.aisle} onChange={(e) => setEditingItem({ ...editingItem, aisle: e.target.value })} placeholder="Aisle (Produce, Dairy & Eggs, Pantry…)" />
-            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="dp-btn" onClick={() => setEditingItem(null)}>Cancel</button>
-              <button type="submit" className="dp-btn dp-btn-primary">Save Item</button>
-            </div>
+            <input aria-label="Aisle" className="dp-input" value={editingItem.aisle} onChange={(e) => setEditingItem({ ...editingItem, aisle: e.target.value })} placeholder="Aisle (Produce, Dairy & Eggs, Pantry…)" />
           </form>
         )}
-      </ModalDialog>
+      </ProtectedDialog>
     </div>
   );
 };

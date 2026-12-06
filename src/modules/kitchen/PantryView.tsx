@@ -7,7 +7,8 @@ import { evaluateAutomations } from '../../core/automations';
 import { canonicalizeIngredientName, computeLotFreshness, inferAisle } from '../../core/kitchenActions';
 import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { ModalDialog } from '../../components/Common/ModalDialog';
+import { DecimalInput } from '../../components/Common/Fields';
+import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 import type { GroceryItemPayload, LifeRecord, PantryLotPayload } from '../../core/types';
 
 const DEFAULT_ZONES = ['Fridge', 'Freezer', 'Dry Pantry', 'Spice Rack', 'Countertop', 'Garage', 'Household Storage', 'Unassigned'];
@@ -40,6 +41,14 @@ export const PantryView: React.FC = () => {
     parLevel: number;
     barcode: string;
   } | null>(null);
+  // Prompt 2.2 (PHONE-02, S25.04): Add item is the phone's primary action; quantity fields hold Save while invalid;
+  // the lot editor keeps its draft until it is saved or the discard is confirmed.
+  const isPhone = usePhoneMode();
+  const [addOpen, setAddOpen] = useState(false);
+  const [qtyInvalid, setQtyInvalid] = useState<Record<string, boolean>>({});
+  const markQty = (field: string) => (ok: boolean) => setQtyInvalid((prev) => (prev[field] === !ok ? prev : { ...prev, [field]: !ok }));
+  const lotOriginal = useRef('');
+  const openLotEditor = (value: NonNullable<typeof editingLot>) => { lotOriginal.current = JSON.stringify(value); setEditingLot(value); };
 
   const customZones = useMemo(
     () => records.filter((r) => r.type === 'pantry_zone'),
@@ -130,13 +139,19 @@ export const PantryView: React.FC = () => {
         </div>
       </div>
 
-      {/* Add Lot Form */}
+      {/* Add Lot Form. Prompt 2.2: a sheet behind the Add item button on a phone. */}
+      {isPhone && <PhoneFab label="Add item" showLabel onClick={() => setAddOpen(true)} />}
+      <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add pantry item"
+        dirty={Boolean(name.trim() || shelfBin.trim() || barcode.trim())} discardTitle="Discard this item?"
+        onDiscard={() => { setName(''); setShelfBin(''); setBarcode(''); }}
+        footer={(close) => <DialogActions formId="dp-pantry-add-form" onCancel={close} saveLabel="Add lot" saveDisabled={!name.trim() || Boolean(qtyInvalid.qty || qtyInvalid.par)} />}>
       <form
+        id="dp-pantry-add-form"
         className="dp-card dp-stack"
         style={{ padding: 12 }}
         onSubmit={guardForm('form-1', async (e) => {
           e.preventDefault();
-          if (!name.trim()) return;
+          if (!name.trim() || qtyInvalid.qty || qtyInvalid.par) return;
           if (!Number.isFinite(qty) || qty < 0 || !Number.isFinite(parLevel) || parLevel < 0) { pushToast('Enter valid nonnegative quantities.', { tone: 'warn' }); return; }
           await createRecord<PantryLotPayload>(
             'pantry_lot',
@@ -158,15 +173,14 @@ export const PantryView: React.FC = () => {
           setName('');
           setBarcode('');
           setShelfBin('');
+          setAddOpen(false);
           pushToast('Added pantry lot', { canUndo: true });
         })}
       >
         <div className="dp-row">
-          <input className="dp-input" style={{ flex: 2 }} placeholder="Ingredient / food item…" value={name} onChange={(e) => setName(e.target.value)} />
-          <label className="dp-row" style={{ gap: 4 }}>
-            <span className="dp-muted" style={{ fontSize: '0.8rem' }}>Qty:</span>
-            <input type="number" step={0.25} min={0} className="dp-input" style={{ width: 72 }} value={qty} onChange={(e) => setQty(Number(e.target.value) || 0)} />
-          </label>
+          <input aria-label="Ingredient or food item" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Ingredient / food item…" value={name} onChange={(e) => setName(e.target.value)} />
+          <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0} max={100000} value={qty}
+            onCommit={(next) => { if (next !== null) setQty(next); }} onValidityChange={markQty('qty')} />
           <input list="dp-kitchen-units" className="dp-input" style={{ width: 92 }} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="unit…" aria-label="Unit" />
           <datalist id="dp-kitchen-units">
             {['item', 'cup', 'tbsp', 'tsp', 'oz', 'lb', 'g', 'kg', 'ml', 'L', 'can', 'box', 'bag', 'bunch', 'pack', 'bottle'].map((u) => (
@@ -177,9 +191,11 @@ export const PantryView: React.FC = () => {
           <datalist id="dp-pantry-zones">
             {allZones.map((z) => <option key={z} value={z} />)}
           </datalist>
-          <button type="submit" className="dp-btn dp-btn-primary">
+          {!isPhone && (
+          <button type="submit" className="dp-btn dp-btn-primary" disabled={Boolean(qtyInvalid.qty || qtyInvalid.par)}>
             <Plus size={14} /> Add Lot
           </button>
+          )}
         </div>
         <details className="dp-details">
           <summary>More options (Expiry / Best-By Date, Shelf/Bin, Par Level, Barcode Scan)</summary>
@@ -188,21 +204,21 @@ export const PantryView: React.FC = () => {
               <span className="dp-muted">Best-By:</span>
               <input type="date" className="dp-input" style={{ width: 'auto' }} value={bestByDate} onChange={(e) => setBestByDate(e.target.value)} />
             </label>
-            <input className="dp-input" style={{ width: 150 }} placeholder="Shelf / Bin #…" value={shelfBin} onChange={(e) => setShelfBin(e.target.value)} />
-            <label className="dp-row">
-              <span className="dp-muted">Par Level:</span>
-              <input type="number" min={0} className="dp-input" style={{ width: 68 }} value={parLevel} onChange={(e) => setParLevel(Number(e.target.value) || 0)} />
-            </label>
-            <input className="dp-input" style={{ width: 150 }} placeholder="Barcode…" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
+            <input aria-label="Shelf or bin" className="dp-input" style={{ width: 150 }} placeholder="Shelf / Bin #…" value={shelfBin} onChange={(e) => setShelfBin(e.target.value)} />
+            {/* Empty means no par level, as 0 did before. */}
+            <DecimalInput className="dp-field-inline dp-field-xs" label="Par Level" allowEmpty min={0} max={100000} value={parLevel > 0 ? parLevel : null}
+              onCommit={(next) => setParLevel(next ?? 0)} onValidityChange={markQty('par')} />
+            <input aria-label="Barcode" inputMode="numeric" className="dp-input" style={{ width: 150 }} placeholder="Barcode…" value={barcode} onChange={(e) => setBarcode(e.target.value)} />
             <button type="button" className="dp-btn dp-btn-sm" onClick={() => void handleBarcodeLookup()}>
               <ScanBarcode size={14} /> Lookup
             </button>
           </div>
         </details>
       </form>
+      </PhoneFormSheet>
 
       {/* Storage Zones Filter + Custom Zone Creator (with safe delete cascade to "Unassigned") */}
-      <div className="dp-row" style={{ gap: 6 }}>
+      <div className="dp-row dp-phone-chip-scroll" style={{ gap: 6 }}>
         {['All', ...allZones].map((z) => {
           const customRec = customZones.find((cz) => cz.title === z);
           return (
@@ -233,6 +249,8 @@ export const PantryView: React.FC = () => {
           );
         })}
         <input
+          aria-label="New custom zone"
+          enterKeyHint="done"
           className="dp-input"
           style={{ width: 150, padding: '3px 8px', fontSize: '0.8rem' }}
           placeholder="+ Custom zone…"
@@ -249,6 +267,7 @@ export const PantryView: React.FC = () => {
       </div>
 
       {/* Easy Sort & Filter Bar for Pantry */}
+      <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${visibleLots.length} of ${lots.length}`}>
       <SortFilterBar
         search={pantrySearch}
         onSearchChange={setPantrySearch}
@@ -278,6 +297,7 @@ export const PantryView: React.FC = () => {
           setZoneFilter('All');
         }}
       />
+      </PhoneDisclosure>
 
       {/* Pantry Lots Grid */}
       <div className="dp-stack">
@@ -323,6 +343,7 @@ export const PantryView: React.FC = () => {
                 <button
                   type="button"
                   className="dp-btn dp-btn-sm"
+                  aria-label={`Use one ${lot.payload.unit || 'item'} of ${lot.payload.ingredientName}`}
                   onClick={async () => {
                     const nextQty = Math.max(0, Number((lot.payload.quantity - 1).toFixed(2)));
                     await updateRecord<PantryLotPayload>(lot.id, (c) => ({
@@ -354,6 +375,7 @@ export const PantryView: React.FC = () => {
                 <button
                   type="button"
                   className="dp-btn dp-btn-sm"
+                  aria-label={`Add one ${lot.payload.unit || 'item'} of ${lot.payload.ingredientName}`}
                   onClick={() =>
                     void updateRecord<PantryLotPayload>(lot.id, (c) => ({
                       ...c,
@@ -430,7 +452,7 @@ export const PantryView: React.FC = () => {
                   title="Edit pantry lot"
                   aria-label={`Edit ${lot.payload.ingredientName}`}
                   onClick={() =>
-                    setEditingLot({
+                    openLotEditor({
                       id: lot.id,
                       ingredientName: lot.payload.ingredientName,
                       quantity: lot.payload.quantity,
@@ -445,7 +467,7 @@ export const PantryView: React.FC = () => {
                 >
                   <Edit3 size={14} />
                 </button>
-                <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(lot.id)}>
+                <button type="button" className="dp-icon-btn" aria-label={`Delete ${lot.payload.ingredientName}`} onClick={() => void softDeleteRecord(lot.id)}>
                   <Trash2 size={14} />
                 </button>
               </div>
@@ -454,13 +476,16 @@ export const PantryView: React.FC = () => {
         })}
       </div>
 
-      <ModalDialog open={Boolean(editingLot)} onClose={() => setEditingLot(null)} title="Edit Pantry Lot">
+      <ProtectedDialog open={Boolean(editingLot)} onClose={() => setEditingLot(null)} title="Edit Pantry Lot"
+        dirty={Boolean(editingLot) && JSON.stringify(editingLot) !== lotOriginal.current} discardTitle="Discard changes to this item?"
+        footer={(close) => <DialogActions formId="dp-pantry-edit-form" onCancel={close} saveLabel="Save Lot" saveDisabled={!editingLot?.ingredientName.trim() || Boolean(qtyInvalid.editQty || qtyInvalid.editPar)} />}>
         {editingLot && (
           <form
+            id="dp-pantry-edit-form"
             className="dp-stack"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!editingLot.ingredientName.trim()) return;
+              if (!editingLot.ingredientName.trim() || qtyInvalid.editQty || qtyInvalid.editPar) return;
               await updateRecord<PantryLotPayload>(editingLot.id, (c) => ({
                 ...c,
                 title: editingLot.ingredientName.trim(),
@@ -482,34 +507,26 @@ export const PantryView: React.FC = () => {
               pushToast('Updated pantry lot', { canUndo: true });
             }}
           >
-            <input className="dp-input" value={editingLot.ingredientName} onChange={(e) => setEditingLot({ ...editingLot, ingredientName: e.target.value })} placeholder="Ingredient name" />
+            <input aria-label="Ingredient name" className="dp-input" value={editingLot.ingredientName} onChange={(e) => setEditingLot({ ...editingLot, ingredientName: e.target.value })} placeholder="Ingredient name" />
             <div className="dp-row">
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Qty:</span>
-                <input type="number" step={0.25} min={0} className="dp-input" style={{ width: 82 }} value={editingLot.quantity} onChange={(e) => setEditingLot({ ...editingLot, quantity: Number(e.target.value) || 0 })} />
-              </label>
-              <input list="dp-kitchen-units" className="dp-input" style={{ width: 100 }} value={editingLot.unit} onChange={(e) => setEditingLot({ ...editingLot, unit: e.target.value })} placeholder="unit" />
-              <input list="dp-pantry-zones" className="dp-input" style={{ flex: 1 }} value={editingLot.zone} onChange={(e) => setEditingLot({ ...editingLot, zone: e.target.value })} placeholder="Storage zone" />
+              <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0} max={100000} value={editingLot.quantity}
+                onCommit={(next) => { if (next !== null) setEditingLot((cur) => (cur ? { ...cur, quantity: next } : cur)); }} onValidityChange={markQty('editQty')} />
+              <input list="dp-kitchen-units" aria-label="Unit" className="dp-input" style={{ width: 100 }} value={editingLot.unit} onChange={(e) => setEditingLot({ ...editingLot, unit: e.target.value })} placeholder="unit" />
+              <input list="dp-pantry-zones" aria-label="Storage zone" className="dp-input" style={{ flex: 1 }} value={editingLot.zone} onChange={(e) => setEditingLot({ ...editingLot, zone: e.target.value })} placeholder="Storage zone" />
             </div>
             <div className="dp-row">
               <label className="dp-row" style={{ gap: 4 }}>
                 <span className="dp-muted">Best-By:</span>
                 <input type="date" className="dp-input" style={{ width: 'auto' }} value={editingLot.bestByDate} onChange={(e) => setEditingLot({ ...editingLot, bestByDate: e.target.value })} />
               </label>
-              <input className="dp-input" style={{ flex: 1 }} value={editingLot.shelfBin} onChange={(e) => setEditingLot({ ...editingLot, shelfBin: e.target.value })} placeholder="Shelf / Bin #" />
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Par:</span>
-                <input type="number" min={0} className="dp-input" style={{ width: 68 }} value={editingLot.parLevel} onChange={(e) => setEditingLot({ ...editingLot, parLevel: Number(e.target.value) || 0 })} />
-              </label>
+              <input aria-label="Shelf or bin" className="dp-input" style={{ flex: 1 }} value={editingLot.shelfBin} onChange={(e) => setEditingLot({ ...editingLot, shelfBin: e.target.value })} placeholder="Shelf / Bin #" />
+              <DecimalInput className="dp-field-inline dp-field-xs" label="Par" allowEmpty min={0} max={100000} value={editingLot.parLevel > 0 ? editingLot.parLevel : null}
+                onCommit={(next) => setEditingLot((cur) => (cur ? { ...cur, parLevel: next ?? 0 } : cur))} onValidityChange={markQty('editPar')} />
             </div>
-            <input className="dp-input" value={editingLot.barcode} onChange={(e) => setEditingLot({ ...editingLot, barcode: e.target.value })} placeholder="Barcode / UPC (optional)" />
-            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="dp-btn" onClick={() => setEditingLot(null)}>Cancel</button>
-              <button type="submit" className="dp-btn dp-btn-primary">Save Lot</button>
-            </div>
+            <input aria-label="Barcode or UPC" inputMode="numeric" className="dp-input" value={editingLot.barcode} onChange={(e) => setEditingLot({ ...editingLot, barcode: e.target.value })} placeholder="Barcode / UPC (optional)" />
           </form>
         )}
-      </ModalDialog>
+      </ProtectedDialog>
     </div>
   );
 };

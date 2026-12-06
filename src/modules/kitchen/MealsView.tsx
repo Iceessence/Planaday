@@ -1,6 +1,8 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { History, Plus, Search, ShoppingCart, Trash2, Utensils } from 'lucide-react';
+import { DecimalInput } from '../../components/Common/Fields';
+import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 import { useApp } from '../../core/AppContext';
 import { addDaysIso, formatDateLocalized } from '../../core/temporal';
 import {
@@ -22,6 +24,9 @@ export const MealsView: React.FC = () => {
   const [customMealText, setCustomMealText] = useState('');
   const [addPrepReminder, setAddPrepReminder] = useState(true);
   const [subTab, setSubTab] = useState<'planner' | 'history'>('planner');
+  const isPhone = usePhoneMode();
+  const [logOpen, setLogOpen] = useState(false);
+  const [portionInvalid, setPortionInvalid] = useState(false);
 
   // Food History & Logging State (Section 14)
   const [logFoodName, setLogFoodName] = useState('');
@@ -223,8 +228,77 @@ export const MealsView: React.FC = () => {
     pushToast(`Planned "${text}" for ${date} ${slot}`, { canUndo: true });
   };
 
+  // Quick food log. Prompt 2.2: on a phone it is a sheet behind the Log meal button, available from either tab.
+  const logForm = (
+          <form
+            id="dp-food-log-form"
+            className="dp-card dp-stack"
+            style={{ padding: 12, gap: 8 }}
+            onSubmit={guardForm('form-1', async (e) => {
+              e.preventDefault();
+              if (!logFoodName.trim() || portionInvalid) return;
+              await createRecord<FoodLogPayload>('food_log', logFoodName.trim(), {
+                date: logFoodDate || logicalToday,
+                time: new Date().toTimeString().slice(0, 5),
+                mealCategory: logMealCat,
+                foodName: logFoodName.trim(),
+                portionQty: logPortionQty,
+                portionUnit: logPortionUnit,
+                ingredients: logIngredients.split(',').map((s) => s.trim()).filter(Boolean),
+                rating: logRating,
+                notes: logNotes.trim() || undefined,
+              });
+              if (logFoodDate > histTo) setHistTo(logFoodDate);
+              if (logFoodDate < histFrom) setHistFrom(logFoodDate);
+              setLogFoodName('');
+              setLogIngredients('');
+              setLogNotes('');
+              setLogOpen(false);
+              pushToast(`Logged ${logMealCat} to Food History!`);
+            })}
+          >
+            <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+              <strong>Log Meal or Drink</strong>
+              <input type="date" aria-label="Food log date" className="dp-input" style={{ width: 'auto', padding: '3px 8px' }} value={logFoodDate} onChange={(e) => e.target.value && setLogFoodDate(e.target.value)} />
+            </div>
+            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <input aria-label="Food, meal or drink" enterKeyHint="next" className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Food / meal / drink…" value={logFoodName} onChange={(e) => setLogFoodName(e.target.value)} />
+              <input aria-label="Meal category" list="dp-meal-cats" className="dp-input" style={{ width: 120 }} value={logMealCat} onChange={(e) => setLogMealCat(e.target.value)} />
+              <datalist id="dp-meal-cats">
+                <option value="breakfast" />
+                <option value="lunch" />
+                <option value="dinner" />
+                <option value="snack" />
+                <option value="drink" />
+              </datalist>
+              <DecimalInput className="dp-field-inline dp-field-xs" label="Portion" hideLabel min={0.25} max={10000} value={logPortionQty}
+                onCommit={(next) => { if (next !== null) setLogPortionQty(next); }} onValidityChange={(ok) => setPortionInvalid(!ok)} />
+              <input aria-label="Portion unit" className="dp-input" style={{ width: 92 }} value={logPortionUnit} onChange={(e) => setLogPortionUnit(e.target.value)} placeholder="unit (oz/cup)" />
+              <select aria-label="Rating" className="dp-select" style={{ width: 'auto' }} value={logRating} onChange={(e) => setLogRating(Number(e.target.value))}>
+                {[5, 4, 3, 2, 1].map((r) => <option key={r} value={r}>{'★'.repeat(r)}</option>)}
+              </select>
+              {!isPhone && <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={portionInvalid}><Plus size={14} /> Log</button>}
+            </div>
+            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <input aria-label="Ingredients" className="dp-input" style={{ flex: 1 }} placeholder="Ingredients (comma separated)…" value={logIngredients} onChange={(e) => setLogIngredients(e.target.value)} />
+              <input aria-label="Preparation notes" className="dp-input" style={{ flex: 1 }} placeholder="Preparation notes…" value={logNotes} onChange={(e) => setLogNotes(e.target.value)} />
+            </div>
+          </form>
+  );
+
   return (
     <div className="dp-paper-sheet dp-stack" data-paper={settings.paperMaterial} style={{ padding: 'var(--dp-space-5)' }}>
+      {isPhone && (
+        <>
+          <PhoneFab label="Log meal" showLabel onClick={() => setLogOpen(true)} />
+          <PhoneFormSheet phone open={logOpen} onClose={() => setLogOpen(false)} title="Log meal or drink"
+            dirty={Boolean(logFoodName.trim() || logIngredients.trim() || logNotes.trim())} discardTitle="Discard this entry?"
+            onDiscard={() => { setLogFoodName(''); setLogIngredients(''); setLogNotes(''); }}
+            footer={(close) => <DialogActions formId="dp-food-log-form" onCancel={close} saveLabel="Log" saveDisabled={!logFoodName.trim() || portionInvalid} />}>
+            {logForm}
+          </PhoneFormSheet>
+        </>
+      )}
       <div className="dp-between">
         <div>
           <h2>
@@ -234,7 +308,7 @@ export const MealsView: React.FC = () => {
             Drag meals between days (prep reminders move automatically) · Generate net aisle-sorted groceries in 1 click
           </p>
         </div>
-        <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+        <div className="dp-row dp-phone-chip-scroll" style={{ flexWrap: 'wrap', gap: 6 }}>
           <button type="button" className={`dp-btn dp-btn-sm ${subTab === 'planner' ? 'dp-btn-primary' : ''}`} onClick={() => setSubTab('planner')}>
             <Utensils size={14} /> Weekly Planner
           </button>
@@ -265,60 +339,11 @@ export const MealsView: React.FC = () => {
 
       {subTab === 'history' ? (
         <div className="dp-stack" style={{ gap: 14 }}>
-          {/* Quick Food Log Entry */}
-          <form
-            className="dp-card dp-stack"
-            style={{ padding: 12, gap: 8 }}
-            onSubmit={guardForm('form-1', async (e) => {
-              e.preventDefault();
-              if (!logFoodName.trim()) return;
-              await createRecord<FoodLogPayload>('food_log', logFoodName.trim(), {
-                date: logFoodDate || logicalToday,
-                time: new Date().toTimeString().slice(0, 5),
-                mealCategory: logMealCat,
-                foodName: logFoodName.trim(),
-                portionQty: logPortionQty,
-                portionUnit: logPortionUnit,
-                ingredients: logIngredients.split(',').map((s) => s.trim()).filter(Boolean),
-                rating: logRating,
-                notes: logNotes.trim() || undefined,
-              });
-              if (logFoodDate > histTo) setHistTo(logFoodDate);
-              if (logFoodDate < histFrom) setHistFrom(logFoodDate);
-              setLogFoodName('');
-              setLogIngredients('');
-              setLogNotes('');
-              pushToast(`Logged ${logMealCat} to Food History!`);
-            })}
-          >
-            <div className="dp-between" style={{ flexWrap: 'wrap', gap: 6 }}>
-              <strong>Log Meal or Drink</strong>
-              <input type="date" aria-label="Food log date" className="dp-input" style={{ width: 'auto', padding: '3px 8px' }} value={logFoodDate} onChange={(e) => e.target.value && setLogFoodDate(e.target.value)} />
-            </div>
-            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <input className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Food / meal / drink…" value={logFoodName} onChange={(e) => setLogFoodName(e.target.value)} />
-              <input list="dp-meal-cats" className="dp-input" style={{ width: 120 }} value={logMealCat} onChange={(e) => setLogMealCat(e.target.value)} />
-              <datalist id="dp-meal-cats">
-                <option value="breakfast" />
-                <option value="lunch" />
-                <option value="dinner" />
-                <option value="snack" />
-                <option value="drink" />
-              </datalist>
-              <input type="number" step={0.25} min={0.25} className="dp-input" style={{ width: 68 }} value={logPortionQty} onChange={(e) => setLogPortionQty(Number(e.target.value) || 1)} />
-              <input className="dp-input" style={{ width: 92 }} value={logPortionUnit} onChange={(e) => setLogPortionUnit(e.target.value)} placeholder="unit (oz/cup)" />
-              <select className="dp-select" style={{ width: 'auto' }} value={logRating} onChange={(e) => setLogRating(Number(e.target.value))}>
-                {[5, 4, 3, 2, 1].map((r) => <option key={r} value={r}>{'★'.repeat(r)}</option>)}
-              </select>
-              <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Log</button>
-            </div>
-            <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <input className="dp-input" style={{ flex: 1 }} placeholder="Ingredients (comma separated)…" value={logIngredients} onChange={(e) => setLogIngredients(e.target.value)} />
-              <input className="dp-input" style={{ flex: 1 }} placeholder="Preparation notes…" value={logNotes} onChange={(e) => setLogNotes(e.target.value)} />
-            </div>
-          </form>
+          {/* Quick Food Log Entry (a sheet on a phone, above) */}
+          {!isPhone && logForm}
 
           {/* Instant Food History Insights */}
+          <PhoneDisclosure phone={isPhone} label="Food insights" summary={`${unifiedFoodHistory.length} entries`}>
           <div className="dp-grid-3" style={{ gap: 10 }}>
             <div className="dp-card dp-stack" style={{ padding: 12, gap: 4 }}>
               <span className="dp-muted" style={{ fontSize: '0.78rem' }}>Most Common Breakfast</span>
@@ -344,12 +369,14 @@ export const MealsView: React.FC = () => {
               ))}
             </div>
           )}
+          </PhoneDisclosure>
 
           {/* Search & Date-Range Filter */}
+          <PhoneDisclosure phone={isPhone} label="Search & filter" summary={`Showing ${filteredFoodHistory.length} of ${unifiedFoodHistory.length}`}>
           <div className="dp-card dp-row" style={{ padding: 10, flexWrap: 'wrap', gap: 8 }}>
             <Search size={15} className="dp-muted" />
-            <input className="dp-input" style={{ flex: 2, minWidth: 180 }} placeholder='Search foods, ingredients, or "last time I ate…"' value={histQuery} onChange={(e) => setHistQuery(e.target.value)} />
-            <select className="dp-select" style={{ width: 'auto' }} value={histCatFilter} onChange={(e) => setHistCatFilter(e.target.value)}>
+            <input aria-label="Search food history" className="dp-input" style={{ flex: 2, minWidth: 180 }} placeholder='Search foods, ingredients, or "last time I ate…"' value={histQuery} onChange={(e) => setHistQuery(e.target.value)} />
+            <select aria-label="Category" className="dp-select" style={{ width: 'auto' }} value={histCatFilter} onChange={(e) => setHistCatFilter(e.target.value)}>
               <option value="all">All Categories</option>
               <option value="breakfast">Breakfast</option>
               <option value="lunch">Lunch</option>
@@ -357,13 +384,14 @@ export const MealsView: React.FC = () => {
               <option value="snack">Snack</option>
               <option value="drink">Drink</option>
             </select>
-            <input type="date" className="dp-input" style={{ width: 'auto' }} value={histFrom} onChange={(e) => setHistFrom(e.target.value)} />
+            <input aria-label="From date" type="date" className="dp-input" style={{ width: 'auto' }} value={histFrom} onChange={(e) => setHistFrom(e.target.value)} />
             <span>to</span>
-            <input type="date" className="dp-input" style={{ width: 'auto' }} value={histTo} onChange={(e) => setHistTo(e.target.value)} />
+            <input aria-label="To date" type="date" className="dp-input" style={{ width: 'auto' }} value={histTo} onChange={(e) => setHistTo(e.target.value)} />
             <button type="button" className="dp-btn dp-btn-sm" onClick={() => { setHistFrom(addDaysIso(logicalToday, -7)); setHistTo(logicalToday); }}>
               Last 7d
             </button>
           </div>
+          </PhoneDisclosure>
 
           <div className="dp-stack" style={{ gap: 6 }}>
             {filteredFoodHistory.length === 0 ? (
@@ -380,7 +408,7 @@ export const MealsView: React.FC = () => {
                       {it.date}{it.time ? ` · ${it.time}` : ''}{it.ingredients.length ? ` · Ingredients: ${it.ingredients.join(', ')}` : ''}{it.notes ? ` · ${it.notes}` : ''}
                     </div>
                   </div>
-                  <button type="button" className="dp-icon-btn" onClick={() => void softDeleteRecord(it.id)} title="Move to Trash">
+                  <button type="button" className="dp-icon-btn" aria-label={`Move ${it.name} to Trash`} onClick={() => void softDeleteRecord(it.id)} title="Move to Trash">
                     <Trash2 size={13} />
                   </button>
                 </div>
@@ -405,6 +433,7 @@ export const MealsView: React.FC = () => {
           ))}
         </select>
         <input
+          aria-label="Free-text meal"
           className="dp-input"
           style={{ flex: 1, minWidth: 160 }}
           placeholder="Or eating out / free text…"
@@ -477,6 +506,7 @@ export const MealsView: React.FC = () => {
                 type="button"
                 className="dp-btn dp-btn-ghost dp-btn-sm"
                 style={{ padding: '0 3px', minHeight: 'auto' }}
+                aria-label={`Remove favorite ${fav}`}
                 onClick={() => void patchSettings({ customMealFavorites: settings.customMealFavorites.filter((x) => x !== fav) })}
               >
                 ×
@@ -543,6 +573,7 @@ export const MealsView: React.FC = () => {
                         type="button"
                         className="dp-btn dp-btn-ghost dp-btn-sm"
                         style={{ padding: '1px 5px' }}
+                        aria-label={`Add meal to ${slot} on ${d}`}
                         onClick={guardAction('action-2', () => handleAssignMeal(d, slot))}
                       >
                         +
@@ -599,7 +630,7 @@ export const MealsView: React.FC = () => {
                           >
                             ⇅
                           </button>
-                          <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} onClick={() => void softDeleteRecord(m.id)}>
+                          <button type="button" className="dp-icon-btn" style={{ width: 22, height: 22 }} aria-label={`Remove ${m.title}`} title="Remove meal" onClick={() => void softDeleteRecord(m.id)}>
                             <Trash2 size={12} />
                           </button>
                         </div>

@@ -1,5 +1,5 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChefHat,
@@ -32,6 +32,9 @@ import { triggerBrowserDownload } from '../../core/backup';
 import { createId, storeBlob } from '../../core/db';
 import { useBlobUrl } from '../../core/useBlobUrl';
 import { ModalDialog } from '../../components/Common/ModalDialog';
+import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
+import { DialogActions, PhoneDisclosure, PhoneFab, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
+import { useBackHandler } from '../../core/backNavigation';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import type { LifeRecord, PantryLotPayload, ProductCatalogPayload, RecipePayload } from '../../core/types';
@@ -39,9 +42,13 @@ import type { LifeRecord, PantryLotPayload, ProductCatalogPayload, RecipePayload
 export const RecipesView: React.FC = () => {
   const { settings, records, logicalToday, pushToast, startCountdownTimer, setActiveView, setInspectedRecordId } = useApp();
   const guardAction = useViewActionGuard(message => pushToast(message, { tone: 'warn' }));
+  const isPhone = usePhoneMode();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileRecipePane, setMobileRecipePane] = useState<'list' | 'detail'>('list');
+  // Prompt 2.2: a numeric field holding an invalid draft blocks its form's Save.
+  const [numInvalid, setNumInvalid] = useState<Record<string, boolean>>({});
+  const markNum = (field: string) => (ok: boolean) => setNumInvalid(prev => (prev[field] === !ok ? prev : { ...prev, [field]: !ok }));
   const [search, setSearch] = useState('');
   const [cuisineFilter, setCuisineFilter] = useState('all');
   const [diffFilter, setDiffFilter] = useState<'all' | 'easy' | 'medium' | 'hard'>('all');
@@ -85,6 +92,14 @@ export const RecipesView: React.FC = () => {
   const [leftoverPortions, setLeftoverPortions] = useState(2);
   const [leftoverZone, setLeftoverZone] = useState<'Fridge' | 'Freezer'>('Fridge');
   const [eatByDays, setEatByDays] = useState(4);
+  const recipeOriginal = useRef('');
+  const openRecipeEditor = (value: NonNullable<typeof editingRecipe>) => { recipeOriginal.current = JSON.stringify(value); setEditingRecipe(value); };
+  const recipeEditorDirty = Boolean(editingRecipe) && JSON.stringify(editingRecipe) !== recipeOriginal.current;
+  const recipeEditorInvalid = Boolean(numInvalid.servings || numInvalid.prepMin || numInvalid.cookMin);
+  const finishInvalid = Boolean(numInvalid.leftoverPortions || numInvalid.eatByDays);
+  // Android Back: leave Cooking Mode (as Exit does), then return from a recipe to the list on a phone.
+  useBackHandler(Boolean(cookingSession) && !cookingSession?.finishOpen, 'editor', () => setCookingSession(null));
+  useBackHandler(isPhone && mobileRecipePane === 'detail' && !showWhatCanIMake, 'detail', () => setMobileRecipePane('list'));
 
   const recipes = useMemo(
     () => records.filter((r) => r.type === 'recipe') as Array<LifeRecord<RecipePayload>>,
@@ -231,6 +246,7 @@ export const RecipesView: React.FC = () => {
         nutrition: d.nutrition,
       }, { workspaceId: settings.activeWorkspaceId, ownerProfileId: settings.activeProfileId === 'all' ? null : settings.activeProfileId });
       setSelectedId(created.id);
+      setMobileRecipePane('detail');
       setClipperOpen(false);
       setClipUrl('');
       pushToast(`Imported "${created.title}" via Docker Recipe Proxy`, { canUndo: true });
@@ -250,6 +266,7 @@ export const RecipesView: React.FC = () => {
     const parsed = parseRawRecipeText(clipText, clipUrl.trim() || undefined);
     const created = await createRecord<RecipePayload>('recipe', parsed.title, parsed.payload);
     setSelectedId(created.id);
+    setMobileRecipePane('detail');
     setClipperOpen(false);
     setClipText('');
     setClipUrl('');
@@ -279,10 +296,13 @@ export const RecipesView: React.FC = () => {
             Serving Scaler · Appendix B Density Converter · "What Can I Make?" · Hands-Free Cooking Mode
           </p>
         </div>
-        <div className="dp-row">
+        {isPhone && <PhoneFab label="Import or new recipe" onClick={() => setClipperOpen(true)} />}
+        <div className="dp-row dp-phone-chip-scroll">
+          {!isPhone && (
           <button type="button" className="dp-btn dp-btn-primary dp-btn-sm" onClick={() => setClipperOpen(true)}>
             <Plus size={14} /> Import / New Recipe
           </button>
+          )}
           <button
             type="button"
             className={`dp-btn dp-btn-sm ${showWhatCanIMake ? 'dp-btn-primary' : ''}`}
@@ -300,7 +320,7 @@ export const RecipesView: React.FC = () => {
         <div className="dp-stack" style={{ gap: 10 }}>
           <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
             <h3 style={{ margin: 0 }}>"What Can I Make?" — Live Pantry, Recent Receipts &amp; Cost Estimates</h3>
-            <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <div className="dp-row dp-phone-chip-scroll" role="group" aria-label="Availability filter" style={{ gap: 6, flexWrap: 'wrap' }}>
               {(
                 [
                   ['all', 'All Ranked'],
@@ -391,6 +411,8 @@ export const RecipesView: React.FC = () => {
         </div>
       ) : (
         <div className="dp-stack" style={{ gap: 12 }}>
+          {!(isPhone && mobileRecipePane === 'detail') && (
+          <PhoneDisclosure phone={isPhone} label="Sort & filter" summary={`Showing ${filteredRecipes.length} of ${recipes.length}`}>
           <SortFilterBar
             search={search}
             onSearchChange={setSearch}
@@ -432,6 +454,8 @@ export const RecipesView: React.FC = () => {
               setDiffFilter('all');
             }}
           />
+          </PhoneDisclosure>
+          )}
           <div className={`dp-split-pane ${mobileRecipePane === 'detail' ? 'mobile-show-detail' : 'mobile-show-list'}`}>
             {/* Recipe List */}
             <div className="dp-split-list dp-stack" style={{ gap: 8 }}>
@@ -520,7 +544,7 @@ export const RecipesView: React.FC = () => {
                     type="button"
                     className="dp-btn dp-btn-sm"
                     onClick={() =>
-                      setEditingRecipe({
+                      openRecipeEditor({
                         id: activeRecipe.id,
                         title: activeRecipe.title,
                         cuisine: activeRecipe.payload.cuisine || 'Home Cooking',
@@ -542,7 +566,7 @@ export const RecipesView: React.FC = () => {
                     type="button"
                     className="dp-btn dp-btn-sm"
                     onClick={() =>
-                      setEditingRecipe({
+                      openRecipeEditor({
                         id: null,
                         title: '',
                         cuisine: 'Home Cooking',
@@ -561,19 +585,21 @@ export const RecipesView: React.FC = () => {
                   <button type="button" className="dp-icon-btn" title="Inspect recipe links" aria-label={`Inspect ${activeRecipe.title}`} onClick={() => setInspectedRecordId(activeRecipe.id)}>
                     <Info size={15} />
                   </button>
-                  <button type="button" className="dp-icon-btn" title="Print recipe card" onClick={() => window.print()}>
+                  <button type="button" className="dp-icon-btn" title="Print recipe card" aria-label="Print recipe card" onClick={() => window.print()}>
                     <Printer size={15} />
                   </button>
-                  <button type="button" className="dp-icon-btn" title="Export Markdown" onClick={() => exportMarkdown(activeRecipe)}>
+                  <button type="button" className="dp-icon-btn" title="Export Markdown" aria-label="Export Markdown" onClick={() => exportMarkdown(activeRecipe)}>
                     <Download size={15} />
                   </button>
                   <button
                     type="button"
                     className="dp-icon-btn"
                     title="Move recipe to Trash (historical Meal Plans stay intact)"
+                    aria-label={`Move ${activeRecipe.title} to Trash`}
                     onClick={async () => {
                       await softDeleteRecord(activeRecipe.id);
                       setSelectedId(null);
+                      setMobileRecipePane('list');
                       pushToast('Recipe moved to Trash (past Meal Plan entries kept with badge).', { canUndo: true });
                     }}
                   >
@@ -642,7 +668,7 @@ export const RecipesView: React.FC = () => {
 
               {/* Serving Scaler & Density Unit Converter */}
               <div className="dp-card dp-between" style={{ padding: 10, background: 'var(--dp-surface-2)' }}>
-                <div className="dp-row">
+                <div className="dp-row" style={{ flexWrap: 'wrap' }}>
                   <strong>Servings:</strong>
                   {[0.5, 1, 2, 3].map((mult) => {
                     const s = Math.max(1, Math.round(activeRecipe.payload.servings * mult * 10) / 10);
@@ -657,18 +683,11 @@ export const RecipesView: React.FC = () => {
                       </button>
                     );
                   })}
-                  <input
-                    aria-label="Custom servings"
-                    type="number"
-                    min={0.5}
-                    step={0.5}
-                    className="dp-input"
-                    style={{ width: 68, padding: '3px 6px' }}
-                    value={targetServings}
-                    onChange={(e) => setTargetServings(Math.max(0.5, Number(e.target.value) || 1))}
-                  />
+                  {/* Prompt 2.2: scaling follows each valid value as it is typed; it changes only this view, never the recipe. */}
+                  <DecimalInput className="dp-field-compact dp-field-xs" label="Custom servings" hideLabel min={0.5} max={1000} commitOnChange
+                    value={targetServings} onCommit={(next) => { if (next !== null) setTargetServings(next); }} />
                 </div>
-                <div className="dp-row">
+                <div className="dp-row dp-phone-chip-scroll" role="group" aria-label="Units">
                   {(['original', 'metric', 'us'] as const).map((um) => (
                     <button
                       key={um}
@@ -740,13 +759,21 @@ export const RecipesView: React.FC = () => {
         </div>
       )}
 
-      {/* Smart Recipe Clipper Modal (URL via Docker proxy + 100% Offline Raw Text) */}
-      <ModalDialog open={clipperOpen} onClose={() => setClipperOpen(false)} title="Smart Recipe Clipper (URL or Offline Text)" wide>
+      {/* Smart Recipe Clipper Modal (URL via Docker proxy + 100% Offline Raw Text). Prompt 2.2: pasted text is never lost to Back. */}
+      <ProtectedDialog open={clipperOpen} onClose={() => setClipperOpen(false)} title="Smart Recipe Clipper (URL or Offline Text)" wide
+        dirty={Boolean(clipUrl.trim() || clipText.trim())} discardTitle="Discard this recipe text?"
+        onDiscard={() => { setClipUrl(''); setClipText(''); }}>
         <div className="dp-stack">
+          {isPhone && (
+            <button type="button" className="dp-btn" style={{ alignSelf: 'flex-start' }}
+              onClick={() => { setClipperOpen(false); openRecipeEditor({ id: null, title: '', cuisine: 'Home Cooking', difficulty: 'easy', servings: 4, prepMin: 10, cookMin: 20, dietaryText: '', ingredientsText: '', stepsText: '' }); }}>
+              <Plus size={14} /> Start a blank recipe
+            </button>
+          )}
           <div className="dp-card dp-stack" style={{ padding: 12 }}>
             <strong><Globe size={14} /> Import from URL (via Docker CORS-Free Proxy)</strong>
             <div className="dp-row">
-              <input className="dp-input" style={{ flex: 1 }} placeholder="https://example.com/recipe..." value={clipUrl} onChange={(e) => setClipUrl(e.target.value)} />
+              <input aria-label="Recipe URL" type="url" inputMode="url" className="dp-input" style={{ flex: 1 }} placeholder="https://example.com/recipe..." value={clipUrl} onChange={(e) => setClipUrl(e.target.value)} />
               <button type="button" className="dp-btn dp-btn-primary" disabled={clippingBusy} onClick={guardAction('action-1', () => handleClipUrl())}>
                 {clippingBusy ? 'Fetching…' : 'Clip URL'}
               </button>
@@ -756,6 +783,7 @@ export const RecipesView: React.FC = () => {
           <div className="dp-card dp-stack" style={{ padding: 12 }}>
             <strong>Paste Raw Recipe Text (Works 100% Offline)</strong>
             <textarea
+              aria-label="Raw recipe text"
               className="dp-textarea"
               style={{ minHeight: 170 }}
               placeholder={`Garlic Herb Pasta\nServes: 4\nPrep: 10m\nCook: 15m\n\nIngredients:\n2 cups all-purpose flour\n2 tbsp olive oil\n1 tsp table salt\n\nSteps:\n1. Boil pasta for 10 minutes until al dente.\n2. Toss with olive oil and herbs for 3 minutes.`}
@@ -769,7 +797,7 @@ export const RecipesView: React.FC = () => {
             </div>
           </div>
         </div>
-      </ModalDialog>
+      </ProtectedDialog>
 
       {/* Bundled Appendix B Cooking Density Reference Modal */}
       <ModalDialog open={densityDrawerOpen} onClose={() => setDensityDrawerOpen(false)} title="Bundled Cooking Density Reference (Appendix B)" wide>
@@ -797,19 +825,23 @@ export const RecipesView: React.FC = () => {
         </div>
       </ModalDialog>
 
-      {/* Structured Create / Edit Recipe Modal */}
-      <ModalDialog
+      {/* Structured Create / Edit Recipe Modal. Prompt 2.2: unsaved changes are protected; Save stays in reach. */}
+      <ProtectedDialog
         open={Boolean(editingRecipe)}
         onClose={() => setEditingRecipe(null)}
         title={editingRecipe?.id ? 'Edit Recipe' : 'Create New Recipe'}
         wide
+        dirty={recipeEditorDirty}
+        discardTitle={editingRecipe?.id ? 'Discard changes to this recipe?' : 'Discard this recipe?'}
+        footer={(close) => <DialogActions formId="dp-recipe-edit-form" onCancel={close} saveLabel="Save Recipe" saveDisabled={!editingRecipe?.title.trim() || recipeEditorInvalid} />}
       >
         {editingRecipe && (
           <form
+            id="dp-recipe-edit-form"
             className="dp-stack"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!editingRecipe.title.trim()) return;
+              if (!editingRecipe.title.trim() || recipeEditorInvalid) return;
               const parsedIngredients = editingRecipe.ingredientsText
                 .split(/\r?\n/)
                 .map((l) => l.trim())
@@ -865,28 +897,22 @@ export const RecipesView: React.FC = () => {
               setEditingRecipe(null);
             }}
           >
-            <input className="dp-input" required placeholder="Recipe title…" value={editingRecipe.title} onChange={(e) => setEditingRecipe({ ...editingRecipe, title: e.target.value })} />
+            <input aria-label="Recipe title" className="dp-input" required placeholder="Recipe title…" value={editingRecipe.title} onChange={(e) => setEditingRecipe({ ...editingRecipe, title: e.target.value })} />
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <input className="dp-input" style={{ flex: 1, minWidth: 120 }} placeholder="Cuisine (Italian, Mexican…)" value={editingRecipe.cuisine} onChange={(e) => setEditingRecipe({ ...editingRecipe, cuisine: e.target.value })} />
-              <select className="dp-select" style={{ width: 'auto' }} value={editingRecipe.difficulty} onChange={(e) => setEditingRecipe({ ...editingRecipe, difficulty: e.target.value as 'easy' | 'medium' | 'hard' })}>
+              <input aria-label="Cuisine" className="dp-input" style={{ flex: 1, minWidth: 120 }} placeholder="Cuisine (Italian, Mexican…)" value={editingRecipe.cuisine} onChange={(e) => setEditingRecipe({ ...editingRecipe, cuisine: e.target.value })} />
+              <select aria-label="Difficulty" className="dp-select" style={{ width: 'auto' }} value={editingRecipe.difficulty} onChange={(e) => setEditingRecipe({ ...editingRecipe, difficulty: e.target.value as 'easy' | 'medium' | 'hard' })}>
                 <option value="easy">Easy</option>
                 <option value="medium">Medium</option>
                 <option value="hard">Hard</option>
               </select>
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Servings:</span>
-                <input type="number" min={1} className="dp-input" style={{ width: 64 }} value={editingRecipe.servings} onChange={(e) => setEditingRecipe({ ...editingRecipe, servings: Number(e.target.value) || 1 })} />
-              </label>
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Prep(m):</span>
-                <input type="number" min={0} className="dp-input" style={{ width: 64 }} value={editingRecipe.prepMin} onChange={(e) => setEditingRecipe({ ...editingRecipe, prepMin: Number(e.target.value) || 0 })} />
-              </label>
-              <label className="dp-row" style={{ gap: 4 }}>
-                <span className="dp-muted">Cook(m):</span>
-                <input type="number" min={0} className="dp-input" style={{ width: 64 }} value={editingRecipe.cookMin} onChange={(e) => setEditingRecipe({ ...editingRecipe, cookMin: Number(e.target.value) || 0 })} />
-              </label>
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Servings" min={1} max={1000} value={editingRecipe.servings}
+                onCommit={(next) => { if (next !== null) setEditingRecipe(prev => (prev ? { ...prev, servings: next } : prev)); }} onValidityChange={markNum('servings')} />
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Prep" unit="min" min={0} max={10000} value={editingRecipe.prepMin}
+                onCommit={(next) => { if (next !== null) setEditingRecipe(prev => (prev ? { ...prev, prepMin: next } : prev)); }} onValidityChange={markNum('prepMin')} />
+              <IntegerInput className="dp-field-inline dp-field-xs" label="Cook" unit="min" min={0} max={10000} value={editingRecipe.cookMin}
+                onCommit={(next) => { if (next !== null) setEditingRecipe(prev => (prev ? { ...prev, cookMin: next } : prev)); }} onValidityChange={markNum('cookMin')} />
             </div>
-            <input className="dp-input" placeholder="Dietary badges (comma separated, e.g. Vegetarian, Gluten-Free)" value={editingRecipe.dietaryText} onChange={(e) => setEditingRecipe({ ...editingRecipe, dietaryText: e.target.value })} />
+            <input aria-label="Dietary badges" className="dp-input" placeholder="Dietary badges (comma separated, e.g. Vegetarian, Gluten-Free)" value={editingRecipe.dietaryText} onChange={(e) => setEditingRecipe({ ...editingRecipe, dietaryText: e.target.value })} />
             <label className="dp-stack" style={{ gap: 4 }}>
               <span className="dp-muted" style={{ fontSize: '0.82rem' }}>Ingredients (one per line, e.g. &ldquo;2 cups flour&rdquo; or &ldquo;1 lb chicken, diced&rdquo;)</span>
               <textarea className="dp-textarea" style={{ minHeight: 110 }} value={editingRecipe.ingredientsText} onChange={(e) => setEditingRecipe({ ...editingRecipe, ingredientsText: e.target.value })} />
@@ -895,13 +921,9 @@ export const RecipesView: React.FC = () => {
               <span className="dp-muted" style={{ fontSize: '0.82rem' }}>Instructions / Steps (one per line — durations like &ldquo;15 minutes&rdquo; auto-create step timers!)</span>
               <textarea className="dp-textarea" style={{ minHeight: 110 }} value={editingRecipe.stepsText} onChange={(e) => setEditingRecipe({ ...editingRecipe, stepsText: e.target.value })} />
             </label>
-            <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
-              <button type="button" className="dp-btn" onClick={() => setEditingRecipe(null)}>Cancel</button>
-              <button type="submit" className="dp-btn dp-btn-primary">Save Recipe</button>
-            </div>
           </form>
         )}
-      </ModalDialog>
+      </ProtectedDialog>
 
       {/* Hands-Free Cooking Mode Fullscreen Overlay (Section 11.03) */}
       {cookingSession && (
@@ -1024,10 +1046,8 @@ export const RecipesView: React.FC = () => {
                 <span>Deduct scaled ingredients from oldest unexpired Pantry Lots (FIFO)</span>
               </label>
               <div className="dp-grid-3">
-                <label className="dp-stack" style={{ gap: 4 }}>
-                  <span className="dp-muted">Leftover Portions</span>
-                  <input type="number" min={0} max={24} className="dp-input" value={leftoverPortions} onChange={(e) => setLeftoverPortions(Number(e.target.value) || 0)} />
-                </label>
+                <IntegerInput label="Leftover Portions" min={0} max={24} value={leftoverPortions}
+                  onCommit={(next) => { if (next !== null) setLeftoverPortions(next); }} onValidityChange={markNum('leftoverPortions')} />
                 <label className="dp-stack" style={{ gap: 4 }}>
                   <span className="dp-muted">Storage Zone</span>
                   <select className="dp-select" value={leftoverZone} onChange={(e) => setLeftoverZone(e.target.value as 'Fridge' | 'Freezer')}>
@@ -1035,16 +1055,16 @@ export const RecipesView: React.FC = () => {
                     <option value="Freezer">Freezer</option>
                   </select>
                 </label>
-                <label className="dp-stack" style={{ gap: 4 }}>
-                  <span className="dp-muted">Eat-By Guidance (days)</span>
-                  <input type="number" min={1} max={180} className="dp-input" value={eatByDays} onChange={(e) => setEatByDays(Number(e.target.value) || 3)} />
-                </label>
+                <IntegerInput label="Eat-By Guidance" unit="days" min={1} max={180} value={eatByDays}
+                  onCommit={(next) => { if (next !== null) setEatByDays(next); }} onValidityChange={markNum('eatByDays')} />
               </div>
               <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
                 <button
                   type="button"
                   className="dp-btn dp-btn-primary"
+                  disabled={finishInvalid}
                   onClick={guardAction('action-3', async () => {
+                    if (finishInvalid) return;
                     const res = await finishCookingSession(cookingSession.recipeId, {
                       scaleFactor: cookingSession.scaleFactor,
                       deductPantry,
