@@ -1,9 +1,9 @@
 {
   "version": "5.1.6",
   "summary": [
-    "Rolling 12-hour Upcoming Alarms overview (configurable 1–48h) with per-occurrence \"Skip this one\" and \"Undo skip\" that leave repeating alarms enabled and sync deterministically across devices.",
-    "Native Android grouped silent notifications (Format 3 alarm ledger, legacy static slot 910004 removed) with independent per-occurrence \"Skip this one\" actions even while the app is closed, plus optional pre-alarm advance reminders cleared immediately on fire, snooze, dismiss, skip, edit, disable, deletion, or reboot.",
-    "Chores multi-unit recurrence (days, weeks, months, years) using true UTC calendar arithmetic (month-end clamping, leap years, fixed anchor days, zero 30d/365d approximations), accurate Room Health cycle lengths, global default and per-chore snooze overrides, dynamic quick-snooze labels, custom snooze with save-as-default, and Snooze until date picker."
+    "Rolling 12-hour Upcoming Alarms overview (1-48h) with per-occurrence Skip this one and Undo skip that keep repeating alarms enabled and sync across devices.",
+    "Native Android grouped silent notifications (legacy static slot 910004 removed) with closed-app Skip this one actions, plus optional advance reminders cleared on fire, snooze, dismiss, skip, edit, or reboot.",
+    "Chores multi-unit recurrence (days, weeks, months, years) with true UTC calendar math, accurate Room Health cycle lengths, global and per-chore snooze overrides, dynamic quick-snooze labels, custom snooze, and Snooze until."
   ],
   "compatibility": {
     "minServerVersion": "5.0.26",
@@ -35,14 +35,14 @@
       ]
     },
     "notes": [
-      "Signed Android 17 (5.1.5 build 5227 -> 5.1.6 build 5231) and Windows 11 portable (5.1.5 -> 5.1.6) in-place upgrades preserved application identities, storage origins, IndexedDB v30, settings, module layout overrides, legacy 30-day chores without silent rewriting, alarms, and pending outbox operations.",
+      "Signed Android 17 (5.1.5 build 5227 -> 5.1.6 build 5231) and Windows 11 portable (5.1.5 -> 5.1.6) upgrades preserved app identities, storage origins, IndexedDB v30, settings, legacy 30-day chores, alarms, and outbox items.",
       "The fail-closed Docker gate passed 3,044 assertions across 37 historical baselines."
     ]
   },
   "migration": {
     "schemaChanges": false,
     "notes": [
-      "All Prompt 2.4-F1 alarm skip and chore recurrence/snooze fields are additive. IndexedDB (v30), SQLite schemas, sync protocol 2, app identities, and storage origins are unchanged. Legacy day chores keep exact days; Android alarm ledger upgrades to Format 3."
+      "All Prompt 2.4-F1 fields are additive. IndexedDB v30, SQLite schemas, sync protocol 2, app identities, and storage origins are unchanged. Legacy day chores keep exact days; Android alarm ledger upgrades to Format 3."
     ]
   },
   "backup": {
@@ -52,15 +52,15 @@
     ]
   },
   "limitations": [
-    "On Windows and web browsers, OS notifications remain informational while the app is running; use the in-app Upcoming Alarms view to skip or restore individual alarm occurrences (native closed-app notification Skip actions are Android-only).",
-    "Android emulator verification audited native notification grouping and action metadata via dumpsys notification --noredact because SwiftShader software graphics aborts OS screencap on the API 37 AOSP image.",
-    "Large-scale 5-mode presentation redesigns remain scheduled across Prompts 2.4.1 through 2.8 (6 purpose-designed Phone screens, 5 dedicated 2.1 screens, 51 fitted Phone layouts unchanged in 5.1.6).",
-    "Owner physical-device testing (Android 17 phone and Windows 11 PC, real overnight alarms, Doze/battery behavior, TalkBack or Narrator, audio accessories, off-LAN sync, and manual Dockge server update) is pending."
+    "On Windows and web, OS notifications remain informational while running; use the in-app Upcoming Alarms view to skip or restore occurrences (closed-app notification Skip actions are Android-only).",
+    "Android emulator notification grouping and actions were verified via dumpsys notification because SwiftShader aborts OS screencap on the API 37 image.",
+    "Large-scale 5-mode presentation redesigns remain scheduled for Prompts 2.4.1 through 2.8 (6 redesigned Phone screens, 5 dedicated 2.1 screens, 51 fitted layouts unchanged).",
+    "Owner physical-device testing (Android 17 phone, Windows 11 PC, overnight alarms, Doze/battery, TalkBack/Narrator, off-LAN sync, and manual Dockge update) is pending."
   ],
   "physicalDeviceTesting": {
     "status": "pending",
     "notes": [
-      "Update via Settings → Software Updates on the Android 17 phone and Windows 11 PC, then verify legacy chores, grouped silent Upcoming Alarms notifications and Skip this one actions on Android, absence of stale reminders, multi-unit chore recurrence/snooze, and overnight alarms."
+      "Update via Settings -> Software Updates on Android 17 and Windows 11, then verify legacy chores, grouped Upcoming Alarms notifications and Skip this one on Android, no stale reminders, chore snooze, and overnight alarms."
     ]
   }
 }
