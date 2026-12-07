@@ -5,7 +5,7 @@
  "totals": {
   "form": 140,
   "tab": 130,
-  "action": 58,
+  "action": 62,
   "sheet": 57,
   "confirm": 7,
   "menu": 5,
@@ -54,6 +54,7 @@
    "component": "TimeSuiteView",
    "files": [
     "src/modules/time/AlarmEditorSheet.tsx",
+    "src/modules/time/AlarmPinControls.tsx",
     "src/modules/time/TimeSuiteView.tsx"
    ],
    "pieces": [
@@ -146,6 +147,13 @@
      "kind": "action",
      "component": "action",
      "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "alarms/action:time.pinnedAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.pinnedAlarms",
      "file": "src/modules/time/TimeSuiteView.tsx"
     },
     {
@@ -517,6 +525,7 @@
    "component": "TimeSuiteView",
    "files": [
     "src/modules/time/AlarmEditorSheet.tsx",
+    "src/modules/time/AlarmPinControls.tsx",
     "src/modules/time/TimeSuiteView.tsx"
    ],
    "pieces": [
@@ -609,6 +618,13 @@
      "kind": "action",
      "component": "action",
      "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "clock/action:time.pinnedAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.pinnedAlarms",
      "file": "src/modules/time/TimeSuiteView.tsx"
     },
     {
@@ -3095,6 +3111,7 @@
    "component": "TimeSuiteView",
    "files": [
     "src/modules/time/AlarmEditorSheet.tsx",
+    "src/modules/time/AlarmPinControls.tsx",
     "src/modules/time/TimeSuiteView.tsx"
    ],
    "pieces": [
@@ -3187,6 +3204,13 @@
      "kind": "action",
      "component": "action",
      "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "stopwatch/action:time.pinnedAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.pinnedAlarms",
      "file": "src/modules/time/TimeSuiteView.tsx"
     },
     {
@@ -3314,6 +3338,7 @@
    "component": "TimeSuiteView",
    "files": [
     "src/modules/time/AlarmEditorSheet.tsx",
+    "src/modules/time/AlarmPinControls.tsx",
     "src/modules/time/TimeSuiteView.tsx"
    ],
    "pieces": [
@@ -3406,6 +3431,13 @@
      "kind": "action",
      "component": "action",
      "label": "time.createAlarm",
+     "file": "src/modules/time/TimeSuiteView.tsx"
+    },
+    {
+     "id": "timers/action:time.pinnedAlarms",
+     "kind": "action",
+     "component": "action",
+     "label": "time.pinnedAlarms",
      "file": "src/modules/time/TimeSuiteView.tsx"
     },
     {

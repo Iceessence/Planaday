@@ -1048,6 +1048,27 @@ export interface DeviceLocalPrefs {
    * layout profile, per family-profile context. Device-local; read through normalizeDeviceLayout().
    */
   layout?: import('./layout/layoutPrefs').DeviceLayoutPrefs;
+  /**
+   * Prompt 2.4.1A1 (OWNER-FIX-04, OWNER-FIX-07): the alarms pinned on this device, keyed by alarm record ID (the alarm
+   * definition, never one occurrence). Read through normalizeAlarmPins() in src/core/alarmPins.ts.
+   */
+  alarmPins?: Record<string, unknown>;
+  /** Prompt 2.4.1A1 (OWNER-FIX-06): what the Time Suite bar shows on this device. Read through normalizeTimeBarPrefs(). */
+  timeBar?: Record<string, unknown>;
+}
+
+const devicePrefsListeners = new Set<(prefs: DeviceLocalPrefs) => void>();
+
+/** Called after every saved change to the device preferences, including changes made outside React. */
+export function subscribeDevicePrefs(listener: (prefs: DeviceLocalPrefs) => void): () => void {
+  devicePrefsListeners.add(listener);
+  return () => { devicePrefsListeners.delete(listener); };
+}
+
+function announceDevicePrefs(prefs: DeviceLocalPrefs): void {
+  for (const listener of devicePrefsListeners) {
+    try { listener(prefs); } catch { /* one listener must not stop the others */ }
+  }
 }
 
 export async function getDevicePrefs(): Promise<DeviceLocalPrefs> {
@@ -1056,12 +1077,34 @@ export async function getDevicePrefs(): Promise<DeviceLocalPrefs> {
 }
 
 export async function saveDevicePrefs(patch: Partial<Omit<DeviceLocalPrefs, 'id'>>): Promise<DeviceLocalPrefs> {
-  return db.transaction('rw', db.settings, async () => {
+  const saved = await db.transaction('rw', db.settings, async () => {
     const existing = await getDevicePrefs();
     const next: DeviceLocalPrefs = { ...existing, ...patch, id: 'device-prefs' };
     await db.settings.put(next as unknown as AppSettings);
     return next;
   });
+  announceDevicePrefs(saved);
+  return saved;
+}
+
+/**
+ * Reads, changes and writes the device preferences in one transaction, so two changes made at the same time (a tap in
+ * the app and an Unpin made in an Android notification) cannot overwrite each other. Return the same object to skip
+ * the write.
+ */
+export async function updateDevicePrefs(change: (current: DeviceLocalPrefs) => DeviceLocalPrefs): Promise<DeviceLocalPrefs> {
+  let wrote = false;
+  const saved = await db.transaction('rw', db.settings, async () => {
+    const existing = await getDevicePrefs();
+    const next = change(existing);
+    if (next === existing) return existing;
+    const stored: DeviceLocalPrefs = { ...next, id: 'device-prefs' };
+    await db.settings.put(stored as unknown as AppSettings);
+    wrote = true;
+    return stored;
+  });
+  if (wrote) announceDevicePrefs(saved);
+  return saved;
 }
 
 // --- Storage Persistence & Quota Monitoring (Section 15.01) ---

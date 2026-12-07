@@ -18,6 +18,7 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashSet;
@@ -33,6 +34,8 @@ import java.util.Set;
  *     skip, edit, disable, delete, or reboot).
  *  3. Cleanup of legacy Capacitor LocalNotifications alarm status slot (910004) so stale "Rings in 15m" banners
  *     never linger after an alarm fires or is dismissed.
+ *  4. Silent notifications for alarms the user pinned to notifications (Prompt 2.4.1A1), with View alarm, Skip this one
+ *     and Unpin. A ring shown by a pinned notification is left out of the upcoming overview.
  *
  * Uses a dedicated notification group strictly separate from PlanadayAlarmAudioService.ACTIVE_ALERT_GROUP so active
  * ringing full-screen alerts are never folded into or suppressed by informational upcoming notifications.
@@ -46,6 +49,11 @@ final class PlanadayUpcomingAlarmNotifier {
     static final int ADVANCE_ID_BASE = 930100;
     static final int ADVANCE_ID_RANGE = 900; // 930100..930999
     static final int MAX_CHILD_NOTIFICATIONS = 20;
+    /** Prompt 2.4.1A1: pinned alarm notifications 939911..939914 under group summary 939910. */
+    static final int PINNED_SUMMARY_ID = 939910;
+    static final int PINNED_ID_BASE = 939911;
+    static final int MAX_PINNED_NOTIFICATIONS = 4;
+    static final String GROUP_PINNED_ALARMS = "com.dayplana.planner.PINNED_ALARMS";
 
     static final String GROUP_UPCOMING_ALARMS = "com.dayplana.planner.UPCOMING_ALARMS";
     static final String STATUS_CHANNEL_ID = "planaday_status";
@@ -132,7 +140,10 @@ final class PlanadayUpcomingAlarmNotifier {
         cancelForOccurrence(context, alarmId, 0L);
     }
 
-    /** Reconciles posted upcoming & advance notifications against the durable ledger and schedules the next boundary refresh. */
+    /**
+     * Reconciles posted pinned, upcoming and advance notifications against the durable ledger and schedules the next
+     * boundary refresh. Runs after every schedule change, ring, snooze, dismiss, skip, unpin, boot and app update.
+     */
     static void refresh(Context context, PlanadayAlarmLedger ledger, long nowMs) {
         NotificationManager nm = context.getSystemService(NotificationManager.class);
         if (nm == null) return;
@@ -141,22 +152,177 @@ final class PlanadayUpcomingAlarmNotifier {
         // Always purge any stale advance-reminder notifications whose alarm/occurrence is no longer eligible.
         purgeStaleAdvanceReminders(nm, ledger, nowMs);
 
+        // A ring shown by a pinned notification is left out of the upcoming overview, so it is never shown twice.
+        Set<String> pinnedRings = new HashSet<>();
+        long pinnedNext = refreshPinned(context, nm, ledger, nowMs, pinnedRings);
+        long upcomingNext = refreshUpcomingOverview(context, nm, ledger, nowMs, pinnedRings);
+        long next = pinnedNext <= 0L ? upcomingNext : upcomingNext <= 0L ? pinnedNext : Math.min(pinnedNext, upcomingNext);
+        scheduleNextRefresh(context, next);
+    }
+
+    /** True when Android and the planner both allow Planaday's silent status notifications on this device. */
+    static boolean pinnedNotificationsAllowed(Context context, PlanadayAlarmLedger.UpcomingConfig cfg) {
+        return (cfg == null || cfg.notificationsEnabled) && canPostNotifications(context);
+    }
+
+    /**
+     * Prompt 2.4.1A1 (OWNER-FIX-05): one silent notification per pinned alarm, at most MAX_PINNED_NOTIFICATIONS, grouped
+     * under a summary that lists every pinned alarm and opens the full pinned list. Each shows the next ring, counts
+     * down live within a day of it, and offers View alarm, Skip this one and Unpin. Returns the next refresh instant.
+     */
+    private static long refreshPinned(Context context, NotificationManager nm, PlanadayAlarmLedger ledger, long nowMs,
+            Set<String> shownRings) {
+        PlanadayAlarmLedger.UpcomingConfig cfg = ledger.upcomingConfig;
+        List<PlanadayAlarmLedger.UpcomingItem> items = ledger.computePinned(nowMs);
+        if (items.isEmpty() || !pinnedNotificationsAllowed(context, cfg)) {
+            cancelAllPinned(nm);
+            return 0L;
+        }
+        ensureStatusChannel(context);
+        boolean privateMode = cfg != null && cfg.privacyPrivate;
+        boolean use24 = cfg != null && cfg.use24Hour;
+        boolean showSkip = cfg == null || cfg.showActions;
+        boolean grouped = items.size() > 1;
+        int icon = smallIcon(context);
+        int limit = Math.min(items.size(), MAX_PINNED_NOTIFICATIONS);
+        for (int i = 0; i < limit; i++) {
+            PlanadayAlarmLedger.UpcomingItem item = items.get(i);
+            shownRings.add(item.alarmId + "|" + item.atMs);
+            String timeText = formatClock(item.atMs, use24);
+            String dayTag = dayLabel(item.atMs, nowMs);
+            String day = dayTag.isEmpty() ? "Today" : dayTag;
+            boolean countdown = item.atMs - nowMs <= PlanadayAlarmLedger.PIN_COUNTDOWN_MS;
+            String title = privateMode
+                    ? (item.snoozed ? "Snoozed alarm · " : "Pinned alarm · ") + timeText
+                    : (item.snoozed ? "Snoozed: " : "") + item.title + " · " + timeText;
+            StringBuilder body = new StringBuilder(day);
+            if (!privateMode && item.repeatSummary != null && !item.repeatSummary.isEmpty()) body.append(" · ").append(item.repeatSummary);
+            if (!countdown) body.append(" · Rings ").append(formatCountdown(item.atMs - nowMs));
+
+            Notification publicVersion = new NotificationCompat.Builder(context, STATUS_CHANNEL_ID)
+                    .setSmallIcon(icon)
+                    .setContentTitle("Pinned alarm · " + timeText)
+                    .setContentText(day)
+                    .setSilent(true)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .build();
+
+            Bundle extras = new Bundle();
+            extras.putString(EXTRA_NOTIF_ALARM_ID, item.alarmId);
+            extras.putLong(EXTRA_NOTIF_OCCURRENCE, item.atMs);
+            extras.putString(EXTRA_NOTIF_LOCAL_KEY, item.localKey);
+            extras.putString(EXTRA_NOTIF_REVISION, item.revision);
+            extras.putString(EXTRA_NOTIF_KIND, "pinned");
+
+            int id = PINNED_ID_BASE + i;
+            PendingIntent view = openAlarmIntent(context, id, item.alarmId);
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, STATUS_CHANNEL_ID)
+                    .setSmallIcon(icon)
+                    .setContentTitle(title)
+                    .setContentText(body.toString())
+                    .setSubText("Pinned")
+                    .setWhen(item.atMs)
+                    .setShowWhen(true)
+                    .setUsesChronometer(countdown)
+                    .setChronometerCountDown(countdown)
+                    .setSortKey(String.format(Locale.US, "%015d_%s", item.atMs, item.alarmId))
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+                    .setSilent(true)
+                    .setOnlyAlertOnce(true)
+                    // Kept out of "Clear all". Android may still let the user swipe it away; the deleteIntent records
+                    // that, and the pin returns for the following ring.
+                    .setOngoing(true)
+                    .setAutoCancel(false)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(publicVersion)
+                    .setContentIntent(view)
+                    .setDeleteIntent(dismissPinIntent(context, item.alarmId, item.atMs))
+                    .addExtras(extras)
+                    .addAction(android.R.drawable.ic_menu_view, "View alarm", view);
+            if (grouped) builder.setGroup(GROUP_PINNED_ALARMS);
+            if (showSkip) {
+                builder.addAction(android.R.drawable.ic_media_next, "Skip this one",
+                        skipOccurrenceIntent(context, item.alarmId, item.localKey, item.atMs, item.revision));
+            }
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Unpin", unpinIntent(context, item.alarmId));
+            try {
+                nm.notify(id, builder.build());
+            } catch (RuntimeException ignored) {}
+        }
+        for (int i = limit; i < MAX_PINNED_NOTIFICATIONS; i++) nm.cancel(PINNED_ID_BASE + i);
+
+        if (!grouped) {
+            nm.cancel(PINNED_SUMMARY_ID);
+        } else {
+            int count = items.size();
+            NotificationCompat.InboxStyle inbox = new NotificationCompat.InboxStyle()
+                    .setBigContentTitle(count + " pinned alarms");
+            for (int i = 0; i < Math.min(count, 6); i++) {
+                PlanadayAlarmLedger.UpcomingItem item = items.get(i);
+                String d = dayLabel(item.atMs, nowMs);
+                inbox.addLine((d.isEmpty() ? "" : d + " ") + formatClock(item.atMs, use24)
+                        + (privateMode ? " — Pinned alarm" : " — " + item.title));
+            }
+            String more = count > limit ? "+" + (count - limit) + " more · Tap to see all pinned alarms" : "Tap to see all pinned alarms";
+            inbox.setSummaryText(more);
+            Notification publicSummary = new NotificationCompat.Builder(context, STATUS_CHANNEL_ID)
+                    .setSmallIcon(icon)
+                    .setContentTitle(count + " pinned alarms")
+                    .setSilent(true)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .build();
+            NotificationCompat.Builder summary = new NotificationCompat.Builder(context, STATUS_CHANNEL_ID)
+                    .setSmallIcon(icon)
+                    .setContentTitle(count + " pinned alarms")
+                    .setContentText(more)
+                    .setStyle(inbox)
+                    .setNumber(count)
+                    .setGroup(GROUP_PINNED_ALARMS)
+                    .setGroupSummary(true)
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+                    .setSilent(true)
+                    .setOnlyAlertOnce(true)
+                    .setOngoing(true)
+                    .setAutoCancel(false)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(publicSummary)
+                    .setContentIntent(openPinnedListIntent(context));
+            try {
+                nm.notify(PINNED_SUMMARY_ID, summary.build());
+            } catch (RuntimeException ignored) {}
+        }
+        return ledger.nextPinnedTransitionMs(nowMs);
+    }
+
+    private static void cancelAllPinned(NotificationManager nm) {
+        nm.cancel(PINNED_SUMMARY_ID);
+        for (int i = 0; i < MAX_PINNED_NOTIFICATIONS; i++) nm.cancel(PINNED_ID_BASE + i);
+    }
+
+    /** The rolling upcoming-alarm overview. Returns the next refresh instant, or 0 when it is off. */
+    private static long refreshUpcomingOverview(Context context, NotificationManager nm, PlanadayAlarmLedger ledger,
+            long nowMs, Set<String> pinnedRings) {
         PlanadayAlarmLedger.UpcomingConfig cfg = ledger.upcomingConfig;
         if (cfg == null || !cfg.enabled || !cfg.notificationsEnabled || !cfg.notifyAlarms || !canPostNotifications(context)) {
             cancelAllUpcoming(nm);
-            cancelRefreshTrigger(context);
-            return;
+            return 0L;
         }
 
         ensureStatusChannel(context);
         int windowHours = cfg.normalizedWindowHours();
         long windowMs = windowHours * 3_600_000L;
-        List<PlanadayAlarmLedger.UpcomingItem> items = ledger.computeUpcomingInWindow(nowMs, windowMs);
+        List<PlanadayAlarmLedger.UpcomingItem> items = new ArrayList<>();
+        for (PlanadayAlarmLedger.UpcomingItem item : ledger.computeUpcomingInWindow(nowMs, windowMs)) {
+            if (!pinnedRings.contains(item.alarmId + "|" + item.atMs)) items.add(item);
+        }
 
         if (items.isEmpty()) {
             cancelAllUpcoming(nm);
-            scheduleNextRefresh(context, ledger.nextUpcomingTransitionMs(nowMs, windowMs));
-            return;
+            return ledger.nextUpcomingTransitionMs(nowMs, windowMs);
         }
 
         boolean grouped = !"summary_only".equals(cfg.groupMode);
@@ -305,7 +471,7 @@ final class PlanadayUpcomingAlarmNotifier {
             nm.notify(SUMMARY_NOTIFICATION_ID, summaryBuilder.build());
         } catch (RuntimeException ignored) {}
 
-        scheduleNextRefresh(context, ledger.nextUpcomingTransitionMs(nowMs, windowMs));
+        return ledger.nextUpcomingTransitionMs(nowMs, windowMs);
     }
 
     /** Posts an independent optional pre-alarm reminder with a "Skip this one" action. */
@@ -435,6 +601,42 @@ final class PlanadayUpcomingAlarmNotifier {
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** Opens Planaday on one alarm. One request code per notification slot, so each View opens its own alarm. */
+    private static PendingIntent openAlarmIntent(Context context, int requestCode, String alarmId) {
+        Intent intent = new Intent(context, MainActivity.class)
+                .setAction("com.dayplana.planner.OPEN_ALARM")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("planaday_action", "open_alarm")
+                .putExtra("planaday_alarm_id", alarmId);
+        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static PendingIntent openPinnedListIntent(Context context) {
+        Intent intent = new Intent(context, MainActivity.class)
+                .setAction("com.dayplana.planner.OPEN_PINNED_ALARMS")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("planaday_action", "open_pinned_alarms");
+        return PendingIntent.getActivity(context, PINNED_SUMMARY_ID, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static PendingIntent unpinIntent(Context context, String alarmId) {
+        Intent intent = new Intent(context, PlanadayAlarmReceiver.class)
+                .setAction(PlanadayAlarmReceiver.ACTION_UNPIN_NOTIFICATION)
+                .setData(new Uri.Builder().scheme("planaday-alarm").authority("unpin").appendPath(alarmId).build())
+                .putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alarmId);
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static PendingIntent dismissPinIntent(Context context, String alarmId, long occAtMs) {
+        Intent intent = new Intent(context, PlanadayAlarmReceiver.class)
+                .setAction(PlanadayAlarmReceiver.ACTION_PIN_DISMISSED)
+                .setData(new Uri.Builder().scheme("planaday-alarm").authority("pin-dismissed").appendPath(alarmId)
+                        .appendPath(Long.toString(occAtMs)).build())
+                .putExtra(PlanadayAlarmAudioService.EXTRA_ALERT_ID, alarmId)
+                .putExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, occAtMs);
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     private static PendingIntent openUpcomingIntent(Context context) {
         Intent intent = new Intent(context, MainActivity.class)
                 .setAction("com.dayplana.planner.OPEN_UPCOMING_ALARMS")
@@ -466,10 +668,6 @@ final class PlanadayUpcomingAlarmNotifier {
                 alarms.set(AlarmManager.RTC, atMs, op);
             }
         } catch (RuntimeException ignored) {}
-    }
-
-    private static void cancelRefreshTrigger(Context context) {
-        scheduleNextRefresh(context, 0L);
     }
 
     private static int smallIcon(Context context) {

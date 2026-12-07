@@ -1,6 +1,6 @@
 // Prompt 2.4 (UX-24-D1, UX-24-D2): the Settings Center's own panels, and each module's settings page.
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { ChevronRight, Download, Upload } from 'lucide-react';
 import { useApp } from '../../../core/AppContext';
 import { requestPersistentStorage } from '../../../core/db';
@@ -147,9 +147,33 @@ export const ModuleSettingsPage: React.FC<{ module: LayoutModuleId; target: Cent
   const actions = actionsForModule(module);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const moduleId = definition.moduleId;
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  // Prompt 2.4.1A1: a link to a setting inside a module panel ("Bar settings" in the Time Suite bar) lands on it. The
+  // panel's code loads on demand, so wait for the target to appear (no polling), then bring it into view once.
+  const panelTargetId = own.some(setting => setting.id === target.settingId
+    && (Boolean(setting.inPanel) || (setting.control.kind === 'panel' && 'modulePanel' in setting.control.panel)))
+    ? target.settingId
+    : undefined;
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!panelTargetId || !page) return;
+    const find = () => page.querySelector<HTMLElement>(`[data-setting-id="${panelTargetId.replace(/["\\]/g, '\\$&')}"]`);
+    const land = (element: HTMLElement) => element.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    const now = find();
+    if (now) { land(now); return; }
+    const observer = new MutationObserver(() => {
+      const element = find();
+      if (!element) return;
+      observer.disconnect();
+      land(element);
+    });
+    observer.observe(page, { childList: true, subtree: true });
+    const stop = window.setTimeout(() => observer.disconnect(), 5000);
+    return () => { observer.disconnect(); window.clearTimeout(stop); };
+  }, [panelTargetId]);
 
   return (
-    <div className="dp-stack" data-testid="module-settings-page" data-module={module}>
+    <div className="dp-stack" data-testid="module-settings-page" data-module={module} ref={pageRef}>
       <section className="dp-card dp-stack" style={{ padding: 14 }}>
         <div className="dp-row" style={{ gap: 10, alignItems: 'center' }}>
           <RegistryIcon name={definition.icon} size={24} />

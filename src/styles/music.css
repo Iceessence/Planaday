@@ -407,6 +407,9 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  /* Prompt 2.4.1A1 (OWNER-FIX-08): the scroll box contains its absolutely positioned content (visually hidden labels,
+     switch thumbs). Without this they escaped to the document, which then scrolled the whole shell away. */
+  position: relative;
 }
 
 .dp-mini-track {

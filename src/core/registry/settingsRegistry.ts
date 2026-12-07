@@ -409,6 +409,8 @@ export const SETTINGS_REGISTRY: readonly SettingDefinition[] = [
   // Prompt 2.4.1: the panel this opens holds timer, stopwatch and alarm options (the clock face is chosen on the Clock tab
   // and in Quick Glance), so its label and description now say so. The ID is unchanged.
   panelSetting('time_suite.clock', 'time_suite', 'module_settings', 'Timer, stopwatch and alarm options', 'Sounds, notifications and defaults for timers, the stopwatch and alarms.', { modulePanel: 'time_suite' }, ['timer', 'stopwatch', 'alarm', 'chime', 'notification']),
+  // Prompt 2.4.1A1 (OWNER-FIX-06): the Time Suite bar on this device (Clock & Alarms settings, Time Suite bar section).
+  panelSetting('time_suite.bar', 'time_suite', 'module_settings', 'Time Suite bar', 'What the bar at the top of the app shows on this device: timers, stopwatches, pinned alarms and the next alarm.', { modulePanel: 'time_suite' }, ['top bar', 'mini bar', 'time bar', 'next alarm', 'pinned alarms', 'pin alarm', 'timer bar', 'stopwatch bar', 'hide bar'], { scope: 'device' }),
   panelSetting('time_suite.notifications', 'time_suite', 'notifications', 'Timer and alarm notifications', 'Lock screen, persistent notifications and actions for timers, stopwatch and alarms.', { tab: 'notifications' }, ['timer notification', 'lock screen', 'alarm notification']),
 
   // Music

@@ -20,6 +20,8 @@ import {
   Trash2,
   Volume2,
   Watch,
+  Pin,
+  PinOff,
 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { usePhoneMode } from '../../components/Common/PhoneLayout';
@@ -63,6 +65,15 @@ import {
   undoSkipAlarmOccurrence,
 } from '../../core/alarmAuthority';
 import { subscribeActionRequests, takePendingActionRequest } from '../../core/registry/actionRegistry';
+import {
+  ALARM_PIN_ACTION_IDS,
+  ALARM_PIN_LABELS,
+  alarmPinOf,
+  requestAlarmOpen,
+  subscribeAlarmOpenRequests,
+  takeAlarmOpenRequest,
+} from '../../core/alarmPins';
+import { setAlarmPinned, setAlarmPins, useAlarmPins } from '../../core/alarmPinStore';
 import { recordsToCsv, triggerBrowserDownload } from '../../core/backup';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
@@ -247,11 +258,16 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       setTab('alarms');
       setAlarmSubView('upcoming');
     };
-    const pendingReq = takePendingActionRequest((id) => id === 'time.upcomingAlarms');
-    if (pendingReq) consumeUpcoming();
+    const pendingReq = takePendingActionRequest((id) => id === 'time.upcomingAlarms' || id === 'time.pinnedAlarms');
+    if (pendingReq?.id === 'time.pinnedAlarms') requestAlarmOpen({ kind: 'pinned' });
+    else if (pendingReq) consumeUpcoming();
     const unsubAction = subscribeActionRequests((req) => {
       if (req.id === 'time.upcomingAlarms') {
         consumeUpcoming();
+        return true;
+      }
+      if (req.id === 'time.pinnedAlarms') {
+        requestAlarmOpen({ kind: 'pinned' });
         return true;
       }
       return false;
@@ -271,7 +287,9 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
 
   // Alarm Sort & Filter state
   const [alarmSearch, setAlarmSearch] = useState('');
-  const [alarmFilterChip, setAlarmFilterChip] = useState<'all' | 'enabled' | 'disabled' | 'once' | 'recurring'>('all');
+  const [alarmFilterChip, setAlarmFilterChip] = useState<'all' | 'enabled' | 'disabled' | 'once' | 'recurring' | 'pinned'>('all');
+  // Prompt 2.4.1A1 (OWNER-FIX-04): this device's alarm pins.
+  const { pins: alarmPins } = useAlarmPins();
   const [alarmProfileFilter, setAlarmProfileFilter] = useState('all');
   const [alarmSortBy, setAlarmSortBy] = useState<'time' | 'next' | 'title' | 'profile'>('time');
   const [alarmSortDir, setAlarmSortDir] = useState<'asc' | 'desc'>('asc');
@@ -359,6 +377,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       if (alarmFilterChip === 'disabled' && p.enabled) return false;
       if (alarmFilterChip === 'once' && p.scheduleType !== 'once') return false;
       if (alarmFilterChip === 'recurring' && p.scheduleType !== 'recurring') return false;
+      if (alarmFilterChip === 'pinned' && !alarmPins[a.id]) return false;
       if (alarmProfileFilter !== 'all' && p.profile !== alarmProfileFilter) return false;
       if (q) {
         const hay = `${a.title} ${p.time} ${p.profile} ${p.notes ?? ''} ${getRingtoneLabel(p.ringtone, p.ringtoneName)}`.toLowerCase();
@@ -379,7 +398,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       }
       return pa.time.localeCompare(pb.time) * dir;
     });
-  }, [alarms, alarmSearch, alarmFilterChip, alarmProfileFilter, alarmSortBy, alarmSortDir, now]);
+  }, [alarms, alarmSearch, alarmFilterChip, alarmProfileFilter, alarmSortBy, alarmSortDir, now, alarmPins]);
 
   const upcomingWindowHours = normalizeUpcomingAlarmWindowHours(settings.notificationPrefs.upcomingAlarmWindowHours);
   const alarmPrivacyPrivate = settings.notificationPrefs.categoryPrefs?.alarms?.detailLevel === 'private';
@@ -487,7 +506,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
       open: true,
       mode: 'edit',
       editingAlarmId: a.id,
-      initialDraft: alarmRecordToDraft(a, logicalToday),
+      initialDraft: alarmRecordToDraft(a, logicalToday, alarmPinOf(alarmPins, a.id)),
       openedFingerprint: JSON.stringify([a.updatedAt, a.status, a.title, a.payload]),
     });
   };
@@ -523,12 +542,48 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
         }
         return { ...c, title, payload: nextRaw };
       });
+      await setAlarmPins(editingId, { notification: draft.pinNotification, topBar: draft.pinTopBar });
       pushToast(`Updated alarm "${title}" (${draft.time})`);
     } else {
       const created = await createRecord('alarm', title, payload);
+      if (draft.pinNotification || draft.pinTopBar) {
+        await setAlarmPins(created.id, { notification: draft.pinNotification, topBar: draft.pinTopBar });
+      }
       pushToast(`Scheduled alarm "${created.title}" for ${draft.time}`);
     }
   };
+
+  // Prompt 2.4.1A1: View alarm from the Time Suite bar or a pinned notification, and the full pinned list.
+  const openRequestRef = useRef<() => void>(() => undefined);
+  openRequestRef.current = () => {
+    const request = takeAlarmOpenRequest();
+    if (!request) return;
+    setTab('alarms');
+    setAlarmSubView('all');
+    if (request.kind === 'pinned') {
+      setAlarmSearch('');
+      setAlarmProfileFilter('all');
+      setAlarmFilterChip('pinned');
+      return;
+    }
+    const usable = (record: LifeRecord | undefined): record is LifeRecord =>
+      Boolean(record && record.type === 'alarm' && !record.deletedAt && record.status === 'active');
+    const listed = alarms.find((a) => a.id === request.alarmId);
+    if (usable(listed)) {
+      openEditAlarm(listed);
+      return;
+    }
+    // Opened from a notification while the planner starts: the list may not be loaded yet, so ask the database before
+    // saying the alarm is gone.
+    void db.records.get(request.alarmId).then((stored) => {
+      if (usable(stored)) openEditAlarm(stored);
+      else pushToast('That alarm is no longer available.', { tone: 'warn' });
+    }).catch(() => pushToast('That alarm is no longer available.', { tone: 'warn' }));
+  };
+  useEffect(() => {
+    openRequestRef.current();
+    return subscribeAlarmOpenRequests(() => openRequestRef.current());
+  }, []);
 
   const editingAlarmRecord = useMemo(
     () => (alarmSheet.editingAlarmId ? alarms.find((a) => a.id === alarmSheet.editingAlarmId) ?? null : null),
@@ -538,6 +593,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
     () => (menuAlarmId ? alarms.find((a) => a.id === menuAlarmId) ?? null : null),
     [alarms, menuAlarmId],
   );
+  const pinnedAlarmCount = useMemo(() => alarms.filter((a) => Boolean(alarmPins[a.id])).length, [alarms, alarmPins]);
   const enabledAlarmCount = useMemo(
     () => alarms.filter((a) => normalizeAlarmPayload(a.payload as Record<string, unknown>).enabled).length,
     [alarms],
@@ -868,13 +924,29 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
             <div className="dp-row" style={{ gap: 6, flexWrap: 'wrap' }} role="group" aria-label="Alarm views">
               <button
                 type="button"
-                aria-pressed={alarmSubView === 'all'}
+                aria-pressed={alarmSubView === 'all' && alarmFilterChip !== 'pinned'}
                 data-testid="alarms-subtab-all"
-                className={`dp-btn dp-btn-sm ${alarmSubView === 'all' ? 'dp-btn-primary' : ''}`}
-                onClick={() => setAlarmSubView('all')}
+                className={`dp-btn dp-btn-sm ${alarmSubView === 'all' && alarmFilterChip !== 'pinned' ? 'dp-btn-primary' : ''}`}
+                onClick={() => {
+                  setAlarmSubView('all');
+                  if (alarmFilterChip === 'pinned') setAlarmFilterChip('all');
+                }}
               >
                 All alarms ({alarms.length})
               </button>
+              {/* Prompt 2.4.1A1 (OWNER-FIX-04): the complete pinned list, one tap from the alarm views. */}
+              {pinnedAlarmCount > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={alarmSubView === 'all' && alarmFilterChip === 'pinned'}
+                  data-testid="alarms-subtab-pinned"
+                  data-action="time.pinnedAlarms"
+                  className={`dp-btn dp-btn-sm ${alarmSubView === 'all' && alarmFilterChip === 'pinned' ? 'dp-btn-primary' : ''}`}
+                  onClick={() => requestAlarmOpen({ kind: 'pinned' })}
+                >
+                  <Pin size={14} aria-hidden="true" /> Pinned ({pinnedAlarmCount})
+                </button>
+              )}
               <button
                 type="button"
                 aria-pressed={alarmSubView === 'upcoming'}
@@ -1154,6 +1226,16 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                           {formatRepeatDaysSummary(p.repeatDays, p.scheduleType, p.scheduleDate)}
                         </span>
                         {!p.enabled && <span className="dp-pill">Paused</span>}
+                        {alarmPins[a.id]?.notification && (
+                          <span className="dp-pill" data-testid={`alarm-pin-notification-${a.id}`}>
+                            <Pin size={11} aria-hidden="true" /> Notifications
+                          </span>
+                        )}
+                        {alarmPins[a.id]?.topBar && (
+                          <span className="dp-pill" data-testid={`alarm-pin-topbar-${a.id}`}>
+                            <Pin size={11} aria-hidden="true" /> Top bar
+                          </span>
+                        )}
                         {p.skipNext && <span className="dp-pill highlight">Skipping next</span>}
                         {skippedOnce && (
                           <span className="dp-pill" data-testid={`alarm-skipped-badge-${a.id}`}>
@@ -1247,6 +1329,7 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
               { value: 'disabled', label: 'Paused' },
               { value: 'recurring', label: 'Repeating' },
               { value: 'once', label: 'Scheduled Date' },
+              { value: 'pinned', label: 'Pinned' },
             ]}
             activeChip={alarmFilterChip}
             onChipChange={(v) => setAlarmFilterChip(v as typeof alarmFilterChip)}
@@ -1454,6 +1537,24 @@ export const TimeSuiteView: React.FC<{ initialTab: 'clock' | 'alarms' | 'timers'
                             },
                           }]
                         : []),
+                      ...(['notification', 'topBar'] as const).map((surface) => {
+                        const on = alarmPinOf(alarmPins, menuAlarm.id)[surface];
+                        return {
+                          id: ALARM_PIN_ACTION_IDS[surface],
+                          label: ALARM_PIN_LABELS[surface],
+                          description: on
+                            ? (surface === 'notification' ? 'On: shown as a silent notification on this device' : 'On: shown in the Time Suite bar on this device')
+                            : 'Off',
+                          icon: on ? <PinOff size={18} /> : <Pin size={18} />,
+                          pressed: on,
+                          onSelect: () => {
+                            void setAlarmPinned(menuAlarm.id, surface, !on).then(() => {
+                              const where = surface === 'notification' ? 'notifications' : 'the app top bar';
+                              pushToast(on ? `Unpinned "${menuAlarm.title}" from ${where}` : `Pinned "${menuAlarm.title}" to ${where}`);
+                            });
+                          },
+                        };
+                      }),
                       {
                         id: 'edit',
                         label: 'Edit alarm',

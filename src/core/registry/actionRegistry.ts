@@ -85,6 +85,8 @@ export const ACTION_REGISTRY: readonly ActionDefinition[] = [
   // Time
   create('time_suite', 'time.createAlarm', 'New alarm', 'alarms', 'alarm', 'Set an alarm.', ['wake up']),
   command('time_suite', 'time.upcomingAlarms', 'Upcoming alarms', 'alarms', 'alarm', 'Review and skip individual upcoming alarm occurrences.', { safety: 'safe', keywords: ['upcoming', 'skip', '12 hours', 'next alarms'] }),
+  // Prompt 2.4.1A1 (OWNER-FIX-04): the complete list of alarms pinned on this device, with both pin switches.
+  command('time_suite', 'time.pinnedAlarms', 'Pinned alarms', 'alarms', 'alarm', 'See and change the alarms pinned to notifications or the app top bar on this device.', { safety: 'safe', keywords: ['pin', 'pinned', 'top bar', 'notification'] }),
   create('time_suite', 'time.startTimer', 'Start a timer', 'timers', 'timer', 'Name and start a countdown timer.', ['countdown']),
   command('time_suite', 'time.stopwatch', 'Stopwatch', 'stopwatch', 'play', 'Open the stopwatch.', { handled: false, safety: 'safe' }),
   create('countdown', 'countdown.create', 'New countdown', 'countdown', 'hourglass', 'Count down to a date.'),

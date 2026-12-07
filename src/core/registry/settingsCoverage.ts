@@ -30,6 +30,7 @@ export const PANEL_BINDINGS: Readonly<Record<string, readonly string[]>> = {
   'calendar.panel': ['settings.calendars', 'settings.secondaryTimeZone', 'settings.calendarPrefs.majorLineColor'],
   'task_calendar.panel': ['settings.schedulingContexts'],
   'time_suite.clock': ['settings.clockConfig'],
+  'time_suite.bar': ['device.timeBar'],
   'time_suite.notifications': [
     'settings.notificationPrefs.soundEnabled', 'settings.notificationPrefs.osPushEnabled',
     'settings.notificationPrefs.vibrateEnabled', 'settings.notificationPrefs.quietHoursStart', 'settings.notificationPrefs.quietHoursEnd',
@@ -179,6 +180,7 @@ export const NON_SETTING_FIELDS: Readonly<Record<string, NonSettingField>> = {
   'device.miniPlayerLayoutByMode': state('The mini player arrangement, remembered per layout as you change it.'),
   'device.presentationMode': layout('The application-wide layout on this device, chosen on the Presentation modes page.'),
   'device.layout': layout('Per-module layouts, customizations and shell options on this device, edited in the Layout Explorer.'),
+  'device.alarmPins': state('Alarms pinned to notifications or the app top bar on this device, switched per alarm in its editor, its quick actions and the Time Suite bar.'),
   // Containers whose fields are audited one by one above
   'settings.calendarPrefs': state('Calendar preferences: each field is audited separately.'),
   'settings.modulePrefs': state('Module preferences: each field is audited separately.'),

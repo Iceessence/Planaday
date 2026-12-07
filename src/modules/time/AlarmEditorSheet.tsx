@@ -15,6 +15,7 @@ import { DEFAULT_ALARM_VOLUME, MAX_ALARM_RAMP_SECONDS } from '../../core/alarmVo
 import { DAY_SHORT_LABELS, normalizeAlarmPayload } from '../../core/alarmSchedule';
 import { storeBlob } from '../../core/db';
 import type { AppSettings, LifeRecord } from '../../core/types';
+import { AlarmPinToggles } from './AlarmPinControls';
 
 export const ALARM_PROFILES = ['Workday', 'Weekend', 'Travel', 'Early Flight', 'Power Nap'] as const;
 
@@ -42,6 +43,9 @@ export interface AlarmDraft {
   snoozeMin: number;
   maxSnoozes: number;
   notes: string;
+  /** Prompt 2.4.1A1: this device's two independent pins, saved with the alarm. Never part of the alarm record. */
+  pinNotification: boolean;
+  pinTopBar: boolean;
 }
 
 export function createDefaultAlarmDraft(opts: {
@@ -67,10 +71,17 @@ export function createDefaultAlarmDraft(opts: {
     snoozeMin: opts.defaultSnoozeMin,
     maxSnoozes: 3,
     notes: '',
+    // A new alarm is never pinned unless the user switches a pin on.
+    pinNotification: false,
+    pinTopBar: false,
   };
 }
 
-export function alarmRecordToDraft(record: LifeRecord, logicalToday: string): AlarmDraft {
+export function alarmRecordToDraft(
+  record: LifeRecord,
+  logicalToday: string,
+  pins: { notification: boolean; topBar: boolean } = { notification: false, topBar: false },
+): AlarmDraft {
   const p = normalizeAlarmPayload(record.payload as Record<string, unknown>);
   return {
     title: record.title,
@@ -89,6 +100,8 @@ export function alarmRecordToDraft(record: LifeRecord, logicalToday: string): Al
     snoozeMin: p.snoozeMin,
     maxSnoozes: p.maxSnoozes,
     notes: p.notes || '',
+    pinNotification: pins.notification,
+    pinTopBar: pins.topBar,
   };
 }
 
@@ -273,7 +286,8 @@ export const AlarmEditorSheet: React.FC<AlarmEditorSheetProps> = ({
 
   const handleReloadLatest = () => {
     if (!currentRecord) return;
-    const fresh = alarmRecordToDraft(currentRecord, logicalToday);
+    // The pins belong to this device, not the record, so another device's edit never changes them.
+    const fresh = { ...alarmRecordToDraft(currentRecord, logicalToday), pinNotification: draft.pinNotification, pinTopBar: draft.pinTopBar };
     setDraft(fresh);
     setBaselineSig(serializeDraft(fresh));
     setCustomRamp(!ALARM_RAMP_PRESETS.includes(fresh.volumeRampSec));
@@ -679,6 +693,17 @@ export const AlarmEditorSheet: React.FC<AlarmEditorSheetProps> = ({
               <AndroidAlarmVolume />
             </div>
           </details>
+
+          {/* Prompt 2.4.1A1 (OWNER-FIX-04): two independent pins, on this device */}
+          <fieldset className="dp-alarm-subpanel dp-stack" style={{ gap: 8, border: '1px solid var(--dp-border)', borderRadius: 'var(--dp-radius-md)', padding: 10, margin: 0 }}>
+            <legend className="dp-field-label" style={{ padding: '0 4px' }}>Pinning on this device</legend>
+            <AlarmPinToggles
+              alarmId={mode === 'edit' ? editingAlarmId : null}
+              title={draft.title.trim() || 'this alarm'}
+              values={{ notification: draft.pinNotification, topBar: draft.pinTopBar }}
+              onChange={(surface, pinned) => updateDraft(surface === 'notification' ? { pinNotification: pinned } : { pinTopBar: pinned })}
+            />
+          </fieldset>
 
           {/* Subpanel 2: Snooze, Dismiss Challenge & Notes */}
           <details className="dp-details dp-alarm-subpanel">

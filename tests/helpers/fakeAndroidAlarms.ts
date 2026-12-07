@@ -16,7 +16,9 @@ interface RegisteredAlarm {
   snoozeMin: number;
 }
 
-type AlarmEvent = { alertId: string; action: 'dismiss' | 'snooze' | 'fired'; timestampMs?: number; handled?: boolean };
+type AlarmEvent = {
+  alertId: string; action: 'dismiss' | 'snooze' | 'fired' | 'unpin_notification'; timestampMs?: number; handled?: boolean;
+};
 
 interface IncomingAlarm {
   alarmId: string;
@@ -43,6 +45,16 @@ export class FakeAndroidAlarms {
   failReconcile = 0;
   fired: Array<{ alarmId: string; revision: string; atMs: number }> = [];
   timerCalls: string[] = [];
+  /** Notification pins, as PlanadayAlarmLedger keeps them (alarm ID to the time the pin was switched on). */
+  readonly pinned = new Map<string, number>();
+  /** Unpin taps not yet acknowledged by the planner (alarm ID to tap time). */
+  readonly pendingUnpins = new Map<string, number>();
+  /** Pinned notifications swiped away, by the ring they showed. */
+  readonly dismissedPins = new Map<string, number>();
+  /** False when Android notifications are blocked for Planaday. */
+  pinNotificationsAllowed = true;
+  /** The pin list in each reconcile request, or null when a request left the pins unchanged. */
+  pinRequests: Array<Array<{ alarmId: string; sinceMs: number }> | null> = [];
   private listeners = new Set<(event: AlarmEvent) => void>();
 
   install() {
@@ -71,7 +83,10 @@ export class FakeAndroidAlarms {
         this.legacyStream.delete(opts.alertId);
         return { ok: true };
       },
-      reconcileAlarms: async (opts: { scope: string; seq: number; knownIds: string[]; alarms: IncomingAlarm[]; timerIds?: string[] }) => {
+      reconcileAlarms: async (opts: {
+        scope: string; seq: number; knownIds: string[]; alarms: IncomingAlarm[]; timerIds?: string[];
+        pinnedAlarms?: Array<{ alarmId: string; sinceMs: number }>;
+      }) => {
         this.calls.push('reconcile');
         if (this.failReconcile > 0) {
           this.failReconcile--;
@@ -120,7 +135,13 @@ export class FakeAndroidAlarms {
           this.legacyStream.delete(id);
           this.legacyStream.delete(`snooze-${id}`);
         }
-        return { ok: true, results, cancelled, fired: this.fired };
+        this.pinRequests.push(Array.isArray(opts.pinnedAlarms) ? opts.pinnedAlarms.map(pin => ({ ...pin })) : null);
+        if (Array.isArray(opts.pinnedAlarms)) this.setPinned(opts.pinnedAlarms);
+        return {
+          ok: true, results, cancelled, fired: this.fired,
+          pendingUnpins: [...this.pendingUnpins].map(([alarmId, atMs]) => ({ alarmId, atMs })),
+          pinnedNotifications: { allowed: this.pinNotificationsAllowed, shown: this.pinNotificationsAllowed ? this.shownPins() : [] },
+        };
       },
       invalidateAlarm: async (opts: { alarmId: string; seq: number; reason?: string }) => {
         this.calls.push(`invalidate:${opts.alarmId}`);
@@ -200,6 +221,58 @@ export class FakeAndroidAlarms {
   uninstall() {
     this.listeners.clear();
     delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+  }
+
+  /** PlanadayAlarmLedger.setPinned: a pin switched on after an Unpin tap clears the tap; a stale one does not. */
+  private setPinned(incoming: Array<{ alarmId: string; sinceMs: number }>) {
+    const next = new Map<string, number>();
+    for (const pin of incoming) if (pin?.alarmId && next.size < 100) next.set(pin.alarmId, Math.max(0, pin.sinceMs));
+    for (const [alarmId, atMs] of [...this.pendingUnpins]) {
+      const since = next.get(alarmId);
+      if (since === undefined || since > atMs) this.pendingUnpins.delete(alarmId);
+    }
+    for (const alarmId of [...this.dismissedPins.keys()]) if (!next.has(alarmId)) this.dismissedPins.delete(alarmId);
+    this.pinned.clear();
+    for (const [alarmId, since] of next) this.pinned.set(alarmId, since);
+  }
+
+  /** The next ring of an alarm Android holds, as PlanadayAlarmLedger.nextAtMs: the snooze when it comes first. */
+  nextRingMs(id: string): number {
+    const entry = this.registry.get(id);
+    if (!entry?.active || entry.entryType === 'timer') return 0;
+    const now = Date.now();
+    const next = entry.occurrences.map(item => item.atMs).filter(atMs => atMs > now && !entry.firedAtMs.includes(atMs)).sort((a, b) => a - b)[0] ?? 0;
+    if (entry.snoozeAtMs > now && (next === 0 || entry.snoozeAtMs < next)) return entry.snoozeAtMs;
+    return next;
+  }
+
+  /** PlanadayAlarmLedger.computePinned: the alarm IDs whose pinned notification is in the shade now, in ring order. */
+  shownPins(): string[] {
+    const shown: Array<{ alarmId: string; atMs: number }> = [];
+    for (const alarmId of this.pinned.keys()) {
+      if (this.pendingUnpins.has(alarmId)) continue;
+      const atMs = this.nextRingMs(alarmId);
+      if (atMs <= 0 || this.dismissedPins.get(alarmId) === atMs) continue;
+      shown.push({ alarmId, atMs });
+    }
+    return shown.sort((a, b) => a.atMs - b.atMs || a.alarmId.localeCompare(b.alarmId)).map(item => item.alarmId);
+  }
+
+  /** The user taps Unpin on a pinned notification (PlanadayAlarmReceiver, then PlanadayAlarmLedger.unpin). */
+  tapUnpin(alarmId: string, atMs = Date.now()): boolean {
+    if (!this.pinned.has(alarmId) || this.pendingUnpins.has(alarmId)) return false;
+    this.pendingUnpins.set(alarmId, atMs);
+    this.dismissedPins.delete(alarmId);
+    this.emit({ alertId: alarmId, action: 'unpin_notification', timestampMs: atMs, handled: true });
+    return true;
+  }
+
+  /** The user swipes a pinned notification away. Only that ring is hidden; the pin stays. */
+  swipePin(alarmId: string): boolean {
+    const atMs = this.nextRingMs(alarmId);
+    if (!this.pinned.has(alarmId) || atMs <= 0) return false;
+    this.dismissedPins.set(alarmId, atMs);
+    return true;
   }
 
   emit(event: AlarmEvent) {

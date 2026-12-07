@@ -127,16 +127,21 @@ export function useShellInsets(): ShellInsets {
 // (5.1.7 used `top: 0` in Phone Today, so with the document scrolling the header slid under the top bar, and with
 // <main> scrolling a fixed 56 px offset in other headers left a strip of scrolled content showing above them.)
 
-export type ShellTopPart = 'top' | 'content';
+// Prompt 2.4.1A1 (OWNER-FIX-06): the Time Suite bar below the top bar is measured here too. It is in the normal flow
+// (never pinned), so it adds nothing to --dp-sticky-top; when it has nothing to show it is removed, and
+//   --dp-shell-timebar-height  its rendered height, 0 when it is not shown (html[data-shell-timebar] says which)
+// falls to 0 in the same pass, so no module keeps space for it.
+export type ShellTopPart = 'top' | 'content' | 'timebar';
 
 export interface ShellTopInsets {
   topHeight: number;
   stickyTop: number;
   scroll: 'content' | 'document';
+  timebarHeight: number;
 }
 
-const topElements: Record<ShellTopPart, HTMLElement | null> = { top: null, content: null };
-let topSnapshot: ShellTopInsets = { topHeight: 0, stickyTop: 0, scroll: 'document' };
+const topElements: Record<ShellTopPart, HTMLElement | null> = { top: null, content: null, timebar: null };
+let topSnapshot: ShellTopInsets = { topHeight: 0, stickyTop: 0, scroll: 'document', timebarHeight: 0 };
 const topListeners = new Set<() => void>();
 
 function contentScrolls(element: HTMLElement | null): boolean {
@@ -157,15 +162,20 @@ export function refreshShellTopInsets(): ShellTopInsets {
   const scroll: ShellTopInsets['scroll'] = contentScrolls(topElements.content) ? 'content' : 'document';
   // When <main> scrolls, the top bar sits above the scroll container, not over it.
   const topHeight = pinnedTopHeight(topElements.top);
-  const next: ShellTopInsets = { topHeight, stickyTop: scroll === 'content' ? 0 : topHeight, scroll };
+  const timebarHeight = measure(topElements.timebar);
+  const next: ShellTopInsets = { topHeight, stickyTop: scroll === 'content' ? 0 : topHeight, scroll, timebarHeight };
   const root = document.documentElement;
   const unwritten = !root.style.getPropertyValue('--dp-sticky-top');
-  if (unwritten || next.topHeight !== topSnapshot.topHeight || next.stickyTop !== topSnapshot.stickyTop || next.scroll !== topSnapshot.scroll) {
-    const changed = !unwritten || next.stickyTop !== topSnapshot.stickyTop || next.scroll !== topSnapshot.scroll;
+  if (unwritten || next.topHeight !== topSnapshot.topHeight || next.stickyTop !== topSnapshot.stickyTop || next.scroll !== topSnapshot.scroll
+    || next.timebarHeight !== topSnapshot.timebarHeight) {
+    const changed = !unwritten || next.stickyTop !== topSnapshot.stickyTop || next.scroll !== topSnapshot.scroll
+      || next.timebarHeight !== topSnapshot.timebarHeight;
     topSnapshot = next;
     root.style.setProperty('--dp-shell-top-height', `${next.topHeight}px`);
     root.style.setProperty('--dp-sticky-top', `${next.stickyTop}px`);
+    root.style.setProperty('--dp-shell-timebar-height', `${next.timebarHeight}px`);
     root.dataset.shellScroll = next.scroll;
+    root.dataset.shellTimebar = next.timebarHeight > 0 ? 'shown' : 'none';
     if (changed) for (const listener of topListeners) listener();
   }
   return topSnapshot;
@@ -221,12 +231,15 @@ export function __resetShellInsetsForTests(): void {
   topObserver = null;
   topElements.top = null;
   topElements.content = null;
-  topSnapshot = { topHeight: 0, stickyTop: 0, scroll: 'document' };
+  topElements.timebar = null;
+  topSnapshot = { topHeight: 0, stickyTop: 0, scroll: 'document', timebarHeight: 0 };
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
     root.style.removeProperty('--dp-shell-top-height');
     root.style.removeProperty('--dp-sticky-top');
+    root.style.removeProperty('--dp-shell-timebar-height');
     delete root.dataset.shellScroll;
+    delete root.dataset.shellTimebar;
   }
   elements.nav = null;
   elements.player = null;

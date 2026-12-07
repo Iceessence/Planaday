@@ -252,6 +252,98 @@
   color: var(--dp-danger);
 }
 
+/* Prompt 2.4.1A1 (OWNER-FIX-06): items wrap inside the bar instead of scrolling it sideways; the "more" button stays at
+   the end. A ringing alarm is marked by its border and words, not by color alone. */
+.dp-minibar-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dp-minibar-more {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+  min-height: 32px;
+}
+
+.dp-minibar-chip {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.dp-minibar-chip.ringing {
+  border: 2px solid var(--dp-danger);
+  font-weight: 600;
+}
+
+.dp-minibar-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.dp-minibar-chip.dp-minibar-open {
+  padding: 3px 10px;
+  border: 1px solid var(--dp-border);
+  background: var(--dp-surface-2);
+}
+
+.dp-minibar-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dp-minibar[data-density='compact'] {
+  gap: 6px;
+  padding-block: 4px;
+}
+
+.dp-minibar[data-density='compact'] .dp-minibar-items {
+  gap: 6px;
+}
+
+.dp-minibar[data-density='compact'] .dp-minibar-label {
+  max-width: 9rem;
+}
+
+.dp-minibar-sheet-items .dp-minibar-chip {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  border-radius: var(--dp-radius-md);
+}
+
+/* A label with a switch (alarm pins, Time Suite bar settings): the text takes the free width and wraps, and the switch
+   stays beside it at every width. Phone presentation wraps every .dp-between row (phone.css), so the second selector
+   is more specific than that rule on purpose. */
+.dp-between.dp-switch-row,
+.dp-module-stage[data-module-presentation='phone'] .dp-between.dp-switch-row {
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.dp-switch-row > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dp-switch-row > .dp-switch {
+  flex: none;
+}
+
 /* --- Storage Quota / Conflict Alert Banner --- */
 .dp-banner {
   margin: 10px var(--dp-space-4) 0;

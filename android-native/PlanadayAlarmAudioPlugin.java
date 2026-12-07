@@ -530,6 +530,42 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
         }
     }
 
+    /** Prompt 2.4.1A1: Unpin tapped in a pinned alarm notification. The open planner records it at once. */
+    public static void dispatchUnpinEvent(String alertId, long atMs) {
+        JSObject ev = new JSObject();
+        ev.put("alertId", alertId);
+        ev.put("action", "unpin_notification");
+        ev.put("handled", true);
+        ev.put("timestampMs", atMs);
+        PlanadayAlarmAudioPlugin inst = activeInstance;
+        if (inst != null && inst.getBridge() != null) {
+            inst.notifyListeners("alarmAudioEvent", ev, true);
+        } else {
+            pendingEvents.add(ev);
+        }
+    }
+
+    /**
+     * Prompt 2.4.1A1: View alarm (an alarm ID) or the pinned summary (null). Only a well-formed ID is accepted, and it
+     * reaches the planner as data through the pending route, never as script text.
+     */
+    public static void openAlarmRoute(String alarmId) {
+        String route;
+        if (alarmId == null) route = "alarms:pinned";
+        else if (alarmId.isEmpty() || alarmId.length() > 200 || !alarmId.matches("[A-Za-z0-9_:.\-]+")) return;
+        else route = "alarms:open:" + alarmId;
+        pendingRoute = route;
+        JSObject ev = new JSObject();
+        ev.put("alertId", alarmId == null ? "" : alarmId);
+        ev.put("action", "open_route");
+        ev.put("route", route);
+        ev.put("timestampMs", System.currentTimeMillis());
+        PlanadayAlarmAudioPlugin inst = activeInstance;
+        if (inst != null && inst.getBridge() != null) {
+            inst.notifyListeners("alarmAudioEvent", ev, true);
+        }
+    }
+
     public static void openUpcomingAlarms() {
         pendingRoute = "alarms:upcoming";
         JSObject ev = new JSObject();
@@ -702,12 +738,28 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                 upcomingConfig.use24Hour = cfgObj.optBoolean("use24Hour", false);
             }
 
+            // Prompt 2.4.1A1: the alarms pinned to notifications on this device. Absent from an older planner: unchanged.
+            List<PlanadayAlarmLedger.Pin> pins = null;
+            JSONArray pinnedArr = call.getArray("pinnedAlarms", null);
+            if (pinnedArr != null) {
+                pins = new ArrayList<>();
+                for (int i = 0; i < pinnedArr.length(); i++) {
+                    JSONObject pin = pinnedArr.optJSONObject(i);
+                    if (pin == null) continue;
+                    String pinId = pin.optString("alarmId", "");
+                    if (!pinId.isEmpty()) pins.add(new PlanadayAlarmLedger.Pin(pinId, pin.optLong("sinceMs", 0L)));
+                }
+            }
+
             PlanadayAlarmLedger.Plan plan = PlanadayAlarmScheduler.apply(getContext(), call.getString("scope", ""),
-                    sequence(call), requests, known, runningTimers, upcomingConfig);
+                    sequence(call), requests, known, runningTimers, upcomingConfig, pins);
             long now = System.currentTimeMillis();
             JSArray results = new JSArray();
             JSArray fired = new JSArray();
             JSArray pendingSkipsArr = new JSArray();
+            JSArray pendingUnpinsArr = new JSArray();
+            JSArray pinnedShownArr = new JSArray();
+            boolean pinsAllowed;
             JSArray snoozesArr = new JSArray();
             JSArray cancelled = new JSArray();
             for (String alarmId : plan.stop) cancelled.put(alarmId);
@@ -733,6 +785,17 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
                         snoozesArr.put(new JSObject().put("alarmId", entry.alarmId).put("atMs", entry.snoozeAtMs));
                     }
                 }
+                for (Map.Entry<String, Long> unpin : ledger.pendingUnpins().entrySet()) {
+                    pendingUnpinsArr.put(new JSObject().put("alarmId", unpin.getKey()).put("atMs", unpin.getValue().longValue()));
+                }
+                pinsAllowed = PlanadayUpcomingAlarmNotifier.pinnedNotificationsAllowed(getContext(), ledger.upcomingConfig);
+                if (pinsAllowed) {
+                    int shown = 0;
+                    for (PlanadayAlarmLedger.UpcomingItem item : ledger.computePinned(now)) {
+                        if (shown++ >= PlanadayUpcomingAlarmNotifier.MAX_PINNED_NOTIFICATIONS) break;
+                        pinnedShownArr.put(item.alarmId);
+                    }
+                }
                 for (PlanadayAlarmLedger.PendingSkip ps : ledger.pendingSkips()) {
                     pendingSkipsArr.put(new JSObject()
                             .put("alarmId", ps.alarmId)
@@ -745,7 +808,9 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
             }
             call.resolve(new JSObject().put("ok", true).put("results", results)
                     .put("cancelled", cancelled).put("fired", fired)
-                    .put("pendingSkips", pendingSkipsArr).put("snoozes", snoozesArr));
+                    .put("pendingSkips", pendingSkipsArr).put("snoozes", snoozesArr)
+                    .put("pendingUnpins", pendingUnpinsArr)
+                    .put("pinnedNotifications", new JSObject().put("allowed", pinsAllowed).put("shown", pinnedShownArr)));
         } catch (Exception error) {
             call.reject("Alarm schedule could not be saved: " + error.getClass().getSimpleName());
         }

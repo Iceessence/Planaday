@@ -9,6 +9,7 @@ import { alarmVolumePercent, MAX_ALARM_RAMP_SECONDS } from '../../core/alarmVolu
 import { audioEngine } from '../../core/audio';
 import { IntegerInput } from '../../components/Common/Fields';
 import type { ChimeStyle, ChronometerNotificationAction, ModuleCustomizationPrefs } from '../../core/types';
+import { TimeBarSettings } from './TimeBarSettings';
 
 const CHRONO_ACTION_OPTIONS: Array<{ id: ChronometerNotificationAction; label: string }> = [
   { id: 'pause_resume', label: 'Pause / Resume' },
@@ -29,6 +30,7 @@ export default function TimeSuiteSettings(): React.ReactElement {
   };
   return (
     <div className="dp-stack dp-module-settings-panel" style={{ gap: 10 }}>
+      <TimeBarSettings />
       <div className="dp-grid-3" style={{ gap: 8, fontSize: '0.83rem' }}>
         <label className="dp-stack" style={{ gap: 4 }}>
           <span className="dp-muted">Default Alert Chime</span>

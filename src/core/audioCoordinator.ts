@@ -119,7 +119,7 @@ interface PlanadayAlarmAudioNativePlugin {
 
 export interface NativeAlarmEvent {
   alertId: string;
-  action: 'dismiss' | 'snooze' | 'fired' | 'skip_occurrence' | 'open_upcoming';
+  action: 'dismiss' | 'snooze' | 'fired' | 'skip_occurrence' | 'open_upcoming' | 'open_route' | 'unpin_notification';
   timestampMs?: number;
   handled?: boolean;
   localKey?: string;

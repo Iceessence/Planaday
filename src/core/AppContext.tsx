@@ -19,6 +19,7 @@ import {
   mergeSettingsObject,
   requestPersistentStorage,
   saveDevicePrefs,
+  subscribeDevicePrefs,
   updateSettings,
   type DeviceLocalPrefs,
   type StorageHealth,
@@ -86,6 +87,7 @@ import {
   getNativeAlarmSnoozes,
   hasNativeAlarmLedger,
   ingestNativePendingSkips,
+  ingestNativeUnpins,
   readNativeAlarmRegistry,
   reconcileAlarms,
   refreshNativeUpcomingAlarms,
@@ -95,6 +97,7 @@ import {
   startAlarmAuthority,
 } from './alarmAuthority';
 import { audioCoordinator, type PlanadayAudioCategory } from './audioCoordinator';
+import { parseAlarmRoute, requestAlarmOpen } from './alarmPins';
 import { alarmVolumePercent } from './alarmVolume';
 import {
   computeMonotonicCountdownRemainingMs,
@@ -690,7 +693,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       if (s.startupView && !deepLinked) setActiveViewRaw(s.startupView);
       setReady(true);
 
-      // Load optional device-local overrides + maintenance non-blocking after UI mounts
+      // Load optional device-local overrides + maintenance non-blocking after UI mounts. Later changes made outside
+      // React (an Unpin tapped in an Android notification) arrive through subscribeDevicePrefs below.
       void getDevicePrefs().then((dPrefs) => {
         if (mounted) setDevicePrefs(dPrefs);
       }).catch(() => undefined);
@@ -1019,8 +1023,17 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     [ringingAlarm, ringAlarm, pushToast]
   );
 
+  useEffect(() => subscribeDevicePrefs((prefs) => setDevicePrefs(prefs)), []);
+
   // Follow the Android alarm: its lock-screen buttons, per-occurrence skip actions, deep links, and deliveries.
   useEffect(() => {
+    // Prompt 2.4.1A1: View alarm in a pinned notification, and the pinned summary.
+    const openAlarmRoute = (route: string | null | undefined) => {
+      const request = parseAlarmRoute(route);
+      if (!request) return;
+      requestAlarmOpen(request);
+      setActiveView('alarms');
+    };
     const openUpcoming = () => {
       try {
         window.sessionStorage.setItem('planaday:alarms-open-upcoming', '1');
@@ -1034,6 +1047,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     window.addEventListener('planaday:open-upcoming-alarms', onOpenUpcomingEvent);
     void drainNativeAlarmRoute().then((route) => {
       if (route === 'alarms:upcoming') openUpcoming();
+      else openAlarmRoute(route);
     });
     const unsub = audioCoordinator.subscribeNativeAlarmEvents((ev) => {
       const clear = () => {
@@ -1042,6 +1056,15 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       };
       if (ev.action === 'open_upcoming') {
         openUpcoming();
+      } else if (ev.action === 'open_route') {
+        // Take the pending route too, so it is not opened a second time later.
+        void drainNativeAlarmRoute().then((route) => openAlarmRoute(route ?? ev.route));
+      } else if (ev.action === 'unpin_notification' && ev.alertId) {
+        void (async () => {
+          const changed = await ingestNativeUnpins([{ alarmId: ev.alertId, atMs: ev.timestampMs ?? Date.now() }]);
+          if (changed > 0) pushToast('Unpinned from notifications. The alarm is unchanged.');
+          void reconcileAlarms();
+        })();
       } else if (ev.action === 'skip_occurrence' && ev.localKey) {
         void (async () => {
           const applied = await ingestNativePendingSkips([{

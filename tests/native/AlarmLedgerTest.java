@@ -457,6 +457,101 @@ public final class AlarmLedgerTest {
         check("wall-clock skip survives timezone change",
                 f1Reloaded.nextAtMs(f1Reloaded.entry("once_2"), NOW + 8000L) == 0L);
 
+        // Prompt 2.4.1A1 (OWNER-FIX-05): notification pins follow the alarm definition and never bring anything back
+        List<PlanadayAlarmLedger.Occurrence> pinOccs = Arrays.asList(
+                new PlanadayAlarmLedger.Occurrence(NOW + HOUR, "2027-01-15T08:00"),
+                new PlanadayAlarmLedger.Occurrence(NOW + 25 * HOUR, "2027-01-16T08:00"),
+                new PlanadayAlarmLedger.Occurrence(NOW + 49 * HOUR, "2027-01-17T08:00"));
+        PlanadayAlarmLedger pins = new PlanadayAlarmLedger();
+        pins.upcomingConfig.enabled = true;
+        pins.upcomingConfig.windowHours = 2;
+        pins.apply("account", 1, Arrays.asList(
+                new PlanadayAlarmLedger.Request("rec_1", "revA", false, pinOccs, p1),
+                new PlanadayAlarmLedger.Request("once_2", "revB", false, secondOccs, p2)), NOW);
+        check("nothing pinned shows nothing", pins.computePinned(NOW).isEmpty());
+        pins.setPinned(Arrays.asList(new PlanadayAlarmLedger.Pin("once_2", NOW - 10), new PlanadayAlarmLedger.Pin("rec_1", NOW - 10)));
+        List<PlanadayAlarmLedger.UpcomingItem> shownPins = pins.computePinned(NOW);
+        check("pinned alarms are listed in the order they ring",
+                shownPins.size() == 2 && "rec_1".equals(shownPins.get(0).alarmId) && shownPins.get(0).atMs == NOW + HOUR
+                        && "2027-01-15T08:00".equals(shownPins.get(0).localKey) && "Morning".equals(shownPins.get(0).title)
+                        && "once_2".equals(shownPins.get(1).alarmId));
+        check("a pinned alarm outside the upcoming window is still shown",
+                pins.computeUpcomingInWindow(NOW, 2 * HOUR).size() == 1 && shownPins.get(1).atMs == NOW + 4 * HOUR);
+        check("the live countdown starts 24 hours ahead and the ring itself is a transition",
+                pins.nextPinnedTransitionMs(NOW) == NOW + HOUR);
+        pins.skipOccurrence("rec_1", "2027-01-15T08:00", NOW + HOUR, "revA", null, 0L, NOW + 1000L);
+        check("skipping moves a pinned repeating alarm to its next ring and keeps it on",
+                pins.entry("rec_1").active && pins.computePinned(NOW + 1000L).get(1).atMs == NOW + 25 * HOUR
+                        && "2027-01-16T08:00".equals(pins.computePinned(NOW + 1000L).get(1).localKey));
+        pins.undoSkipOccurrence("rec_1", "2027-01-15T08:00", NOW + HOUR, NOW + 2000L);
+        check("undoing the skip shows the restored ring again",
+                "rec_1".equals(pins.computePinned(NOW + 2000L).get(0).alarmId) && pins.computePinned(NOW + 2000L).get(0).atMs == NOW + HOUR);
+        check("the ring fires", pins.decide("rec_1", "revA", PlanadayAlarmLedger.KIND_MAIN, NOW + HOUR, NOW + HOUR).fire);
+        check("after a ring the pin shows the following ring", pins.computePinned(NOW + HOUR + 1000L).stream()
+                .anyMatch(item -> "rec_1".equals(item.alarmId) && item.atMs == NOW + 25 * HOUR));
+        pins.skipOccurrence("once_2", "2027-01-15T11:00", NOW + 4 * HOUR, "revB", null, 0L, NOW + HOUR + 2000L);
+        check("a skipped one-time alarm has no ring ahead and is hidden, but stays pinned",
+                pins.computePinned(NOW + HOUR + 3000L).stream().noneMatch(item -> "once_2".equals(item.alarmId)) && pins.isPinned("once_2"));
+        check("unpin records the tap", pins.unpin("rec_1", NOW + HOUR + 4000L) && !pins.unpin("rec_1", NOW + HOUR + 4100L));
+        check("unpin hides only the pinned notification; the alarm keeps its schedule",
+                pins.computePinned(NOW + HOUR + 5000L).isEmpty() && pins.entry("rec_1").active
+                        && pins.nextAtMs(pins.entry("rec_1"), NOW + HOUR + 5000L) == NOW + 25 * HOUR
+                        && pins.pendingUnpins().containsKey("rec_1"));
+        pins.setPinned(Arrays.asList(new PlanadayAlarmLedger.Pin("rec_1", NOW - 10), new PlanadayAlarmLedger.Pin("once_2", NOW - 10)));
+        check("a planner request from before the unpin cannot restore it",
+                !pins.isPinned("rec_1") && pins.computePinned(NOW + HOUR + 6000L).isEmpty());
+        pins.setPinned(Collections.singletonList(new PlanadayAlarmLedger.Pin("once_2", NOW - 10)));
+        check("the planner acknowledging the unpin clears it", pins.pendingUnpins().isEmpty() && !pins.isPinned("rec_1"));
+        pins.setPinned(Arrays.asList(new PlanadayAlarmLedger.Pin("rec_1", NOW + HOUR + 7000L), new PlanadayAlarmLedger.Pin("once_2", NOW - 10)));
+        check("pinning again shows it again", pins.isPinned("rec_1") && pins.computePinned(NOW + HOUR + 7000L).size() == 1);
+        pins.unpin("rec_1", NOW + HOUR + 8000L);
+        pins.setPinned(Arrays.asList(new PlanadayAlarmLedger.Pin("rec_1", NOW + HOUR + 9000L), new PlanadayAlarmLedger.Pin("once_2", NOW - 10)));
+        check("a pin switched on in the planner after the tap wins", pins.isPinned("rec_1") && pins.pendingUnpins().isEmpty());
+        check("swiping the notification away hides that ring only", pins.dismissPin("rec_1", NOW + 25 * HOUR)
+                && pins.computePinned(NOW + HOUR + 10_000L).isEmpty() && pins.isPinned("rec_1"));
+        check("the following ring", pins.decide("rec_1", "revA", PlanadayAlarmLedger.KIND_MAIN, NOW + 25 * HOUR, NOW + 25 * HOUR).fire);
+        check("a swiped-away pin returns for the following ring", pins.computePinned(NOW + 25 * HOUR + 1000L).stream()
+                .anyMatch(item -> "rec_1".equals(item.alarmId) && item.atMs == NOW + 49 * HOUR));
+        File v4File = new File(dir, "ledger-v4.bin");
+        pins.dismissPin("rec_1", NOW + 49 * HOUR);
+        pins.unpin("once_2", NOW + 25 * HOUR + 2000L);
+        pins.write(v4File);
+        PlanadayAlarmLedger pinsReloaded = PlanadayAlarmLedger.read(v4File);
+        check("Format 4 keeps pins, unacknowledged unpins and dismissals across a restart or reboot",
+                !pinsReloaded.corrupt && pinsReloaded.isPinned("rec_1") && !pinsReloaded.isPinned("once_2")
+                        && pinsReloaded.pendingUnpins().get("once_2") == NOW + 25 * HOUR + 2000L
+                        && pinsReloaded.computePinned(NOW + 25 * HOUR + 3000L).isEmpty());
+        pinsReloaded.invalidate("rec_1", 50, "deleted", NOW + 25 * HOUR + 4000L);
+        pinsReloaded.dismissPin("rec_1", 1L);
+        pinsReloaded.rearm(false, true, TimeZone.getTimeZone("UTC"), NOW + 25 * HOUR + 5000L);
+        check("a deleted alarm is never shown as pinned, even after a reboot",
+                pinsReloaded.computePinned(NOW + 25 * HOUR + 5000L).isEmpty() && pinsReloaded.nextPinnedTransitionMs(NOW + 25 * HOUR + 5000L) == 0L);
+
+        // A Format 3 file from 5.1.7 is the Format 4 body without the pin tail (three empty lists)
+        PlanadayAlarmLedger beforePins = new PlanadayAlarmLedger();
+        beforePins.upcomingConfig.enabled = true;
+        beforePins.apply("account", 1, Collections.singletonList(new PlanadayAlarmLedger.Request("rec_1", "revA", false, pinOccs, p1)), NOW);
+        File v4Plain = new File(dir, "ledger-v4-plain.bin");
+        beforePins.write(v4Plain);
+        byte[] v4Bytes = Files.readAllBytes(v4Plain.toPath());
+        byte[] v3Body = Arrays.copyOfRange(v4Bytes, 20, v4Bytes.length - 12);
+        java.util.zip.CRC32 v3Crc = new java.util.zip.CRC32();
+        v3Crc.update(v3Body);
+        File v3Only = new File(dir, "ledger-v3-only.bin");
+        try (FileOutputStream fos = new FileOutputStream(v3Only)) {
+            java.io.DataOutputStream hdr = new java.io.DataOutputStream(fos);
+            hdr.writeInt(0x504C4131); // PLA1
+            hdr.writeInt(3); // FORMAT_V3
+            hdr.writeLong(v3Crc.getValue());
+            hdr.writeInt(v3Body.length);
+            hdr.write(v3Body);
+        }
+        PlanadayAlarmLedger upgradedV3 = PlanadayAlarmLedger.read(v3Only);
+        check("5.1.7 Format 3 ledger upgrades cleanly with nothing pinned",
+                !upgradedV3.corrupt && upgradedV3.initialized && upgradedV3.upcomingConfig.enabled
+                        && upgradedV3.nextAtMs(upgradedV3.entry("rec_1"), NOW) == NOW + HOUR
+                        && upgradedV3.computePinned(NOW).isEmpty() && upgradedV3.pendingUnpins().isEmpty());
+
         byte[] bytes = Files.readAllBytes(file.toPath());
         bytes[bytes.length - 3] ^= 0x55;
         try (FileOutputStream out = new FileOutputStream(file)) { out.write(bytes); }

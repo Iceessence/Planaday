@@ -45,7 +45,7 @@ describe('Prompt 2.4.1A1 shell top insets', () => {
   it('pins module headers directly under a sticky top bar when the document scrolls', () => {
     registerShellTopPart('top', bar(61, 'sticky'));
     registerShellTopPart('content', content('visible'));
-    expect(getShellTopInsets()).toEqual({ topHeight: 61, stickyTop: 61, scroll: 'document' });
+    expect(getShellTopInsets()).toEqual({ topHeight: 61, stickyTop: 61, scroll: 'document', timebarHeight: 0 });
     expect(variable('--dp-sticky-top')).toBe('61px');
     expect(variable('--dp-shell-top-height')).toBe('61px');
     expect(document.documentElement.dataset.shellScroll).toBe('document');
@@ -54,7 +54,7 @@ describe('Prompt 2.4.1A1 shell top insets', () => {
   it('pins module headers at the top of the content when the content scrolls (bottom mini player)', () => {
     registerShellTopPart('top', bar(61, 'sticky'));
     registerShellTopPart('content', content('auto'));
-    expect(getShellTopInsets()).toEqual({ topHeight: 61, stickyTop: 0, scroll: 'content' });
+    expect(getShellTopInsets()).toEqual({ topHeight: 61, stickyTop: 0, scroll: 'content', timebarHeight: 0 });
     expect(variable('--dp-sticky-top')).toBe('0px');
     expect(document.documentElement.dataset.shellScroll).toBe('content');
   });
@@ -62,7 +62,23 @@ describe('Prompt 2.4.1A1 shell top insets', () => {
   it('uses no offset when the top bar scrolls away with the page', () => {
     registerShellTopPart('top', bar(61, 'static'));
     registerShellTopPart('content', content('visible'));
-    expect(getShellTopInsets()).toEqual({ topHeight: 0, stickyTop: 0, scroll: 'document' });
+    expect(getShellTopInsets()).toEqual({ topHeight: 0, stickyTop: 0, scroll: 'document', timebarHeight: 0 });
+  });
+
+  it('publishes the Time Suite bar height, and zero once the bar is removed (OWNER-FIX-06)', () => {
+    registerShellTopPart('top', bar(61, 'sticky'));
+    registerShellTopPart('content', content('visible'));
+    // The bar sits in normal flow under the top bar, so it never changes where sticky headers pin.
+    const timebar = bar(48, 'static');
+    registerShellTopPart('timebar', timebar);
+    expect(getShellTopInsets()).toMatchObject({ stickyTop: 61, timebarHeight: 48 });
+    expect(variable('--dp-shell-timebar-height')).toBe('48px');
+    expect(document.documentElement.dataset.shellTimebar).toBe('shown');
+    registerShellTopPart('timebar', null);
+    timebar.remove();
+    expect(getShellTopInsets()).toMatchObject({ stickyTop: 61, timebarHeight: 0 });
+    expect(variable('--dp-shell-timebar-height')).toBe('0px');
+    expect(document.documentElement.dataset.shellTimebar).toBe('none');
   });
 
   it('follows a scroll-model change when the bottom shell changes', () => {

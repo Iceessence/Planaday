@@ -28,6 +28,10 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
     public static final String ACTION_SKIP_OCCURRENCE = "com.dayplana.planner.NATIVE_ALARM_SKIP_OCCURRENCE";
     public static final String ACTION_ADVANCE_REMINDER = "com.dayplana.planner.NATIVE_ALARM_ADVANCE_REMINDER";
     public static final String ACTION_UPCOMING_REFRESH = "com.dayplana.planner.NATIVE_ALARM_UPCOMING_REFRESH";
+    /** Prompt 2.4.1A1: Unpin in a pinned alarm notification. Changes only that notification pin. */
+    public static final String ACTION_UNPIN_NOTIFICATION = "com.dayplana.planner.NATIVE_ALARM_UNPIN_NOTIFICATION";
+    /** Prompt 2.4.1A1: a pinned alarm notification was swiped away. The pin stays for the following ring. */
+    public static final String ACTION_PIN_DISMISSED = "com.dayplana.planner.NATIVE_ALARM_PIN_DISMISSED";
 
     private static volatile PowerManager.WakeLock handoffWakeLock = null;
 
@@ -65,6 +69,25 @@ public class PlanadayAlarmReceiver extends BroadcastReceiver {
 
         if (ACTION_UPCOMING_REFRESH.equals(action)) {
             PlanadayAlarmScheduler.refreshUpcoming(context);
+            return;
+        }
+
+        if (ACTION_UNPIN_NOTIFICATION.equals(action)) {
+            if (alertId.isEmpty()) return;
+            try {
+                if (PlanadayAlarmScheduler.unpinNotification(context, alertId, receiverWallMs)) {
+                    PlanadayAlarmAudioPlugin.dispatchUnpinEvent(alertId, receiverWallMs);
+                }
+            } catch (IOException ignored) {
+                // Ledger save failed: the notification stays truthful and the planner still owns the pin.
+                PlanadayAlarmScheduler.refreshUpcoming(context);
+            }
+            return;
+        }
+
+        if (ACTION_PIN_DISMISSED.equals(action)) {
+            long occurrence = intent.getLongExtra(PlanadayAlarmAudioService.EXTRA_OCCURRENCE, 0L);
+            if (!alertId.isEmpty() && occurrence > 0L) PlanadayAlarmScheduler.dismissPin(context, alertId, occurrence);
             return;
         }
 

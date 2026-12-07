@@ -46,9 +46,19 @@ final class PlanadayAlarmScheduler {
     static synchronized PlanadayAlarmLedger.Plan apply(Context context, String scope, long seq,
             List<PlanadayAlarmLedger.Request> requests, List<String> knownIds, Set<String> runningTimers,
             PlanadayAlarmLedger.UpcomingConfig upcomingConfig) throws IOException {
+        return apply(context, scope, seq, requests, knownIds, runningTimers, upcomingConfig, null);
+    }
+
+    /** With pins null the pinned set is left as it is (a planner that sends none); an empty list unpins everything. */
+    static synchronized PlanadayAlarmLedger.Plan apply(Context context, String scope, long seq,
+            List<PlanadayAlarmLedger.Request> requests, List<String> knownIds, Set<String> runningTimers,
+            PlanadayAlarmLedger.UpcomingConfig upcomingConfig, List<PlanadayAlarmLedger.Pin> pins) throws IOException {
         PlanadayAlarmLedger ledger = ledger(context);
         if (upcomingConfig != null) {
             ledger.upcomingConfig = upcomingConfig;
+        }
+        if (pins != null) {
+            ledger.setPinned(pins);
         }
         long nowMs = System.currentTimeMillis();
         PlanadayAlarmLedger.Plan plan = ledger.apply(scope, seq, requests, nowMs, runningTimers);
@@ -150,6 +160,21 @@ final class PlanadayAlarmScheduler {
         if (entry == null) return;
         String localKey = PlanadayAlarmLedger.localKeyForEpoch(entry, occAtMs);
         PlanadayUpcomingAlarmNotifier.showAdvanceReminder(context, ledger, entry, occAtMs, localKey, nowMs);
+    }
+
+    /** Prompt 2.4.1A1: Unpin tapped in a notification. Returns false when the alarm was not pinned. */
+    static synchronized boolean unpinNotification(Context context, String alarmId, long nowMs) throws IOException {
+        PlanadayAlarmLedger ledger = ledger(context);
+        boolean changed = ledger.unpin(alarmId, nowMs);
+        if (changed) save(context, ledger);
+        PlanadayUpcomingAlarmNotifier.refresh(context, ledger, nowMs);
+        return changed;
+    }
+
+    /** Prompt 2.4.1A1: a pinned notification was swiped away. It is not posted again for the same ring. */
+    static synchronized void dismissPin(Context context, String alarmId, long occAtMs) {
+        PlanadayAlarmLedger ledger = ledger(context);
+        if (ledger.dismissPin(alarmId, occAtMs)) saveQuietly(context, ledger);
     }
 
     static synchronized void refreshUpcoming(Context context) {

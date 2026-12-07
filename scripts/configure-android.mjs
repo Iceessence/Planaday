@@ -191,6 +191,8 @@ if (!manifest.includes('PlanadayAlarmReceiver')) {
                 <action android:name="com.dayplana.planner.NATIVE_ALARM_SKIP_OCCURRENCE" />
                 <action android:name="com.dayplana.planner.NATIVE_ALARM_ADVANCE_REMINDER" />
                 <action android:name="com.dayplana.planner.NATIVE_ALARM_UPCOMING_REFRESH" />
+                <action android:name="com.dayplana.planner.NATIVE_ALARM_UNPIN_NOTIFICATION" />
+                <action android:name="com.dayplana.planner.NATIVE_ALARM_PIN_DISMISSED" />
             </intent-filter>
         </receiver>`);
 }
@@ -490,6 +492,18 @@ public class MainActivity extends BridgeActivity {
                     )
                 );
             }
+        }
+        // Prompt 2.4.1A1: View alarm in a pinned alarm notification, and the pinned group summary. The alarm ID only
+        // travels through the plugin's pending route, never into script text.
+        if ("open_alarm".equals(action)) {
+            String alarmId = intent.getStringExtra("planaday_alarm_id");
+            intent.removeExtra("planaday_action");
+            intent.removeExtra("planaday_alarm_id");
+            PlanadayAlarmAudioPlugin.openAlarmRoute(alarmId);
+        }
+        if ("open_pinned_alarms".equals(action)) {
+            intent.removeExtra("planaday_action");
+            PlanadayAlarmAudioPlugin.openAlarmRoute(null);
         }
         if ("quick_rate_music".equals(action)) {
             PlanadayMediaPlugin.emitCustomAction("journal");

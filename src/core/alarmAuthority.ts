@@ -12,7 +12,11 @@ import {
 } from './alarmSchedule';
 import { resolveAudioStreamForCategory } from './audioCoordinator';
 import { alarmVolumePercent } from './alarmVolume';
-import { blobToArrayBuffer, db, DEFAULT_AUDIO_ROUTING_PREFS, getOrInitSettings } from './db';
+import { applyNativeUnpins, normalizeAlarmPins, pruneAlarmPins, type NativeUnpin } from './alarmPins';
+import {
+  blobToArrayBuffer, db, DEFAULT_AUDIO_ROUTING_PREFS, getDevicePrefs, getOrInitSettings, subscribeDevicePrefs, updateDevicePrefs,
+  type DeviceLocalPrefs,
+} from './db';
 import { cancelNativeNotification, scheduleNativeNotification } from './nativeAlarms';
 import { isRecordVisibleForProfile } from './recordVisibility';
 import { recordRenderIssue } from './recordValidation';
@@ -33,6 +37,12 @@ export interface AlarmDiagnosticsState {
   pendingRetry: boolean;
   degraded: string[];
   inexactAlarms: string[];
+  /**
+   * Prompt 2.4.1A1: whether Android lets Planaday show pinned alarm notifications (null until Android has answered, or
+   * on a device without them), and which alarms it shows right now.
+   */
+  pinnedNotificationsAllowed: boolean | null;
+  pinnedNotificationIds: string[];
 }
 
 interface NativeAlarmRequest {
@@ -105,12 +115,16 @@ interface NativeAlarmScheduler {
     /** Countdown timers that may still ring. Android stops any other timer it holds. */
     timerIds: string[];
     upcomingConfig?: NativeUpcomingConfig;
+    /** Prompt 2.4.1A1: the alarms pinned to notifications on this device, with when each pin was switched on. */
+    pinnedAlarms?: Array<{ alarmId: string; sinceMs: number }>;
   }) => Promise<{
     ok: boolean;
     results?: Array<{ alarmId: string; armed: boolean; exact?: boolean; scheduleApi?: string; atMs?: number; error?: string }>;
     fired?: Array<{ alarmId: string; revision: string; atMs: number }>;
     pendingSkips?: NativePendingSkip[];
     snoozes?: Array<{ alarmId: string; atMs: number }>;
+    pendingUnpins?: NativeUnpin[];
+    pinnedNotifications?: { allowed: boolean; shown: string[] };
   }>;
   skipAlarmOccurrence?: (opts: { alarmId: string; localKey: string; atMs: number; revision?: string }) => Promise<{ ok: boolean; alreadySkipped?: boolean; reason?: string }>;
   undoSkipAlarmOccurrence?: (opts: { alarmId: string; localKey: string; atMs: number }) => Promise<{ ok: boolean; reason?: string }>;
@@ -218,7 +232,10 @@ export async function canAlarmRingNow(alarmId: string): Promise<LifeRecord | nul
 const listeners = new Set<() => void>();
 const snoozeListeners = new Set<() => void>();
 let nativeSnoozes = new Map<string, number>();
-let diagnostics: AlarmDiagnosticsState = { lastAttemptAt: null, lastSuccessAt: null, lastError: null, pendingRetry: false, degraded: [], inexactAlarms: [] };
+let diagnostics: AlarmDiagnosticsState = {
+  lastAttemptAt: null, lastSuccessAt: null, lastError: null, pendingRetry: false, degraded: [], inexactAlarms: [],
+  pinnedNotificationsAllowed: null, pinnedNotificationIds: [],
+};
 const cachedNativeSounds = new Set<string>();
 
 export function getNativeAlarmSnoozes(): Map<string, number> {
@@ -331,8 +348,9 @@ async function runReconcile(): Promise<void> {
   try {
     // Take the sequence first. A deletion that lands after this point gets a higher number and wins.
     const seq = nextSeq();
-    const [settings, records, conflicts, timers] = await Promise.all([getOrInitSettings(),
-      db.records.where('type').equals('alarm').toArray(), conflictedAlarmIds(), db.records.where('type').equals('timer').toArray()]);
+    const [settings, records, conflicts, timers, devicePrefs] = await Promise.all([getOrInitSettings(),
+      db.records.where('type').equals('alarm').toArray(), conflictedAlarmIds(), db.records.where('type').equals('timer').toArray(),
+      getDevicePrefs()]);
     const now = new Date();
     const routing = { ...DEFAULT_AUDIO_ROUTING_PREFS, ...(settings.notificationPrefs.audioRouting ?? {}) };
     const alarms: NativeAlarmRequest[] = [];
@@ -395,14 +413,24 @@ async function runReconcile(): Promise<void> {
       notifyAlarms: Boolean(settings.notificationPrefs.notifyAlarms),
       use24Hour: settings.timeFormat === '24h',
     };
+    const pinnedAlarms = notificationPinsFor(devicePrefs, new Set(records.map(record => record.id)));
+    lastPinSignature = pinSignature(devicePrefs);
     const result = await withTimeout(plugin.reconcileAlarms({
-      scope: db.name, seq, alarms, knownIds: records.map(record => record.id), timerIds, upcomingConfig,
+      scope: db.name, seq, alarms, knownIds: records.map(record => record.id), timerIds, upcomingConfig, pinnedAlarms,
     }));
     await reconcileNotifications([], now);
     if (Array.isArray(result.snoozes)) {
       replaceNativeSnoozes(result.snoozes, now.getTime());
     }
     const ingestedSkips = await ingestNativePendingSkips(result.pendingSkips ?? [], records);
+    // An Unpin tapped in a notification becomes this device's preference; the next request acknowledges it.
+    if (Array.isArray(result.pendingUnpins) && result.pendingUnpins.length) await ingestNativeUnpins(result.pendingUnpins);
+    if (result.pinnedNotifications) {
+      publish({
+        pinnedNotificationsAllowed: Boolean(result.pinnedNotifications.allowed),
+        pinnedNotificationIds: Array.isArray(result.pinnedNotifications.shown) ? result.pinnedNotifications.shown.filter(id => typeof id === 'string') : [],
+      });
+    }
     await recordCompletedOnce(result.fired ?? [], records);
     if (ingestedSkips > 0) again = true;
     retryIndex = 0;
@@ -425,6 +453,57 @@ function scheduleRetry(error: unknown) {
   publish({ lastError: error instanceof Error ? error.message : 'Alarm update failed.', pendingRetry: true });
   if (retry) clearTimeout(retry);
   retry = setTimeout(() => { retry = null; void reconcileAlarms(); }, delay);
+}
+
+/** The notification pins sent to Android: only alarms that still exist in this workspace. */
+function notificationPinsFor(prefs: DeviceLocalPrefs, existing: ReadonlySet<string>): Array<{ alarmId: string; sinceMs: number }> {
+  const pins = normalizeAlarmPins(prefs.alarmPins);
+  return Object.entries(pins)
+    .filter(([alarmId, pin]) => pin.notification && existing.has(alarmId))
+    .map(([alarmId, pin]) => ({ alarmId, sinceMs: pin.notificationAtMs }));
+}
+
+/** Changes whenever a notification pin is switched, so a change reaches Android without touching any alarm. */
+function pinSignature(prefs: DeviceLocalPrefs): string {
+  const pins = normalizeAlarmPins(prefs.alarmPins);
+  return Object.entries(pins).filter(([, pin]) => pin.notification)
+    .map(([alarmId, pin]) => alarmId + '@' + pin.notificationAtMs).sort().join('|');
+}
+
+let lastPinSignature: string | null = null;
+let stopFollowingPins: (() => void) | null = null;
+
+/** Records Unpin taps made in Android notifications (the later change wins). Returns how many pins changed. */
+export async function ingestNativeUnpins(unpins: readonly NativeUnpin[]): Promise<number> {
+  let changed = 0;
+  await updateDevicePrefs(current => {
+    const before = normalizeAlarmPins(current.alarmPins);
+    const after = applyNativeUnpins(before, unpins);
+    if (after === before) return current;
+    changed = Object.keys(before).filter(id => before[id].notification && !after[id]?.notification).length;
+    return { ...current, alarmPins: { ...after } };
+  });
+  return changed;
+}
+
+/**
+ * Forgets the pins of alarms that no longer exist (deleted permanently or purged from Trash). An alarm in Trash keeps
+ * its pin until it is purged, so restoring it from Trash restores the pin.
+ */
+export async function pruneDeletedAlarmPins(): Promise<number> {
+  const prefs = await getDevicePrefs();
+  const pins = normalizeAlarmPins(prefs.alarmPins);
+  if (Object.keys(pins).length === 0) return 0;
+  const existing = new Set((await db.records.where('type').equals('alarm').primaryKeys()) as string[]);
+  let removed = 0;
+  await updateDevicePrefs(current => {
+    const before = normalizeAlarmPins(current.alarmPins);
+    const after = pruneAlarmPins(before, existing);
+    if (after === before) return current;
+    removed = Object.keys(before).length - Object.keys(after).length;
+    return { ...current, alarmPins: { ...after } };
+  });
+  return removed;
 }
 
 /** Persists native "Skip this one" actions performed while the WebView was closed into IndexedDB records. */
@@ -655,6 +734,13 @@ function stillRunnable(record: LifeRecord | null): boolean {
  */
 export function startAlarmAuthority(): void {
   registerAlarmChangeHook(followAlarmChanges);
+  // Prompt 2.4.1A1: switching a notification pin (here or in a notification) reaches Android at once. Starting again
+  // replaces the earlier subscription instead of adding a second one.
+  stopFollowingPins?.();
+  stopFollowingPins = subscribeDevicePrefs(prefs => {
+    if (lastPinSignature !== null && pinSignature(prefs) !== lastPinSignature) void reconcileAlarms();
+  });
+  void pruneDeletedAlarmPins().catch(() => undefined);
 }
 
 async function followAlarmChanges(changes: AlarmChange[], stored: boolean): Promise<void> {
@@ -676,6 +762,7 @@ async function followAlarmChanges(changes: AlarmChange[], stored: boolean): Prom
     const { scheduleDebouncedSync } = await import('./sync');
     scheduleDebouncedSync(250); // Other devices should learn about a cancellation quickly.
   }
+  if (changes.some(change => change.before?.type === 'alarm' && !change.after)) void pruneDeletedAlarmPins().catch(() => undefined);
   if (changes.some(change => (change.before ?? change.after)?.type === 'alarm')) void reconcileAlarms();
 }
 
@@ -773,5 +860,9 @@ export function __resetAlarmAuthorityForTests(): void {
   again = false;
   cachedNativeSounds.clear();
   nativeSnoozes.clear();
-  diagnostics = { lastAttemptAt: null, lastSuccessAt: null, lastError: null, pendingRetry: false, degraded: [], inexactAlarms: [] };
+  diagnostics = {
+    lastAttemptAt: null, lastSuccessAt: null, lastError: null, pendingRetry: false, degraded: [], inexactAlarms: [],
+    pinnedNotificationsAllowed: null, pinnedNotificationIds: [],
+  };
+  lastPinSignature = null;
 }

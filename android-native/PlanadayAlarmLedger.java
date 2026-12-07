@@ -47,12 +47,17 @@ final class PlanadayAlarmLedger {
     private static final int MAGIC = 0x504C4131; // PLA1
     private static final int FORMAT_V1 = 1;
     private static final int FORMAT_V2 = 2;
-    private static final int FORMAT = 3;
+    private static final int FORMAT_V3 = 3;
+    /** Format 4 (5.1.8) appends the alarms pinned to notifications, unacknowledged Unpin taps and dismissed pins. */
+    private static final int FORMAT = 4;
     private static final int MAX_EVENTS = 60;
     private static final int MAX_FIRED = 24;
     private static final int MAX_TIMING_SAMPLES = 30;
     private static final int MAX_SKIPS_PER_ENTRY = 64;
     private static final int MAX_PENDING_SKIPS = 64;
+    static final int MAX_PINNED = 100;
+    /** Within this long of the ring, a pinned notification counts down live; further out it shows the date and time. */
+    static final long PIN_COUNTDOWN_MS = 24L * 60 * 60 * 1000;
 
     static final class Occurrence {
         final long atMs;
@@ -105,6 +110,21 @@ final class PlanadayAlarmLedger {
             this.skippedAtMs = skippedAtMs;
             this.revision = revision == null ? "" : revision;
             this.kind = kind == null ? KIND_MAIN : kind;
+        }
+    }
+
+    /**
+     * An alarm the planner asked to show as a pinned notification on this device (Prompt 2.4.1A1, OWNER-FIX-05). The
+     * pin follows the alarm definition: each refresh shows its next ring. `sinceMs` is when the pin was last switched
+     * on, so an Unpin tapped later wins and an Unpin tapped earlier does not.
+     */
+    static final class Pin {
+        final String alarmId;
+        final long sinceMs;
+
+        Pin(String alarmId, long sinceMs) {
+            this.alarmId = alarmId == null ? "" : alarmId;
+            this.sinceMs = sinceMs;
         }
     }
 
@@ -296,9 +316,99 @@ final class PlanadayAlarmLedger {
     private final List<Event> events = new ArrayList<>();
     private final List<TimingSample> timingSamples = new ArrayList<>();
     private final List<PendingSkip> pendingSkips = new ArrayList<>();
+    private final Map<String, Long> pinned = new LinkedHashMap<>();
+    /** Unpin taps the planner has not acknowledged yet: alarm ID to tap time. */
+    private final Map<String, Long> pendingUnpins = new LinkedHashMap<>();
+    /** Pinned notifications swiped away: alarm ID to the ring they showed. They return for the following ring. */
+    private final Map<String, Long> dismissedPins = new LinkedHashMap<>();
 
     List<PendingSkip> pendingSkips() {
         return pendingSkips;
+    }
+
+    Map<String, Long> pendingUnpins() {
+        return pendingUnpins;
+    }
+
+    boolean isPinned(String alarmId) {
+        return pinned.containsKey(alarmId) && !pendingUnpins.containsKey(alarmId);
+    }
+
+    /**
+     * Replaces the pinned set with the planner's. An Unpin tap stays in force until the planner has seen it: it ends
+     * when the planner stops sending the pin, or sends a pin switched on again after the tap.
+     */
+    void setPinned(List<Pin> incoming) {
+        Map<String, Long> next = new LinkedHashMap<>();
+        if (incoming != null) {
+            for (Pin pin : incoming) {
+                if (pin == null || pin.alarmId.isEmpty() || next.size() >= MAX_PINNED) continue;
+                next.put(pin.alarmId, Math.max(0L, pin.sinceMs));
+            }
+        }
+        pendingUnpins.entrySet().removeIf(item -> {
+            Long since = next.get(item.getKey());
+            return since == null || since > item.getValue();
+        });
+        dismissedPins.keySet().retainAll(next.keySet());
+        pinned.clear();
+        pinned.putAll(next);
+    }
+
+    /** Records an Unpin tapped in a notification. The alarm, its schedule and its reminders are not touched. */
+    boolean unpin(String alarmId, long nowMs) {
+        if (alarmId == null || !pinned.containsKey(alarmId) || pendingUnpins.containsKey(alarmId)) return false;
+        pendingUnpins.put(alarmId, nowMs);
+        dismissedPins.remove(alarmId);
+        log(nowMs, alarmId, "unpin", "notification");
+        return true;
+    }
+
+    /** Records that the pinned notification showing the ring at `atMs` was swiped away. The pin itself stays. */
+    boolean dismissPin(String alarmId, long atMs) {
+        if (alarmId == null || !pinned.containsKey(alarmId) || atMs <= 0L) return false;
+        dismissedPins.put(alarmId, atMs);
+        return true;
+    }
+
+    /**
+     * The pinned alarms to show now, in the order they ring: active alarms with a ring ahead, not unpinned, and not
+     * swiped away for that same ring. A deleted, disabled or finished alarm has no ring ahead and is never shown.
+     */
+    List<UpcomingItem> computePinned(long nowMs) {
+        List<UpcomingItem> items = new ArrayList<>();
+        for (Map.Entry<String, Long> pin : pinned.entrySet()) {
+            String alarmId = pin.getKey();
+            if (pendingUnpins.containsKey(alarmId)) continue;
+            Entry entry = entries.get(alarmId);
+            if (entry == null || !entry.active || TYPE_TIMER.equals(entry.entryType)) continue;
+            long atMs = nextAtMs(entry, nowMs);
+            if (atMs <= 0L) continue;
+            Long dismissed = dismissedPins.get(alarmId);
+            if (dismissed != null && dismissed == atMs) continue;
+            boolean snoozed = atMs == entry.snoozeAtMs;
+            String localKey = snoozed ? "snooze:" + atMs : localKeyForEpoch(entry, atMs);
+            if (localKey.isEmpty()) localKey = Long.toString(atMs);
+            String title = entry.param("plainTitle", entry.param("title", "Planaday Alarm"));
+            if (title.startsWith("⏰ ")) title = title.substring(2).trim();
+            items.add(new UpcomingItem(alarmId, title, localKey, atMs, entry.revision, snoozed,
+                    entry.param("repeatSummary", ""), entry.param("profile", "")));
+        }
+        items.sort((a, b) -> {
+            int cmp = Long.compare(a.atMs, b.atMs);
+            return cmp != 0 ? cmp : a.alarmId.compareTo(b.alarmId);
+        });
+        return items;
+    }
+
+    /** Next instant a pinned notification must change: its ring passes, or it comes within the live countdown. */
+    long nextPinnedTransitionMs(long nowMs) {
+        long best = 0L;
+        for (UpcomingItem item : computePinned(nowMs)) {
+            long cand = item.atMs - PIN_COUNTDOWN_MS > nowMs ? item.atMs - PIN_COUNTDOWN_MS : item.atMs;
+            if (cand > nowMs && (best == 0L || cand < best)) best = cand;
+        }
+        return best;
     }
 
     Collection<Entry> entries() {
@@ -1011,7 +1121,7 @@ final class PlanadayAlarmLedger {
         return epoch;
     }
 
-    // Storage. One checksummed file written to a temporary name first. Supports reading Format 1 and Format 2.
+    // Storage. One checksummed file written to a temporary name first. Reads Formats 1 to 4 and writes Format 4.
 
     static PlanadayAlarmLedger read(File file) {
         PlanadayAlarmLedger ledger = new PlanadayAlarmLedger();
@@ -1022,7 +1132,7 @@ final class PlanadayAlarmLedger {
             DataInputStream header = new DataInputStream(new ByteArrayInputStream(bytes));
             if (header.readInt() != MAGIC) throw new IOException("magic");
             int format = header.readInt();
-            if (format != FORMAT_V1 && format != FORMAT_V2 && format != FORMAT) throw new IOException("format");
+            if (format != FORMAT_V1 && format != FORMAT_V2 && format != FORMAT_V3 && format != FORMAT) throw new IOException("format");
             long checksum = header.readLong();
             int length = header.readInt();
             if (length < 0 || length != header.available()) throw new IOException("length");
@@ -1165,7 +1275,25 @@ final class PlanadayAlarmLedger {
             out.writeUTF(ps.revision);
             out.writeUTF(ps.kind);
         }
+        // Format 4 tail: pinned alarms, unacknowledged Unpin taps and swiped-away pinned notifications
+        writeStampMap(out, pinned);
+        writeStampMap(out, pendingUnpins);
+        writeStampMap(out, dismissedPins);
         out.flush();
+    }
+
+    private static void writeStampMap(DataOutputStream out, Map<String, Long> values) throws IOException {
+        out.writeInt(values.size());
+        for (Map.Entry<String, Long> item : values.entrySet()) {
+            out.writeUTF(item.getKey());
+            out.writeLong(item.getValue());
+        }
+    }
+
+    private static void readStampMap(DataInputStream in, Map<String, Long> values) throws IOException {
+        int count = in.readInt();
+        if (count < 0 || count > MAX_PINNED * 4) throw new IOException("pins");
+        for (int i = 0; i < count; i++) values.put(in.readUTF(), in.readLong());
     }
 
     private void readBody(DataInputStream in, int format) throws IOException {
@@ -1197,9 +1325,9 @@ final class PlanadayAlarmLedger {
             readLongs(in, entry.due);
             readLongs(in, entry.fired);
             readLongs(in, entry.armedMain);
-            if (format >= FORMAT) readLongs(in, entry.armedAdvance);
+            if (format >= FORMAT_V3) readLongs(in, entry.armedAdvance);
             entry.armedSnooze = in.readLong();
-            if (format >= FORMAT) {
+            if (format >= FORMAT_V3) {
                 int skipCount = in.readInt();
                 for (int j = 0; j < skipCount; j++) entry.skippedLocals.put(in.readUTF(), in.readLong());
             }
@@ -1240,7 +1368,7 @@ final class PlanadayAlarmLedger {
                 timingSamples.add(sample);
             }
         }
-        if (format >= FORMAT) {
+        if (format >= FORMAT_V3) {
             upcomingConfig.enabled = in.readBoolean();
             upcomingConfig.windowHours = in.readInt();
             upcomingConfig.showActions = in.readBoolean();
@@ -1255,6 +1383,11 @@ final class PlanadayAlarmLedger {
             for (int i = 0; i < psCount; i++) {
                 pendingSkips.add(new PendingSkip(in.readUTF(), in.readUTF(), in.readLong(), in.readLong(), in.readUTF(), in.readUTF()));
             }
+        }
+        if (format >= FORMAT) {
+            readStampMap(in, pinned);
+            readStampMap(in, pendingUnpins);
+            readStampMap(in, dismissedPins);
         }
     }
 
