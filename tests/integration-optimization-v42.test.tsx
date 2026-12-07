@@ -113,7 +113,8 @@ describe('Planaday v4.2.0 Integrated Verification, Performance & Security Suite'
 
       expect(toastRenders).toBeGreaterThan(baselineToastRenders);
       expect(syncRenders).toBeGreaterThanOrEqual(baselineSyncRenders);
-      expect(container.querySelector('[data-testid="toast-count"]')?.textContent).toBe('4'); // bounded to max 4 visible toasts
+      // Prompt 2.4.1A1 (OWNER-FIX-03): at most two notifications outside Phone (the owner's bound; it was four).
+      expect(container.querySelector('[data-testid="toast-count"]')?.textContent).toBe('2');
       // Core AppContext consumers MUST NOT re-render for toast bursts or sync activity updates!
       expect(coreRenders).toBe(baselineCoreRenders);
     } finally {

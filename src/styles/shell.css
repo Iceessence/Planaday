@@ -564,12 +564,16 @@ dialog.dp-dialog.sheet .dp-dialog-footer {
   transform: translateX(-50%);
 }
 
-/* --- In-App Undo Toast Stack (Top-Layer Popover with Chrome 74 fixed fallback) --- */
+/* --- In-App Undo Toast Stack (Top-Layer Popover with Chrome 74 fixed fallback) ---
+   Prompt 2.4.1A1 (OWNER-FIX-03): the region itself takes no taps (only the notifications do), sits above the
+   on-screen keyboard, beside or above the floating action button, and moves to the top while a modal sheet or dialog
+   is open on a phone so it never covers the sheet's actions. No animation, so reduced motion is respected. */
 .dp-toast-stack {
   position: fixed;
   inset: auto;
-  bottom: 20px;
+  bottom: calc(max(20px, var(--dp-keyboard-inset, 0px) + 8px));
   inset-inline-end: 20px;
+  pointer-events: none;
   margin: 0;
   padding: 0;
   border: 0;
@@ -591,6 +595,7 @@ dialog.dp-dialog.sheet .dp-dialog-footer {
 }
 
 .dp-toast {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -609,8 +614,18 @@ dialog.dp-dialog.sheet .dp-dialog-footer {
   border: none;
   border-radius: 6px;
   padding: 4px 10px;
+  min-height: 32px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.dp-toast .dp-toast-dismiss {
+  background: transparent;
+  color: inherit;
+  opacity: 0.8;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
 }
 
 /* --- Responsive Master/Detail & Studio Split Panes (Notes, Recipes, Files, Projects, Photos, Books, Code, Decks) --- */
@@ -1040,9 +1055,39 @@ dialog.dp-dialog.sheet .dp-dialog-footer {
   }
 
   :root:not([data-mobile-layout='desktop_zoom']) .dp-toast-stack {
-    bottom: calc(var(--dp-shell-bottom-inset, calc(68px + env(safe-area-inset-bottom))) + 16px);
+    bottom: calc(var(--dp-shell-bottom-inset, calc(68px + env(safe-area-inset-bottom))) + 14px);
     inset-inline: 12px;
     max-width: none;
+  }
+
+  /* Beside a round floating action button (54px at 16px from the edge), level with it. */
+  :root:not([data-mobile-layout='desktop_zoom']):not([data-keyboard-inset='true']):has(.dp-mobile-fab, .dp-phone-fab) .dp-toast-stack {
+    inset-inline-end: calc(16px + 54px + 10px);
+  }
+
+  /* Above a labelled floating action button, which is too wide to sit beside. */
+  :root:not([data-mobile-layout='desktop_zoom']):not([data-keyboard-inset='true']):has(.dp-phone-fab.with-label) .dp-toast-stack {
+    inset-inline-end: 12px;
+    bottom: calc(var(--dp-shell-bottom-inset, calc(68px + env(safe-area-inset-bottom))) + 14px + 54px + 10px);
+  }
+
+  :root:not([data-mobile-layout='desktop_zoom'])[data-keyboard-inset='true'] .dp-toast-stack {
+    inset-inline: 12px;
+    bottom: calc(var(--dp-keyboard-inset, 0px) + 8px);
+  }
+
+  :root:not([data-mobile-layout='desktop_zoom']):has(dialog:modal) .dp-toast-stack {
+    inset-inline: 12px;
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    bottom: auto;
+  }
+
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-toast button {
+    min-height: 40px;
+  }
+
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-toast .dp-toast-dismiss {
+    min-width: 40px;
   }
 }
 

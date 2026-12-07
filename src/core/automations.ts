@@ -111,6 +111,8 @@ export interface AutomationTriggerContext {
   workspaceId?: string;
   profileId?: string | null;
   idempotencyKey?: string;
+  /** Prompt 2.4.1A1 (OWNER-FIX-03): the user action that triggered the rule; its writes join that action's undo. */
+  operationId?: string;
   dryRun?: boolean;
   _visitedRuleIds?: Set<string>;
   _depth?: number;
@@ -383,6 +385,7 @@ async function executeActionStep(
   const subject = context.subjectName || context.itemName || step.targetLabel || rule.payload.actionTargetLabel || 'Item';
   const dryRun = Boolean(context.dryRun);
   const scope = { workspaceId: rule.workspaceId, ownerProfileId: rule.ownerProfileId ?? null };
+  const writeOptions = context.operationId ? { operationId: context.operationId } : {};
   const recordsForRule = (type: RecordType) => db.records.where('[workspaceId+type]').equals([scope.workspaceId, type])
     .filter(record => !record.deletedAt && !isRecordReadOnly(record) &&
       (!record.ownerProfileId || record.ownerProfileId === scope.ownerProfileId)).toArray();
@@ -413,7 +416,7 @@ async function executeActionStep(
             store: 'Local Market',
             checked: false,
             sourceLabel: `Automation: ${rule.title}`,
-          }, scope);
+          }, scope, writeOptions);
         }
       }
       return { summary: `Adds "${itemName}" to Smart Grocery List`, navigateView: 'shopping' };
@@ -425,7 +428,8 @@ async function executeActionStep(
           'task',
           title,
           { subtasks: [], boardColumn: 'next', sourceProvenance: `automation:${rule.id}` },
-          { ...scope, doDate: todayIso, category: step.category || 'Automation', tags: ['automation'] }
+          { ...scope, doDate: todayIso, category: step.category || 'Automation', tags: ['automation'] },
+          writeOptions
         );
       }
       return { summary: `Creates task "${title}" for ${todayIso}`, navigateView: 'tasks' };
@@ -441,7 +445,8 @@ async function executeActionStep(
             'task',
             `Refill ${medName}`,
             { subtasks: [], boardColumn: 'next', sourceProvenance: `automation:${rule.id}` },
-            { ...scope, doDate: todayIso, dueDate: todayIso, priority: 'high', category: 'Health', tags: ['refill'] }
+            { ...scope, doDate: todayIso, dueDate: todayIso, priority: 'high', category: 'Health', tags: ['refill'] },
+            writeOptions
           );
         }
       }
@@ -482,7 +487,7 @@ async function executeActionStep(
           attachmentBlobIds: [],
           voiceMemoBlobIds: [],
           touchedDates: [todayIso],
-        }, scope);
+        }, scope, writeOptions);
       }
       return { summary: `Creates review note "${noteTitle}"`, navigateView: 'notes' };
     }
@@ -497,7 +502,7 @@ async function executeActionStep(
           await updateRecord<NotePayload>(existing.id, (c) => ({
             ...c,
             payload: { ...c.payload, content: `${c.payload.content || ''}\n${entryLine}`.trim() },
-          }));
+          }), writeOptions);
         } else {
           await createRecord<NotePayload>('note', logTitle, {
             notebookId: 'nb_personal',
@@ -507,7 +512,7 @@ async function executeActionStep(
             attachmentBlobIds: [],
             voiceMemoBlobIds: [],
             touchedDates: [todayIso],
-          }, scope);
+          }, scope, writeOptions);
         }
       }
       return { summary: `Logged "${subject}" in "${logTitle}"`, navigateView: 'notes' };

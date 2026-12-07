@@ -9,6 +9,7 @@ import { ModalDialog } from './ModalDialog';
 import { RelatedRecordsPanel } from './RelatedRecordsPanel';
 import { useOpenRecord } from './recordNavigation';
 import type { LifeRecord } from '../../core/types';
+import { completionKindOf, completionToast, newOperationId } from '../../core/completionFeedback';
 
 export const RecordInspector: React.FC = () => {
   const { inspectedRecordId, setInspectedRecordId, logicalToday, pushToast } = useApp();
@@ -42,8 +43,12 @@ export const RecordInspector: React.FC = () => {
                 type="button"
                 className="dp-btn dp-btn-sm dp-btn-primary"
                 onClick={async () => {
-                  await completeActionAtomically(record.id, { completedDateIso: logicalToday });
-                  pushToast(`Updated "${record.title}"`, { canUndo: true });
+                  const operationId = newOperationId();
+                  const completing = record.type === 'chore' || record.status !== 'done';
+                  const result = await completeActionAtomically(record.id, { completedDateIso: logicalToday, operationId });
+                  if (result && !result.ok) { pushToast('Could not complete this item. Try again.', { tone: 'warn' }); return; }
+                  const feedback = completionToast(completionKindOf(record.type), completing, operationId);
+                  pushToast(feedback.message, feedback.options);
                 }}
               >
                 {record.status === 'done' ? <RotateCcw size={13} /> : <Check size={13} />}

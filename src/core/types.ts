@@ -1225,6 +1225,12 @@ export interface UndoEntry {
   id: string;
   label: string;
   timestamp: string;
+  /**
+   * Prompt 2.4.1A1 (OWNER-FIX-03): the user action this entry belongs to. Follow-up writes of one action (for example
+   * an automation that a task completion triggers) share it, so the action's notification undoes exactly its own
+   * entries. Absent on entries written before 5.1.8 and on writes that name no operation.
+   */
+  operationId?: string;
   changes: Array<{
     recordId: string;
     before: LifeRecord | null;

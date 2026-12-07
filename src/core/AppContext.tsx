@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   createDefaultSettings,
@@ -34,10 +34,21 @@ import { computeGuardedTheme, THEME_PRESETS } from '../data/themes';
 import {
   batchApplyChanges,
   updateRecord,
+  MAX_UNDO_STEPS,
   performRedo,
   performUndo,
+  performUndoEntries,
   purgeExpiredTrash,
+  subscribeUndoStack,
 } from './repository';
+import {
+  DEFAULT_TOAST_LIMITS,
+  PHONE_TOAST_LIMITS,
+  ToastManager,
+  type ToastItem,
+  type ToastLimits,
+  type ToastOptions,
+} from './toastManager';
 import {
   getSyncState,
   runSyncCycle,
@@ -114,12 +125,8 @@ import type {
   SyncConflict,
 } from './types';
 
-export interface ToastItem {
-  id: string;
-  message: string;
-  canUndo?: boolean;
-  tone?: 'info' | 'warn' | 'danger' | 'ok';
-}
+// Prompt 2.4.1A1 (OWNER-FIX-03): toasts come from the one notification manager (toastManager.ts).
+export type { ToastItem, ToastOptions } from './toastManager';
 
 export interface RunningTimer {
   id: string;
@@ -209,7 +216,7 @@ interface AppContextValue {
   triggerSyncNow: () => Promise<void>;
   storageHealth: StorageHealth | null;
   toasts: ToastItem[];
-  pushToast: (message: string, opts?: { canUndo?: boolean; tone?: ToastItem['tone'] }) => void;
+  pushToast: (message: string, opts?: ToastOptions) => void;
   dismissToast: (id: string) => void;
   undo: () => Promise<void>;
   redo: () => Promise<void>;
@@ -279,11 +286,16 @@ const NATIVE_TIMER_LEAD_MS = 2500;
 const AppContext = createContext<AppContextValue | null>(null);
 const SyncStateContext = createContext<SyncStateSnapshot | null>(null);
 const ToastsListContext = createContext<ToastItem[]>([]);
-const ToastActionsContext = createContext<{
-  pushToast: (message: string, opts?: { canUndo?: boolean; tone?: ToastItem['tone'] }) => void;
+interface ToastActions {
+  pushToast: (message: string, opts?: ToastOptions) => void;
   dismissToast: (id: string) => void;
+  /** Undoes exactly the action (or batch) the notification reports. */
+  undoToast: (id: string) => Promise<void>;
+  pauseToast: (id: string) => void;
+  resumeToast: (id: string) => void;
   latestToastsRef: React.MutableRefObject<ToastItem[]>;
-} | null>(null);
+}
+const ToastActionsContext = createContext<ToastActions | null>(null);
 const EMPTY_RECORDS: LifeRecord[] = [];
 const EMPTY_CONFLICTS: SyncConflict[] = [];
 
@@ -307,24 +319,50 @@ function useStableRecordSlice<T extends LifeRecord>(items: T[]): T[] {
   return items;
 }
 
+/** Phone presentation, or the narrow mobile shell: one routine notification at a time. */
+function currentToastLimits(): ToastLimits {
+  if (typeof document === 'undefined') return DEFAULT_TOAST_LIMITS;
+  const root = document.documentElement;
+  if (root.dataset.presentation === 'phone') return PHONE_TOAST_LIMITS;
+  if (root.dataset.mobileLayout !== 'desktop_zoom' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(max-width: 860px)').matches) return PHONE_TOAST_LIMITS;
+  return DEFAULT_TOAST_LIMITS;
+}
+
 const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const managerRef = React.useRef<ToastManager | null>(null);
+  if (!managerRef.current) {
+    managerRef.current = new ToastManager({
+      getLimits: currentToastLimits,
+      undoEntries: (entryIds, label) => performUndoEntries(entryIds, label),
+      maxUndoEntries: MAX_UNDO_STEPS,
+      createId: () => createId('toast'),
+    });
+  }
+  const manager = managerRef.current;
+  const toasts = useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot);
   const latestToastsRef = React.useRef<ToastItem[]>(toasts);
   latestToastsRef.current = toasts;
 
-  const pushToast = useCallback((message: string, opts?: { canUndo?: boolean; tone?: ToastItem['tone'] }) => {
-    const id = createId('toast');
-    setToasts((prev) => [...prev.slice(-3), { id, message, canUndo: opts?.canUndo, tone: opts?.tone }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 5200);
-  }, []);
+  useEffect(() => {
+    const unsubscribe = subscribeUndoStack(manager.handleUndoStackEvent);
+    // A backgrounded app's timers may have been held back; expire what is overdue when it returns.
+    const onVisibility = () => { if (document.visibilityState === 'visible') manager.sweep(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [manager]);
 
-  const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
+  const pushToast = useCallback((message: string, opts?: ToastOptions) => { manager.push(message, opts); }, [manager]);
+  const dismissToast = useCallback((id: string) => manager.dismiss(id), [manager]);
+  const undoToast = useCallback(async (id: string) => { await manager.undo(id); }, [manager]);
 
-  const actions = useMemo(() => ({ pushToast, dismissToast, latestToastsRef }), [pushToast, dismissToast]);
+  const actions = useMemo<ToastActions>(
+    () => ({ pushToast, dismissToast, undoToast, pauseToast: manager.pause, resumeToast: manager.resume, latestToastsRef }),
+    [pushToast, dismissToast, undoToast, manager],
+  );
 
   return (
     <ToastActionsContext.Provider value={actions}>
@@ -1070,7 +1108,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         const e = prefs.quietHoursEnd;
         const inQuiet = s <= e ? cur >= s && cur < e : cur >= s || cur < e;
         if (inQuiet) {
-          pushToast(`🌙 (Quiet Hours) ${title}: ${body}`);
+          pushToast(`🌙 (Quiet Hours) ${title}: ${body}`, { priority: 'alert' });
           return;
         }
       }
@@ -1119,7 +1157,8 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
               : 'reminders';
       const formatted = formatNotificationContent(categoryId, title, body, prefs);
       fireLocalAlert(formatted.title, formatted.body, prefs.chimeStyle, { ...prefs, soundEnabled: false });
-      pushToast(`🔔 ${formatted.title}: ${formatted.body}`);
+      // Prompt 2.4.1A1 (OWNER-FIX-03): reminders outrank routine notifications and are never coalesced away.
+      pushToast(`🔔 ${formatted.title}: ${formatted.body}`, { priority: 'alert' });
     },
     [settings.notificationsEnabled, settings.notificationPrefs, pushToast]
   );
@@ -2234,7 +2273,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       navigate: (view) => setActiveView(view),
       startTimer: (label, durationSec, kind = 'countdown') => startCountdownTimer(label, durationSec, kind),
       notify: (title, body) => {
-        pushToast(`${title}: ${body}`);
+        pushToast(`${title}: ${body}`, { priority: 'alert' });
         void sendNativeImmediateNotification(title, body);
       },
     });
@@ -2596,4 +2635,11 @@ export function useSyncState(): SyncStateSnapshot {
 
 export function useToasts(): ToastItem[] {
   return useContext(ToastsListContext);
+}
+
+/** Prompt 2.4.1A1 (OWNER-FIX-03): notification actions for the notification region. */
+export function useToastActions(): ToastActions {
+  const actions = useContext(ToastActionsContext);
+  if (!actions) throw new Error('useToastActions must be used inside AppProvider');
+  return actions;
 }

@@ -14,7 +14,7 @@ import type {
 } from './types';
 import { pendingOperationIssue, preservedJson, proposeRecordRepair, recordRenderIssue } from './recordValidation';
 
-const MAX_UNDO_STEPS = 20;
+export const MAX_UNDO_STEPS = 20;
 const TRASH_RETENTION_DAYS = 30;
 const MAX_NOTE_REVISIONS = 25;
 
@@ -77,11 +77,55 @@ export interface SaveOptions {
   skipOutbox?: boolean;
   skipRevision?: boolean;
   revisionLabel?: string;
+  /** Prompt 2.4.1A1 (OWNER-FIX-03): the user action the write belongs to; stored on its undo entry. */
+  operationId?: string;
+  /** The undo entry's identifier, when the caller needs to name it (scoped undo). */
+  undoEntryId?: string;
 }
 
-async function pushUndoEntry(entry: UndoEntry): Promise<void> {
+// --- Prompt 2.4.1A1 (OWNER-FIX-03): undo stack events ---
+// The in-app notification manager binds each notification's Undo to the exact entries its action wrote, and hides the
+// Undo once a newer entry is on top. It learns about entries from these events. A write announces its entry as soon as
+// its own transaction has finished and before the write returns, so the caller's notification always follows it. (A
+// write nested in a larger transaction that later aborts may announce an entry that never became durable; the scoped
+// undo re-checks the stack and refuses.)
+
+export interface UndoStackTop { entryId: string; operationId: string | null }
+export type UndoStackEvent =
+  | { kind: 'push'; entryId: string; operationId: string | null; label: string; top: UndoStackTop }
+  | { kind: 'undo' | 'redo' | 'refresh'; top: UndoStackTop | null };
+
+const undoStackListeners = new Set<(event: UndoStackEvent) => void>();
+
+export function subscribeUndoStack(listener: (event: UndoStackEvent) => void): () => void {
+  undoStackListeners.add(listener);
+  return () => undoStackListeners.delete(listener);
+}
+
+function emitUndoStack(event: UndoStackEvent): void {
+  for (const listener of undoStackListeners) {
+    try { listener(event); } catch (error) { console.error('Undo stack listener failed', error); }
+  }
+}
+
+const topOf = (entry: UndoEntry | undefined): UndoStackTop | null =>
+  entry ? { entryId: entry.id, operationId: entry.operationId ?? null } : null;
+
+/** Re-reads the top of the undo stack and announces it, after a change that removed entries by other means. */
+export async function announceUndoStackTop(): Promise<void> {
+  emitUndoStack({ kind: 'refresh', top: topOf(await db.undoStack.orderBy('timestamp').last()) });
+}
+
+function announcePushed(entry: UndoEntry | null): void {
+  if (!entry) return;
+  const top = { entryId: entry.id, operationId: entry.operationId ?? null };
+  emitUndoStack({ kind: 'push', entryId: entry.id, operationId: top.operationId, label: entry.label, top });
+}
+
+async function pushUndoEntry(entry: UndoEntry): Promise<UndoEntry> {
   const last = await db.undoStack.orderBy('timestamp').last();
   if (last && entry.timestamp <= last.timestamp) entry = { ...entry, timestamp: new Date(Date.parse(last.timestamp) + 1).toISOString() };
+  if (!entry.operationId) delete entry.operationId;
   await db.undoStack.put(entry);
   await db.redoStack.clear();
   const all = await db.undoStack.orderBy('timestamp').toArray();
@@ -89,6 +133,7 @@ async function pushUndoEntry(entry: UndoEntry): Promise<void> {
     const excess = all.slice(0, all.length - MAX_UNDO_STEPS).map((e) => e.id);
     await db.undoStack.bulkDelete(excess);
   }
+  return entry;
 }
 
 /**
@@ -199,6 +244,7 @@ export async function createRecord<P = Record<string, unknown>>(
     fieldUpdatedAt: { title: now, status: now, payload: now },
   };
 
+  let pushed: UndoEntry | null = null;
   await db.transaction(
     'rw',
     [db.records, db.outbox, db.undoStack, db.redoStack, db.revisions],
@@ -207,10 +253,11 @@ export async function createRecord<P = Record<string, unknown>>(
       await db.records.put(record as LifeRecord);
       if (!options.skipOutbox) await enqueueOutbox(record as LifeRecord, 0);
       if (!options.skipUndo) {
-        await pushUndoEntry({
-          id: createId('undo'),
+        pushed = await pushUndoEntry({
+          id: options.undoEntryId ?? createId('undo'),
           label: options.undoLabel ?? `Created ${title || type}`,
           timestamp: now,
+          operationId: options.operationId,
           changes: [{ recordId: record.id, before: null, after: record as LifeRecord }],
         });
       }
@@ -221,6 +268,7 @@ export async function createRecord<P = Record<string, unknown>>(
     }
   );
 
+  announcePushed(pushed);
   notify();
   await applyAlarmChanges([{ before: null, after: record as LifeRecord }]);
   return record;
@@ -236,6 +284,7 @@ export async function updateRecord<P = Record<string, unknown>>(
     let updatedResult: LifeRecord<P> | null = null;
     let didWrite = false;
     let previous: LifeRecord | null = null;
+    let pushed: UndoEntry | null = null;
 
     await db.transaction(
       'rw',
@@ -280,10 +329,11 @@ export async function updateRecord<P = Record<string, unknown>>(
         await db.records.put(updated as LifeRecord);
         if (!options.skipOutbox) await enqueueOutbox(updated as LifeRecord, existing.rev);
         if (!options.skipUndo) {
-          await pushUndoEntry({
-            id: createId('undo'),
+          pushed = await pushUndoEntry({
+            id: options.undoEntryId ?? createId('undo'),
             label: options.undoLabel ?? `Updated ${updated.title || updated.type}`,
             timestamp: now,
+            operationId: options.operationId,
             changes: [{ recordId: existing.id, before: existing as LifeRecord, after: updated as LifeRecord }],
           });
         }
@@ -303,6 +353,7 @@ export async function updateRecord<P = Record<string, unknown>>(
     );
 
     if (didWrite) {
+      announcePushed(pushed);
       notify();
       await applyAlarmChanges([{ before: previous, after: updatedResult as LifeRecord | null }]);
     }
@@ -313,9 +364,10 @@ export async function updateRecord<P = Record<string, unknown>>(
 export async function batchApplyChanges(
   label: string,
   mutator: () => Promise<Array<{ recordId: string; before: LifeRecord | null; after: LifeRecord | null }>>,
-  options: { skipUndo?: boolean; skipOutbox?: boolean; undoEntryId?: string } = {}
-): Promise<void> {
+  options: { skipUndo?: boolean; skipOutbox?: boolean; undoEntryId?: string; operationId?: string } = {}
+): Promise<boolean> {
   let applied: UndoEntry['changes'] = [];
+  let pushed: UndoEntry | null = null;
   const wrote = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.revisions, db.settings, db.timeLedger], async () => {
     const settings = await getOrInitSettings();
     const changes = await mutator();
@@ -348,13 +400,15 @@ export async function batchApplyChanges(
         if (!options.skipOutbox) await enqueueOutbox({ ...ch.before, deletedAt: now, updatedAt: now, rev: ch.before.rev + 1 }, ch.before.rev);
       }
     }
-    if (!options.skipUndo) await pushUndoEntry({ id: options.undoEntryId ?? createId('undo'), label, timestamp: now, changes });
+    if (!options.skipUndo) pushed = await pushUndoEntry({ id: options.undoEntryId ?? createId('undo'), label, timestamp: now, operationId: options.operationId, changes });
     return true;
   });
   if (wrote) {
+    announcePushed(pushed);
     notify();
     await applyAlarmChanges(applied);
   }
+  return wrote;
 }
 
 async function saveNoteRevision(note: LifeRecord<NotePayload>, label?: string): Promise<void> {
@@ -586,6 +640,7 @@ export async function runOrphanBlobGC(): Promise<number> {
 
 export async function performUndo(expectedEntryId?: string): Promise<{ ok: boolean; label?: string }> {
   const touched: AlarmChange[] = [];
+  let nextTop: UndoStackTop | null = null;
   const result = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.settings], async () => {
   const latest = await db.undoStack.orderBy('timestamp').last();
   if (!latest) return { ok: false };
@@ -631,9 +686,11 @@ export async function performUndo(expectedEntryId?: string): Promise<{ ok: boole
   await db.undoStack.delete(latest.id);
   const top = await db.redoStack.orderBy('timestamp').last();
   await db.redoStack.put({ ...latest, timestamp: top && top.timestamp >= now ? new Date(Date.parse(top.timestamp) + 1).toISOString() : now });
+  nextTop = topOf(await db.undoStack.orderBy('timestamp').last());
   return { ok: true, label: latest.label };
   });
   if (result.ok) {
+    emitUndoStack({ kind: 'undo', top: nextTop });
     notify();
     await applyAlarmChanges(touched);
   }
@@ -642,6 +699,7 @@ export async function performUndo(expectedEntryId?: string): Promise<{ ok: boole
 
 export async function performRedo(): Promise<{ ok: boolean; label?: string }> {
   const touched: AlarmChange[] = [];
+  let nextTop: UndoStackTop | null = null;
   const result = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.settings], async () => {
   const latest = await db.redoStack.orderBy('timestamp').last();
   if (!latest) return { ok: false };
@@ -668,9 +726,105 @@ export async function performRedo(): Promise<{ ok: boolean; label?: string }> {
   await db.redoStack.delete(latest.id);
   const top = await db.undoStack.orderBy('timestamp').last();
   await db.undoStack.put({ ...latest, timestamp: top && top.timestamp >= now ? new Date(Date.parse(top.timestamp) + 1).toISOString() : now });
+  nextTop = topOf(latest);
   return { ok: true, label: latest.label };
   });
   if (result.ok) {
+    emitUndoStack({ kind: 'redo', top: nextTop });
+    notify();
+    await applyAlarmChanges(touched);
+  }
+  return result;
+}
+
+// --- Prompt 2.4.1A1 (OWNER-FIX-03): scoped undo for one notification ---
+
+export type ScopedUndoResult =
+  | { ok: true; label: string; entries: number; records: number }
+  | { ok: false; reason: 'empty' | 'not-latest' | 'changed' | 'unavailable' };
+
+/**
+ * Undoes exactly the given undo entries, together, in one transaction: the entries a notification's action wrote (one
+ * entry, or a batch such as "5 tasks completed" with any follow-up writes of those actions). It refuses, and changes
+ * nothing, unless those entries are the newest on the undo stack (so no later change is undone or skipped), every
+ * record still holds the value the batch left (no later edit on this device, in another tab or from sync), and every
+ * record is still accessible and writable. Each record returns to its value before the batch's first change; records
+ * the batch created move to Trash. The outbox receives one upsert per record, so offline changes synchronize as usual.
+ * The batch becomes one redo entry.
+ */
+export async function performUndoEntries(entryIds: readonly string[], label?: string): Promise<ScopedUndoResult> {
+  const ids = Array.from(new Set(entryIds));
+  if (!ids.length) return { ok: false, reason: 'empty' };
+  const touched: AlarmChange[] = [];
+  let nextTop: UndoStackTop | null = null;
+  const result = await db.transaction('rw', [db.records, db.outbox, db.undoStack, db.redoStack, db.settings], async (): Promise<ScopedUndoResult> => {
+    const newest = await db.undoStack.orderBy('timestamp').reverse().limit(ids.length).toArray();
+    const wanted = new Set(ids);
+    if (newest.length !== ids.length || newest.some(entry => !wanted.has(entry.id))) return { ok: false, reason: 'not-latest' };
+    const entries = newest.reverse();
+
+    // One change per record: its value before the batch's first change and after the batch's last.
+    const collapsed = new Map<string, UndoEntry['changes'][number]>();
+    for (const entry of entries) {
+      for (const change of entry.changes) {
+        const earlier = collapsed.get(change.recordId);
+        collapsed.set(change.recordId, { recordId: change.recordId, before: earlier ? earlier.before : change.before, after: change.after });
+      }
+    }
+    const changes = Array.from(collapsed.values());
+    const settings = await getOrInitSettings();
+    const current = await db.records.bulkGet(changes.map(change => change.recordId));
+    for (let i = 0; i < changes.length; i++) {
+      if (JSON.stringify(changes[i].after ?? null) !== JSON.stringify(current[i] ?? null)) return { ok: false, reason: 'changed' };
+      const subject = current[i] ?? changes[i].before;
+      if (subject && (!canAccessRecord(subject, settings) || isRecordReadOnly(subject))) return { ok: false, reason: 'unavailable' };
+    }
+
+    const now = new Date().toISOString();
+    for (let i = changes.length - 1; i >= 0; i--) {
+      const change = changes[i];
+      const present = current[i] ?? null;
+      if (change.before) {
+        const restored: LifeRecord = {
+          ...change.before,
+          updatedAt: now,
+          rev: Math.max(present?.rev ?? 0, change.after?.rev ?? 0, change.before.rev) + 1,
+          deviceId: settings.deviceId,
+        };
+        await db.records.put(restored);
+        touched.push({ before: present, after: restored });
+        await enqueueOutbox(restored, present?.rev ?? change.after?.rev ?? change.before.rev);
+      } else if (change.after) {
+        const softRemoved: LifeRecord = {
+          ...change.after,
+          deletedAt: now,
+          updatedAt: now,
+          rev: Math.max(present?.rev ?? 0, change.after.rev) + 1,
+          deviceId: settings.deviceId,
+        };
+        await db.records.put(softRemoved);
+        touched.push({ before: present, after: softRemoved });
+        await enqueueOutbox(softRemoved, present?.rev ?? change.after.rev);
+      }
+    }
+
+    await db.undoStack.bulkDelete(entries.map(entry => entry.id));
+    const single = entries.length === 1 ? entries[0] : null;
+    const redoLabel = label ?? single?.label ?? `${entries.length} changes`;
+    const redoTop = await db.redoStack.orderBy('timestamp').last();
+    const operationIds = new Set(entries.map(entry => entry.operationId).filter(Boolean));
+    await db.redoStack.put({
+      id: single?.id ?? createId('undo'),
+      label: redoLabel,
+      timestamp: redoTop && redoTop.timestamp >= now ? new Date(Date.parse(redoTop.timestamp) + 1).toISOString() : now,
+      ...(operationIds.size === 1 ? { operationId: Array.from(operationIds)[0] } : {}),
+      changes: single ? single.changes : changes,
+    });
+    nextTop = topOf(await db.undoStack.orderBy('timestamp').last());
+    return { ok: true, label: redoLabel, entries: entries.length, records: changes.length };
+  });
+  if (result.ok) {
+    emitUndoStack({ kind: 'undo', top: nextTop });
     notify();
     await applyAlarmChanges(touched);
   }

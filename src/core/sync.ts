@@ -10,7 +10,7 @@ import {
 import { detectRuntimePlatform } from './nativeAlarms';
 import { getBuildDistributionChannel, isFeatureEntitled } from './entitlements';
 import { blobUrlCache } from './blobCache';
-import { compactOutbox, runOrphanBlobGC, subscribeRepository } from './repository';
+import { announceUndoStackTop, compactOutbox, runOrphanBlobGC, subscribeRepository } from './repository';
 import { mergeMusicArtworkOverrideRecords } from './musicArtworkOverrides';
 import { compareArtistCreditChanges, readArtistCreditRecord } from './musicArtistCredits';
 import {
@@ -1901,6 +1901,8 @@ async function syncAgainstBase(
   for (const hash of removedSharedBlobs) blobUrlCache.invalidateHash(hash);
   if (evictedRevokedIds.length > 0 || evictedRevokedRecords.length > 0) {
     notifyRevokedRecords(evictedRevokedIds, evictedRevokedRecords);
+    // Prompt 2.4.1A1 (OWNER-FIX-03): undo entries for revoked records were removed; notifications re-check their Undo.
+    await announceUndoStackTop().catch(() => undefined);
   }
   if (invalidIncoming > 0) console.warn(`Planaday: kept ${invalidIncoming} damaged incoming item(s) in history for review`);
 

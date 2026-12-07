@@ -188,7 +188,11 @@ describe('Planaday 5.0.0 Human-Audit Regression Suite', () => {
       capturedTrashTitles = trashedRecords.map((r) => r.title);
       return (
         <>
-          <button type="button" onClick={() => pushToast('Saved test toast', { canUndo: true, tone: 'ok' })}>
+          {/* Prompt 2.4.1A1 (OWNER-FIX-03): Undo is offered only for a change that was actually written. */}
+          <button type="button" onClick={async () => {
+            await createRecord<TaskPayload>('task', 'Toast subject', { subtasks: [] }, { workspaceId: 'ws_personal' });
+            pushToast('Saved test toast', { canUndo: true, tone: 'ok' });
+          }}>
             Fire Toast
           </button>
           <ToastStack />
@@ -218,9 +222,11 @@ describe('Planaday 5.0.0 Human-Audit Regression Suite', () => {
       });
       const region = container.querySelector('[role="region"][aria-label="Notifications"]');
       expect(region).not.toBeNull();
-      expect(region?.textContent).toContain('Saved test toast');
-      expect(region?.textContent).toContain('Undo');
-      expect(announce).toHaveBeenCalledWith('Saved test toast Actions available.');
+      await act(async () => {
+        await vi.waitFor(() => expect(region?.textContent).toContain('Saved test toast'));
+      });
+      expect(region?.querySelector('button[aria-label="Undo: Saved test toast"]')?.textContent).toBe('Undo');
+      expect(announce).toHaveBeenCalledWith('Saved test toast. Undo available.');
       expect(announce.mock.contexts).toContain(document);
     } finally {
       await act(async () => root.unmount());

@@ -90,6 +90,8 @@ export interface CompleteChoreOptions {
   assigneeId?: string | null;
   /** Deduct linked supplies. Defaults to false; callers pass the person's choice. */
   deductSupplies?: boolean;
+  /** Prompt 2.4.1A1 (OWNER-FIX-03): names the action so its notification undoes exactly its writes. */
+  operationId?: string;
 }
 
 /**
@@ -150,7 +152,7 @@ export async function completeChore(recordId: string, options: CompleteChoreOpti
       summary = { title: target.title, category: target.category || cp.room, tags: target.tags, workspaceId: target.workspaceId };
     }
     return changes;
-  });
+  }, { operationId: options.operationId });
 
   if (summary) {
     const info = summary as { title: string; category?: string; tags?: string[]; workspaceId: string };
@@ -160,6 +162,7 @@ export async function completeChore(recordId: string, options: CompleteChoreOpti
       tags: info.tags,
       workspaceId: info.workspaceId,
       todayIso: today,
+      operationId: options.operationId,
     }).catch(() => undefined);
   }
   return result;

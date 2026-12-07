@@ -39,6 +39,7 @@ import type {
   PantryLotPayload,
   TaskPayload,
 } from '../../core/types';
+import { completionToast, newOperationId } from '../../core/completionFeedback';
 
 export const HomeDashboard: React.FC = () => {
   const {
@@ -408,8 +409,11 @@ export const HomeDashboard: React.FC = () => {
                       type="checkbox"
                       checked={t.status === 'done'}
                       onChange={async () => {
-                        await completeActionAtomically(t.id, { completedDateIso: activeDate });
-                        pushToast(`Updated "${t.title}"`, { canUndo: true });
+                        const operationId = newOperationId();
+                        const completing = t.status !== 'done';
+                        await completeActionAtomically(t.id, { completedDateIso: activeDate, operationId });
+                        const feedback = completionToast('task', completing, operationId);
+                        pushToast(feedback.message, feedback.options);
                       }}
                     />
                     <span style={{ textDecoration: t.status === 'done' ? 'line-through' : undefined }}>
@@ -454,12 +458,14 @@ export const HomeDashboard: React.FC = () => {
                       className="dp-btn dp-btn-primary dp-btn-sm"
                       onClick={async () => {
                         const doneOn = choreCompletionDateForView(activeDate, logicalToday);
-                        const result = await completeChore(c.id, { completedDate: doneOn });
+                        const operationId = newOperationId();
+                        const result = await completeChore(c.id, { completedDate: doneOn, operationId });
                         if (!result.ok) {
                           pushToast(describeActionFailure(result), { tone: 'warn' });
                           return;
                         }
-                        pushToast(`Completed chore "${c.title}" on ${friendlyChoreDate(doneOn)}. Next due ${friendlyChoreDate(result.nextDueDate)}.`, { canUndo: true });
+                        const feedback = completionToast('chore', true, operationId, `Completed chore "${c.title}" on ${friendlyChoreDate(doneOn)}. Next due ${friendlyChoreDate(result.nextDueDate)}.`);
+                        pushToast(feedback.message, feedback.options);
                       }}
                     >
                       <Check size={13} /> {activeDate < logicalToday ? `Done ${friendlyChoreDate(activeDate)}` : 'Done'}

@@ -101,6 +101,8 @@ export async function completeActionAtomically(
     minutesLogged?: number;
     timeLogOnly?: boolean;
     assigneeId?: string | null;
+    /** Prompt 2.4.1A1 (OWNER-FIX-03): names the action so its notification undoes exactly its writes. */
+    operationId?: string;
   }
 ): Promise<ChoreActionResult | void> {
   // Prompt 1.3A: chores (and calendar blocks linked to a chore) use the canonical chore engine, which keeps the newest
@@ -116,6 +118,7 @@ export async function completeActionAtomically(
         completedDate: choreCompletionDateForView(options.completedDateIso, today),
         minutesSpent: options.minutesLogged,
         assigneeId: options.assigneeId,
+        operationId: options.operationId,
       });
     }
   }
@@ -207,7 +210,7 @@ export async function completeActionAtomically(
     }
 
     return changes;
-  });
+  }, { operationId: options.operationId });
 
   if (completedSummary) {
     const info = completedSummary as { kind: 'task' | 'chore'; title: string; category?: string; tags?: string[]; workspaceId: string };
@@ -217,6 +220,7 @@ export async function completeActionAtomically(
       tags: info.tags,
       workspaceId: info.workspaceId,
       todayIso: options.completedDateIso,
+      operationId: options.operationId,
     }).catch(() => undefined);
   }
 }

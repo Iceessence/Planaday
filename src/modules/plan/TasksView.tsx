@@ -28,6 +28,7 @@ import type { DurationCompletionLog, ItemTitleClickAction, LifeRecord, ModuleCus
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
 import { IntegerInput, SuggestInput } from '../../components/Common/Fields';
 import { PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
+import { completionToast, newOperationId } from '../../core/completionFeedback';
 
 const TASK_PAGE_SIZE = 30;
 const BOARD_PAGE_SIZE = 20;
@@ -554,8 +555,12 @@ export const TasksView: React.FC = () => {
     if (completingIdsRef.current.has(t.id)) return;
     completingIdsRef.current.add(t.id);
     try {
-      await completeActionAtomically(t.id, { completedDateIso: activeDate });
-      pushToast(`Updated "${t.title}"`, { canUndo: true });
+      // Prompt 2.4.1A1 (OWNER-FIX-03): "Task completed — Undo"; rapid completions merge with one exact batch undo.
+      const operationId = newOperationId();
+      const completing = t.status !== 'done';
+      await completeActionAtomically(t.id, { completedDateIso: activeDate, operationId });
+      const feedback = completionToast('task', completing, operationId);
+      pushToast(feedback.message, feedback.options);
     } finally {
       completingIdsRef.current.delete(t.id);
     }

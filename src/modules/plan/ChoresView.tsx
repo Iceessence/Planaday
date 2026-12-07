@@ -41,6 +41,7 @@ import { PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../c
 import { ChoreCompletePanel, ChoreHistoryPanel, ChoreReschedulePanel, ChoreSnoozePanel, describeActionFailure, friendlyChoreDate } from './ChoreActionPanels';
 import type { ChoreIntervalUnit, ChorePayload, ItemTitleClickAction, LifeRecord, ModuleCustomizationPrefs } from '../../core/types';
 import '../../styles/fields.css';
+import { completionToast, newOperationId } from '../../core/completionFeedback';
 
 type ChorePanelKind = 'complete' | 'reschedule' | 'history' | 'snooze';
 const CHORE_PAGE_SIZE = 100;
@@ -149,18 +150,21 @@ export const ChoresView: React.FC = () => {
   const completeChoreToday = async (c: LifeRecord<ChorePayload>) => {
     const mins = logChoreMin[c.id] ?? c.estimateMin ?? 15;
     const dist = Boolean(logChoreDistracted[c.id]);
+    const operationId = newOperationId();
     const result = await completeChore(c.id, {
       completedDate: logicalToday,
       minutesSpent: mins,
       distracted: dist,
       deductSupplies: shouldDeductSupplies(c.id),
+      operationId,
     });
     if (!result.ok) {
       pushToast(describeActionFailure(result), { tone: 'warn' });
       return;
     }
     const supplySummary = result.suppliesDeducted ? ` · ${result.suppliesDeducted} pantry supply deducted` : '';
-    pushToast(`Completed "${c.title}" (${mins}m${dist ? ', distracted' : ''})${supplySummary}. Next due ${friendlyChoreDate(result.nextDueDate)}.`, { canUndo: true });
+    const feedback = completionToast('chore', true, operationId, `Completed "${c.title}" (${mins}m${dist ? ', distracted' : ''})${supplySummary}. Next due ${friendlyChoreDate(result.nextDueDate)}.`);
+    pushToast(feedback.message, feedback.options);
   };
 
   const onPanelSaved = (message: string) => {

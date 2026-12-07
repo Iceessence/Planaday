@@ -163,7 +163,8 @@ export const QuickRateModal: React.FC = () => {
       settings,
     });
     void musicPlayer.syncNativeCustomActions(track);
-    pushToast(nextHalf > 0 ? `Rated "${track.title}" ${formatHalfStars(nextHalf)}` : `Cleared rating for "${track.title}"`);
+    // Prompt 2.4.1A1 (OWNER-FIX-03): one rating notification per track, updated as the rating changes.
+    pushToast(nextHalf > 0 ? `Rated "${track.title}" ${formatHalfStars(nextHalf)}` : `Cleared rating for "${track.title}"`, { key: `music.rating:${track.id}` });
   };
 
   return (
