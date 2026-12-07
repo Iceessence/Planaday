@@ -92,6 +92,16 @@ A split-pane list may scroll on its own only beside its detail pane. Shown alone
   - a declared scroll model that disagrees with the measured one.
 
   Each configuration runs in its own browser context. CI runs it in the `interaction-audit` job of the native build workflow and uploads the report.
+
+  A1-06 (OWNER-FIX-08) widened it. The [interaction coverage record](INTERACTION_COVERAGE.md) lists exactly what runs:
+  - 26 configurations;
+  - 314 records, with alarms so the Time Suite bar shows;
+  - all 59 Settings Center module pages;
+  - an interaction workflow in every view: create, editor, emulated keyboard, Back, save and Undo, search;
+  - probes for a document that scrolls while the content scrolls, a wrapped switch and uncaught exceptions;
+  - shell panels as scroll containers (Computer, Game Menu).
+
+  CI runs it as three disjoint shards.
 - **Negative control:** the same audit, fixture and probes were run against the 5.1.7 source (`3b1353c`) and against the candidate:
 
   | Build | Findings |

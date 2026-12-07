@@ -50,6 +50,34 @@ export function opensKeyboard(element: Element | null): boolean {
 
 const VARIABLES = ['--dp-keyboard-inset', '--dp-keyboard-top', '--dp-visual-height'] as const;
 
+/** Keeps a little room between a revealed field and the keyboard. */
+const REVEAL_MARGIN_PX = 8;
+
+/**
+ * Prompt 2.4.1A1 (A1-06, D-A1-023): a field in the page (not in a dialog) that the keyboard covers is scrolled to the
+ * middle of the visible area, through its scrolling ancestors and then the document. Chromium usually pans the visual
+ * viewport to the field itself; then the field is already visible and nothing moves. Returns the distance scrolled.
+ */
+export function revealAboveKeyboard(element: HTMLElement, insets: KeyboardInsets, win: Window = window): number {
+  const rect = element.getBoundingClientRect();
+  const visibleTop = insets.top;
+  const visibleBottom = insets.top + insets.visibleHeight;
+  if (rect.top >= visibleTop && rect.bottom <= visibleBottom - REVEAL_MARGIN_PX) return 0;
+  const wanted = rect.top + rect.height / 2 - (visibleTop + insets.visibleHeight / 2);
+  let remaining = Math.round(wanted);
+  const scrollBy = (node: Element) => {
+    const before = node.scrollTop;
+    node.scrollTop = before + remaining;
+    remaining -= node.scrollTop - before;
+  };
+  for (let node = element.parentElement; node && remaining !== 0 && node !== win.document.body; node = node.parentElement) {
+    if (/^(auto|scroll|overlay)$/.test(win.getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) scrollBy(node);
+  }
+  const page = win.document.scrollingElement;
+  if (remaining !== 0 && page) scrollBy(page);
+  return Math.round(wanted) - remaining;
+}
+
 /** Starts tracking; returns a function that stops it and clears the published values. */
 export function installKeyboardInsets(win: Window = window): () => void {
   const viewport = win.visualViewport;
@@ -80,18 +108,28 @@ export function installKeyboardInsets(win: Window = window): () => void {
     root.style.setProperty('--dp-keyboard-top', `${next.top}px`);
     root.style.setProperty('--dp-visual-height', `${next.visibleHeight}px`);
     root.dataset.keyboardInset = 'true';
-    // A dialog that just became shorter keeps the field being typed in on screen.
+    // A dialog that just became shorter keeps the field being typed in on screen; a field in the page is scrolled
+    // above the keyboard.
     const active = win.document.activeElement;
-    if (opened && active instanceof HTMLElement && active.closest('dialog[open]')) {
-      win.requestAnimationFrame(() => active.scrollIntoView?.({ block: 'nearest' }));
+    if (opened && active instanceof HTMLElement) {
+      if (active.closest('dialog[open]')) win.requestAnimationFrame(() => active.scrollIntoView?.({ block: 'nearest' }));
+      else win.requestAnimationFrame(() => { if (applied) revealAboveKeyboard(active, applied, win); });
     }
   };
 
   const schedule = () => { if (!frame) frame = win.requestAnimationFrame(apply); };
+  // Moving to another page field while the keyboard stays open reveals that field too.
+  const focused = (event: FocusEvent) => {
+    const target = event.target;
+    if (applied && target instanceof HTMLElement && opensKeyboard(target) && !target.closest('dialog[open]')) {
+      win.requestAnimationFrame(() => { if (applied) revealAboveKeyboard(target, applied, win); });
+    }
+  };
   viewport.addEventListener('resize', schedule);
   viewport.addEventListener('scroll', schedule);
   win.addEventListener('resize', schedule);
   win.document.addEventListener('focusin', schedule);
+  win.document.addEventListener('focusin', focused);
   win.document.addEventListener('focusout', schedule);
   apply();
 
@@ -100,6 +138,7 @@ export function installKeyboardInsets(win: Window = window): () => void {
     viewport.removeEventListener('scroll', schedule);
     win.removeEventListener('resize', schedule);
     win.document.removeEventListener('focusin', schedule);
+    win.document.removeEventListener('focusin', focused);
     win.document.removeEventListener('focusout', schedule);
     if (frame) win.cancelAnimationFrame(frame);
     applied = null;

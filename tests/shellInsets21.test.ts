@@ -28,16 +28,21 @@ describe('Prompt 2.1 shell insets', () => {
     expect(document.documentElement.dataset.shellPlayer).toBe('bottom');
   });
 
-  it('measures a navigation bar again after it unmounts for the keyboard and mounts as a new element', () => {
+  it('measures a navigation bar again after it unmounts for the keyboard and mounts as a new element', async () => {
     // 5.1.1 kept observing the removed bar and reserved no room, so the player slid underneath the navigation.
+    // The callback ref measures after React's commit (a microtask, Prompt 2.4.1A1), so each step awaits it.
+    const committed = () => Promise.resolve();
     const ref = shellPartRef('nav');
     expect(shellPartRef('nav')).toBe(ref);
     registerShellPart('player', element(58));
     ref(element(70));
+    await committed();
     expect(getShellInsets().navHeight).toBe(70);
     ref(null);
+    await committed();
     expect(getShellInsets()).toMatchObject({ navHeight: 0, bottomInset: 58 });
     ref(element(118)); // two rows after the keyboard closed
+    await committed();
     expect(getShellInsets()).toMatchObject({ navHeight: 118, bottomInset: 176 });
     expect(variable('--dp-shell-nav-height')).toBe('118px');
   });

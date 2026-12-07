@@ -365,6 +365,8 @@ The scale test writes its result into a tracked historical audit file. The initi
 
 Inspect [package.json](../../package.json) first. Applicable commands are `npm run typecheck`, `npm test`, `npm run build`, `npm run build:client` and `npm run build:server`. Add targeted regression tests for new work. Label unit, integration, browser, emulator, isolated server, packaged Windows, physical Android and live integration evidence separately. A successful build does not prove a requirement works.
 
+**Runtime usability audit.** For any change to a view, a shell, an overlay or a style, run `npm run build:client`, then `npm run audit:interaction -- --out <report.json>`. Use `--configs` and `--views` to narrow a run while working, and `--concurrency` up to about a quarter of the logical processors. The full run (26 configurations, including the 12 workflow configurations) takes about 11 minutes locally at concurrency 8. CI runs it as three shards. It is browser evidence (headless Chrome with an emulated keyboard), not device evidence. What it covers and what it does not is in the [interaction coverage record](INTERACTION_COVERAGE.md). Record what it finds in the [defect inventory](DEFECT_INVENTORY.md).
+
 Reuse the installed tools on the owner's computer. No installation or permanent environment change is needed. Set these for one command or shell only.
 
 | Tool | Location or value |

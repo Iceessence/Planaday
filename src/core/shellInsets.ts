@@ -69,14 +69,10 @@ function ensureWindowListeners(): void {
   window.addEventListener('orientationchange', refreshShellInsets);
 }
 
-/**
- * Registers (or with null, removes) the element that occupies a part of the bottom shell. Use it as a callback ref:
- * `ref={shellPartRef('nav')}`.
- */
-export function registerShellPart(part: ShellPart, element: HTMLElement | null): void {
-  if (typeof document === 'undefined') return;
+/** Records the element of a bottom shell part; true when it changed. Measures nothing. */
+function attachShellPart(part: ShellPart, element: HTMLElement | null): boolean {
   const previous = elements[part];
-  if (previous === element) return;
+  if (previous === element) return false;
   if (previous) observer?.unobserve(previous);
   elements[part] = element;
   if (element) {
@@ -84,7 +80,42 @@ export function registerShellPart(part: ShellPart, element: HTMLElement | null):
     observer?.observe(element);
     ensureWindowListeners();
   }
-  refreshShellInsets();
+  return true;
+}
+
+/**
+ * Registers (or with null, removes) the element that occupies a part of the bottom shell, and measures at once.
+ * Components use the callback ref `ref={shellPartRef('nav')}`, which measures once after the commit instead.
+ */
+export function registerShellPart(part: ShellPart, element: HTMLElement | null): void {
+  if (typeof document === 'undefined') return;
+  if (attachShellPart(part, element)) refreshShellInsets();
+}
+
+// Prompt 2.4.1A1 (start-up): the callback refs of the shell parts run one after another in the same React commit (top
+// bar, <main>, Time Suite bar, navigation, mini player). Measuring after each one forced a separate style and layout
+// pass per element during the first render (about 1.5 ms of the 5.1.8 Phone start-up). The refs record the element at
+// once and measure everything in one pass, in a microtask after the commit, which still runs before the frame is
+// painted. Nothing in script reads these values during the commit: only the stylesheets do.
+let pendingBottom = false;
+let pendingTop = false;
+let refreshQueued = false;
+
+function queueShellRefresh(bottom: boolean): void {
+  if (bottom) pendingBottom = true;
+  else pendingTop = true;
+  if (refreshQueued) return;
+  refreshQueued = true;
+  queueMicrotask(() => {
+    refreshQueued = false;
+    const bottomDue = pendingBottom;
+    const topDue = pendingTop;
+    pendingBottom = false;
+    pendingTop = false;
+    // refreshShellInsets measures the top as well whenever the top bar or <main> is registered.
+    if (bottomDue) refreshShellInsets();
+    if (topDue && !(bottomDue && (topElements.top || topElements.content))) refreshShellTopInsets();
+  });
 }
 
 const refCache = new Map<ShellPart, (element: HTMLElement | null) => void>();
@@ -93,7 +124,9 @@ const refCache = new Map<ShellPart, (element: HTMLElement | null) => void>();
 export function shellPartRef(part: ShellPart): (element: HTMLElement | null) => void {
   let ref = refCache.get(part);
   if (!ref) {
-    ref = (element: HTMLElement | null) => registerShellPart(part, element);
+    ref = (element: HTMLElement | null) => {
+      if (typeof document !== 'undefined' && attachShellPart(part, element)) queueShellRefresh(true);
+    };
     refCache.set(part, ref);
   }
   return ref;
@@ -146,7 +179,17 @@ const topListeners = new Set<() => void>();
 
 function contentScrolls(element: HTMLElement | null): boolean {
   if (!element || !element.isConnected) return false;
-  return /^(auto|scroll|overlay)$/.test(window.getComputedStyle(element).overflowY);
+  // <main> itself, or a shell panel around it: with the bottom mini player the Computer shell scrolls .dp-cs-panel and
+  // the Game Menu shell scrolls .dp-gm-module, so <main> does not scroll but the shell above it still stays put
+  // (D-A1-020: the top bar's height was published as the sticky offset there, leaving a strip above every pinned
+  // header).
+  // A panel counts only while it actually overflows: in a phone-sized Game Menu the panel grows with its content and
+  // the document scrolls instead. A panel that starts to overflow later resizes <main>, which measures again.
+  if (/^(auto|scroll|overlay)$/.test(window.getComputedStyle(element).overflowY)) return true;
+  for (let node = element.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+    if (/^(auto|scroll|overlay)$/.test(window.getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1) return true;
+  }
+  return false;
 }
 
 function pinnedTopHeight(element: HTMLElement | null): number {
@@ -183,11 +226,10 @@ export function refreshShellTopInsets(): ShellTopInsets {
 
 let topObserver: ResizeObserver | null = null;
 
-/** Registers (or with null, removes) the top bar or the module content element. Use it as a callback ref. */
-export function registerShellTopPart(part: ShellTopPart, element: HTMLElement | null): void {
-  if (typeof document === 'undefined') return;
+/** Records the element of a top shell part; true when it changed. Measures nothing. */
+function attachShellTopPart(part: ShellTopPart, element: HTMLElement | null): boolean {
   const previous = topElements[part];
-  if (previous === element) return;
+  if (previous === element) return false;
   if (previous) topObserver?.unobserve(previous);
   topElements[part] = element;
   if (element) {
@@ -195,16 +237,27 @@ export function registerShellTopPart(part: ShellTopPart, element: HTMLElement | 
     topObserver?.observe(element);
     ensureWindowListeners();
   }
-  refreshShellTopInsets();
+  return true;
+}
+
+/**
+ * Registers (or with null, removes) the top bar, the module content element or the Time Suite bar, and measures at
+ * once. Components use the callback ref `shellTopPartRef`, which measures once after the commit instead.
+ */
+export function registerShellTopPart(part: ShellTopPart, element: HTMLElement | null): void {
+  if (typeof document === 'undefined') return;
+  if (attachShellTopPart(part, element)) refreshShellTopInsets();
 }
 
 const topRefCache = new Map<ShellTopPart, (element: HTMLElement | null) => void>();
 
-/** A stable callback ref for the top bar or the module content element. */
+/** A stable callback ref for the top bar, the module content element or the Time Suite bar. */
 export function shellTopPartRef(part: ShellTopPart): (element: HTMLElement | null) => void {
   let ref = topRefCache.get(part);
   if (!ref) {
-    ref = (element: HTMLElement | null) => registerShellTopPart(part, element);
+    ref = (element: HTMLElement | null) => {
+      if (typeof document !== 'undefined' && attachShellTopPart(part, element)) queueShellRefresh(false);
+    };
     topRefCache.set(part, ref);
   }
   return ref;
@@ -225,6 +278,8 @@ export function useShellTopInsets(): ShellTopInsets {
 }
 
 export function __resetShellInsetsForTests(): void {
+  pendingBottom = false;
+  pendingTop = false;
   observer?.disconnect();
   observer = null;
   topObserver?.disconnect();

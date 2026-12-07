@@ -414,7 +414,9 @@
 
 /* With the bottom music player the column is one screen tall; the hub and the module scroll inside it. */
 .dp-shell-game .dp-main-col:has(> .pos-bottom:not(.mobile-sidebar-fallback)) > .dp-gm-hub,
-.dp-shell-game .dp-main-col:has(> .pos-bottom:not(.mobile-sidebar-fallback)) > .dp-gm-module { min-height: 0; overflow-y: auto; }
+.dp-shell-game .dp-main-col:has(> .pos-bottom:not(.mobile-sidebar-fallback)) > .dp-gm-module { min-height: 0; overflow-y: auto;
+  /* D-A1-021: the containing block for its content, so absolutely positioned content cannot extend the document. */
+  position: relative; }
 
 @media (prefers-reduced-motion: no-preference) {
   .dp-shell-game[data-gm-transitions='on'] .dp-gm-hub { animation: dp-gm-in 180ms ease-out; }
@@ -607,7 +609,9 @@
 .dp-cs-status-spacer { flex: 1; }
 .dp-cs-status [data-tone='danger'] { color: var(--dp-danger); }
 
-.dp-shell-computer .dp-main-col:has(> .pos-bottom:not(.mobile-sidebar-fallback)) > .dp-cs-panel { flex: 1; min-height: 0; overflow-y: auto; }
+/* D-A1-021: the scroll panel is the containing block for its content (as main is in music.css), so absolutely positioned
+   content such as screen-reader-only text cannot extend the document and scroll the whole shell away. */
+.dp-shell-computer .dp-main-col:has(> .pos-bottom:not(.mobile-sidebar-fallback)) > .dp-cs-panel { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
 
 /* Narrow windows: the inspector, then the sidebar, become overlays. */
 .dp-shell-computer[data-cs-inspector='overlay'] .dp-cs-inspector {

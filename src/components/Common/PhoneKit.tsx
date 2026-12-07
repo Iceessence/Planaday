@@ -99,7 +99,8 @@ export function usePinnedCollapse(ref: React.RefObject<HTMLElement | null>, publ
   useLayoutEffect(() => {
     const header = ref.current;
     if (!header) return;
-    let lastCollapse = -1;
+    // The stylesheet defaults the collapse to 0, so a toolbar without section tabs writes nothing.
+    let lastCollapse = Number.parseFloat(header.style.getPropertyValue('--dp-pk-collapse')) || 0;
     let lastPinned = -1;
     const update = () => {
       const collapse = phoneToolbarCollapse(header);
@@ -114,8 +115,13 @@ export function usePinnedCollapse(ref: React.RefObject<HTMLElement | null>, publ
         target.style.setProperty('--dp-pinned-height', `${pinned}px`);
       }
     };
-    update();
-    if (typeof ResizeObserver === 'undefined') return;
+    // A ResizeObserver reports a rendered element once after it is first laid out, before that frame is painted, so the
+    // first measurement waits for it. (Measuring here forced a layout of the whole page in the middle of the first
+    // commit: about 2.2 ms of the 5.1.8 Phone start-up.) The offsets only matter once the page scrolls.
+    if (typeof ResizeObserver === 'undefined') {
+      update();
+      return;
+    }
     const observer = new ResizeObserver(update);
     observer.observe(header);
     return () => observer.disconnect();

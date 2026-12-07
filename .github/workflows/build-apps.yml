@@ -92,9 +92,15 @@ jobs:
 
   # Prompt 2.4.1A1 (OWNER-FIX-11): scrolls every routed view in every presentation mode with dense synthetic data and
   # checks pinned headers, overlays and bottom clearance by hit testing in headless Chrome. Fails on any finding.
+  # OWNER-FIX-08 widened it (26 configurations, Settings pages and an interaction workflow per view), so it runs as three
+  # disjoint shards in parallel; together they are exactly the full set (scripts/interaction-audit.mjs shardConfigs).
   interaction-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,13 +117,13 @@ jobs:
         run: |
           npm ci
           npm run build:client
-          npm run audit:interaction -- --concurrency 4 --out interaction-audit-report.json
+          npm run audit:interaction -- --concurrency 4 --shard ${{ matrix.shard }}/3 --out interaction-audit-report.json
 
       - name: Upload the interaction audit report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Planaday-Interaction-Audit-Report
+          name: Planaday-Interaction-Audit-Report-${{ matrix.shard }}
           path: interaction-audit-report.json
           if-no-files-found: ignore
           retention-days: 14

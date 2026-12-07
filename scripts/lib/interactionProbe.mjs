@@ -22,14 +22,23 @@ export async function probeView(options = {}) {
   // The scroll model is measured, not taken from the application, so the probe judges any build the same way (the
   // 5.1.7 negative control has no declared model). A build that declares one must agree with what is measured.
   const mainStyle = getComputedStyle(main);
-  const scrollModel = /(auto|scroll|overlay)/.test(mainStyle.overflowY) && main.scrollHeight > main.clientHeight + 1 ? 'content' : 'document';
+  let scrollModel = /(auto|scroll|overlay)/.test(mainStyle.overflowY) && main.scrollHeight > main.clientHeight + 1 ? 'content' : 'document';
+  // A shell may scroll the module in a panel of its own instead (Computer with the bottom player scrolls .dp-cs-panel).
+  // Then neither main nor the document scrolls, and the panel around the module is the scroll container.
+  let contentEl = main;
+  // A panel that scrolls while the document scrolls too is a leak, reported below like one of <main>.
+  if (scrollModel === 'document' && container === main) {
+    for (let node = main.parentElement; node && node !== document.body; node = node.parentElement) {
+      if (/(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1) { contentEl = node; scrollModel = 'panel'; break; }
+    }
+  }
   const declaredModel = root.dataset.shellScroll;
   if (declaredModel && main.scrollHeight > main.clientHeight + 1 && declaredModel !== scrollModel) {
     findings.push({ kind: 'scroll-model-mismatch', detail: `the shell declares the ${declaredModel} scroll model but ${scrollModel} scrolls` });
   }
-  const contentScrolls = scrollModel === 'content' && container === main;
-  const scroller = contentScrolls ? main : document.scrollingElement;
-  const shellTop = contentScrolls ? main.getBoundingClientRect().top : (() => {
+  const contentScrolls = scrollModel !== 'document' && container === main;
+  const scroller = contentScrolls ? contentEl : document.scrollingElement;
+  const shellTop = contentScrolls ? contentEl.getBoundingClientRect().top : (() => {
     const bar = document.querySelector('.dp-topbar');
     if (!bar) return 0;
     const style = getComputedStyle(bar);
@@ -45,14 +54,17 @@ export async function probeView(options = {}) {
       if (node === document.body || node === document.documentElement) return document.scrollingElement;
       const style = getComputedStyle(node);
       if (/(auto|scroll|overlay|hidden)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) return node;
-      if (node === main && scrollModel === 'content') return main;
+      if (node === contentEl && scrollModel !== 'document') return contentEl;
     }
     return document.scrollingElement;
   };
   const visible = (element) => {
     // Content of a closed <details> keeps layout boxes in Chromium but is not rendered.
-    const closed = element.closest('details:not([open])');
-    if (closed && !element.closest('summary')) return false;
+    // Only a closed <details>'s own summary is rendered; a nested details inside it, summary included, is not.
+    for (let closed = element.closest('details:not([open])'); closed; closed = closed.parentElement?.closest('details:not([open])') ?? null) {
+      const own = closed.querySelector(':scope > summary');
+      if (!own || !own.contains(element)) return false;
+    }
     const box = element.getBoundingClientRect();
     // Screen-reader-only text (1 px, clipped) is not painted content.
     if (box.width <= 1 || box.height <= 1) return false;
@@ -97,7 +109,7 @@ export async function probeView(options = {}) {
       if (pinnedTop - ceiling >= 3) {
         const hit = document.elementFromPoint(Math.round(box.left + box.width / 2), Math.round(ceiling + (pinnedTop - ceiling) / 2));
         const ownedByPinnedBar = hit && stuckHeaders.some((other) => other.header.contains(hit));
-        if (hit && !ownedByPinnedBar && !hit.closest('.dp-topbar, .dp-minibar') && hit !== main) {
+        if (hit && !ownedByPinnedBar && !hit.closest('.dp-topbar, .dp-minibar') && hit !== main && hit !== contentEl) {
           findings.push({ kind: 'sticky-gap', position, header: describe(header), detail: `${Math.round(pinnedTop - ceiling)} px of scrolled content shows above the pinned header (${describe(hit)})` });
         }
       }
@@ -149,7 +161,7 @@ export async function probeView(options = {}) {
   // Content in a nested scroller (a split-pane list, a wide table) is reached by scrolling that scroller instead.
   const nested = (element) => {
     const inner = nearestScroller(element);
-    return inner !== scroller && inner !== main && inner !== document.scrollingElement;
+    return inner !== scroller && inner !== main && inner !== contentEl && inner !== document.scrollingElement;
   };
   const candidates = (selector) => Array.from(container.querySelectorAll(selector))
     .filter((element) => visible(element) && !element.closest('.dp-phone-fab, .dp-mobile-fab, dialog, [popover]') && !pinnedAncestor(element) && !nested(element));
@@ -198,7 +210,7 @@ export async function probeView(options = {}) {
   if (maxScroll > 0 && lowestContent) {
     checks += 1;
     const floorCandidates = [window.innerHeight];
-    if (contentScrolls) floorCandidates.push(main.getBoundingClientRect().bottom);
+    if (contentScrolls) floorCandidates.push(contentEl.getBoundingClientRect().bottom);
     for (const element of document.querySelectorAll('.dp-phone-fab, .dp-mobile-fab, .dp-mobile-nav, .dp-music-miniplayer.pos-bottom')) {
       if (!visible(element)) continue;
       const position = getComputedStyle(element).position;
@@ -215,5 +227,37 @@ export async function probeView(options = {}) {
   scroller.scrollTop = 0;
   const overflow = Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
   if (overflow > 1) findings.push({ kind: 'horizontal-overflow', detail: `${overflow} px` });
-  return { scrollModel, shellTop: Math.round(shellTop), maxScroll, checks, bottom: bottomEvidence, findings };
+  // D-A1-017: while the content area is the scroll container, the document itself must not scroll as well. Content
+  // that escapes the scroll area (an absolutely positioned element with no containing block inside it) makes the whole
+  // shell, top bar included, scroll away.
+  if (scrollModel !== 'document') {
+    checks += 1;
+    const leak = Math.round(document.scrollingElement.scrollHeight - window.innerHeight);
+    if (leak > 1) findings.push({ kind: 'document-scroll-leak', detail: `the document scrolls ${leak} px while the content area is the scroll container` });
+  }
+  // D-A1-018: a switch belongs beside its label. In a two-part label and switch row, the switch must not wrap below.
+  let wrapped = 0;
+  let firstWrapped = '';
+  for (const toggle of container.querySelectorAll('.dp-switch')) {
+    const row = toggle.parentElement;
+    if (!row || row.children.length !== 2 || row.lastElementChild !== toggle || !visible(toggle)) continue;
+    const style = getComputedStyle(row);
+    if (style.display !== 'flex' || style.flexDirection !== 'row') continue;
+    const label = row.firstElementChild;
+    if (!label || !visible(label)) continue;
+    checks += 1;
+    if (toggle.getBoundingClientRect().top >= label.getBoundingClientRect().bottom - 1) {
+      wrapped += 1;
+      if (!firstWrapped) firstWrapped = (label.textContent || '').trim().slice(0, 48);
+    }
+  }
+  if (wrapped > 0) findings.push({ kind: 'switch-wrapped', detail: `${wrapped} switch${wrapped === 1 ? '' : 'es'} wrapped below the label (first: "${firstWrapped}")` });
+  // Which persistent bars were on screen, so the report shows the combinations actually exercised.
+  const timeBar = document.querySelector('.dp-minibar') ? 'shown' : 'none';
+  const miniPlayer = document.querySelector('.dp-music-miniplayer') ? 'shown' : 'none';
+  // When nothing scrolled, name the elements that do scroll, so a view the probe could not exercise is visible.
+  const otherScrollers = maxScroll > 0 ? undefined : [...document.querySelectorAll('body *')]
+    .filter(node => /(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 40 && node.clientHeight > 120)
+    .slice(0, 3).map(node => `${describe(node)} ${node.clientHeight}/${node.scrollHeight}`);
+  return { scrollModel, shellTop: Math.round(shellTop), maxScroll, checks, bottom: bottomEvidence, timeBar, miniPlayer, ...(otherScrollers?.length ? { otherScrollers } : {}), findings };
 }

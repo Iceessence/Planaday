@@ -15,6 +15,8 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
   // Spaced review card state
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
+  // Prompt 2.4.1A1 (D-A1-024): a card needs both sides; say which one is missing instead of ignoring the press.
+  const [cardError, setCardError] = useState<string | null>(null);
   const [dailyLimit, setDailyLimit] = useState(15);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
   const [showAllCards, setShowAllCards] = useState(false);
@@ -67,7 +69,11 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
           style={{ padding: 12 }}
           onSubmit={guardForm('form-1', async (e) => {
             e.preventDefault();
-            if (!question.trim() || !answer.trim()) return;
+            if (!question.trim() || !answer.trim()) {
+              setCardError(!question.trim() && !answer.trim() ? 'Enter a question and an answer.' : !answer.trim() ? 'Enter an answer too.' : 'Enter a question too.');
+              return;
+            }
+            setCardError(null);
             await createRecord('review_card', question.trim(), {
               question: question.trim(),
               answer: answer.trim(),
@@ -79,8 +85,13 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
             pushToast('Added Q&A review card');
           })}
         >
-          <input data-action="learning.createCard" className="dp-input" placeholder="Question / Prompt…" value={question} onChange={(e) => setQuestion(e.target.value)} />
-          <textarea className="dp-textarea" style={{ minHeight: 68 }} placeholder="Answer / Key takeaway…" value={answer} onChange={(e) => setAnswer(e.target.value)} />
+          <input data-action="learning.createCard" className="dp-input" aria-label="Question" placeholder="Question / Prompt…" value={question}
+            aria-invalid={cardError && !question.trim() ? true : undefined} aria-describedby={cardError ? 'learning-card-error' : undefined}
+            onChange={(e) => { setQuestion(e.target.value); setCardError(null); }} />
+          <textarea className="dp-textarea" style={{ minHeight: 68 }} aria-label="Answer" placeholder="Answer / Key takeaway…" value={answer}
+            aria-invalid={cardError && !answer.trim() ? true : undefined} aria-describedby={cardError ? 'learning-card-error' : undefined}
+            onChange={(e) => { setAnswer(e.target.value); setCardError(null); }} />
+          {cardError && <span id="learning-card-error" className="dp-field-error" role="alert">{cardError}</span>}
           <div className="dp-row" style={{ justifyContent: 'flex-end' }}>
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm"><Plus size={14} /> Add Review Card</button>
           </div>

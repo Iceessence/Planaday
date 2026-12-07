@@ -275,7 +275,9 @@ export const ChoresView: React.FC = () => {
     e.preventDefault();
     if (!title.trim() || !intervalValid || (addSnoozeMode === 'custom' && !addSnoozeValid)) return;
     const cleanedRoom = cleanRoomName(room) || 'General';
-    const canonicalRoom = await ensureRoom(cleanedRoom);
+    // D-A1-022: the room this may create and the chore are one action, so Undo reverts both.
+    const operationId = newOperationId();
+    const canonicalRoom = await ensureRoom(cleanedRoom, { operationId });
     const chosenDue = isValidIsoDate(firstDueDate) ? firstDueDate : logicalToday;
     const anchorDay = choreMode === 'fixed' && (intervalUnit === 'months' || intervalUnit === 'years')
       ? Number(chosenDue.slice(8, 10))
@@ -313,7 +315,8 @@ export const ChoresView: React.FC = () => {
         category: canonicalRoom.name,
         sharedWithAll: shareFamily,
         isImportant: markImportant,
-      }
+      },
+      { operationId }
     );
     setTitle('');
     setRoom(canonicalRoom.name);
@@ -326,7 +329,7 @@ export const ChoresView: React.FC = () => {
     setAddSnoozeValue(globalDefaultSnooze.value);
     setAddSnoozeUnit(globalDefaultSnooze.unit);
     setAddOpen(false);
-    pushToast('Chore created', { canUndo: true });
+    pushToast('Chore created', { canUndo: true, operationId });
   };
   const resetAddForm = () => {
     setTitle('');
@@ -797,13 +800,14 @@ export const ChoresView: React.FC = () => {
                     }));
                   }}
                   onCreate={async (name) => {
-                    const ensured = await ensureRoom(name);
+                    const operationId = newOperationId();
+                    const ensured = await ensureRoom(name, { operationId });
                     await updateRecord<ChorePayload>(c.id, (cur) => ({
                       ...cur,
                       category: ensured.name,
                       payload: { ...cur.payload, room: ensured.name, roomId: ensured.id },
-                    }));
-                    pushToast(ensured.created ? `Created room “${ensured.name}”` : `Moved to “${ensured.name}”`, { canUndo: true });
+                    }), { operationId });
+                    pushToast(ensured.created ? `Created room “${ensured.name}”` : `Moved to “${ensured.name}”`, { canUndo: true, operationId });
                   }}
                 />
               </div>

@@ -5,8 +5,13 @@
 // scale, bottom mini player on or off) it scrolls every routed view, and the Game Menu hub, through several positions
 // and runs the probes in scripts/lib/interactionProbe.mjs: a strip of scrolled content above a pinned header, content
 // painting over a pinned header, a pinned row hidden under the shell, the lowest content or control covered by a
-// floating button or a shell bar, excess blank space at the end of a page and horizontal overflow. Each configuration
-// runs in its own browser context, so its storage is isolated.
+// floating button or a shell bar, excess blank space at the end of a page, horizontal overflow, a document that scrolls
+// while the content area is the scroll container, and a switch wrapped below its label. Settings Center module pages
+// are probed too, in a risk-based subset of configurations (SETTINGS_PAGE_CONFIGS). In another subset
+// (WORKFLOW_CONFIGS) every routed view also runs an interaction workflow (scripts/lib/workflowProbe.mjs): open its
+// create control, check the editor, emulate the on-screen keyboard over a field, close it with Back, open it again,
+// save a titled item and undo it, and search for something that matches nothing. An uncaught exception in any view is
+// a finding. Each configuration runs in its own browser context, so its storage is isolated.
 //
 // It fails (exit code 1) when any probe reports a finding, and writes the full report as JSON. Nothing here touches a
 // real database or a server: the browser profile is temporary and the data is synthetic.
@@ -14,8 +19,13 @@
 // Usage:
 //   npm run build:client && npm run audit:interaction -- --out <report.json>   (generates its own fixture)
 //   node scripts/interaction-audit.mjs --dist dist [--fixture <fixture.json>] --out <report.json>
-//        [--configs phone@412x915:bottom,...] [--views a,b] [--settle 700] [--concurrency 3]
-// Config syntax: <mode>@<width>[x<height>]:<player>[:<textScale>], player = bottom | topbar.
+//        [--configs phone@412x915:bottom,...] [--views a,b] [--settle 700] [--concurrency 3] [--shard <k>/<n>]
+// --shard runs the k-th of n balanced, disjoint parts of the configurations (CI runs the parts in parallel jobs; together
+// they are exactly the full set).
+// Config syntax: <mode>@<width>[x<height>]:<player>[:<textScale>][:nobar][:mixed], player = bottom | topbar. "bottom"
+// seeds a playing queue, so the bottom mini player shows; "topbar" seeds none, so no mini player shows. The fixture's
+// alarms make the Time Suite bar show the next alarm; "nobar" turns that off, so the bar is absent. "mixed" gives some
+// modules a presentation of their own (MIXED_PRESENTATIONS), so moving between views crosses presentations.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -25,6 +35,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { probeView } from './lib/interactionProbe.mjs';
+import {
+  KEYBOARD_EMULATION, adoptFocusedCreateField, countActiveRecords, fillAndSave, openCreateControl, pressBack, probeKeyboard, probeOpenOverlay, probeSearch, undoLatest,
+} from './lib/workflowProbe.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, list) => {
   if (value.startsWith('--')) pairs.push([value.slice(2), list[index + 1] && !list[index + 1].startsWith('--') ? list[index + 1] : 'true']);
@@ -36,13 +49,55 @@ export const DEFAULT_CONFIGS = [
   'advanced@412x915:bottom', 'advanced@1280x800:bottom', 'advanced@1280x800:topbar',
   'simple@412x915:bottom', 'game_menu@412x915:bottom', 'game_menu@1280x800:bottom',
   'computer@1280x800:bottom', 'computer@1920x1080:topbar', 'phone@915x412:bottom',
+  // Prompt 2.4.1A1 (OWNER-FIX-08): risk-based additions. The narrowest phone, 150 % text with no mini player, the Time
+  // Suite bar absent, tablet portrait and landscape, and very large desktops.
+  'phone@320x640:bottom', 'phone@390x844:topbar:150', 'phone@412x915:bottom:nobar', 'advanced@768x1024:bottom',
+  'advanced@1024x768:topbar', 'computer@2560x1440:bottom', 'computer@3840x2160:topbar',
+  // Mixed presentations: a Phone shell with Advanced and Simple modules, and an Advanced shell with Phone modules.
+  'phone@412x915:bottom:mixed', 'advanced@1280x800:bottom:mixed',
+  // The remaining owner-listed widths: 430 and 480 px phones and a 3440 px ultrawide.
+  'phone@430x932:bottom', 'phone@480x1040:topbar', 'computer@3440x1440:bottom',
+  // Neither persistent bar: no mini player and the Time Suite bar off.
+  'phone@360x740:topbar:nobar',
 ];
 
+/** Module presentations for "mixed" configurations, different from the shell's (UX-24-B3: one presentation per module). */
+export const MIXED_PRESENTATIONS = {
+  phone: { calendar: 'advanced', tasks: 'advanced', time_suite: 'advanced', notes: 'simple' },
+  advanced: { today: 'phone', chores: 'phone', time_suite: 'phone', tasks: 'simple' },
+};
+
+/**
+ * Splits the configurations into n disjoint parts of similar work and returns part k (1-based). Every configuration is
+ * in exactly one part. Work is weighted: Settings Center pages and the interaction workflow roughly double and triple a
+ * configuration's time.
+ */
+export function shardConfigs(labels, k, n) {
+  if (!Number.isInteger(n) || n < 1 || !Number.isInteger(k) || k < 1 || k > n) throw new Error(`Bad shard ${k}/${n}.`);
+  const loads = Array(n).fill(0);
+  const parts = Array.from({ length: n }, () => []);
+  const weight = (label) => 1 + (SETTINGS_PAGE_CONFIGS.includes(label) ? 1 : 0) + (WORKFLOW_CONFIGS.includes(label) ? 2 : 0);
+  // Heaviest first, each to the lightest part; ties keep the listed order, so the split is deterministic.
+  const ordered = labels.map((label, index) => ({ label, index, weight: weight(label) })).sort((a, b) => b.weight - a.weight || a.index - b.index);
+  for (const item of ordered) {
+    const target = loads.indexOf(Math.min(...loads));
+    loads[target] += item.weight;
+    parts[target].push(item);
+  }
+  return parts[k - 1].sort((a, b) => a.index - b.index).map(item => item.label);
+}
+
 export function parseConfig(text) {
-  const match = /^([a-z_]+)@(\d+)(?:x(\d+))?:(bottom|topbar)(?::(\d+))?$/.exec(text.trim());
-  if (!match) throw new Error(`Bad config "${text}". Use <mode>@<width>[x<height>]:<bottom|topbar>[:<textScale>].`);
+  const match = /^([a-z_]+)@(\d+)(?:x(\d+))?:(bottom|topbar)(?::(\d+))?((?::(?:nobar|mixed))*)$/.exec(text.trim());
+  if (!match) throw new Error(`Bad config "${text}". Use <mode>@<width>[x<height>]:<bottom|topbar>[:<textScale>][:nobar][:mixed].`);
   const width = Number(match[2]);
-  return { label: text.trim(), mode: match[1], width, height: Number(match[3] || (width < 700 ? 915 : 900)), player: match[4], textScale: Number(match[5] || 100) };
+  const flags = new Set((match[6] || '').split(':').filter(Boolean));
+  if (flags.has('mixed') && !MIXED_PRESENTATIONS[match[1]]) throw new Error(`Config "${text}": no mixed presentations are defined for ${match[1]}.`);
+  return {
+    label: text.trim(), mode: match[1], width, height: Number(match[3] || (width < 700 ? 915 : 900)), player: match[4],
+    textScale: Number(match[5] || 100), timeBar: flags.has('nobar') ? 'off' : 'default',
+    moduleOverrides: flags.has('mixed') ? MIXED_PRESENTATIONS[match[1]] : null,
+  };
 }
 
 const TYPES = {
@@ -93,7 +148,8 @@ function serve(dist) {
 }
 
 class Cdp {
-  constructor(url) { this.url = url; this.id = 1; this.pending = new Map(); }
+  constructor(url) { this.url = url; this.id = 1; this.pending = new Map(); this.listeners = new Map(); }
+  on(method, listener) { this.listeners.set(method, [...(this.listeners.get(method) ?? []), listener]); }
   async connect() {
     this.ws = new WebSocket(this.url);
     await new Promise((resolve, reject) => { this.ws.addEventListener('open', resolve, { once: true }); this.ws.addEventListener('error', reject, { once: true }); });
@@ -103,6 +159,8 @@ class Cdp {
         const { resolve, reject } = this.pending.get(message.id);
         this.pending.delete(message.id);
         if (message.error) reject(new Error(`${message.error.code}: ${message.error.message}`)); else resolve(message.result);
+      } else if (message.method) {
+        for (const listener of this.listeners.get(message.method) ?? []) listener(message.params);
       }
     });
   }
@@ -159,7 +217,9 @@ const seed = (data) => `(async () => {
     tx.objectStore('settings').clear();
     for (const record of data.records) tx.objectStore('records').put(record);
     tx.objectStore('settings').put(data.settings);
-    tx.objectStore('settings').put({ id: 'device-prefs', presentationMode: data.mode, phoneModeRecommendationDismissed: true });
+    tx.objectStore('settings').put({ id: 'device-prefs', presentationMode: data.mode, phoneModeRecommendationDismissed: true,
+      ...(data.timeBar === 'off' ? { timeBar: { nextAlarm: false } } : {}),
+      ...(data.moduleOverrides ? { layout: { version: 1, contexts: { default: { moduleOverrides: data.moduleOverrides } } } } : {}) });
     tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
   });
   db.close();
@@ -187,6 +247,171 @@ const SHELL_SURFACES = [
   { id: '@game_menu_hub', mode: 'game_menu', path: '/', container: '#dp-gm-hub' },
 ];
 
+/**
+ * Settings Center module pages (D-A1-016, D-A1-017): long pages of switches and panels that load on demand. They are
+ * probed in a risk-based subset of configurations (Phone with the bottom player at two widths, Advanced and Computer)
+ * rather than in all of them.
+ */
+export const SETTINGS_PAGE_CONFIGS = ['phone@412x915:bottom', 'phone@360x740:bottom', 'advanced@1280x800:bottom', 'computer@1280x800:bottom'];
+
+/**
+ * Configurations in which every routed view also runs the interaction workflow (OWNER-FIX-08). Phone first, because
+ * the owner found the reported defects in real phone use: both persistent bars, the narrowest widths, 150 % text, the
+ * Time Suite bar absent and phone landscape. Then Simple, a tablet, Advanced, Game Menu and Computer.
+ */
+export const WORKFLOW_CONFIGS = [
+  'phone@412x915:bottom', 'phone@360x740:bottom', 'phone@320x640:bottom', 'phone@390x844:topbar:150',
+  'phone@412x915:bottom:nobar', 'phone@915x412:bottom', 'phone@412x915:bottom:mixed', 'simple@412x915:bottom', 'advanced@768x1024:bottom',
+  'advanced@1280x800:bottom', 'game_menu@1280x800:bottom', 'computer@1920x1080:topbar',
+];
+
+/** Uncaught exceptions are findings. Console errors are recorded for review: some report expected offline states. */
+function watchErrors(cdp) {
+  const state = { exceptions: [], consoleErrors: [] };
+  cdp.on('Runtime.exceptionThrown', params => {
+    const details = params.exceptionDetails ?? {};
+    state.exceptions.push(String(details.exception?.description ?? details.text ?? 'exception').split('\n')[0].slice(0, 200));
+  });
+  cdp.on('Runtime.consoleAPICalled', params => {
+    if (params.type !== 'error') return;
+    state.consoleErrors.push(params.args.map(arg => arg.value ?? arg.description ?? '').join(' ').split('\n')[0].slice(0, 200));
+  });
+  return {
+    take() {
+      const taken = { exceptions: state.exceptions.splice(0), consoleErrors: state.consoleErrors.splice(0) };
+      return taken;
+    },
+  };
+}
+
+/** Runs the interaction workflow in one view. Returns a result shaped like a view probe's. */
+async function runWorkflow({ cdp, config, view, fixture, settleMs }) {
+  const findings = [];
+  const workflow = {};
+  let checks = 0;
+  await cdp.eval(`(() => { location.hash = '#view/${view}'; })()`);
+  await delay(settleMs);
+  const startHash = await cdp.eval('location.hash');
+  const count = `(${countActiveRecords.toString()})()`;
+  const recordsAtStart = await cdp.eval(count);
+  workflow.create = await cdp.eval(`(${openCreateControl.toString()})(${JSON.stringify(fixture.createActions ?? [])})`);
+  if (workflow.create.found) {
+    await delay(650);
+    const opened = await cdp.eval(`(${probeOpenOverlay.toString()})()`);
+    workflow.overlay = opened.overlay;
+    findings.push(...opened.findings);
+    if (opened.overlay) {
+      checks += 4 + opened.overlay.actions;
+      if (config.width <= 1024) {
+        const keyboard = await cdp.eval(`(${probeKeyboard.toString()})({})`);
+        workflow.keyboard = { field: keyboard.field, inset: keyboard.inset, published: keyboard.published };
+        findings.push(...keyboard.findings);
+        if (keyboard.field) checks += 2;
+      }
+      const back = await cdp.eval(`(${pressBack.toString()})({})`);
+      workflow.back = back;
+      checks += 2;
+      if (back.after >= back.before) findings.push({ kind: 'back-did-not-close', detail: `Back left ${back.after} dialog(s) open (${back.before} before)` });
+      if (back.hashAfter !== back.hashBefore) findings.push({ kind: 'back-left-view', detail: `Back closed the dialog and also left ${back.hashBefore} for ${back.hashAfter}` });
+      // Save, then Undo: open the editor again, give it a title, save, and check the record really was written; where
+      // the notification offers Undo, check that Undo really removes it again.
+      if (back.after < back.before) {
+        const before = await cdp.eval(count);
+        const again = await cdp.eval(`(${openCreateControl.toString()})(${JSON.stringify(fixture.createActions ?? [])})`);
+        if (again.found) {
+          await delay(650);
+          const save = await cdp.eval(`(${fillAndSave.toString()})({ title: ${JSON.stringify(`Audit sample ${view}`)} })`);
+          if (save.submitted) {
+            checks += 1;
+            save.created = (await cdp.eval(count)) - before;
+            if (save.created <= 0 && !save.error) {
+              findings.push({ kind: save.stillOpen ? 'save-no-effect' : 'save-lost', detail: save.stillOpen
+                ? `"${save.submitted}" left the editor open with no record saved and no message`
+                : `"${save.submitted}" closed the editor but no record was saved` });
+            }
+            if (save.created > 0) {
+              const undo = await cdp.eval(`(${undoLatest.toString()})({})`);
+              save.undo = undo;
+              if (undo.offered) {
+                checks += 1;
+                const remaining = (await cdp.eval(count)) - before;
+                if (remaining !== 0) findings.push({ kind: 'undo-incomplete', detail: `Undo after saving left ${remaining} record(s) of ${save.created} created` });
+              }
+            }
+          }
+          workflow.save = save;
+        }
+      }
+    } else {
+      workflow.hashAfter = await cdp.eval('location.hash');
+      const created = (await cdp.eval(count)) - recordsAtStart;
+      if (created <= 0 && !workflow.create.inline) {
+        // A field in the page that took focus (a quick-add row, a capture box) is the create form.
+        const adopted = await cdp.eval(`(${adoptFocusedCreateField.toString()})()`);
+        if (adopted.adopted) { workflow.create.inline = true; workflow.create.adopted = adopted.field; }
+      }
+      if (created > 0) {
+        // The control created a record directly (for example "New Book"): check its Undo, where offered.
+        workflow.direct = { created };
+        checks += 1;
+        const undo = await cdp.eval(`(${undoLatest.toString()})({})`);
+        workflow.direct.undo = undo;
+        if (undo.offered) {
+          checks += 1;
+          const remaining = (await cdp.eval(count)) - recordsAtStart;
+          if (remaining !== 0) findings.push({ kind: 'undo-incomplete', detail: `Undo after creating left ${remaining} record(s) of ${created} created` });
+        }
+      } else if (workflow.create.inline) {
+        // The create control is a form in the page (Simple, Advanced, Game Menu and Computer use these): the same
+        // keyboard, save and Undo checks, without the overlay ones.
+        if (config.width <= 1024) {
+          const keyboard = await cdp.eval(`(${probeKeyboard.toString()})({ inline: true })`);
+          workflow.keyboard = { field: keyboard.field, inset: keyboard.inset, published: keyboard.published, inline: true };
+          findings.push(...keyboard.findings);
+          if (keyboard.field) checks += 2;
+        }
+        const before = await cdp.eval(count);
+        const save = await cdp.eval(`(${fillAndSave.toString()})({ title: ${JSON.stringify(`Audit sample ${view}`)}, inline: true })`);
+        if (save.submitted) {
+          checks += 1;
+          save.created = (await cdp.eval(count)) - before;
+          // A form that updates an existing record (Diary's entry for the day) creates none but says so in a notification.
+          if (save.created <= 0 && !save.error && !save.notice) findings.push({ kind: 'save-no-effect', detail: `"${save.submitted}" in the page's create form saved no record and showed no message` });
+          if (save.created > 0) {
+            const undo = await cdp.eval(`(${undoLatest.toString()})({})`);
+            save.undo = undo;
+            if (undo.offered) {
+              checks += 1;
+              const remaining = (await cdp.eval(count)) - before;
+              if (remaining !== 0) findings.push({ kind: 'undo-incomplete', detail: `Undo after saving left ${remaining} record(s) of ${save.created} created` });
+            }
+          }
+        }
+        workflow.save = save;
+      }
+    }
+    // Leave the view clean for the search step whatever happened above. A request to discard typed text is accepted.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const open = await cdp.eval(`[...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]')].filter(el => el.getBoundingClientRect().height > 0).length`);
+      if (!open) break;
+      const discarded = await cdp.eval(`(() => { const b = [...document.querySelectorAll('dialog[open] button, [role="alertdialog"] button')].find(el => /^discard\\b/i.test((el.textContent || '').trim()) && el.getBoundingClientRect().height > 0); if (b) b.click(); return Boolean(b); })()`);
+      if (discarded) { await delay(300); continue; }
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await delay(300);
+    }
+    if (await cdp.eval('location.hash') !== startHash) {
+      await cdp.eval(`(() => { location.hash = ${JSON.stringify(startHash)}; })()`);
+      await delay(settleMs);
+    }
+  }
+  const search = await cdp.eval(`(${probeSearch.toString()})({})`);
+  workflow.search = search.search ? { field: search.search, filtered: search.filtered } : null;
+  findings.push(...search.findings);
+  if (search.search) checks += 2;
+  return { view: `@workflow:${view}`, stage: null, checks, workflow, findings };
+}
+
 const textScaleScript = (scale) => `(() => { if (document.getElementById('audit-text-scale')) return;
   const root = document.documentElement; const base = parseFloat(getComputedStyle(root).getPropertyValue('--dp-font-size')) || 16;
   const style = document.createElement('style'); style.id = 'audit-text-scale';
@@ -204,7 +429,10 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
   try {
     await cdp.connect();
     await cdp.send('Page.enable');
+    const errors = watchErrors(cdp);
     await cdp.send('Runtime.enable');
+    const workflows = WORKFLOW_CONFIGS.includes(config.label);
+    if (workflows) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: KEYBOARD_EMULATION });
     const mobile = config.width < 700 || config.height < 500;
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: config.width, height: config.height, deviceScaleFactor: 1, mobile });
     if (mobile) await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -218,7 +446,7 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
     await cdp.send('Page.navigate', { url: `${appOrigin}/icons/icon.svg` });
     await delay(400);
     if (await cdp.eval("Boolean(document.getElementById('root'))")) throw new Error(`${config.label}: the seeding page runs the application.`);
-    await cdp.eval(seed({ records: fixture.records, settings, mode: config.mode, player: config.player }));
+    await cdp.eval(seed({ records: fixture.records, settings, mode: config.mode, player: config.player, timeBar: config.timeBar, moduleOverrides: config.moduleOverrides }));
     await cdp.send('Page.navigate', { url: `${appOrigin}/#view/${views[0] === 'today' ? 'home' : 'today'}` });
     await delay(500);
     if (!await cdp.eval(waitForApp)) throw new Error(`${config.label}: the application did not start with sample data.`);
@@ -227,6 +455,9 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
       await cdp.eval(textScaleScript(config.textScale));
       await delay(300);
     }
+    // Exceptions while the application started with sample data belong to no single view.
+    const startup = errors.take();
+    if (startup.exceptions.length) results.push({ view: '@startup', stage: null, checks: 1, findings: startup.exceptions.map(detail => ({ kind: 'runtime-exception', detail })), consoleErrors: startup.consoleErrors });
     for (const view of views) {
       await cdp.eval(`(() => { location.hash = '#view/${view}'; })()`);
       await delay(settleMs);
@@ -237,7 +468,11 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
         result = { findings: [{ kind: 'probe-error', detail: String(error.message || error) }], checks: 0 };
       }
       const stage = await cdp.eval(`document.querySelector('.dp-module-stage')?.getAttribute('data-view') ?? null`);
-      results.push({ view, stage, ...result });
+      const presentation = await cdp.eval(`document.querySelector('.dp-module-stage')?.getAttribute('data-module-presentation') ?? null`);
+      if (config.moduleOverrides) result.presentation = presentation;
+      const seen = errors.take();
+      for (const detail of seen.exceptions) result.findings.push({ kind: 'runtime-exception', detail });
+      results.push({ view, stage, ...result, ...(seen.consoleErrors.length ? { consoleErrors: seen.consoleErrors } : {}) });
       if (result.findings.length) log(`  ${config.label} ${view}: ${result.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
     }
     // Shell surfaces outside the module content, probed in the presentation modes that have them.
@@ -256,13 +491,46 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
       results.push({ view: surface.id, stage: null, ...result });
       if (result.findings.length) log(`  ${config.label} ${surface.id}: ${result.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
     }
+    if (SETTINGS_PAGE_CONFIGS.includes(config.label)) {
+      for (const module of fixture.settingsModules ?? []) {
+        if (!/^[a-z_]+$/.test(module)) continue;
+        await cdp.eval(`(() => { location.hash = '#settings/module/${module}'; })()`);
+        await delay(settleMs);
+        let result;
+        try {
+          result = await cdp.eval(`(${probeView.toString()})({ settleMs: 60 })`);
+        } catch (error) {
+          result = { findings: [{ kind: 'probe-error', detail: String(error.message || error) }], checks: 0 };
+        }
+        const id = `@settings:${module}`;
+        const seen = errors.take();
+        for (const detail of seen.exceptions) result.findings.push({ kind: 'runtime-exception', detail });
+        results.push({ view: id, stage: null, ...result, ...(seen.consoleErrors.length ? { consoleErrors: seen.consoleErrors } : {}) });
+        if (result.findings.length) log(`  ${config.label} ${id}: ${result.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
+      }
+    }
+    if (workflows) {
+      for (const view of views) {
+        let result;
+        try {
+          result = await runWorkflow({ cdp, config, view, fixture, settleMs });
+        } catch (error) {
+          result = { view: `@workflow:${view}`, stage: null, checks: 0, findings: [{ kind: 'probe-error', detail: String(error.message || error) }] };
+        }
+        const seen = errors.take();
+        for (const detail of seen.exceptions) result.findings.push({ kind: 'runtime-exception', detail });
+        if (seen.consoleErrors.length) result.consoleErrors = seen.consoleErrors;
+        results.push(result);
+        if (result.findings.length) log(`  ${config.label} ${result.view}: ${result.findings.map(f => `${f.kind} ${f.detail}`).join(' | ')}`);
+      }
+    }
   } finally {
     await control.send('Target.disposeBrowserContext', { browserContextId }).catch(() => undefined);
     control.ws?.close();
     cdp.ws?.close();
   }
   const findings = results.reduce((sum, item) => sum + item.findings.length, 0);
-  log(`${config.label}: ${results.length} views, ${results.reduce((sum, item) => sum + (item.checks ?? 0), 0)} checks, ${findings} findings (scroll model ${results[0]?.scrollModel ?? '?'})`);
+  log(`${config.label}: ${results.length} views, ${results.reduce((sum, item) => sum + (item.checks ?? 0), 0)} checks, ${findings} findings (scroll model ${results[0]?.scrollModel ?? '?'}, Time Suite bar shown in ${results.filter(item => item.timeBar === 'shown').length}, mini player shown in ${results.filter(item => item.miniPlayer === 'shown').length})`);
   return { ...config, results };
 }
 
@@ -316,7 +584,13 @@ if (isMain) {
   const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
   if (fixtureDir) await rm(fixtureDir, { recursive: true, force: true }).catch(() => undefined);
   const views = (args.views ? args.views.split(',') : fixture.views ?? []).map(view => view.trim()).filter(view => /^[a-z_]+$/.test(view) && view !== 'custom_tab');
-  const configs = (args.configs ? args.configs.split(',') : DEFAULT_CONFIGS).map(parseConfig);
+  let labels = args.configs ? args.configs.split(',') : DEFAULT_CONFIGS;
+  if (args.shard) {
+    const [k, n] = args.shard.split('/').map(Number);
+    labels = shardConfigs(labels, k, n);
+    console.log(`Shard ${k}/${n}: ${labels.join(', ')}`);
+  }
+  const configs = labels.map(parseConfig);
   const report = await runAudit({ dist: args.dist, url: args.url, fixture, configs, views, settleMs: Number(args.settle || 700), concurrency: Number(args.concurrency || 3) });
   if (args.out) await writeFile(path.resolve(args.out), `${JSON.stringify(report, null, 1)}\n`);
   console.log(`Interaction audit: ${report.totals.views} view runs, ${report.totals.checks} checks, ${report.totals.findings} findings.`);

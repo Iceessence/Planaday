@@ -1,0 +1,296 @@
+# Interaction coverage
+
+This record states what the application-wide runtime usability audit of Prompt 2.4.1A1 (OWNER-FIX-08) exercised and
+what it did not. Defects it found are in the [defect inventory](DEFECT_INVENTORY.md). The audit is risk-based: it does
+not run every combination of presentation, size, bar and state. This record lists the combinations that actually ran,
+the categories each part covers, and the limits that remain. A clean audit does not mean the application has no
+remaining defects.
+
+Related records:
+
+- [Defect inventory](DEFECT_INVENTORY.md)
+- [Overlay and interaction policy](OVERLAY_POLICY.md)
+- [Testing and verification](TESTING_AND_VERIFICATION.md)
+- [Presentation coverage ledger](PRESENTATION_COVERAGE_LEDGER.md)
+
+## Inventory, verified for 5.1.8
+
+The owner's reference counts were historical. These are the counts of the 5.1.8 source.
+
+| Item | Reference | 5.1.8 | Source |
+|---|---|---|---|
+| Routed views | 62 | 62 | `presentation-inventory.json` (`views`) |
+| Layout modules | 59 | 59 | `src/core/layout/layoutModules.ts` |
+| Nested workflow pieces | 441 | 445 (140 forms, 130 tabs, 62 actions, 57 sheets, 44 dialogs, 7 confirmations, 5 menus) | `presentation-inventory.json` (`totals`) |
+| Presentations | 5 | 5 (Simple, Advanced, Phone, Game Menu, Computer) | `src/core/presentationMode.ts` |
+| Settings placement containers | 10 | 10 | `src/core/layout/settingsPlacement.ts` |
+| Registered settings | 124 | 125 (`time_suite.bar` added in 5.1.8) | [Registry inventory](REGISTRY_INVENTORY.md) |
+
+The audit opens 61 of the 62 routed views. `custom_tab` shows a tab the user built, so it has no content until one
+exists; its shell and Phone behavior are covered by `tests/shells24.test.tsx` and
+`tests/phoneModeModules22.test.tsx`. Minimalist and Custom Mode are future assignments and are not
+audited.
+
+## The interaction audit
+
+`npm run audit:interaction` ([script](../../scripts/interaction-audit.mjs)) serves a production build in headless
+Chrome or Edge. Each configuration runs in its own browser context with disposable synthetic data, so nothing touches
+a real database or server. CI runs it on every push to `main`, as three disjoint parallel shards that together run
+the full set (`interaction-audit` in `build-apps.yml`). It fails on any finding.
+
+### Synthetic data
+
+`scripts/interaction-audit-fixture.ts` writes the application's own built-in sample records, plus ten alarms (eight
+switched on, two off, set hours away so none rings during a run). Each record is copied twelve times, for 314
+records. The copies make every list long enough to scroll. The alarms make the Alarms list long and make the Time
+Suite bar show the next alarm. Modules without sample records show their empty states.
+
+### Page probes (every routed view, every configuration)
+
+[`interactionProbe.mjs`](../../scripts/lib/interactionProbe.mjs) scrolls each view through six positions and checks
+by hit testing, which tests the element actually on top at a point:
+
+| Probe | Finds |
+|---|---|
+| `sticky-gap` | A strip of scrolled content above a pinned header |
+| `sticky-overpainted` | Content painting over a pinned header |
+| `sticky-hidden` | A pinned row hidden under the shell |
+| `bottom-obstructed`, `bottom-unreachable` | The last content or control covered by a floating button or shell bar, or beyond the end of the scroll |
+| `excess-bottom-space` | Blank space at the end of a page |
+| `horizontal-overflow` | A page wider than the window |
+| `document-scroll-leak` | The document scrolling while `<main>` or a shell panel is the scroll container |
+| `switch-wrapped` | A switch wrapped below its label |
+| `runtime-exception` | An uncaught exception while the view loads, scrolls or runs its workflow |
+
+The probe finds the real scroll container: the document, `<main>`, or a shell panel around `<main>` (Computer and Game
+Menu). When a view cannot scroll, the report names any other scroller (`otherScrollers`), so a view the probe could
+not exercise is visible rather than passing silently. Console errors are recorded per view for review. They are not
+findings, because some report expected offline states.
+
+### Interaction workflow (every routed view, in 12 configurations)
+
+[`workflowProbe.mjs`](../../scripts/lib/workflowProbe.mjs) runs a workflow in each view:
+
+1. **Create.** It finds the view's create control: a registered create action (`data-action`), then a New, Add or
+   Create button. It counts the records first. If the control opened no editor, there are two other cases. A control
+   that created a record at once (such as New Book) has its Undo checked (`undo-incomplete`). A control that is a form
+   in the page (Finance's expense form), or that puts the focus in a text field in the page (a quick-add row, the
+   Thoughts capture box, a field that is itself the control), gets steps 3 and 5 on that form, without the overlay
+   checks. A form without a save button is submitted with Enter. A form that updates an existing record (Diary's
+   entry for the day) creates nothing, so a new notification also counts as an effect.
+2. **Editor.** It checks the editor that opens. The dialog must be inside the window or scroll itself, have an
+   accessible name and take focus. No button of it may be covered by a shell bar, the floating button or a
+   notification.
+3. **Keyboard** (configurations up to 1024 px wide). It focuses the editor's first text field and emulates the
+   on-screen keyboard over 42 % of the window. The field must stay in the visible area, and a modal dialog must fit
+   above the keyboard.
+4. **Back.** It presses Back. The editor must close, and the view must stay.
+5. **Save and Undo.** It opens the editor again (or uses the form in the page), types a title and presses its save
+   button, then counts records in the database. If the editor closed with nothing saved, that is `save-lost`. If it stayed open with nothing saved and
+   no message, that is `save-no-effect`. If a form in the page answers with a message and marks another field that
+   is still empty (Learning's answer), the audit fills that field and saves once more, as a person would. Where the
+   notification offers Undo, it presses Undo, and every created record must be gone (`undo-incomplete`).
+6. **Search.** Where the view has a search field, it searches for text that matches nothing, then clears the search.
+   The full content must come back (`search-stale`). A combobox that searches its own suggestions, and any field of
+   the create form, is a form field, not the view's search.
+
+The keyboard is emulated through `window.visualViewport`. That is the signal Chromium gives on Android 15 and later,
+where the keyboard overlays the WebView. Back is the same in-page step (`handleBack`) that Android's Back button
+calls. **Neither establishes native keyboard, IME or Android lifecycle behavior.** That remains with the packaged
+Android 17 acceptance and the owner's physical-device testing.
+
+### Configurations
+
+| Configuration | Presentation | Window | Mini player | Time Suite bar | Text | Settings pages | Workflow |
+|---|---|---|---|---|---|---|---|
+| `phone@412x915:bottom` | Phone | 412×915 | Shown | Shown | 100 % | Yes | Yes |
+| `phone@412x915:topbar` | Phone | 412×915 | Hidden | Shown | 100 % | | |
+| `phone@360x740:bottom` | Phone | 360×740 | Shown | Shown | 100 % | Yes | Yes |
+| `phone@412x915:bottom:200` | Phone | 412×915 | Shown | Shown | 200 % | | |
+| `advanced@412x915:bottom` | Advanced | 412×915 | Shown | Shown | 100 % | | |
+| `advanced@1280x800:bottom` | Advanced | 1280×800 | Shown | Shown | 100 % | Yes | Yes |
+| `advanced@1280x800:topbar` | Advanced | 1280×800 | Hidden | Shown | 100 % | | |
+| `simple@412x915:bottom` | Simple | 412×915 | Shown | Shown | 100 % | | Yes |
+| `game_menu@412x915:bottom` | Game Menu | 412×915 | Shown | Shown | 100 % | | |
+| `game_menu@1280x800:bottom` | Game Menu | 1280×800 | Shown | Shown | 100 % | | Yes |
+| `computer@1280x800:bottom` | Computer | 1280×800 | Shown | Shown | 100 % | Yes | |
+| `computer@1920x1080:topbar` | Computer | 1920×1080 | Hidden | Shown | 100 % | | Yes |
+| `phone@915x412:bottom` | Phone, landscape | 915×412 | Shown | Shown | 100 % | | Yes |
+| `phone@320x640:bottom` | Phone | 320×640 | Shown | Shown | 100 % | | Yes |
+| `phone@390x844:topbar:150` | Phone | 390×844 | Hidden | Shown | 150 % | | Yes |
+| `phone@412x915:bottom:nobar` | Phone | 412×915 | Shown | Hidden | 100 % | | Yes |
+| `advanced@768x1024:bottom` | Advanced, tablet portrait | 768×1024 | Shown | Shown | 100 % | | Yes |
+| `advanced@1024x768:topbar` | Advanced, tablet landscape | 1024×768 | Hidden | Shown | 100 % | | |
+| `computer@2560x1440:bottom` | Computer | 2560×1440 | Shown | Shown | 100 % | | |
+| `computer@3840x2160:topbar` | Computer | 3840×2160 | Hidden | Shown | 100 % | | |
+| `phone@412x915:bottom:mixed` | Phone shell; Calendar, Tasks and Time Suite in Advanced, Notes in Simple | 412×915 | Shown | Shown | 100 % | | Yes |
+| `advanced@1280x800:bottom:mixed` | Advanced shell; Today, Chores and Time Suite in Phone, Tasks in Simple | 1280×800 | Shown | Shown | 100 % | | |
+| `phone@430x932:bottom` | Phone | 430×932 | Shown | Shown | 100 % | | |
+| `phone@480x1040:topbar` | Phone | 480×1040 | Hidden | Shown | 100 % | | |
+| `computer@3440x1440:bottom` | Computer, ultrawide | 3440×1440 | Shown | Shown | 100 % | | |
+| `phone@360x740:topbar:nobar` | Phone | 360×740 | Hidden | Hidden | 100 % | | |
+
+`tests/interactionAuditMatrix241A1.test.ts` fails if any owner-listed width, text scale, landscape or tablet size,
+presentation, mixed presentation, bar combination or CI shard goes missing.
+
+### Owner-listed states
+
+| State | How it is exercised | Limit |
+|---|---|---|
+| 320, 360, 390, 412, 430 and 480 px | Phone configurations above | Browser emulation, not a device |
+| Tablet portrait and landscape, 768 and 1024 px | `advanced@768x1024`, `advanced@1024x768` | |
+| 1280, 1920, 2560, 3440 and 3840 px | Advanced and Computer configurations | |
+| Phone landscape | `phone@915x412:bottom` | |
+| 150 % and 200 % text | `phone@390x844:topbar:150`, `phone@412x915:bottom:200` | Root font scaling. Android's own font scale is checked on the device. |
+| Keyboard visible | Workflow step 3 in every workflow configuration up to 1024 px | Emulated visual viewport, not a native keyboard or IME |
+| Native Back | Workflow step 4; `tests/phoneModeBack21.test.tsx` (order of Back steps, Android callback) | The Android bridge itself is checked on the device |
+| Time Suite bar shown and hidden | All configurations show it, except the two `nobar` ones | |
+| Mini player shown and hidden | `bottom` and `topbar` configurations | |
+| Both persistent bars | Every `bottom` configuration without `nobar` | |
+| Long content | 314 records; 130 alarms; long Settings pages | |
+| Empty content | Modules without sample records; the no-match search in workflow step 6 | Not every module's empty state |
+| Multiple overlays | `tests/phoneModeBack21.test.tsx` (topmost layer first, protected layers, unsaved changes), `tests/toastIntegration241A1.test.tsx` (notifications over sheets) | Not in the browser audit |
+
+## Interaction categories
+
+| Category | Browser audit | Automated tests |
+|---|---|---|
+| Navigation | Every view in turn in one session, including mixed presentations; Back in every workflow | `phoneModeBack21`, `calendarSettingsShell21`, `chronometerAndMobileNav`, `shells24` |
+| Scrolling | Six scroll positions per view; pinned headers; nested scrollers | `overlayPolicy241A1`, `shellInsets21` |
+| Header behavior | `sticky-gap`, `sticky-overpainted`, `sticky-hidden` | `overlayPolicy241A1` (Phone toolbar collapse) |
+| Bottom navigation | `bottom-obstructed`, `bottom-unreachable`, `excess-bottom-space`; mini player shown and hidden | `shellInsets21`, `overlayPolicy241A1` |
+| Forms | Editor placement, keyboard and save in every workflow | `formIntegration22`, `fieldsInput21`, `fieldErrorVisibility22`, `numericRegression22`, `imeEnterNav23` |
+| Dropdowns | Not opened in the browser audit | `keyboardSelectors241A1` (search, filtering, custom input, keyboard fit) |
+| Dialogs | Name, focus, placement, actions not covered, Back dismissal | `phoneModeBack21`, `designSystem241`, `draftPrivacy23` |
+| Sheets | Height, keyboard and Back in Phone workflows | `keyboardInsets22`, `phoneModeBack21` |
+| Popovers | Not opened in the browser audit | `keyboardSelectors241A1` (listbox placement) |
+| Notifications | Save and Undo in every workflow; actions not covered by notifications | `toastManager241A1`, `toastIntegration241A1`, `notifications21`, `accessibilityNotifications23` |
+| Buttons | Create and save in every view; duplicate writes counted by the record check | `toastIntegration241A1` (one write per tap), `formIntegration22` |
+| Floating controls | `bottom-obstructed` against the floating button | `overlayPolicy241A1` (room reserved once) |
+| Lists | Dense data in every list | `performance-benchmarks`, `scaleBenchmarks`, `dailyNotesScale`, `chorePerformance`, `musicPerformance110e` |
+| Settings | All 59 module pages in four configurations | `settingsCoverage241`, `settingsPlacement241`, `settingsRecovery241`, `registry24` |
+| Search | Workflow step 6 in every view with a search field | `human-audit-v5`, `v42-features` |
+| Editing | Not edited in the browser audit | `draftPrivacy23`, `formIntegration22`, `distributedSyncDedupe`, `syncBatchIsolation20` |
+| Deletion | Undo of a creation in every workflow | `scopedUndo241A1`, `restoreRecoveryUi`, `choreTombstoneRetention`, `alarmCancellationRegression` |
+| Offline behavior | The whole audit runs with no server | `outboxNativeRecovery112`, `navidromeAndOfflineMusic`, `upgradeAndConnectionRecovery`, `alarmRecovery20` |
+| Integrations | Not connected in the browser audit | `homeAssistantAndAutomations`, `smartHome111`, `connectionManagerPrompt110`, `integrationStreaming`, `aiAssistant` |
+| Accessibility | Dialog names and focus; 150 % and 200 % text | `accessibilityNotifications23`, `designSystem241`, `keyboardSelectors241A1` |
+| Performance | Runtime exceptions only | `inputPerformance23`, `performance-benchmarks`, `scaleBenchmarks`; the 5.1.8 performance comparison |
+| Native behavior | Emulated keyboard and in-page Back only | `nativeAlarms`, `nativeAlarmLedger`, `alarmRecoveryDevice20`, `tests/native/*.java` in CI; packaged Android 17 acceptance; the owner's device testing |
+| Visual consistency | `switch-wrapped`, `horizontal-overflow` | `designSystem241`, `redesignCoverage241`, `layoutComparisonLedger24` |
+
+## Audit gaps found and corrected in A1-06
+
+These were gaps in the verification, not application defects. Each one let a configuration pass without being
+exercised.
+
+| ID | Gap | Correction |
+|---|---|---|
+| V-A1-01 | In Computer with the bottom player, the content scrolls in a shell panel. The probe only looked at `<main>` and the document, so 91 of 120 view runs scrolled nothing and passed with no checks. This has been true since 5.1.7. | The probe uses the shell panel and names other scrollers. That exposed D-A1-020 and D-A1-021. |
+| V-A1-02 | The fixture had no alarms. The Alarms list was empty and the Time Suite bar never appeared in any configuration. | Ten alarms in the fixture. The report counts the views where each bar was shown. |
+| V-A1-03 | Only page geometry was checked; no view was interacted with. | The workflow above, in 12 configurations. That exposed D-A1-022. |
+| V-A1-04 | A summary inside a closed `<details>` was treated as visible when it belonged to a nested `<details>`, a false `bottom-unreachable`. | Only a closed details' own summary is visible. |
+| V-A1-05 | 430 px, 480 px, 3440 px, tablet sizes, 2560 and 3840 px, mixed presentations, the Time Suite bar hidden and neither bar were not in the matrix. | Added (see Configurations). |
+| V-A1-06 | The recipes workflow measured before the editor handed off to its full editor, a false `save-lost` in 7 configurations. | The probe follows the hand-off before it measures. |
+| V-A1-07 | A view whose create control opened no editor ended the workflow after Create, so forms in the page and direct creations were never saved, undone or tested with the keyboard. | The form and direct-creation steps in step 1. That exposed D-A1-023. |
+| V-A1-08 | The search step took a suggestion combobox (such as "Search or create a room") for the view's search. | Comboboxes and fields of the create form are excluded. |
+| V-A1-09 | In 16 views (and 3 more in some configurations) the create control only put the focus in a field in the page, or was itself a field, so nothing was saved, undone or tested with the keyboard. | Such a field and its form are used as the create form. That exposed D-A1-024. A form that asks for another empty field gets it filled and is saved again, so Learning's two-sided card is saved. |
+
+## Not exercised
+
+- Native Android keyboard, IME composition, predictive Back animation, notification permissions and app lifecycle
+  (pause, resume, process death). These are covered by the native tests in CI, the packaged Android 17 acceptance and
+  the owner's physical-device testing, which is pending after publication.
+- Windows-specific window chrome, high-contrast themes and system text scaling.
+- Opening every dropdown, popover and menu in the browser. These are covered by unit tests only. A create control that
+  opens a menu (Home, Media, and Today and All-in-One in some layouts) is found but not followed.
+- Creation that needs a camera or file picker (Receipts, Scanner), a template list (Spreadsheets), or that starts a
+  timer or stopwatch (state, not a record). The audit reports these views without a save step.
+- Editing an existing record, and deleting one through its own control, in every module. These are covered by unit
+  tests for the shared repository and for the modules listed above, not for every module.
+- Integrations with a live service. The audit runs offline.
+- Every combination of presentation, size, bar and state. The matrix is risk-based and Phone-first.
+
+## Results
+
+Final local run of the 5.1.8 source, 2026-12-07: production build, 26 configurations, concurrency 8, about 11 minutes. Every result below is from this one run; nothing was rerun or merged. The CI run of the release commit, in three shards, is the gate.
+
+| Measure | Result |
+| --- | --- |
+| Configurations | 26 |
+| View runs (page probes, Settings pages, workflows, Game Menu hub) | 2556 |
+| Checks | 11495 |
+| Findings | 0 |
+| Workflow configurations | 12 (732 workflow runs over 61 views) |
+| Workflow runs by create kind | 147 editor overlays, 188 forms in the page, 89 direct creations, 111 with a create control the audit cannot follow (see Not exercised), 197 with no create control |
+| Settings Center page runs | 236 |
+
+Defects found by this audit and fixed before the run: D-A1-018 (remaining switch rows), D-A1-020, D-A1-021, D-A1-022, D-A1-023 and D-A1-024 ([defect inventory](DEFECT_INVENTORY.md)). Four earlier full runs are superseded by this one. The first had 2 findings (`keyboard-field-hidden` in Finance at Simple 412 × 915 and Advanced 768 × 1024). The first attempt at the fix revealed the field but left both findings, because the content area had no room to scroll; the second part of the fix gives it that room. The second run had 0 findings, but in 16 views the create control only focused a field in the page, so nothing was saved there (V-A1-09). With that step added, a targeted run found D-A1-024 in Learning and two misreads by the probe: it did not recognize the Capture Entry button in Thoughts, and Save Diary updates the day's entry instead of creating one. Both misreads were corrected in the probe, not by relaxing a check. A third full run had 0 findings, but Learning saved nothing, because the probe filled only the question and the form then asked for the answer. The probe now completes a field the form marks as empty and saves again. A fourth full run then had 0 findings with every workflow completing. The start-up fix (shell insets and the Phone toolbar collapse measured once after each render, [performance](PERFORMANCE_BASELINE.md)) changed when the shell measures, so the audit ran again on the final source, and this run is the result. Its per-view results equal the fourth run's. Check counts differ between runs only in Phone 390 × 844 at 150 % text (666, 669 and 656 in the last three runs). There the pages are slightly taller or shorter from run to run (Tasks scrolled 607 px, then 576 px), and the number of scroll positions checked follows the page height. The fixture is generated for the day of the run, and the Time Suite bar shows the current countdowns.
+
+### Workflow results per view
+
+Counts are out of the 12 workflow configurations. **Create** names the action the audit used. **Editor** counts runs where it opened an editor overlay, **Form** runs where the create control was a form in the page, and **Direct** runs where the control created a record at once. **Keyboard** counts runs where the editor or form had a text field and the emulated keyboard kept it visible (the keyboard step runs at widths up to 1024 px). **Back** counts runs where Back closed the editor and stayed on the view. **Saved** counts saves that added a record. **Undo** counts creations whose notification offered Undo; every Undo the audit pressed removed all it created. A dash means the step does not apply. A missing Undo is not a finding: alarms, people and meals do not offer Undo for creation, and each creation is still reversible by deletion.
+
+| View | Create | Editor | Form | Direct | Keyboard | Back | Saved | Undo | Search | Findings |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ai_assistant | — | — | — | — | — | — | — | — | — | 0 |
+| alarms | 12/12 `time.createAlarm` | 12 | — | — | 9/9 | 12/12 | 12/12 | 0/12 | 12/12 | 0 |
+| all_in_one | 12/12 `today.quickAdd, name` | 7 | — | — | 7/7 | 7/7 | 7/7 | 7/7 | 4/4 | 0 |
+| automations | 7/12 `name` | 7 | — | — | 7/7 | 7/7 | 7/7 | 7/7 | — | 0 |
+| book_writing | 12/12 `name` | — | — | 12 | — | — | — | 0/12 | — | 0 |
+| calculator | — | — | — | — | — | — | — | — | — | 0 |
+| calendar | 12/12 `calendar.createEvent` | 12 | — | — | 9/9 | 12/12 | 12/12 | 12/12 | 4/4 | 0 |
+| chores | 12/12 `chores.create` | 7 | 5 | — | 9/9 | 7/7 | 12/12 | 12/12 | 5/5 | 0 |
+| clock | — | — | — | — | — | — | — | — | — | 0 |
+| code_studio | 12/12 `code_studio.create` | — | — | 12 | — | — | — | 0/12 | — | 0 |
+| countdown | 12/12 `countdown.create` | — | 12 | — | 9/9 | — | 12/12 | 12/12 | — | 0 |
+| diary | 12/12 `diary.write` | — | 12 | — | 9/9 | — | 0/12 | — | 12/12 | 0 |
+| digital_planner | — | — | — | — | — | — | — | — | — | 0 |
+| events | 12/12 `events.create` | — | 12 | — | 9/9 | — | 12/12 | 12/12 | — | 0 |
+| files | 12/12 `name` | — | — | — | — | — | — | — | — | 0 |
+| finance | 12/12 `finance.createExpense` | 7 | 5 | — | 9/9 | 7/7 | 12/12 | 12/12 | 0/12 | 0 |
+| game_dev | 12/12 `name` | — | — | 12 | — | — | — | 0/12 | — | 0 |
+| goals | 12/12 `goals.create` | 7 | 5 | — | 9/9 | 7/7 | 12/12 | 12/12 | 5/5 | 0 |
+| guide | — | — | — | — | — | — | — | — | 12/12 | 0 |
+| habits | 12/12 `habits.create` | 7 | 5 | — | 9/9 | 7/7 | 12/12 | 12/12 | 5/5 | 0 |
+| health | 12/12 `health.addMedication` | 7 | 5 | — | 9/9 | 7/7 | 12/12 | 12/12 | 0/5 | 0 |
+| history | — | — | — | — | — | — | — | — | 12/12 | 0 |
+| home | 12/12 `name` | — | — | — | — | — | — | — | — | 0 |
+| home_assets | 12/12 `home_assets.create` | — | 12 | — | 9/9 | — | 12/12 | 0/12 | — | 0 |
+| household | 12/12 `household.addMember` | 7 | 5 | — | 9/9 | 7/7 | 12/12 | 12/12 | — | 0 |
+| insights | — | — | — | — | — | — | — | — | — | 0 |
+| kanban | 12/12 `kanban.createCard` | — | 12 | — | 9/9 | — | 12/12 | 0/12 | — | 0 |
+| lab | — | — | — | — | — | — | — | — | — | 0 |
+| learning | 12/12 `learning.createCard` | — | 12 | — | 9/9 | — | 12/12 | 0/12 | — | 0 |
+| meals | 12/12 `meals.log, name` | 7 | — | 5 | 7/7 | 7/7 | 7/7 | 5/12 | — | 0 |
+| media | 12/12 `name` | — | — | — | — | — | — | — | — | 0 |
+| music | — | — | — | — | — | — | — | — | 0/12 | 0 |
+| notes | 12/12 `notes.create` | — | — | 12 | — | — | — | 12/12 | 12/12 | 0 |
+| pantry | 12/12 `pantry.add` | 7 | 5 | — | 9/9 | 7/7 | 12/12 | 12/12 | 5/5 | 0 |
+| pdf_studio | 12/12 `name` | — | — | 12 | — | — | — | 0/12 | — | 0 |
+| people | 12/12 `people.create` | 7 | 5 | — | 9/9 | 7/7 | 12/12 | 0/12 | — | 0 |
+| photo_studio | — | — | — | — | — | — | — | — | — | 0 |
+| planner | 12/12 `name` | — | — | — | — | — | — | — | — | 0 |
+| presentations | 12/12 `presentations.create` | — | — | 12 | — | — | — | 0/12 | — | 0 |
+| projects | 12/12 `projects.create` | — | 12 | — | 9/9 | — | 12/12 | 0/12 | 12/12 | 0 |
+| quick_glance | 12/12 `name` | — | 12 | — | 9/9 | — | 12/12 | 0/12 | — | 0 |
+| receipts | 12/12 `receipts.create` | — | — | — | — | — | — | — | — | 0 |
+| recipes | 12/12 `recipes.create` | 12 | — | — | 9/9 | 12/12 | 7/12 | 7/7 | 5/5 | 0 |
+| reports | — | — | — | — | — | — | — | — | — | 0 |
+| rituals | — | — | — | — | — | — | — | — | — | 0 |
+| scanner | 12/12 `scanner.scan` | — | — | — | — | — | — | — | — | 0 |
+| settings | — | — | — | — | — | — | — | — | 12/12 | 0 |
+| shared | — | — | — | — | — | — | — | — | — | 0 |
+| shopping | 12/12 `shopping.add` | 7 | 5 | — | 9/9 | 7/7 | 12/12 | 12/12 | 0/5 | 0 |
+| smart_home | — | — | — | — | — | — | — | — | — | 0 |
+| spaces | 12/12 `name` | 7 | — | — | 7/7 | 7/7 | 7/7 | 0/7 | — | 0 |
+| spreadsheets | 12/12 `spreadsheets.create` | — | — | — | — | — | — | — | — | 0 |
+| stopwatch | 12/12 `name` | — | — | — | — | — | — | — | — | 0 |
+| task_calendar | 12/12 `task_calendar.scheduleTask` | — | 12 | — | 9/9 | — | 12/12 | 0/12 | — | 0 |
+| tasks | 12/12 `tasks.create` | 6 | 6 | — | 9/9 | 6/6 | 12/12 | 12/12 | 6/6 | 0 |
+| thoughts | 12/12 `thoughts.capture` | — | 12 | — | 9/9 | — | 12/12 | 12/12 | 5/5 | 0 |
+| timers | 12/12 `time.startTimer` | — | 12 | — | 9/9 | — | 12/12 | 0/12 | — | 0 |
+| today | 12/12 `today.quickAdd, name` | 7 | — | — | 7/7 | 7/7 | 7/7 | 7/7 | 4/4 | 0 |
+| trash | — | — | — | — | — | — | — | — | 12/12 | 0 |
+| travel | 12/12 `travel.createTrip` | 7 | 5 | — | 9/9 | 7/7 | 12/12 | 0/12 | — | 0 |
+| whiteboard | 12/12 `whiteboard.create` | — | — | 12 | — | — | — | 0/12 | — | 0 |

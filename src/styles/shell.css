@@ -592,6 +592,14 @@ dialog:modal {
   padding-bottom: 12px !important;
 }
 
+/* Prompt 2.4.1A1 (D-A1-023): the page's content area keeps its full height under the keyboard, so a field near its end
+   (Finance's expense form) could not be scrolled above the keyboard: the scroller had no room left, and hiding the
+   bottom bar for typing even pushed the field further down. While the keyboard is open the content area gets the
+   keyboard's height as extra room, and keyboardInsets.ts scrolls the focused field into the visible part. */
+:root[data-keyboard-inset='true'] main#dp-main-content {
+  padding-bottom: calc(var(--dp-keyboard-inset, 0px) + 34px) !important;
+}
+
 dialog::backdrop {
   background: rgb(16 12 8 / 0.45);
   backdrop-filter: blur(3px);

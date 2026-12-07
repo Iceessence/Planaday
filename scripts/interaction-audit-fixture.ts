@@ -74,13 +74,45 @@ async function main() {
   const { db, getOrInitSettings } = await import('../src/core/db');
   const { seedSampleData } = await import('../src/data/sampleData');
   const { PHONE_MODULE_MATRIX } = await import('../src/core/phoneModeMatrix');
+  const { LAYOUT_MODULES } = await import('../src/core/layout/layoutModules');
+  const { ACTION_REGISTRY } = await import('../src/core/registry/actionRegistry');
   const today = day ?? new Date().toISOString().slice(0, 10);
   const settings = await getOrInitSettings();
   await db.settings.put({ ...settings, onboardingCompleted: true, weatherEnabled: false });
   await seedSampleData(today);
+  // The sample set has no alarms, so without these the Alarms list would be empty and the Time Suite bar (which shows
+  // the next alarm by default) would never appear. Times are hours away from now, so none rings during an audit run.
+  const { createRecord } = await import('../src/core/repository');
+  const at = (hours: number) => {
+    const date = new Date(Date.now() + hours * 3600_000);
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  };
+  const alarm = (time: string, extra: Record<string, unknown> = {}) => ({
+    time, profile: 'Workday', enabled: true, scheduleType: 'recurring', repeatDays: [0, 1, 2, 3, 4, 5, 6], scheduleDate: null,
+    ringtone: 'sunrise_harp', volume: 80, vibrate: true, challenge: 'none', volumeRampSec: 0, snoozeMin: 9, maxSnoozes: 3,
+    skipNext: false, ...extra,
+  });
+  const alarms: Array<[string, Record<string, unknown>]> = [
+    ['Wake up', alarm(at(4))],
+    ['Weekday start', alarm(at(5), { repeatDays: [1, 2, 3, 4, 5], notes: 'Leave by eight for the train' })],
+    ['Weekend lie-in', alarm(at(7), { repeatDays: [0, 6], profile: 'Weekend' })],
+    ['Medication', alarm(at(9), { challenge: 'math' })],
+    ['Pick up the children from school', alarm(at(11), { repeatDays: [1, 2, 3, 4, 5] })],
+    ['Evening walk', alarm(at(13))],
+    ['Bin day', alarm(at(15), { repeatDays: [2] })],
+    ['Old shift alarm', alarm(at(17), { enabled: false })],
+    ['Night shift', alarm(at(19), { enabled: false, repeatDays: [0, 3, 4] })],
+    ['Dentist', alarm(at(20), { scheduleType: 'once', repeatDays: [], scheduleDate: shiftDate(today, 1) })],
+  ];
+  for (const [title, payload] of alarms) await createRecord('alarm', title, payload);
   const records = densify((await db.records.toArray()) as unknown as SampleRecord[], today, copies);
   const storedSettings = await db.settings.get('app-settings');
-  writeFileSync(out, JSON.stringify({ today, views: Object.keys(PHONE_MODULE_MATRIX), settings: storedSettings, records }, null, 1));
+  writeFileSync(out, JSON.stringify({
+    today, views: Object.keys(PHONE_MODULE_MATRIX), settingsModules: LAYOUT_MODULES.map(module => module.id),
+    // Create actions (their default placement is the floating button), for the audit's create workflow.
+    createActions: ACTION_REGISTRY.filter(action => action.defaultPlacement === 'fab').map(action => action.id),
+    settings: storedSettings, records,
+  }, null, 1));
   console.log(`Wrote ${records.length} synthetic records for ${today} to ${out}`);
 }
 

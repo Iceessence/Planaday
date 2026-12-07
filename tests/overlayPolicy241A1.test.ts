@@ -10,10 +10,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   __resetShellInsetsForTests,
+  getShellInsets,
   getShellTopInsets,
   refreshShellInsets,
   registerShellPart,
   registerShellTopPart,
+  shellPartRef,
+  shellTopPartRef,
 } from '../src/core/shellInsets';
 import { phoneToolbarCollapse } from '../src/components/Common/PhoneKit';
 
@@ -94,6 +97,73 @@ describe('Prompt 2.4.1A1 shell top insets', () => {
     registerShellPart('player', player);
     refreshShellInsets();
     expect(getShellTopInsets()).toMatchObject({ stickyTop: 0, scroll: 'content' });
+  });
+
+  // D-A1-020: with the bottom player the Computer shell scrolls a panel around <main> (.dp-cs-panel), and the Game
+  // Menu shell .dp-gm-module. The top bar then stays put above the panel, so headers pin at the panel's top.
+  const panelAround = (overflowY: string, scrollHeight: number, clientHeight: number) => {
+    const panel = document.createElement('div');
+    panel.style.overflowY = overflowY;
+    Object.defineProperty(panel, 'scrollHeight', { configurable: true, value: scrollHeight });
+    Object.defineProperty(panel, 'clientHeight', { configurable: true, value: clientHeight });
+    const main = document.createElement('main');
+    main.style.overflowY = 'visible';
+    panel.appendChild(main);
+    document.body.appendChild(panel);
+    return main;
+  };
+
+  it('pins module headers at the top of a shell panel that scrolls around the content (D-A1-020)', () => {
+    registerShellTopPart('top', bar(91, 'sticky'));
+    registerShellTopPart('content', panelAround('auto', 2400, 586));
+    expect(getShellTopInsets()).toEqual({ topHeight: 91, stickyTop: 0, scroll: 'content', timebarHeight: 0 });
+    expect(variable('--dp-sticky-top')).toBe('0px');
+  });
+
+  it('keeps the document model when such a panel grows with its content instead of scrolling (D-A1-020)', () => {
+    registerShellTopPart('top', bar(61, 'sticky'));
+    registerShellTopPart('content', panelAround('auto', 9000, 9000));
+    expect(getShellTopInsets()).toMatchObject({ stickyTop: 61, scroll: 'document' });
+  });
+
+  // Start-up: the shell's callback refs run one after another in one commit. They measure once, together, after the
+  // commit (a microtask, before the frame is painted), and publish the same values as registering one by one.
+  it('measures all shell parts registered through callback refs once, after the commit', async () => {
+    const top = bar(61, 'sticky');
+    const main = content('visible');
+    const timebar = bar(48, 'static');
+    const nav = document.createElement('nav');
+    nav.getBoundingClientRect = () => ({ height: 72, width: 412, top: 0, left: 0, bottom: 72, right: 412, x: 0, y: 0, toJSON: () => ({}) });
+    document.body.appendChild(nav);
+    const measured: Element[] = [];
+    const original = window.getComputedStyle;
+    window.getComputedStyle = ((element: Element, pseudo?: string | null) => {
+      measured.push(element);
+      return original.call(window, element, pseudo);
+    }) as typeof window.getComputedStyle;
+    try {
+      shellTopPartRef('top')(top);
+      shellTopPartRef('content')(main);
+      shellTopPartRef('timebar')(timebar);
+      shellPartRef('nav')(nav);
+      expect(measured).toHaveLength(0);
+      await Promise.resolve();
+      expect(getShellTopInsets()).toEqual({ topHeight: 61, stickyTop: 61, scroll: 'document', timebarHeight: 48 });
+      expect(getShellInsets()).toMatchObject({ navHeight: 72, bottomInset: 72 });
+      expect(variable('--dp-sticky-top')).toBe('61px');
+      expect(variable('--dp-shell-timebar-height')).toBe('48px');
+      expect(variable('--dp-shell-bottom-inset')).toBe('72px');
+      // One pass: each registered element is measured once (<main> also walks its ancestors for the scroll model).
+      for (const element of [top, main, timebar, nav]) expect(measured.filter(entry => entry === element)).toHaveLength(1);
+      // Removing a part through its ref is measured after the commit too.
+      shellTopPartRef('timebar')(null);
+      timebar.remove();
+      await Promise.resolve();
+      expect(getShellTopInsets().timebarHeight).toBe(0);
+      expect(document.documentElement.dataset.shellTimebar).toBe('none');
+    } finally {
+      window.getComputedStyle = original;
+    }
   });
 });
 

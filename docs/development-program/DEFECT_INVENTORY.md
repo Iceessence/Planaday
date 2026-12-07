@@ -1,0 +1,508 @@
+# Defect inventory
+
+This is the durable record of defects found by runtime audits (Prompt 2.4.1A1, OWNER-FIX-08 and OWNER-FIX-09) and of
+how each one was corrected. Add new audit findings here with the next free identifier. Never reuse or renumber an
+identifier.
+
+Related records:
+
+- [Overlay and interaction policy](OVERLAY_POLICY.md)
+- [Input controls](INPUT_CONTROLS.md)
+- [In-app notifications](IN_APP_NOTIFICATIONS.md)
+- [Alarm pins and the Time Suite bar](ALARM_PINS_AND_TIME_BAR.md)
+- [Interaction coverage](INTERACTION_COVERAGE.md)
+
+## Severity scale
+
+| Severity | Meaning |
+|---|---|
+| S1 Critical | Data loss, a security problem or application corruption |
+| S2 Major | A workflow that is unusable or inaccessible |
+| S3 Significant | A functional or interaction regression with a workaround |
+| S4 Minor | A visual or usability issue |
+| S5 Cosmetic | A cosmetic improvement or future design preference |
+
+An unresolved S1, S2 or S3 defect blocks release acceptance. "Fixed" means the correction is in the source, a
+regression test covers it, and the verification named in the entry passed. Physical-device confirmation on Android 17
+is the owner's step after publication. It is listed separately and never claimed.
+
+## Summary
+
+| ID | Defect | Module | Presentation | Severity | Status |
+|---|---|---|---|---|---|
+| D-A1-001 | Page decorations painted over the pinned Phone toolbar | Today | Phone | S3 | Fixed |
+| D-A1-002 | Scrolled content showed in a strip above every pinned header | All with pinned headers | All with a content scroller | S3 | Fixed |
+| D-A1-003 | Pinned module toolbar hid under the sticky top bar | Several | Phone, Advanced | S3 | Fixed |
+| D-A1-004 | Pinned Today header covered about a sixth of a phone screen | Today | Phone | S3 | Fixed |
+| D-A1-005 | Settings section heading hid under the top bar | Settings | Advanced, Computer | S3 | Fixed |
+| D-A1-006 | All-in-One jump bar overlapped embedded module toolbars | All-in-One | All | S3 | Fixed |
+| D-A1-007 | Game Menu hub columns pinned at a guessed offset | Game Menu hub | Game Menu | S4 | Fixed |
+| D-A1-008 | Notes list was a scroll box inside the scrolling page on a phone | Notes | Phone | S3 | Fixed |
+| D-A1-009 | About 300 px of blank space at the end of Calendar and Alarms | Calendar, Alarms | Phone | S4 | Fixed |
+| D-A1-010 | Room for the floating button reserved twice with the bottom player | All with a floating button | Phone | S4 | Fixed |
+| D-A1-011 | Android suggestion popup covered the field and the keyboard | Calendar and 18 other lists | Phone, Android | S2 | Fixed |
+| D-A1-012 | Repeated completions stacked identical notifications over the list | Tasks and other completions | All | S3 | Fixed |
+| D-A1-013 | A notification's Undo could revert a different, newer change | All undoable actions | All | S2 | Fixed |
+| D-A1-014 | Completing a task was announced as "Updated" | Tasks, Today, Home, Chores | All | S4 | Fixed |
+| D-A1-015 | Notifications covered the floating button and sheet actions | Shell | Phone | S3 | Fixed |
+| D-A1-016 | A link to a setting inside a module panel did not show that setting | Settings Center | All | S4 | Fixed |
+| D-A1-017 | With the bottom player, the whole shell could scroll away | Shell (seen in Clock & Alarms settings) | All with the bottom player | S3 | Fixed |
+| D-A1-018 | Label and switch rows wrapped inconsistently on a phone | Time Suite settings, alarm editor | Phone | S4 | Fixed |
+| D-A1-019 | The Time Suite bar could not be turned off, and nothing could be pinned to it | Shell, Alarms | All | S4 | Fixed (OWNER-FIX-04 to OWNER-FIX-07) |
+| D-A1-020 | With the bottom player, a strip of scrolled content showed above pinned headers in Computer | Settings Center, All-in-One and every pinned header | Computer (and Game Menu where its panel scrolls) | S3 | Fixed |
+| D-A1-021 | With the bottom player, the whole Computer shell could scroll away | Settings Center, Music | Computer, Game Menu | S3 | Fixed |
+| D-A1-022 | Undo after adding a chore left behind the room it had created | Chores | All | S4 | Fixed |
+| D-A1-023 | The keyboard could cover a field typed into in the page | Finance (any in-page form low on the screen) | Simple, Advanced and other presentations at phone and tablet widths | S3 | Fixed |
+| D-A1-024 | "Add Review Card" with one side empty did nothing and said nothing | Learning | All | S4 | Fixed |
+
+## Entries
+
+Every entry uses the same fields. Each one reports "None" for security implications unless it says otherwise.
+
+### D-A1-001 Page decorations painted over the pinned Phone toolbar
+
+- **Where:** Today; Phone; every platform.
+- **Reproduction:** Phone presentation, Today with page decorations, scroll down.
+- **Actual:** Decorations scrolled over the pinned toolbar and covered its controls.
+- **Expected:** Pinned headers stay above all scrolled content.
+- **Root cause:** Decoration controls used a z-index of 15 in the same stacking context as the pinned toolbar's z-index
+  of 3. Decorations also carried an unbounded per-item z-index.
+- **Shared component:** Yes, the page decoration overlay.
+- **Severity and impact:** S3. Toolbar buttons could not be reached while scrolled.
+- **Data loss:** None.
+- **Verification gap:** The 5.1.7 matrix rendered views at rest and never scrolled them.
+- **Correction:** Overlay policy rule 4 isolates module content in its own stacking context below shell layers
+  (`src/styles/layers.css`). Decoration z-index is bounded.
+- **Regression tests:** `tests/overlayPolicy241A1.test.ts`; the interaction audit probe `sticky-overpainted`.
+- **Evidence:** The interaction audit found 48 `sticky-overpainted` findings on 5.1.7 and 0 after the fix.
+- **Status:** Fixed (commit "shared overlay and sticky policy…").
+
+### D-A1-002 Scrolled content showed in a strip above every pinned header
+
+- **Where:** Every module with a pinned header, wherever `<main>` is the scroll container (bottom mini player).
+- **Reproduction:** Bottom mini player, scroll any module with a pinned header.
+- **Actual:** A 10 px strip above the header showed content scrolling past.
+- **Expected:** The header meets the top of the scroll area.
+- **Root cause:** Sticky offsets were measured inside the scroll container's top padding.
+- **Shared component:** Yes, the shell content area.
+- **Severity and impact:** S3. Distracting, and text appeared cut through.
+- **Data loss:** None.
+- **Verification gap:** The 5.1.7 matrix did not scroll.
+- **Correction:** Overlay policy rule 3 removes the padding from the scroll edge.
+- **Regression tests:** The interaction audit probe `sticky-gap`.
+- **Evidence:** 123 findings on 5.1.7, 0 after the fix.
+- **Status:** Fixed.
+
+### D-A1-003 Pinned module toolbar hid under the sticky top bar
+
+- **Where:** Several modules; Phone and Advanced, with document scrolling.
+- **Actual:** Toolbars pinned at `top: 0`, underneath the sticky application top bar.
+- **Expected:** Toolbars pin directly below the top bar.
+- **Root cause:** Each module guessed its own offset.
+- **Shared component:** Yes. Shell insets now publish `--dp-sticky-top` (`src/core/shellInsets.ts`).
+- **Severity and impact:** S3. Toolbar controls were hidden.
+- **Data loss:** None.
+- **Verification gap:** The 5.1.7 matrix did not scroll.
+- **Correction:** Overlay policy rule 2, which sets one measured offset for every pinned header.
+- **Regression tests:** `tests/overlayPolicy241A1.test.ts`; the probe `sticky-hidden`.
+- **Evidence:** 21 findings on 5.1.7, 0 after the fix.
+- **Status:** Fixed.
+
+### D-A1-004 Pinned Today header covered about a sixth of a phone screen
+
+- **Where:** Today; Phone.
+- **Actual:** The status line, date navigation and segment tabs stayed pinned together (158 px) below the top bar and
+  the Time Suite bar.
+- **Expected:** Only the essential row stays pinned while scrolling.
+- **Root cause:** The whole Phone toolbar was sticky.
+- **Shared component:** Yes, `PhoneToolbar` (`usePinnedCollapse`).
+- **Severity and impact:** S3. Little room was left for content.
+- **Data loss:** None.
+- **Verification gap:** Height budgets were not measured.
+- **Correction:** The pinned part collapses to one 54 px row while scrolled.
+- **Regression tests:** `tests/overlayPolicy241A1.test.ts`.
+- **Evidence:** Measured 158 px before and 54 px after.
+- **Status:** Fixed.
+
+### D-A1-005 Settings section heading hid under the top bar
+
+- **Where:** Settings; Advanced at 1280 px, Computer at 1920 px.
+- **Actual:** The section subheading pinned under the top bar.
+- **Expected:** It pins below the top bar.
+- **Root cause:** The same guessed offset as D-A1-003.
+- **Shared component:** Yes, shell insets.
+- **Severity and impact:** S3.
+- **Data loss:** None.
+- **Verification gap:** The 5.1.7 matrix did not scroll.
+- **Correction:** Overlay policy rule 2.
+- **Regression tests:** The probe `sticky-hidden`.
+- **Evidence:** The audit configurations `advanced@1280x800` and `computer@1920x1080` report 0 findings.
+- **Status:** Fixed.
+
+### D-A1-006 All-in-One jump bar overlapped embedded module toolbars
+
+- **Where:** All-in-One; every presentation.
+- **Actual:** The jump bar pinned at a guessed `top: 56px`. Embedded module toolbars pinned over it.
+- **Expected:** The jump bar is the pinned header, and embedded toolbars pin below it.
+- **Root cause:** Guessed offsets; no nested sticky context.
+- **Shared component:** Yes, shell insets and the nested sticky context.
+- **Severity and impact:** S3.
+- **Data loss:** None.
+- **Verification gap:** The 5.1.7 matrix did not scroll.
+- **Correction:** A nested sticky context with a measured offset.
+- **Regression tests:** The probes `sticky-overpainted` and `sticky-hidden` on `all_in_one`.
+- **Evidence:** 0 findings after the fix.
+- **Status:** Fixed.
+
+### D-A1-007 Game Menu hub columns pinned at a guessed offset
+
+- **Where:** Game Menu hub.
+- **Actual:** The columns pinned at `top: 72px` whatever the real top bar height was.
+- **Expected:** They pin below the measured shell top.
+- **Root cause:** Guessed offset.
+- **Shared component:** Yes, shell insets.
+- **Severity and impact:** S4.
+- **Data loss:** None.
+- **Verification gap:** The hub was not part of the matrix.
+- **Correction:** `calc(var(--dp-sticky-top) + 12px)`. The hub is now an audited shell surface.
+- **Regression tests:** The interaction audit surface `@game_menu_hub`.
+- **Evidence:** 0 findings.
+- **Status:** Fixed.
+
+### D-A1-008 Notes list was a scroll box inside the scrolling page on a phone
+
+- **Where:** Notes; Phone.
+- **Actual:** The list scrolled in a 66% box inside the page, so two scroll areas competed for one gesture.
+- **Expected:** On a phone, the list scrolls with the page. It is bounded only beside a detail pane.
+- **Root cause:** The split-pane bound applied at every width.
+- **Shared component:** Yes, `.dp-split-list-bounded`.
+- **Severity and impact:** S3.
+- **Data loss:** None.
+- **Verification gap:** Nested scrolling was not checked.
+- **Correction:** The bound applies only beside the detail pane.
+- **Regression tests:** `tests/overlayPolicy241A1.test.ts`.
+- **Evidence:** Phone audit configurations report 0 findings for `notes`.
+- **Status:** Fixed.
+
+### D-A1-009 About 300 px of blank space at the end of Calendar and Alarms
+
+- **Where:** Calendar and Alarms; Phone.
+- **Actual:** About 290–305 px of empty space after the last item.
+- **Expected:** Only the room the bottom bars need.
+- **Root cause:** Bottom padding was added twice, by the module and by the shell.
+- **Shared component:** Yes, overlay policy rule 5.
+- **Severity and impact:** S4.
+- **Data loss:** None.
+- **Verification gap:** End-of-page space was not measured.
+- **Correction:** The module padding is removed. The shell reserves the room once.
+- **Regression tests:** The probe `excess-bottom-space`.
+- **Evidence:** 31 findings on 5.1.7, 0 after the fix.
+- **Status:** Fixed.
+
+### D-A1-010 Room for the floating button reserved twice with the bottom player
+
+- **Where:** Modules with a floating button; Phone with the bottom mini player.
+- **Actual:** Both `<main>` (4.75 rem) and the module stage (72 px) reserved space for the button.
+- **Expected:** The space is reserved once.
+- **Root cause:** Two independent rules.
+- **Shared component:** Yes, overlay policy rule 5.
+- **Severity and impact:** S4.
+- **Data loss:** None.
+- **Verification gap:** End-of-page space was not measured.
+- **Correction:** One reservation.
+- **Regression tests:** The probes `excess-bottom-space` and `bottom-obstructed`.
+- **Evidence:** 0 findings.
+- **Status:** Fixed.
+
+### D-A1-011 Android suggestion popup covered the field and the keyboard
+
+- **Where:** New Calendar Event category and 18 other suggestion lists (33 fields); Phone on Android.
+- **Reproduction:** On Android, open New Calendar Event and type in Category.
+- **Actual:** The system suggestion popup for the HTML `datalist` covered the field and the keyboard. The user could
+  not see what they typed.
+- **Expected:** Suggestions appear above or below the field within the space the keyboard leaves.
+- **Root cause:** Native `datalist` popups are drawn by the WebView without regard to the keyboard.
+- **Shared component:** Yes. `SuggestInput` and `listboxPlacement.ts` replace every `datalist`.
+- **Severity and impact:** S2. Text entry in these fields was impractical on a phone.
+- **Data loss:** None. Typing never creates a preset.
+- **Verification gap:** Browser resizing cannot show the Android keyboard or native popups.
+- **Correction:** Suggestion lists placed in the visual viewport (at most 5.5 rows and 45% of the visible area).
+- **Regression tests:** `tests/keyboardSelectors241A1.test.tsx`, including a guard that no `datalist` remains.
+- **Evidence:** 19 lists replaced; the targeted audit reports 0 findings.
+- **Status:** Fixed. Confirmation on a physical Android 17 device is pending with the owner.
+
+### D-A1-012 Repeated completions stacked identical notifications over the list
+
+- **Where:** Tasks and other completions; every presentation.
+- **Reproduction:** On a phone, complete five tasks quickly.
+- **Actual:** Up to four identical "Updated …" notifications stacked over the list, with Undo only on the last.
+- **Expected:** One "5 tasks completed" notification with Undo.
+- **Root cause:** No identity or grouping in the notification stack.
+- **Shared component:** Yes, `src/core/toastManager.ts`.
+- **Severity and impact:** S3.
+- **Data loss:** None.
+- **Verification gap:** Rapid repeated actions were not tested.
+- **Correction:** Identity, grouping and priority, with one routine and one alert at a time on a phone.
+- **Regression tests:**
+  - `tests/toastManager241A1.test.ts`
+  - `tests/toastIntegration241A1.test.tsx`
+- **Evidence:** In the integration test, five taps give one notification.
+- **Status:** Fixed.
+
+### D-A1-013 A notification's Undo could revert a different, newer change
+
+- **Where:** Every undoable action; every presentation.
+- **Reproduction:** Complete a task, make another change, then tap Undo on the first notification.
+- **Actual:** Undo reverted the newest change, not the notification's own.
+- **Expected:** Undo reverts exactly the action the notification describes, or says it can no longer do so.
+- **Root cause:** Undo called the global undo of the newest entry.
+- **Shared component:** Yes, the repository undo stack. Changes carry an operation ID, and `performUndoEntries`
+  undoes exactly the listed entries.
+- **Severity and impact:** S2. An unrelated change could be reverted without the user noticing.
+- **Data loss:** An unintended revert, which Redo can recover.
+- **Verification gap:** Undo was tested only right after its own action.
+- **Correction:** Undo is bound to the notification's operation, with exact batch undo.
+- **Regression tests:**
+  - `tests/scopedUndo241A1.test.ts`
+  - `tests/toastIntegration241A1.test.tsx`
+- **Evidence:** Mutation check: removing the binding fails these tests.
+- **Status:** Fixed.
+
+### D-A1-014 Completing a task was announced as "Updated"
+
+- **Where:** Tasks, Today, Home, the record inspector and Chores.
+- **Actual:** Completing a task said "Updated …".
+- **Expected:** "Task completed", or "N tasks completed".
+- **Root cause:** A generic save message.
+- **Shared component:** Yes, `src/core/completionFeedback.ts`.
+- **Severity and impact:** S4.
+- **Data loss:** None.
+- **Verification gap:** Wording was not checked.
+- **Correction:** Shared completion feedback.
+- **Regression tests:** `tests/toastIntegration241A1.test.tsx`.
+- **Evidence:** Test output.
+- **Status:** Fixed.
+
+### D-A1-015 Notifications covered the floating button and sheet actions
+
+- **Where:** Shell; Phone.
+- **Actual:**
+  - Notifications covered the floating button and the action buttons of open sheets.
+  - They ignored the on-screen keyboard.
+  - The empty gaps between notifications blocked taps.
+- **Expected:** Notifications sit above the bottom shell, the floating button and the keyboard, and only the
+  notifications themselves take taps.
+- **Root cause:** A fixed position with no inset awareness, and a notification region that took pointer events.
+- **Shared component:** Yes, the notification region (`src/styles/shell.css`).
+- **Severity and impact:** S3.
+- **Data loss:** None.
+- **Verification gap:** Overlay combinations were not tested.
+- **Correction:** Inset-aware placement, with pointer events only on the notifications.
+- **Regression tests:** `tests/toastManager241A1.test.ts`.
+- **Evidence:** Browser verification at 412×915.
+- **Status:** Fixed.
+
+### D-A1-016 A link to a setting inside a module panel did not show that setting
+
+- **Where:** Settings Center module pages; every presentation.
+- **Reproduction:** Open `#settings/module/time_suite/time_suite.bar`, or Time Suite bar › Bar settings.
+- **Actual:** The page opened at the top, and the setting stayed far below.
+- **Expected:** The page opens at that setting.
+- **Root cause:** Settings inside a module panel load on demand. Only list rows scrolled themselves into view.
+- **Shared component:** Yes, `ModuleSettingsPage` (`src/components/Settings/center/CenterPanels.tsx`).
+- **Severity and impact:** S4.
+- **Data loss:** None.
+- **Verification gap:** Deep links were checked by route, not by what is on screen.
+- **Correction:** The page waits for the panel (a mutation observer, no polling) and brings the setting into view once.
+- **Regression tests:** `tests/alarmPins241A1.test.tsx` ("Bar settings" opens the Time Suite bar section). The test
+  fails without the correction.
+- **Evidence:** Browser at 412×915. The section lands at the top of the content area.
+- **Status:** Fixed.
+
+### D-A1-017 With the bottom player, the whole shell could scroll away
+
+- **Where:** Any screen with the bottom mini player whose content includes absolutely positioned elements, such as
+  screen-reader-only labels. Seen in Clock & Alarms settings. Every platform.
+- **Reproduction:** Phone with the bottom mini player, then open Clock & Alarms settings and scroll.
+- **Actual:** The document was 1,726 px tall in a 915 px window. Scrolling could move the whole shell, top bar
+  included, and scrolling to a setting moved the document instead of the content.
+- **Expected:** Only the content area scrolls, and the shell stays put.
+- **Root cause:** The content scroll area was not a containing block. Absolutely positioned content inside it was
+  placed against the document and extended it.
+- **Shared component:** Yes, the shell content scroll area (`src/styles/music.css`).
+- **Severity and impact:** S3.
+- **Data loss:** None.
+- **Verification gap:** The audit measured the content scroll area but not whether the document scrolled as well.
+- **Correction:** The content scroll area is the containing block for its content.
+- **Regression tests:** the interaction audit probe `document-scroll-leak` (every configuration whose content area or
+  shell panel is the scroll container).
+- **Evidence:** After the fix, the document height equals the window height (915 px), and the probe reports no leak in
+  any Phone, Simple or Advanced configuration with the bottom player. The same probe then found D-A1-021.
+- **Status:** Fixed.
+
+### D-A1-018 Label and switch rows wrapped inconsistently on a phone
+
+- **Where:** Alarm editor pin switches and Time Suite bar settings; Phone.
+- **Actual:** A switch with a longer description dropped below its text, while neighboring switches stayed beside
+  theirs.
+- **Expected:** Every switch sits beside its label, and the text wraps.
+- **Root cause:** Phone presentation makes every `.dp-between` row wrap.
+- **Shared component:** Yes, the new `.dp-switch-row` (`src/styles/shell.css`).
+- **Severity and impact:** S4.
+- **Data loss:** None.
+- **Verification gap:** Alignment was not measured.
+- **Correction:** `.dp-switch-row`, applied to the new rows.
+- **Regression tests:** the interaction audit probe `switch-wrapped`, on every routed view and, in four
+  configurations, on all 59 Settings Center module pages.
+- **Evidence:** Browser at 412×915. All five Time Suite bar switches and both pin switches are aligned. The probe
+  reports no wrapped switch anywhere else: the other label and switch rows (`SettingControl`, `LayoutPanels`,
+  `ShellOptionsPanels`) use `.dp-setting-row` or `ListRow`, which never wrapped.
+- **Status:** Fixed.
+
+### D-A1-019 The Time Suite bar could not be turned off, and nothing could be pinned to it
+
+- **Where:** Shell and Alarms; every presentation.
+- **Actual:** With any alarm switched on, the bar always showed the next alarm. There was no setting, and alarms
+  could not be pinned to the bar or to notifications.
+- **Expected:** The bar shows only what the user chose, and it is removed when it is empty (OWNER-FIX-04 to
+  OWNER-FIX-07).
+- **Root cause:** A fixed design.
+- **Shared component:** Yes, `MiniBar`.
+- **Severity and impact:** S4.
+- **Data loss:** None.
+- **Verification gap:** Not applicable. This was a missing capability.
+- **Correction:** See [Alarm pins and the Time Suite bar](ALARM_PINS_AND_TIME_BAR.md).
+- **Regression tests:**
+  - `tests/alarmPins241A1.test.tsx`
+  - the pin cases in `tests/native/AlarmLedgerTest.java`
+- **Evidence:** Browser at 412×915 and 1280×800: the bar is absent, shown and removed as specified.
+- **Status:** Fixed. Pinned notifications on a physical Android 17 device are pending with the owner.
+
+### D-A1-020 With the bottom player, a strip of scrolled content showed above pinned headers in Computer
+
+- **Where:** Computer with the bottom mini player: the Settings Center sidebar, All-in-One section headers and every
+  other pinned module header. Also Game Menu wherever its module panel is the scroll container. Every platform.
+- **Reproduction:** Computer presentation at 1280×800 with the bottom player, open any Settings Center module page
+  and scroll.
+- **Actual:** The pinned sidebar stopped 91 px below the top of the scroll area, and scrolled content showed in the
+  strip above it.
+- **Expected:** Pinned headers meet the top of the scroll area.
+- **Root cause:** With the bottom player, the Computer shell scrolls `.dp-cs-panel` around `<main>`, not `<main>`
+  itself. The shell measurement looked only at `<main>`, so it decided the document scrolls and published the top
+  bar's height as the sticky offset.
+- **Shared component:** Yes, `refreshShellTopInsets` (`src/core/shellInsets.ts`).
+- **Severity and impact:** S3. Every pinned header in Computer with the bottom player.
+- **Data loss:** None.
+- **Verification gap:** The interaction audit judged the scroll model from `<main>` and the document only. In Computer
+  with the bottom player neither scrolls, so 91 of its 120 view runs scrolled nothing and passed with no checks (since
+  5.1.7). The probe now uses a shell panel that scrolls around `<main>` and names any other scroller when a view
+  cannot be scrolled (`otherScrollers` in the report).
+- **Correction:** The content counts as scrolling when `<main>` or a shell panel around it is the scroll container
+  and actually overflows. A panel that grows with its content (Game Menu on a phone) does not count, so the document
+  model stays correct there.
+- **Regression tests:** `tests/overlayPolicy241A1.test.ts` (a panel that scrolls around the content; a panel that
+  grows with it). The first fails without the correction. The interaction audit probe `sticky-gap` in
+  `computer@1280x800:bottom`, `computer@2560x1440:bottom` and `computer@3440x1440:bottom`.
+- **Evidence:** Before: 15 `sticky-gap` findings in `computer@1280x800:bottom` once the probe could scroll the panel.
+  After: none.
+- **Status:** Fixed.
+
+### D-A1-021 With the bottom player, the whole Computer shell could scroll away
+
+- **Where:** Computer with the bottom mini player: Settings Center module pages (Tasks, Chores, Clock & Alarms, Notes,
+  Music) and the Music view. Every platform.
+- **Reproduction:** Computer at 1280×800 with the bottom player, open Settings › Chores and scroll.
+- **Actual:** The document scrolled up to 705 px as well as the panel, so the top bar and the panel could move.
+- **Expected:** Only the panel scrolls; the shell stays put.
+- **Root cause:** D-A1-017 again, in the Computer and Game Menu shells. Their scroll panels (`.dp-cs-panel`,
+  `.dp-gm-module`, `.dp-gm-hub`) were not containing blocks, so absolutely positioned content inside them (visually
+  hidden labels) was placed against the document and extended it.
+- **Shared component:** Yes, the shell scroll panels (`src/styles/presentation.css`).
+- **Severity and impact:** S3.
+- **Data loss:** None.
+- **Verification gap:** Found only once the audit could scroll the Computer panel (see D-A1-020).
+- **Correction:** Each shell scroll panel is the containing block for its content, as `<main>` is since D-A1-017.
+- **Regression tests:** The interaction audit probe `document-scroll-leak`, which now also covers shell panels.
+- **Evidence:** Before: `document-scroll-leak` in five Settings pages and the Music view in
+  `computer@1280x800:bottom`. After: none.
+- **Status:** Fixed.
+
+### D-A1-022 Undo after adding a chore left behind the room it had created
+
+- **Where:** Chores (the New chore form, and choosing "Create room" for an existing chore); every presentation and
+  platform.
+- **Reproduction:** With no room called "General" yet, add a chore without choosing a room, then press Undo on "Chore
+  created".
+- **Actual:** The chore was removed, but the room the form had created for it stayed.
+- **Expected:** Undo removes everything the action created.
+- **Root cause:** Adding the chore wrote two undo entries (the room, then the chore), but the notification bound its
+  Undo to the newest entry only. The action passed no operation identifier, so the notification manager fell back to
+  that rule (OWNER-FIX-03).
+- **Shared component:** `ensureRoom` (`src/core/choreRooms.ts`) now takes the action's operation identifier. Both
+  Chores call sites that create a room for a chore pass one.
+- **Severity and impact:** S4. A stray empty room was left in the room list.
+- **Data loss:** None. The undo was incomplete, not destructive.
+- **Verification gap:** Undo was tested for single-write actions. The interaction audit had no create-and-undo step.
+- **Correction:** One operation identifier for the room, the chore and the notification.
+- **Regression tests:** `tests/choreRoomUndo241A1.test.tsx`, which fails without the correction; the interaction
+  audit's save-and-undo step (`undo-incomplete`).
+- **Evidence:** Before: `undo-incomplete` (1 of 2 records left) in the audit's Chores workflow. After: none.
+- **Status:** Fixed.
+
+### D-A1-023 The keyboard could cover a field typed into in the page
+
+- **Where:** Any form in the page rather than in a dialog, found in the Finance expense form ("Expense amount, + Log")
+  in Simple at 412 × 915 and Advanced at 768 × 1024; Android with the on-screen keyboard, where Planaday is drawn
+  edge to edge and the keyboard overlays the WebView.
+- **Reproduction:** Open Finance in Simple on a phone-sized screen, then tap the expense amount field, which sits in
+  the lower half of the screen.
+- **Actual:** In the audit, the field stayed under the keyboard (536–579 px against a visible area of 0–531 px; at
+  768 × 1024, 833–876 px against 0–594 px).
+- **Expected:** The field being typed in is always visible above the keyboard.
+- **Root cause:** `installKeyboardInsets` (`src/core/keyboardInsets.ts`) published the covered area and kept fields
+  in dialogs visible, but left fields in the page to the browser. Chromium normally pans to the focused field. That
+  behavior was never verified for Planaday's nested content scroller, and the audit's emulated keyboard showed that
+  nothing in Planaday guaranteed it. A second cause appeared once fields in the page were revealed: the content area
+  keeps its full height under the keyboard, and the expense form is near its end, so the scroller had no room left
+  to move the field up. Hiding the bottom bar for typing made the content area taller and moved the field further
+  down (scroll position 667 clamped to 538).
+- **Shared component:** `revealAboveKeyboard` scrolls a covered field to the middle of the visible area through
+  its scrolling ancestors and then the document. It runs when the keyboard opens and when focus moves to another
+  field while the keyboard is open. When the field is already visible it does nothing, so a browser that pans
+  first is unaffected. While the keyboard is open, `shell.css` gives the content area (`main#dp-main-content`) the
+  keyboard's height plus 34 px as bottom room, so every field in the page can reach the visible area.
+- **Severity and impact:** S3. Users typed without seeing the field and had to scroll by hand.
+- **Data loss:** None.
+- **Verification gap:** The workflow audit exercised editors in dialogs only. Its inline-form and direct-creation
+  steps were added in A1-06 and found this defect.
+- **Correction:** Reveal fields in the page as well as in dialogs, and give the content area room to scroll above
+  the keyboard.
+- **Regression tests:** `tests/keyboardReveal241A1.test.ts`. Its keyboard-open test fails without the reveal, and
+  its stylesheet test fails without the keyboard room. The audit's inline keyboard step (`keyboard-field-hidden`)
+  covers both: with the reveal alone, both findings remained.
+- **Evidence:** Before: 2 `keyboard-field-hidden` findings in the full audit. After: see
+  [Interaction coverage](INTERACTION_COVERAGE.md#results).
+- **Physical device:** Confirmation on Android 17 is pending (the owner's step).
+- **Status:** Fixed.
+
+### D-A1-024 "Add Review Card" with one side empty did nothing and said nothing
+
+- **Where:** Learning, the spaced-repetition review card form; every presentation and platform.
+- **Reproduction:** Type a question, leave the answer empty, then press Add Review Card.
+- **Actual:** Nothing happened: no card, no message, and the question stayed in the field. It looked as if the press
+  had been missed.
+- **Expected:** The form says what is missing.
+- **Root cause:** The submit handler returned early when either side was empty, without telling the user.
+- **Shared component:** None; the form's own handler (`src/modules/life/LearningMediaView.tsx`).
+- **Severity and impact:** S4. A card could seem saved when it was not.
+- **Data loss:** None. The typed question stayed in the field.
+- **Verification gap:** The workflow audit did not use create forms that a create control focuses in the page.
+  V-A1-09 added that step and found this defect.
+- **Correction:** A message under the form ("Enter an answer too.", "Enter a question too." or both), announced as an
+  alert, with the empty field marked invalid. Typing clears it.
+- **Regression tests:** `tests/learningCardMessage241A1.test.tsx`, which fails without the correction; the audit's
+  in-page save step (`save-no-effect`).
+- **Evidence:** Before: `save-no-effect` in the Learning workflow in all 4 configurations of a targeted run. After: the
+  final full run shows the message, fills the answer it asks for, and saves the card in 12 of 12 workflow
+  configurations with 0 findings ([Interaction coverage](INTERACTION_COVERAGE.md#results)).
+- **Status:** Fixed.

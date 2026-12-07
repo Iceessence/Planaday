@@ -90,8 +90,10 @@ export function findRoomByName(records: readonly LifeRecord[], name: string): Li
 /**
  * Returns the canonical room for a name, creating it when it does not exist. Call it before creating or moving a
  * chore so the room reaches the outbox first. Idempotent: a second call, or another device, gets the same ID.
+ * Pass the operation identifier of the user action the room is created for (D-A1-022), so that action's Undo removes
+ * the room it implicitly created as well.
  */
-export async function ensureRoom(name: string): Promise<{ id: string; name: string; created: boolean }> {
+export async function ensureRoom(name: string, options: { operationId?: string } = {}): Promise<{ id: string; name: string; created: boolean }> {
   const display = cleanRoomName(name);
   if (!display) throw new Error('Enter a room name.');
   const settings = await getOrInitSettings();
@@ -107,7 +109,7 @@ export async function ensureRoom(name: string): Promise<{ id: string; name: stri
     // The ID belongs to a room that was renamed or moved to Trash: use the next suffix rather than reviving it.
     if (taken) continue;
     await createRecord<RoomPayload>('room', display, { normalizedName: key }, { id, workspaceId, sharedWithAll: true, ownerProfileId: null },
-      { undoLabel: `Created room ${display}` });
+      { undoLabel: `Created room ${display}`, ...(options.operationId ? { operationId: options.operationId } : {}) });
     return { id, name: display, created: true };
   }
   throw new Error('This room name could not be saved. Try a different name.');
