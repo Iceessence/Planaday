@@ -1,5 +1,28 @@
 # Database migrations
 
+## Prompt 2.4.1A1 alarm pins, scoped undo and Format 4 native ledger (5.1.8)
+
+Planaday `5.1.8` makes **no database schema change**: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), and
+`planaday-offline-music-meta-v1` (v70), `planaday-connection-diagnostics` (v10), `planaday-software-updates` (v10), the
+server SQLite schema and sync protocol `2` are unchanged from `5.1.7`. All additions are optional fields, read through
+normalizers, so a missing or malformed value falls back to the 5.1.7 behavior.
+
+- **Device preferences (`settings` row `device-prefs`, additive):** `alarmPins` (pins per alarm record ID, each surface
+  with its own time stamp) and `timeBar` (what the Time Suite bar shows on this device). Read through
+  `normalizeAlarmPins()` and `normalizeTimeBarPrefs()`; malformed entries are dropped and at most a bounded number are
+  read. Device-local: never synchronized, exported or backed up, like the rest of that row.
+- **Undo entries (`undoStack`, `redoStack`, additive):** optional `operationId`, which binds an entry to the user action
+  that wrote it. Entries written by 5.1.7 have none; a notification then claims only a fresh, unclaimed entry, and the
+  menu's step-by-step Undo works as before.
+- **Android native alarm ledger: Format 3 → Format 4.** Format 4 is the Format 3 body plus three bounded maps: alarms
+  pinned to notifications, Unpin taps the planner has not yet seen, and pinned notifications swiped away. It still reads
+  Formats 1–3; a Format 3 file from 5.1.7 reads as "nothing pinned" and is written as Format 4 from then on (`tests/native/AlarmLedgerTest.java`: 5.0.4
+  Format 1, 5.1.5 Format 2, 5.1.7 Format 3).
+- **Capability manifests** (`release/baselines/`) are release files, not application storage.
+- **Rollback:** `5.1.7` opens the same IndexedDB stores and ignores the new optional fields. Android does not install
+  a lower version code over a higher one, so a 5.1.7 app never reads a Format 4 ledger in place. Docker rollback to
+  `5.1.7` is a digest change covered by the historical baseline matrix.
+
 ## Prompt 2.4.1 corrective foundation & settings placements (5.1.7)
 
 Planaday `5.1.7` makes **zero database schema changes**: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), `planaday-offline-music-meta-v1` at v70, `planaday-connection-diagnostics` at v10, `planaday-software-updates` at v10, Android native alarm ledger stays at Format 3, and the server SQLite schema (`server/`) and sync protocol (`2`) are unchanged from `5.1.6`.

@@ -14,6 +14,42 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.8',
+    date: '2026-12-07',
+    title: 'Pinned headers, keyboard-aware suggestions, exact Undo, alarm pins and the Time Suite bar',
+    highlights: [
+      'Each alarm can be pinned to notifications, to the app top bar, or both, from the alarm editor, the alarm menu or the Time Suite bar. The Alarms screen has a Pinned view.',
+      'The Time Suite bar appears only when it has something to show: a ringing alarm, a running timer or stopwatch, a pinned alarm, or the next alarm (on by default, and it can be turned off). What it shows and how is set per device.',
+      'Repeated actions merge into one notification ("5 tasks completed"), and its Undo reverts exactly those changes at once.',
+      'Pinned module headers stay above scrolled content in every layout, and on a phone Today’s pinned header shrinks to its section tabs while you scroll.',
+    ],
+    bugFixes: [
+      'Page decorations and a strip of scrolled content no longer show over or above pinned headers.',
+      'Suggestion lists (calendar categories and 18 other lists) no longer cover the field and the on-screen keyboard; they open wherever the keyboard leaves room. Typing never creates a preset.',
+      'A field in the page that the keyboard would cover scrolls into view, such as Finance’s expense amount.',
+      'A notification’s Undo can no longer revert a different, newer change; it refuses when a newer, sync or access change touched the same records.',
+      'Completing a task says "Task completed" instead of "Updated".',
+      'Undoing a newly added chore also removes the room it created.',
+      'In Learning, adding a review card with one side empty now says which side is missing instead of doing nothing.',
+      'With the bottom music player, the app’s frame no longer scrolls away, and Calendar and Alarms no longer end with a large empty space.',
+      'A link to a setting inside a module panel lands on that setting.',
+    ],
+    performanceAndSync: [
+      'Typing, scrolling, Settings and memory match 5.1.7 on the same sample data. The new pinned headers now measure once after the first render instead of once per element, which recovered about half of the start-up time they added. Start-up is still about 4 ms slower on Phone and about 7 ms slower on Computer (5–8 %), and switching layouts takes a few milliseconds longer.',
+    ],
+    mobileAndUx: [
+      'On Android, a pinned alarm shows a silent notification with its next ring, a countdown within 24 hours, its repeat pattern, and View alarm, Skip this one and Unpin. It stays through restarts, reboots and updates.',
+      'On a phone, at most one routine notification and one alert show at a time, and notifications keep clear of the floating button, the keyboard and sheet actions. The Notes list scrolls with the page.',
+    ],
+    storageAndData: [
+      'No IndexedDB or SQLite schema change. Alarm pins and Time Suite bar settings are stored on the device and are not synced or backed up. The Android alarm ledger moves to Format 4 and still reads Formats 1 to 3.',
+    ],
+    knownLimitations: [
+      'Promotion to the Verified update channel needs approval from someone other than the developer, so Software Updates offers 5.1.8 only after that approval.',
+      'Owner physical-device testing remains pending after publication.',
+    ],
+  },
+  {
     version: '5.1.7',
     date: '2026-12-06',
     title: 'Settings placements, an always-visible recovery path, the layout design system and redesign acceptance',

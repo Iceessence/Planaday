@@ -1,5 +1,139 @@
 # Performance baseline
 
+## Prompt 2.4.1A1 comparison with 5.1.7 (5.1.8)
+
+Measured December 7, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.
+
+- **Builds:** the 5.1.7 release source built with the same toolchain, against the 5.1.8 candidate.
+- **Data:** the same synthetic fixture (16 records, `scripts/presentation-fixture.ts`). Large-data runs add about 4,687 records (`--scale 1`).
+- **Tool:** [`scripts/bench-presentation.mjs`](../../scripts/bench-presentation.mjs).
+  - The matrix ran ABBA blocks (5.1.7, 5.1.8, 5.1.8, 5.1.7), with 3 cold loads per block, so 6 start-up samples per build. Large data ran one block per build.
+  - Every other figure is the mean of the two block values. Most are single samples per block.
+- **Start-up follow-up:** 6-block interleaved ABBAAB runs (5 cold loads per block, 15 per build), as for 5.1.7, before and after the start-up fix below.
+
+### Start-up regression found and partly fixed
+
+The matrix showed the 5.1.8 candidate about 8–10 ms slower to its first usable screen than 5.1.7 on Phone and Computer. Interleaved runs confirmed it:
+
+| Interleaved ABBAAB, first usable screen | Phone 5.1.7 | Phone 5.1.8 | Change | Computer 5.1.7 | Computer 5.1.8 | Change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before the fix: median, first load of each block dropped (`n = 12`) | 70.8 ms | 79.2 ms | **+8.4 ms (+11.8 %)**, `p = 0.006` | 83.1 ms | 91.2 ms | **+8.1 ms (+9.8 %)**, `p = 0.007` |
+| Before the fix: pooled median (`n = 15`) | 73.3 ms | 79.8 ms | +6.5 ms (+8.9 %), `p = 0.044` | 83.9 ms | 95.2 ms | +11.3 ms (+13.5 %), `p = 0.065` |
+| After the fix: median, first load dropped (`n = 12`) | 69.8 ms | 73.8 ms | **+4.0 ms (+5.7 %)**, `p = 0.013` | 84.5 ms | 91.1 ms | **+6.6 ms (+7.9 %)**, `p = 0.074` |
+| After the fix: pooled median (`n = 15`) | 71.0 ms | 75.3 ms | +4.3 ms (+6.1 %), `p = 0.059` | 86.0 ms | 91.8 ms | +5.8 ms (+6.7 %), `p = 0.221` |
+
+The p values are from two-sided Mann-Whitney tests. A p value above 0.05 is not evidence that the builds are equal.
+
+- **Cause:** source-mapped CPU profiles of 10 Phone cold starts per build put the added script time in two places, both new in 5.1.8.
+  - **Phone toolbar collapse** (`usePinnedCollapse` in `PhoneKit.tsx`): +2.24 ms self time.
+  - **Shell inset measurements** (`shellInsets.ts`): +1.55 ms.
+  - Both read layout during React's first commit. The toolbar collapse measured in a layout effect, and the shell measured again after each of the five shell elements registered (top bar, `<main>`, Time Suite bar, navigation, mini player). Each read forced a style and layout pass before the frame.
+- **Fix:** the shell's callback refs now record their element and measure all parts once, in a microtask after the commit. The toolbar collapse waits for its `ResizeObserver`'s first report, which arrives after layout and before paint. A toolbar without section tabs writes nothing.
+  - Direct calls to `registerShellPart` and `registerShellTopPart` still measure at once.
+  - `overlayPolicy241A1` checks that each shell element is measured once and that the published values are unchanged.
+- **After the fix:** profiled main-thread script time at start-up is the same as 5.1.7 (74.7 against 74.8 ms; `PhoneKit.tsx` +0.32 ms, `shellInsets.ts` +0.44 ms).
+  - The remaining difference to the first usable screen is main-thread idle time (+2.9 ms in the profile), not script. Its source is not isolated.
+  - There is no established browser start-up budget: Prompt 06 owns regression budgets. The only start-up budget, offline start-up under 1,000 ms, is met.
+  - The difference is recorded as a known issue. The changelog states it instead of claiming parity.
+
+### Sample data (ABBA matrix, candidate before the start-up fix)
+
+| Measure | Phone 5.1.7 | Phone 5.1.8 | Advanced 5.1.7 | Advanced 5.1.8 | Computer 5.1.7 | Computer 5.1.8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cold start to first usable screen (ms) | 79.2 | 89.8 | 81.0 | 89.2 | 90.5 | 101.2 |
+| DOMContentLoaded (ms) | 42.0 | 51.6 | 39.0 | 40.2 | 44.9 | 49.0 |
+| Module navigation median (ms) | 13.4 | 14.6 | 17.6 | 18.6 | 18.6 | 18.1 |
+| Typing p95, 50 keystrokes (ms) | 8.1 | 8.1 | 8.1 | 8.0 | 8.1 | 8.1 |
+| Typing p95 at the end of 60,000 characters (ms) | 12.3 | 12.0 | 10.4 | 8.2 | 11.8 | 11.3 |
+| Scrolling frame p95 (ms) | 4.3 | 4.4 | 5.1 | 4.8 | 4.5 | 4.6 |
+| Settings Center open (ms) | 15.1 | 17.0 | 18.6 | 18.5 | 18.3 | 18.9 |
+| Settings search, one query (ms) | 5.7 | 7.5 | 5.3 | 5.9 | 6.6 | 6.3 |
+| Settings page median (ms) | 11.3 | 11.8 | 12.8 | 13.8 | 15.1 | 14.8 |
+| Layout Explorer first open (ms) | 16.8 | 15.4 | 20.7 | 20.4 | 20.1 | 19.4 |
+| Layout Explorer live preview (ms) | 350.3 | 368.6 | 317.1 | 322.9 | 322.2 | 340.6 |
+| App-wide layout switch (ms) | 41.0 | 51.7 | 89.3 | 71.5 | 88.4 | 59.2 |
+| Module layout change (ms) | 16.8 | 16.4 | 16.6 | 16.6 | 16.4 | 17.1 |
+| JS heap after navigation (MB) | 13.3 | 13.4 | 14.4 | 14.4 | 15.0 | 15.1 |
+| DOM nodes | 1,196 | 1,197 | 1,789 | 1,795 | 2,023 | 2,033 |
+| Event listeners | 361 | 363 | 377 | 379 | 399 | 402 |
+| Idle main-thread task time per 10 s (ms) | 0.5 | 0.6 | 0.9 | 0.6 | 1.9 | 0.5 |
+| IndexedDB writes: start-up / 50 keystrokes / 10 s idle | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
+
+### Large data (4,687 records, one block per build)
+
+| Measure | Phone 5.1.7 | Phone 5.1.8 | Advanced 5.1.7 | Advanced 5.1.8 |
+| --- | ---: | ---: | ---: | ---: |
+| Cold start to first usable screen (ms) | 123.3 | 123.2 | 128.5 | 124.6 |
+| Module navigation median (ms) | 43.0 | 41.6 | 55.2 | 55.1 |
+| Tasks / Chores navigation (ms) | 43.0 / 41.0 | 41.6 / 42.5 | 55.2 / 109.3 | 55.1 / 102.6 |
+| Typing p95, 50 keystrokes (ms) | 8.1 | 8.2 | 8.1 | 8.0 |
+| Settings Center open (ms) | 41.9 | 30.1 | 54.3 | 34.2 |
+| Settings search, one query (ms) | 6.2 | 8.1 | 5.9 | 8.5 |
+| Layout Explorer first open (ms) | 35.1 | 35.0 | 40.3 | 39.2 |
+| JS heap after navigation (MB) | 21.4 | 21.4 | 22.2 | 22.3 |
+
+### Reading the results
+
+- **Start-up:** see above.
+  - With large data, start-up is the same in both builds: data loading dominates.
+  - DOMContentLoaded in the matrix (Phone 42.0 → 51.6 ms) did not hold up: the interleaved runs after the fix measured block medians of 38.6 and 40.6 ms.
+- **No regression found** in typing, scrolling, Settings pages, the Layout Explorer, module layout changes, memory, idle CPU or write counts.
+- **Navigation:** per-view medians are within ±2 ms between runs, except Phone Today. It was +3.6 ms before the fix and +2.7 ms after it, in both interleaved runs.
+- **Layout switch:**
+  - Switching back from Advanced to Computer and from Computer to Phone was 3–12 ms slower in both interleaved runs.
+  - The forward switch from Computer to Advanced is bimodal in both builds (about 25 ms or 80–115 ms per block), so it is not attributed to either.
+  - Both are recorded with the start-up difference.
+- **Settings search** (one query, one sample per run) varies by 1–2.6 ms between runs in both directions and stays under one 60 Hz frame (8.7 ms or less). The search code is unchanged since 5.1.7. One more registered setting (the Time Suite bar) is searched.
+- **Settings Center open with large data** (41.9 → 30.1 and 54.3 → 34.2 ms) is a single sample per build and is not claimed as an improvement.
+
+### Bundle (`5.1.7` → `5.1.8`)
+
+All shipped JavaScript grew by 49,813 B (`+0.88 %`) and CSS by 4,571 B. There are still 41 JS chunks. The start-up files grew from 3,825,814 to 3,874,036 B (`+1.26 %`). The causes below are from source maps.
+
+| Chunk | Change | Cause |
+| --- | ---: | --- |
+| `studioShared` (start-up) | +28,321 B | Notification manager (`toastManager.ts` +8.9 kB), alarm pins (`alarmPins.ts`, `alarmPinStore.ts`, `alarmAuthority.ts` +7.1 kB), suggestion lists (`Fields.tsx`, `listboxPlacement.ts` +4.5 kB), changelog +2.8 kB, shell and keyboard insets and the toolbar collapse (+3.6 kB) |
+| `appCore` (start-up) | +15,660 B | Time Suite bar (`MiniBar.tsx` +6.8 kB), batch and scoped Undo (`repository.ts` +3.3 kB), pin controls (`AlarmPinControls.tsx` +2.3 kB), notification wiring (`AppContext.tsx` +1.3 kB), two icons |
+| `index.css` (start-up) | +4,378 B | Layer and sticky policy, Time Suite bar and notification placement |
+| `mindTime`, `TimeSuiteSettings`, `SettingsCenter` (on demand) | +5,904 B | Pinned alarms view and the bar's per-device settings |
+
+### Core calculations
+
+The benchmarked modules (`alarmSchedule.ts`, `alarmVolume.ts`, `recurrence.ts`, `choreEngine.ts`, `temporal.ts`) are unchanged since 5.1.7, so differences are host noise. Figures are p50 / p95 over 200 runs (`scripts/bench-core.ts --runs 200`).
+
+| Benchmark | Workload | 5.1.7 | 5.1.8 |
+| --- | --- | ---: | ---: |
+| `computeUpcomingAlarmsInWindow` | 500 alarms, 12 h, `includeSkipped` | 1.079 / 1.316 ms | 1.170 / 1.652 ms |
+| `skipAlarmOccurrencePayload` | one skip payload | 0.007 / 0.012 ms | 0.007 / 0.008 ms |
+| `computeRoomHealthSummary` | 1,000 chores, 12 rooms, 4 units | 1.430 / 1.716 ms | 1.440 / 1.901 ms |
+| `addCalendarIntervalIso` | 10,000 operations, Jan 31 anchor | 3.234 / 3.562 ms | 3.291 / 3.630 ms |
+| `planChoreSnooze` | 1,000 chores | 1.224 / 1.599 ms | 1.232 / 1.472 ms |
+
+### Notification manager, Undo, alarm pins and the Time Suite bar (`scripts/bench-a1.ts`)
+
+[`scripts/bench-a1.ts`](../../scripts/bench-a1.ts) measures the 5.1.8 code paths in Node 24 with fake IndexedDB (`node node_modules/tsx/dist/cli.mjs scripts/bench-a1.ts --runs 50`).
+
+- 5.1.7 had no notification manager, alarm pins or Time Suite bar, so those rows have no 5.1.7 figure.
+- Step-by-step Undo is the 5.1.7 path (one `performUndo` per entry), measured on the same data as batch Undo.
+
+| Benchmark | Workload | p50 (ms) | p95 (ms) | Runs |
+| --- | --- | ---: | ---: | ---: |
+| Notification coalescing | 1 / 5 / 20 / 100 completions in one group, then dismiss | 0.005 / 0.012 / 0.023 / 0.086 | 0.008 / 0.029 / 0.038 / 0.149 | 200 |
+| Complete tasks, one operation | 1 / 5 / 20 / 100 tasks | 0.696 / 3.376 / 14.371 / 89.035 | 1.960 / 4.229 / 20.657 / 90.497 | 50 / 50 / 13 / 5 |
+| Batch Undo (5.1.8, `performUndoEntries`) | 1 / 5 / 20 entries | 0.675 / 1.624 / 5.155 | 0.944 / 1.896 / 9.601 | 50 / 50 / 13 |
+| Step-by-step Undo (5.1.7 path, `performUndo` each) | 1 / 5 / 20 entries | 0.701 / 3.269 / 13.276 | 2.638 / 4.125 / 16.173 | 50 / 50 / 13 |
+| `withAlarmPin` | toggle each of 100 pinned alarms off and on | 0.964 | 1.197 | 200 |
+| `describePinnedAlarms` | 500 alarms, 100 pinned | 0.207 | 0.339 | 200 |
+| `composeTimeBar` | 100 pinned alarms, 20 timers, 5 stopwatches, next alarm | 0.007 | 0.014 | 200 |
+| `composeTimeBar` (empty) | nothing eligible: the bar is removed | 0.001 | 0.006 | 200 |
+| `placeListbox` (suggestion placement) | 10,000 field positions, keyboard covering 42 % | 0.066 | 0.099 | 200 |
+
+- A burst of 100 completions shows one notification ("100 completed"), with none queued.
+- Batch Undo restores the records in one transaction. It takes 1.6 ms for 5 entries against 3.3 ms step by step (about 2× faster), and 5.2 ms for 20 entries against 13.3 ms (about 2.6×).
+- The Undo stack keeps the newest 20 entries (`MAX_UNDO_STEPS`). Above 20, the notification offers no Undo, so the 100-task row measures completion only.
+
+Help Center, documentation and later-stage metrics named in the protection assignments do not apply until the stages that build them (`2.4.1A2` onward).
+
 ## Prompt 2.4.1 comparison with published 5.1.6 (5.1.7)
 
 Measured December 6, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.

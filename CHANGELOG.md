@@ -4,6 +4,37 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.8] — December 7, 2026 — Pinned headers, keyboard-aware suggestions, exact Undo, alarm pins, the Time Suite bar and release protection (Prompt 2.4.1A1)
+
+- **Pinned headers and scrolling:**
+  - Pinned module headers stay above scrolled content in every layout. Page decorations and a strip of scrolled content no longer show over or above them.
+  - On a phone, Today's pinned header shrinks to its section tabs while you scroll (about 54 px instead of 158 px). All-in-One pins its section chips, with each module's own toolbar below them.
+  - The Notes list on a phone scrolls with the page, and Calendar and Alarms no longer end with a large empty space.
+  - With the bottom music player, the app's frame no longer scrolls away.
+- **Typing and suggestions:**
+  - Suggestion lists (calendar categories and 18 other lists) open above or below the field, wherever the on-screen keyboard leaves room, instead of covering the field and the keyboard. Typing never creates a preset.
+  - A field in the page that the keyboard would cover scrolls into view, such as Finance's expense amount.
+  - In Learning, adding a review card with one side empty now says which side is missing instead of doing nothing.
+- **Notifications and Undo:**
+  - Repeated actions merge into one notification ("5 tasks completed") instead of stacking. On a phone, at most one routine notification and one alert show at a time.
+  - Undo in a notification reverts exactly that notification's changes at once. It refuses when a newer change, a sync change or an access change touched the same records.
+  - Completing a task says "Task completed". Notifications no longer cover the floating button, the keyboard or sheet actions.
+  - Undoing a newly added chore also removes the room it created.
+- **Alarm pins and the Time Suite bar:**
+  - Each alarm has two separate switches, Pin to notifications and Pin to app top bar, in the alarm editor, the alarm menu and the Time Suite bar.
+  - On Android, a pinned alarm shows a silent notification with its next ring, a countdown within 24 hours, its repeat pattern, and View alarm, Skip this one and Unpin. It stays through restarts, reboots and updates.
+  - The Time Suite bar appears only when it has something to show: a ringing alarm, a running timer or stopwatch, a pinned alarm, or the next alarm (on by default, and it can be turned off). What it shows and how is set per device.
+  - The Alarms screen has a Pinned view.
+- **Release protection:**
+  - Each release includes a capability manifest. Publishing stops if a module, view, action, setting, widget or Android permission disappeared since an earlier release without a recorded retirement.
+  - Promotion to the Verified update channel needs approval from someone other than the developer.
+- **Platform notes & limits:**
+  - No database change. Alarm pins and Time Suite bar settings stay on the device and are not synced or backed up.
+  - Start-up on the same sample data is about 4 ms slower than 5.1.7 on Phone and about 7 ms slower on Computer (5–8 %). Typing, scrolling, Settings and memory are unchanged.
+  - Physical-device testing remains pending.
+
+---
+
 ## [5.1.7] — December 6, 2026 — Settings placements, recovery path, design system and redesign acceptance foundation (Prompt 2.4.1)
 
 This release lays the foundation for the five-layout redesign that begins in 5.1.8. Existing module screens look and work as in 5.1.6; no module is claimed as redesigned.
