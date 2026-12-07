@@ -22,7 +22,7 @@ The directions are about arrangement, emphasis and input. They change no records
 
 When the batch has the module's real data, it may refine a direction for a reason it records, such as a usability finding, a platform constraint or an owner decision. Those reasons belong in the phase record and the redesign ledger, never in silence.
 
-Every view's acceptance also includes the shared checks in [Redesign acceptance](REDESIGN_ACCEPTANCE.md#shared-checks-for-every-route), which apply to every route without being repeated here:
+Every view's acceptance also includes the shared checks in [Redesign acceptance](REDESIGN_ACCEPTANCE.md#4-shared-checks-for-every-route), which apply to every route without being repeated here:
 
 - the same seeded data and actions in all five layouts;
 - Back and Escape order;

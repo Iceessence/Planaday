@@ -14,6 +14,35 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.7',
+    date: '2026-12-06',
+    title: 'Settings placements, an always-visible recovery path, the layout design system and redesign acceptance',
+    highlights: [
+      'Module settings now open where you chose: inline card, header row, sticky toolbar, overflow menu, dropdown, sheet, Settings tab, start-side sidebar, collapsible end-side panel or secondary page, for every module. Individual settings can have their own container and order.',
+      'The Settings Center always shows recovery and essentials links (module settings, safe layout reset, account, backups, export, diagnostics and Software Updates), and Ctrl+, (Cmd+, on a Mac) opens Settings from every layout.',
+      'Search finds individual settings and names the module, category, description and where each one applies. Eleven more settings are searchable: the app title, Today weather and open-book spread, and eight calendar grid and display settings.',
+      'Each layout has a recorded design contract with its own touch-target, spacing and focus sizes, and six shared arrangements are ready for the module redesigns that begin in 5.1.8.',
+      'The Layout Explorer shows each module’s honest redesign status per layout. No module is counted as redesigned yet (0 of 310 module and layout combinations).',
+    ],
+    bugFixes: [
+      'Every settings exposure other than inline (sidebar, end-side panel, toolbar, header row, menu, dropdown, Settings tab and secondary page) used to open the same sheet. Each now appears in the container you picked.',
+      'The Time Suite settings entry is labelled with what it actually edits.',
+    ],
+    performanceAndSync: [
+      'Start-up, navigation, typing, Settings and Layout Explorer timings match 5.1.6 on the same sample data, and the alarm, Room Health and calendar calculations stay within the 5.1.6 baseline.',
+    ],
+    mobileAndUx: [
+      'In Phone and in narrow module areas, side panels fall back to a stated container without changing your stored choice. Module content stays open behind tabs and pages, and Back closes menus, dropdowns, pages and the Settings tab first.',
+    ],
+    storageAndData: [
+      'No IndexedDB or SQLite schema change. Every stored preference keeps its value; the new placement choices are additive.',
+    ],
+    knownLimitations: [
+      'Module screens look and work as in 5.1.6. The five-layout redesigns follow in Prompts 2.4.2 to 2.4.9 (5.1.8 onward); Minimalist and Custom layouts remain planned.',
+      'Owner physical-device testing and screen-reader acceptance remain pending after publication.',
+    ],
+  },
+  {
     version: '5.1.6',
     date: '2026-12-06',
     title: 'Rolling 12-hour upcoming alarms, per-occurrence Skip this one, stale notification fix & Chores multi-unit recurrence and snooze',

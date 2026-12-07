@@ -55,7 +55,7 @@ For one route in one layout, every item below is required, and the batch records
 
    The "before" set for 5.1.6 is `docs/audits/phase-02-prompt-2.4.1/screens/5.1.6/`; never overwrite it.
 2. **A workflow test.** It runs the route's acceptance actions from [the storyboard](REDESIGN_DIRECTIONS.md) in this layout and checks that the records and side effects are the same as in the other layouts. Unit or jsdom tests are enough for arrangement and state. Browser tests are needed for real input, focus, scrolling and overlays.
-3. **[The shared checks](#shared-checks-for-every-route).**
+3. **[The shared checks](#4-shared-checks-for-every-route).**
 4. **A rubric score** (§3) with no criterion at 0, written into the phase record with the reviewer's name: the developer, plus an independent review where the risk calls for one.
 5. **Performance against 5.1.6** for affected large-data paths (§6). Any regression must be explained; none may be hidden.
 
@@ -80,7 +80,7 @@ Score each criterion 0 (fails), 1 (acceptable) or 2 (clearly right for this layo
 | 11 | Consistency | Tokens, controls, overlays, Back and Escape behave as everywhere else. |
 | 12 | Performance | No perceptible delay on the seeded data, and large-data paths stay within the 5.1.6 baseline. |
 
-## Shared checks for every route
+## 4. Shared checks for every route
 
 Every route's acceptance in [the storyboard](REDESIGN_DIRECTIONS.md) includes these, in each of the five layouts:
 
@@ -120,7 +120,7 @@ Every route's acceptance in [the storyboard](REDESIGN_DIRECTIONS.md) includes th
    - `index.html`, which shows one row per view and one column per layout.
 
    The harness presses only a view's own create control and record opener, then closes them with Escape. It never saves anything.
-3. **Nested-workflow inventory.** `npm run inventory:presentation` writes [`presentation-inventory.json`](presentation-inventory.json): 441 dialogs, sheets, confirmations, forms, tabs and actions, each with a stable ID and its view's batch. `tests/redesignCoverage241.test.tsx` fails when the file is out of date, so a new nested workflow cannot reach `main` without being assigned.
+3. **Nested-workflow inventory.** `npm run inventory:presentation` writes [`presentation-inventory.json`](presentation-inventory.json): 441 dialogs, sheets, confirmations, forms, tabs and actions, each with a stable ID and its view's batch. `tests/redesignCoverage241.test.ts` fails when the file is out of date, so a new nested workflow cannot reach `main` without being assigned.
 
 ## 6. Performance baseline (5.1.6)
 
@@ -147,7 +147,7 @@ The gate reads the ledger only. The ledger requires the evidence in §2, so the 
 
 | Guard | What it prevents |
 | --- | --- |
-| `tests/redesignCoverage241.test.tsx` | A routed view without a batch; a nested workflow missing from the inventory; a fitted, framed or pending screen counted as redesigned; a Layout Explorer redesign claim the ledger does not record; evidence paths that do not exist |
+| `tests/redesignCoverage241.test.ts` | A routed view without a batch; a nested workflow missing from the inventory; a fitted, framed or pending screen counted as redesigned; a Layout Explorer redesign claim the ledger does not record; evidence paths that do not exist |
 | `tests/designSystem241.test.tsx` | Missing or repeated per-layout contracts; a primitive arranged the same way everywhere; tokens out of step with the contracts; feature logic in primitives; storyboards missing a route or a layout, or repeating a direction |
 | `tests/settingsCoverage241.test.ts` | A stored setting with no registry entry and no recorded reason; two editors bound to one value |
 | `tests/settingsPlacement241.test.tsx` | Placement aliases; unsupported containers advertised; settings shown by default; content remounting when settings open |

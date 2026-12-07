@@ -35,6 +35,28 @@ A view counts as purpose-designed only when all four of these hold:
 
 The Layout Explorer and [LAYOUT_COMPARISON.md](LAYOUT_COMPARISON.md) only describe a phone redesign where one exists. Every other module's Phone description still says what the fitted screen does.
 
+## Five-layout ledger (Prompt 2.4.1, release 5.1.7)
+
+From Prompt 2.4.1 the authoritative redesign ledger covers all five live layouts, not only Phone. This document keeps the Phone history of Prompt 2.4 below.
+
+- **Ledger:** [`src/core/registry/redesignCoverage.ts`](../../src/core/registry/redesignCoverage.ts) records a status, batch (`2.4.2`–`2.4.8`) and dependencies for each of the 62 routed views in Simple, Advanced, Phone, Game Menu and Computer (310 combinations).
+- **Display:** the Layout Explorer's "Redesign status" row reads the ledger. It is kept apart from whether a layout exists.
+- **Standing at 5.1.7:** 0 of 310 combinations are complete. The breakdown is:
+
+  | Status | Count |
+  | --- | --- |
+  | Pending (Simple, Advanced) | 124 |
+  | Layout frame only (Game Menu, Computer) | 124 |
+  | Fitted (Phone) | 51 |
+  | Earlier design, five-layout review pending (the six 2.4 Phone screens) | 6 |
+  | Partly designed (the five 2.1 Phone screens) | 5 |
+- **What counts as complete:** [Redesign acceptance](REDESIGN_ACCEPTANCE.md#2-evidence-needed-to-set-verified) defines the statuses and the evidence. That evidence is before and after captures, a workflow test, the shared checks, a rubric score and performance against 5.1.6. A registry entry, shell frame or fitted screen never counts.
+- **Directions:** [Redesign directions](REDESIGN_DIRECTIONS.md) give each route's storyboard per layout, and the [design system](DESIGN_SYSTEM.md) holds the per-layout contracts and the shared arrangements.
+- **Before captures:** [`docs/audits/phase-02-prompt-2.4.1/screens/5.1.6/`](../audits/phase-02-prompt-2.4.1/screens/5.1.6/) holds 722 captures of published 5.1.6 in all five layouts (main, create, detail and settings), from the synthetic fixture. Never overwrite them.
+- **Gate:** `npm run redesign:gate` fails until every combination is complete or recorded as `blocked`. Prompt 2.4.9 must pass it.
+
+Prompt 2.4.1 redesigned no module screen. The six purpose-designed Phone screens of 2.4 are `prior_unreviewed` until their batch reviews them in all five layouts.
+
 ## 1. Status at 5.1.5 / 5.1.6 (`2.4-F1`)
 
 *(Unchanged in `5.1.6` / Prompt `2.4-F1`, which intentionally delivered immediate functional Alarm & Chores improvements without starting the revised 5-mode visual redesign batches `2.4.1`–`2.4.9`. All 62 routed views map once across `2.4.2`–`2.4.8` in [`phases/02.md`](phases/02.md#consolidated-prompt-02-sub-prompts).)*

@@ -1,8 +1,9 @@
 # Presentation architecture
 
-**Version:** 1 (Prompt 2.4, target release 5.1.5)  
+**Version:** 2 (Prompt 2.4.1, release 5.1.7; first written for Prompt 2.4, release 5.1.5)  
 **Requirement matrix:** [Prompt 2.4 in the phase record](phases/02.md#prompt-24--module-redesigns-settings-center-layouts-and-layout-explorer)  
-**Coverage:** [Presentation coverage ledger](PRESENTATION_COVERAGE_LEDGER.md) · [UI/UX redesign ledger](UI_REDESIGN_LEDGER.md) · [Layout comparison](LAYOUT_COMPARISON.md) · [Registry inventory](REGISTRY_INVENTORY.md)
+**Coverage:** [Presentation coverage ledger](PRESENTATION_COVERAGE_LEDGER.md) · [UI/UX redesign ledger](UI_REDESIGN_LEDGER.md) · [Layout comparison](LAYOUT_COMPARISON.md) · [Registry inventory](REGISTRY_INVENTORY.md)  
+**Redesign (2.4.1):** [Design system](DESIGN_SYSTEM.md) · [Redesign directions](REDESIGN_DIRECTIONS.md) · [Redesign acceptance](REDESIGN_ACCEPTANCE.md)
 
 Planaday is one application with several presentations. Every presentation mode uses the same records, services, sync, permissions, input controls, notifications and native integrations. A presentation only changes how a screen is arranged and which controls are shown where. This document is the permanent design contract for presentation work in Prompts 2.4–2.8 and later.
 
@@ -130,6 +131,13 @@ General · Appearance · Presentation modes · Layout Explorer · Layout profile
 
 Phone shows a searchable category list with nested pages; Computer shows category, list and detail panes; Game Menu shows focusable category tiles. Unsaved changes are protected by the existing protected-dialog flow.
 
+**Prompt 2.4.1 additions (5.1.7):**
+
+- **Recovery path.** The Settings Center root always shows "Recovery and essentials" links: module settings, safe layout reset, account, backups, export, diagnostics and Software Updates (`CENTER_RECOVERY_LINKS`). Search never filters them and no preference hides them. **Ctrl+,** (Cmd+, on a Mac) opens Settings from every shell unless a dialog is open. Each shell keeps its own Settings entry point (`tests/settingsRecovery241.test.tsx`).
+- **Search.** A setting result names its module, category, description and scope, and opens that setting.
+- **Coverage.** `src/core/registry/settingsCoverage.ts` accounts for every stored preference field once: bound by a registered setting or panel, or listed with its kind, reason and batch. A guard parses the type declarations, so a new stored field cannot bypass the Settings Center.
+- **Placements.** A module can show chosen settings in one of ten containers (`src/core/layout/settingsPlacement.ts`): inline card, header row, sticky toolbar, overflow menu, dropdown, sheet, Settings tab, start-side sidebar, end-side panel or secondary page. `ModuleSettingsHost.tsx` renders all of them for every module. Individual settings can take their own container and order. A container holds only controls that fit it. Side columns fall back in Phone and in module areas narrower than 760 px with the reason shown, keeping the stored choice. Module content stays mounted behind tabs and pages, and Back closes menus, dropdowns, pages and the tab first. Placed controls are the registered settings, so they write through the same validation, scope and permission checks as the Settings Center. Owner-only settings and credentials are never placed in a module.
+
 Pages load on demand through `lazyWithPreload` (`src/components/Common/lazyWithPreload.tsx`). Once React shows a Suspense fallback it keeps it for about 300 ms, so a plain `lazy()` page flashed "Loading…" on every first visit even when its code was already loaded. A preloadable page renders directly once its code is loaded. The Settings Center loads the embedded settings content (part of the start-up bundle) when its own chunk runs and the Layout Explorer when idle. A module loads its settings panel while it is open. Use `lazyWithPreload` for any new lazy page that is reached from a list.
 
 ## 8. Layout Explorer and previews
@@ -160,7 +168,9 @@ The shared pieces:
   - **shells** (`src/components/Shell/`): `GameMenuShell.tsx`, `ComputerShell.tsx` and `ShellParts.tsx` (recovery navigation, banners), plus `ShellWidgets.tsx`, `ContextMenu.tsx`, `spatialFocus.ts` and `useGamepad.ts`;
   - **module frames** (`ModuleFrames.tsx`): the Game Menu module band and the Computer workspace frame (toolbar, inspector with widgets, resizable panel).
 
-How each phone screen is redesigned and the status of every view: [UI/UX redesign ledger](UI_REDESIGN_LEDGER.md).
+- **Per-layout contracts and arrangements** (2.4.1): `src/core/layout/designContract.ts` records each layout's input, density, touch target, focus, overlay, Back and recovery rules. Per-layout tokens (`--dp-touch-min`, `--dp-cmp-gap`, `--dp-cmp-pad`, `--dp-focus-width`) apply on the module stage, and coarse pointers raise targets to 44 px. Six shared arrangements in `src/components/Common/compose/` (`MasterDetail`, `Agenda`, `Dashboard`, `FullScreenEditor`, `CanvasFrame`, `HierarchyNav`) lay out a module's own content differently in each layout. They fall back visibly in narrow areas, keep Back, Escape and focus right, and protect drafts. They hold no feature logic. No route uses them yet; the redesign batches 2.4.2–2.4.8 adopt them. Details: [Design system](DESIGN_SYSTEM.md).
+
+How each phone screen is redesigned and the status of every view: [UI/UX redesign ledger](UI_REDESIGN_LEDGER.md). From 2.4.1 the five-layout status of every view is in `src/core/registry/redesignCoverage.ts`, with the rules in [Redesign acceptance](REDESIGN_ACCEPTANCE.md).
 
 Consistency means shared typography, spacing, icons, focus rings, feedback, and empty, loading and error states. It does not mean identical layouts: each redesigned module arranges these parts around its own work. Primary mobile actions target 44–48 px. Motion respects `prefers-reduced-motion` and the app's reduced-motion setting.
 
@@ -170,4 +180,5 @@ Consistency means shared typography, spacing, icons, focus rings, feedback, and 
 2. A new configuration panel inside a module's default layout fails the presentation policy guard unless it is registered with a local placement and is hidden by default.
 3. Every new layout module needs a settings page entry and a comparison row for all seven modes.
 4. Never store executable content in layout preferences.
-5. Never mark a module redesigned because a registry or matrix entry exists; the redesign ledger needs screenshots and a workflow check.
+5. Never mark a module redesigned because a registry or matrix entry exists. A ledger status of `verified` needs the evidence in [Redesign acceptance](REDESIGN_ACCEPTANCE.md#2-evidence-needed-to-set-verified): captures, a workflow test, the shared checks, a rubric score and performance against 5.1.6.
+6. Arrange a redesigned route with the shared arrangements and the layout's contract. Do not copy one layout's screen into another, and do not add business logic to a layout.

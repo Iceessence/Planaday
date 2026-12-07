@@ -1,7 +1,8 @@
 # Presentation Coverage Ledger
 
-**Version:** 2 (status note updated at Prompt 2.4-F1, release 5.1.6; baseline matrix from 5.1.3)  
+**Version:** 3 (status note updated at Prompt 2.4.1, release 5.1.7; baseline matrix from 5.1.3)  
 **Revised schedule note (`5.1.6`):** Simple, Advanced, Phone, Game Menu, and Computer are implemented (`6` purpose-designed Phone screens, `5` dedicated 2.1 screens, `51` fitted 2.2/5.1.4 layouts — unchanged in `5.1.6`). Under the December 6, 2026 revised Prompt 02 schedule (`phases/02.md`), all 62 routed views undergo full five-mode redesign across `2.4.1`–`2.4.9` (Gate 1), Minimalist across `2.5.1`–`2.5.4` (Gate 2), Custom Mode across `2.6.1`–`2.6.6` (Gate 3), and final seven-mode integration in `2.7.1`–`2.8` (Gate 4, `5.2.0`).  
+**Five-layout status (`5.1.7`):** Prompt 2.4.1 added the five-layout redesign ledger ([`redesignCoverage.ts`](../../src/core/registry/redesignCoverage.ts)), the [redesign acceptance](REDESIGN_ACCEPTANCE.md) rules and the [storyboards](REDESIGN_DIRECTIONS.md). 0 of 310 view and layout combinations are complete. The ledger records 124 pending, 124 layout frame only, 51 fitted, 6 earlier designs pending review and 5 partly designed. No module screen changed in `5.1.7`. The nested-workflow inventory ([`presentation-inventory.json`](presentation-inventory.json), 441 entries) assigns every dialog, sheet, form, tab and action to its batch.  
 **Regenerate the per-screen table:** `npm run inventory:inputs -- --screens` (add `--json` for every file and count)  
 **Sources:** [`scripts/lib/screenCoverage.mjs`](../../scripts/lib/screenCoverage.mjs), [`src/core/phoneModeMatrix.ts`](../../src/core/phoneModeMatrix.ts), [`src/App.tsx`](../../src/App.tsx)  
 **Guards:** [`tests/phoneModeModules22.test.tsx`](../../tests/phoneModeModules22.test.tsx), [`tests/inputPolicyGuard22.test.ts`](../../tests/inputPolicyGuard22.test.ts)  

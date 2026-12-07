@@ -1,6 +1,80 @@
 # Performance baseline
 
-## Prompt 2.4-F1 core calculation and CI timings (5.1.6)
+## Prompt 2.4.1 comparison with published 5.1.6 (5.1.7)
+
+Measured December 6, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.
+
+- **Builds:** the published `5.1.6` production build against the `5.1.7` source build.
+- **Data:** the same synthetic fixture (16 records, `scripts/presentation-fixture.ts`). Large-data runs add about 4,687 records over four months and a long note (`--scale 1`).
+- **Tool:** [`scripts/bench-presentation.mjs`](../../scripts/bench-presentation.mjs), 5 cold loads per layout (3 for large data), run sequentially: 5.1.6 first, then 5.1.7, per layout.
+
+### Sample data
+
+| Measure | Phone 5.1.6 | Phone 5.1.7 | Advanced 5.1.6 | Advanced 5.1.7 | Computer 5.1.6 | Computer 5.1.7 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cold start to first usable screen (ms) | 68.5 | 70.8 | 84.1 | 81.3 | 88.5 | 95.1 |
+| Module navigation median (ms) | 11.6 | 11.3 | 17.9 | 16.5 | 18.3 | 17.8 |
+| Typing p95, 50 keystrokes (ms) | 8.1 | 8.0 | 8.0 | 8.1 | 8.0 | 8.1 |
+| Typing p95 at the end of 60,000 characters (ms) | 10.0 | 8.9 | 11.6 | 11.0 | 11.2 | 11.9 |
+| Scrolling frame p95 (ms) | 5.0 | 4.4 | 5.3 | 4.9 | 4.3 | 4.9 |
+| Settings Center open (ms) | 10.7 | 10.6 | 14.8 | 14.9 | 18.6 | 18.3 |
+| Settings search, one query (ms) | 6.1 | 7.3 | 7.8 | 7.2 | 5.1 | 7.4 |
+| Settings page median (ms) | 10.4 | 9.8 | 14.0 | 12.5 | 13.5 | 14.2 |
+| Layout Explorer first open (ms) | 17.5 | 14.2 | 21.4 | 19.4 | 20.7 | 19.6 |
+| Layout Explorer live preview (ms) | 290.3 | 309.3 | 298.5 | 297.3 | 296.4 | 280.3 |
+| App-wide layout switch (ms) | 23.6 | 25.9 | 83.3 | 33.1 | 22.8 | 24.1 |
+| Computer panel keyboard resize p50 (ms) | — | — | — | — | 12.0 | 12.0 |
+| JS heap after navigation (MB) | 13.3 | 13.4 | 14.6 | 14.6 | 14.9 | 15.2 |
+| DOM nodes | 1,172 | 1,189 | 1,768 | 1,785 | 2,006 | 2,023 |
+| Idle main-thread task time per 10 s (ms) | 0.5 | 0.5 | 6.4 | 2.9 | 3.9 | 0.5 |
+| IndexedDB writes: start-up / 50 keystrokes / 10 s idle | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
+
+### Large data (4,687 records)
+
+| Measure | Phone 5.1.6 | Phone 5.1.7 | Advanced 5.1.6 | Advanced 5.1.7 |
+| --- | ---: | ---: | ---: | ---: |
+| Cold start to first usable screen (ms) | 137.7 | 125.0 | 132.7 | 120.0 |
+| Module navigation median (ms) | 39.5 | 40.3 | 51.8 | 55.6 |
+| Tasks / Chores navigation (ms) | 40.0 / 38.7 | 40.3 / 40.6 | 47.4 / 100.8 | 45.3 / 98.5 |
+| Typing p95, 50 keystrokes (ms) | 8.1 | 8.1 | 8.7 | 11.7 |
+| Settings Center open (ms) | 31.4 | 26.4 | 31.8 | 34.1 |
+| Settings search, one query (ms) | 6.4 | 6.6 | 5.2 | 8.7 |
+| Layout Explorer first open (ms) | 31.9 | 31.2 | 35.5 | 38.4 |
+| JS heap after navigation (MB) | 21.2 | 21.4 | 22.0 | 22.2 |
+
+### Bundle (`5.1.6` → `5.1.7`)
+
+All shipped JavaScript grew by 27,415 B (`+0.49%`) and CSS by 4,256 B. There are still 41 JS chunks.
+
+| Chunk | Change | Cause |
+| --- | ---: | --- |
+| `studioShared` (start-up) | +23,143 B | Settings coverage and placement metadata, the ten placement containers (`ModuleSettingsHost`) and 11 more registered settings |
+| `index.css` | +4,256 B | Placement containers, recovery links and per-layout tokens (`presentation.css`) |
+| `SettingsCenter` (on demand) | +3,509 B | Recovery links and scoped search results |
+| `presentationRegistry` and `LayoutExplorer` (on demand) | +884 B | The "Redesign status" row |
+
+The shared arrangements in `src/components/Common/compose/` and their `compose.css` are not imported by any route yet, so they are not in the bundle.
+
+### Core calculations
+
+[`scripts/bench-core.ts`](../../scripts/bench-core.ts) now reproduces the five 2.4-F1 calculations (200 runs each). `5.1.6` measured them with one-off scripts that were not committed. The benchmarked modules and their imports are byte-identical to `5.1.6` (`alarmSchedule.ts`, `alarmVolume.ts`, `recurrence.ts`, `choreEngine.ts`, `temporal.ts`), so these figures are the 5.1.6 code on the reconstructed workload. Differences from the 5.1.6 figures come from the workload reconstruction and the host, not from code changes.
+
+| Benchmark | Workload | 5.1.6 record p50 / p95 | 5.1.7 script p50 / p95 |
+| --- | --- | ---: | ---: |
+| `computeUpcomingAlarmsInWindow` | 500 alarms, 12 h, `includeSkipped` | 1.202 / 2.205 ms | 1.079 / 1.316 ms |
+| `skipAlarmOccurrencePayload` | one skip payload | 0.006 / 0.012 ms | 0.007 / 0.012 ms |
+| `computeRoomHealthSummary` | 1,000 chores, 12 rooms, 4 units | 1.264 / 1.462 ms | 1.430 / 1.716 ms |
+| `addCalendarIntervalIso` | 10,000 operations, Jan 31 anchor | 4.754 / 4.988 ms | 3.234 / 3.562 ms |
+| `planChoreSnooze` | 1,000 chores | 1.331 / 1.733 ms | 1.224 / 1.599 ms |
+
+Later batches compare against the 5.1.7 script figures, which are reproducible: `node node_modules/tsx/dist/cli.mjs scripts/bench-core.ts --runs 200`.
+
+### Reading the results
+
+- **No regression found** in navigation, typing, scrolling, Settings pages, the Layout Explorer, memory, idle CPU or write counts. Large-data Tasks, Chores, Room Health and paging keep their 5.1.5 fixes.
+- **Settings search** (one query, one sample per run) rose by about 1–3.5 ms in three of five runs and fell in two. The result list now has 11 more settings and a subtitle per result with module, category, description and scope. Every result stays under one 60 Hz frame (8.7 ms or less).
+- **Advanced app-wide layout switch** at 83.3 ms in 5.1.6 was a single-sample outlier; the large-data run measured 31.3 ms.
+
 
 Measured December 6, 2026 on Windows 11 x64 (`tsx` micro-benchmarks on release commit `d50818a`, host-side, not physical Android hardware). Event-driven native Android scheduling (`PlanadayUpcomingAlarmNotifier` scheduling a single `AlarmManager.RTC` transition at `nextUpcomingTransitionMs`) replaces the legacy 30-second foreground JS `setInterval` for slot `910004` whenever `hasNativeAlarmLedger()` is true.
 

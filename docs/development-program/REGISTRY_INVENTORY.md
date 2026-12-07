@@ -1,6 +1,6 @@
 # Registry Inventory
 
-**Version:** 2 (Prompt 2.4-F1, release 5.1.6; initialized in Prompt 2.4, release 5.1.5)
+**Version:** 3 (Prompt 2.4.1, release 5.1.7; initialized in Prompt 2.4, release 5.1.5)
 **Location:** [`src/core/registry/`](../../src/core/registry/), [`src/core/layout/`](../../src/core/layout/), [`src/core/presentationMode.ts`](../../src/core/presentationMode.ts), [`src/core/phoneModeMatrix.ts`](../../src/core/phoneModeMatrix.ts)
 **Guards:**
 - [`tests/registry24.test.ts`](../../tests/registry24.test.ts)
@@ -9,12 +9,17 @@
 - [`tests/phoneScreens24.test.tsx`](../../tests/phoneScreens24.test.tsx)
 - [`tests/shells24.test.tsx`](../../tests/shells24.test.tsx)
 - [`tests/layoutPreferences24.test.ts`](../../tests/layoutPreferences24.test.ts)
+- [`tests/settingsCoverage241.test.ts`](../../tests/settingsCoverage241.test.ts)
+- [`tests/settingsPlacement241.test.tsx`](../../tests/settingsPlacement241.test.tsx)
+- [`tests/settingsRecovery241.test.tsx`](../../tests/settingsRecovery241.test.tsx)
+- [`tests/redesignCoverage241.test.ts`](../../tests/redesignCoverage241.test.ts)
+- [`tests/designSystem241.test.tsx`](../../tests/designSystem241.test.tsx)
 
-**Related:** [Presentation architecture](PRESENTATION_ARCHITECTURE.md) · [UI/UX redesign ledger](UI_REDESIGN_LEDGER.md) · [Layout comparison](LAYOUT_COMPARISON.md)
+**Related:** [Presentation architecture](PRESENTATION_ARCHITECTURE.md) · [UI/UX redesign ledger](UI_REDESIGN_LEDGER.md) · [Layout comparison](LAYOUT_COMPARISON.md) · [Design system](DESIGN_SYSTEM.md) · [Redesign acceptance](REDESIGN_ACCEPTANCE.md)
 
 Prompt 2.4 gives every action, widget, setting, customizable screen part and presentation one stable, namespaced ID. Layouts, preferences, profiles, shortcuts and tests store and refer to these IDs, never to component instances or translated labels. Rename a label freely; never rename an ID.
 
-Counts updated for the `5.1.6` release source (`d50818a`; `+1` action `time.upcomingAlarms` and `+9` centralized settings covering Chores default repeat/snooze and Time Suite upcoming-alarm/advance-reminder controls). The guards fail when a registry and the screens that use it disagree.
+Counts updated for the `5.1.7` release source. Prompt 2.4.1 added 11 settings (`appearance.plannerTitle`, `today.weather`, `today.openBook` and eight `calendar.*` grid and display settings) and the four registries marked `5.1.7` in the summary, plus the recovery links. `5.1.6` had added the action `time.upcomingAlarms` and 9 Chores and Time Suite settings. The guards fail when a registry and the screens that use it disagree.
 
 ## 1. Summary
 
@@ -25,8 +30,12 @@ Counts updated for the `5.1.6` release source (`d50818a`; `+1` action `time.upco
 | Phone matrix | `phoneModeMatrix.ts` | 62 views (6 marked `redesigned`) | How each view is presented in Phone Mode, and whether it has a purpose-designed phone screen |
 | Actions | `registry/actionRegistry.ts` | **55** actions in 45 modules (`+1` in `5.1.6`: `time.upcomingAlarms`), plus 5 global handlers (`globalActions.ts`) | A command with one ID wherever it is placed |
 | Widgets | `registry/widgetRegistry.ts` | 19 widgets in 11 modules | A glanceable card that a host can show |
-| Settings | `registry/settingsRegistry.ts` | **113** settings (`+9` in `5.1.6`: Chores default repeat/snooze & Time Suite upcoming/advance controls) | One stored value with its control, scope and placements |
-| Settings Center categories | `registry/settingsCenterCategories.ts` | 23 categories in 5 groups | A page of the Settings Center, with its deep link `#settings/<category>` |
+| Settings | `registry/settingsRegistry.ts` | **124** settings (`+11` in `5.1.7`, `+9` in `5.1.6`) | One stored value with its control, scope and placements |
+| Settings Center categories | `registry/settingsCenterCategories.ts` | 23 categories in 5 groups, plus 7 recovery links (`CENTER_RECOVERY_LINKS`, 5.1.7) | A page of the Settings Center, with its deep link `#settings/<category>` |
+| Settings coverage (5.1.7) | `registry/settingsCoverage.ts` | 5 audited preference stores; 165 stored fields bound by a setting or one of 19 panels; 91 fields recorded with their kind, reason and batch | Proof that every stored preference is reachable from the Settings Center exactly once |
+| Settings containers (5.1.7) | `layout/settingsPlacement.ts` | 10 containers: inline, header, toolbar, menu, dropdown, sheet, tab, sidebar, panel, page | Where a module shows its chosen settings, which controls fit there and the stated fallback in Phone and narrow areas |
+| Redesign ledger (5.1.7) | `registry/redesignCoverage.ts` | 62 views × 5 live layouts = 310 entries, each with a status, batch and dependencies | Whether a view is actually redesigned in a layout ([acceptance rules](REDESIGN_ACCEPTANCE.md)) |
+| Design contracts (5.1.7) | `layout/designContract.ts` | 5 layout contracts and 13 composition contracts (list and detail, master and detail, agenda, dashboard, full-screen editor, canvas, hierarchy, music player, media library, time display, device control, context menu, focused record); six are built as shared components in `src/components/Common/compose/` | Each layout's input, density, touch, focus and overlay rules and how each shared arrangement lays out per layout ([design system](DESIGN_SYSTEM.md)) |
 | Module surfaces | `registry/moduleSurfaces.ts` | 44 elements in 6 modules | A section, statistic or action of a module screen that a user can show, hide, move or reorder |
 | Presentation comparison | `registry/presentationRegistry.ts` | 7 mode profiles, 16 aspects, 11 comparison groups, 59 modules | The facts the Layout Explorer and [LAYOUT_COMPARISON.md](LAYOUT_COMPARISON.md) show |
 

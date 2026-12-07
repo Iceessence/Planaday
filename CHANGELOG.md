@@ -4,6 +4,27 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.7] — December 6, 2026 — Settings placements, recovery path, design system and redesign acceptance foundation (Prompt 2.4.1)
+
+This release lays the foundation for the five-layout redesign that begins in 5.1.8. Existing module screens look and work as in 5.1.6; no module is claimed as redesigned.
+
+- **Module settings where you choose them:**
+  - Every settings exposure you can pick now works as described for every module: inline card, header row, sticky toolbar, overflow menu, dropdown, sheet, Settings tab, start-side sidebar, collapsible end-side panel and secondary page. In 5.1.6 every choice other than inline opened the same sheet.
+  - Individual settings can have their own container and order. Side columns fall back to a stated container in Phone and in narrow module areas without changing your stored choice.
+  - Module content stays open behind tabs and pages, and Back closes menus, dropdowns, pages and the Settings tab first.
+- **Settings Center:**
+  - Every stored preference is either a registered setting or recorded with its reason, and eleven more individual settings are searchable (app title, Today weather and open-book spread, and eight calendar grid and display settings). Stored values are unchanged.
+  - Search results name the module, category, description and where the setting applies.
+  - The Settings Center always shows recovery and essentials links: module settings, safe layout reset, account, backups, export, diagnostics and Software Updates. They cannot be hidden.
+  - **Ctrl+,** (Cmd+, on a Mac) opens Settings from every layout.
+- **Design system and redesign acceptance:**
+  - Each layout (Simple, Advanced, Phone, Game Menu, Computer) has a recorded design contract and its own touch-target, spacing and focus tokens.
+  - Six shared arrangements (list and detail, agenda, dashboard, full-screen editor, canvas and hierarchy) are ready for the coming redesigns. Each arranges a module's own content differently per layout and protects unsaved drafts.
+  - The Layout Explorer shows each module's honest redesign status per layout, separate from whether the layout exists. 0 of 310 module and layout combinations are counted as redesigned yet.
+- **Platform notes & limits:** Module redesigns follow in 5.1.8 onward (Prompts 2.4.2–2.4.9). Minimalist and Custom layouts remain planned. Physical-device testing remains pending.
+
+---
+
 ## [5.1.6] — December 6, 2026 — Rolling 12-hour upcoming alarms, per-occurrence Skip this one, stale notification cleanup & Chores recurrence/snooze (Prompt 2.4-F1)
 
 - **Rolling upcoming alarms overview & dedicated management view:**
