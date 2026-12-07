@@ -26,6 +26,7 @@ import { settingDefinition, type SettingDefinition } from '../../core/registry/s
 import { useBackHandler, useBackLayer } from '../../core/backNavigation';
 import { ModalDialog } from './ModalDialog';
 import { StateMessage } from './Mobile';
+import { useAreaWidth } from './useAreaWidth';
 import { SettingControl, useSettingValue } from '../Settings/center/SettingControl';
 import { MODULE_SETTINGS_PANELS } from '../Settings/center/modulePanels';
 import { openSettingsTarget } from '../Settings/center/settingsNavigation';
@@ -69,29 +70,6 @@ const TRIGGER_TEXT: Partial<Record<SettingsContainer, { text: string; aria: stri
   page: { text: 'Settings', aria: 'settings page' },
   tab: { text: 'Settings', aria: 'settings tab' },
 };
-
-/** The module area's width, measured on the stage (the viewport when ResizeObserver is unavailable). */
-function useAreaWidth(ref: React.RefObject<HTMLElement | null> | undefined, active: boolean): number {
-  const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1280 : window.innerWidth));
-  useEffect(() => {
-    if (!active) return undefined;
-    const element = ref?.current;
-    if (element && typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(entries => {
-        const next = entries[0]?.contentRect.width;
-        if (next) setWidth(Math.round(next));
-      });
-      observer.observe(element);
-      return () => observer.disconnect();
-    }
-    if (typeof window === 'undefined') return undefined;
-    const update = () => setWidth(element?.clientWidth || window.innerWidth);
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [ref, active]);
-  return width;
-}
 
 function AllSettingsButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (

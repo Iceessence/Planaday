@@ -778,3 +778,16 @@
   padding: 4px 10px; border-radius: 999px; font: 600 12px/1.4 system-ui, sans-serif;
   background: rgb(20 20 20 / 0.78); color: #fff;
 }
+
+/* Prompt 2.4.1 (Checkpoint B): per-presentation semantic tokens (src/core/layout/designContract.ts, MODE_CONTRACTS).
+   The module stage carries the module's own presentation, so these follow a per-module override. They size the
+   composition primitives and are the tokens new module work in 2.4.2–2.4.8 uses; existing screens are unchanged. */
+.dp-module-stage { --dp-touch-min: 44px; --dp-cmp-gap: var(--dp-space-3); --dp-cmp-pad: var(--dp-space-4); --dp-focus-width: 2px; }
+.dp-module-stage[data-module-presentation='simple'] { --dp-touch-min: 44px; --dp-cmp-gap: var(--dp-space-4); --dp-cmp-pad: var(--dp-space-5); }
+.dp-module-stage[data-module-presentation='advanced'] { --dp-touch-min: 36px; --dp-cmp-gap: var(--dp-space-3); --dp-cmp-pad: var(--dp-space-4); }
+.dp-module-stage[data-module-presentation='phone'] { --dp-touch-min: 48px; --dp-cmp-gap: var(--dp-space-2); --dp-cmp-pad: var(--dp-space-3); }
+.dp-module-stage[data-module-presentation='game_menu'] { --dp-touch-min: 56px; --dp-cmp-gap: var(--dp-space-5); --dp-cmp-pad: var(--dp-space-5); --dp-focus-width: 4px; }
+.dp-module-stage[data-module-presentation='computer'] { --dp-touch-min: 32px; --dp-cmp-gap: var(--dp-space-2); --dp-cmp-pad: var(--dp-space-3); }
+@media (pointer: coarse) {
+  .dp-module-stage:is([data-module-presentation='advanced'], [data-module-presentation='computer']) { --dp-touch-min: 44px; }
+}

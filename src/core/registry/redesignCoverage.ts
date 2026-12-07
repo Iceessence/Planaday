@@ -3,7 +3,7 @@
 // The owner requires every current module to be individually redesigned for each of the five live presentations
 // before Minimalist (2.5) and Custom (2.6) begin. This file records, for every routed view and every presentation,
 // where it honestly stands today, which batch redesigns it, and what it depends on. It is the single source for the
-// Layout Explorer's "Redesign status" row, the coverage ledger and the five-mode gate (scripts/redesign-gate.mjs).
+// Layout Explorer's "Redesign status" row, the coverage ledger and the five-mode gate (scripts/redesign-gate.ts).
 //
 // The statuses keep apart things that are easy to confuse. Only `verified` and `prior_reviewed` count as a finished
 // redesign, and both need recorded evidence (captures and workflow tests) — a registry entry, a shell frame, a resized
