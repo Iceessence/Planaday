@@ -35,7 +35,7 @@ import type { ModuleCustomization } from '../src/core/layout/layoutPrefs';
 import { settingDefinition } from '../src/core/registry/settingsRegistry';
 import { __resetBackNavigationForTests, handleBack } from '../src/core/backNavigation';
 import { ModuleSettingsHost } from '../src/components/Common/ModuleSettingsHost';
-import { ModuleSettingsAccess } from '../src/components/Common/ModuleSettingsAccess';
+import { ModuleSettingsAccess, useModuleSettingsEntry } from '../src/components/Common/ModuleSettingsAccess';
 
 const ROOT = path.resolve(__dirname, '..');
 const controlOf = (id: string) => settingDefinition(id)?.control.kind;
@@ -268,5 +268,24 @@ describe('ModuleSettingsHost', () => {
       await mount({ settingsExposure: id, exposedSettings: [TOGGLE] });
       expect(testId('module-settings-host'), id).not.toBeNull();
     }
+  });
+
+  it('keeps host on-demand triggers visible in non-Phone modes when useModuleSettingsEntry is called unconditionally', async () => {
+    const HookCaller: React.FC<{ claim?: boolean }> = ({ claim }) => {
+      useModuleSettingsEntry('tasks', claim === undefined ? undefined : { claim });
+      return <ModuleSettingsAccess module="tasks" />;
+    };
+    for (const mode of ['simple', 'advanced', 'game_menu', 'computer'] as const) {
+      for (const id of ['menu', 'dropdown', 'sheet', 'page'] as const) {
+        await mount({ settingsExposure: id, exposedSettings: [TOGGLE] }, mode, <HookCaller />);
+        expect(testId(`module-settings-trigger-${id}`), `${mode}:${id}`).not.toBeNull();
+      }
+    }
+    // In Phone mode the screen puts settingsEntry.actions in its own menu, so the host suppresses duplicate triggers.
+    await mount({ settingsExposure: 'sheet', exposedSettings: [TOGGLE] }, 'phone', <HookCaller />);
+    expect(testId('module-settings-trigger-sheet')).toBeNull();
+    // Callers with a desktop overflow menu may opt into claiming explicitly.
+    await mount({ settingsExposure: 'sheet', exposedSettings: [TOGGLE] }, 'computer', <HookCaller claim />);
+    expect(testId('module-settings-trigger-sheet')).toBeNull();
   });
 });

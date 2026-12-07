@@ -39,7 +39,10 @@ export interface ModuleSettingsEntry {
 }
 
 /** The module's settings access as module menu entries. The containers themselves are the host's. */
-export function useModuleSettingsEntry(moduleProp?: LayoutModuleId): ModuleSettingsEntry {
+export function useModuleSettingsEntry(
+  moduleProp?: LayoutModuleId,
+  options?: { claim?: boolean },
+): ModuleSettingsEntry {
   const context = useModulePresentationContext();
   const { activeView } = useApp();
   const module = moduleProp ?? context?.module ?? layoutModuleForView(activeView).id;
@@ -48,8 +51,10 @@ export function useModuleSettingsEntry(moduleProp?: LayoutModuleId): ModuleSetti
   const hostAny = useModuleSettingsHost();
   const host = hostAny?.module === module ? hostAny : null;
   const resolution = host?.resolution;
-  // This screen's menu offers the containers, so the host shows no trigger of its own.
-  useClaimSettingsTrigger(host, Boolean(resolution?.onDemand.length));
+  // Claim the host's on-demand triggers only when this screen actually renders `actions` inside its own menu
+  // (today, the redesigned Phone presentations; non-Phone modes let ModuleSettingsHost show its own triggers).
+  const shouldClaim = options?.claim ?? context?.mode === 'phone';
+  useClaimSettingsTrigger(host, Boolean(shouldClaim && resolution?.onDemand.length));
   // The module is open, so its settings panel's code is usually loaded already. Preparing the panel lets the module's
   // settings page open without a loading flash (UX-24-O1).
   useEffect(() => runWhenIdle(() => preloadModuleSettingsPanel(module)), [module]);
