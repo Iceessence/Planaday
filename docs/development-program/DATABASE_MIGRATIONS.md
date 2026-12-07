@@ -1,5 +1,16 @@
 # Database migrations
 
+## Prompt 2.4.1 corrective foundation & settings placements (5.1.7)
+
+Planaday `5.1.7` makes **zero database schema changes**: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), `planaday-offline-music-meta-v1` at v70, `planaday-connection-diagnostics` at v10, `planaday-software-updates` at v10, Android native alarm ledger stays at Format 3, and the server SQLite schema (`server/`) and sync protocol (`2`) are unchanged from `5.1.6`.
+
+- **Per-module settings placement values (`DeviceLocalPrefs.layout`, additive):** Previously reserved exposure values (`menu`, `tab`, `panel`, `header`) alongside `toolbar`, `dropdown`, `sidebar`, `page`, `inline`, and `sheet` now render through `ModuleSettingsHost` without altering any stored preference values. Stored `sidebar` / `panel` preferences are preserved intact even when Phone mode or a narrow (`< 760 px`) module area temporarily renders their fallback (`tab` / `sheet`).
+- **Centralized settings registry (`113 → 124`, `+11`):** All 11 newly registered settings bind directly to existing stored fields in `app-settings` (`settingsCoverage.ts`), changing no storage keys or defaults.
+- **5.1.6 alarm & chores core parity:** `alarmSchedule.ts`, `alarmAuthority.ts`, `recurrence.ts`, `choreEngine.ts`, `choreActions.ts`, `temporal.ts`, `android-native/`, and `server/alarmScheduler.ts` are byte-identical to `5.1.6`.
+- **Rollback:** `5.1.6` opens the same IndexedDB stores and server database without modification. Docker rollback to `5.1.6` is a digest change covered by the 39-baseline Docker matrix.
+
+Verified by signed Android 17 (`5.1.6 (5231) → 5.1.7 (5242)`), Windows 11 portable (`5.1.6 → 5.1.7`), and live in-app self-updates via Verified sequence `13` on both platforms preserving storage origins (`http://localhost`, `http://127.0.0.1:41932`), IndexedDB v30, saved layout profiles, per-module layout overrides, legacy 30-day & 3-month/custom-snooze chores, alarms, and pending outbox operations with zero quarantine warnings. [Verification](TESTING_AND_VERIFICATION.md#prompt-241-verification)
+
 ## Prompt 2.4-F1 additive alarm skip, chore units/snooze & Format 3 native ledger (5.1.6)
 
 Planaday `5.1.6` makes **zero database schema changes**: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), `planaday-offline-music-meta-v1` at v70, `planaday-connection-diagnostics` at v10, `planaday-software-updates` at v10, and the server SQLite schema (`server/`) and sync protocol (`2`) are unchanged from `5.1.5`.

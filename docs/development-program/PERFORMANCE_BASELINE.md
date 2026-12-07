@@ -75,6 +75,33 @@ Later batches compare against the 5.1.7 script figures, which are reproducible: 
 - **Settings search** (one query, one sample per run) rose by about 1–3.5 ms in three of five runs and fell in two. The result list now has 11 more settings and a subtitle per result with module, category, description and scope. Every result stays under one 60 Hz frame (8.7 ms or less).
 - **Advanced app-wide layout switch** at 83.3 ms in 5.1.6 was a single-sample outlier; the large-data run measured 31.3 ms.
 
+### Computer cold-startup follow-up: counterbalanced (`cb`) vs 6-block interleaved ABBA (`il-1..6`)
+
+Because the initial 5-load sequential Computer sample showed `88.5 → 95.1 ms`, two follow-up passes (`n = 15` cold loads per build, same `v516/dist` vs `5.1.7` `dist`, entry `3,795,867 → 3,823,349 B` [`+27,482 B` / `+0.72%`]) were run:
+
+1. **Single-block counterbalanced (`cb`, `5.1.7` first then `5.1.6`, `n = 15`/build):** `5.1.6` median **`84.1 ms`** (`DCL 37.7 ms`) vs `5.1.7` median **`91.2 ms`** (`DCL 38.4 ms`), delta **`+7.1 ms` (`+8.4%`)**; settings search `7.0 ms` (`5.1.6`) vs `6.3 ms` (`5.1.7`).
+2. **6-block interleaved ABBAAB (`il-1..6`, order `5.1.6, 5.1.7, 5.1.7, 5.1.6, 5.1.6, 5.1.7`, 5 loads/block, `n = 15`/build):** Block medians were `il-1 (5.1.6): 86.8 ms`, `il-2 (5.1.7): 87.7 ms`, `il-3 (5.1.7): 89.4 ms`, `il-4 (5.1.6): 79.8 ms`, `il-5 (5.1.6): 86.1 ms`, `il-6 (5.1.7): 84.0 ms` (each block's first load carried a Chromium cold-JIT spike: `142.4, 142.1, 175.8, 104.6, 144.3, 179.9 ms`). Settings search across blocks: `5.1.6` `[5.9, 6.1, 6.1]` (median `6.1 ms`) vs `5.1.7` `[6.7, 7.6, 5.0]` (median `6.7 ms`, `+0.6 ms`).
+
+| Series (`il-1..6`, pooled) | `n` | Min | Q1 | **Median** | Mean | Q3 | IQR | p90 / p95 | Max | SD | Outliers (`1.5×IQR`) | **Trimmed med (`n = 12`)** |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| `5.1.6` (`v516/dist`) | 15 | 71.1 | 78.9 | **86.0 ms** | 110.95 | 99.8 | 20.9 | 143.54 / 211.50 | 368.3 | 74.58 | `142.4, 144.3, 368.3` | **84.75 ms** |
+| `5.1.7` (`bench517/dist`) | 15 | 77.6 | 81.75 | **87.7 ms** | 101.99 | 97.5 | 15.75 | 162.32 / 177.03 | 179.9 | 34.52 | `142.1, 175.8, 179.9` | **84.25 ms** |
+| Delta (`5.1.7 − 5.1.6`) | — | +6.5 | +2.85 | **+1.7 ms (+1.98%)** | −8.96 | −2.3 | −5.15 | +18.78 / −34.47 | −188.4 | −40.06 | — | **−0.50 ms (−0.59%)** |
+
+- **Statistical note & disposition:** Mann-Whitney `U = 101.0`, `z = −0.477`, `p = 0.6334` (**explicitly not treated as proof of equivalence**). The sequential `+7.1 ms` difference in `cb` did not reproduce under interleaved ABBA blocks; the `+1.7 ms` raw median aligns with `+23,143 B` `studioShared` + `+4,256 B` `index.css` (`+0.72%` eager entry parse), no Computer-specific code changed, and `ModuleSettingsHost` renders zero DOM wrapper nodes when `access !== 'containers'`. No risky speculative optimization is warranted.
+
+### Prompt 2.4.1 CI timings (`5.1.7`, 38 baselines / 8 shards, `npm run ci:timings`)
+
+- **Native CI run (`47726643597` on `3b1353c`):** `preflight` `9 s`, `windows-helper-tests` `107 s`, `linux-tests` `136 s`, signed `android-apk` (`5242`) `192 s`, `windows-tests` `207 s`, `desktop-windows` `260 s`.
+- **Docker CI timings (`npm run ci:timings`):**
+  - Superseded candidate push `47722480412` (`17af195`): **249 s wall**, `30 min` runner, `12` jobs (`5.1.6` upgrade `11.33 s`).
+  - Final candidate push `47726643649` (`3b1353c`): **273 s wall**, `30 min` runner, `12` jobs (`5.1.6` upgrade **`11.18 s`**).
+  - Acceptance metadata push `47727698757` (`8555bfc`): **272 s wall**, `29 min` runner, `12` jobs.
+  - Accepted candidate reuse publish `47727722761` (`8555bfc`, reusing `47726643649`): **56 s wall**, `4 min` runner, `4` jobs.
+  - Verified promotion dry run `47727957687` (`41 s`) & real promotion `47728088930` (`42 s`).
+  - Rolling medians: Docker `push` **`261.5 s` wall** (`30.5 min` runner, `n = 12`); Docker `workflow_dispatch` publish **`64.0 s` wall** (`4 min` runner, `n = 2`).
+
+## Prompt 2.4-F1 core calculation and CI timings (5.1.6)
 
 Measured December 6, 2026 on Windows 11 x64 (`tsx` micro-benchmarks on release commit `d50818a`, host-side, not physical Android hardware). Event-driven native Android scheduling (`PlanadayUpcomingAlarmNotifier` scheduling a single `AlarmManager.RTC` transition at `nextUpcomingTransitionMs`) replaces the legacy 30-second foreground JS `setInterval` for slot `910004` whenever `hasNativeAlarmLedger()` is true.
 

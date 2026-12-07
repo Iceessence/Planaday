@@ -1,4 +1,4 @@
-# Planaday Input Field Audit Ledger (Prompt 2.1 -> 2.4-F1)
+# Planaday Input Field Audit Ledger (Prompt 2.1 -> 2.4.1)
 
 **Created in:** Prompt 2.1 (Checkpoint G)  
 **Shared controls:** [`src/components/Common/Fields.tsx`](../../src/components/Common/Fields.tsx)  
@@ -175,3 +175,10 @@ Legitimate calculations that use `Number()`, `parseFloat()` or `Math.min/max` on
 - **Recovery-draft privacy resolved (`d02e270`, `1adbf23`):** All 69 `recordKey` sites across `src/` were audited; `src/core/draftKeys.ts` + `src/core/sync.ts` + `SafeTextEditor.tsx` purge canonical, all 10 legacy label-prefixed, and all 6 scope-prefixed keys on shared-record revocation without resurrecting drafts from mounted editors (`tests/draftPrivacy23.test.tsx`).
 - **Live Android 17 keyboard matrix (`S30.03`):** Executed all 23 original Android keyboard checks live on signed Android 17 build `5211` (`LatinIME`): **checks 1–22 passed** (portrait `411×914` and landscape `914×411`), and **check #23** (remote artwork search input) is truthfully recorded as deferred to Consolidated Prompt 13 (`ArtworkEditorModal.tsx` supports local upload only). See [`TESTING_AND_VERIFICATION.md`](TESTING_AND_VERIFICATION.md#prompt-23-verification).
 - **Pending:** Owner physical-device acceptance of `5.1.4` forms on real Android 17 (Gboard/Samsung Keyboard) and Windows 11 hardware (pending under the current release policy); final integrated Prompt 02 acceptance in Prompt 2.8.
+
+---
+
+## 8. Prompt 2.4-F1 (`5.1.6`) & Prompt 2.4.1 (`5.1.7`) Re-verification
+
+- **Prompt `2.4-F1` (`5.1.6`):** `npm run inventory:inputs -- --open` confirmed **0 open findings** across `148` scanned files (`111` with fields, `243` shared instances, `67` buffered tags, `0` raw `<input type="number">`, `0` anti-patterns, `0` keystroke writes).
+- **Prompt `2.4.1` (`5.1.7`, source `3b1353c`):** `npm run inventory:inputs -- --open` confirmed **0 open findings** across **`156` scanned files** (`111` with fields, **`244` shared instances**, **`67` buffered tags**, `440` text, `22` textarea, `347` select, **`0` raw number**, `102` picker, `254` toggle, `54` range, `59` file, **`0` anti-patterns**, **`0` keystroke writes**). Live Android 17 build `5242` re-verified real numeric IME (`0x4002`, `mInputShown true → false`), invalid `0` inline alert blocking submit, and dirty discard confirmation on `KEYCODE_BACK`.
