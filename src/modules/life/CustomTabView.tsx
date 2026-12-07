@@ -591,7 +591,7 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                       <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8, fontSize: '0.82rem' }}>
                         <SafeInput
                           className="dp-input"
-                          list="custom-tab-rooms"
+                          suggestions={Array.from(new Set(allChores.map((c) => c.payload.room)))}
                           style={{ width: 170 }}
                           aria-label="Filter by room"
                           placeholder="Filter Room (blank = all)"
@@ -599,11 +599,6 @@ export const CustomTabView: React.FC<{ tabId: string | null }> = ({ tabId }) => 
                           externalValue={w.filterRoom || ''}
                           onCommit={(room) => patchWidget(w.id, (cur) => ({ ...cur, filterRoom: room || undefined }))}
                         />
-                        <datalist id="custom-tab-rooms">
-                          {Array.from(new Set(allChores.map((c) => c.payload.room))).map((r) => (
-                            <option key={r} value={r} />
-                          ))}
-                        </datalist>
                         <label className="dp-row" style={{ gap: 4 }}>
                           <input
                             type="checkbox"

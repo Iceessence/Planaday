@@ -68,7 +68,7 @@ import {
 } from '../../components/Common/PhoneKit';
 import { SafeInput, SafeTextarea, type LocalSaveState } from '../../components/Common/SafeTextEditor';
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
-import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
+import { DecimalInput, IntegerInput, SuggestInput } from '../../components/Common/Fields';
 import { PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 import type {
   CalendarEventPayload,
@@ -862,12 +862,7 @@ export const TodaySpread: React.FC<{ renderDecorOverlay?: (spreadKey: string) =>
 
         {quickKind === 'chore' && (
           <>
-            <input list="dp-today-rooms" className="dp-input" style={{ width: 130 }} value={quickChoreRoom} onChange={(e) => setQuickChoreRoom(e.target.value)} placeholder="Room…" />
-            <datalist id="dp-today-rooms">
-              {['Kitchen', 'Bathroom', 'Bedroom', 'Living Room', 'Laundry', 'Garage', 'Yard', 'Office', 'Home'].map((r) => (
-                <option key={r} value={r} />
-              ))}
-            </datalist>
+            <SuggestInput suggestions={['Kitchen', 'Bathroom', 'Bedroom', 'Living Room', 'Laundry', 'Garage', 'Yard', 'Office', 'Home']} className="dp-input" style={{ width: 130 }} value={quickChoreRoom} onChange={(e) => setQuickChoreRoom(e.target.value)} placeholder="Room…" />
           </>
         )}
 

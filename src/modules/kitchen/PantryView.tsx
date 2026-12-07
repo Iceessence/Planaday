@@ -7,7 +7,7 @@ import { evaluateAutomations } from '../../core/automations';
 import { canonicalizeIngredientName, computeLotFreshness, inferAisle } from '../../core/kitchenActions';
 import { addDaysIso } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { DecimalInput } from '../../components/Common/Fields';
+import { DecimalInput, SuggestInput } from '../../components/Common/Fields';
 import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 import type { GroceryItemPayload, LifeRecord, PantryLotPayload } from '../../core/types';
 
@@ -181,16 +181,8 @@ export const PantryView: React.FC = () => {
           <input aria-label="Ingredient or food item" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Ingredient / food item…" value={name} onChange={(e) => setName(e.target.value)} />
           <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0} max={100000} value={qty}
             onCommit={(next) => { if (next !== null) setQty(next); }} onValidityChange={markQty('qty')} />
-          <input list="dp-kitchen-units" className="dp-input" style={{ width: 92 }} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="unit…" aria-label="Unit" />
-          <datalist id="dp-kitchen-units">
-            {['item', 'cup', 'tbsp', 'tsp', 'oz', 'lb', 'g', 'kg', 'ml', 'L', 'can', 'box', 'bag', 'bunch', 'pack', 'bottle'].map((u) => (
-              <option key={u} value={u} />
-            ))}
-          </datalist>
-          <input list="dp-pantry-zones" aria-label="Storage zone" className="dp-input" style={{ width: 130 }} value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Zone…" />
-          <datalist id="dp-pantry-zones">
-            {allZones.map((z) => <option key={z} value={z} />)}
-          </datalist>
+          <SuggestInput suggestions={['item', 'cup', 'tbsp', 'tsp', 'oz', 'lb', 'g', 'kg', 'ml', 'L', 'can', 'box', 'bag', 'bunch', 'pack', 'bottle']} className="dp-input" style={{ width: 92 }} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="unit…" aria-label="Unit" />
+          <SuggestInput suggestions={allZones} aria-label="Storage zone" className="dp-input" style={{ width: 130 }} value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Zone…" />
           {!isPhone && (
           <button type="submit" className="dp-btn dp-btn-primary" disabled={Boolean(qtyInvalid.qty || qtyInvalid.par)}>
             <Plus size={14} /> Add Lot
@@ -511,8 +503,8 @@ export const PantryView: React.FC = () => {
             <div className="dp-row">
               <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0} max={100000} value={editingLot.quantity}
                 onCommit={(next) => { if (next !== null) setEditingLot((cur) => (cur ? { ...cur, quantity: next } : cur)); }} onValidityChange={markQty('editQty')} />
-              <input list="dp-kitchen-units" aria-label="Unit" className="dp-input" style={{ width: 100 }} value={editingLot.unit} onChange={(e) => setEditingLot({ ...editingLot, unit: e.target.value })} placeholder="unit" />
-              <input list="dp-pantry-zones" aria-label="Storage zone" className="dp-input" style={{ flex: 1 }} value={editingLot.zone} onChange={(e) => setEditingLot({ ...editingLot, zone: e.target.value })} placeholder="Storage zone" />
+              <SuggestInput suggestions={['item', 'cup', 'tbsp', 'tsp', 'oz', 'lb', 'g', 'kg', 'ml', 'L', 'can', 'box', 'bag', 'bunch', 'pack', 'bottle']} aria-label="Unit" className="dp-input" style={{ width: 100 }} value={editingLot.unit} onChange={(e) => setEditingLot({ ...editingLot, unit: e.target.value })} placeholder="unit" />
+              <SuggestInput suggestions={allZones} aria-label="Storage zone" className="dp-input" style={{ flex: 1 }} value={editingLot.zone} onChange={(e) => setEditingLot({ ...editingLot, zone: e.target.value })} placeholder="Storage zone" />
             </div>
             <div className="dp-row">
               <label className="dp-row" style={{ gap: 4 }}>

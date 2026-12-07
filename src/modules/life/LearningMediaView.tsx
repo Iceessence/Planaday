@@ -1,6 +1,6 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
-import { IntegerInput } from '../../components/Common/Fields';
+import { IntegerInput, SuggestInput } from '../../components/Common/Fields';
 import { BookOpen, Compass, Film, Play, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
@@ -196,10 +196,7 @@ export const LearningMediaView: React.FC<{ mode: 'learning' | 'media' }> = ({ mo
           })}
         >
           <input className="dp-input" style={{ flex: 2 }} placeholder="Title…" value={mediaTitle} onChange={(e) => setMediaTitle(e.target.value)} />
-          <input list="dp-media-kinds" aria-label="Media type" className="dp-input" style={{ width: 130 }} value={mediaKind} onChange={(e) => setMediaKind(e.target.value)} placeholder="Type (pick or type)…" />
-          <datalist id="dp-media-kinds">
-            {['Book', 'Audiobook', 'Podcast', 'Film', 'TV Show', 'Game', 'Course', 'Article'].map((k) => <option key={k} value={k} />)}
-          </datalist>
+          <SuggestInput suggestions={['Book', 'Audiobook', 'Podcast', 'Film', 'TV Show', 'Game', 'Course', 'Article']} aria-label="Media type" className="dp-input" style={{ width: 130 }} value={mediaKind} onChange={(e) => setMediaKind(e.target.value)} placeholder="Type (pick or type)…" />
           <select aria-label="Shelf status" className="dp-select" style={{ width: 'auto' }} value={mediaStatus} onChange={(e) => setMediaStatus(e.target.value as typeof mediaStatus)}>
             {(['Want to Start', 'In Progress', 'Completed', 'Paused'] as const).map((s) => <option key={s} value={s}>{s}</option>)}
           </select>

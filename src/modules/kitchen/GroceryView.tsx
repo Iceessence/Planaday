@@ -10,7 +10,7 @@ import {
   reconcileFinishedShopping,
 } from '../../core/kitchenActions';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { CurrencyInput, DecimalInput } from '../../components/Common/Fields';
+import { CurrencyInput, DecimalInput, SuggestInput } from '../../components/Common/Fields';
 import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 import type { GroceryItemPayload, LifeRecord } from '../../core/types';
 import { ModalDialog } from '../../components/Common/ModalDialog';
@@ -142,16 +142,8 @@ export const GroceryView: React.FC = () => {
       <input aria-label="Grocery item" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Add grocery item…" value={newItemName} onChange={(e) => setNewItemName(e.target.value)} />
       <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0.25} max={100000} value={newItemQty}
         onCommit={(next) => { if (next !== null) setNewItemQty(next); }} onValidityChange={markQty('newQty')} />
-      <input list="dp-groc-units" className="dp-input" style={{ width: 92 }} value={newItemUnit} onChange={(e) => setNewItemUnit(e.target.value)} placeholder="unit…" aria-label="Grocery unit" />
-      <datalist id="dp-groc-units">
-        {['item', 'pack', 'bag', 'box', 'can', 'bottle', 'bunch', 'lb', 'oz', 'kg', 'g', 'L', 'gallon', 'dozen'].map((u) => (
-          <option key={u} value={u} />
-        ))}
-      </datalist>
-      <input list="dp-groc-stores" aria-label="Store" className="dp-input" style={{ width: 145 }} value={newItemStore} onChange={(e) => setNewItemStore(e.target.value)} placeholder="Store (pick or type)…" />
-      <datalist id="dp-groc-stores">
-        {storeOptions.slice(1).map((s) => <option key={s} value={s} />)}
-      </datalist>
+      <SuggestInput suggestions={['item', 'pack', 'bag', 'box', 'can', 'bottle', 'bunch', 'lb', 'oz', 'kg', 'g', 'L', 'gallon', 'dozen']} className="dp-input" style={{ width: 92 }} value={newItemUnit} onChange={(e) => setNewItemUnit(e.target.value)} placeholder="unit…" aria-label="Grocery unit" />
+      <SuggestInput suggestions={storeOptions.slice(1)} aria-label="Store" className="dp-input" style={{ width: 145 }} value={newItemStore} onChange={(e) => setNewItemStore(e.target.value)} placeholder="Store (pick or type)…" />
       {!isPhone && (
       <button type="submit" className="dp-btn dp-btn-primary" disabled={Boolean(qtyInvalid.newQty)}>
         <Plus size={14} /> Add
@@ -221,8 +213,8 @@ export const GroceryView: React.FC = () => {
           <div className="dp-row">
             <DecimalInput className="dp-field-inline dp-field-xs" label="Qty" min={0.25} max={100000} value={editingItem.quantity}
               onCommit={(next) => { if (next !== null) setEditingItem(prev => (prev ? { ...prev, quantity: next } : prev)); }} onValidityChange={markQty('editQty')} />
-            <input aria-label="Unit" list="dp-groc-units" className="dp-input" style={{ width: 100 }} value={editingItem.unit} onChange={(e) => setEditingItem({ ...editingItem, unit: e.target.value })} placeholder="unit" />
-            <input aria-label="Store" list="dp-groc-stores" className="dp-input" style={{ flex: 1 }} value={editingItem.store} onChange={(e) => setEditingItem({ ...editingItem, store: e.target.value })} placeholder="Store" />
+            <SuggestInput aria-label="Unit" suggestions={['item', 'pack', 'bag', 'box', 'can', 'bottle', 'bunch', 'lb', 'oz', 'kg', 'g', 'L', 'gallon', 'dozen']} className="dp-input" style={{ width: 100 }} value={editingItem.unit} onChange={(e) => setEditingItem({ ...editingItem, unit: e.target.value })} placeholder="unit" />
+            <SuggestInput aria-label="Store" suggestions={storeOptions.slice(1)} className="dp-input" style={{ flex: 1 }} value={editingItem.store} onChange={(e) => setEditingItem({ ...editingItem, store: e.target.value })} placeholder="Store" />
           </div>
           <input aria-label="Aisle" className="dp-input" value={editingItem.aisle} onChange={(e) => setEditingItem({ ...editingItem, aisle: e.target.value })} placeholder="Aisle (Produce, Dairy & Eggs, Pantry…)" />
         </form>

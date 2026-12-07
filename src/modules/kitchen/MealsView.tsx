@@ -1,7 +1,7 @@
 import { useViewFormGuard, useViewActionGuard } from '../../components/Common/viewSafety';
 import React, { useMemo, useState } from 'react';
 import { History, Plus, Search, ShoppingCart, Trash2, Utensils } from 'lucide-react';
-import { DecimalInput } from '../../components/Common/Fields';
+import { DecimalInput, SuggestInput } from '../../components/Common/Fields';
 import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 import { useApp } from '../../core/AppContext';
 import { addDaysIso, formatDateLocalized } from '../../core/temporal';
@@ -263,14 +263,7 @@ export const MealsView: React.FC = () => {
             </div>
             <div className="dp-row" style={{ flexWrap: 'wrap', gap: 8 }}>
               <input aria-label="Food, meal or drink" enterKeyHint="next" className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Food / meal / drink…" value={logFoodName} onChange={(e) => setLogFoodName(e.target.value)} />
-              <input aria-label="Meal category" list="dp-meal-cats" className="dp-input" style={{ width: 120 }} value={logMealCat} onChange={(e) => setLogMealCat(e.target.value)} />
-              <datalist id="dp-meal-cats">
-                <option value="breakfast" />
-                <option value="lunch" />
-                <option value="dinner" />
-                <option value="snack" />
-                <option value="drink" />
-              </datalist>
+              <SuggestInput aria-label="Meal category" suggestions={['breakfast', 'lunch', 'dinner', 'snack', 'drink']} className="dp-input" style={{ width: 120 }} value={logMealCat} onChange={(e) => setLogMealCat(e.target.value)} />
               <DecimalInput className="dp-field-inline dp-field-xs" label="Portion" hideLabel min={0.25} max={10000} value={logPortionQty}
                 onCommit={(next) => { if (next !== null) setLogPortionQty(next); }} onValidityChange={(ok) => setPortionInvalid(!ok)} />
               <input aria-label="Portion unit" className="dp-input" style={{ width: 92 }} value={logPortionUnit} onChange={(e) => setLogPortionUnit(e.target.value)} placeholder="unit (oz/cup)" />

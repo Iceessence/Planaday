@@ -26,7 +26,7 @@ import { ModalDialog } from '../../components/Common/ModalDialog';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import type { DurationCompletionLog, ItemTitleClickAction, LifeRecord, ModuleCustomizationPrefs, SubtaskItem, TaskPayload } from '../../core/types';
 import { TaskTimeSlotDialog, type TaskTimeSlotRequest } from '../../components/Common/TaskTimeSlotDialog';
-import { IntegerInput } from '../../components/Common/Fields';
+import { IntegerInput, SuggestInput } from '../../components/Common/Fields';
 import { PhoneDisclosure, PhoneFab, PhoneFormSheet, usePhoneMode } from '../../components/Common/PhoneLayout';
 
 const TASK_PAGE_SIZE = 30;
@@ -1198,8 +1198,8 @@ export const TasksView: React.FC = () => {
                 <option value="high">High</option>
                 <option value="urgent">Urgent</option>
               </select>
-              <input
-                list="dp-task-types"
+              <SuggestInput
+                suggestions={(settings.reusableTaskTypes ?? []).map((rt) => rt.name)}
                 className="dp-input"
                 style={{ width: 170 }}
                 aria-label="Task type"
@@ -1211,11 +1211,6 @@ export const TasksView: React.FC = () => {
                   if (learned) setEstimateMin(learned);
                 }}
               />
-              <datalist id="dp-task-types">
-                {(settings.reusableTaskTypes ?? []).map((rt) => (
-                  <option key={rt.id} value={rt.name} />
-                ))}
-              </datalist>
               <select aria-label="Scheduling context" className="dp-select" style={{ width: 'auto' }} value={contextId} onChange={(e) => setContextId(e.target.value)}>
                 <option value="">Any Context</option>
                 {(settings.schedulingContexts ?? []).map((c) => (

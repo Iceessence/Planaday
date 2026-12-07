@@ -68,6 +68,39 @@ When a user enters an out-of-range value (for example `0` or `-5` in a field wit
   - Preserving typed text (never silently blanking) when `onCreate` is configured.
   - Full ARIA combobox keyboard navigation (`ArrowDown`, `ArrowUp`, `Enter`, `Escape`, `aria-activedescendant`) plus a separate browse button.
 
+### 1.6 Suggestion lists and the on-screen keyboard (Prompt 2.4.1A1, OWNER-FIX-02)
+
+Android draws Planaday edge to edge, so the on-screen keyboard overlays the WebView and only the visual viewport shrinks. A native `<datalist>` popup is sized from the layout viewport, so in 5.1.7 typing a custom category in New Calendar Event covered the field with a tall list that ran under the keyboard.
+
+- **No native datalists:** `<datalist>` and `<input list>` are not used. All 19 datalists (33 fields) were replaced:
+  - calendar categories;
+  - task types;
+  - grocery units and stores;
+  - pantry units and zones;
+  - meal categories;
+  - budget categories and currencies;
+  - household roles;
+  - medication doses, frequencies and instructions;
+  - media kinds;
+  - occasion categories;
+  - thought tags;
+  - habit units;
+  - Today and Custom Tab rooms.
+
+  [`tests/keyboardSelectors241A1.test.tsx`](../../tests/keyboardSelectors241A1.test.tsx) fails if any returns.
+- **Placement:** every suggestion list (`SuggestInput`, `Combobox`, `CreatableCombobox` and `MultiSelect`) is placed by `src/core/listboxPlacement.ts`. It measures the visible area (the visual viewport, which excludes the keyboard) and the field, and opens on the side with room. It holds at most about five and a half rows and never more than 45% of the visible area, and it scrolls. If the keyboard hides the field when the list opens, the field is scrolled back into view. While the person scrolls the field away, the list hides instead of fighting the scroll.
+- **`SuggestInput` behavior:**
+  - The list renders in the platform top layer (`popover="manual"`), so a dialog or a pinned header cannot clip it.
+  - It opens while typing, with the down arrow or with a second tap on the focused field. The first tap only brings up the keyboard.
+  - Enter picks a suggestion only when one is highlighted; otherwise the field keeps its own Enter behavior.
+  - Escape closes the list without closing the dialog.
+  - Choosing a suggestion fires the field's `onChange` exactly like typing.
+  - Typing never creates a preset or an entity. The text is simply the value; a preset is saved only through an explicit action such as "Save New Preset".
+- **Other lists:**
+  - Search dialogs and the command palette are modal dialogs, which already stay inside the visible area while the keyboard is open (section 4.5).
+  - Native `<select>` uses the system picker.
+  - Menus, action sheets and context menus have no text entry.
+
 ---
 
 ## 2. Shared Control Reference (`src/components/Common/Fields.tsx`)
@@ -88,6 +121,7 @@ When a user enters an out-of-range value (for example `0` or `-5` in a field wit
 | `MultiSelect` | Multi-choice chip/checkbox picker | Button/checkbox group |
 | `Combobox` | Searchable single-select dropdown with ARIA listbox | `role="combobox"` + `role="listbox"` |
 | `CreatableCombobox` | Searchable combobox supporting explicit creation of new canonical items | `role="combobox"` + `role="listbox"` |
+| `SuggestInput` | Free text with keyboard-aware suggestions; replaces `<input list>` + `<datalist>`. A drop-in for `<input>` (`SafeInput` takes `suggestions` too) | `role="combobox"` + `role="listbox"` popover |
 | `FieldWrapper` | Shared accessible label/hint/unit/error wrapper for custom or native date/time inputs | `<label>` + `aria-describedby` |
 
 ---

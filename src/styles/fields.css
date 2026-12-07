@@ -61,6 +61,24 @@
   background: var(--dp-paper);
   box-shadow: var(--dp-shadow-float, 0 8px 24px rgb(0 0 0 / 0.18));
 }
+/* Prompt 2.4.1A1 (OWNER-FIX-02): lists open on the side with room in the visible area (src/core/listboxPlacement.ts). */
+.dp-combobox-list[data-side='above'] { top: auto; bottom: calc(100% + 4px); }
+.dp-suggest-list {
+  position: fixed;
+  inset: auto;
+  z-index: var(--dp-layer-floating, 42);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius-md, 10px);
+  background: var(--dp-paper);
+  color: var(--dp-ink);
+  box-shadow: var(--dp-shadow-float, 0 8px 24px rgb(0 0 0 / 0.18));
+}
 .dp-combobox-option {
   display: flex;
   align-items: center;

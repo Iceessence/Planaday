@@ -43,7 +43,7 @@ import { triggerBrowserDownload } from '../../core/backup';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { ConfirmSheet, SegmentedTabs } from '../../components/Common/Mobile';
-import { IntegerInput, PercentageInput } from '../../components/Common/Fields';
+import { IntegerInput, PercentageInput, SuggestInput } from '../../components/Common/Fields';
 import { PeriodNavToolbar } from '../../components/Common/PeriodNavToolbar';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
@@ -2144,13 +2144,19 @@ export const FlowCalendarView: React.FC = () => {
           {/* Visual Selectable Event Category Chips + Custom Category Creator */}
           <div className="dp-stack" style={{ gap: 6 }}>
             <div className="dp-between">
-              <span className="dp-muted" style={{ fontSize: '0.82rem' }}>Category (pick a preset below or type any custom category)</span>
+              <label htmlFor="dp-event-category" className="dp-muted" style={{ fontSize: '0.82rem' }}>
+                Category (pick a preset or type any custom category; a typed category stays on this event only)
+              </label>
               <button type="button" className="dp-btn dp-btn-ghost dp-btn-sm" onClick={() => setShowAddCat((v) => !v)}>
                 + Save New Preset
               </button>
             </div>
-            <input
-              list="dp-event-cats"
+            {/* Prompt 2.4.1A1 (OWNER-FIX-02): keyboard-aware suggestions; typing never saves a preset. */}
+            <SuggestInput
+              id="dp-event-category"
+              suggestions={settings.eventCategories.map((c) => ({ value: c.name, label: `${c.emoji} ${c.name}` }))}
+              listLabel="Category presets"
+              enterKeyHint="next"
               className="dp-input"
               placeholder="Pick or type any category…"
               value={category}
@@ -2164,9 +2170,6 @@ export const FlowCalendarView: React.FC = () => {
                 }
               }}
             />
-            <datalist id="dp-event-cats">
-              {settings.eventCategories.map((c) => <option key={c.id} value={c.name} />)}
-            </datalist>
             <div className="dp-row" style={{ gap: 5 }}>
               {settings.eventCategories.map((cat) => {
                 const active = category === cat.name;

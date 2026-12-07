@@ -6,7 +6,7 @@ import { createRecord, softDeleteRecord, updateRecord } from '../../core/reposit
 import { addDaysIso, diffDaysIso, formatTimeDisplay } from '../../core/temporal';
 import { evaluateAutomations } from '../../core/automations';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
-import { DecimalInput, IntegerInput } from '../../components/Common/Fields';
+import { DecimalInput, IntegerInput, SuggestInput } from '../../components/Common/Fields';
 import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 import type { ChorePayload, LifeRecord, TaskPayload } from '../../core/types';
 
@@ -250,8 +250,8 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           })}
         >
           <input aria-label="Member name" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Member name…" value={memberName} onChange={(e) => setMemberName(e.target.value)} />
-          <input
-            list="dp-hh-roles"
+          <SuggestInput
+            suggestions={['Adult', 'Parent', 'Child', 'Teen', 'Roommate']}
             className="dp-input"
             style={{ width: 120 }}
             value={memberRole}
@@ -259,13 +259,6 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
             placeholder="Role…"
             aria-label="Member role"
           />
-          <datalist id="dp-hh-roles">
-            <option value="Adult" />
-            <option value="Parent" />
-            <option value="Child" />
-            <option value="Teen" />
-            <option value="Roommate" />
-          </datalist>
           <DecimalInput className="dp-field-inline dp-field-xs" label="Load weight" unit="×" precision={1} min={0.2} max={2} value={memberWeight}
             onCommit={(next) => { if (next !== null) setMemberWeight(next); }} onValidityChange={markNum('memberWeight')} />
           {!isPhone && (
@@ -339,16 +332,6 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           <span><Pill size={16} /> Medication Schedules, Reminders &amp; Refill Tracker</span>
         </div>
 
-        <datalist id="dp-med-freqs">
-          {MED_FREQUENCY_OPTIONS.map((opt) => <option key={opt} value={opt} />)}
-        </datalist>
-        <datalist id="dp-med-notes">
-          {MED_INSTRUCTION_OPTIONS.map((opt) => <option key={opt} value={opt} />)}
-        </datalist>
-        <datalist id="dp-med-doses">
-          {MED_DOSE_OPTIONS.map((opt) => <option key={opt} value={opt} />)}
-        </datalist>
-
         {isPhone && <PhoneFab action="health.addMedication" label="Add medication" showLabel onClick={() => setAddOpen(true)} />}
         <PhoneFormSheet phone={isPhone} open={addOpen} onClose={() => setAddOpen(false)} title="Add medication"
           dirty={Boolean(medName.trim() || medSecondTime)} discardTitle="Discard this medication?" onDiscard={() => { setMedName(''); setMedSecondTime(''); }}
@@ -382,8 +365,8 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
         >
           <div className="dp-row">
             <input aria-label="Medication or supplement name" enterKeyHint="next" className="dp-input" style={{ flex: 2, minWidth: 160 }} placeholder="Medication / supplement name…" value={medName} onChange={(e) => setMedName(e.target.value)} />
-            <input
-              list="dp-med-doses"
+            <SuggestInput
+              suggestions={MED_DOSE_OPTIONS}
               className="dp-input"
               style={{ width: 112 }}
               value={medDose}
@@ -391,8 +374,8 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
               placeholder="Dose (e.g. 10 mg)"
               aria-label="Medication dose"
             />
-            <input
-              list="dp-med-freqs"
+            <SuggestInput
+              suggestions={MED_FREQUENCY_OPTIONS}
               className="dp-input"
               style={{ flex: 1, minWidth: 150 }}
               value={medFrequency}
@@ -416,9 +399,9 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           </div>
 
           <div className="dp-row" style={{ fontSize: '0.82rem', gap: 10 }}>
-            <input
+            <SuggestInput
               aria-label="Food or timing note"
-              list="dp-med-notes"
+              suggestions={MED_INSTRUCTION_OPTIONS}
               className="dp-input"
               style={{ width: 170 }}
               value={medFoodNote}
@@ -837,8 +820,8 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
           >
             <input aria-label="Medication name" className="dp-input" value={editingMed.title} onChange={(e) => setEditingMed({ ...editingMed, title: e.target.value })} placeholder="Medication name" />
             <div className="dp-row">
-              <input aria-label="Dose" list="dp-med-doses" className="dp-input" style={{ flex: 1 }} value={editingMed.dose} onChange={(e) => setEditingMed({ ...editingMed, dose: e.target.value })} placeholder="Dose" />
-              <input aria-label="Frequency" list="dp-med-freqs" className="dp-input" style={{ flex: 1 }} value={editingMed.frequency} onChange={(e) => setEditingMed({ ...editingMed, frequency: e.target.value })} placeholder="Frequency" />
+              <SuggestInput aria-label="Dose" suggestions={MED_DOSE_OPTIONS} className="dp-input" style={{ flex: 1 }} value={editingMed.dose} onChange={(e) => setEditingMed({ ...editingMed, dose: e.target.value })} placeholder="Dose" />
+              <SuggestInput aria-label="Frequency" suggestions={MED_FREQUENCY_OPTIONS} className="dp-input" style={{ flex: 1 }} value={editingMed.frequency} onChange={(e) => setEditingMed({ ...editingMed, frequency: e.target.value })} placeholder="Frequency" />
             </div>
             <div className="dp-row">
               <label className="dp-row" style={{ gap: 4 }}>
@@ -860,7 +843,7 @@ export const HouseholdHealthView: React.FC<{ mode: 'household' | 'health' }> = (
               <IntegerInput className="dp-field-inline dp-field-xs" label="Alert at or below" unit="doses" min={1} max={100000} value={editingMed.refillAlertDoses}
                 onCommit={(next) => { if (next !== null) setEditingMed(prev => (prev ? { ...prev, refillAlertDoses: next } : prev)); }} onValidityChange={markNum('editAlertDoses')} />
             </div>
-            <input aria-label="Food or timing note" list="dp-med-notes" className="dp-input" value={editingMed.foodNote} onChange={(e) => setEditingMed({ ...editingMed, foodNote: e.target.value })} placeholder="Food / timing note" />
+            <SuggestInput aria-label="Food or timing note" suggestions={MED_INSTRUCTION_OPTIONS} className="dp-input" value={editingMed.foodNote} onChange={(e) => setEditingMed({ ...editingMed, foodNote: e.target.value })} placeholder="Food / timing note" />
           </form>
         )}
       </ProtectedDialog>

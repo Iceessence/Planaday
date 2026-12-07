@@ -5,7 +5,7 @@ import { useApp } from '../../core/AppContext';
 import { createRecord, softDeleteRecord, updateRecord } from '../../core/repository';
 import { diffDaysIso, resolveAnnualFloatingDate } from '../../core/temporal';
 import { DialogActions, ProtectedDialog } from '../../components/Common/PhoneLayout';
-import { IntegerInput } from '../../components/Common/Fields';
+import { IntegerInput, SuggestInput } from '../../components/Common/Fields';
 import type { LifeRecord } from '../../core/types';
 
 const OCCASION_CATEGORIES = [
@@ -186,10 +186,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
           >
             <div className="dp-row">
               <input className="dp-input" style={{ flex: 2 }} placeholder="Occasion (e.g., Maya's Birthday)" value={title} onChange={(e) => setTitle(e.target.value)} />
-              <input list="dp-occasion-cats" aria-label="Category" className="dp-input" style={{ width: 155 }} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Category (pick or type)…" />
-              <datalist id="dp-occasion-cats">
-                {OCCASION_CATEGORIES.map((c) => <option key={c} value={c} />)}
-              </datalist>
+              <SuggestInput suggestions={OCCASION_CATEGORIES} aria-label="Category" className="dp-input" style={{ width: 155 }} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Category (pick or type)…" />
               <IntegerInput className="dp-field-inline dp-field-xs" label="Month" min={1} max={12} value={month}
                 onCommit={(next) => { if (next !== null) setMonth(next); }} onValidityChange={markNum('add:month')} />
               <IntegerInput className="dp-field-inline dp-field-xs" label="Day" min={1} max={31} value={day}
@@ -363,7 +360,7 @@ export const LifeEventsView: React.FC<{ initialTab?: 'occasions' | 'countdowns' 
           >
             <input className="dp-input" aria-label="Occasion title" value={editingOccasion.title} onChange={(e) => setEditingOccasion({ ...editingOccasion, title: e.target.value })} placeholder="Title" />
             <div className="dp-row">
-              <input list="dp-occasion-cats" aria-label="Occasion category" className="dp-input" style={{ flex: 1 }} value={editingOccasion.category} onChange={(e) => setEditingOccasion({ ...editingOccasion, category: e.target.value })} placeholder="Category" />
+              <SuggestInput suggestions={OCCASION_CATEGORIES} aria-label="Occasion category" className="dp-input" style={{ flex: 1 }} value={editingOccasion.category} onChange={(e) => setEditingOccasion({ ...editingOccasion, category: e.target.value })} placeholder="Category" />
               <IntegerInput className="dp-field-inline dp-field-xs" label="Month" min={1} max={12} value={editingOccasion.month}
                 onCommit={(next) => { if (next !== null) setEditingOccasion((cur) => (cur ? { ...cur, month: next } : cur)); }} onValidityChange={markNum('edit:month')} />
               <IntegerInput className="dp-field-inline dp-field-xs" label="Day" min={1} max={31} value={editingOccasion.day}

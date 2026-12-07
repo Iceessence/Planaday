@@ -1,4 +1,5 @@
 import { useViewActionGuard } from '../../components/Common/viewSafety';
+import { SuggestInput } from '../../components/Common/Fields';
 import { db } from '../../core/db';
 import React, { useMemo, useRef, useState } from 'react';
 import { Copy, FileOutput, Plus, Shuffle, Sparkles, Trash2 } from 'lucide-react';
@@ -276,20 +277,15 @@ export const ThoughtInboxView: React.FC = () => {
         />
         <div className="dp-between" style={{ flexWrap: 'wrap', gap: 8 }}>
           <div className="dp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-            <input
+            <SuggestInput
               aria-label="Thought tags"
               className="dp-input"
-              list="thought-tag-list"
+              suggestions={availableTags.filter((t) => t !== 'All')}
               style={{ width: 170 }}
               placeholder="Tags (idea, errand...)"
               value={draftTag}
               onChange={(e) => setDraftTag(e.target.value)}
             />
-            <datalist id="thought-tag-list">
-              {availableTags.filter((t) => t !== 'All').map((t) => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
             {['idea', 'errand', 'home', 'work'].map((preset) => (
               <button
                 key={preset}

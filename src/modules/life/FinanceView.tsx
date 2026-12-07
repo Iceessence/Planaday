@@ -6,7 +6,7 @@ import { createRecord, softDeleteRecord, updateRecord } from '../../core/reposit
 import { addDaysIso, diffDaysIso, shiftCalendarMonth } from '../../core/temporal';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { ModuleSettingsAccess } from '../../components/Common/ModuleSettingsAccess';
-import { CurrencyInput } from '../../components/Common/Fields';
+import { CurrencyInput, SuggestInput } from '../../components/Common/Fields';
 import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 
 /** Prompt 2.2 (S25.04): the largest amount a money field accepts. Larger drafts are refused, never clamped. */
@@ -231,10 +231,7 @@ export const FinanceView: React.FC = () => {
           <input aria-label="Bill or subscription" className="dp-input" style={{ flex: 2 }} placeholder="Bill or subscription…" value={billTitle} onChange={(e) => setBillTitle(e.target.value)} />
           <CurrencyInput className="dp-field-inline dp-field-compact" label="Amount" currencySymbol="" min={0} max={MAX_MONEY} value={billAmount}
             onCommit={(next) => { if (next !== null) setBillAmount(next); }} onValidityChange={markMoney('bill')} />
-          <input list="dp-currencies" aria-label="Currency" className="dp-input" style={{ width: 76 }} value={billCurrency} onChange={(e) => setBillCurrency(e.target.value.toUpperCase())} />
-          <datalist id="dp-currencies">
-            {['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY'].map((c) => <option key={c} value={c} />)}
-          </datalist>
+          <SuggestInput suggestions={['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']} aria-label="Currency" className="dp-input" style={{ width: 76 }} value={billCurrency} onChange={(e) => setBillCurrency(e.target.value.toUpperCase())} />
           <select aria-label="Cadence" className="dp-select" style={{ width: 'auto' }} value={billCadence} onChange={(e) => setBillCadence(e.target.value as 'monthly' | 'annual')}>
             <option value="monthly">Monthly</option>
             <option value="annual">Annual</option>
@@ -380,13 +377,10 @@ export const FinanceView: React.FC = () => {
               pushToast('Saved budget envelope');
             })}
           >
-            <input list="dp-budget-cats" aria-label="Budget category" className="dp-input" style={{ flex: 1 }} value={envCategory} onChange={(e) => setEnvCategory(e.target.value)} placeholder="Category (pick or type)…" />
-            <datalist id="dp-budget-cats">
-              {['Groceries', 'Dining', 'Utilities', 'Housing', 'Transport', 'Health', 'Household', 'Fun', 'Travel', 'Clothing'].map((c) => <option key={c} value={c} />)}
-            </datalist>
+            <SuggestInput suggestions={['Groceries', 'Dining', 'Utilities', 'Housing', 'Transport', 'Health', 'Household', 'Fun', 'Travel', 'Clothing']} aria-label="Budget category" className="dp-input" style={{ flex: 1 }} value={envCategory} onChange={(e) => setEnvCategory(e.target.value)} placeholder="Category (pick or type)…" />
             <CurrencyInput className="dp-field-inline dp-field-compact" label="Limit" currencySymbol="" min={0} max={MAX_MONEY} value={envLimit}
               onCommit={(next) => { if (next !== null) setEnvLimit(next); }} onValidityChange={markMoney('envelope')} />
-            <input list="dp-currencies" aria-label="Envelope currency" className="dp-input" style={{ width: 74 }} value={envCurrency} onChange={(e) => setEnvCurrency(e.target.value.toUpperCase())} />
+            <SuggestInput suggestions={['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']} aria-label="Envelope currency" className="dp-input" style={{ width: 74 }} value={envCurrency} onChange={(e) => setEnvCurrency(e.target.value.toUpperCase())} />
             <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={Boolean(moneyInvalid.envelope)}>Save</button>
           </form>
 
@@ -482,10 +476,10 @@ export const FinanceView: React.FC = () => {
               })}
             >
               <input aria-label="Expense" enterKeyHint="next" className="dp-input" style={{ flex: 2 }} placeholder="Expense (e.g., Trader Joe's)" value={expTitle} onChange={(e) => setExpTitle(e.target.value)} />
-              <input list="dp-budget-cats" aria-label="Expense category" className="dp-input" style={{ width: 115 }} value={expCategory} onChange={(e) => setExpCategory(e.target.value)} placeholder="Category" />
+              <SuggestInput suggestions={['Groceries', 'Dining', 'Utilities', 'Housing', 'Transport', 'Health', 'Household', 'Fun', 'Travel', 'Clothing']} aria-label="Expense category" className="dp-input" style={{ width: 115 }} value={expCategory} onChange={(e) => setExpCategory(e.target.value)} placeholder="Category" />
               <CurrencyInput className="dp-field-compact" label="Expense amount" hideLabel={!isPhone} currencySymbol="" min={0} max={MAX_MONEY} value={expAmount}
                 onCommit={(next) => { if (next !== null) setExpAmount(next); }} onValidityChange={markMoney('expense')} />
-              <input list="dp-currencies" aria-label="Expense currency" className="dp-input" style={{ width: 68 }} value={expCurrency} onChange={(e) => setExpCurrency(e.target.value.toUpperCase())} />
+              <SuggestInput suggestions={['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']} aria-label="Expense currency" className="dp-input" style={{ width: 68 }} value={expCurrency} onChange={(e) => setExpCurrency(e.target.value.toUpperCase())} />
               {!isPhone && <button type="submit" className="dp-btn dp-btn-primary dp-btn-sm" disabled={Boolean(moneyInvalid.expense)}>+ Log</button>}
             </form>
             </PhoneFormSheet>
@@ -678,7 +672,7 @@ export const FinanceView: React.FC = () => {
             <div className="dp-row">
               <CurrencyInput className="dp-field-compact" label="Amount" currencySymbol="" min={0} max={MAX_MONEY} value={editingBill.amount}
                 onCommit={(next) => { if (next !== null) setEditingBill((cur) => (cur ? { ...cur, amount: next } : cur)); }} onValidityChange={markMoney('editBill')} />
-              <input list="dp-currencies" aria-label="Currency" className="dp-input" style={{ width: 78 }} value={editingBill.currency} onChange={(e) => setEditingBill({ ...editingBill, currency: e.target.value.toUpperCase() })} />
+              <SuggestInput suggestions={['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']} aria-label="Currency" className="dp-input" style={{ width: 78 }} value={editingBill.currency} onChange={(e) => setEditingBill({ ...editingBill, currency: e.target.value.toUpperCase() })} />
               <select aria-label="Cadence" className="dp-select" style={{ width: 'auto' }} value={editingBill.cadence} onChange={(e) => setEditingBill({ ...editingBill, cadence: e.target.value as 'monthly' | 'annual' })}>
                 <option value="monthly">Monthly</option>
                 <option value="annual">Annual</option>
@@ -716,7 +710,7 @@ export const FinanceView: React.FC = () => {
             <div className="dp-row">
               <CurrencyInput className="dp-field-compact" label="Limit" currencySymbol="" min={0} max={MAX_MONEY} value={editingEnvelope.limit}
                 onCommit={(next) => { if (next !== null) setEditingEnvelope((cur) => (cur ? { ...cur, limit: next } : cur)); }} onValidityChange={markMoney('editEnvelope')} />
-              <input list="dp-currencies" aria-label="Currency" className="dp-input" style={{ width: 84 }} value={editingEnvelope.currency} onChange={(e) => setEditingEnvelope({ ...editingEnvelope, currency: e.target.value.toUpperCase() })} />
+              <SuggestInput suggestions={['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']} aria-label="Currency" className="dp-input" style={{ width: 84 }} value={editingEnvelope.currency} onChange={(e) => setEditingEnvelope({ ...editingEnvelope, currency: e.target.value.toUpperCase() })} />
             </div>
           </form>
         )}
@@ -744,11 +738,11 @@ export const FinanceView: React.FC = () => {
           >
             <input aria-label="Merchant or description" className="dp-input" value={editingExpense.title} onChange={(e) => setEditingExpense({ ...editingExpense, title: e.target.value })} placeholder="Merchant / description" />
             <div className="dp-row">
-              <input list="dp-budget-cats" aria-label="Category" className="dp-input" style={{ flex: 1 }} value={editingExpense.category} onChange={(e) => setEditingExpense({ ...editingExpense, category: e.target.value })} placeholder="Category" />
+              <SuggestInput suggestions={['Groceries', 'Dining', 'Utilities', 'Housing', 'Transport', 'Health', 'Household', 'Fun', 'Travel', 'Clothing']} aria-label="Category" className="dp-input" style={{ flex: 1 }} value={editingExpense.category} onChange={(e) => setEditingExpense({ ...editingExpense, category: e.target.value })} placeholder="Category" />
               {/* A stored correction may be negative, as before; the draft is refused, never clamped, outside the range. */}
               <CurrencyInput className="dp-field-compact" label="Amount" currencySymbol="" allowNegative min={-MAX_MONEY} max={MAX_MONEY} value={editingExpense.amount}
                 onCommit={(next) => { if (next !== null) setEditingExpense((cur) => (cur ? { ...cur, amount: next } : cur)); }} onValidityChange={markMoney('editExpense')} />
-              <input list="dp-currencies" aria-label="Currency" className="dp-input" style={{ width: 74 }} value={editingExpense.currency} onChange={(e) => setEditingExpense({ ...editingExpense, currency: e.target.value.toUpperCase() })} />
+              <SuggestInput suggestions={['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']} aria-label="Currency" className="dp-input" style={{ width: 74 }} value={editingExpense.currency} onChange={(e) => setEditingExpense({ ...editingExpense, currency: e.target.value.toUpperCase() })} />
               <input type="date" aria-label="Date" className="dp-input" style={{ width: 'auto' }} value={editingExpense.date} onChange={(e) => setEditingExpense({ ...editingExpense, date: e.target.value })} />
             </div>
           </form>

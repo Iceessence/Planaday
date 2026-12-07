@@ -26,7 +26,7 @@ import path from 'node:path';
 
 export const SHARED_CONTROLS = [
   'TextInput', 'TextArea', 'NumericInput', 'IntegerInput', 'DecimalInput', 'CurrencyInput', 'PercentageInput',
-  'QuantityInput', 'DurationInput', 'SearchInput', 'SelectInput', 'Combobox', 'CreatableCombobox', 'MultiSelect',
+  'QuantityInput', 'DurationInput', 'SearchInput', 'SelectInput', 'Combobox', 'CreatableCombobox', 'MultiSelect', 'SuggestInput',
   'FieldWrapper',
 ];
 

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { db } from '../../core/db';
 import { draftBelongsToRevokedRecords, parseDraftKey, subscribeRecordRevocation } from '../../core/draftKeys';
 import { registerPendingEditor } from '../../core/pendingEdits';
+import { SuggestInput, type SuggestionItem } from './Fields';
 
 export type LocalSaveState = 'clean' | 'unsaved' | 'saving' | 'saved';
 type TextCommit = (nextValue: string, meta: { manual: boolean; recordKey: string; previousValue: string }) => Promise<void> | void;
@@ -318,6 +319,8 @@ interface SafeInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement
   externalValue: string;
   onCommit: (nextValue: string, meta: { manual: boolean }) => Promise<void> | void;
   debounceMs?: number;
+  /** Prompt 2.4.1A1 (OWNER-FIX-02): keyboard-aware suggestions instead of a native <datalist>. */
+  suggestions?: readonly SuggestionItem[];
 }
 
 export const SafeInput: React.FC<SafeInputProps> = ({
@@ -325,6 +328,7 @@ export const SafeInput: React.FC<SafeInputProps> = ({
   externalValue,
   onCommit,
   debounceMs = 550,
+  suggestions,
   ...rest
 }) => {
   const buf = useBufferedText({
@@ -334,19 +338,17 @@ export const SafeInput: React.FC<SafeInputProps> = ({
     onCommit,
   });
 
-  return (
-    <input
-      {...rest}
-      value={buf.value}
-      onChange={(e) => buf.handleChange(e.target.value)}
-      onCompositionStart={(e) => { buf.handleCompositionStart(); rest.onCompositionStart?.(e); }}
-      onCompositionEnd={(e) => { buf.handleCompositionEnd(e.currentTarget.value); rest.onCompositionEnd?.(e); }}
-      onBlur={(e) => {
-        buf.handleBlur();
-        rest.onBlur?.(e);
-      }}
-    />
-  );
+  const handlers = {
+    value: buf.value,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => buf.handleChange(e.target.value),
+    onCompositionStart: (e: React.CompositionEvent<HTMLInputElement>) => { buf.handleCompositionStart(); rest.onCompositionStart?.(e); },
+    onCompositionEnd: (e: React.CompositionEvent<HTMLInputElement>) => { buf.handleCompositionEnd(e.currentTarget.value); rest.onCompositionEnd?.(e); },
+    onBlur: (e: React.FocusEvent<HTMLInputElement>) => {
+      buf.handleBlur();
+      rest.onBlur?.(e);
+    },
+  };
+  return suggestions ? <SuggestInput {...rest} {...handlers} suggestions={suggestions} /> : <input {...rest} {...handlers} />;
 };
 
 export interface DiffLine {

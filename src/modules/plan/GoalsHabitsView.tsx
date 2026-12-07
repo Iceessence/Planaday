@@ -13,7 +13,7 @@ import { createId } from '../../core/db';
 import { SortFilterBar } from '../../components/Common/SortFilterBar';
 import { RelatedRecordsPanel } from '../../components/Common/RelatedRecordsPanel';
 import type { GoalPayload, HabitPayload, LifeRecord } from '../../core/types';
-import { IntegerInput } from '../../components/Common/Fields';
+import { IntegerInput, SuggestInput } from '../../components/Common/Fields';
 import { DialogActions, PhoneDisclosure, PhoneFab, PhoneFormSheet, ProtectedDialog, usePhoneMode } from '../../components/Common/PhoneLayout';
 import { ModalDialog } from '../../components/Common/ModalDialog';
 import { SegmentedTabs } from '../../components/Common/Mobile';
@@ -324,17 +324,7 @@ export const GoalsHabitsView: React.FC<{ mode: 'goals' | 'habits' }> = ({ mode }
         <IntegerInput className="dp-field-inline dp-field-xs" label="Goal" min={1} max={100000} value={habitTargetQty}
           onCommit={(next) => { if (next !== null) setHabitTargetQty(next); }}
           onValidityChange={(ok) => setHabitInvalid((s) => ({ ...s, quantity: !ok }))} />
-        <input list="dp-habit-units" className="dp-input" style={{ width: 96 }} value={habitUnit} onChange={(e) => setHabitUnit(e.target.value)} placeholder="unit…" aria-label="Habit unit" />
-        <datalist id="dp-habit-units">
-          <option value="min" />
-          <option value="hrs" />
-          <option value="pages" />
-          <option value="cups" />
-          <option value="steps" />
-          <option value="reps" />
-          <option value="miles" />
-          <option value="times" />
-        </datalist>
+        <SuggestInput suggestions={['min', 'hrs', 'pages', 'cups', 'steps', 'reps', 'miles', 'times']} className="dp-input" style={{ width: 96 }} value={habitUnit} onChange={(e) => setHabitUnit(e.target.value)} placeholder="unit…" aria-label="Habit unit" />
         {!isPhone && (
         <button type="submit" className="dp-btn dp-btn-primary" disabled={habitAddBlocked}>
           <Plus size={15} /> Add Habit

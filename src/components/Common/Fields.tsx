@@ -18,6 +18,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import '../../styles/fields.css';
+import { useListboxPlacement } from '../../core/listboxPlacement';
 
 export type EnterActionMode = 'auto' | 'next' | 'done' | 'submit';
 
@@ -592,6 +593,8 @@ export const Combobox: React.FC<ComboboxProps> = ({
   const listId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const localInputRef = useRef<HTMLInputElement | null>(null);
+  // Prompt 2.4.1A1 (OWNER-FIX-02): the list stays inside the visible area, above the keyboard.
+  const placement = useListboxPlacement(localInputRef, open);
   const [resolvedHint, setResolvedHint] = useState<React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint']>(
     enterKeyHint ?? (enterAction === 'next' ? 'next' : 'done'),
   );
@@ -707,7 +710,8 @@ export const Combobox: React.FC<ComboboxProps> = ({
             onClick={() => { setTyped(false); setActive(0); setOpen(value => !value); }}>
             <ChevronDown size={18} aria-hidden="true" />
           </button>
-          {open && <ul id={listId} role="listbox" className="dp-combobox-list" aria-label={typeof label === 'string' ? label : undefined}>
+          {open && <ul id={listId} role="listbox" className="dp-combobox-list" aria-label={typeof label === 'string' ? label : undefined}
+            data-side={placement?.side} style={placement ? { maxHeight: placement.maxHeight } : undefined}>
             {items.length === 0 && <li className="dp-combobox-empty" role="presentation">{emptyMessage}</li>}
             {items.map((item, index) => (
               <li key={item.kind === 'create' ? '__create' : item.option.id} id={`${listId}-${index}`} role="option"
@@ -727,6 +731,172 @@ export const Combobox: React.FC<ComboboxProps> = ({
 };
 
 export const CreatableCombobox: React.FC<ComboboxProps & { onCreate: NonNullable<ComboboxProps['onCreate']> }> = props => <Combobox {...props} />;
+
+/** A suggestion for SuggestInput: a plain value, or a value with its own label and a detail line. */
+export type SuggestionItem = string | { value: string; label?: string; detail?: string };
+
+export type SuggestInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'list'> & {
+  suggestions: readonly SuggestionItem[];
+  /** Accessible name of the list; defaults to the field's aria-label. */
+  listLabel?: string;
+  /** Called after a suggestion is chosen (the field's own onChange has already received the value). */
+  onPick?: (value: string) => void;
+};
+
+/** Sets an input's value the way typing does, so React's onChange (and any form) sees it. */
+function setNativeInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  setter?.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/**
+ * Prompt 2.4.1A1 (OWNER-FIX-02): free text with suggestions, replacing <input list> + <datalist>. Android draws the
+ * native datalist popup from the layout viewport, so with the keyboard open it covered the field and ran under the
+ * keyboard. This list is measured against the visible area (src/core/listboxPlacement.ts), opens on the side with room,
+ * holds about five rows and scrolls. It opens while typing, with the arrow key or with a second tap; Enter picks only a
+ * highlighted suggestion, otherwise it keeps the field's own Enter behaviour. Typing never creates anything: the text is
+ * simply the field's value. A drop-in for <input>: every input attribute passes through, and choosing a suggestion
+ * fires the field's onChange like typing.
+ */
+export const SuggestInput = React.forwardRef<HTMLInputElement, SuggestInputProps>(function SuggestInput(
+  { suggestions, listLabel, onPick, onKeyDown, onBlur, onChange, onPointerDown, onClick, ...inputProps },
+  forwardedRef,
+) {
+  const localRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [query, setQuery] = useState('');
+  const focusedBeforeTap = useRef(false);
+  const placement = useListboxPlacement(localRef, open);
+  const options = useMemo(() => {
+    const seen = new Set<string>();
+    const list: ComboboxOption[] = [];
+    for (const item of suggestions) {
+      const value = typeof item === 'string' ? item : item.value;
+      const key = normalizeOptionLabel(value);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      list.push({ id: value, label: typeof item === 'string' ? item : item.label ?? item.value, detail: typeof item === 'string' ? undefined : item.detail });
+    }
+    return list;
+  }, [suggestions]);
+  // A suggestion identical to the text adds nothing.
+  const matches = useMemo(() => filterComboboxOptions(options, query)
+    .filter(option => normalizeOptionLabel(option.id) !== normalizeOptionLabel(query) || !query.trim()), [options, query]);
+  const showing = open && matches.length > 0 && placement !== null && placement.maxHeight > 0;
+  const activeIndex = active >= matches.length ? matches.length - 1 : active;
+
+  useLayoutEffect(() => {
+    const list = listRef.current as (HTMLUListElement & { showPopover?: () => void }) | null;
+    if (showing && list?.showPopover && !list.matches(':popover-open')) {
+      try { list.showPopover(); } catch { /* already shown or not supported: the list stays fixed in place */ }
+    }
+  }, [showing]);
+
+  const close = () => {
+    setOpen(false);
+    setActive(-1);
+  };
+  const pick = (option: ComboboxOption) => {
+    const input = localRef.current;
+    if (input) setNativeInputValue(input, option.id);
+    setQuery(option.id);
+    close();
+    onPick?.(option.id);
+  };
+
+  return (
+    <>
+      <input
+        {...inputProps}
+        ref={mergeRefs(localRef, forwardedRef)}
+        role="combobox"
+        autoComplete="off"
+        aria-autocomplete="list"
+        aria-expanded={showing}
+        aria-controls={listId}
+        aria-activedescendant={showing && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+        onChange={event => {
+          setQuery(event.target.value);
+          setActive(-1);
+          setOpen(true);
+          onChange?.(event);
+        }}
+        onPointerDown={event => {
+          focusedBeforeTap.current = typeof document !== 'undefined' && document.activeElement === event.currentTarget;
+          onPointerDown?.(event);
+        }}
+        onClick={event => {
+          // The first tap brings up the keyboard; a second tap on the focused field shows the suggestions.
+          if (focusedBeforeTap.current && !inputProps.readOnly && !inputProps.disabled) {
+            setQuery(event.currentTarget.value);
+            setOpen(value => !value);
+          }
+          onClick?.(event);
+        }}
+        onKeyDown={event => {
+          if (!event.nativeEvent.isComposing) {
+            if (event.key === 'ArrowDown') {
+              event.preventDefault();
+              if (!open) { setQuery(event.currentTarget.value); setOpen(true); setActive(0); } else setActive(index => Math.min(matches.length - 1, index + 1));
+              return;
+            }
+            if (event.key === 'ArrowUp' && open) {
+              event.preventDefault();
+              setActive(index => Math.max(0, index - 1));
+              return;
+            }
+            if (event.key === 'Enter' && showing && activeIndex >= 0 && matches[activeIndex]) {
+              event.preventDefault();
+              pick(matches[activeIndex]);
+              return;
+            }
+            if (event.key === 'Escape' && showing) {
+              event.preventDefault();
+              event.stopPropagation();
+              close();
+              return;
+            }
+          }
+          onKeyDown?.(event);
+        }}
+        onBlur={event => {
+          close();
+          onBlur?.(event);
+        }}
+      />
+      {showing && placement && (
+        <ul
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          popover="manual"
+          aria-label={listLabel ?? inputProps['aria-label'] ?? undefined}
+          className="dp-suggest-list"
+          data-side={placement.side}
+          style={{
+            left: placement.left,
+            width: Math.max(placement.width, 160),
+            top: placement.top ?? 'auto',
+            bottom: placement.bottom ?? 'auto',
+            maxHeight: placement.maxHeight,
+          }}
+        >
+          {matches.map((option, index) => (
+            <li key={option.id} id={`${listId}-${index}`} role="option" aria-selected={index === activeIndex}
+              className={`dp-combobox-option${index === activeIndex ? ' active' : ''}`}
+              onMouseDown={event => event.preventDefault()} onMouseEnter={() => setActive(index)} onClick={() => pick(option)}>
+              <span className="dp-combobox-option-text"><span>{option.label}</span>{option.detail && <small>{option.detail}</small>}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+});
 
 /** Several choices from a list, shown as removable chips with a search to add more. */
 export const MultiSelect: React.FC<BaseFieldProps & {
