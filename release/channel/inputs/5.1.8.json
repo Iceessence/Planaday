@@ -1,0 +1,68 @@
+{
+  "version": "5.1.8",
+  "summary": [
+    "Prompt 2.4.1A1: pinned module headers stay above scrolled content in every layout, Today's phone header shrinks to its tabs while scrolling, and sheets with Save and Cancel no longer show scrolled form content under the buttons on Android.",
+    "Suggestion lists open above or below a field wherever the on-screen keyboard leaves room, and typing never creates a preset. Repeated actions merge into one notification whose Undo reverts exactly its own changes.",
+    "Each alarm can be pinned to Android notifications (next ring, countdown, View alarm, Skip this one, Unpin) and to the Time Suite bar, which appears only when it has something to show. Releases carry a capability manifest checked at publication."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.7"
+      ],
+      "windows": [
+        "5.1.7"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2",
+        "5.1.3",
+        "5.1.4",
+        "5.1.5",
+        "5.1.6",
+        "5.1.7"
+      ]
+    },
+    "notes": [
+      "Signed Android 17 (5.1.7 build 5242 -> 5.1.8 build 5255, two disposable emulators) and Windows 11 portable (isolated 5.1.7 profile) upgrades kept the install, origins, IndexedDB v30, settings, records, pending changes, alarms, a remembered sign-in, a downloaded track and a stored attachment.",
+      "The fail-closed Docker gate passed 3,200 assertions across 39 historical baselines (0 failed). The server database is unchanged."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "No storage schema change: IndexedDB v30, SQLite schemas and sync protocol 2 are unchanged. The Android alarm ledger moves from Format 3 to Format 4 and still reads Formats 1-3. Alarm pins and Time Suite bar settings stay on the device."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "Pinned alarm notifications are Android only; the Time Suite bar shows pinned alarms on every platform.",
+    "Pull-request review, Code Owners review, required status checks, tag protection, secret scanning and push protection are documented but not yet configured on the repository.",
+    "Start-up is about 4 ms slower on Phone (+5.7 %) and about 7 ms slower on Computer (+7.9 %, not significant) than 5.1.7 on the same sample data; typing, scrolling, Settings and memory are unchanged.",
+    "Owner physical-device testing (Android 17 phone, Windows 11 PC, real keyboards, TalkBack/Narrator, lock-screen pinned notifications after a reboot, and manual Dockge update) is pending."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "Update via Settings -> Software Updates on Android 17 and Windows 11, then check pinned alarm notifications on the lock screen and after a reboot, Skip this one and Unpin from a closed app, suggestion lists above Gboard or Samsung Keyboard, merged notifications with Undo, and pinned headers while scrolling."
+    ]
+  }
+}
