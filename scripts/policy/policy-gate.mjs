@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+// Prompt 2.4.1A1: the release policy gate. It judges a candidate commit with the checks, generator and policy files of
+// the last Verified release (the trusted revision), never with the candidate's own copies:
+//
+//   node scripts/policy/policy-gate.mjs [--candidate <sha>] [--trusted-ref <ref>] [--mode report|release|promote] [--json <file>]
+//
+//   report   (CI on every push) capability comparison with the Verified baseline and the cumulative inventory, the
+//            append-only baseline index, protected-path changes. Fails on a removed capability or a changed baseline.
+//   release  (before publication) report + CI evidence for the exact candidate, read from GitHub by this gate.
+//   promote  (before Verified promotion) release + the repository settings that make the promotion approval
+//            independent. Blocks (exit 2) when they are missing, when the trusted revision has no gate yet (bootstrap)
+//            or when protected paths changed, because those need an independent review GitHub can enforce.
+//
+// The trusted revision is the release the signed Verified channel names (update-channel branch), resolved to its tag.
+// Exit codes: 0 pass, 1 policy failure, 2 blocked pending owner action or independent review.
+import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { manifestForSource, ROOT } from './baseline.mjs';
+
+const args = process.argv.slice(2);
+const option = name => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const gitBytes = (...a) => execFileSync('git', a, { cwd: ROOT, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
+const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'release/release-config.json'), 'utf8'));
+const REPO = config.repository;
+const CACHE = path.join(ROOT, 'node_modules', '.cache', 'planaday-policy');
+
+/** A file at a revision, or null when the revision does not have it. */
+function show(ref, file) {
+  try { return gitBytes('show', `${ref}:${file}`); } catch { return null; }
+}
+
+function gh(...a) {
+  return JSON.parse(execFileSync('gh', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }));
+}
+
+/** The release the Verified channel names, as a tag. */
+export function verifiedTag() {
+  try { git('fetch', '--quiet', 'origin', 'update-channel', '--tags'); } catch { /* offline: use the local copies */ }
+  const doc = JSON.parse(gitBytes('show', 'origin/update-channel:channels/verified.json').toString('utf8'));
+  const manifest = JSON.parse(Buffer.from(doc.manifest.payload, 'base64').toString('utf8'));
+  const version = manifest.release?.version ?? manifest.version;
+  const tags = git('tag', '-l', `v${version}-rc.*`).split('\n').filter(Boolean)
+    .sort((a, b) => Number(a.split('-rc.')[1]) - Number(b.split('-rc.')[1]));
+  if (!tags.length) throw new Error(`The Verified channel names ${version}, which has no local tag; fetch tags.`);
+  return { version, tag: tags.at(-1) };
+}
+
+/** Write a trusted file into the cache (inside node_modules, so its imports resolve) and return its path. */
+function cached(ref, file, bytes) {
+  const commit = git('rev-parse', `${ref}^{commit}`);
+  const target = path.join(CACHE, commit.slice(0, 12), path.basename(file));
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, bytes);
+  return target;
+}
+
+export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report' } = {}) {
+  const report = { mode, candidate: null, trusted: null, bootstrap: false, failures: [], blockers: [], ownerActions: [], notes: [] };
+  const sha = git('rev-parse', `${candidate}^{commit}`);
+  report.candidate = sha;
+  const trusted = trustedRef ? { tag: trustedRef, version: null } : verifiedTag();
+  const trustedSha = git('rev-parse', `${trusted.tag}^{commit}`);
+  report.trusted = { ref: trusted.tag, version: trusted.version, commit: trustedSha };
+
+  // Trusted code and policy: from the Verified release; the candidate's own copies only while none exists (bootstrap).
+  const fromTrusted = file => show(trustedSha, file);
+  const pick = file => {
+    const t = fromTrusted(file);
+    if (t) return { bytes: t, ref: trustedSha, trusted: true };
+    return { bytes: show(sha, file), ref: sha, trusted: false };
+  };
+  const gateFile = pick('scripts/policy/capability-gate.mjs');
+  const generatorFile = pick('scripts/policy/capability-manifest.ts');
+  const protectedFile = pick('release/policy/protected-paths.json');
+  const checksFile = pick('release/policy/required-checks.json');
+  for (const [name, f] of [['gate', gateFile], ['generator', generatorFile], ['protected paths', protectedFile], ['required checks', checksFile]]) {
+    if (!f.bytes) { report.failures.push(`Neither the trusted revision nor the candidate has the ${name}`); return report; }
+    if (!f.trusted) report.bootstrap = true;
+  }
+  if (report.bootstrap) {
+    report.notes.push(`Bootstrap: ${trusted.tag} predates the policy gate, so the candidate's own gate, generator and policy were used. Their introduction needs an independent review before Verified promotion.`);
+  }
+  const gate = await import(pathToFileURL(cached(gateFile.ref, 'capability-gate.mjs', gateFile.bytes)).href);
+  const protectedPolicy = JSON.parse(protectedFile.bytes.toString('utf8'));
+  const checks = JSON.parse(checksFile.bytes.toString('utf8'));
+
+  // Candidate manifest, generated from the exact candidate commit with the trusted generator.
+  // .mts: inside node_modules a .ts file would load as CommonJS.
+  const generator = cached(generatorFile.ref, 'capability-manifest.mts', generatorFile.bytes);
+  const { bytes: manifestBytes } = manifestForSource({ commit: sha, generator });
+  const manifest = JSON.parse(manifestBytes.toString('utf8'));
+  report.manifest = { sha256: crypto.createHash('sha256').update(manifestBytes).digest('hex'), version: manifest.release.version };
+
+  // Baseline index: append-only against the trusted copy.
+  const parse = bytes => (bytes ? JSON.parse(bytes.toString('utf8')) : null);
+  const trustedIndex = parse(fromTrusted('release/baselines/index.json'));
+  const candidateIndex = parse(show(sha, 'release/baselines/index.json'));
+  report.failures.push(...gate.verifyBaselineIndex({ trusted: trustedIndex, candidate: candidateIndex, candidateVersion: manifest.release.version, manifestBytes: file => show(sha, file) }));
+  if (!candidateIndex) return report;
+
+  // Retirements: the trusted ones, plus new ones that carry a verified approval.
+  const trustedRetirements = parse(fromTrusted('release/baselines/retirements.json'))?.retirements ?? [];
+  const candidateRetirements = parse(show(sha, 'release/baselines/retirements.json'))?.retirements ?? [];
+  const retired = new Set(trustedRetirements.map(r => `${r.category}:${r.id}`));
+  for (const entry of candidateRetirements) {
+    const key = `${entry.category}:${entry.id}`;
+    if (retired.has(key)) continue;
+    const problems = gate.verifyException(entry, { candidateSha: sha, environment: checks.promotion.environment, trustedApprovers: checks.promotion.trustedApprovers, implementers: [], maxAgeDays: 3650 });
+    if (problems.length) report.failures.push(...problems.map(p => `Retirement ${key}: ${p}`));
+    else retired.add(key);
+  }
+  for (const entry of trustedRetirements) {
+    if (!candidateRetirements.some(r => r.category === entry.category && r.id === entry.id)) report.failures.push(`The retirement record ${entry.category}:${entry.id} was removed`);
+  }
+
+  // Multiple baselines: the Verified release, then every recorded baseline together.
+  const manifests = candidateIndex.baselines.map(entry => ({ entry, manifest: parse(show(sha, entry.manifest)) })).filter(m => m.manifest);
+  const verified = manifests.find(m => m.entry.tag === trusted.tag || m.entry.version === trusted.version);
+  if (!verified) report.failures.push(`No recorded baseline for the Verified release ${trusted.tag}`);
+  else {
+    const result = gate.compareCapabilities(verified.manifest, manifest, { retired, label: `against ${verified.entry.version}` });
+    report.failures.push(...result.failures);
+    report.comparison = { baseline: verified.entry.version, removed: result.removed, changed: result.changed, added: result.added };
+  }
+  const cumulative = gate.compareCapabilities(gate.cumulativeInventory(manifests.map(m => m.manifest)), manifest, { retired, label: 'against the cumulative inventory' });
+  // Report only what the Verified comparison did not already report (a capability lost in an earlier release).
+  const already = new Set((report.comparison?.removed ?? []).map(r => `${r.category}:${r.id}`));
+  for (const r of cumulative.removed) if (!already.has(`${r.category}:${r.id}`)) report.failures.push(`against the cumulative inventory: ${r.category} ${r.id} was removed without an authorized retirement`);
+  report.failures.push(...cumulative.failures.filter(f => !/was removed without an authorized retirement$/.test(f)));
+  report.cumulative = { baselines: manifests.map(m => m.entry.version), removed: cumulative.removed };
+
+  // Protected paths changed since the Verified release.
+  const changed = git('diff', '--name-only', trustedSha, sha).split('\n').filter(Boolean);
+  report.protectedChanges = gate.protectedChanges(changed, protectedPolicy);
+
+  if (mode === 'release' || mode === 'promote') {
+    const runs = gh('api', `repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs ?? [];
+    const evidence = { collectedBy: 'policy-gate', candidateSha: sha, runs: [] };
+    for (const want of checks.workflows) {
+      for (const run of runs.filter(r => r.path === want.path)) {
+        const jobs = gh('api', `repos/${REPO}/actions/runs/${run.id}/jobs?per_page=100`).jobs ?? [];
+        evidence.runs.push({ id: run.id, path: run.path, headSha: run.head_sha, status: run.status, conclusion: run.conclusion, updatedAt: run.updated_at,
+          jobs: jobs.map(j => ({ name: j.name, status: j.status, conclusion: j.conclusion })) });
+      }
+    }
+    const commitTime = Date.parse(git('show', '-s', '--format=%cI', sha));
+    report.failures.push(...gate.verifyEvidence(evidence, { candidateSha: sha, required: checks.workflows, trustedWorkflows: checks.workflows.map(w => w.path), commitTime, maxAgeDays: checks.maxEvidenceAgeDays }));
+    report.evidence = evidence.runs.map(r => ({ id: r.id, path: r.path, conclusion: r.conclusion }));
+  }
+
+  if (mode === 'promote') {
+    const env = checks.promotion.environment;
+    const settings = { credentialIsAdmin: null, developerLogin: null, environment: { exists: false } };
+    try {
+      settings.developerLogin = gh('api', 'user').login;
+      settings.credentialIsAdmin = gh('api', `repos/${REPO}`).permissions?.admin === true;
+    } catch { report.blockers.push('The developer credential could not be read'); }
+    try {
+      const e = gh('api', `repos/${REPO}/environments/${env}`);
+      const rule = (e.protection_rules ?? []).find(r => r.type === 'required_reviewers');
+      settings.environment = { exists: true, reviewers: (rule?.reviewers ?? []).map(r => r.reviewer?.login).filter(Boolean),
+        preventSelfReview: rule?.prevent_self_review === true, canAdminsBypass: e.can_admins_bypass !== false };
+    } catch { settings.environment = { exists: false }; }
+    report.repository = settings;
+    report.blockers.push(...gate.verifyRepositoryProtection(settings, { environment: env, trustedApprovers: checks.promotion.trustedApprovers }));
+    // What the reviewer approves in the promotion run. GitHub enforces that approval once the settings above hold; without
+    // them these items have no independent reviewer, so the promotion stays blocked.
+    report.reviewRequired = [
+      ...(report.bootstrap ? ['the introduction of the policy gate, generator and policy files (bootstrap: the trusted revision has none)'] : []),
+      ...(report.protectedChanges.length ? [`${report.protectedChanges.length} protected file(s) changed since ${trusted.tag}`] : []),
+    ];
+    if (report.blockers.length) report.ownerActions.push(...OWNER_ACTIONS(env, checks.promotion.trustedApprovers));
+  }
+  return report;
+}
+
+export const OWNER_ACTIONS = (env, approvers) => [
+  'Give AI developers their own GitHub identity (a separate account or GitHub App) with the Write role, never Admin or Maintain, and sign the AI tools in with it; keep the owner account for approvals.',
+  `Create the environment "${env}" (Settings → Environments): required reviewers ${approvers.join(', ')}; enable "Prevent self-review"; disable "Allow administrators to bypass configured protection rules"; deployment branches and tags: main only.`,
+  `Move the secret PLANADAY_UPDATE_SIGNING_KEY from the repository secrets to the "${env}" environment secrets (the weekly refresh then needs the same approval, or keep a copy for refresh only after reviewing docs/development-program/TRUST_BOUNDARY.md).`,
+  'Review the protected changes and the bootstrap of the policy gate for this candidate, then approve the promotion run when GitHub asks.',
+];
+
+function print(report) {
+  console.log(`Policy gate (${report.mode}) for ${report.candidate.slice(0, 12)} against ${report.trusted.ref} (${report.trusted.commit.slice(0, 12)})${report.bootstrap ? ' — bootstrap' : ''}`);
+  if (report.comparison) {
+    const c = report.comparison;
+    console.log(`  Capabilities against ${c.baseline}: ${c.removed.length} removed, ${c.changed.length} changed, ${c.added.length} added; cumulative over ${report.cumulative.baselines.join(', ')}: ${report.cumulative.removed.length} removed.`);
+  }
+  if (report.protectedChanges) console.log(`  Protected files changed since ${report.trusted.ref}: ${report.protectedChanges.length}`);
+  if (report.evidence) console.log(`  CI evidence: ${report.evidence.map(e => `${path.basename(e.path)} ${e.id} ${e.conclusion}`).join(', ') || 'none'}`);
+  for (const note of report.notes) console.log(`  Note: ${note}`);
+  for (const failure of report.failures) console.log(`  FAIL: ${failure}`);
+  for (const blocker of report.blockers) console.log(`  BLOCKED: ${blocker}`);
+  for (const item of report.reviewRequired ?? []) console.log(`  Independent review required in the promotion run: ${item}`);
+  if (report.ownerActions.length) { console.log('  Owner actions:'); for (const a of report.ownerActions) console.log(`   - ${a}`); }
+  console.log(report.failures.length ? 'Result: FAIL' : report.blockers.length ? 'Result: BLOCKED (owner action or independent review required)' : 'Result: PASS');
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const mode = option('mode') ?? 'report';
+  if (!['report', 'release', 'promote'].includes(mode)) { console.error('--mode must be report, release or promote'); process.exit(2); }
+  runGate({ candidate: option('candidate') ?? 'HEAD', trustedRef: option('trusted-ref'), mode }).then(report => {
+    if (option('json')) fs.writeFileSync(option('json'), `${JSON.stringify(report, null, 1)}\n`);
+    print(report);
+    process.exit(report.failures.length ? 1 : report.blockers.length ? 2 : 0);
+  }).catch(error => { console.error(`policy-gate: ${error.message}`); process.exit(1); });
+}

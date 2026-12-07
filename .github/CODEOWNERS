@@ -1,0 +1,32 @@
+# Prompt 2.4.1A1 (safeguard 3): review ownership of the protected paths in release/policy/protected-paths.json.
+# It takes effect when the owner requires pull requests with Code Owner review on main
+# (docs/development-program/REPOSITORY_PROTECTION.md); until then the policy gate lists every protected change for the
+# independent review of the promotion run.
+/.github/                         @Iceessence
+/release/                         @Iceessence
+/scripts/release/                 @Iceessence
+/scripts/policy/                  @Iceessence
+/scripts/ci/                      @Iceessence
+/scripts/lib/                     @Iceessence
+/scripts/interaction-audit.mjs    @Iceessence
+/scripts/configure-android.mjs    @Iceessence
+/scripts/build-desktop-updater.mjs @Iceessence
+/src/core/updateSecurity.ts       @Iceessence
+/src/core/db.ts                   @Iceessence
+/src/core/repository.ts           @Iceessence
+/src/core/backup.ts               @Iceessence
+/src/core/restore*.ts             @Iceessence
+/src/core/credential*.ts          @Iceessence
+/server/                          @Iceessence
+/desktop/                         @Iceessence
+/android-native/                  @Iceessence
+/capacitor.config.json            @Iceessence
+/package.json                     @Iceessence
+/package-lock.json                @Iceessence
+/Dockerfile                       @Iceessence
+/tests/                           @Iceessence
+/vite.config.ts                   @Iceessence
+/AGENTS.md                        @Iceessence
+/CLAUDE.md                        @Iceessence
+/.gitignore                       @Iceessence
+/.gitattributes                   @Iceessence

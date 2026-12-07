@@ -1,0 +1,3 @@
+# Prompt 2.4.1A1: recorded capability baselines are hashed byte for byte (release/baselines/index.json).
+# Never convert their line endings on checkout, on any platform.
+release/baselines/** -text

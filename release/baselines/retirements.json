@@ -1,0 +1,6 @@
+{
+ "format": "planaday-capability-retirements",
+ "formatVersion": 1,
+ "description": "Prompt 2.4.1A1 (Checkpoint G, 10.4): authorized retirements. An entry lets a capability ID leave the manifest without failing the policy gate. Each entry needs the requirement IDs it concerns, a rationale, scope, expiry, compensating controls and an approval GitHub recorded on the verified-promotion environment by a trusted approver who did not implement the change (see capability-gate.mjs verifyException). Entries are never edited or removed.",
+ "retirements": []
+}

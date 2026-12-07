@@ -331,4 +331,23 @@ describe('Prompt 1.10G APK policy and owner boundaries', () => {
     expect(() => validateAcceptance(valid, { version: '5.1.6', source, native: '12345', docker: '67890' })).not.toThrow();
     expect(() => validateAcceptance({ ...valid, prompt: '2.4-' }, { version: '5.1.6', source, native: '12345', docker: '67890' })).toThrow(/authorized prompt/);
   });
+
+  it('accepts the protection assignment IDs 2.4.1A1 to 2.4.1A11 and still rejects malformed ones (Prompt 2.4.1A1)', async () => {
+    // @ts-expect-error untyped release script
+    const { validateAcceptance } = await import('../scripts/release/acceptance.mjs');
+    const source = 'b'.repeat(40);
+    const identity = { version: '5.1.8', source, native: '12345', docker: '67890' };
+    const record = (prompt: string) => ({
+      schema: 1, version: '5.1.8', sourceCommit: source, prompt, native: { run: 12345 }, docker: { run: 67890 },
+      checks: {
+        android: { status: 'passed', evidence: 'ok' },
+        windows: { status: 'passed', evidence: 'ok' },
+        integrations: { status: 'not-applicable', evidence: 'none' },
+      },
+    });
+    for (const prompt of ['2.4.1A1', '2.4.1A11', '1.10G', '2.4-F1']) expect(() => validateAcceptance(record(prompt), identity)).not.toThrow();
+    for (const prompt of ['2.4.1A111', '2.4.1a1', '2.4.1A1 ', 'A1', '2.4.1-A']) {
+      expect(() => validateAcceptance(record(prompt), identity)).toThrow(/authorized prompt/);
+    }
+  });
 });

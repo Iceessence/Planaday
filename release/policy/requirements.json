@@ -1,0 +1,1016 @@
+{
+  "format": "planaday-requirements-matrix",
+  "formatVersion": 1,
+  "description": "Prompt 2.4.1A1 safeguard 2: immutable requirement IDs with source, owning stage, acceptance, evidence and disposition. Statuses: requested, implemented, verified, owner-accepted, deferred-to-authorized-stage, blocked. A developer claim is never evidence: evidence names files (tests, records, tools) that exist in the repository. Neutral titles only; the private prompts hold the full text.",
+  "statuses": [
+    "requested",
+    "implemented",
+    "verified",
+    "owner-accepted",
+    "deferred-to-authorized-stage",
+    "blocked"
+  ],
+  "requirements": [
+    {
+      "id": "CP-A",
+      "title": "Checkpoint A — Complete existing architecture and feature audit",
+      "source": "Original 2.4.1A, checkpoint A",
+      "stage": "2.4.1A1",
+      "baseline": "Registries, inventories and release records as of 5.1.7; no capability manifest existed.",
+      "acceptance": "Every registry, view, nested workflow, setting, action, widget, presentation, record type and platform identity inventoried by stable ID; historical status reconciled with unknowns disclosed.",
+      "status": "verified",
+      "evidence": [
+        "scripts/policy/capability-manifest.ts",
+        "release/baselines/manifests/5.1.7.json",
+        "docs/development-program/CAPABILITY_BASELINES.md",
+        "docs/development-program/INTERACTION_COVERAGE.md",
+        "docs/development-program/presentation-inventory.json",
+        "docs/development-program/REGISTRY_INVENTORY.md"
+      ],
+      "notes": "Historical reconciliation before 5.1.7 relies on release records and existing tests; releases before 5.1.7 have no capability manifest, so their exact inventories are unknown (CAPABILITY_BASELINES.md §5)."
+    },
+    {
+      "id": "CP-B",
+      "title": "Checkpoint B — Universal feature registry",
+      "source": "Original 2.4.1A, checkpoint B",
+      "stage": "2.4.1A2",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-C",
+      "title": "Checkpoint C — Universal presentation integration contract",
+      "source": "Original 2.4.1A, checkpoint C",
+      "stage": "2.4.1A2",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-D",
+      "title": "Checkpoint D — Automatic centralized settings integration",
+      "source": "Original 2.4.1A, checkpoint D",
+      "stage": "2.4.1A2",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-E",
+      "title": "Checkpoint E — Universal actions, widgets, controls and components",
+      "source": "Original 2.4.1A, checkpoint E",
+      "stage": "2.4.1A2",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-F",
+      "title": "Checkpoint F — Feature dependency graph and impact analysis",
+      "source": "Original 2.4.1A, checkpoint F",
+      "stage": "2.4.1A2",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-G",
+      "title": "Checkpoint G — Historical feature baselines",
+      "source": "Original 2.4.1A, checkpoint G",
+      "stage": "2.4.1A1",
+      "baseline": "Registries, inventories and release records as of 5.1.7; no capability manifest existed.",
+      "acceptance": "Every verified release has a capability manifest bound to its tag, commit and published checksums; candidates cannot redefine baselines; comparisons with the Verified release and the cumulative inventory; retirement records.",
+      "status": "verified",
+      "evidence": [
+        "release/baselines/index.json",
+        "release/baselines/retirements.json",
+        "scripts/policy/baseline.mjs",
+        "scripts/policy/capability-gate.mjs",
+        "scripts/policy/policy-gate.mjs",
+        "tests/policyGate241A1.test.ts",
+        "docs/development-program/CAPABILITY_BASELINES.md"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "CP-H",
+      "title": "Checkpoint H — Permanent feature preservation engine",
+      "source": "Original 2.4.1A, checkpoint H",
+      "stage": "2.4.1A3",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-I",
+      "title": "Checkpoint I — Authorized feature removal and deprecation policy",
+      "source": "Original 2.4.1A, checkpoint I",
+      "stage": "2.4.1A3",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-J",
+      "title": "Checkpoint J — Feature–presentation coverage gate",
+      "source": "Original 2.4.1A, checkpoint J",
+      "stage": "2.4.1A3",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-K",
+      "title": "Checkpoint K — Historical regression test protection",
+      "source": "Original 2.4.1A, checkpoint K",
+      "stage": "2.4.1A3",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-L",
+      "title": "Checkpoint L — Mandatory release enforcement",
+      "source": "Original 2.4.1A, checkpoint L",
+      "stage": "2.4.1A11",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-M",
+      "title": "Checkpoint M — Developer feature scaffolding",
+      "source": "Original 2.4.1A, checkpoint M",
+      "stage": "2.4.1A2",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-N",
+      "title": "Checkpoint N — Layout migration and stable identities",
+      "source": "Original 2.4.1A, checkpoint N",
+      "stage": "2.4.1A4",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-O",
+      "title": "Checkpoint O — Future Custom layout reconciliation",
+      "source": "Original 2.4.1A, checkpoint O",
+      "stage": "2.4.1A4",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-P",
+      "title": "Checkpoint P — Layout Explorer synchronization",
+      "source": "Original 2.4.1A, checkpoint P",
+      "stage": "2.4.1A4",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-Q",
+      "title": "Checkpoint Q — Complete in-app Help and documentation center",
+      "source": "Original 2.4.1A, checkpoint Q",
+      "stage": "2.4.1A9 / 2.4.1A10",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-R",
+      "title": "Checkpoint R — Complete feature-level documentation",
+      "source": "Original 2.4.1A, checkpoint R",
+      "stage": "2.4.1A10",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-S",
+      "title": "Checkpoint S — Presentation-specific documentation",
+      "source": "Original 2.4.1A, checkpoint S",
+      "stage": "2.4.1A9",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-T",
+      "title": "Checkpoint T — Searchable Feature Explorer",
+      "source": "Original 2.4.1A, checkpoint T",
+      "stage": "2.4.1A9",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-U",
+      "title": "Checkpoint U — Contextual help and guided discovery",
+      "source": "Original 2.4.1A, checkpoint U",
+      "stage": "2.4.1A10",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-V",
+      "title": "Checkpoint V — Versioned release notes and new feature discovery",
+      "source": "Original 2.4.1A, checkpoint V",
+      "stage": "2.4.1A10",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-W",
+      "title": "Checkpoint W — Documentation architecture, versioning and offline support",
+      "source": "Original 2.4.1A, checkpoint W",
+      "stage": "2.4.1A9",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-X",
+      "title": "Checkpoint X — Documentation completeness and accuracy gate",
+      "source": "Original 2.4.1A, checkpoint X",
+      "stage": "2.4.1A10",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-Y",
+      "title": "Checkpoint Y — Documentation center presentations",
+      "source": "Original 2.4.1A, checkpoint Y",
+      "stage": "2.4.1A9",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-Z",
+      "title": "Checkpoint Z — Feature quality and coverage reports",
+      "source": "Original 2.4.1A, checkpoint Z",
+      "stage": "2.4.1A11",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AA",
+      "title": "Checkpoint AA — Visual and workflow regression system",
+      "source": "Original 2.4.1A, checkpoint AA",
+      "stage": "2.4.1A6",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AB",
+      "title": "Checkpoint AB — Prove feature preservation and enforcement",
+      "source": "Original 2.4.1A, checkpoint AB",
+      "stage": "2.4.1A11",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AC",
+      "title": "Checkpoint AC — Permanent development policy",
+      "source": "Original 2.4.1A, checkpoint AC",
+      "stage": "2.4.1A11",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AD",
+      "title": "Checkpoint AD — Module-specific UI/UX design contracts",
+      "source": "Original 2.4.1A, checkpoint AD",
+      "stage": "2.4.1A5",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AE",
+      "title": "Checkpoint AE — Mandatory feature integration design review",
+      "source": "Original 2.4.1A, checkpoint AE",
+      "stage": "2.4.1A5",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AF",
+      "title": "Checkpoint AF — Permanent UI design-system enforcement",
+      "source": "Original 2.4.1A, checkpoint AF",
+      "stage": "2.4.1A5",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AG",
+      "title": "Checkpoint AG — Functional implementation integrity and no-placeholder gate",
+      "source": "Original 2.4.1A, checkpoint AG",
+      "stage": "2.4.1A6",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AH",
+      "title": "Checkpoint AH — Permanent visual design baselines and regression review",
+      "source": "Original 2.4.1A, checkpoint AH",
+      "stage": "2.4.1A5",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AI",
+      "title": "Checkpoint AI — Workflow usability and feature placement quality",
+      "source": "Original 2.4.1A, checkpoint AI",
+      "stage": "2.4.1A6",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AJ",
+      "title": "Checkpoint AJ — Customization-safe UI integration and responsive placement",
+      "source": "Original 2.4.1A, checkpoint AJ",
+      "stage": "2.4.1A4",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AK",
+      "title": "Checkpoint AK — Independent design and implementation acceptance",
+      "source": "Original 2.4.1A, checkpoint AK",
+      "stage": "2.4.1A6",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AL",
+      "title": "Checkpoint AL — Prove design and functional quality enforcement",
+      "source": "Original 2.4.1A, checkpoint AL",
+      "stage": "2.4.1A6",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AM",
+      "title": "Checkpoint AM — Data safety and migration verification",
+      "source": "Original 2.4.1A, checkpoint AM",
+      "stage": "2.4.1A7",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AN",
+      "title": "Checkpoint AN — Sync, concurrency and data invariants",
+      "source": "Original 2.4.1A, checkpoint AN",
+      "stage": "2.4.1A7",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AO",
+      "title": "Checkpoint AO — Security, privacy and supply chain",
+      "source": "Original 2.4.1A, checkpoint AO",
+      "stage": "2.4.1A7",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AP",
+      "title": "Checkpoint AP — Runtime reliability and native lifecycle",
+      "source": "Original 2.4.1A, checkpoint AP",
+      "stage": "2.4.1A8",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AQ",
+      "title": "Checkpoint AQ — Performance and resource regression prevention",
+      "source": "Original 2.4.1A, checkpoint AQ",
+      "stage": "2.4.1A8",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "CP-AR",
+      "title": "Checkpoint AR — Failure containment and recovery",
+      "source": "Original 2.4.1A, checkpoint AR",
+      "stage": "2.4.1A8",
+      "baseline": "Not started; existing guards and records stay in force.",
+      "acceptance": "As assigned in its stage.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "A1-S1",
+      "title": "Trusted baseline identities recorded before changes",
+      "source": "2.4.1A1 additional mandatory safeguards",
+      "stage": "2.4.1A1",
+      "baseline": "None before 5.1.8.",
+      "acceptance": "As written in the safeguard.",
+      "status": "verified",
+      "evidence": [
+        "release/baselines/index.json",
+        "docs/development-program/CAPABILITY_BASELINES.md",
+        "docs/development-program/REPOSITORY_PROTECTION.md"
+      ],
+      "notes": "5.1.7 tag, commit, asset SHA-256, channel sequence and settings recorded; no private keys copied."
+    },
+    {
+      "id": "A1-S2",
+      "title": "Requirements-to-evidence matrix",
+      "source": "2.4.1A1 additional mandatory safeguards",
+      "stage": "2.4.1A1",
+      "baseline": "None before 5.1.8.",
+      "acceptance": "As written in the safeguard.",
+      "status": "implemented",
+      "evidence": [
+        "release/policy/requirements.json",
+        "docs/development-program/REQUIREMENTS_MATRIX.md",
+        "scripts/policy/requirements-report.mjs"
+      ],
+      "notes": "This matrix; statuses are updated by each stage."
+    },
+    {
+      "id": "A1-S3",
+      "title": "Minimum enforceable policy judged by the trusted revision",
+      "source": "2.4.1A1 additional mandatory safeguards",
+      "stage": "2.4.1A1",
+      "baseline": "None before 5.1.8.",
+      "acceptance": "As written in the safeguard.",
+      "status": "implemented",
+      "evidence": [
+        "scripts/policy/policy-gate.mjs",
+        "scripts/policy/capability-gate.mjs",
+        "release/policy/protected-paths.json",
+        "release/policy/required-checks.json",
+        ".github/workflows/build-apps.yml",
+        "scripts/release/release.mjs",
+        "tests/policyGate241A1.test.ts"
+      ],
+      "notes": "Enforced at publication and promotion by the release controller and CI. Merge-time enforcement needs the owner settings in REPOSITORY_PROTECTION.md; until then protected changes are detected and listed, not prevented."
+    },
+    {
+      "id": "A1-S4",
+      "title": "Separate development, independent review and promotion authority",
+      "source": "2.4.1A1 additional mandatory safeguards",
+      "stage": "2.4.1A1",
+      "baseline": "None before 5.1.8.",
+      "acceptance": "As written in the safeguard.",
+      "status": "blocked",
+      "evidence": [
+        "docs/development-program/REPOSITORY_PROTECTION.md",
+        ".github/workflows/promote-verified.yml"
+      ],
+      "notes": "Blocked on owner action: the only repository credential is the owner administrator account the AI developer uses. The promotion workflow and the gate fail closed until a separate developer identity and the verified-promotion environment exist."
+    },
+    {
+      "id": "A1-S5",
+      "title": "Tamper-evident approvals and exceptions",
+      "source": "2.4.1A1 additional mandatory safeguards",
+      "stage": "2.4.1A1",
+      "baseline": "None before 5.1.8.",
+      "acceptance": "As written in the safeguard.",
+      "status": "implemented",
+      "evidence": [
+        "scripts/policy/capability-gate.mjs",
+        "release/baselines/retirements.json",
+        "tests/policyGate241A1.test.ts"
+      ],
+      "notes": "Only GitHub-recorded environment reviews count; no approval exists yet."
+    },
+    {
+      "id": "A1-S6",
+      "title": "Safe concurrent development",
+      "source": "2.4.1A1 additional mandatory safeguards",
+      "stage": "2.4.1A1",
+      "baseline": "None before 5.1.8.",
+      "acceptance": "As written in the safeguard.",
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/TRUST_BOUNDARY.md",
+        "AGENTS.md"
+      ],
+      "notes": "One developer at a time on main, as AGENTS.md requires."
+    },
+    {
+      "id": "A1-S7",
+      "title": "Protected critical-workflow inventory and initial fail-closed tests",
+      "source": "2.4.1A1 additional mandatory safeguards",
+      "stage": "2.4.1A1",
+      "baseline": "None before 5.1.8.",
+      "acceptance": "As written in the safeguard.",
+      "status": "verified",
+      "evidence": [
+        "release/policy/critical-workflows.json",
+        "tests/policyGate241A1.test.ts"
+      ],
+      "notes": "Negative controls: tampered baseline, missing gate, stale evidence, forged approval, unauthorized policy change."
+    },
+    {
+      "id": "A1-S8",
+      "title": "Architecture change control and incident procedure",
+      "source": "2.4.1A1 additional mandatory safeguards",
+      "stage": "2.4.1A1",
+      "baseline": "None before 5.1.8.",
+      "acceptance": "As written in the safeguard.",
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/TRUST_BOUNDARY.md"
+      ],
+      "notes": "Core invariants and evidence locations listed; later stages extend them."
+    },
+    {
+      "id": "OWNER-FIX-01",
+      "title": "Phone Today pinned header and scrolled-content bleed",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        "tests/overlayPolicy241A1.test.ts",
+        "docs/development-program/OVERLAY_POLICY.md"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "OWNER-FIX-02",
+      "title": "Keyboard-aware suggestion lists replace native datalists",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        "tests/keyboardSelectors241A1.test.tsx",
+        "tests/keyboardReveal241A1.test.ts",
+        "docs/development-program/INPUT_CONTROLS.md"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "OWNER-FIX-03",
+      "title": "One notification manager with exact batch undo",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        "tests/toastManager241A1.test.ts",
+        "tests/scopedUndo241A1.test.ts",
+        "tests/toastIntegration241A1.test.tsx",
+        "docs/development-program/IN_APP_NOTIFICATIONS.md"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "OWNER-FIX-04",
+      "title": "Independent alarm pins",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        "tests/alarmPins241A1.test.tsx",
+        "docs/development-program/ALARM_PINS_AND_TIME_BAR.md"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "OWNER-FIX-05",
+      "title": "Native pinned alarm notifications",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        "tests/alarmPins241A1.test.tsx",
+        "docs/development-program/ALARM_PINS_AND_TIME_BAR.md"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "OWNER-FIX-06",
+      "title": "Conditional Time Suite bar",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        "tests/alarmPins241A1.test.tsx",
+        "docs/development-program/ALARM_PINS_AND_TIME_BAR.md"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "OWNER-FIX-07",
+      "title": "Time Suite bar settings and overflow",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        "tests/alarmPins241A1.test.tsx",
+        "docs/development-program/ALARM_PINS_AND_TIME_BAR.md"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "OWNER-FIX-08",
+      "title": "Application-wide interaction audit",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        "scripts/interaction-audit.mjs",
+        "scripts/lib/workflowProbe.mjs",
+        "tests/interactionAuditMatrix241A1.test.ts",
+        "docs/development-program/INTERACTION_COVERAGE.md"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "OWNER-FIX-09",
+      "title": "Defect inventory and correction of audit findings",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        "docs/development-program/DEFECT_INVENTORY.md",
+        "tests/choreRoomUndo241A1.test.tsx",
+        "tests/keyboardReveal241A1.test.ts",
+        "tests/learningCardMessage241A1.test.tsx"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "OWNER-FIX-10",
+      "title": "Shared overlay and sticky policy",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        "src/styles/layers.css",
+        "src/core/shellInsets.ts",
+        "docs/development-program/OVERLAY_POLICY.md"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "OWNER-FIX-11",
+      "title": "Interaction audit gate in CI",
+      "source": "Owner supplemental A1 message",
+      "stage": "2.4.1A1",
+      "baseline": "Defect or gap in 5.1.7.",
+      "acceptance": "Corrected, regression-tested and audited; physical-device confirmation is the owner's step.",
+      "status": "verified",
+      "evidence": [
+        ".github/workflows/build-apps.yml",
+        "scripts/interaction-audit.mjs"
+      ],
+      "notes": "Automated and emulated verification; owner physical-device testing pending."
+    },
+    {
+      "id": "COMMON-01",
+      "title": "Repository and development program",
+      "source": "Original 2.4.1A, section 1",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/DEVELOPMENT_HANDOFF.md"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "COMMON-02",
+      "title": "Primary owner requirements",
+      "source": "Original 2.4.1A, section 2",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/DEFECT_INVENTORY.md"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "COMMON-42",
+      "title": "Performance requirements",
+      "source": "Original 2.4.1A, section 42",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+    },
+    {
+      "id": "COMMON-43",
+      "title": "Accessibility requirements",
+      "source": "Original 2.4.1A, section 43",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "implemented",
+      "evidence": [
+        "tests/accessibilityNotifications23.test.tsx"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "COMMON-44",
+      "title": "Preserve all existing functionality",
+      "source": "Original 2.4.1A, section 44",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "verified",
+      "evidence": [
+        "release/baselines/manifests/5.1.7.json",
+        "scripts/policy/policy-gate.mjs"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "COMMON-45",
+      "title": "Data, security and privacy requirements",
+      "source": "Original 2.4.1A, section 45",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "implemented",
+      "evidence": [
+        "tests/credentialProtection.test.ts",
+        "docs/development-program/CREDENTIAL_STORAGE.md"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "COMMON-46",
+      "title": "Complete local verification",
+      "source": "Original 2.4.1A, section 46",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+    },
+    {
+      "id": "COMMON-47",
+      "title": "Packaged Android 17 acceptance",
+      "source": "Original 2.4.1A, section 47",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+    },
+    {
+      "id": "COMMON-48",
+      "title": "Packaged Windows 11 acceptance",
+      "source": "Original 2.4.1A, section 48",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+    },
+    {
+      "id": "COMMON-49",
+      "title": "Release Planaday 5.1.8",
+      "source": "Original 2.4.1A, section 49",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+    },
+    {
+      "id": "COMMON-50",
+      "title": "Live in-app upgrade verification",
+      "source": "Original 2.4.1A, section 50",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+    },
+    {
+      "id": "COMMON-51",
+      "title": "Final records and post-release CI",
+      "source": "Original 2.4.1A, section 51",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+    },
+    {
+      "id": "COMMON-52",
+      "title": "Required durable documentation",
+      "source": "Original 2.4.1A, section 52",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/DEVELOPMENT_HANDOFF.md"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "COMMON-53",
+      "title": "Final comprehensive report",
+      "source": "Original 2.4.1A, section 53",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+    },
+    {
+      "id": "COMMON-54",
+      "title": "Usage limit and handoff policy",
+      "source": "Original 2.4.1A, section 54",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/DEVELOPMENT_HANDOFF.md"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "COMMON-55",
+      "title": "Future prompt boundaries",
+      "source": "Original 2.4.1A, section 55",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/PROMPT_INDEX.md"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "COMMON-56",
+      "title": "Non-negotiable requirements",
+      "source": "Original 2.4.1A, section 56",
+      "stage": "Every stage",
+      "baseline": "Existing obligations.",
+      "acceptance": "As written; cumulative in every stage.",
+      "status": "implemented",
+      "evidence": [
+        "AGENTS.md"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "LEGACY-310",
+      "title": "310 legacy redesign combinations",
+      "source": "Prompt 2.4.1 redesign coverage",
+      "stage": "2.4.2–2.4.9",
+      "baseline": "Tracked in redesignCoverage.ts",
+      "acceptance": "Tracked independently; not completed in A1.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [
+        "src/core/registry/redesignCoverage.ts",
+        "docs/development-program/UI_REDESIGN_LEDGER.md"
+      ],
+      "notes": ""
+    }
+  ]
+}

@@ -53,6 +53,7 @@
       "Planaday-{version}-Windows-x64-Portable.exe",
       "android-build-info.txt",
       "docker-image.txt",
+      "capability-manifest.json",
       "provenance.json",
       "SHA256SUMS.txt"
     ],

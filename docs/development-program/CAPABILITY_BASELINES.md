@@ -1,0 +1,136 @@
+# Capability baselines
+
+**Introduced:** Prompt 2.4.1A1 (release 5.1.8), Checkpoints A and G
+**Tools:** [`scripts/policy/capability-manifest.ts`](../../scripts/policy/capability-manifest.ts) · [`scripts/policy/baseline.mjs`](../../scripts/policy/baseline.mjs) · [`scripts/policy/capability-gate.mjs`](../../scripts/policy/capability-gate.mjs) · [`scripts/policy/policy-gate.mjs`](../../scripts/policy/policy-gate.mjs)
+**Records:** [`release/baselines/index.json`](../../release/baselines/index.json) · [`release/baselines/manifests/`](../../release/baselines/manifests/) · [`release/baselines/retirements.json`](../../release/baselines/retirements.json)
+**Guards:** [`tests/policyGate241A1.test.ts`](../../tests/policyGate241A1.test.ts) · CI job `capability-gate` in [`build-apps.yml`](../../.github/workflows/build-apps.yml)
+**Related:** [Trust boundary](TRUST_BOUNDARY.md) · [Repository protection](REPOSITORY_PROTECTION.md) · [Requirements matrix](REQUIREMENTS_MATRIX.md) · [Registry inventory](REGISTRY_INVENTORY.md) · [Interaction coverage](INTERACTION_COVERAGE.md)
+
+A release must not lose a capability that an earlier verified release had, unless the removal is an authorized retirement. A candidate must also never be able to rewrite the record it is compared with. This record describes how both rules are enforced.
+
+## 1. The capability manifest
+
+`npx tsx scripts/policy/capability-manifest.ts [--root <dir>] [--commit <sha>] [--tag <tag>] [--out <file>]` imports the application's own registries and writes one deterministic JSON document. The output is sorted and has no timestamps. Generating it again from the same source gives the same bytes.
+
+| Section | Source | What an entry is |
+| --- | --- | --- |
+| `release` | `package.json`, arguments | Version, tag and source commit |
+| `platforms` | `release/release-config.json`, `scripts/configure-android.mjs` | Android application ID, SDK levels, declared and forbidden permissions; Windows architecture and storage origin; server image and sync protocol |
+| `presentations` | `presentationMode.ts` | Each presentation mode and whether it is delivered |
+| `modules` | `layoutModules.ts` plus the registries below | Each module with its views and its sub-capabilities: actions, settings, widgets, surfaces and nested workflows |
+| `views` | `phoneModeMatrix.ts` | Each routed view and its Phone presentation |
+| `actions`, `settings`, `widgets`, `surfaces` | The action, settings, widget and module-surface registries | One entry per stable ID, with its owning module |
+| `settingsCenterCategories`, `settingsContainers` | Settings Center registries | Categories and placement containers |
+| `nested` | `scripts/lib/nestedInventory.mjs` | Every dialog, sheet, confirmation, form, tab and registered action inside each view |
+| `recordTypes` | `src/core/types.ts` | Every stored record type |
+| `databaseVersions` | `src/core/db.ts` | Every schema version (migrations are never removed) |
+| `criticalWorkflows` | [`release/policy/critical-workflows.json`](../../release/policy/critical-workflows.json) | The protected critical workflows and their tests |
+| `tests`, `workflows` | `tests/`, `.github/workflows/` | Each test file and CI workflow with its SHA-256 |
+| `documentation` | `docs/` (the private folder excluded) | Each document |
+| `retirements` | `release/baselines/retirements.json` | Authorized retirements in force |
+
+Every registry entry carries a `revision`: the first 16 hex digits of the SHA-256 of its canonical definition. A comparison can then tell a removed capability (a failure) from a changed one (listed for review).
+
+Counts for the 5.1.7 baseline: 7 presentations, 59 modules, 62 views, 55 actions, 124 settings, 19 widgets, 44 surfaces, 23 Settings Center categories, 10 containers, 441 nested pieces, 100 record types, 3 database versions, 16 Android permissions, 136 test files and 4 workflows. The 5.1.8 source adds the action `time.pinnedAlarms`, the setting `time_suite.bar`, the four nested `time.pinnedAlarms` actions and the A1 tests, and removes nothing.
+
+The registries contain, for example, Music as separate capabilities (play and pause, next, previous, search, shuffle, the audio settings, the Now Playing widget and 28 nested Music workflows), not as one feature. Capabilities that no registry names yet, such as artist shuffle, album shuffle, ratings and offline downloads, are tracked by their tests through the `media-playback` critical workflow. Stage A2's feature registry will give each of them its own ID.
+
+## 2. Recorded baselines
+
+`node scripts/policy/baseline.mjs record --tag vX.Y.Z-rc.N` records a published release:
+
+1. It refuses a version that already has a baseline.
+2. It downloads the release's `SHA256SUMS.txt` without signing in. A release that is not published gets no baseline.
+3. It extracts the tag's exact source with `git archive` (no line-ending conversion) into a temporary folder. It uses neither a worktree nor a second checkout.
+4. It generates the manifest there and stores it under `release/baselines/manifests/<version>.json`.
+5. It appends an index entry binding the manifest to:
+   - the tag and source commit;
+   - the manifest's SHA-256;
+   - the SHA-256 of the published `SHA256SUMS.txt` and every asset digest it lists;
+   - the SHA-256 of the generator used.
+
+`.gitattributes` keeps these files byte-exact on every platform.
+
+`node scripts/policy/baseline.mjs verify [--regenerate]` checks:
+
+- every recorded hash;
+- that each tag still points to its recorded commit;
+- that each published `SHA256SUMS.txt` is unchanged;
+- with `--regenerate`, that the manifest is reproduced byte for byte from the tag. A changed generator is reported as "not comparable", never as a pass.
+
+The CI job `capability-gate` runs `verify` on every push.
+
+### The 5.1.7 baseline (initial, recorded 2026-12-07)
+
+| Field | Value |
+| --- | --- |
+| Tag | `v5.1.7-rc.1` |
+| Source commit | `3b1353c51513deed86168100913abe6017a2a6b5` |
+| Manifest SHA-256 | `b2945d493645beec782033477caf22a5e75a385d97298395bd203fc4c0cd2ba3` |
+| Published `SHA256SUMS.txt` SHA-256 | `e011d6454b74ad3e1624e8eefdc29ee6ee065c9f4eaa896b30fbee7d0676278f` |
+| Android APK (version code 5242) | `adb5ec99bca3e8504fd0b9781f520bcf4c28255dcab1b9f954ae5cc4ead96f95` |
+| Windows portable | `d4c57278d02d43f9114940d43c42c5a8780868ec8f26506bfcef3a400587a858` |
+| Verified channel | 5.1.7, sequence 13 |
+| Regeneration | Reproduced byte for byte from the tag (`baseline.mjs verify --regenerate`) |
+
+## 3. Integrity: a candidate cannot redefine its own baseline
+
+- **Append-only, judged by the trusted copy.** The policy gate reads `index.json` from the last Verified release's tag and from the candidate. Every trusted entry must be present and byte-identical in the candidate. A candidate may add entries only for versions before its own, so a release never records its own baseline. Every manifest must match its hash and name its own release.
+- **Bound to immutable release evidence.** Each entry carries the published checksums and asset digests of its release, and the source commit of its tag. A moved tag or a replaced release file is reported by `verify`.
+- **Trusted code.** The comparison rules (`capability-gate.mjs`), the generator and the policy files are loaded from the Verified release, not from the candidate ([trust boundary](TRUST_BOUNDARY.md)).
+- **Release-associated copy.** From 5.1.8 on, `npm run release:assemble` adds the candidate's own manifest to the release as `capability-manifest.json`. It is listed in `SHA256SUMS.txt` and described (with its SHA-256) in `provenance.json`. `release:verify` checks it against the tag commit. No new signing key was introduced. The signed Verified channel already binds the release's checksums.
+
+## 4. Comparisons
+
+The gate compares every candidate with:
+
+1. **The Verified release's baseline.** The release the signed channel names; 5.1.7 today.
+2. **The cumulative inventory.** The union of every recorded baseline, so a capability lost in any earlier release still fails.
+3. **The original requirements.** These are the [requirements matrix](REQUIREMENTS_MATRIX.md), checked by `tests/requirementsMatrix241A1.test.ts`.
+
+The following fail unless a retirement covers them:
+
+- a removed ID, in any category;
+- a delivered presentation that is no longer delivered;
+- a removed Android permission;
+- a removed database version;
+- a removed test file or workflow.
+
+These always fail:
+
+- a changed Android application ID;
+- a changed Windows storage origin;
+- a changed server image.
+
+Nested pieces whose key comes from their position in a file (`MusicView-confirm-1`) are compared as counts per file and kind. Adding a dialog earlier in a file renumbers the later ones without failing, while losing one fails.
+
+Changed definitions, new permissions and additions are listed for review and do not fail.
+
+## 5. Retirements and historical reconciliation
+
+A capability is retired by an entry in `retirements.json`. Each entry needs:
+
+- the requirement IDs it concerns;
+- a rationale;
+- a scope;
+- an expiry;
+- compensating controls;
+- an approval that GitHub recorded on the `verified-promotion` environment, by a trusted approver who did not implement the change.
+
+The checks are in `verifyException` in `capability-gate.mjs`. Data loss, secret exposure, unsigned releases and unknown regressions can never be retired or waived. Entries are never edited or removed, and the gate fails when one disappears. There are no retirements.
+
+Historical status before 5.1.7 is reconciled from release records and tests, not from manifests:
+
+- **Confirmed by tests and records:** every capability with a passing guard in the full suite and in the 5.1.7 checkpoint (`release/checkpoints/5.1.7.json`). Every one of the 136 test files of 5.1.7 is still present in 5.1.8.
+- **Confirmed preserved from 5.1.7 to 5.1.8:** every ID in the 5.1.7 manifest (comparison above: 0 removed).
+- **Unknown:** the exact inventory of releases before 5.1.7, which had no manifest. Their behavior is known only through the tests that existed then and still pass. This gap is recorded, not treated as success.
+- **Potentially lost or partial:** none found by the A1 audits. The interaction audit's defects are listed in the [defect inventory](DEFECT_INVENTORY.md).
+
+## 6. Recording the next baseline
+
+After a release is published, verified and promoted:
+
+1. Run `node scripts/policy/baseline.mjs record --tag v<version>-rc.<n>`.
+2. Commit the new manifest and index entry with the release records.
+
+The next candidate is then compared with it. Never record a baseline for an unpublished version, and never edit an existing entry.

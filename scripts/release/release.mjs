@@ -9,16 +9,18 @@
 //   npm run release:start -- --publish-image               publish the accepted, verified Docker image
 //   npm run release:wait -- --run <id>                     one blocking watch of a run (no repeated polling)
 //   npm run release:assemble -- --native-run <id> --docker-run <id> --prompt <n> --out <dir>
-//                                                          build the six release assets from the runs, checked
+//                                                          build the release assets from the runs, checked
 //   npm run release:publish -- --dir <dir> --notes-file <md> [--dry-run]
 //   npm run release:verify -- --tag vX.Y.Z-rc.N           download every asset without signing in and cross-check
 //   npm run release:promote -- --tag vX.Y.Z-rc.N [--dry-run-only]
 //                                                          verified channel: workflow dry run, then the real run
 //   npm run release:checkpoint [-- --version X.Y.Z]        write release/checkpoints/<version>.json for a handoff
 //
-// Owner policy (Prompt 1.12, 2026-12-04): a published release that passed every mandatory engineering gate (automated,
-// security, packaged application and applicable integration verification, plus the fail-closed Docker gate) is promoted
-// to the existing verified channel without a separate owner approval. The owner's physical-device testing follows
+// Owner policy (Prompt 1.12, 2026-12-04, amended by Prompt 2.4.1A1): a published release that passed every mandatory
+// engineering gate (automated, security, packaged application and applicable integration verification, plus the
+// fail-closed Docker gate) is promoted to the existing verified channel. Since 2.4.1A1 the real promotion also needs an
+// independent approval that GitHub records on the verified-promotion environment, and the policy gate
+// (scripts/policy/policy-gate.mjs) judges publication and promotion with the last Verified release's own checks. The owner's physical-device testing follows
 // publication and is stated as pending in the release notes and the signed manifest until it has happened. Promotion
 // runs only through the Promote Verified Update Channel workflow, dry run first. A defective release is never moved or
 // replaced: revert the defect and publish a higher, corrective version. Nothing here deploys to a server, moves
@@ -31,6 +33,7 @@ import path from 'node:path';
 import { registryDigest, ROOT } from './preflight.mjs';
 import { acceptancePath, recordAcceptance, verifyAcceptance } from './acceptance.mjs';
 import { APP_VERSION, RELEASE_TAG, milestoneBatchProblem } from './version-policy.mjs';
+import { manifestForSource } from '../policy/baseline.mjs';
 import { compareVersions } from '../ci/docker-verification.mjs';
 import { ANDROID_CERT_SHA256, manifestFromChannel, parseKeyValue, parseSha256Sums, readChannelInput } from './verified-channel.mjs';
 
@@ -184,7 +187,11 @@ function download(runId, name, dir) {
   return files;
 }
 
-/** Build the six release assets from a signed native run and a Docker publish run, checking every identity. */
+/**
+ * Build the release assets from a signed native run and a Docker publish run, checking every identity. Since
+ * Prompt 2.4.1A1 the assets include capability-manifest.json, the capability manifest of the exact source commit
+ * (Checkpoint G); it is listed in SHA256SUMS.txt and described in provenance.json.
+ */
 export async function assemble({ nativeRun, dockerRun, prompt, out, tag: wantedTag }) {
   if (!nativeRun || !dockerRun || !prompt || !out) fail('Pass --native-run, --docker-run, --prompt and --out.');
   const native = runInfo(nativeRun);
@@ -257,6 +264,11 @@ export async function assemble({ nativeRun, dockerRun, prompt, out, tag: wantedT
       docker: { image: `${IMAGE}@${versionDigest}`, versionTag: `${IMAGE}:${version}`, commitTag: `${IMAGE}:sha-${short}`, digest: versionDigest, platform,
         isolatedChecks: checks, anonymousPullVerified: true, latestModified: false, workflowRun: dockerRunUrl },
     };
+    const { bytes: capabilities } = manifestForSource({ commit: source, tag });
+    const capabilityManifest = JSON.parse(capabilities.toString('utf8'));
+    if (capabilityManifest.release.version !== version) fail(`The source of ${source} has the capability manifest of ${capabilityManifest.release.version}.`);
+    files.set('capability-manifest.json', capabilities);
+    provenance.capabilityManifest = { file: 'capability-manifest.json', sha256: sha256(capabilities), format: capabilityManifest.format, formatVersion: capabilityManifest.formatVersion };
     files.set('provenance.json', Buffer.from(`${JSON.stringify(provenance, null, 2)}\n`));
     files.set('SHA256SUMS.txt', Buffer.from([...files].map(([name, bytes]) => `${sha256(bytes)}  ${name}\n`).join('')));
     fs.mkdirSync(out, { recursive: true });
@@ -292,6 +304,12 @@ export async function verifyPublication({ tag }) {
   if (sha256(files.get(apkName) ?? fail(`The release has no ${apkName}.`)) !== provenance.android.sha256) fail('provenance.json does not describe the APK.');
   const exeName = fileName(config.windows.releaseFile, { version });
   if (sha256(files.get(exeName) ?? fail(`The release has no ${exeName}.`)) !== provenance.windows.sha256) fail('provenance.json does not describe the Windows program.');
+  if (provenance.capabilityManifest) {
+    const manifest = files.get(provenance.capabilityManifest.file) ?? fail('The release has no capability manifest.');
+    if (sha256(manifest) !== provenance.capabilityManifest.sha256) fail('provenance.json does not describe the capability manifest.');
+    const parsed = JSON.parse(manifest.toString('utf8'));
+    if (parsed.release?.sourceCommit !== tagCommit || parsed.release?.version !== version) fail('The capability manifest names another commit or version.');
+  }
   const digest = image.PLANADAY_IMAGE?.split('@')[1];
   if (digest !== provenance.docker.digest) fail('docker-image.txt and provenance.json name different images.');
   const versionDigest = await registryDigest(IMAGE, version);
@@ -366,6 +384,8 @@ export async function promote({ tag, dryRunOnly = false }) {
   const before = await channelState();
   if (before.version === version) { console.log(`The verified channel already names ${version} (sequence ${before.sequence}). Nothing to do.`); return; }
   for (const dry of dryRunOnly ? [true] : [true, false]) {
+    // Prompt 2.4.1A1: no real promotion while GitHub cannot enforce an independent approval of it.
+    if (!dry) await policyGate(published.source, 'promote');
     const at = Date.now();
     sh('gh', ['workflow', 'run', PROMOTE_WORKFLOW, '--repo', REPO, '--ref', 'main', '-f', `tag=${tag}`, '-f', `dry_run=${dry}`]);
     const id = await dispatchedRun(at);
@@ -375,6 +395,19 @@ export async function promote({ tag, dryRunOnly = false }) {
   }
   if (dryRunOnly) { console.log('Dry run succeeded. Nothing was published.'); return; }
   console.log(`Promoted ${tag}. The workflow verified the published channel and :verified anonymously. Next: npm run release:checkpoint.`);
+}
+
+/** Run the trusted policy gate; stop with its failures, blockers and the owner actions they need. */
+async function policyGate(candidate, mode) {
+  const { runGate } = await import('../policy/policy-gate.mjs');
+  const report = await runGate({ candidate, mode });
+  for (const item of report.reviewRequired ?? []) console.log(`Independent review required in the promotion run: ${item}`);
+  const problems = [...report.failures, ...report.blockers];
+  if (problems.length) {
+    const actions = report.ownerActions.length ? `\nOwner actions:\n - ${report.ownerActions.join('\n - ')}` : '';
+    fail(`The policy gate (${mode}) stopped here:\n - ${problems.join('\n - ')}${actions}`);
+  }
+  console.log(`Policy gate (${mode}) passed for ${candidate.slice(0, 12)} against ${report.trusted.ref}.`);
 }
 
 async function main() {
@@ -422,6 +455,8 @@ async function main() {
     if (TAG_PATTERN.exec(provenance.tag)?.[1] !== provenance.version) fail('The release tag must match the application version.');
     const tags = ghJson('api', '--paginate', '--slurp', `repos/${REPO}/tags?per_page=100`).flat().map(t => t.name);
     if (tags.some(tag => RELEASE_TAG.exec(tag)?.[1] === provenance.version)) fail(`Version ${provenance.version} already has a Git tag. Versions are never reused.`);
+    // Prompt 2.4.1A1: the trusted policy gate, with CI evidence read from GitHub for the exact source commit.
+    await policyGate(provenance.sourceCommit, 'release');
     const assets = fs.readFileSync(path.join(dir, 'SHA256SUMS.txt'), 'utf8').trim().split('\n').map(l => l.split(/\s+/)[1]);
     const args = ['release', 'create', provenance.tag, '--repo', REPO, '--target', provenance.sourceCommit, '--prerelease', '--title', opts.title ?? `Planaday ${provenance.version}`,
       '--notes-file', notes, ...assets.map(a => path.join(dir, a)), path.join(dir, 'SHA256SUMS.txt')];

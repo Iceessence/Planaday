@@ -10,6 +10,11 @@ name: Promote Verified Update Channel
 #   3. upload the signed document as a checkpoint artifact          6. verify both moving references anonymously
 #   7. attach the signed document to the release as planaday-verified-channel-<sequence>.json (added, never replaced)
 # Promoting a release that both channels already name changes nothing and only completes a missing step 7.
+#
+# Prompt 2.4.1A1 (safeguard 4): a real promotion (a tag, dry_run false) first needs an independent approval that GitHub
+# records and enforces on the "verified-promotion" environment. The approval-policy job fails closed when that
+# environment is missing, has no required reviewer, allows self-review or lets administrators bypass it (a job that
+# names a missing environment would otherwise create it unprotected). Dry runs and the weekly refresh need no approval.
 on:
   workflow_dispatch:
     inputs:
@@ -46,7 +51,58 @@ env:
   DOCKER_WORKFLOW: "Build and Publish Dayplana Docker Image"
 
 jobs:
+  approval-policy:
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require a protected approval environment
+        env:
+          ENVIRONMENT: verified-promotion
+        run: |
+          set -euo pipefail
+          # Public repository: read without credentials, so the check cannot be satisfied by a token's own rights.
+          if ! curl -fsSL "https://api.github.com/repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT" -o env.json; then
+            echo "::error::The $ENVIRONMENT environment does not exist. The owner must create it with a required reviewer, Prevent self-review on and administrator bypass off (docs/development-program/REPOSITORY_PROTECTION.md)."
+            exit 1
+          fi
+          node -e '
+            const e = require("./env.json");
+            const rule = (e.protection_rules || []).find(r => r.type === "required_reviewers");
+            const reviewers = (rule && rule.reviewers || []).map(r => r.reviewer && (r.reviewer.login || r.reviewer.slug)).filter(Boolean);
+            const problems = [];
+            if (!reviewers.length) problems.push("no required reviewer");
+            if (!rule || rule.prevent_self_review !== true) problems.push("self-review is allowed");
+            if (e.can_admins_bypass !== false) problems.push("administrators can bypass the protection rules");
+            if (problems.length) { console.log("::error::" + process.env.ENVIRONMENT + ": " + problems.join("; ")); process.exit(1); }
+            console.log("Required reviewers: " + reviewers.join(", ") + "; self-review prevented; no administrator bypass.");
+          '
+
+  independent-approval:
+    needs: approval-policy
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # GitHub holds this job until a required reviewer who did not start the run approves it.
+    environment: verified-promotion
+    steps:
+      - name: Record the approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" -o approvals.json
+          node -e '
+            const list = require("./approvals.json");
+            for (const a of list) console.log("Approved by " + (a.user && a.user.login) + " (" + a.state + ") for " + (a.environments || []).map(e => e.name).join(", ") + ": " + (a.comment || ""));
+            if (!list.some(a => a.state === "approved")) { console.log("::error::No recorded approval."); process.exit(1); }
+          '
+          echo "Run started by $GITHUB_ACTOR (${{ github.sha }})."
+
   promote:
+    needs: [approval-policy, independent-approval]
+    # A real promotion runs only after the recorded approval; dry runs and the weekly refresh skip both approval jobs.
+    if: always() && (needs.independent-approval.result == 'success' || (needs.approval-policy.result == 'skipped' && needs.independent-approval.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

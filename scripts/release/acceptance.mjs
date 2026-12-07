@@ -20,7 +20,8 @@ export function validateAcceptance(record, { version, source, native, docker }) 
     String(record.native?.run) === String(native) && String(record.docker?.run) === String(docker),
   'Acceptance must name the exact source, version and workflow runs being published.');
   const promptProblem = milestoneBatchProblem(config.versioning, version, record.prompt);
-  requireCheck(typeof record.prompt === 'string' && /^\d{1,2}(?:\.\d{1,2})*(?:[A-Z]|-[A-Z]\d{1,2})?$/.test(record.prompt) && !promptProblem,
+  // A prompt ID: 1.10G, 2.4-F1, or a protection assignment such as 2.4.1A1 to 2.4.1A11 (Prompt 2.4.1A1).
+  requireCheck(typeof record.prompt === 'string' && /^\d{1,2}(?:\.\d{1,2})*(?:[A-Z]\d{0,2}|-[A-Z]\d{1,2})?$/.test(record.prompt) && !promptProblem,
     promptProblem ?? 'Acceptance must name the authorized prompt.');
   for (const platform of ['android', 'windows', 'integrations']) {
     const check = record.checks?.[platform];

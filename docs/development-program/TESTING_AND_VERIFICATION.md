@@ -367,6 +367,14 @@ Inspect [package.json](../../package.json) first. Applicable commands are `npm r
 
 **Runtime usability audit.** For any change to a view, a shell, an overlay or a style, run `npm run build:client`, then `npm run audit:interaction -- --out <report.json>`. Use `--configs` and `--views` to narrow a run while working, and `--concurrency` up to about a quarter of the logical processors. The full run (26 configurations, including the 12 workflow configurations) takes about 11 minutes locally at concurrency 8. CI runs it as three shards. It is browser evidence (headless Chrome with an emulated keyboard), not device evidence. What it covers and what it does not is in the [interaction coverage record](INTERACTION_COVERAGE.md). Record what it finds in the [defect inventory](DEFECT_INVENTORY.md).
 
+**Release policy gate.** From Prompt 2.4.1A1 (5.1.8), run these before a release and after changing anything in `release/policy/`, `release/baselines/` or a registry:
+
+- `npm run policy:baselines -- verify --regenerate` checks that every recorded capability baseline still matches its published release and regenerates from the tagged source.
+- `npm run policy:gate -- --candidate HEAD --mode report` compares the candidate's capabilities with the cumulative baseline and checks the requirement matrix, CI evidence and repository protection. It loads the gate from the release the signed Verified channel names, not from the candidate. Exit code 0 is pass, 1 is fail and 2 is blocked.
+- `npm run policy:requirements -- --check` confirms that [the requirements matrix](REQUIREMENTS_MATRIX.md) matches `release/policy/requirements.json`. Without `--check` it regenerates the matrix.
+
+The release commands run the gate themselves: `release:publish` in release mode and `release:promote` in promote mode. See [capability baselines](CAPABILITY_BASELINES.md), [trust boundary](TRUST_BOUNDARY.md) and [repository protection](REPOSITORY_PROTECTION.md).
+
 Reuse the installed tools on the owner's computer. No installation or permanent environment change is needed. Set these for one command or shell only.
 
 | Tool | Location or value |
