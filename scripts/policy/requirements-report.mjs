@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Prompt 2.4.1A1 (safeguard 2): renders release/policy/requirements.json as docs/development-program/REQUIREMENTS_MATRIX.md.
 //
 //   node scripts/policy/requirements-report.mjs           write the Markdown record
