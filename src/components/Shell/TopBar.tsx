@@ -19,6 +19,7 @@ import { useApp, useSyncState } from '../../core/AppContext';
 import { formatConnectionIndicator } from '../../core/connectionManager';
 import { formatServerTestResult, prepareSyncAddressChange } from '../../core/sync';
 import { ModalDialog } from '../Common/ModalDialog';
+import { shellTopPartRef } from '../../core/shellInsets';
 import type { NavView } from '../../core/types';
 
 const VIEW_TITLES: Record<NavView, string> = {
@@ -182,7 +183,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({ onOpenNavigation, nav
 
   return (
     <>
-      <header className="dp-topbar">
+      <header className="dp-topbar" ref={shellTopPartRef('top')}>
         {/* Native-Style Mobile Header Left: Drawer Menu + Page Title */}
         <button
           type="button"

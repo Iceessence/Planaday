@@ -4,6 +4,7 @@ import './styles/tokens.css';
 import './styles/shell.css';
 import './styles/modules.css';
 import './styles/presentation.css';
+import './styles/layers.css';
 import './styles/print.css';
 import { activeLayoutPreview, installLayoutPreviewSandbox } from './core/layout/previewSandbox';
 import { prepareLayoutPreview, showLayoutPreviewBadge } from './core/layout/previewBoot';

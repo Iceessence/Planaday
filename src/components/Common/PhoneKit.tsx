@@ -15,7 +15,7 @@
 // useModuleSurface reads the user's choices for this module and presentation (preset, shown and hidden parts,
 // placement, order and spacing) from the module stage, so each Phone screen honours Module customization.
 
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronRight, MoreHorizontal, Search, X } from 'lucide-react';
 import { useModulePresentationContext } from '../../core/layout/modulePresentation';
 import type { LayoutModuleId } from '../../core/layout/layoutModules';
@@ -76,6 +76,52 @@ export function menuEntriesFor(surface: ModuleSurface, handlers: Record<string, 
   });
 }
 
+/**
+ * Prompt 2.4.1A1 (OWNER-FIX-01): a Phone toolbar with section tabs keeps only the tabs pinned while the list scrolls.
+ * The rows above the tabs (summary, actions, date navigation) scroll away with the page, because the toolbar sticks
+ * at a negative offset equal to their height (`--dp-pk-collapse`, read by src/styles/layers.css). Scrolling back up
+ * brings them back. A toolbar without tabs stays pinned whole: it is one row.
+ */
+export function phoneToolbarCollapse(header: HTMLElement): number {
+  const pinned = header.querySelector<HTMLElement>(':scope > [data-pk-pinned], :scope > .dp-pk-segments');
+  if (!pinned) return 0;
+  const paddingTop = Number.parseFloat(window.getComputedStyle(header).paddingTop) || 0;
+  return Math.max(0, Math.round(pinned.offsetTop - paddingTop));
+}
+
+/**
+ * Prompt 2.4.1A1 (OWNER-FIX-01): a pinned header collapses to its pinned row (`data-pk-pinned` or the section tabs) by
+ * sticking at a negative offset, so only that row stays on screen. It publishes `--dp-pk-collapse` on the header and,
+ * when `publishTo` is given, the height that stays pinned as `--dp-pinned-height` on that element, so nested sticky
+ * content can pin below it instead of under it.
+ */
+export function usePinnedCollapse(ref: React.RefObject<HTMLElement | null>, publishTo?: React.RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const header = ref.current;
+    if (!header) return;
+    let lastCollapse = -1;
+    let lastPinned = -1;
+    const update = () => {
+      const collapse = phoneToolbarCollapse(header);
+      if (collapse !== lastCollapse) {
+        lastCollapse = collapse;
+        header.style.setProperty('--dp-pk-collapse', `${collapse}px`);
+      }
+      const target = publishTo?.current;
+      const pinned = Math.max(0, Math.round(header.offsetHeight - collapse));
+      if (target && pinned !== lastPinned) {
+        lastPinned = pinned;
+        target.style.setProperty('--dp-pinned-height', `${pinned}px`);
+      }
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [ref, publishTo]);
+}
+
 export const PhoneToolbar: React.FC<{
   /** The module's name, for the accessible heading (the application bar shows it visibly). */
   title: string;
@@ -88,9 +134,11 @@ export const PhoneToolbar: React.FC<{
   children?: React.ReactNode;
 }> = ({ title, status, actions, menu, menuTitle, children }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  usePinnedCollapse(headerRef);
   const items = (menu ?? []).filter((item, index, list) => item !== 'separator' || (index > 0 && index < list.length - 1 && list[index - 1] !== 'separator'));
   return (
-    <header className="dp-pk-toolbar">
+    <header className="dp-pk-toolbar" ref={headerRef}>
       <h2 className="visually-hidden">{title}</h2>
       <div className="dp-pk-toolbar-row">
         <div className="dp-pk-status" aria-live="polite">{status}</div>

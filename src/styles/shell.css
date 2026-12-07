@@ -1117,3 +1117,16 @@ html, body, .dp-main-col { scroll-padding-top: calc(56px + env(safe-area-inset-t
   min-height: 44px;
   font-size: max(16px, 1rem);
 }
+
+/* Prompt 2.4.1A1 (OWNER-FIX-08): a split-pane list scrolls on its own only beside its detail pane. Shown alone on a phone,
+   it belongs to the page scroll, so there is no scroll box inside the scrolling page. */
+.dp-split-list-bounded {
+  max-height: 66dvh;
+  overflow-y: auto;
+}
+@media (max-width: 860px) {
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-split-list-bounded {
+    max-height: none;
+    overflow-y: visible;
+  }
+}

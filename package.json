@@ -14,6 +14,7 @@
     "inventory:inputs": "node scripts/input-inventory.mjs",
     "inventory:presentation": "node scripts/presentation-inventory.mjs",
     "redesign:gate": "tsx scripts/redesign-gate.ts",
+    "audit:interaction": "node scripts/interaction-audit.mjs --dist dist",
     "build:desktop-updater": "node scripts/build-desktop-updater.mjs",
     "preview": "vite preview",
     "start": "node dist-server/index.js",

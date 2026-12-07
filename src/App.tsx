@@ -21,6 +21,7 @@ import { OnboardingModal } from './components/Settings/OnboardingModal';
 import { RecordInspector } from './components/Common/RecordInspector';
 import { ModuleStage } from './components/Common/PhoneLayout';
 import { parseViewHash } from './core/phoneModeMatrix';
+import { shellTopPartRef } from './core/shellInsets';
 const TodaySpread = lazy(() => import('./modules/plan/TodaySpread').then((m) => ({ default: m.TodaySpread })));
 import { ZenSheetOverlay } from './modules/time/ZenSheetOverlay';
 const DecorCanvasOverlay = lazy(() => import('./components/Decor/DecorCanvas').then((m) => ({ default: m.DecorCanvasOverlay })));
@@ -188,7 +189,7 @@ const ShellFrame: React.FC = () => {
 
   // One module stage in every presentation, so a module's own layout and its drafts are the same in each shell.
   const main = (
-    <main id="dp-main-content" tabIndex={-1} className="dp-content">
+    <main id="dp-main-content" tabIndex={-1} className="dp-content" ref={shellTopPartRef('content')}>
       <ModuleBoundary key={`${activeView}:${activeCustomTabId ?? ''}`} area={`View: ${activeView}`} moduleLabel={moduleLabel(activeView)} actions={moduleActions}>
         <Suspense fallback={<div className="dp-card" role="status" style={{ padding: '1.5rem' }}>Loading Planaday studio…</div>}>
           <ModuleStage view={activeView}><ActiveWorkspaceStage /></ModuleStage>

@@ -246,7 +246,7 @@
   gap: 18px;
   align-items: start;
 }
-.dp-gm-sections { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 72px; }
+.dp-gm-sections { display: flex; flex-direction: column; gap: 4px; position: sticky; top: calc(var(--dp-sticky-top, 0px) + 12px); }
 .dp-gm-section {
   display: flex;
   align-items: center;
@@ -354,7 +354,7 @@
 
 .dp-gm-details {
   position: sticky;
-  top: 72px;
+  top: calc(var(--dp-sticky-top, 0px) + 12px);
   display: flex;
   flex-direction: column;
   gap: 10px;

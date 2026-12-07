@@ -1063,7 +1063,7 @@ export const NotesView: React.FC = () => {
       ) : (
         <div className={`dp-split-pane ${mobilePane === 'editor' ? 'mobile-show-detail' : 'mobile-show-list'}`}>
           {/* Unlimited Recursive Note Tree (§29) */}
-          <div className="dp-split-list dp-stack" style={{ gap: 5, maxHeight: '66dvh', overflowY: 'auto' }}>
+          <div className="dp-split-list dp-split-list-bounded dp-stack" style={{ gap: 5 }}>
             <div className="dp-between" style={{ fontSize: '0.75rem', padding: '0 2px', flexWrap: 'wrap', gap: 4 }}>
               <span className="dp-muted">Nested Hierarchy ({visibleNotes.length})</span>
               <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>

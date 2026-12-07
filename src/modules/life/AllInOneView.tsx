@@ -1,9 +1,10 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, ExternalLink, Layers } from 'lucide-react';
 import { useApp } from '../../core/AppContext';
 import { TodaySpread } from '../plan/TodaySpread';
 import { DecorCanvasOverlay } from '../../components/Decor/DecorCanvas';
 import type { ModuleId, NavView } from '../../core/types';
+import { usePinnedCollapse } from '../../components/Common/PhoneKit';
 
 const HomeDashboard = lazy(() => import('../plan/HomeDashboard').then((m) => ({ default: m.HomeDashboard })));
 const QuickGlanceView = lazy(() => import('../plan/QuickGlanceView').then((m) => ({ default: m.QuickGlanceView })));
@@ -58,6 +59,11 @@ interface ScrollSectionDef {
 export const AllInOneView: React.FC = () => {
   const { settings, isModuleEnabled, setActiveView, openCustomTab } = useApp();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // Prompt 2.4.1A1 (OWNER-FIX-01): the jump bar keeps only its section chips pinned, and embedded section toolbars pin
+  // below it instead of under it.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const jumpRef = useRef<HTMLDivElement>(null);
+  usePinnedCollapse(jumpRef, rootRef);
 
   const allSections: ScrollSectionDef[] = [
     { id: 'sec-today', view: 'today', label: 'Today Spread', render: () => <TodaySpread renderDecorOverlay={(k) => <DecorCanvasOverlay spreadKey={k} />} /> },
@@ -121,11 +127,8 @@ export const AllInOneView: React.FC = () => {
   };
 
   return (
-    <div className="dp-stack" style={{ gap: 20 }}>
-      <div
-        className="dp-card dp-stack dp-no-print"
-        style={{ position: 'sticky', top: 56, zIndex: 12, padding: 12, gap: 8 }}
-      >
+    <div className="dp-stack dp-aio" ref={rootRef} style={{ gap: 20 }}>
+      <div ref={jumpRef} className="dp-card dp-stack dp-no-print dp-aio-jump" style={{ padding: 12, gap: 8 }}>
         <div className="dp-between">
           <strong className="dp-row">
             <Layers size={16} /> All-in-One Scroll ({visibleSections.length} tabs on one page)
@@ -139,7 +142,7 @@ export const AllInOneView: React.FC = () => {
             </button>
           </div>
         </div>
-        <div className="dp-row" style={{ gap: 5, overflowX: 'auto', flexWrap: 'nowrap', paddingBottom: 2 }}>
+        <div className="dp-row" data-pk-pinned style={{ gap: 5, overflowX: 'auto', flexWrap: 'nowrap', paddingBottom: 2 }}>
           {visibleSections.map((s) => (
             <button
               key={s.id}
@@ -162,7 +165,7 @@ export const AllInOneView: React.FC = () => {
       {visibleSections.map((sec) => {
         const isClosed = (collapsed[sec.id] ?? (sec.id !== 'sec-today'));
         return (
-          <section key={sec.id} id={sec.id} style={{ scrollMarginTop: 148 }} className="dp-stack" data-aio-embedded={sec.id === 'sec-today' ? undefined : 'true'}>
+          <section key={sec.id} id={sec.id} className="dp-stack" data-aio-embedded={sec.id === 'sec-today' ? undefined : 'true'}>
             <div className="dp-between" style={{ padding: '4px 6px' }}>
               <button
                 type="button"

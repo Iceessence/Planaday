@@ -1,0 +1,87 @@
+/* Prompt 2.4.1A1 (OWNER-FIX-01, OWNER-FIX-10): the shared layer, sticky-offset and scroll-container policy.
+ *
+ * The rules are written down in docs/development-program/OVERLAY_POLICY.md. In short:
+ *
+ *  1. Layers are named, not escalated. Content stays below module sticky headers, which stay below the shell bars,
+ *     floating buttons, the in-app notification region and finally the platform top layer (<dialog>, popover), which
+ *     is how confirmations, sheets and the ringing alarm stay above everything without a z-index race.
+ *  2. Module sticky headers stick at `--dp-sticky-top` (measured in src/core/shellInsets.ts), never at a guessed
+ *     offset, so they sit directly under whatever part of the shell stays put in the current scroll model.
+ *  3. The module scroll container has no top padding. Sticky offsets are measured inside a scroll container's
+ *     padding, so padding there leaves a strip above every sticky header through which content scrolls visibly.
+ *  4. Decorations and controls positioned inside page content are contained in that page (`isolation: isolate`):
+ *     whatever z-index a sticker or a toolbar inside the page uses, it cannot paint over a sticky header.
+ *  5. Bottom clearance is reserved once: the shell bars by the content area, the floating action by the module stage.
+ */
+
+:root {
+  --dp-layer-raised: 1;
+  --dp-layer-sticky: 20;
+  --dp-layer-shell: 30;
+  --dp-layer-floating: 42;
+  --dp-layer-toast: 950;
+  --dp-sticky-top: 0px;
+}
+
+/* 3. No top padding on the scroll container; an in-flow spacer keeps the same resting gap. */
+main#dp-main-content {
+  padding-top: 0;
+}
+main#dp-main-content::before {
+  content: '';
+  display: block;
+  flex: none;
+  height: var(--dp-content-gap-top, var(--dp-space-4));
+}
+@media (max-width: 860px) {
+  :root:not([data-mobile-layout='desktop_zoom']) main#dp-main-content { --dp-content-gap-top: 10px; }
+}
+.dp-shell-computer[data-cs-density='compact'] main#dp-main-content { --dp-content-gap-top: 10px; }
+
+/* 4. Page decorations (Decor stickers, washi, ink and their toolbars) stay inside their page. */
+:is(.dp-paper-sheet, .dp-book-page):has(> .dp-decor-toolbar) {
+  isolation: isolate;
+}
+
+/* 2. Module-level sticky headers. */
+:root .dp-pk-toolbar {
+  /* PhoneToolbar sets --dp-pk-collapse to the height of the rows above its section tabs, so the summary and date rows
+     scroll away and only the tabs stay pinned. */
+  top: calc(var(--dp-sticky-top, 0px) - var(--dp-pk-collapse, 0px));
+  z-index: var(--dp-layer-sticky);
+}
+:root .dp-settings-subhead,
+:root .dp-center-sidebar,
+:root .dp-cmp-ag[data-arrangement='timeline'] .dp-cmp-ag-heading {
+  top: var(--dp-sticky-top, 0px);
+}
+:root .dp-mws-toolbar { top: var(--dp-sticky-top, 0px); }
+:root .dp-mws-panel { top: calc(var(--dp-sticky-top, 0px) + 56px); }
+:root :is(.dp-msh-sidebar, .dp-msh-panel) { top: calc(var(--dp-sticky-top, 0px) + 8px); }
+:root .dp-receipt-image-pane { top: calc(var(--dp-sticky-top, 0px) + 12px); }
+
+/* All-in-One: the jump bar keeps its section chips pinned; each embedded section pins its own toolbar below the jump bar
+   (rule 2) and is isolated (rule 4), so a section's sticky content cannot paint over the jump bar as the section leaves. */
+.dp-aio {
+  --dp-aio-sticky-base: var(--dp-sticky-top, 0px);
+}
+.dp-aio > .dp-aio-jump {
+  position: sticky;
+  top: calc(var(--dp-aio-sticky-base) - var(--dp-pk-collapse, 0px));
+  z-index: var(--dp-layer-sticky);
+}
+.dp-aio > section {
+  --dp-sticky-top: calc(var(--dp-aio-sticky-base) + var(--dp-pinned-height, 0px));
+  isolation: isolate;
+  scroll-margin-top: calc(var(--dp-sticky-top) + 8px);
+}
+
+/* Rule 5 — bottom clearance is reserved once. The shell bars (navigation, bottom mini player) are reserved by the content
+   area through the measured --dp-shell-bottom-inset or the content scroll model; the floating action's room is
+   reserved by the Phone module stage. With the bottom mini player, the content area scrolls above the bars, so when it
+   holds a Phone stage it adds only a small gap instead of a second floating-action room. */
+@media (max-width: 860px) {
+  :root:not([data-mobile-layout='desktop_zoom']) .dp-main-col:has(> .pos-bottom) > main#dp-main-content:has(.dp-module-stage[data-module-presentation='phone']) {
+    padding-bottom: var(--dp-space-2);
+  }
+}

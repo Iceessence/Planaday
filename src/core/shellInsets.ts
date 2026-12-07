@@ -56,6 +56,8 @@ export function refreshShellInsets(): ShellInsets {
   } else if (!document.documentElement.style.getPropertyValue('--dp-shell-bottom-inset')) {
     writeVariables(next);
   }
+  // The bottom player decides the scroll model (with it, <main> scrolls), so the top offsets follow every change here.
+  if (topElements.top || topElements.content) refreshShellTopInsets();
   return snapshot;
 }
 
@@ -111,9 +113,121 @@ export function useShellInsets(): ShellInsets {
   return useSyncExternalStore(subscribeShellInsets, getShellInsets, getShellInsets);
 }
 
+// Prompt 2.4.1A1 (OWNER-FIX-01, OWNER-FIX-10): the top of the shell, measured the same way.
+//
+// Planaday has two scroll models. With the bottom mini player (and in the Computer and Game Menu shells) the module
+// content `<main>` is the scroll container and the shell above it stays put; otherwise the document scrolls and only
+// the sticky top bar stays put. A module's own sticky header must stick just below whatever stays put, so every
+// module-level sticky offset reads `--dp-sticky-top` instead of assuming one model:
+//
+//   --dp-shell-top-height  height of the top bar while it is pinned (sticky or fixed), 0 otherwise
+//   --dp-sticky-top        where module sticky headers stick: 0 when <main> scrolls, the pinned top bar's height when
+//                          the document scrolls
+//
+// (5.1.7 used `top: 0` in Phone Today, so with the document scrolling the header slid under the top bar, and with
+// <main> scrolling a fixed 56 px offset in other headers left a strip of scrolled content showing above them.)
+
+export type ShellTopPart = 'top' | 'content';
+
+export interface ShellTopInsets {
+  topHeight: number;
+  stickyTop: number;
+  scroll: 'content' | 'document';
+}
+
+const topElements: Record<ShellTopPart, HTMLElement | null> = { top: null, content: null };
+let topSnapshot: ShellTopInsets = { topHeight: 0, stickyTop: 0, scroll: 'document' };
+const topListeners = new Set<() => void>();
+
+function contentScrolls(element: HTMLElement | null): boolean {
+  if (!element || !element.isConnected) return false;
+  return /^(auto|scroll|overlay)$/.test(window.getComputedStyle(element).overflowY);
+}
+
+function pinnedTopHeight(element: HTMLElement | null): number {
+  if (!element || !element.isConnected) return 0;
+  const style = window.getComputedStyle(element);
+  if (style.display === 'none' || (style.position !== 'sticky' && style.position !== 'fixed')) return 0;
+  return Math.max(0, Math.round(element.getBoundingClientRect().height * 10) / 10);
+}
+
+/** Measures the top bar and the scroll model again and publishes the result when it changed. */
+export function refreshShellTopInsets(): ShellTopInsets {
+  if (typeof document === 'undefined') return topSnapshot;
+  const scroll: ShellTopInsets['scroll'] = contentScrolls(topElements.content) ? 'content' : 'document';
+  // When <main> scrolls, the top bar sits above the scroll container, not over it.
+  const topHeight = pinnedTopHeight(topElements.top);
+  const next: ShellTopInsets = { topHeight, stickyTop: scroll === 'content' ? 0 : topHeight, scroll };
+  const root = document.documentElement;
+  const unwritten = !root.style.getPropertyValue('--dp-sticky-top');
+  if (unwritten || next.topHeight !== topSnapshot.topHeight || next.stickyTop !== topSnapshot.stickyTop || next.scroll !== topSnapshot.scroll) {
+    const changed = !unwritten || next.stickyTop !== topSnapshot.stickyTop || next.scroll !== topSnapshot.scroll;
+    topSnapshot = next;
+    root.style.setProperty('--dp-shell-top-height', `${next.topHeight}px`);
+    root.style.setProperty('--dp-sticky-top', `${next.stickyTop}px`);
+    root.dataset.shellScroll = next.scroll;
+    if (changed) for (const listener of topListeners) listener();
+  }
+  return topSnapshot;
+}
+
+let topObserver: ResizeObserver | null = null;
+
+/** Registers (or with null, removes) the top bar or the module content element. Use it as a callback ref. */
+export function registerShellTopPart(part: ShellTopPart, element: HTMLElement | null): void {
+  if (typeof document === 'undefined') return;
+  const previous = topElements[part];
+  if (previous === element) return;
+  if (previous) topObserver?.unobserve(previous);
+  topElements[part] = element;
+  if (element) {
+    if (!topObserver && typeof ResizeObserver !== 'undefined') topObserver = new ResizeObserver(() => refreshShellTopInsets());
+    topObserver?.observe(element);
+    ensureWindowListeners();
+  }
+  refreshShellTopInsets();
+}
+
+const topRefCache = new Map<ShellTopPart, (element: HTMLElement | null) => void>();
+
+/** A stable callback ref for the top bar or the module content element. */
+export function shellTopPartRef(part: ShellTopPart): (element: HTMLElement | null) => void {
+  let ref = topRefCache.get(part);
+  if (!ref) {
+    ref = (element: HTMLElement | null) => registerShellTopPart(part, element);
+    topRefCache.set(part, ref);
+  }
+  return ref;
+}
+
+export function getShellTopInsets(): ShellTopInsets {
+  return topSnapshot;
+}
+
+export function subscribeShellTopInsets(listener: () => void): () => void {
+  topListeners.add(listener);
+  return () => topListeners.delete(listener);
+}
+
+/** The measured top of the shell and the current scroll model. */
+export function useShellTopInsets(): ShellTopInsets {
+  return useSyncExternalStore(subscribeShellTopInsets, getShellTopInsets, getShellTopInsets);
+}
+
 export function __resetShellInsetsForTests(): void {
   observer?.disconnect();
   observer = null;
+  topObserver?.disconnect();
+  topObserver = null;
+  topElements.top = null;
+  topElements.content = null;
+  topSnapshot = { topHeight: 0, stickyTop: 0, scroll: 'document' };
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    root.style.removeProperty('--dp-shell-top-height');
+    root.style.removeProperty('--dp-sticky-top');
+    delete root.dataset.shellScroll;
+  }
   elements.nav = null;
   elements.player = null;
   snapshot = { navHeight: 0, playerHeight: 0, bottomInset: 0 };

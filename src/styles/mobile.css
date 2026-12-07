@@ -311,9 +311,8 @@ button.dp-list-row-main { cursor: pointer; }
   display: none;
 }
 
-.dp-module-stage[data-module-presentation='phone'] .dp-calendar-shell {
-  padding-bottom: calc(var(--dp-shell-bottom-inset, 72px) + 74px);
-}
+/* Prompt 2.4.1A1 (OWNER-FIX-01): the Phone calendar no longer adds its own bottom padding; the Phone module stage reserves
+   the floating action's room once (src/styles/layers.css, rule 5). */
 
 /* Prompt 2.1 (Checkpoint E): Google-Clock-style Alarm cards & scrollable subpanels. */
 .dp-alarm-card {
@@ -381,6 +380,4 @@ button.dp-list-row-main { cursor: pointer; }
   padding-inline-end: 2px;
 }
 
-.dp-module-stage[data-module-presentation='phone'] .dp-alarms-stage {
-  padding-bottom: calc(var(--dp-shell-bottom-inset, 72px) + 74px);
-}
+/* Prompt 2.4.1A1 (OWNER-FIX-01): the Phone alarm stage's own bottom padding is removed; see layers.css, rule 5. */
