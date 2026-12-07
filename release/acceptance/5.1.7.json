@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "5.1.7",
+  "sourceCommit": "3b1353c51513deed86168100913abe6017a2a6b5",
+  "prompt": "2.4.1",
+  "checks": {
+    "android": {
+      "status": "passed",
+      "evidence": "Run 47726643597 on source commit 3b1353c51513deed86168100913abe6017a2a6b5 (superseding unpublished candidate 17af195 build 5241 after fixing desktop on-demand settings trigger claiming in useModuleSettingsEntry) signed build 5242 with permanent certificate b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9, minSdk 23, compileSdk 37, targetSdk 37, non-debuggable, APK SHA-256 adb5ec99bca3e8504fd0b9781f520bcf4c28255dcab1b9f954ae5cc4ead96f95 (6,296,407 B). Upgraded in place from published 5.1.6 (build 5231) on disposable Android 17 AOSP emulator (API 37, x86_64) preserving firstInstallTime (2026-12-06 17:11:08), http://localhost origin, IndexedDB v30, Phone Mode presentation, 4 pending outbox entries, saved layout profiles, per-module layout overrides, 3-month / custom:2:weeks chore (And Filter 3m 516), and 2 alarms (And Early 516, And Later 516) with onboarding=false, zero quarantine warnings, 0 real Planaday crashes, 0 DeadSystemException events, and 0 WebView errors. Verified native grouped silent upcoming alarm notifications via dumpsys notification: legacy slot 910004 absent, summary 931000 present (channel planaday_status, group com.dayplana.planner.UPCOMING_ALARMS), and 2 independent child cards (936842, 934263) with Skip actions. Verified Phone Mode sidebar->tab fallback with explanatory message, ownership guard blocking app-owned setting exposure inside Chores, KEYCODE_BACK exiting the Settings tab while remaining on Chores, chore detail sheet showing every 3 months and Snooze 2 weeks, real Android numeric IME (mInputShown true->false, inputType 0x4002), invalid 0 alert + disabled submit, unsaved draft discard prompt on Back, all 7 unhideable ALWAYS HERE recovery links on Settings root, Software Updates displaying Installed 5.1.7 build 5242, and mixed layout music=computer with 0 px overflow. Physical-device acceptance follows publication and is pending."
+    },
+    "windows": {
+      "status": "passed",
+      "evidence": "Run 47726643597 on source commit 3b1353c51513deed86168100913abe6017a2a6b5 portable Planaday 5.1.7.exe (Electron 45.6.1, SHA-256 d4c57278d02d43f9114940d43c42c5a8780868ec8f26506bfcef3a400587a858, 113,058,642 B) verified on Windows 11 x64 in an isolated disposable profile upgraded in place from published 5.1.6. Preserved storage origin http://127.0.0.1:41932, IndexedDB v30, desktop bridge version 5.1.7, 5 records, 5 pending outbox entries, saved layout profiles, per-module layout overrides, legacy 30-day chore (intervalDays=30), 3-month / custom:1:weeks chore, and alarms with onboarding=false, zero quarantine warnings, 0 px overflow, and 0 runtime errors. Verified Ctrl+, opens Settings Center, unhideable ALWAYS HERE recovery links (including Backups, Diagnostics, Software updates), scoped search locating Chore reminders with scope subtitle, Layout Explorer Compare -> One module showing honest Redesign status alongside planned Minimalist and Custom labels, simultaneous Computer Mode sidebar (['chores.reminders','chores.defaults.autoDeduct']) + header (['chores.defaults.recurrenceUnit']) + live desktop on-demand sheet trigger (hasSheetTrigger=true, sheetOpened=true confirming the ModuleSettingsAccess fix), ownership guard blocking app-owned settings inside Chores, live sidebar toggle write, dynamic quick-snooze labels (Snooze 2 days, Snooze 1 week), narrow viewport sidebar->tab fallback preserving stored sidebar choice, Upcoming Alarms skip + undo skip, and cold-restart persistence of records, profiles, sidebar placement, and header override. Owner desktop profile was untouched; physical-device acceptance follows publication and is pending."
+    },
+    "integrations": {
+      "status": "passed",
+      "evidence": "Typecheck (tsc --noEmit + tsconfig.server.json) and full Vitest suite passed 1,358 tests (6 opt-in Windows helper tests skipped in standard jobs; windows-helper-tests job passed in Native CI run 47726643597) across 136 files, including 17 tests in settingsPlacement241.test.tsx covering the non-Phone on-demand trigger fix. Production build and npm run verify:bundle passed (42 chunks, production update trust keys only, 0 uncaught exceptions, 0 console errors). Input inventory passed across 156 files (111 with fields): 244 shared controls, 67 buffered, 0 raw number inputs, 0 anti-patterns, 0 keystroke writes. Honest five-mode acceptance gate (scripts/redesign-gate.ts) exits 1 as required for Prompt 2.4.1 reporting 0 of 310 view x layout combinations complete (124 pending, 124 shell_only, 51 fitted, 6 prior_unreviewed, 5 partial) and blocking Prompt 2.5 until Prompts 2.4.2-2.4.8 finish genuine redesigns. Baseline archive holds 722 captures across 5.1.6 (0 errors, 0 overflows) and presentation-inventory.json maps 441 nested workflow pieces across 62 routed views (59 layout modules). Full 3,100-cell responsive sweep (10 viewport/text-scale configs W1-W7/T150/T200/T200N x 62 views x 5 modes) passed with 0 overflows, 0 FAB overlaps, 0 empty views, and 0 runtime errors. Live 10-container verification on 3b1353c confirmed all 10 distinct settings containers (inline, header, toolbar, menu, dropdown, sheet, tab, sidebar, panel, page) render 2 items with <=0 px overflow, menu control-fit fallback routes numeric settings to sheet, narrow viewports fall back sidebar->tab and panel->sheet preserving stored preferences, and app-owned settings are blocked locally. Prompt 2.4-F1 alarm/chores core modules are byte-identical to 5.1.6. Performance comparison (5.1.7 vs 5.1.6): eager entry +27,482 B (+0.72%); interleaved 6-block ABBA Computer cold startup (n=15/build) pooled median 86.0 vs 87.7 ms (+1.7 ms / +1.98%), trimmed median 84.75 vs 84.25 ms (-0.50 ms), mean 110.95 vs 101.99 ms, Mann-Whitney p=0.6334 (not treated as proof of equivalence); earlier sequential +7.1 ms did not reproduce; settings search <=8.7 ms. Docker candidate run 47726643649 on 3b1353c passed 3,122 of 3,122 isolated assertions (3,098 distinct + 24 identity) across 38 historical baselines in 8 shards with 0 failures and 0 problems (5.1.6 measured 11.18 s). Production server, Navidrome, Home Assistant, physical devices, game controllers, TalkBack/Narrator, and overnight battery tests were not executed; owner physical-device acceptance follows publication and is pending."
+    }
+  },
+  "native": {
+    "run": 47726643597,
+    "attempt": 1,
+    "artifacts": {
+      "Planaday-Android-Signed-Release-APK": {
+        "id": 16019628868,
+        "digest": "sha256:2785bf07592688f0a6d55f431175944de31575b06b6969f8f17aa24e52956dd5"
+      },
+      "Planaday-Windows-Desktop-App": {
+        "id": 16020112288,
+        "digest": "sha256:6645ab42348204429857e873d8e14fba16a89d14b7a8d8b7fff38a826350179d"
+      }
+    }
+  },
+  "docker": {
+    "run": 47726643649,
+    "attempt": 1,
+    "artifacts": {
+      "docker-candidate": {
+        "id": 16020435257,
+        "digest": "sha256:fe11469b999d308bab43c73685590b7f8460fabfcb734a4cf89d3a05a2fd805b"
+      },
+      "docker-verification-summary": {
+        "id": 16019987746,
+        "digest": "sha256:878d523e48f9bface816347b4362573fae86e993ff3a3a5aceda7ae4107b1580"
+      }
+    }
+  }
+}
