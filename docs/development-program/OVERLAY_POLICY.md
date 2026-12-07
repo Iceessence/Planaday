@@ -56,7 +56,7 @@ The following elements stick inside a scroller of their own, or are part of the 
   - the flow calendar's day headers;
   - Spreadsheet grid header cells (inline styles).
 
-Bars that stick to the bottom (with no `top`) are not affected.
+Bars that stick to the bottom (with no `top`) do not use the shell offset. They follow the same rule at the bottom edge: a scroller's bottom padding moves them up by that much. A sheet with a footer therefore leaves the navigation bar's room (`env(safe-area-inset-bottom)`) to the footer and has no bottom padding of its own. Before this, scrolled form content showed in a 48 px strip under Save and Cancel on Android (D-A1-026). The interaction audit cannot see this, because its desktop browser has no safe-area inset; `tests/overlayPolicy241A1.test.ts` guards the rule.
 
 ## Phone split lists
 
@@ -123,4 +123,5 @@ A split-pane list may scroll on its own only beside its detail pane. Shown alone
 - Use `top: var(--dp-sticky-top, 0px)`, or a `calc()` from it, and `z-index: var(--dp-layer-sticky)`.
 - For a tall header, use the collapse pattern instead of pinning all of it.
 - For a dialog, sheet or menu, use `<dialog>` or a popover, never a large z-index.
+- For a bar that sticks to the bottom of a scroller, pad the bar for the navigation bar, not the scroller.
 - Run `npm run audit:interaction` for the affected views before committing.

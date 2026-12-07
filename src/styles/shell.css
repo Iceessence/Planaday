@@ -1045,6 +1045,13 @@ dialog.dp-dialog.sheet .dp-dialog-footer {
     padding-bottom: env(safe-area-inset-bottom);
   }
 
+  /* Prompt 2.4.1A1 (OWNER-FIX-10): a sheet with a footer leaves the navigation bar's room to the footer, which pads
+     itself for it. Padding on the sheet as well moved the sticky footer up by the inset (sticky offsets are measured
+     inside the scroller's padding), so on Android scrolled form content showed in a strip under Save and Cancel. */
+  :root:not([data-mobile-layout='desktop_zoom']) dialog.dp-dialog.sheet:has(> .dp-dialog-footer) {
+    padding-bottom: 0;
+  }
+
   :root:not([data-mobile-layout='desktop_zoom']) .dp-mobile-nav {
     position: fixed;
     bottom: 0;

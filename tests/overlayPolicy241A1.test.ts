@@ -303,6 +303,21 @@ describe('Prompt 2.4.1A1 overlay policy guards', () => {
     expect(layers).toMatch(/--dp-layer-sticky:\s*20;[\s\S]*--dp-layer-shell:\s*30;[\s\S]*--dp-layer-floating:\s*42;/);
   });
 
+  it('leaves the navigation bar room under a sheet to its footer, so no scrolled content shows below the footer', () => {
+    // Found in packaged Android acceptance: the interaction audit's desktop browser has no safe-area inset. A sheet
+    // that pads itself for the navigation bar moves its sticky footer up by the same inset, so the footer must be the
+    // only one to pad for it.
+    const shell = read('src/styles/shell.css');
+    const sheetPad = shell.search(/:root:not\(\[data-mobile-layout='desktop_zoom'\]\) dialog\.dp-dialog\.sheet \{[^}]*padding-bottom:\s*env\(safe-area-inset-bottom\)/);
+    const withFooter = shell.search(/:root:not\(\[data-mobile-layout='desktop_zoom'\]\) dialog\.dp-dialog\.sheet:has\(> \.dp-dialog-footer\) \{\s*padding-bottom:\s*0;\s*\}/);
+    expect(sheetPad).toBeGreaterThan(-1);
+    expect(withFooter).toBeGreaterThan(sheetPad);
+    // Both rules sit in the same media block: no block closes between them.
+    expect(/\n\}/.test(shell.slice(sheetPad, withFooter))).toBe(false);
+    expect(shell).toMatch(/dialog\.dp-dialog\.sheet \.dp-dialog-footer \{\s*padding-bottom:\s*max\(12px, env\(safe-area-inset-bottom, 0px\)\);/);
+    expect(read('src/components/Common/ModalDialog.tsx')).toMatch(/<\/div>\s*\{footer && <div className="dp-dialog-footer">\{footer\}<\/div>\}\s*<\/dialog>/);
+  });
+
   it('loads the layer stylesheet after the presentation styles and before print', () => {
     const main = read('src/main.tsx');
     const presentation = main.indexOf("import './styles/presentation.css'");

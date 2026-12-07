@@ -54,6 +54,8 @@ is the owner's step after publication. It is listed separately and never claimed
 | D-A1-022 | Undo after adding a chore left behind the room it had created | Chores | All | S4 | Fixed |
 | D-A1-023 | The keyboard could cover a field typed into in the page | Finance (any in-page form low on the screen) | Simple, Advanced and other presentations at phone and tablet widths | S3 | Fixed |
 | D-A1-024 | "Add Review Card" with one side empty did nothing and said nothing | Learning | All | S4 | Fixed |
+| D-A1-025 | View alarm from a closed planner opened the start-up view instead of the alarm | Alarms (pinned notifications, upcoming summary) | Android | S3 | Fixed |
+| D-A1-026 | Scrolled form content showed in a strip under the Save and Cancel bar of a sheet | Every sheet with a footer | Phone-width layouts on Android | S4 | Fixed |
 
 ## Entries
 
@@ -505,4 +507,60 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Evidence:** Before: `save-no-effect` in the Learning workflow in all 4 configurations of a targeted run. After: the
   final full run shows the message, fills the answer it asks for, and saves the card in 12 of 12 workflow
   configurations with 0 findings ([Interaction coverage](INTERACTION_COVERAGE.md#results)).
+- **Status:** Fixed.
+
+### D-A1-025 View alarm from a closed planner opened the start-up view instead of the alarm
+
+- **Where:** Alarms; View alarm in a pinned alarm notification (OWNER-FIX-05) and the upcoming alarms summary
+  (Prompt 2.4-F1); Android, when the planner process is not running.
+- **Reproduction:** Pin an alarm, close the planner so its process ends, then tap View alarm in the pinned
+  notification.
+- **Actual:** In packaged acceptance of build 5253 on the Android 17 emulator, the planner started on Calendar, its
+  stored start-up view. With the planner already running, View alarm worked.
+- **Expected:** Alarms opens with that alarm's editor, whatever the start-up view.
+- **Root cause:** Android hands the route over as soon as the planner asks for it, before the stored settings have
+  loaded. The alarm view was set, then replaced by the stored start-up view (`startupView`), which deferred only to
+  `#view/...` and `#settings/...` deep links. The upcoming summary route had the same race since 5.1.6.
+- **Shared component:** `src/core/AppContext.tsx`. Any navigation made before the settings arrive now wins over the
+  start-up view. Without one, the start-up view opens as before.
+- **Severity and impact:** S3. The notification action did not do what it says; the user had to find the alarm by
+  hand.
+- **Data loss:** None.
+- **Verification gap:** The unit tests delivered the route after the settings had loaded. The interaction audit runs
+  in a browser, without native routes.
+- **Correction:** Commit `a126b27`.
+- **Regression tests:** `tests/alarmColdStart241A1.test.tsx` mounts the app with Calendar as the start-up view and the
+  route returned at once. Its View alarm and upcoming summary cases fail without the correction; its third case keeps
+  the start-up view when there is no route.
+- **Evidence:** Build 5254 on the Android 17 emulator, with the planner process ended: View alarm in the pinned
+  notification opened Alarms with the Edit Alarm sheet for that alarm.
+- **Physical device:** Confirmation on Android 17 is pending (the owner's step).
+- **Status:** Fixed.
+
+### D-A1-026 Scrolled form content showed in a strip under the Save and Cancel bar of a sheet
+
+- **Where:** Every bottom sheet with a footer (`ModalDialog` with `sheet` and `footer`), for example the alarm editor
+  and the new task sheet, in the phone-width layouts on Android, where Planaday is drawn edge to edge and the
+  navigation bar has a bottom inset (48 px on the emulator's three-button navigation).
+- **Reproduction:** Open the alarm editor on Android and leave the form scrolled to the top.
+- **Actual:** The Save and Cancel bar stopped 48 px above the bottom edge. Form content scrolled through the strip
+  under it, behind the navigation bar, and the buttons sat 96 px above the edge instead of 48 px.
+- **Expected:** The footer reaches the bottom edge and only its own background shows under the buttons.
+- **Root cause:** The sheet padded itself for the navigation bar (`padding-bottom: env(safe-area-inset-bottom)`) and
+  so did its footer. Sticky offsets are measured inside the scroller's padding (the cause of D-A1-002 at the top), so
+  the sticky footer stuck one inset above the edge. Present since Prompt 2.1, including 5.1.7.
+- **Shared component:** `src/styles/shell.css`. A sheet with a footer leaves the room to the footer, which keeps its
+  own padding for the inset. A sheet without a footer keeps its padding.
+- **Severity and impact:** S4. A visual defect; the buttons stayed usable.
+- **Data loss:** None.
+- **Verification gap:** The interaction audit's desktop browser has no safe-area inset, so the strip had no height
+  there. Found in packaged acceptance of build 5254 on the Android 17 emulator.
+- **Correction:** The commit after `a126b27` (Prompt 2.4.1A1, sheet footer).
+- **Regression tests:** `tests/overlayPolicy241A1.test.ts` ("leaves the navigation bar room under a sheet to its
+  footer"), which fails without the correction.
+- **Evidence:** Before, on build 5254: in the alarm editor, the new alarm sheet and the new task sheet, the footer
+  ended at 866 px of 914 px and the point 10 px above the bottom edge belonged to the form. The same rule injected for
+  diagnosis put the footer at 809–914 px, the buttons' bottom at 866 px and that point inside the footer. Final
+  build: see the phase record.
+- **Physical device:** Confirmation on Android 17 is pending (the owner's step).
 - **Status:** Fixed.
