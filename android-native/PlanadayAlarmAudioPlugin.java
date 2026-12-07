@@ -552,7 +552,7 @@ public class PlanadayAlarmAudioPlugin extends Plugin {
     public static void openAlarmRoute(String alarmId) {
         String route;
         if (alarmId == null) route = "alarms:pinned";
-        else if (alarmId.isEmpty() || alarmId.length() > 200 || !alarmId.matches("[A-Za-z0-9_:.\-]+")) return;
+        else if (alarmId.isEmpty() || alarmId.length() > 200 || !alarmId.matches("[A-Za-z0-9_:.-]+")) return;
         else route = "alarms:open:" + alarmId;
         pendingRoute = route;
         JSObject ev = new JSObject();
