@@ -476,6 +476,9 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const { pushToast, dismissToast, latestToastsRef } = toastActions;
   const [ready, setReady] = useState(false);
   const [activeView, setActiveViewRaw] = useState<NavView>('calendar');
+  // Prompt 2.4.1A1: a navigation made before the stored settings arrive (View alarm in a pinned notification, the upcoming
+  // alarms summary, a deep link) wins over the start-up view, which otherwise replaced it on a cold start.
+  const navigatedBeforeBootRef = React.useRef(false);
   const [plannerPeriod, setPlannerPeriod] = useState<PlannerPeriod>('week');
   const [navHistory, setNavHistory] = useState<Array<{ view: NavView; date: string; period: PlannerPeriod; customTabId: string | null; scrollTop?: number }>>([]);
   const navHistoryRef = React.useRef(navHistory);
@@ -690,7 +693,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
       // otherwise replaced it as soon as settings loaded.
       const hash = typeof window === 'undefined' ? '' : window.location.hash;
       const deepLinked = parseSettingsHash(hash).isSettings || parseViewHash(hash) !== null;
-      if (s.startupView && !deepLinked) setActiveViewRaw(s.startupView);
+      if (s.startupView && !deepLinked && !navigatedBeforeBootRef.current) setActiveViewRaw(s.startupView);
       setReady(true);
 
       // Load optional device-local overrides + maintenance non-blocking after UI mounts. Later changes made outside
@@ -2270,6 +2273,7 @@ const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }, [toggleTimerPause, dismissTimer, restartTimer, adjustTimer, settings.notificationPrefs.timerQuickAddSec, settings.activeWorkspaceId, settings.activeProfileId]);
 
   const setActiveView = useCallback((nextView: NavView) => {
+    navigatedBeforeBootRef.current = true;
     // Prompt 2.1 (NAV-02): Back returns to the same place in the previous module.
     const scrollTop = readContentScroll();
     setActiveViewRaw((prevView) => {
