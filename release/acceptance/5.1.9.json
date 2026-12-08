@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "5.1.9",
+  "sourceCommit": "7f4f2cf22b9b17ca7ac0bbe86d55579d40f20fc6",
+  "prompt": "2.4.1A1-M1",
+  "checks": {
+    "android": {
+      "status": "passed",
+      "evidence": "Run 47999863369 on source commit 7f4f2cf22b9b17ca7ac0bbe86d55579d40f20fc6: signed APK 5.1.9 build 5261 (SHA-256 56c7ee383b59c24bda38378df8ab003504026bfc0a2e5a7bcb56bcfa24d4a928, v2 signature by the permanent certificate b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9, minSdk 23, targetSdk 37) installed with adb install -r over published 5.1.8 build 5255 on two disposable Android 17 API 37 emulators; firstInstallTime kept on both. Profile A: settings, device ID, sync, Home Assistant and music profiles, the layout profile, 11 records and 9 pending outbox entries identical to the 5.1.8 baseline (SHA-256 of records, record content, outbox and blobs unchanged); three exact NATIVE_ALARM_FIRE alarms and the upcoming refresh at the same times; all 14 permission grants unchanged, POST_NOTIFICATIONS granted, SCHEDULE_EXACT_ALARM allow. Profile B: the remembered fixture sign-in (token digest unchanged, no plaintext), the attachment bytes, the downloaded music file (served, SHA-256 unchanged), 6 records and 4 outbox entries identical; POST_NOTIFICATIONS denied kept; both recurring alarms scheduled for their next occurrences at launch. Software Updates: AI Verified status and sequence, the 5.1.8 verification report with physical-device testing pending, update database version 2 (IndexedDB 20) with an empty personal table, update preferences (72 h, check on open off, notifications off, Wi-Fi only) and history kept. A scripted press of I Tested This Release Myself was refused and stored nothing; no Personally Verified record was created. Observation: profile B's alarm rang from 16:01 under 5.1.8, undismissed on the headless emulator, until the update stopped the app (pre-existing; alarm code unchanged)."
+    },
+    "windows": {
+      "status": "passed",
+      "evidence": "Run 47999863369 on source commit 7f4f2cf22b9b17ca7ac0bbe86d55579d40f20fc6: portable Planaday 5.1.9.exe (SHA-256 0ece0141e1f38762f57feaef8ff6de0ba025839f7e9bc809db2f30c49d7690d9, 113,079,094 B) on Windows 11 x64 with an isolated disposable profile created by 5.1.7 and upgraded by published 5.1.8. The upgrade kept the storage origin http://127.0.0.1:41932, IndexedDB v30 with 11 stores, settings, device ID, sync, Home Assistant and music profiles, the layout profile, the remembered sign-in (token digest), the attachment, the verified offline music file, 11 records, 9 outbox entries and 1 blob, identical to the 5.1.8 baseline except the app version. Software Updates: AI Verified status, preferences and history kept, update database version 2 with the personal table; a scripted press of I Tested This Release Myself was refused and stored nothing. Rollback: published 5.1.8 on the upgraded profile opened planaday-software-updates version 2, read its preferences, state and history, rendered Software Updates and wrote a new check entry (history 1 to 2); all data identical to the 5.1.8 baseline. Re-upgrade: 5.1.9 found data identical to its first run, history 2 with the 5.1.8 entry and the personal table. This confirms migration.schemaChanges false: the helper may restore 5.1.8 automatically. No Personally Verified record was created."
+    },
+    "integrations": {
+      "status": "passed",
+      "evidence": "Local on 7f4f2cf: both typechecks, the full Vitest suite (152 files, 1,549 passed, 6 skipped opt-in Windows helper tests that pass in windows-helper-tests), verify:bundle (42 chunks) and release preflight. Native run 47999863369: preflight, linux-tests, windows-tests, windows-helper-tests, capability-gate (0 failures, 0 blockers; 0 capabilities removed), signed android-apk, desktop-windows and three interaction-audit shards passed. Interaction audit: 26 configurations, 2,608 view runs, 11,680 checks, 0 findings; 732 workflow runs in 12 configurations and 288 Settings runs; Software Updates in all 26 configurations (80 checks) and with its sections open in all 26 (139 checks), 46 release rows with every release shown in 25 and 15 in Simple, where that option is Advanced-only; the scripted Personally Verified confirmation was refused in all 26. Docker run 47999863333: image 5.1.9 (image ID sha256:4126868870c24cd23d5ddbcc1b3c091a98f026b8a1dd931f2cb07401699fd5cf) passed 3,278 of 3,278 assertions across 40 historical baselines in 8 shards, including upgrade from, rollback to and re-upgrade from 5.1.8 (10.3 s). Physical-device testing is pending."
+    }
+  },
+  "native": {
+    "run": 47999863369,
+    "attempt": 1,
+    "artifacts": {
+      "Planaday-Android-Signed-Release-APK": {
+        "id": 16139354898,
+        "digest": "sha256:43974cc0b036f8de6eeee00ccc1bbc316da4f5b7cb1a1dafaa1b4984bb6af170"
+      },
+      "Planaday-Windows-Desktop-App": {
+        "id": 16140597661,
+        "digest": "sha256:1f962132b49007ce559a8f14ac75d1529c235ddf25fc71fb16714b602908bb97"
+      }
+    }
+  },
+  "docker": {
+    "run": 47999863333,
+    "attempt": 1,
+    "artifacts": {
+      "docker-candidate": {
+        "id": 16141206447,
+        "digest": "sha256:f0da83fd5b62a25e8c6770dd77c2539b46584d1dd65e82f9aa3871febb6179ef"
+      },
+      "docker-verification-summary": {
+        "id": 16139889620,
+        "digest": "sha256:33a7e4650ec61ff089047f38ad56723b4eacc402a91e27f37703b8d33d05c628"
+      }
+    }
+  }
+}

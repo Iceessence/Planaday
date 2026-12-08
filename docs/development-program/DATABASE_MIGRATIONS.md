@@ -20,8 +20,10 @@ version 2 (IndexedDB v20). `dayplana-v2` stays at Dexie v3 (IndexedDB v30), and 
 - **Rollback:** Dexie 4 opens a database whose installed version is higher than the one it declares, at the installed
   version. So 5.1.8 reads and writes `kv` and `history` in the upgraded database and leaves `personal` alone, and
   returning to 5.1.9 finds the records again (`tests/dualVerification241A1M1.test.tsx`, the 5.1.8 open of a version 2
-  database). The Windows helper's automatic restore of the previous program therefore stays enabled: the channel input
-  declares `migration.schemaChanges: false` and explains the change in its migration notes.
+  database, in fake-indexeddb). The packaged builds confirmed it on Windows 11 x64 with an isolated profile: signed 5.1.9 (native run 47999863369) upgraded the 5.1.8 profile to version 2, published 5.1.8 then opened it, read the preferences, state and history, rendered Software Updates and wrote a new history entry, with every record, setting, sign-in, attachment and downloaded music file unchanged, and 5.1.9 afterwards found the `personal` table and the 5.1.8 entry. No Personally Verified record existed during the test, because an AI developer never creates one in a packaged app, so keeping a record through a rollback is verified only in the automated test. The Windows helper's automatic restore of the previous program therefore
+  stays enabled: the channel input declares `migration.schemaChanges: false`, as every channel input since 5.0.23 has,
+  and explains the change in its migration notes. `true` stops that restore and is for data the previous release
+  cannot read.
 - **Upgrade from 5.1.8** (`tests/dualVerification241A1M1.test.tsx`): preferences, the sequence and key-set floors, the
   last installation and the history written by 5.1.8 are kept, and the new preferences take their defaults.
 
