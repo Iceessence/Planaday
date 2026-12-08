@@ -679,7 +679,7 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   baseline has it, and the generator omits it for a source without the registry, so 5.1.7–5.1.9 still regenerate byte
   for byte (`baseline.mjs verify --regenerate`). Test: "compares features once a baseline has them, and fails a
   candidate without its feature registry".
-- **Status:** Fixed. The proof in CI is the push run of the 5.1.10 records commit.
+- **Status:** Fixed and verified. The push CI of the 5.1.10 records commit `6b1ae23` ([native 48155099448](https://github.com/Iceessence/Planaday/actions/runs/48155099448)) passed its `capability-gate` job with the trusted 5.1.10 code: 0 removed, 0 changed, 0 added, and the commit's own baseline accepted only as the manifest regenerated from `v5.1.10-rc.1` (`53bbef4b…`). All 10 native jobs and [Docker 48155099582](https://github.com/Iceessence/Planaday/actions/runs/48155099582) (3,434 of 3,434 across 42 baselines) passed. Local negative controls, run with the same trusted 5.1.10 code on unpushed commit objects built from `6b1ae23`: the records commit itself was accepted, and a candidate recording its own 5.1.11 baseline, a tampered 5.1.10 manifest, a forged 5.1.10 baseline with a matching hash, a fabricated 5.1.9 baseline and a removed registered action (`calendar.goToday`) were each refused.
 
 ### D-A2-003 Automatic installation is skipped when Software Updates opens during start-up
 

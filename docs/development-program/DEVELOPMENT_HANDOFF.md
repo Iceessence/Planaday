@@ -33,7 +33,7 @@
   - `main` holds the 5.1.10 records: acceptance (`release/acceptance/5.1.10.json`), channel input (`release/channel/inputs/5.1.10.json`), checkpoint (`release/checkpoints/5.1.10.json`) and capability baseline (`release/baselines/manifests/5.1.10.json`).
   - `release/docker-baselines.json` holds 42 historical images, 5.1.10 included.
   - The Verified channel names 5.1.10 at sequence 17.
-  - The push CI of the 5.1.10 records commit is the first proof of the corrected capability gate ([verification](TESTING_AND_VERIFICATION.md#prompt-241a2-verification)).
+  - The push CI of the 5.1.10 records commit `6b1ae23` ([native 48155099448](https://github.com/Iceessence/Planaday/actions/runs/48155099448), [Docker 48155099582](https://github.com/Iceessence/Planaday/actions/runs/48155099582)) passed, including the `capability-gate` job: the first proof of the corrected gate (D-A2-002, [verification](TESTING_AND_VERIFICATION.md#prompt-241a2-verification)).
   - Start with `npm run release:status`.
 - **Promotion.** Automatic once AI Verified: `npm run release:promote -- --tag <tag>`, no owner approval (GOV-2026-12-07). The channel input must carry the verification report (`verification`, 11 sections, physical-device testing `pending`) and grouped notes (`releaseNotes`). After promotion, record the capability baseline ([capability baselines §6](CAPABILITY_BASELINES.md#6-recording-the-next-baseline)) and verify the live in-app update.
 - **Personally Verified.** Never create, imply or fabricate one: in packaged apps run only the negative control (a scripted click must be refused). Cross-device sync of these records is a future requirement ([future dependencies](FUTURE_DEPENDENCIES.md)).
