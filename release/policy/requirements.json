@@ -1194,7 +1194,7 @@
         "docs/deployment/SOFTWARE_UPDATES.md",
         "docs/development-program/TESTING_AND_VERIFICATION.md"
       ],
-      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). The interaction audit probes Settings → Software Updates in every configuration, as it opens and with its preferences, long release history, update history and Personally Verified form open, and checks that a scripted confirmation is refused. Automatic installation (Windows, opt-in) is announced 30 seconds ahead, checked again when the countdown ends, and waits for alarms, unsaved text, timers, stopwatches, music, synchronization, offline music downloads, a backup restore and data-upgrading releases. CI on 7f4f2cf (run 47999863369): 26 configurations, 2,608 view runs, 11,680 checks, 0 findings, the scripted confirmation refused in all 26. The packaged page kept preferences and history across the upgrade and rollback on both platforms. Automatic installation is verified in automated tests only; it was not run on a packaged installation."
+      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). The interaction audit probes Settings → Software Updates in every configuration, as it opens and with its preferences, long release history, update history and Personally Verified form open, and checks that a scripted confirmation is refused. Automatic installation (Windows, opt-in) is announced 30 seconds ahead, checked again when the countdown ends, and waits for alarms, unsaved text, timers, stopwatches, music, synchronization, offline music downloads, a backup restore and data-upgrading releases. CI on 7f4f2cf (run 47999863369): 26 configurations, 2,608 view runs, 11,680 checks, 0 findings, the scripted confirmation refused in all 26. The packaged page kept preferences and history across the upgrade and rollback on both platforms. Automatic installation was verified on a packaged Windows installation during Prompt 2.4.1A2 (A2-SUP-6): cancellation, waiting for an alarm and a stopwatch, and a successful installation. That check found D-A2-003 (A2-FIX-1)."
     },
     {
       "id": "GOV-07",
@@ -1360,6 +1360,45 @@
       "status": "deferred-to-authorized-stage",
       "evidence": [],
       "notes": "Not part of 5.1.10: it changes alarm behavior on every platform and needs its own candidate, and the 5.1.10 candidates were already accepted. Assigned to 2.4.1A8 (5.1.16) unless the owner authorizes an earlier maintenance release."
+    },
+    {
+      "id": "A2-SUP-6",
+      "title": "Packaged Windows automatic-installation acceptance: cancellation and readiness",
+      "source": "Owner resume instruction for Prompt 2.4.1A2, December 8, 2026 (supplemental item 2)",
+      "stage": "2.4.1A2",
+      "baseline": "Automatic installation (5.1.9, Windows, opt-in) verified in automated tests only.",
+      "acceptance": "As written in the owner resume instruction.",
+      "status": "verified",
+      "evidence": [
+        "release/checkpoints/5.1.10.json",
+        "docs/development-program/TESTING_AND_VERIFICATION.md",
+        "docs/development-program/DEFECT_INVENTORY.md"
+      ],
+      "notes": "Published 5.1.9 updating to the AI Verified 5.1.10 on an isolated copy of a Windows profile: the 30-second countdown and Cancel (download kept, nothing installed); a wait for an alarm due within 15 minutes; a stopwatch started during the countdown, refused by the second check; then a successful automatic installation with identical data. Found D-A2-003."
+    },
+    {
+      "id": "A2-SUP-7",
+      "title": "Record the future requirements for an injectable application clock",
+      "source": "Owner resume instruction for Prompt 2.4.1A2, December 8, 2026 (supplemental item 3)",
+      "stage": "2.4.1A2",
+      "baseline": "The interaction audit controlled clock shifts Date only (A2-SUP-3).",
+      "acceptance": "As written in the owner resume instruction.",
+      "status": "verified",
+      "evidence": [
+        "docs/development-program/FUTURE_DEPENDENCIES.md"
+      ],
+      "notes": "Requirements VC-1 to VC-6 are recorded. The clock itself is not implemented in 5.1.10; it belongs to Phase 12 (advanced Time Suite) or earlier if 2.4.1A3 or 2.4.1A8 needs it."
+    },
+    {
+      "id": "A2-FIX-1",
+      "title": "Correct D-A2-003: automatic installation is skipped when Software Updates opens during start-up",
+      "source": "Found in Prompt 2.4.1A2 packaged acceptance, December 8, 2026",
+      "stage": "2.4.1A3",
+      "baseline": "5.1.9 and 5.1.10: opening Software Updates within about 8 seconds of start starts the update manager before the automatic-installation guard is registered, so that start skips automatic installation without a notice.",
+      "acceptance": "Automatic installation is scheduled, or its waiting reason shown, however soon Software Updates opens; a regression test covers the order.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": "Not fixed in 5.1.10: its candidates were already accepted. Assigned to 2.4.1A3 (5.1.11) as a corrective item with a regression test, unless the owner authorizes an earlier maintenance release. The next start without the page open installs normally."
     }
   ]
 }

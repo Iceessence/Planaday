@@ -1,5 +1,15 @@
 # Database migrations
 
+## Prompt 2.4.1A2 compatibility (5.1.10)
+
+Planaday `5.1.10` makes **no database, storage or sync change**. `dayplana-v2` stays at IndexedDB v30, `planaday-software-updates` at version 2, the other device-local databases at their 5.1.9 versions, and the server SQLite schemas and sync protocol `2` are unchanged. The release input records `migration.schemaChanges: false`.
+
+- **Alarm timing (`src/core/alarmSchedule.ts`):** the daylight-saving correction changes when an alarm set inside a skipped hour rings. It reads and writes nothing new; stored alarms keep their fields.
+- **Feature registry:** a build-time file. The app does not import it and stores nothing from it.
+- **Rollback:** the packaged Windows rollback ran published 5.1.9 on the profile 5.1.10 had upgraded. It read data identical to 5.1.10's except the application version, and the return to 5.1.10 found everything again. Docker rollback to 5.1.9 is a digest change covered by the 41-baseline Docker matrix.
+
+Verified by signed Android 17 (`5.1.9 (5261) → 5.1.10 (5265)`) on two disposable emulators, the Windows 11 portable on an isolated profile created by 5.1.7, and live in-app updates through Software Updates at Verified sequence 17 on both platforms (a disposable Android 17 emulator and two isolated Windows profiles, one by Update & Restart and one by automatic installation), preserving the storage origins, IndexedDB v30, settings, records, pending changes, a synthetic remembered sign-in, an attachment, a downloaded track, alarms, permissions and the update database. [Verification](TESTING_AND_VERIFICATION.md#prompt-241a2-verification)
+
 ## Maintenance 2.4.1A1-M1 Personally Verified records (5.1.9)
 
 Planaday `5.1.9` changes one device-local database. `planaday-software-updates` moves from Dexie version 1 (IndexedDB v10) to

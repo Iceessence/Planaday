@@ -1,6 +1,6 @@
 # Defect inventory
 
-This is the durable record of defects found by runtime audits (Prompt 2.4.1A1, OWNER-FIX-08, OWNER-FIX-09 and maintenance 2.4.1A1-M1) and of
+This is the durable record of defects found by runtime audits (Prompt 2.4.1A1, OWNER-FIX-08, OWNER-FIX-09, maintenance 2.4.1A1-M1 and Prompt 2.4.1A2) and of
 how each one was corrected. Add new audit findings here with the next free identifier. Never reuse or renumber an
 identifier.
 
@@ -598,7 +598,9 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   text and running work, and never starts without that check"; "names what automatic installation waits for"; "knows
   when a backup restore is running"), which fail without the correction.
 - **Physical device:** The packaged Windows program has no newer AI Verified release to install automatically yet;
-  the first real run follows the next promoted release with the preference turned on.
+  the first real run follows the next promoted release with the preference turned on. That run took place in Prompt
+  2.4.1A2 on an isolated copy of a Windows profile (5.1.9 to 5.1.10): an alarm due within 15 minutes and a stopwatch
+  started during the countdown both made it wait, Cancel stopped it, and it then installed. It also found D-A2-003.
 - **Status:** Fixed.
 
 ### D-M1-002 Software Updates rendered a third time after opening
@@ -678,3 +680,26 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   for byte (`baseline.mjs verify --regenerate`). Test: "compares features once a baseline has them, and fails a
   candidate without its feature registry".
 - **Status:** Fixed. The proof in CI is the push run of the 5.1.10 records commit.
+
+### D-A2-003 Automatic installation is skipped when Software Updates opens during start-up
+
+- **Where:** Settings → Software Updates on Windows, with "Install verified downloads automatically the next time
+  Planaday starts" turned on. Present in 5.1.9 and 5.1.10; the update code is identical in both.
+- **Found:** Packaged Windows acceptance of automatic installation (Prompt 2.4.1A2, A2-SUP-6), on an isolated copy of a
+  profile running published 5.1.9 with the AI Verified 5.1.10 downloaded and verified.
+- **Reproduction:** Start Planaday and open Software Updates within about 8 seconds, or start it while that page is the
+  open view.
+- **Actual:** No countdown, no notice and no installation for that start. Observed for 75 seconds; nothing was
+  recorded. Started again without opening the page, the same installation announced its 30-second countdown.
+- **Expected:** Automatic installation is scheduled, or the page says why it waits, however soon the page opens.
+- **Root cause:** The page starts the update manager as soon as it mounts. `SoftwareUpdateBootstrap.tsx` registers the
+  automatic-installation check with the app's live state only 8 seconds after start-up (`UPDATE_START_DELAY_MS`).
+  `maybeScheduleAutoInstall()` runs only inside `start()`. Without a registered check it does nothing, as designed for
+  D-M1-001, and the later registration does not ask again.
+- **Severity and impact:** S3. Automatic installation does not happen at that start and the page does not say so.
+  The verified download stays, Update & Restart works, and the next start without the page open installs it.
+- **Data loss:** None.
+- **Correction:** Not in 5.1.10: its candidates had already been accepted. Assigned to Prompt 2.4.1A3 (5.1.11) as a
+  corrective item with a regression test (requirement A2-FIX-1), unless the owner authorizes an earlier maintenance
+  release. A likely correction is to evaluate scheduling again when the check is registered.
+- **Status:** Open.
