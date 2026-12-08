@@ -32,7 +32,7 @@
   - `main` holds the 5.1.9 records: acceptance (`release/acceptance/5.1.9.json`), channel input (`release/channel/inputs/5.1.9.json`), checkpoint (`release/checkpoints/5.1.9.json`) and capability baseline (`release/baselines/manifests/5.1.9.json`).
   - `release/docker-baselines.json` holds 41 historical images, 5.1.9 included.
   - The Verified channel names 5.1.9 at sequence 16.
-  - The push CI of the 5.1.9 records commit fails only its `capability-gate` job, as for 5.1.8 ([known issues](KNOWN_ISSUES.md)); A2's first source commit (version `5.1.10`) clears it.
+  - The push CI of the 5.1.9 records commit `dd2bf9d` (native [run 48006546244](https://github.com/Iceessence/Planaday/actions/runs/48006546244)) failed its `capability-gate` job, as for 5.1.8; A2's first source commit (version `5.1.10`) clears it. Two of its three interaction-audit shards also failed, with one `back-did-not-close` finding each, because the audit's own sample alarm rang at 07:00 UTC during the run. The app code is identical to `7f4f2cf`, whose audit passed ([known issues](KNOWN_ISSUES.md)). It was not re-run to obtain a pass.
   - Start with `npm run release:status`.
 - **Promotion.** Automatic once AI Verified: `npm run release:promote -- --tag <tag>`, no owner approval (GOV-2026-12-07). The channel input must carry the verification report (`verification`, 11 sections, physical-device testing `pending`) and grouped notes (`releaseNotes`). After promotion, record the capability baseline ([capability baselines §6](CAPABILITY_BASELINES.md#6-recording-the-next-baseline)) and verify the live in-app update.
 - **Personally Verified.** Never create, imply or fabricate one: in packaged apps run only the negative control (a scripted click must be refused). Cross-device sync of these records is a future requirement ([future dependencies](FUTURE_DEPENDENCIES.md)).
@@ -42,6 +42,7 @@
 - **Carried work.** Tracked in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md):
   - physical-device testing of 5.1.7, 5.1.8 and 5.1.9;
   - the post-promotion records commit and the push capability gate (a reviewed change to the trusted gate);
+  - the interaction audit's sample alarm (default time 07:00) rings when a run crosses 07:00 in the runner's time zone: make the audit independent of the clock without weakening the Back check, unless the owner has it fixed before A2;
   - an alarm on Android keeps ringing until it is dismissed or snoozed, with no time limit (observed in 5.1.9 acceptance, unchanged since earlier releases);
   - the owner's visual review of the design system (`REDESIGN_ACCEPTANCE.md` §9);
   - the interaction audit limits;
