@@ -86,7 +86,7 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
     if (!f.trusted) report.bootstrap = true;
   }
   if (report.bootstrap) {
-    report.notes.push(`Bootstrap: ${trusted.tag} predates the policy gate, so the candidate's own gate, generator and policy were used. Their introduction needs an independent review before Verified promotion.`);
+    report.notes.push(`Bootstrap: ${trusted.tag} predates the policy gate, so the candidate's own gate, generator and policy were used. Their introduction is recorded for audit; under GOV-2026-12-07 no human review is required (docs/development-program/RELEASE_GOVERNANCE.md).`);
   }
   const gate = await import(pathToFileURL(cached(gateFile.ref, 'capability-gate.mjs', gateFile.bytes)).href);
   const protectedPolicy = JSON.parse(protectedFile.bytes.toString('utf8'));
