@@ -1,0 +1,254 @@
+{
+  "version": "5.1.9",
+  "summary": [
+    "Maintenance 2.4.1A1-M1 (owner amendment GOV-2026-12-07): the update channel is called AI Verified, and Software Updates shows each release's verification report from the signed manifest, grouped by how each part was tested, with physical-device testing pending until the owner tests.",
+    "Personally Verified (optional): the owner can mark a release they tested on a device, with optional private notes, and revoke it. Only their own press of the button creates a record; it stays on the device and never blocks anything.",
+    "Release history, Report a Problem and new update preferences, including opt-in automatic installation on Windows that waits for alarms, unsaved text, timers, music, synchronization, downloads and restores."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.8"
+      ],
+      "windows": [
+        "5.1.8"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2",
+        "5.1.3",
+        "5.1.4",
+        "5.1.5",
+        "5.1.6",
+        "5.1.7",
+        "5.1.8"
+      ]
+    },
+    "notes": [
+      "Signed Android 17 (5.1.8 build 5255 -> 5.1.9 build 5261, two disposable emulators) and Windows 11 portable (isolated 5.1.8 profile) upgrades kept the install, origins, IndexedDB v30, settings, records, pending changes, alarms, a remembered sign-in, a downloaded track and a stored attachment.",
+      "On Windows, published 5.1.8 ran again on the upgraded profile, read and wrote the version 2 update database with identical data, and 5.1.9 found everything again on return.",
+      "The fail-closed Docker gate passed 3,278 assertions across 40 historical baselines (0 failed), including rollback to 5.1.8. The server database is unchanged."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "The device-local update database planaday-software-updates moves to version 2 with a new table for Personally Verified records. Update preferences, state and history are kept. 5.1.8 still opens the upgraded database and leaves the new table alone (packaged Windows rollback to 5.1.8 and back verified).",
+      "IndexedDB dayplana-v2 v30, the SQLite schemas and sync protocol 2 are unchanged. Personally Verified records are not synchronized, backed up or restored."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "Personally Verified records stay on one device; they are not synchronized, backed up or restored. Cross-device sync is deferred.",
+    "Personally Verified was checked in automated tests only: an AI developer never creates a record in a packaged app. The trusted-input check refuses scripted page events, not operating-system or DevTools automation.",
+    "Automatic installation on Windows has not yet run in a packaged program, because no AI Verified release newer than 5.1.9 exists yet. It is tried only at start-up.",
+    "Unfinished music downloads stop on any restart, including an update installed by hand; automatic installation waits for them.",
+    "Release history marks a version as run on this device only when it checked for updates or was installed by the updater there.",
+    "Pull-request review, Code Owners review, required status checks, tag protection, secret scanning and push protection are documented but not yet configured on the repository.",
+    "Start-up showed no measured difference from 5.1.8 on the same sample data; the difference 5.1.8 has against 5.1.7 (about 4 ms on Phone and 7 ms on Computer) remains.",
+    "Owner physical-device testing (Android 17 phone, Windows 11 PC, Software Updates in each layout, marking and revoking a Personally Verified record, TalkBack/Narrator and the manual Dockge update) is pending."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "Update via Settings -> Software Updates on Android 17 and Windows 11, then check the AI Verified status and verification report, mark and revoke a Personally Verified record with a note, the release history, Report a Problem and the update preferences in each layout, with TalkBack and Narrator."
+    ]
+  },
+  "releaseNotes": {
+    "added": [
+      "Software Updates shows the verification report of each AI Verified release that carries one, grouped by how each part was tested: automated, CI, simulated, emulator, packaged build and physical device.",
+      "Mark as Personally Verified records that you tested a release on this device, with optional private notes; Revoke Personally Verified withdraws it. It never blocks updates and stays on the device.",
+      "Release History lists each release with its AI Verified sequence, whether it ran on this device and its Personally Verified status, plus guidance on going back to an earlier version safely.",
+      "Report a Problem opens a GitHub issue with only the version, build, platform and channel filled in.",
+      "Update preferences: notify when a download is ready, prefer my own verification, show the report before installing, and (Advanced) show releases that never reached the channel.",
+      "On Windows, install verified downloads automatically the next time Planaday starts: off by default, once per version, announced 30 seconds ahead with Cancel, and never while an alarm rings or is due within 15 minutes, text is unsaved, a timer, stopwatch or music runs, or Planaday is synchronizing, downloading music or applying a backup restore."
+    ],
+    "improved": [
+      "The update channel is called AI Verified everywhere in the app. Its address and signature are unchanged, so every earlier version keeps finding updates.",
+      "The installation confirmation also mentions running synchronization, music downloads and a backup restore, which blocks installing until it finishes."
+    ],
+    "fixed": [],
+    "knownIssues": [
+      "Personally Verified records stay on the device where you make them; they do not sync to your other devices yet.",
+      "Automatic installation on Windows is tried only when Planaday starts; when it has to wait, it tries again at the next start.",
+      "Unfinished music downloads stop when Planaday restarts for an update.",
+      "Release history marks a version as run on this device only when it checked for updates or was installed by the updater there.",
+      "Owner physical-device testing remains pending after publication."
+    ]
+  },
+  "verification": {
+    "format": 1,
+    "status": "ai-verified",
+    "version": "5.1.9",
+    "sourceCommit": "7f4f2cf22b9b17ca7ac0bbe86d55579d40f20fc6",
+    "verifiedAt": "2026-12-08T06:34:13Z",
+    "sections": [
+      {
+        "id": "tests",
+        "title": "Automated tests",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Both typechecks passed on the release source 7f4f2cf.",
+          "Vitest: 152 test files, 1,549 tests passed, 0 failed, 6 skipped. The skipped tests are the opt-in Windows helper tests, which pass in their own CI job.",
+          "The 32 tests for this release cover the verification report, Personally Verified records, update preferences and what automatic installation waits for."
+        ]
+      },
+      {
+        "id": "ci",
+        "title": "Continuous integration",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Native run 47999863369 on 7f4f2cf: 10 of 10 jobs passed.",
+          "Jobs: preflight, Linux tests, Windows tests, Windows helper tests, capability gate, the interaction audit in three shards, and the signed Android and Windows builds."
+        ]
+      },
+      {
+        "id": "interaction-audit",
+        "title": "Interaction audit",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "26 configurations, 2,608 view runs and 11,680 checks in CI on 7f4f2cf, with 0 findings.",
+          "Software Updates in all 26 configurations, as it opens (80 checks) and with its preferences, release history, update history and the Personally Verified form open (139 checks).",
+          "A scripted press of the Personally Verified confirmation was refused in all 26 configurations.",
+          "The audit drives the app in headless Chrome. It is automated coverage, not a test on a physical device."
+        ]
+      },
+      {
+        "id": "capabilities",
+        "title": "Capability preservation",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Compared with Verified release 5.1.8: 0 capabilities removed, 3 changed and 2 added.",
+          "No capability was retired. Changed definitions and additions are listed for review and do not remove anything."
+        ]
+      },
+      {
+        "id": "android",
+        "title": "Android 17 packaged acceptance",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "Signed APK build 5261 for com.dayplana.planner with the permanent Planaday certificate (one signer, v1 and v2 schemes), minSdk 23, targetSdk 37, not debuggable.",
+          "Tested on two disposable Android 17 (API 37, x86_64) emulators, not on a physical phone.",
+          "An in-place upgrade from published 5.1.8 build 5255 kept the installation, the storage origin, IndexedDB v30, settings, records, pending changes, exact alarms and every permission grant.",
+          "A synthetic remembered sign-in, a downloaded track and a stored attachment were unchanged after the upgrade.",
+          "Software Updates showed the AI Verified status and the 5.1.8 report with physical-device testing pending, and kept the update preferences and history.",
+          "A scripted press of the Personally Verified confirmation was refused and stored nothing. No Personally Verified record was created."
+        ]
+      },
+      {
+        "id": "windows",
+        "title": "Windows 11 packaged acceptance",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "The portable Planaday 5.1.9 program ran on Windows 11 x64 against an isolated profile created by 5.1.7 and upgraded by published 5.1.8, not the owner’s profile.",
+          "The upgrade kept the storage origin, IndexedDB v30, settings, records, pending changes, a synthetic remembered sign-in, a downloaded track and a stored attachment.",
+          "Published 5.1.8 then ran on the upgraded profile, read and wrote the version 2 update database, and showed identical data; 5.1.9 found everything again on return.",
+          "A scripted press of the Personally Verified confirmation was refused and stored nothing.",
+          "The Windows program is not Authenticode signed."
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "Docker server",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Candidate run 47999863333 passed 3,278 of 3,278 isolated assertions across all 40 historical baselines in 8 shards, with rollback baseline 5.1.8.",
+          "Publication run 48002470399 published the 5.1.9 and sha-7f4f2cf tags without touching latest and pulled the image by digest without signing in.",
+          "Its first push attempt stopped on a registry connection error before anything was uploaded; the re-run published the tested image."
+        ]
+      },
+      {
+        "id": "upgrade",
+        "title": "Upgrade and data compatibility",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "Android 5.1.8 to 5.1.9 on two disposable emulators, Windows 5.1.8 to 5.1.9 and back with the packaged programs on an isolated profile, and the server from 40 historical Docker baselines.",
+          "The device-local update database moves to version 2 with a Personally Verified table. 5.1.8 still reads and writes it, so the Windows helper may restore 5.1.8 automatically.",
+          "IndexedDB dayplana-v2 v30, the SQLite schemas and sync protocol 2 are unchanged."
+        ]
+      },
+      {
+        "id": "performance",
+        "title": "Performance",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "No established budget was exceeded. The only start-up budget, offline start-up under 1,000 ms, is met.",
+          "Two interleaved runs (15 cold starts per build and layout) measured no start-up difference from 5.1.8.",
+          "Typing, scrolling, navigation, Settings and memory match 5.1.8 within run-to-run variation. These are host-side headless Chrome measurements, not physical hardware."
+        ]
+      },
+      {
+        "id": "artifacts",
+        "title": "Release files and identity",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The published files match the accepted candidates byte for byte and all 6 files match SHA256SUMS.txt, the source commit and the image, checked without signing in.",
+          "APK SHA-256 56c7ee383b59c24bda38378df8ab003504026bfc0a2e5a7bcb56bcfa24d4a928.",
+          "Windows program SHA-256 0ece0141e1f38762f57feaef8ff6de0ba025839f7e9bc809db2f30c49d7690d9.",
+          "Docker image sha256:4126868870c24cd23d5ddbcc1b3c091a98f026b8a1dd931f2cb07401699fd5cf."
+        ]
+      },
+      {
+        "id": "physical",
+        "title": "Owner physical-device testing",
+        "level": "physical",
+        "result": "pending",
+        "facts": [
+          "Testing on the owner’s Android 17 phone and Windows 11 PC follows publication and is pending.",
+          "An AI developer never records this result. Only the owner can mark a release as Personally Verified."
+        ]
+      }
+    ],
+    "metrics": {
+      "testFiles": 152,
+      "testsPassed": 1549,
+      "testsFailed": 0,
+      "testsSkipped": 6,
+      "ciJobs": 10,
+      "ciJobsPassed": 10,
+      "interactionConfigurations": 26,
+      "interactionViewRuns": 2608,
+      "interactionChecks": 11680,
+      "interactionFindings": 0,
+      "capabilitiesRemoved": 0,
+      "capabilitiesAdded": 2,
+      "capabilitiesChanged": 3,
+      "dockerAssertionsPassed": 3278,
+      "dockerAssertionsTotal": 3278,
+      "dockerBaselines": 40
+    },
+    "runs": {
+      "native": "47999863369",
+      "dockerCandidate": "47999863333",
+      "dockerPublication": "48002470399"
+    }
+  }
+}
