@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "5.1.10",
+  "sourceCommit": "dddaec9110c4e26378bea726230f30753d9d5caf",
+  "prompt": "2.4.1A2",
+  "checks": {
+    "android": {
+      "status": "passed",
+      "evidence": "Run 48097720303 on source commit dddaec9110c4e26378bea726230f30753d9d5caf: signed APK 5.1.10 build 5265 (SHA-256 bfae78b13dd15fa96c37e8be3b88c3b0b40eb0b87a44061ea74fe7d25bada601, 6,331,270 B, release-signed by the permanent certificate b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9, minSdk 23, targetSdk 37) installed with adb install -r over 5.1.9 build 5261 on two disposable Android 17 API 37 emulators; firstInstallTime kept on both. On both, the planner database (IndexedDB v30: record, record content, outbox and blob digests and every store count), the remembered fixture sign-in (token digest, no plaintext), the attachment bytes, the downloaded music file, the update database (version 20, preferences digest, history, personal table empty), the scheduled native alarms (tags and times), SCHEDULE_EXACT_ALARM and all 14 permission grants were identical before and after the upgrade; POST_NOTIFICATIONS stayed granted on A and denied on B. Software Updates showed 5.1.10 build 5265 installed and 5.1.9 on the AI Verified channel at sequence 16; a scripted press of I Tested This Release Myself was refused and stored nothing; no Personally Verified record was created. Deliberate ringing: a synthetic daily alarm planted a minute ahead rang on both emulators through the native alarm service (foreground) at its minute. On B the in-app ringing dialog opened on Tasks; hardware Back (KEYCODE_BACK) left the dialog open, the app on Tasks and the alarm service ringing; Dismiss & Open Today closed the dialog and stopped the service. On A the alarm notification (Dismiss, Snooze 1m) kept ringing after hardware Back and its Dismiss action stopped it. On both, Move to Trash cancelled the alarm's native schedule, which returned to the pre-test set."
+    },
+    "windows": {
+      "status": "passed",
+      "evidence": "Run 48097720303 on source commit dddaec9110c4e26378bea726230f30753d9d5caf: portable Planaday 5.1.10.exe (SHA-256 1278525416bbc117cb36e9e3afce5710152027c444fdf3cf9b5f3cefbbe7af10, 113,079,727 B) on Windows 11 x64 with the isolated disposable profile created by 5.1.7 and upgraded by 5.1.8 and 5.1.9. After published 5.1.9 recorded its state, 5.1.10 found the storage origin http://127.0.0.1:41932, IndexedDB v30 (all digests and store counts), settings, profiles, the remembered sign-in (token digest), the attachment, the verified offline music file, 11 records, 9 outbox entries and the update database (version 20, preferences, history, empty personal table) identical except the app version. A scripted press of I Tested This Release Myself was refused and stored nothing. Deliberate ringing: a synthetic alarm planted a minute ahead opened the in-app ringing dialog on Tasks; a mouse Back button press through DevTools input left it open on Tasks; Dismiss & Open Today closed it; Move to Trash removed it. Rollback: published 5.1.9 on the upgraded profile read data identical to 5.1.10's except the app version; the return to 5.1.10 found everything identical, so migration.schemaChanges stays false. No Personally Verified record was created."
+    },
+    "integrations": {
+      "status": "passed",
+      "evidence": "Local on dddaec9: both typechecks, the full Vitest suite (156 files, 1,608 passed, 6 skipped opt-in Windows helper tests that pass in windows-helper-tests), npm run features -- check (14 features, 0 problems), the requirements report, verify:bundle (42 chunks; the feature registry is not in the bundle), release preflight, and baseline.mjs verify --regenerate (5.1.7, 5.1.8 and 5.1.9 reproduced byte for byte with the new generator). Native run 48097720303: preflight, linux-tests (including the feature registry check), windows-tests, windows-helper-tests, capability-gate (trusted 5.1.9; 0 failures, 0 blockers, 0 removed, 4 changed, 4 added), signed android-apk, desktop-windows and three interaction-audit shards passed. Interaction audit in CI: 26 configurations, 2,625 view runs, 12,475 checks, 0 findings; 732 workflow runs each followed by a cleanup check, 146 needed one and removed 311 records (all sample alarms and running sample timers included), 12 fixture restorations, nothing remaining; @cleanup empty in all 12 workflow configurations; @alarm-ring passed in all five (ringing, Back keeps the dialog open on the same view, Dismiss closes it, the alarm removed). Docker run 48097720364: image 5.1.10 (image ID sha256:d796d3765a519f8f3182ecc4fec419b2640c476f3bc026364d01bb194e23af05) passed 3,356 of 3,356 assertions across 41 historical baselines in 8 shards, with rollback baseline 5.1.9. Physical-device testing is pending."
+    }
+  },
+  "native": {
+    "run": 48097720303,
+    "attempt": 1,
+    "artifacts": {
+      "Planaday-Android-Signed-Release-APK": {
+        "id": 16185625213,
+        "digest": "sha256:a26e512a24acb5e73c6712a07d8e1cbfe0f5830f39a01951d548c958ec888d2d"
+      },
+      "Planaday-Windows-Desktop-App": {
+        "id": 16184843362,
+        "digest": "sha256:aacafa650201360fc642f494a9b73770dde66e707c150e43cbc751c1d2539f1b"
+      }
+    }
+  },
+  "docker": {
+    "run": 48097720364,
+    "attempt": 1,
+    "artifacts": {
+      "docker-candidate": {
+        "id": 16183953463,
+        "digest": "sha256:6ebb93255adce174de762a4b980d2dcd1b179f58fa9e64793d95f0bcc94d568e"
+      },
+      "docker-verification-summary": {
+        "id": 16186495203,
+        "digest": "sha256:d92977dad7f434ced735937005212227d5f31735d01cd2a3283e00577bb8a336"
+      }
+    }
+  }
+}
