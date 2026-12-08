@@ -1,5 +1,50 @@
 # Known issues and verification gaps
 
+Prompt 2.4.1A1 (5.1.8, published as a prerelease; Verified promotion waits for the owner):
+
+- **Resolved before publication:** packaged acceptance found two defects, fixed in later candidates ([defect inventory](DEFECT_INVENTORY.md)):
+  - D-A1-025 (`a126b27`): View alarm from a closed planner opened the start-up view.
+  - D-A1-026 (`47213b6`): on Android, scrolled form content showed under the Save and Cancel bar of a sheet.
+
+  CI found one test-infrastructure fault, fixed in `0030fa3`: a shebang that Windows checkouts break with CRLF. Candidates `0b71fce`, `0030fa3` (build 5253) and `a126b27` (build 5254) were never published.
+
+- **Verified promotion pending independent approval:**
+  - Since Prompt 2.4.1A1, the real promotion needs an approval that GitHub records on the `verified-promotion` environment, from someone other than the implementing developer.
+  - The environment does not exist, and the only credential available to the developer is the owner's administrator account. The promotion dry run ([47921130215](https://github.com/Iceessence/Planaday/actions/runs/47921130215)) succeeded. The policy gate in promote mode stops before the real run with three blockers and the owner actions.
+  - The "Next" line of `release:status` and `release:checkpoint` for a published, unpromoted release still repeats the Prompt 1.12 wording that the real promotion needs no separate owner approval. That text is stale. `release:promote` enforces the independent approval regardless. Correct the text in the next stage that changes the release tooling.
+  - Until the owner completes [repository protection](REPOSITORY_PROTECTION.md#3-owner-actions) actions 1–3:
+    - apps on the Verified channel are not offered 5.1.8;
+    - `:verified` stays on 5.1.7;
+    - the 5.1.8 capability baseline is not recorded.
+- **Protection documented, not yet enforced:** pull-request review, Code Owners review, required status checks, tag protection, secret scanning and push protection are not configured (owner actions 4–7). `.github/CODEOWNERS` is present but not enforced. The release policy gate enforces the capability, baseline and CI-evidence rules in CI and in `release:publish`. A developer with administrator rights could still change workflows or push without review.
+- **In-app update from the Verified channel not verified:** the live update from 5.1.7 through Settings → Software Updates (COMMON-50) needs the channel to carry 5.1.8, which waits for the independent approval.
+- **Policy gate bootstrap:** 5.1.7 has no policy gate, so 5.1.8 runs the candidate's own gate, generator and policy and flags them for review. From the first release after 5.1.8 is promoted, the gate loads from the Verified release instead.
+- **Start-up slightly slower than 5.1.7:**
+  - On the same sample data (headless Chrome), the first usable screen comes about 4 ms later on Phone (+5.7 %) and about 7 ms later on Computer (+7.9 %, not statistically significant).
+  - Switching layouts back is 3–12 ms slower, and opening Today on Phone about 3 ms slower.
+  - Start-up script time is equal to 5.1.7. The remaining difference is main-thread idle time, and its source is not isolated.
+  - No established budget is exceeded. Prompt 06 owns performance budgets. [Performance](PERFORMANCE_BASELINE.md#prompt-241a1-comparison-with-517-518)
+- **Pinned notifications are Android only:** Windows and the web have no pinned alarm notifications. The switch says so, and the in-app Time Suite bar shows pinned alarms on every platform ([alarm pins](ALARM_PINS_AND_TIME_BAR.md)).
+- **Interaction audit limits:** the audit runs offline in headless Chrome with an emulated keyboard and Back. It does not cover:
+  - safe-area insets (desktop Chrome has none; D-A1-026 was found on the emulator);
+  - native keyboards and app lifecycle;
+  - Windows high contrast and system text scaling;
+  - every dropdown, popover and menu;
+  - creation through a camera, a file picker, a template list or a timer;
+  - editing and deleting in every module;
+  - live integrations.
+
+  111 workflow runs have a create control the audit cannot follow, such as a menu, a camera, a file picker, a template list or a timer ([not exercised](INTERACTION_COVERAGE.md#not-exercised)).
+- **Emulator system restarts:** on the Android 17 emulator, system_server restarted when the planner task went to the background, or when its process ended in the foreground. Each restart was an assertion in the emulator graphics mapper (`mapper.ranchu`) while saving the task snapshot. The planner did not crash and lost no data. Whether this happens on hardware is part of the owner's physical-device check.
+- **Owner physical-device acceptance pending:** physical Android 17 phone and Windows 11 PC testing follows publication and is pending:
+  - pinned notifications on the lock screen and after a reboot;
+  - Skip this one and Unpin from a closed app;
+  - the Time Suite bar with real alarms;
+  - suggestion lists above a real Gboard or Samsung Keyboard;
+  - merged notifications and Undo with touch;
+  - pinned headers while scrolling with a finger;
+  - TalkBack and Narrator.
+
 Prompt 2.4.1 (5.1.7, released on Verified sequence 13):
 
 - **Resolved before publication (`3b1353c`, superseding unpublished `17af195` / build `5241`):** Live 10-container placement verification caught that `useModuleSettingsEntry` (`src/components/Common/ModuleSettingsAccess.tsx`) called `useClaimSettingsTrigger` unconditionally across all modes even though callers (`Today`, `Tasks`, `Chores`, `Goals`, `Habits`, `Shopping`) only render `actions` inside their Phone Mode overflow menu, hiding `ModuleSettingsHost` on-demand triggers (`menu`, `dropdown`, `sheet`, `page`, plus narrow `panel → sheet` and `menu → sheet` control-fit fallbacks) in `Simple`, `Advanced`, `Game Menu`, and `Computer` modes. Fixed by claiming only when `options?.claim ?? context?.mode === 'phone'` with a regression test in `tests/settingsPlacement241.test.tsx`.

@@ -824,9 +824,12 @@
       "stage": "Every stage",
       "baseline": "Existing obligations.",
       "acceptance": "As written; cumulative in every stage.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/PERFORMANCE_BASELINE.md",
+        "scripts/bench-a1.ts"
+      ],
+      "notes": "5.1.7 and 5.1.8 measured on the same data: start-up about 4 ms slower on Phone and 7 ms on Computer (not significant); typing, scrolling, Settings and memory unchanged; no budget exceeded. Batch Undo about 2x faster than step by step. Measured in headless Chrome and Node, not on the owner's devices, which stay pending."
     },
     {
       "id": "COMMON-43",
@@ -876,9 +879,12 @@
       "stage": "Every stage",
       "baseline": "Existing obligations.",
       "acceptance": "As written; cumulative in every stage.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+      "status": "verified",
+      "evidence": [
+        "docs/development-program/TESTING_AND_VERIFICATION.md",
+        "docs/development-program/INTERACTION_COVERAGE.md"
+      ],
+      "notes": "On the release source 47213b6: both typechecks, Vitest 150 files with 1,494 passed and 6 opt-in skipped, the interaction audit with 0 findings."
     },
     {
       "id": "COMMON-47",
@@ -887,9 +893,12 @@
       "stage": "Every stage",
       "baseline": "Existing obligations.",
       "acceptance": "As written; cumulative in every stage.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+      "status": "verified",
+      "evidence": [
+        "release/acceptance/5.1.8.json",
+        "docs/development-program/TESTING_AND_VERIFICATION.md"
+      ],
+      "notes": "Packaged build 5255 on two disposable Android 17 (API 37) emulators, including a direct in-place upgrade from published 5.1.7 with a remembered sign-in, a downloaded track and a stored attachment. Physical-device testing is pending."
     },
     {
       "id": "COMMON-48",
@@ -898,9 +907,12 @@
       "stage": "Every stage",
       "baseline": "Existing obligations.",
       "acceptance": "As written; cumulative in every stage.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+      "status": "verified",
+      "evidence": [
+        "release/acceptance/5.1.8.json",
+        "docs/development-program/TESTING_AND_VERIFICATION.md"
+      ],
+      "notes": "Packaged portable on an isolated Windows 11 x64 profile created by published 5.1.7, after the upgrade and a cold restart. The owner's profile was not used. Physical-device testing is pending."
     },
     {
       "id": "COMMON-49",
@@ -909,9 +921,13 @@
       "stage": "Every stage",
       "baseline": "Existing obligations.",
       "acceptance": "As written; cumulative in every stage.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+      "status": "implemented",
+      "evidence": [
+        "release/checkpoints/5.1.8.json",
+        "release/channel/inputs/5.1.8.json",
+        "docs/development-program/phases/02.md"
+      ],
+      "notes": "Published as the v5.1.8-rc.1 prerelease from 47213b6 and verified without signing in. Verified promotion waits for the owner actions in REPOSITORY_PROTECTION.md section 3 and an independent approval (A1-S4)."
     },
     {
       "id": "COMMON-50",
@@ -920,9 +936,11 @@
       "stage": "Every stage",
       "baseline": "Existing obligations.",
       "acceptance": "As written; cumulative in every stage.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+      "status": "blocked",
+      "evidence": [
+        "docs/development-program/REPOSITORY_PROTECTION.md"
+      ],
+      "notes": "Blocked on owner action: the in-app update to 5.1.8 can be verified only after 5.1.8 is on the Verified channel, which needs the independent approval of A1-S4. The Verified channel stays on 5.1.7."
     },
     {
       "id": "COMMON-51",
@@ -931,9 +949,13 @@
       "stage": "Every stage",
       "baseline": "Existing obligations.",
       "acceptance": "As written; cumulative in every stage.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/phases/02.md",
+        "docs/development-program/IMPLEMENTATION_PROGRESS.md",
+        "docs/development-program/DEVELOPMENT_HANDOFF.md"
+      ],
+      "notes": "Phase record, verification, progress, prompt index, handoff, known issues and performance records updated for 5.1.8; post-push CI on the records commit is recorded in the next handoff."
     },
     {
       "id": "COMMON-52",
@@ -955,9 +977,11 @@
       "stage": "Every stage",
       "baseline": "Existing obligations.",
       "acceptance": "As written; cumulative in every stage.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Release-time obligation for 5.1.8; updated with the release records."
+      "status": "implemented",
+      "evidence": [
+        "docs/development-program/phases/02.md"
+      ],
+      "notes": "The final report was given to the owner; its durable content is in the phase record, the verification record and the handoff."
     },
     {
       "id": "COMMON-54",

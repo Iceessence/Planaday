@@ -22,6 +22,11 @@ normalizers, so a missing or malformed value falls back to the 5.1.7 behavior.
 - **Rollback:** `5.1.7` opens the same IndexedDB stores and ignores the new optional fields. Android does not install
   a lower version code over a higher one, so a 5.1.7 app never reads a Format 4 ledger in place. Docker rollback to
   `5.1.7` is a digest change covered by the historical baseline matrix.
+- **Verified:** packaged in-place upgrades from published `5.1.7` to build `5255` on an Android 17 emulator and to the
+  Windows 11 portable on an isolated profile kept IndexedDB v30 with its 11 stores, settings, records, pending outbox
+  entries, profiles and the native alarm ledger. Fixtures seeded under `5.1.7` were identical afterwards: a remembered
+  sign-in in the platform vault, a track in the offline music store and a stored attachment. Docker candidate run
+  47916666968 passed 3,200 of 3,200 assertions across 39 historical baselines, including rollback to `5.1.7`.
 
 ## Prompt 2.4.1 corrective foundation & settings placements (5.1.7)
 

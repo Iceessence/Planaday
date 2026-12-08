@@ -555,7 +555,7 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Data loss:** None.
 - **Verification gap:** The interaction audit's desktop browser has no safe-area inset, so the strip had no height
   there. Found in packaged acceptance of build 5254 on the Android 17 emulator.
-- **Correction:** The commit after `a126b27` (Prompt 2.4.1A1, sheet footer).
+- **Correction:** `47213b6` (Prompt 2.4.1A1, sheet footer), the 5.1.8 release source.
 - **Regression tests:** `tests/overlayPolicy241A1.test.ts` ("leaves the navigation bar room under a sheet to its
   footer"), which fails without the correction.
 - **Evidence:** Before, on build 5254: in the alarm editor, the new alarm sheet and the new task sheet, the footer

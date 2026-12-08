@@ -1,0 +1,113 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-07T21:20:22.633Z",
+ "version": "5.1.8",
+ "head": "33c7fb412912c2c32b5a7ef242335292858afb6c",
+ "originMain": "33c7fb412912c2c32b5a7ef242335292858afb6c",
+ "dirty": true,
+ "source": "47213b6d29ae8e17d6f637a473ba98d6bbaf837a",
+ "acceptance": {
+  "schema": 1,
+  "version": "5.1.8",
+  "sourceCommit": "47213b6d29ae8e17d6f637a473ba98d6bbaf837a",
+  "prompt": "2.4.1A1",
+  "checks": {
+   "android": {
+    "status": "passed",
+    "evidence": "Run 47916666723 on source commit 47213b6d29ae8e17d6f637a473ba98d6bbaf837a signed build 5255 with permanent certificate b380fd469c79a81e352df0da09117257435851bfb1f9195f5127fac83d2228c9 (v1 and v2 schemes, 1 signer), minSdk 23, compileSdk 37, targetSdk 37, non-debuggable, APK SHA-256 ae64e3bf4b3ebc5681ddc02ff0dd6984f00e159938b77ab026a6d6ddaaaf7166 (6,319,141 B). Two disposable Android 17 (API 37, x86_64) emulators. (1) Direct in-place upgrade from published 5.1.7 build 5242 to build 5255 kept firstInstallTime, the http://localhost origin, IndexedDB v30 with 11 stores, settings, device ID, sync, Home Assistant and music profiles, the saved layout profile and per-module override, Phone presentation, 5 synthetic records, 4 pending outbox entries and the alarm ledger keys, all identical to the 5.1.7 baseline. Synthetic fixtures seeded under 5.1.7 were identical after the upgrade: a remembered sign-in (v2 reference, Android Keystore vault entry with the same digest, no plaintext in settings, no reauthentication prompt), a downloaded track in the native offline store (8,044 B, SHA-256 matches, listed by the store, readable), and a stored attachment blob dated three days back and referenced by a record (4,096 B, SHA-256 matches). (2) The acceptance emulator upgraded in place 5.1.7 -> 5253 -> 5254 -> 5255 kept firstInstallTime and its data; the only change was the alarm revision and outbox entry written by a Skip made during acceptance. Verified on packaged builds: independent notification and top-bar pins; grouped pinned notifications with View alarm, Skip this one and Unpin; Skip and Unpin from a closed app; notification permission revoked and restored; the Time Suite bar removed entirely when empty and shown again when an alarm is pinned; native ring with Snooze and Dismiss; suggestion lists above a real software keyboard, bounded and scrollable, Escape and Back keeping the draft; five quick completions merged into one notification whose Undo restored all five; the Phone Today header collapsing to its 44 px section tabs while scrolling and restoring at the top. Two defects found in packaged acceptance and fixed before this candidate: View alarm from a closed planner opened the start-up view (build 5253; fixed in a126b27; on build 5255 a cold start opened the Edit Alarm sheet for that alarm) and scrolled form content under the Save and Cancel bar of a sheet (build 5254; fixed in 47213b6; on build 5255 the footer reaches the bottom edge in the alarm editor, new alarm and new task sheets). Software Updates shows Installed 5.1.8 build 5255 and the Verified channel at 5.1.7. The emulator system_server restarted several times when the planner task went to the background or its process ended in the foreground, on an assertion in the emulator graphics mapper (mapper.ranchu) while saving the task snapshot; the planner process itself did not crash, every restart recovered without data loss, and the behavior is listed for the owner's physical-device check. Physical-device acceptance follows publication and is pending."
+   },
+   "windows": {
+    "status": "passed",
+    "evidence": "Run 47916666723 on source commit 47213b6d29ae8e17d6f637a473ba98d6bbaf837a portable Planaday 5.1.8.exe (SHA-256 0f19374544101d01d23e6ce365384c6a466cefdc8494987ffab8900d617b3718, 113,071,428 B) verified on Windows 11 x64 against an isolated disposable profile created by published 5.1.7. The upgrade kept the storage origin http://127.0.0.1:41932, IndexedDB v30 with 11 stores, settings, device ID, sync, Home Assistant and music profiles, the saved layout profile and per-module override, 5 synthetic records, 4 pending outbox entries and the alarm ledger keys, identical to the 5.1.7 baseline except the application version. Synthetic fixtures seeded under 5.1.7 were identical after the upgrade and after a cold restart: a remembered sign-in in the DPAPI vault (same digest, no plaintext, no reauthentication prompt), a downloaded track in the desktop offline store (8,044 B, SHA-256 matches, served from the loopback origin and listed by the store) and a referenced attachment blob (4,096 B, SHA-256 matches). Verified: pinning an alarm to the app top bar adds its chip; with Next alarm turned off and the pin removed the Time Suite bar is removed entirely and the first header sits at the top; turning Next alarm on brings it back; five quick completions merged into one notification and its Undo restored all five; Software Updates shows Installed 5.1.8 and the Verified channel at 5.1.7; no console errors and no error boundary. The owner's desktop profile was not used. Physical-device acceptance follows publication and is pending."
+   },
+   "integrations": {
+    "status": "passed",
+    "evidence": "Local on 47213b6: both typechecks and the full Vitest suite, 150 files, 1,494 passed, 6 skipped (opt-in Windows helper tests, which pass in the windows-helper-tests job). Native run 47916666723: preflight, linux-tests, windows-tests, windows-helper-tests, capability-gate (0 failures, 0 blockers; bootstrap from 5.1.7 noted), the interaction audit in three shards (26 configurations, 2,556 view runs, 11,453 checks, 0 findings) and the signed Android and Windows builds all passed. Docker candidate run 47916666968 on 47213b6 passed 3,200 of 3,200 isolated assertions (3,176 distinct and 24 identity) across 39 historical baselines in 8 shards with 0 failures and 0 problems; rollback baseline 5.1.7. The earlier candidates 0b71fce, 0030fa3 and a126b27 were superseded and not published; their runs are recorded in the phase record. The Verified promotion needs an independent approval in the verified-promotion environment, which does not exist yet; it is an owner action. Production server, Navidrome, Home Assistant, physical devices, game controllers, TalkBack and Narrator, and overnight alarms were not exercised; owner physical-device acceptance follows publication and is pending."
+   }
+  },
+  "native": {
+   "run": 47916666723,
+   "attempt": 1,
+   "artifacts": {
+    "Planaday-Android-Signed-Release-APK": {
+     "id": 16103710759,
+     "digest": "sha256:17698400ee1a03633261fae41c625471e841ed22b2f63ea1950df36bed9eabc3"
+    },
+    "Planaday-Windows-Desktop-App": {
+     "id": 16104600113,
+     "digest": "sha256:0aecd26cee8c59342bade9c2f3ee83e1e240c61f6b44edf8b1029ce425fba907"
+    }
+   }
+  },
+  "docker": {
+   "run": 47916666968,
+   "attempt": 1,
+   "artifacts": {
+    "docker-candidate": {
+     "id": 16100974757,
+     "digest": "sha256:fbfe6dadd91d0d976cef5e28a254e396dccb466ff1850442d53e42bda31c0e2f"
+    },
+    "docker-verification-summary": {
+     "id": 16102594038,
+     "digest": "sha256:e8415d5aa9839e4e96d40b62a25077cea6c370d2656d944458ded57fcf6a0a16"
+    }
+   }
+  }
+ },
+ "releases": [
+  "v5.1.8-rc.1"
+ ],
+ "native": [
+  {
+   "id": 47916666723,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47916666723",
+   "signed": true
+  }
+ ],
+ "docker": [
+  {
+   "id": 47916666968,
+   "event": "push",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47916666968",
+   "verificationSummary": true,
+   "releaseFacts": false,
+   "legacyEvidence": false
+  },
+  {
+   "id": 47919629835,
+   "event": "workflow_dispatch",
+   "status": "completed",
+   "conclusion": "success",
+   "attempt": 1,
+   "url": "https://github.com/Iceessence/Planaday/actions/runs/47919629835",
+   "verificationSummary": false,
+   "releaseFacts": true,
+   "legacyEvidence": false
+  }
+ ],
+ "reusableDockerRun": 47916666968,
+ "registry": {
+  "versionTag": "sha256:0c6b3f4f8876093e47d0388f08a0470a9f93541e109520cdb6e3685851e523f9",
+  "commitTag": "sha256:0c6b3f4f8876093e47d0388f08a0470a9f93541e109520cdb6e3685851e523f9",
+  "sameImage": true
+ },
+ "channel": {
+  "version": "5.1.7",
+  "sequence": 14,
+  "expires": "2027-01-06T20:52:53Z"
+ },
+ "channelInput": true,
+ "next": "Promote to the verified channel: npm run release:promote -- --tag v5.1.8-rc.1 (workflow dry run, then the real run; no separate owner approval under the Prompt 1.12 policy).",
+ "ownerAuthorizationRequired": [
+  "Docker latest or stable promotion",
+  "any production deployment",
+  "moving or replacing a published tag, release or asset"
+ ]
+}

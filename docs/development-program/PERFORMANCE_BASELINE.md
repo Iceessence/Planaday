@@ -134,6 +134,16 @@ The benchmarked modules (`alarmSchedule.ts`, `alarmVolume.ts`, `recurrence.ts`, 
 
 Help Center, documentation and later-stage metrics named in the protection assignments do not apply until the stages that build them (`2.4.1A2` onward).
 
+### Prompt 2.4.1A1 CI timings (`5.1.8`, 39 baselines / 8 shards, `npm run ci:timings`)
+
+- **Native CI run (`47916666723` on `47213b6`):** **466 s wall**, `43 min` runner, `10` jobs, queue at most 3 s.
+  - Jobs: `preflight` 12 s, `capability-gate` 20 s, `windows-helper-tests` 106 s, `linux-tests` 149 s, `windows-tests` 197 s, signed `android-apk` (`5255`) 200 s, `desktop-windows` 243 s, and `interaction-audit` shards 441, 463 and 465 s.
+  - The wall time rises from 5.1.7's 260 s because the interaction audit (new in 5.1.8, 26 configurations in three parallel shards) is now the longest job. It is a release gate, not overhead to remove. The build and test jobs are within 17 s of 5.1.7 (`linux-tests` +13 s, `android-apk` +8 s, `windows-tests` −10 s, `desktop-windows` −17 s).
+- **Docker candidate push (`47916666968` on `47213b6`):** **282 s wall**, `32 min` runner, `12` jobs, 3,200 of 3,200 assertions across 39 baselines. The `5.1.7` upgrade measured **11.44 s**, now its scheduling weight in `release/docker-baselines.json`.
+- **Image publication (`47919629835`, reusing the verified candidate `47916666968`):** **87 s wall**, `4 min` runner, `4` jobs.
+- **Promotion dry run (`47921130215`):** the `promote` job took 48 s.
+- The GitHub Actions incident of December 7, 2026 delayed the first candidate's runs. Those runs are excluded here; the [phase record](phases/02.md#ci-recovery-after-the-github-actions-incident-december-7-2026) lists them.
+
 ## Prompt 2.4.1 comparison with published 5.1.6 (5.1.7)
 
 Measured December 6, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.
