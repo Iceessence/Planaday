@@ -25,6 +25,8 @@ Prompt 2.4.1A2 gives every feature a permanent identity and a plan for each layo
   - No database, sync or storage change. IndexedDB `dayplana-v2` v30, the SQLite schemas and sync protocol 2 are unchanged.
   - 14 features are registered so far; later batches register the rest.
   - The audit's controlled clock moves `Date` only; a complete virtual clock is a recorded future dependency.
+  - Performance, measured in headless Chrome on the development PC: no start-up difference from 5.1.9 in any layout. Computer and Advanced start about 7–17 ms later than 5.1.7, a gap 5.1.9 already had. Physical devices were not measured ([performance record](docs/development-program/PERFORMANCE_BASELINE.md#prompt-241a2-comparison-with-519-and-517-5110)).
+  - An alarm still rings until it is dismissed or snoozed. A configurable maximum ringing time with missed-alarm handling is planned for Prompt 2.4.1A8 (5.1.16).
   - Physical-device testing remains pending.
 
 ---

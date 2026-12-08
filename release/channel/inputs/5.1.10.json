@@ -1,0 +1,253 @@
+{
+  "version": "5.1.10",
+  "summary": [
+    "Prompt 2.4.1A2: a build-time feature registry gives every feature a permanent identity, an owner, an honest status, its dependencies and a plan for all seven layouts, checked on every CI build. Nothing changes in how the app looks or works.",
+    "An alarm set inside the hour a spring daylight-saving change skips now rings in the app once, at the moment the clock jumps to; one in the hour repeated in autumn rings once per date.",
+    "The automated interaction audit cleans up everything it creates after every workflow, can start at a chosen time, and makes an alarm ring on purpose in each layout to check that Back keeps the ringing dialog open."
+  ],
+  "compatibility": {
+    "minServerVersion": "5.0.26",
+    "minClientVersion": "5.0.26",
+    "updateServerFirst": false,
+    "syncProtocolVersion": 2,
+    "verifiedUpgradeFrom": {
+      "android": [
+        "5.1.9"
+      ],
+      "windows": [
+        "5.1.9"
+      ],
+      "docker": [
+        "5.0.26",
+        "5.0.27",
+        "5.0.28",
+        "5.0.29",
+        "5.0.30",
+        "5.0.31",
+        "5.0.32",
+        "5.0.33",
+        "5.1.0",
+        "5.1.1",
+        "5.1.2",
+        "5.1.3",
+        "5.1.4",
+        "5.1.5",
+        "5.1.6",
+        "5.1.7",
+        "5.1.8",
+        "5.1.9"
+      ]
+    },
+    "notes": [
+      "Signed Android 17 (5.1.9 build 5261 -> 5.1.10 build 5265, two disposable emulators) and Windows 11 portable (isolated profile last run by 5.1.9) upgrades kept the install, origins, IndexedDB v30, settings, records, pending changes, alarms, permissions, a remembered sign-in, a downloaded track, a stored attachment and the update database.",
+      "On Windows, published 5.1.9 ran again on the upgraded profile with identical data, and 5.1.10 found everything again on return.",
+      "The fail-closed Docker gate passed 3,356 assertions across 41 historical baselines (0 failed), including rollback to 5.1.9. The server database is unchanged."
+    ]
+  },
+  "migration": {
+    "schemaChanges": false,
+    "notes": [
+      "No database, sync or storage change: IndexedDB dayplana-v2 v30, planaday-software-updates version 2, the SQLite schemas and sync protocol 2 are unchanged.",
+      "The feature registry is a build-time file and is not part of the installed app."
+    ]
+  },
+  "backup": {
+    "recommended": true,
+    "notes": [
+      "Keep your regular device and server backups before updating."
+    ]
+  },
+  "limitations": [
+    "14 features are registered so far; 46 actions, 105 settings and 17 widgets from before 5.1.10 are not yet claimed by a feature. That list only shrinks, and new ones are refused without a feature.",
+    "Per-layout evidence for most features is screen-level: the audit reaches each feature screen in every live layout, but nothing automated opens every nested control in every layout.",
+    "The interaction audit controlled clock shifts Date only; a complete virtual clock needs application changes and is a recorded future dependency.",
+    "If Planaday restarts inside the hour repeated by the autumn clock change, an alarm in that hour can ring a second time. The daylight-saving alarm correction was not tested on a device.",
+    "An alarm rings until it is dismissed or snoozed. A configurable maximum ringing time with missed-alarm handling is planned for Prompt 2.4.1A8 (5.1.16) and is not part of this release.",
+    "Pull-request review, Code Owners review, required status checks, tag protection, secret scanning and push protection are documented but not yet configured on the repository.",
+    "Performance was measured in headless Chrome on the development PC, not on physical Android or Windows hardware. Computer and Advanced start about 7-17 ms later than 5.1.7, a gap already present in 5.1.9.",
+    "Owner physical-device testing (Android 17 phone, Windows 11 PC, alarms on a daylight-saving date where possible, a ringing alarm with Back, the in-app update from 5.1.9, TalkBack/Narrator and the manual Dockge update) is pending."
+  ],
+  "physicalDeviceTesting": {
+    "status": "pending",
+    "notes": [
+      "Update via Settings -> Software Updates on Android 17 and Windows 11, then check alarms (including a ringing alarm with Back, Dismiss and Snooze), the release history and the update preferences in each layout, with TalkBack and Narrator."
+    ]
+  },
+  "releaseNotes": {
+    "added": [
+      "Every feature now has a permanent identity, an owner, an honest status and a plan for each layout, checked automatically on every build (for developers; nothing changes in how the app looks or works)."
+    ],
+    "improved": [
+      "The automated interaction audit cleans up everything it creates, can start at a chosen time, and makes an alarm ring on purpose in each layout to check that Back keeps the ringing dialog open and Dismiss closes it."
+    ],
+    "fixed": [
+      "An alarm set inside the hour a spring daylight-saving change skips (for example 02:30 when the clocks jump from 01:59 to 03:00) now rings once, at the moment the clock jumps to. An alarm in the hour repeated in autumn rings once that day."
+    ],
+    "knownIssues": [
+      "14 features are registered so far; later updates register the rest.",
+      "If Planaday restarts inside the hour repeated by the autumn clock change, an alarm in that hour can ring a second time.",
+      "An alarm rings until it is dismissed or snoozed; a configurable maximum ringing time with missed-alarm handling is planned for a later update.",
+      "Owner physical-device testing remains pending after publication."
+    ]
+  },
+  "verification": {
+    "format": 1,
+    "status": "ai-verified",
+    "version": "5.1.10",
+    "sourceCommit": "dddaec9110c4e26378bea726230f30753d9d5caf",
+    "verifiedAt": "2026-12-08T19:52:03Z",
+    "sections": [
+      {
+        "id": "tests",
+        "title": "Automated tests",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Both typechecks passed on the release source dddaec9.",
+          "Vitest: 156 test files, 1,608 tests passed, 0 failed, 6 skipped. The skipped tests are the opt-in Windows helper tests, which pass in their own CI job.",
+          "New tests cover the feature registry and its negative controls, daylight-saving and other time boundaries, the audit cleanup and the capability-gate correction."
+        ]
+      },
+      {
+        "id": "ci",
+        "title": "Continuous integration",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Native run 48097720303 on dddaec9: 10 of 10 jobs passed.",
+          "Jobs: preflight, Linux tests with the feature registry check, Windows tests, Windows helper tests, capability gate, the interaction audit in three shards, and the signed Android and Windows builds."
+        ]
+      },
+      {
+        "id": "interaction-audit",
+        "title": "Interaction audit",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "26 configurations, 2,625 view runs and 12,475 checks in CI on dddaec9, with 0 findings.",
+          "Each of 732 workflow runs was followed by a cleanup check: 311 records removed, including every sample alarm and running sample timer, with nothing remaining.",
+          "An alarm rang on purpose in each of the five layouts; Back left the ringing dialog open on the same view and Dismiss closed it.",
+          "The audit drives the app in headless Chrome. It is automated coverage, not a test on a physical device."
+        ]
+      },
+      {
+        "id": "capabilities",
+        "title": "Capability preservation",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Compared with Verified release 5.1.9: 0 capabilities removed, 4 changed and 4 added.",
+          "No capability was retired. The 5.1.7, 5.1.8 and 5.1.9 baselines still regenerate byte for byte from their tags."
+        ]
+      },
+      {
+        "id": "android",
+        "title": "Android 17 packaged acceptance",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "Signed APK build 5265 for com.dayplana.planner with the permanent Planaday certificate, minSdk 23, targetSdk 37.",
+          "Tested on two disposable Android 17 (API 37, x86_64) emulators, not on a physical phone.",
+          "An in-place upgrade from 5.1.9 build 5261 kept the installation, IndexedDB v30, settings, records, pending changes, the update database, scheduled alarms, exact-alarm access and every permission grant.",
+          "A synthetic remembered sign-in, a downloaded track and a stored attachment were unchanged after the upgrade.",
+          "A planted alarm rang through the native alarm service; hardware Back left it ringing and the in-app dialog open, and Dismiss stopped it.",
+          "A scripted press of the Personally Verified confirmation was refused and stored nothing. No Personally Verified record was created."
+        ]
+      },
+      {
+        "id": "windows",
+        "title": "Windows 11 packaged acceptance",
+        "level": "packaged",
+        "result": "passed",
+        "facts": [
+          "The portable Planaday 5.1.10 program ran on Windows 11 x64 against an isolated profile last run by 5.1.9, not the owner’s profile.",
+          "The upgrade kept the storage origin, IndexedDB v30, settings, records, pending changes, a synthetic remembered sign-in, a downloaded track, a stored attachment and the update database.",
+          "Published 5.1.9 then ran on the upgraded profile with identical data; 5.1.10 found everything again on return.",
+          "A planted alarm opened the ringing dialog; a mouse Back press left it open and Dismiss closed it. A scripted Personally Verified press was refused.",
+          "The Windows program is not Authenticode signed."
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "Docker server",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "Candidate run 48097720364 passed 3,356 of 3,356 isolated assertions across all 41 historical baselines in 8 shards, with rollback baseline 5.1.9.",
+          "Publication run 48107135370 published the 5.1.10 and sha-dddaec9 tags without touching latest and pulled the image by digest without signing in.",
+          "Its first attempt stopped when GitHub refused the candidate download (HTTP 503, egress limit) before anything was published; the re-run published the tested image."
+        ]
+      },
+      {
+        "id": "upgrade",
+        "title": "Upgrade and data compatibility",
+        "level": "emulator",
+        "result": "passed",
+        "facts": [
+          "Android 5.1.9 to 5.1.10 on two disposable emulators, Windows 5.1.9 to 5.1.10 and back with the packaged programs on an isolated profile, and the server from 41 historical Docker baselines.",
+          "No database, sync or storage change: IndexedDB dayplana-v2 v30, the update database version 2, the SQLite schemas and sync protocol 2 are unchanged."
+        ]
+      },
+      {
+        "id": "performance",
+        "title": "Performance",
+        "level": "automated",
+        "result": "passed",
+        "facts": [
+          "Host-side headless Chrome measurements on Windows 11 x64 with a 16-record synthetic fixture, comparing published 5.1.7 and 5.1.9 builds with 5.1.10 in interleaved blocks of 5 cold loads, on all three live layouts (Phone, Advanced, Computer).",
+          "Start-up against 5.1.9: no difference was measured in any layout. Run 2 pooled medians were Phone 73.6 vs 80.5 ms, Advanced 88.5 vs 84.8 ms and Computer 99.7 vs 97.2 ms; no rank test reached p < 0.05 in any of the four runs.",
+          "Follow-up runs with 20 samples per build agreed: Phone 78.9 vs 79.5 ms, Advanced 82.8 vs 84.3 ms and Computer 91.1 vs 91.5 ms (p 0.43-0.96). Settings Center differences seen in single runs were not reproduced.",
+          "Open observations, not established changes: chores navigation (Advanced, Phone) and Phone settings search were higher in one or two runs but not in others. The code they run did not change in 5.1.10.",
+          "Computer starts about 10-17 ms later than 5.1.7 (p < 0.01 in run 2), and 5.1.9 shows the same gap, so it predates 5.1.10. Offline start-up stays far below its 1,000 ms budget.",
+          "Typing, scrolling, navigation, memory, DOM size, listeners and IndexedDB writes match 5.1.9 within run-to-run variation. Shipped JavaScript grew by 1,708 bytes (0.03 percent), all from the daylight-saving correction, the changelog and version strings.",
+          "No significant improvement is claimed. Physical Android and Windows hardware was not measured; that is pending with the owner's physical-device testing."
+        ]
+      },
+      {
+        "id": "artifacts",
+        "title": "Release files and identity",
+        "level": "ci",
+        "result": "passed",
+        "facts": [
+          "The published files match the accepted candidates byte for byte and all 6 files match SHA256SUMS.txt, the source commit and the image, checked without signing in.",
+          "APK SHA-256 bfae78b13dd15fa96c37e8be3b88c3b0b40eb0b87a44061ea74fe7d25bada601.",
+          "Windows program SHA-256 1278525416bbc117cb36e9e3afce5710152027c444fdf3cf9b5f3cefbbe7af10.",
+          "Docker image sha256:d796d3765a519f8f3182ecc4fec419b2640c476f3bc026364d01bb194e23af05."
+        ]
+      },
+      {
+        "id": "physical",
+        "title": "Owner physical-device testing",
+        "level": "physical",
+        "result": "pending",
+        "facts": [
+          "Testing on the owner’s Android 17 phone and Windows 11 PC follows publication and is pending.",
+          "An AI developer never records this result. Only the owner can mark a release as Personally Verified."
+        ]
+      }
+    ],
+    "metrics": {
+      "testFiles": 156,
+      "testsPassed": 1608,
+      "testsFailed": 0,
+      "testsSkipped": 6,
+      "ciJobs": 10,
+      "ciJobsPassed": 10,
+      "interactionConfigurations": 26,
+      "interactionViewRuns": 2625,
+      "interactionChecks": 12475,
+      "interactionFindings": 0,
+      "capabilitiesRemoved": 0,
+      "capabilitiesAdded": 4,
+      "capabilitiesChanged": 4,
+      "dockerAssertionsPassed": 3356,
+      "dockerAssertionsTotal": 3356,
+      "dockerBaselines": 41
+    },
+    "runs": {
+      "native": "48097720303",
+      "dockerCandidate": "48097720364",
+      "dockerPublication": "48107135370"
+    }
+  }
+}

@@ -12,9 +12,9 @@ Statuses: **requested** (not yet done), **implemented** (in the source, not yet 
 | implemented | 16 |
 | verified | 43 |
 | owner-accepted | 1 |
-| deferred-to-authorized-stage | 37 |
+| deferred-to-authorized-stage | 38 |
 | blocked | 0 |
-| Total | 97 |
+| Total | 98 |
 
 | ID | Requirement | Stage | Status | Evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -115,3 +115,4 @@ Statuses: **requested** (not yet done), **implemented** (in the source, not yet 
 | A2-SUP-2 | Clean up every temporary audit record and running operation after each workflow and verify it | 2.4.1A2 | verified | `scripts/lib/workflowProbe.mjs`<br>`scripts/interaction-audit.mjs`<br>`tests/interactionAuditCleanup241A2.test.ts`<br>`docs/development-program/INTERACTION_COVERAGE.md` | Marked records are removed after success, failure and exceptions, with related outbox, undo and search entries; edited fixture records are restored; the removal is read back after a restart; @cleanup checks the profile at the end. |
 | A2-SUP-3 | Deterministic time and deliberate ringing | 2.4.1A2 | verified | `tests/timeDeterminism241A2.test.ts`<br>`scripts/interaction-audit.mjs`<br>`scripts/interaction-audit-fixture.ts`<br>`docs/development-program/FUTURE_DEPENDENCIES.md` | --clock controls Date in the pages and fixture; @alarm-ring makes an alarm ring in each live mode and checks the protected dialog. A complete virtual clock is recorded as a future dependency with requirements VC-1 to VC-6. |
 | A2-SUP-4 | Correct the post-release capability-gate defect without a records-only bypass | 2.4.1A2 | verified | `scripts/policy/capability-gate.mjs`<br>`scripts/policy/policy-gate.mjs`<br>`tests/policyGate241A1.test.ts`<br>`docs/development-program/DEFECT_INVENTORY.md` | D-A2-002: a records commit may record its own published baseline only when it matches the manifest regenerated from the Verified tag. Takes effect once 5.1.10 is the Verified release. |
+| A2-SUP-5 | Configurable maximum alarm ringing duration and missed-alarm handling | 2.4.1A8 | deferred-to-authorized-stage | — | Not part of 5.1.10: it changes alarm behavior on every platform and needs its own candidate, and the 5.1.10 candidates were already accepted. Assigned to 2.4.1A8 (5.1.16) unless the owner authorizes an earlier maintenance release. |

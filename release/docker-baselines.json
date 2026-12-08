@@ -583,7 +583,7 @@
       "version": "5.1.9",
       "digest": "sha256:4126868870c24cd23d5ddbcc1b3c091a98f026b8a1dd931f2cb07401699fd5cf",
       "classification": "release",
-      "note": "Maintenance 2.4.1A1-M1 release. Initial scheduling weight uses the 5.1.8 baseline measurement.",
+      "note": "Maintenance 2.4.1A1-M1 release. Measured 12.43 s in candidate run 48097720364.",
       "setupCodeRequired": true,
       "scenarios": [
         "upgrade",
@@ -592,7 +592,22 @@
         "cold-restore",
         "snapshot-restore"
       ],
-      "measuredSeconds": 10.28
+      "measuredSeconds": 12.43
+    },
+    {
+      "version": "5.1.10",
+      "digest": "sha256:d796d3765a519f8f3182ecc4fec419b2640c476f3bc026364d01bb194e23af05",
+      "classification": "release",
+      "note": "Prompt 2.4.1A2 release. Initial scheduling weight uses the 5.1.9 baseline measurement.",
+      "setupCodeRequired": true,
+      "scenarios": [
+        "upgrade",
+        "rollback",
+        "re-upgrade",
+        "cold-restore",
+        "snapshot-restore"
+      ],
+      "measuredSeconds": 12.43
     }
   ],
   "excluded": [

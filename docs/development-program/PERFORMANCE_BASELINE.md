@@ -1,5 +1,113 @@
 # Performance baseline
 
+## Prompt 2.4.1A2 comparison with 5.1.9 and 5.1.7 (5.1.10)
+
+Measured December 8, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.
+
+- **Builds:** the published 5.1.7 and 5.1.9 sources built with the same toolchain, against the 5.1.10 source `dddaec9`.
+- **Data:** the synthetic fixture used since 5.1.8 (16 records, `scripts/presentation-fixture.ts`).
+- **Tool:** [`scripts/bench-presentation.mjs`](../../scripts/bench-presentation.mjs), 5 cold loads per block. Start-up figures pool every cold load; every other figure is the median of the block values per build.
+- **Runs:**
+  - **Run 1:** 9 blocks per layout in the order 5.1.7, 5.1.9, 5.1.10, 5.1.10, 5.1.9, 5.1.7, 5.1.7, 5.1.9, 5.1.10, so 15 start-up samples per build and layout. Release artifacts were downloading during its Computer blocks, so that layout's run 1 figures are confounded.
+  - **Run 2:** the same design on a quiet host. It is the reference run below.
+  - **Run 3 (follow-up):** Computer only, 8 blocks in the order 5.1.9, 5.1.10, 5.1.10, 5.1.9, 5.1.9, 5.1.10, 5.1.10, 5.1.9, so 20 start-up samples per build. It checks the Settings Center difference run 2 showed in Computer.
+  - **Run 4 (follow-up):** the run 3 design for Phone and Advanced, for the Settings Center differences run 1 showed in Phone and run 2 in Advanced.
+- **What changed at run time:** 5.1.10 changes only `alarmSchedule.ts` (the daylight-saving correction), the changelog entry, the version strings and one Verified-release row. The feature registry, its tools and its generated documents are build-time files: no application file imports the registry, and `npm run verify:bundle` confirms the production bundle has none of it.
+
+### Start-up against 5.1.9
+
+| First usable screen | Phone 5.1.9 | Phone 5.1.10 | Advanced 5.1.9 | Advanced 5.1.10 | Computer 5.1.9 | Computer 5.1.10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Run 2: pooled median (`n = 15`) | 73.6 ms | 80.5 ms | 88.5 ms | 84.8 ms | 99.7 ms | 97.2 ms |
+| Run 2: median, first load of each block dropped (`n = 12`) | 73.3 ms | 76.8 ms | 85.5 ms | 84.4 ms | 98.2 ms | 96.3 ms |
+| Run 2: Mann-Whitney `p`, pooled / first load dropped | 0.19 / 0.065 | | 0.52 / 0.56 | | 0.55 / 0.27 | |
+| Run 1: pooled median (`n = 15`) | 76.5 ms | 76.1 ms | 88.3 ms | 86.9 ms | 89.8 ms | 94.4 ms |
+| Run 1: Mann-Whitney `p`, pooled / first load dropped | 0.69 / 0.91 | | 0.92 / 0.91 | | 0.37 / 0.18 | |
+| Run 3: pooled median (`n = 20`) | | | | | 91.1 ms | 91.5 ms |
+| Run 3: median, first load dropped (`n = 16`) | | | | | 89.0 ms | 89.8 ms |
+| Run 3: Mann-Whitney `p`, pooled / first load dropped | | | | | 0.96 / 0.85 | |
+| Run 4: pooled median (`n = 20`) | 78.9 ms | 79.5 ms | 82.8 ms | 84.3 ms | | |
+| Run 4: median, first load dropped (`n = 16`) | 77.8 ms | 78.0 ms | 80.9 ms | 82.6 ms | | |
+| Run 4: Mann-Whitney `p`, pooled / first load dropped | 0.62 / 0.61 | | 0.54 / 0.43 | | | |
+
+- **No start-up difference from 5.1.9 was measured.** No run shows a difference in either direction that a rank test supports, and the signs change between runs. The two follow-ups, with 20 samples per build, agree (`p` 0.43–0.96). A `p` value above 0.05 is not evidence that the builds are equal.
+- The start-up files grew by 1,708 B (`+0.04 %`), from the changes above.
+
+### Start-up against 5.1.7
+
+| First usable screen, pooled median | 5.1.7 | 5.1.9 | 5.1.10 | 5.1.10 − 5.1.7, `p` pooled / first load dropped | 5.1.9 − 5.1.7, `p` pooled / first load dropped |
+| --- | ---: | ---: | ---: | --- | --- |
+| Phone, run 2 | 75.0 ms | 73.6 ms | 80.5 ms | +5.5 ms, 0.28 / 0.21 | −1.4 ms, 0.85 / 0.60 |
+| Advanced, run 2 | 77.7 ms | 88.5 ms | 84.8 ms | +7.1 ms, 0.078 / 0.021 | +10.8 ms, 0.10 / 0.015 |
+| Advanced, run 1 | 80.4 ms | 88.3 ms | 86.9 ms | +6.5 ms, 0.10 / 0.028 | +7.9 ms, 0.17 / 0.040 |
+| Computer, run 2 | 82.9 ms | 99.7 ms | 97.2 ms | +14.3 ms, 0.0075 / 0.0003 | +16.8 ms, 0.0075 / 0.0001 |
+| Computer, run 1 (confounded) | 84.2 ms | 89.8 ms | 94.4 ms | +10.2 ms, 0.040 / 0.0079 | +5.6 ms, 0.065 / 0.021 |
+
+- **Computer starts later than in 5.1.7, and so does 5.1.9:** about 10–17 ms, significant in both runs. **Advanced** is about 7 ms later with the first load of each block dropped (`p` 0.02–0.03), and 5.1.9 shows the same gap (`p` 0.015–0.04). **Phone** shows no difference.
+- **The gap predates 5.1.10.** 5.1.9 against 5.1.7 shows it to the same extent, and 5.1.10 against 5.1.9 shows none. The start-up files grew by 88,710 B from 5.1.7 to 5.1.9 (Prompt 2.4.1A1 and maintenance 2.4.1A1-M1) and by 1,708 B from 5.1.9 to 5.1.10. The 5.1.8 record already reported this direction against 5.1.7 ([Prompt 2.4.1A1](#start-up-regression-found-and-partly-fixed)); its source is not isolated.
+- No established budget is exceeded. The only start-up budget, offline start-up under 1,000 ms, is met. Prompt 06 owns regression budgets.
+
+### Settings Center open
+
+| Settings Center open, median of block values | Phone 5.1.9 | Phone 5.1.10 | Advanced 5.1.9 | Advanced 5.1.10 | Computer 5.1.9 | Computer 5.1.10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Run 1 (3 blocks each) | 10.7 ms | 13.6 ms | 17.0 ms | 18.2 ms | 18.8 ms | 18.6 ms |
+| Run 2 (3 blocks each) | 13.1 ms | 14.2 ms | 17.6 ms | 20.6 ms | 18.2 ms | 22.3 ms |
+| Run 3 (4 blocks each) | | | | | 18.6 ms | 18.1 ms |
+| Run 4 (4 blocks each) | 15.0 ms | 14.0 ms | 17.5 ms | 16.8 ms | | |
+
+- **No Settings Center difference was confirmed.** Single runs showed Phone 10.7 → 13.6 ms (run 1), Advanced 17.6 → 20.6 ms and Computer 18.2 → 22.3 ms (run 2, block values not overlapping in Computer).
+- The interleaved follow-ups did not reproduce any of them: Computer 18.6 → 18.1 ms (run 3), Phone 15.0 → 14.0 ms and Advanced 17.5 → 16.8 ms (run 4). The Settings Center code did not change in 5.1.10.
+
+### Other measures (run 2, median of three block values)
+
+| Measure | Phone 5.1.7 | Phone 5.1.9 | Phone 5.1.10 | Advanced 5.1.7 | Advanced 5.1.9 | Advanced 5.1.10 | Computer 5.1.7 | Computer 5.1.9 | Computer 5.1.10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| DOMContentLoaded (ms) | 41.7 | 40.2 | 41.6 | 38.3 | 39.0 | 41.3 | 38.0 | 40.1 | 39.6 |
+| Module navigation median (ms) | 13.4 | 11.9 | 13.3 | 17.8 | 18.5 | 18.5 | 20.8 | 20.0 | 20.5 |
+| Typing p95, 50 keystrokes (ms) | 8.1 | 8.2 | 8.1 | 8.1 | 8.1 | 8.1 | 8.1 | 8.1 | 8.0 |
+| Typing p95 at the end of 60,000 characters (ms) | 11.9 | 12.0 | 12.1 | 12.0 | 11.9 | 12.0 | 11.9 | 11.9 | 12.0 |
+| Scrolling frame p95 (ms) | 4.4 | 4.4 | 4.3 | 4.8 | 5.0 | 4.4 | 4.4 | 4.9 | 5.2 |
+| Settings search, one query (ms) | 7.3 | 5.5 | 7.7 | 8.0 | 7.1 | 7.0 | 5.6 | 8.2 | 7.1 |
+| Settings page median (ms) | 10.4 | 10.9 | 11.7 | 14.3 | 14.0 | 14.0 | 14.0 | 14.7 | 14.7 |
+| Layout Explorer first open (ms) | 16.2 | 14.0 | 14.5 | 20.3 | 20.4 | 19.5 | 22.2 | 19.8 | 21.9 |
+| App-wide layout switch forward (ms) | 25.7 | 34.5 | 29.3 | 96.1 | 96.2 | 78.7 | 37.3 | 36.2 | 37.5 |
+| App-wide layout switch back (ms) | 20.8 | 20.9 | 20.3 | 24.6 | 33.3 | 33.3 | 24.0 | 34.0 | 37.4 |
+| Module layout change (ms) | 16.6 | 16.6 | 16.6 | 16.6 | 16.5 | 16.7 | 16.5 | 16.6 | 16.6 |
+| JS heap after navigation (MB) | 13.4 | 13.5 | 13.5 | 14.4 | 14.6 | 14.6 | 15.0 | 15.2 | 15.2 |
+| DOM nodes | 1,189 | 1,190 | 1,190 | 1,785 | 1,786 | 1,786 | 2,023 | 2,024 | 2,024 |
+| Event listeners | 360 | 362 | 362 | 376 | 378 | 378 | 399 | 401 | 401 |
+| Idle main-thread task time per 10 s (ms) | 0.6 | 0.6 | 2.9 | 6.6 | 6.9 | 6.7 | 0.4 | 0.5 | 0.5 |
+| IndexedDB writes: start-up / navigation / layout switch and back | 1 / 2 / 3 | 1 / 2 / 3 | 1 / 2 / 3 | 1 / 2 / 3 | 1 / 2 / 3 | 1 / 2 / 3 | 1 / 18 / 2 | 1 / 18 / 2 | 1 / 18 / 2 |
+
+- Against 5.1.9, typing, scrolling, navigation, memory, DOM size, listeners and IndexedDB writes match within run-to-run variation. The DOM and listener counts are identical.
+- **Layout switch forward** takes either about 25–60 ms or about 80–130 ms in every build, so its block medians jump in both directions (Advanced 96.2 → 78.7 ms in run 2 and 77.3 → 50.3 ms in run 4; Computer 30.5 → 57.0 ms in run 3, with block values 26.0–104.2 and 29.0–99.1 ms; Phone 36.8 → 49.1 ms in run 4). Neither direction is a change.
+- **Layout switch back** in Computer (34.0 → 37.4 ms in run 2) has overlapping block values (33.4–36.8 and 33.4–37.5 ms) and was 28.5 against 28.8 ms in run 3. 5.1.9 was already slower than 5.1.7 here (24.0 ms).
+- **Idle task time** on Phone (0.6 → 2.9 ms per 10 s) has overlapping block values (0.5–5.5 and 0.5–7.8 ms), and was 5.7 against 5.3 ms in run 4.
+- **Typing p95** takes either about 8 or about 11–12 ms per block in both builds; in Advanced, run 4 gave 8.1 against 9.6 ms (block values 8.0–11.6 and 8.0–11.7 ms).
+- **Open observations, not established changes:**
+  - **Chores navigation** was higher in 5.1.10 in run 4: Advanced 20.5 → 28.1 ms (block values 18.1–21.6 and 21.2–35.6 ms) and Phone 12.7 → 16.5 ms (overlapping). Runs 1 and 2 showed no such direction (Advanced 19.8 → 21.2 and 20.5 → 19.8 ms; Phone 12.1 → 11.1 and 14.3 → 12.0 ms). No chores code changed, and nothing it imports.
+  - **Settings search on Phone**, a single query, was higher in 5.1.10 in run 2 (5.5 → 7.7 ms) and run 4 (5.2 → 7.4 ms, block values 4.9–8.3 and 6.0–8.7 ms). 5.1.7 measured 7.3 ms in run 2, and Advanced and Computer show no such direction. The search code did not change.
+  - Both are listed for the next comparison.
+- Lower 5.1.10 figures (Advanced layout switch forward, Computer chores navigation 32.2 → 23.5 ms in run 2 but 22.6 → 21.7 ms in run 3) are not claimed as improvements: they are within run-to-run variation, and the code they run did not change.
+
+### Bundle (`5.1.9` → `5.1.10`)
+
+All shipped JavaScript grew by 1,708 B (`+0.03 %`, 5,740,904 → 5,742,612 B), all of it in the start-up files (3,914,524 → 3,916,232 B). CSS is unchanged (148,535 B), and there are 42 JS chunks. The growth is the daylight-saving correction in `alarmSchedule.ts`, the 5.1.10 changelog entry, the version strings and the 5.1.9 row of the Verified releases list. From 5.1.7 to 5.1.10 the start-up files grew by 90,418 B.
+
+### Not measured
+
+- Large-data runs (about 4,687 records), core calculations (`scripts/bench-core.ts`) and the 5.1.8 code paths (`scripts/bench-a1.ts`) were not repeated: no code they exercise changed.
+- Physical Android and Windows hardware: pending with the owner's physical-device testing.
+
+### Prompt 2.4.1A2 CI timings (`5.1.10`, 41 baselines / 8 shards, `npm run ci:timings`)
+
+- **Native CI run (`48097720303` on `dddaec9`):** **531 s wall**, `45 min` runner, `10` jobs, queue at most 2 s.
+  - Jobs: `preflight` 17 s, `capability-gate` 32 s, `windows-helper-tests` 92 s, `linux-tests` 157 s (including `npm run features -- check`), `windows-tests` 178 s, signed `android-apk` (`5265`) 189 s, `desktop-windows` 280 s, and `interaction-audit` shards 496, 495 and 520 s.
+  - Against 5.1.9 the wall time is 52 s longer. The interaction audit is still the longest job; it gained the cleanup check after every workflow and the deliberate ringing stage, which waits for the next whole minute in five configurations. The test and build jobs were 26–61 s shorter. These are single runs on shared runners; no timeout or check was changed.
+- **Docker candidate push (`48097720364` on `dddaec9`):** **463 s wall**, `45 min` runner, `12` jobs, 3,356 of 3,356 assertions across 41 baselines. Four shards spent 97–203 s receiving the candidate image, against 36–86 s for the others; the shard runs themselves took 81–117 s.
+- **Image publication (`48107135370`, reusing the verified candidate):** **59 s wall**, `4 min` runner, on its second attempt. The first attempt stopped before publishing anything when GitHub refused the candidate download (HTTP 503).
+
 ## Maintenance 2.4.1A1-M1 comparison with 5.1.8 (5.1.9)
 
 Measured December 7, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.

@@ -1349,6 +1349,17 @@
         "docs/development-program/DEFECT_INVENTORY.md"
       ],
       "notes": "D-A2-002: a records commit may record its own published baseline only when it matches the manifest regenerated from the Verified tag. Takes effect once 5.1.10 is the Verified release."
+    },
+    {
+      "id": "A2-SUP-5",
+      "title": "Configurable maximum alarm ringing duration and missed-alarm handling",
+      "source": "Owner supplement to Prompt 2.4.1A2, December 8, 2026; reconciled in the owner resume instruction of December 8, 2026",
+      "stage": "2.4.1A8",
+      "baseline": "An alarm rings until it is dismissed or snoozed, on Android through the native ringing service (observed in 5.1.9 acceptance; unchanged since earlier releases).",
+      "acceptance": "Requirements ALM-1 to ALM-6 in docs/development-program/FUTURE_DEPENDENCIES.md, with the owner decisions named there.",
+      "status": "deferred-to-authorized-stage",
+      "evidence": [],
+      "notes": "Not part of 5.1.10: it changes alarm behavior on every platform and needs its own candidate, and the 5.1.10 candidates were already accepted. Assigned to 2.4.1A8 (5.1.16) unless the owner authorizes an earlier maintenance release."
     }
   ]
 }
