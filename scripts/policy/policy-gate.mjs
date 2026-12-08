@@ -2,17 +2,21 @@
 // Prompt 2.4.1A1: the release policy gate. It judges a candidate commit with the checks, generator and policy files of
 // the last Verified release (the trusted revision), never with the candidate's own copies:
 //
-//   node scripts/policy/policy-gate.mjs [--candidate <sha>] [--trusted-ref <ref>] [--mode report|release|promote] [--json <file>]
+//   node scripts/policy/policy-gate.mjs [--candidate <sha>] [--trusted-ref <ref>] [--mode report|release|promote] [--records-ref <ref>] [--json <file>]
 //
 //   report   (CI on every push) capability comparison with the Verified baseline and the cumulative inventory, the
 //            append-only baseline index, protected-path changes. Fails on a removed capability or a changed baseline.
 //   release  (before publication) report + CI evidence for the exact candidate, read from GitHub by this gate.
-//   promote  (before Verified promotion) release + the repository settings that make the promotion approval
-//            independent. Blocks (exit 2) when they are missing, when the trusted revision has no gate yet (bootstrap)
-//            or when protected paths changed, because those need an independent review GitHub can enforce.
+//   promote  (before Verified promotion) release + AI Verified (owner policy GOV-2026-12-07): the governance record,
+//            the engineering acceptance of the exact candidate, the release's verification report and its known
+//            limitations, read from the records ref (default HEAD). Independent human approval is checked, and blocks
+//            (exit 2), only when release/policy/governance.json makes it "required"; it is optional otherwise.
+//
+// Every mode also fails when the candidate weakens a required check, a protected path or an AI Verified requirement
+// without an owner amendment that names the change (scripts/policy/ai-verified.mjs).
 //
 // The trusted revision is the release the signed Verified channel names (update-channel branch), resolved to its tag.
-// Exit codes: 0 pass, 1 policy failure, 2 blocked pending owner action or independent review.
+// Exit codes: 0 pass, 1 policy failure, 2 blocked pending a required independent approval (only when governance requires it).
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -58,7 +62,7 @@ function cached(ref, file, bytes) {
   return target;
 }
 
-export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report' } = {}) {
+export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report', recordsRef = 'HEAD' } = {}) {
   const report = { mode, candidate: null, trusted: null, bootstrap: false, failures: [], blockers: [], ownerActions: [], notes: [] };
   const sha = git('rev-parse', `${candidate}^{commit}`);
   report.candidate = sha;
@@ -87,6 +91,25 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report' 
   const gate = await import(pathToFileURL(cached(gateFile.ref, 'capability-gate.mjs', gateFile.bytes)).href);
   const protectedPolicy = JSON.parse(protectedFile.bytes.toString('utf8'));
   const checks = JSON.parse(checksFile.bytes.toString('utf8'));
+
+  // GOV-2026-12-07: the AI Verified checks. Trusted copy first, then the candidate's, then the records ref (the
+  // amendment's first release has neither: 5.1.7 predates it and 5.1.8's source was accepted before it).
+  const chain = file => {
+    for (const [ref, label] of [[trustedSha, 'trusted'], [sha, 'candidate'], [recordsRef, 'records']]) {
+      const bytes = show(ref, file);
+      if (bytes) return { bytes, ref: git('rev-parse', `${ref}^{commit}`), label };
+    }
+    return null;
+  };
+  const aiFile = chain('scripts/policy/ai-verified.mjs');
+  const ai = aiFile ? await import(pathToFileURL(cached(aiFile.ref, 'ai-verified.mjs', aiFile.bytes)).href) : null;
+  if (!ai) { report.failures.push('Neither the trusted revision, the candidate nor the records have the AI Verified checks'); return report; }
+  if (aiFile.label !== 'trusted') report.notes.push(`AI Verified checks loaded from the ${aiFile.label} revision ${aiFile.ref.slice(0, 12)} (the trusted revision has none yet).`);
+  const parseAt = (ref, file) => { const bytes = show(ref, file); try { return bytes ? JSON.parse(bytes.toString('utf8')) : null; } catch { return null; } };
+  const policyAt = ref => ({ checks: parseAt(ref, 'release/policy/required-checks.json'), protectedPaths: parseAt(ref, 'release/policy/protected-paths.json'), governance: parseAt(ref, 'release/policy/governance.json') });
+  const weakened = ai.verifyPolicyNotWeakened({ trusted: policyAt(trustedSha), candidate: policyAt(sha) });
+  report.failures.push(...weakened.problems);
+  for (const item of weakened.amended) report.notes.push(`Policy change authorized by an owner amendment: ${item}`);
 
   // Candidate manifest, generated from the exact candidate commit with the trusted generator.
   // .mts: inside node_modules a .ts file would load as CommonJS.
@@ -137,9 +160,9 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report' 
   const changed = git('diff', '--name-only', trustedSha, sha).split('\n').filter(Boolean);
   report.protectedChanges = gate.protectedChanges(changed, protectedPolicy);
 
+  const evidence = { collectedBy: 'policy-gate', candidateSha: sha, runs: [] };
   if (mode === 'release' || mode === 'promote') {
     const runs = gh('api', `repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`).workflow_runs ?? [];
-    const evidence = { collectedBy: 'policy-gate', candidateSha: sha, runs: [] };
     for (const want of checks.workflows) {
       for (const run of runs.filter(r => r.path === want.path)) {
         const jobs = gh('api', `repos/${REPO}/actions/runs/${run.id}/jobs?per_page=100`).jobs ?? [];
@@ -153,27 +176,48 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report' 
   }
 
   if (mode === 'promote') {
-    const env = checks.promotion.environment;
-    const settings = { credentialIsAdmin: null, developerLogin: null, environment: { exists: false } };
-    try {
-      settings.developerLogin = gh('api', 'user').login;
-      settings.credentialIsAdmin = gh('api', `repos/${REPO}`).permissions?.admin === true;
-    } catch { report.blockers.push('The developer credential could not be read'); }
-    try {
-      const e = gh('api', `repos/${REPO}/environments/${env}`);
-      const rule = (e.protection_rules ?? []).find(r => r.type === 'required_reviewers');
-      settings.environment = { exists: true, reviewers: (rule?.reviewers ?? []).map(r => r.reviewer?.login).filter(Boolean),
-        preventSelfReview: rule?.prevent_self_review === true, canAdminsBypass: e.can_admins_bypass !== false };
-    } catch { settings.environment = { exists: false }; }
-    report.repository = settings;
-    report.blockers.push(...gate.verifyRepositoryProtection(settings, { environment: env, trustedApprovers: checks.promotion.trustedApprovers }));
-    // What the reviewer approves in the promotion run. GitHub enforces that approval once the settings above hold; without
-    // them these items have no independent reviewer, so the promotion stays blocked.
-    report.reviewRequired = [
-      ...(report.bootstrap ? ['the introduction of the policy gate, generator and policy files (bootstrap: the trusted revision has none)'] : []),
+    const governanceFile = chain('release/policy/governance.json');
+    const { governance, problems: governanceProblems } = ai.readGovernance(governanceFile ? JSON.parse(governanceFile.bytes.toString('utf8')) : null);
+    report.governance = governance ? { source: `${governanceFile.label} ${governanceFile.ref.slice(0, 12)}`, independentApproval: governance.independentApproval,
+      amendments: governance.amendments.map(a => a.id), requires: governance.aiVerified.requires } : null;
+    const version = manifest.release.version;
+    const records = git('rev-parse', `${recordsRef}^{commit}`);
+    const input = parseAt(records, `release/channel/inputs/${version}.json`);
+    const aiProblems = [
+      ...governanceProblems,
+      ...ai.verifyAcceptanceRecord(parseAt(records, `release/acceptance/${version}.json`), { version, candidateSha: sha, evidence }),
+      ...ai.verifyVerificationReport(input?.verification, { version, sourceCommit: sha }),
+      ...ai.verifyKnownLimitations(input),
+    ];
+    // Optional advanced configuration: an independent approval on a protected environment, only when governance requires it.
+    let protectionProblems = [];
+    if (governance?.independentApproval === 'required') {
+      const env = checks.promotion?.environment ?? governance.optionalIndependentApproval?.environment ?? 'verified-promotion';
+      const approvers = checks.promotion?.trustedApprovers ?? [];
+      const settings = { credentialIsAdmin: null, developerLogin: null, environment: { exists: false } };
+      try {
+        settings.developerLogin = gh('api', 'user').login;
+        settings.credentialIsAdmin = gh('api', `repos/${REPO}`).permissions?.admin === true;
+      } catch { protectionProblems.push('The developer credential could not be read'); }
+      try {
+        const e = gh('api', `repos/${REPO}/environments/${env}`);
+        const rule = (e.protection_rules ?? []).find(r => r.type === 'required_reviewers');
+        settings.environment = { exists: true, reviewers: (rule?.reviewers ?? []).map(r => r.reviewer?.login).filter(Boolean),
+          preventSelfReview: rule?.prevent_self_review === true, canAdminsBypass: e.can_admins_bypass !== false };
+      } catch { settings.environment = { exists: false }; }
+      report.repository = settings;
+      protectionProblems = [...protectionProblems, ...gate.verifyRepositoryProtection(settings, { environment: env, trustedApprovers: approvers })];
+      if (protectionProblems.length) report.ownerActions.push(...OWNER_ACTIONS(env, approvers));
+    }
+    const decision = ai.decidePromotion({ failures: report.failures, aiProblems, governance, protectionProblems });
+    report.failures.push(...aiProblems);
+    report.blockers.push(...decision.blockers);
+    report.aiVerified = { result: decision.result, records, independentApproval: governance?.independentApproval ?? null };
+    // Recorded for the audit trail of the promotion run. Under GOV-2026-12-07 the automated checks above cover them.
+    report.recorded = [
+      ...(report.bootstrap ? ['the policy gate, generator and policy files were introduced after the trusted revision (bootstrap)'] : []),
       ...(report.protectedChanges.length ? [`${report.protectedChanges.length} protected file(s) changed since ${trusted.tag}`] : []),
     ];
-    if (report.blockers.length) report.ownerActions.push(...OWNER_ACTIONS(env, checks.promotion.trustedApprovers));
   }
   return report;
 }
@@ -184,6 +228,7 @@ export const OWNER_ACTIONS = (env, approvers) => [
   `Move the secret PLANADAY_UPDATE_SIGNING_KEY from the repository secrets to the "${env}" environment secrets (the weekly refresh then needs the same approval, or keep a copy for refresh only after reviewing docs/development-program/TRUST_BOUNDARY.md).`,
   'Review the protected changes and the bootstrap of the policy gate for this candidate, then approve the promotion run when GitHub asks.',
 ];
+// Since GOV-2026-12-07 these actions apply only when release/policy/governance.json makes independent approval "required".
 
 function print(report) {
   console.log(`Policy gate (${report.mode}) for ${report.candidate.slice(0, 12)} against ${report.trusted.ref} (${report.trusted.commit.slice(0, 12)})${report.bootstrap ? ' — bootstrap' : ''}`);
@@ -196,15 +241,17 @@ function print(report) {
   for (const note of report.notes) console.log(`  Note: ${note}`);
   for (const failure of report.failures) console.log(`  FAIL: ${failure}`);
   for (const blocker of report.blockers) console.log(`  BLOCKED: ${blocker}`);
-  for (const item of report.reviewRequired ?? []) console.log(`  Independent review required in the promotion run: ${item}`);
+  if (report.governance) console.log(`  Governance (${report.governance.source}): AI Verified promotion; independent approval ${report.governance.independentApproval}; amendments ${report.governance.amendments.join(', ')}`);
+  for (const item of report.recorded ?? []) console.log(`  Recorded for audit: ${item}`);
+  if (report.aiVerified) console.log(`  AI Verified: ${report.aiVerified.result === 'promote' ? 'yes' : report.aiVerified.result} (records ${report.aiVerified.records.slice(0, 12)})`);
   if (report.ownerActions.length) { console.log('  Owner actions:'); for (const a of report.ownerActions) console.log(`   - ${a}`); }
-  console.log(report.failures.length ? 'Result: FAIL' : report.blockers.length ? 'Result: BLOCKED (owner action or independent review required)' : 'Result: PASS');
+  console.log(report.failures.length ? 'Result: FAIL' : report.blockers.length ? 'Result: BLOCKED (the governance record requires an independent approval)' : 'Result: PASS');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const mode = option('mode') ?? 'report';
   if (!['report', 'release', 'promote'].includes(mode)) { console.error('--mode must be report, release or promote'); process.exit(2); }
-  runGate({ candidate: option('candidate') ?? 'HEAD', trustedRef: option('trusted-ref'), mode }).then(report => {
+  runGate({ candidate: option('candidate') ?? 'HEAD', trustedRef: option('trusted-ref'), mode, recordsRef: option('records-ref') ?? 'HEAD' }).then(report => {
     if (option('json')) fs.writeFileSync(option('json'), `${JSON.stringify(report, null, 1)}\n`);
     print(report);
     process.exit(report.failures.length ? 1 : report.blockers.length ? 2 : 0);

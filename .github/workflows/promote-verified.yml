@@ -11,10 +11,18 @@ name: Promote Verified Update Channel
 #   7. attach the signed document to the release as planaday-verified-channel-<sequence>.json (added, never replaced)
 # Promoting a release that both channels already name changes nothing and only completes a missing step 7.
 #
-# Prompt 2.4.1A1 (safeguard 4): a real promotion (a tag, dry_run false) first needs an independent approval that GitHub
-# records and enforces on the "verified-promotion" environment. The approval-policy job fails closed when that
-# environment is missing, has no required reviewer, allows self-review or lets administrators bypass it (a job that
-# names a missing environment would otherwise create it unprotected). Dry runs and the weekly refresh need no approval.
+# Owner policy amendment GOV-2026-12-07 (release/policy/governance.json, docs/development-program/RELEASE_GOVERNANCE.md):
+# every tag promotion, dry run or real, first passes the AI Verified gate in its own job: the policy gate in promote mode
+# (scripts/policy/policy-gate.mjs) re-reads the CI evidence for the exact release commit, compares capabilities with the
+# Verified release, refuses any unamended weakening of required checks or protected paths, and checks the engineering
+# acceptance record, the verification report and the known limitations committed on main. A failed gate stops the run;
+# nothing is signed or moved. No human approval is needed unless the governance record makes it "required".
+#
+# History: Prompt 2.4.1A1 (safeguard 4) required an independent approval on the "verified-promotion" environment before
+# every real promotion. The owner replaced that requirement with AI Verified promotion on December 7, 2026. The approval
+# jobs below are kept as the optional advanced configuration and run only when governance.json requires approval; then
+# the approval-policy job still fails closed when the environment is missing, has no required reviewer, allows
+# self-review or lets administrators bypass it. The weekly refresh re-signs the current release and needs neither.
 on:
   workflow_dispatch:
     inputs:
@@ -51,8 +59,79 @@ env:
   DOCKER_WORKFLOW: "Build and Publish Dayplana Docker Image"
 
 jobs:
+  ai-verified:
+    # GOV-2026-12-07: the automated gate that replaced the mandatory human approval. Runs for every tag promotion.
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      independent_approval: ${{ steps.gate.outputs.independent_approval }}
+    steps:
+      - name: Checkout the release records with history and tags
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Require the records of main
+        run: |
+          set -euo pipefail
+          # The acceptance record, channel input and governance record are read from this checkout.
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Promotion reads its records from main; this run started from $GITHUB_REF."
+            exit 1
+          fi
+          git fetch --quiet origin "+refs/heads/update-channel:refs/remotes/origin/update-channel" --tags
+          npm ci
+
+      - name: AI Verified gate (policy gate, promote mode)
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+            echo "::error::The tag must look like v5.0.23-rc.1."
+            exit 1
+          fi
+          commit="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          status=0
+          node scripts/policy/policy-gate.mjs --candidate "$commit" --mode promote --records-ref HEAD --json "$RUNNER_TEMP/ai-verified.json" || status=$?
+          test -s "$RUNNER_TEMP/ai-verified.json"
+          read_report() { node -p "const r = require(process.argv[1]); $1" "$RUNNER_TEMP/ai-verified.json"; }
+          failures="$(read_report 'r.failures.length')"
+          approval="$(read_report 'r.governance ? r.governance.independentApproval : "missing"')"
+          echo "independent_approval=$approval" >> "$GITHUB_OUTPUT"
+          {
+            echo "### AI Verified gate for $TAG ($commit)"
+            echo ""
+            echo "- Result: \`$(read_report 'r.aiVerified ? r.aiVerified.result : "fail"')\`, exit $status"
+            echo "- Failures: $failures; independent approval: \`$approval\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Exit 2 means only that governance requires an independent approval; the approval jobs then enforce it.
+          if [ "$failures" != "0" ] || { [ "$status" != "0" ] && ! { [ "$status" = "2" ] && [ "$approval" = "required" ]; }; }; then
+            echo "::error::The release is not AI Verified. Nothing is signed or moved."
+            exit 1
+          fi
+
+      - name: Keep the gate report
+        if: always() && steps.gate.outcome != 'skipped'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ai-verified-gate
+          path: ${{ runner.temp }}/ai-verified.json
+          if-no-files-found: ignore
+
   approval-policy:
-    if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.dry_run == false
+    # Optional advanced configuration (GOV-2026-12-07): only when release/policy/governance.json requires approval.
+    needs: ai-verified
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.dry_run == false && needs.ai-verified.outputs.independent_approval == 'required'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -79,8 +158,8 @@ jobs:
           '
 
   independent-approval:
-    needs: approval-policy
-    if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.dry_run == false
+    needs: [ai-verified, approval-policy]
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.dry_run == false && needs.ai-verified.outputs.independent_approval == 'required'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # GitHub holds this job until a required reviewer who did not start the run approves it.
@@ -100,9 +179,15 @@ jobs:
           echo "Run started by $GITHUB_ACTOR (${{ github.sha }})."
 
   promote:
-    needs: [approval-policy, independent-approval]
-    # A real promotion runs only after the recorded approval; dry runs and the weekly refresh skip both approval jobs.
-    if: always() && (needs.independent-approval.result == 'success' || (needs.approval-policy.result == 'skipped' && needs.independent-approval.result == 'skipped'))
+    needs: [ai-verified, approval-policy, independent-approval]
+    # A tag promotion runs only after the AI Verified gate passed (and, if governance requires it, the recorded
+    # approval). The weekly refresh and a run without a tag skip all three jobs and only re-issue the current release.
+    if: >-
+      always() && (
+        (needs.ai-verified.result == 'skipped' && needs.approval-policy.result == 'skipped' && needs.independent-approval.result == 'skipped') ||
+        (needs.ai-verified.result == 'success' && (needs.independent-approval.result == 'success' ||
+          (needs.approval-policy.result == 'skipped' && needs.independent-approval.result == 'skipped')))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -122,8 +207,14 @@ jobs:
           EVENT: ${{ github.event_name }}
           TAG: ${{ inputs.tag }}
           DRY_RUN: ${{ inputs.dry_run }}
+          AI_VERIFIED: ${{ needs.ai-verified.result }}
         run: |
           set -euo pipefail
+          # Fail closed: a tag promotion never proceeds without a passed AI Verified gate (GOV-2026-12-07).
+          if [ "$EVENT" != "schedule" ] && [ -n "$TAG" ] && [ "$AI_VERIFIED" != "success" ]; then
+            echo "::error::The AI Verified gate did not pass ($AI_VERIFIED)."
+            exit 1
+          fi
           if [ "$EVENT" = "schedule" ]; then
             mode=refresh; dry=false; TAG=""
           elif [ -z "$TAG" ]; then
@@ -373,7 +464,7 @@ jobs:
             echo "::error::$input is missing. Commit the reviewed channel input for $VERSION first."
             exit 1
           fi
-          node scripts/release/verified-channel.mjs build --facts "$RUNNER_TEMP/facts.json" --input "$input" \
+          node scripts/release/verified-channel.mjs build --require-verification --facts "$RUNNER_TEMP/facts.json" --input "$input" \
             --sequence "$((SEQUENCE + 1))" --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --published-at "$PUBLISHED_AT" \
             --prerelease "$PRERELEASE" --out "$RUNNER_TEMP/manifest.json"
 

@@ -8,13 +8,13 @@ Statuses: **requested** (not yet done), **implemented** (in the source, not yet 
 
 | Status | Requirements |
 | --- | --- |
-| requested | 0 |
-| implemented | 17 |
-| verified | 19 |
-| owner-accepted | 0 |
+| requested | 5 |
+| implemented | 18 |
+| verified | 21 |
+| owner-accepted | 1 |
 | deferred-to-authorized-stage | 43 |
-| blocked | 2 |
-| Total | 81 |
+| blocked | 1 |
+| Total | 89 |
 
 | ID | Requirement | Stage | Status | Evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ Statuses: **requested** (not yet done), **implemented** (in the source, not yet 
 | A1-S1 | Trusted baseline identities recorded before changes | 2.4.1A1 | verified | `release/baselines/index.json`<br>`docs/development-program/CAPABILITY_BASELINES.md`<br>`docs/development-program/REPOSITORY_PROTECTION.md` | 5.1.7 tag, commit, asset SHA-256, channel sequence and settings recorded; no private keys copied. |
 | A1-S2 | Requirements-to-evidence matrix | 2.4.1A1 | implemented | `release/policy/requirements.json`<br>`docs/development-program/REQUIREMENTS_MATRIX.md`<br>`scripts/policy/requirements-report.mjs` | This matrix; statuses are updated by each stage. |
 | A1-S3 | Minimum enforceable policy judged by the trusted revision | 2.4.1A1 | implemented | `scripts/policy/policy-gate.mjs`<br>`scripts/policy/capability-gate.mjs`<br>`release/policy/protected-paths.json`<br>`release/policy/required-checks.json`<br>`.github/workflows/build-apps.yml`<br>`scripts/release/release.mjs`<br>`tests/policyGate241A1.test.ts` | Enforced at publication and promotion by the release controller and CI. Merge-time enforcement needs the owner settings in REPOSITORY_PROTECTION.md; until then protected changes are detected and listed, not prevented. |
-| A1-S4 | Separate development, independent review and promotion authority | 2.4.1A1 | blocked | `docs/development-program/REPOSITORY_PROTECTION.md`<br>`.github/workflows/promote-verified.yml` | Blocked on owner action: the only repository credential is the owner administrator account the AI developer uses. The promotion workflow and the gate fail closed until a separate developer identity and the verified-promotion environment exist. |
+| A1-S4 | Separate development, independent review and promotion authority | 2.4.1A1 | owner-accepted | `release/policy/governance.json`<br>`docs/development-program/RELEASE_GOVERNANCE.md`<br>`docs/development-program/REPOSITORY_PROTECTION.md`<br>`.github/workflows/promote-verified.yml` | Amended by the owner (GOV-2026-12-07): mandatory independent approval before Verified promotion was replaced by automatic AI Verified promotion. Separation of duties is not established and is not claimed (RELEASE_GOVERNANCE.md section 6). Independent approval remains an optional configuration; retirements still need a recorded approval. |
 | A1-S5 | Tamper-evident approvals and exceptions | 2.4.1A1 | implemented | `scripts/policy/capability-gate.mjs`<br>`release/baselines/retirements.json`<br>`tests/policyGate241A1.test.ts` | Only GitHub-recorded environment reviews count; no approval exists yet. |
 | A1-S6 | Safe concurrent development | 2.4.1A1 | implemented | `docs/development-program/TRUST_BOUNDARY.md`<br>`AGENTS.md` | One developer at a time on main, as AGENTS.md requires. |
 | A1-S7 | Protected critical-workflow inventory and initial fail-closed tests | 2.4.1A1 | verified | `release/policy/critical-workflows.json`<br>`tests/policyGate241A1.test.ts` | Negative controls: tampered baseline, missing gate, stale evidence, forged approval, unauthorized policy change. |
@@ -99,3 +99,11 @@ Statuses: **requested** (not yet done), **implemented** (in the source, not yet 
 | COMMON-55 | Future prompt boundaries | Every stage | implemented | `docs/development-program/PROMPT_INDEX.md` | — |
 | COMMON-56 | Non-negotiable requirements | Every stage | implemented | `AGENTS.md` | — |
 | LEGACY-310 | 310 legacy redesign combinations | 2.4.2–2.4.9 | deferred-to-authorized-stage | `src/core/registry/redesignCoverage.ts`<br>`docs/development-program/UI_REDESIGN_LEDGER.md` | — |
+| GOV-01 | AI Verified promotion without mandatory human approval | GOV-2026-12-07 | implemented | `release/policy/governance.json`<br>`scripts/policy/ai-verified.mjs`<br>`scripts/policy/policy-gate.mjs`<br>`.github/workflows/promote-verified.yml`<br>`tests/aiVerifiedGovernance.test.ts` | The promote-mode gate and the workflow job ai-verified decide promotion; approval jobs run only when the governance record requires them. |
+| GOV-02 | Every automated safeguard retained; no silent policy weakening | GOV-2026-12-07 | verified | `scripts/policy/ai-verified.mjs`<br>`tests/aiVerifiedGovernance.test.ts`<br>`tests/policyGate241A1.test.ts`<br>`docs/development-program/RELEASE_GOVERNANCE.md` | Negative controls: failed CI, missing CI, wrong acceptance source, wrong runs or Docker counts, unamended weakening, overstated report and altered signature all fail. |
+| GOV-03 | Evidence-based verification report and grouped notes in the signed manifest, compatible with older clients | GOV-2026-12-07 | verified | `scripts/release/verified-channel.mjs`<br>`release/channel/inputs/5.1.8.json`<br>`tests/aiVerifiedGovernance.test.ts`<br>`docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md` | Older clients verify the same signature and read the same release fields; the weekly refresh keeps the extension. |
+| GOV-04 | Promote the existing 5.1.8 release under the amendment | GOV-2026-12-07 | requested | `release/channel/inputs/5.1.8.json` | Without rebuilding or replacing any published 5.1.8 asset. |
+| GOV-05 | Personally Verified records: optional, never fabricated, per device, platform and artifact, revocable, private | 2.4.1A1-M1 | requested | — | Maintenance assignment 2.4.1A1-M1 (5.1.9). |
+| GOV-06 | Software Updates page with AI Verified and Personally Verified status, history and update preferences in every layout | 2.4.1A1-M1 | requested | — | Maintenance assignment 2.4.1A1-M1 (5.1.9). |
+| GOV-07 | In-app verification report that distinguishes automated, simulated, emulator, packaged and physical testing | 2.4.1A1-M1 | requested | — | Maintenance assignment 2.4.1A1-M1 (5.1.9). |
+| GOV-08 | Reconcile the version schedule for the maintenance assignment | GOV-2026-12-07 | requested | — | Prompt 02 stays at 5.2.0. |

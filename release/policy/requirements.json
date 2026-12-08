@@ -566,12 +566,20 @@
       "stage": "2.4.1A1",
       "baseline": "None before 5.1.8.",
       "acceptance": "As written in the safeguard.",
-      "status": "blocked",
+      "status": "owner-accepted",
       "evidence": [
+        "release/policy/governance.json",
+        "docs/development-program/RELEASE_GOVERNANCE.md",
         "docs/development-program/REPOSITORY_PROTECTION.md",
         ".github/workflows/promote-verified.yml"
       ],
-      "notes": "Blocked on owner action: the only repository credential is the owner administrator account the AI developer uses. The promotion workflow and the gate fail closed until a separate developer identity and the verified-promotion environment exist."
+      "notes": "Amended by the owner (GOV-2026-12-07): mandatory independent approval before Verified promotion was replaced by automatic AI Verified promotion. Separation of duties is not established and is not claimed (RELEASE_GOVERNANCE.md section 6). Independent approval remains an optional configuration; retirements still need a recorded approval.",
+      "approval": {
+        "by": "owner",
+        "date": "2026-12-07",
+        "amendment": "GOV-2026-12-07",
+        "record": "release/policy/governance.json"
+      }
     },
     {
       "id": "A1-S5",
@@ -1035,6 +1043,112 @@
         "docs/development-program/UI_REDESIGN_LEDGER.md"
       ],
       "notes": ""
+    },
+    {
+      "id": "GOV-01",
+      "title": "AI Verified promotion without mandatory human approval",
+      "source": "Owner policy correction GOV-2026-12-07, section 1, 3, 5",
+      "stage": "GOV-2026-12-07",
+      "baseline": "Release policy as amended by Prompt 2.4.1A1.",
+      "acceptance": "As written in the owner policy correction.",
+      "status": "implemented",
+      "evidence": [
+        "release/policy/governance.json",
+        "scripts/policy/ai-verified.mjs",
+        "scripts/policy/policy-gate.mjs",
+        ".github/workflows/promote-verified.yml",
+        "tests/aiVerifiedGovernance.test.ts"
+      ],
+      "notes": "The promote-mode gate and the workflow job ai-verified decide promotion; approval jobs run only when the governance record requires them."
+    },
+    {
+      "id": "GOV-02",
+      "title": "Every automated safeguard retained; no silent policy weakening",
+      "source": "Owner policy correction GOV-2026-12-07, section 4, 11",
+      "stage": "GOV-2026-12-07",
+      "baseline": "Release policy as amended by Prompt 2.4.1A1.",
+      "acceptance": "As written in the owner policy correction.",
+      "status": "verified",
+      "evidence": [
+        "scripts/policy/ai-verified.mjs",
+        "tests/aiVerifiedGovernance.test.ts",
+        "tests/policyGate241A1.test.ts",
+        "docs/development-program/RELEASE_GOVERNANCE.md"
+      ],
+      "notes": "Negative controls: failed CI, missing CI, wrong acceptance source, wrong runs or Docker counts, unamended weakening, overstated report and altered signature all fail."
+    },
+    {
+      "id": "GOV-03",
+      "title": "Evidence-based verification report and grouped notes in the signed manifest, compatible with older clients",
+      "source": "Owner policy correction GOV-2026-12-07, section 5, 10",
+      "stage": "GOV-2026-12-07",
+      "baseline": "Release policy as amended by Prompt 2.4.1A1.",
+      "acceptance": "As written in the owner policy correction.",
+      "status": "verified",
+      "evidence": [
+        "scripts/release/verified-channel.mjs",
+        "release/channel/inputs/5.1.8.json",
+        "tests/aiVerifiedGovernance.test.ts",
+        "docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md"
+      ],
+      "notes": "Older clients verify the same signature and read the same release fields; the weekly refresh keeps the extension."
+    },
+    {
+      "id": "GOV-04",
+      "title": "Promote the existing 5.1.8 release under the amendment",
+      "source": "Owner policy correction GOV-2026-12-07, section 13",
+      "stage": "GOV-2026-12-07",
+      "baseline": "Release policy as amended by Prompt 2.4.1A1.",
+      "acceptance": "As written in the owner policy correction.",
+      "status": "requested",
+      "evidence": [
+        "release/channel/inputs/5.1.8.json"
+      ],
+      "notes": "Without rebuilding or replacing any published 5.1.8 asset."
+    },
+    {
+      "id": "GOV-05",
+      "title": "Personally Verified records: optional, never fabricated, per device, platform and artifact, revocable, private",
+      "source": "Owner policy correction GOV-2026-12-07, section 6, 7",
+      "stage": "2.4.1A1-M1",
+      "baseline": "Release policy as amended by Prompt 2.4.1A1.",
+      "acceptance": "As written in the owner policy correction.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9)."
+    },
+    {
+      "id": "GOV-06",
+      "title": "Software Updates page with AI Verified and Personally Verified status, history and update preferences in every layout",
+      "source": "Owner policy correction GOV-2026-12-07, section 8, 9",
+      "stage": "2.4.1A1-M1",
+      "baseline": "Release policy as amended by Prompt 2.4.1A1.",
+      "acceptance": "As written in the owner policy correction.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9)."
+    },
+    {
+      "id": "GOV-07",
+      "title": "In-app verification report that distinguishes automated, simulated, emulator, packaged and physical testing",
+      "source": "Owner policy correction GOV-2026-12-07, section 10",
+      "stage": "2.4.1A1-M1",
+      "baseline": "Release policy as amended by Prompt 2.4.1A1.",
+      "acceptance": "As written in the owner policy correction.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9)."
+    },
+    {
+      "id": "GOV-08",
+      "title": "Reconcile the version schedule for the maintenance assignment",
+      "source": "Owner policy correction GOV-2026-12-07, section 14",
+      "stage": "GOV-2026-12-07",
+      "baseline": "Release policy as amended by Prompt 2.4.1A1.",
+      "acceptance": "As written in the owner policy correction.",
+      "status": "requested",
+      "evidence": [],
+      "notes": "Prompt 02 stays at 5.2.0."
     }
   ]
 }

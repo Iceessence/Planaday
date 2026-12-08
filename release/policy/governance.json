@@ -1,0 +1,53 @@
+{
+ "format": "planaday-release-governance",
+ "formatVersion": 1,
+ "description": "How a published release reaches the Verified update channel. Read by scripts/policy/policy-gate.mjs from the last Verified release when it has one, then the candidate, then the checkout. Owner policy GOV-2026-12-07: an AI developer promotes a release automatically once it is AI Verified, meaning every automated gate below passed. Independent human approval is an optional advanced configuration. Personally Verified is the user's own optional confirmation inside Planaday and is never part of this record or of any release manifest.",
+ "promotion": "ai-verified",
+ "independentApproval": "optional",
+ "optionalIndependentApproval": {
+  "environment": "verified-promotion",
+  "howToRequire": "Set independentApproval to \"required\" and complete docs/development-program/REPOSITORY_PROTECTION.md section 3. The promotion workflow then waits for a reviewer other than the developer.",
+  "note": "Required only when the owner chooses it. Never blocks ordinary AI Verified releases while optional."
+ },
+ "aiVerified": {
+  "requires": [
+   "ci-evidence",
+   "capability-preservation",
+   "baseline-integrity",
+   "policy-not-weakened",
+   "engineering-acceptance",
+   "verification-report",
+   "known-limitations",
+   "release-assets",
+   "signed-manifest"
+  ],
+  "meaning": {
+   "ci-evidence": "Every required workflow and job in release/policy/required-checks.json succeeded on the exact release commit, read by the gate from GitHub and not older than the evidence limit.",
+   "capability-preservation": "No module, view, action, setting, widget, permission, test or workflow of an earlier baseline disappeared without an authorized retirement.",
+   "baseline-integrity": "Recorded capability baselines are append-only and hash-bound.",
+   "policy-not-weakened": "No required check, protected path, AI Verified requirement or required approval was removed unless an owner amendment names that exact change.",
+   "engineering-acceptance": "release/acceptance/<version>.json accepts the exact release commit with packaged Android and Windows acceptance passed and names runs that succeeded for it.",
+   "verification-report": "The channel input carries a complete verification report: every required section passed, no failed tests, no interaction findings, no removed capability, every Docker assertion passed; the owner's device testing is never claimed.",
+   "known-limitations": "Known limitations and the physical-device testing status are stated.",
+   "release-assets": "The published files match SHA256SUMS.txt, provenance.json, the build info, the APK's own identity and single permanent signer, and the published image digest and labels.",
+   "signed-manifest": "The channel document is signed with the existing update key and verified like a client before it is published."
+  }
+ },
+ "separateGovernance": [
+  "Retiring a capability needs an owner-approved retirement record (release/baselines/retirements.json).",
+  "Destructive or irreversible production work, deployment and data migrations that can lose data need explicit owner authorization (AGENTS.md).",
+  "Signing keys, the Android identity and storage origins are never replaced."
+ ],
+ "amendments": [
+  {
+   "id": "GOV-2026-12-07",
+   "date": "2026-12-07",
+   "authorizedBy": "owner",
+   "summary": "Mandatory independent human approval before Verified promotion is replaced by automatic AI Verified promotion. Every automated gate stays mandatory. Personally Verified is added as an optional in-app status.",
+   "supersedes": "Prompt 2.4.1A1 safeguard 4 and the Prompt 2.4.1A1 amendment of AGENTS.md that required an approval on the verified-promotion environment by someone other than the implementing developer.",
+   "changes": [
+    "independent-approval:required"
+   ]
+  }
+ ]
+}

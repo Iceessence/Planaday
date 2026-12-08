@@ -13,7 +13,7 @@ export interface ReleaseFacts {
   sourceCommit: string;
   android: { file: string; versionCode: number; minSdk: number; abis: string[]; certificateSha256: string; size: number; sha256: string };
   windows: { file: string; size: number; sha256: string };
-  docker: { digest: string; versionTag: string; platform: string };
+  docker: { digest: string; versionTag: string; platform: string; isolatedChecks?: { passed: number; total: number } | null };
   provenance: { nativeRun: string; dockerRun: string };
 }
 
@@ -49,6 +49,7 @@ export function buildManifest(input: {
   publishedAt: string;
   prerelease: boolean;
 }): Record<string, any>;
+export function verificationForManifest(report: unknown, facts: ReleaseFacts): Record<string, any>;
 export function refreshManifest(current: Record<string, any>, now: number): Record<string, any>;
 export function manifestBytes(manifest: unknown): Buffer;
 export function manifestFromChannel(doc: unknown): Record<string, any>;

@@ -345,8 +345,9 @@ describe('Prompt 1.10G APK policy and owner boundaries', () => {
         integrations: { status: 'not-applicable', evidence: 'none' },
       },
     });
-    for (const prompt of ['2.4.1A1', '2.4.1A11', '1.10G', '2.4-F1']) expect(() => validateAcceptance(record(prompt), identity)).not.toThrow();
-    for (const prompt of ['2.4.1A111', '2.4.1a1', '2.4.1A1 ', 'A1', '2.4.1-A']) {
+    // GOV-2026-12-07: a maintenance assignment of a protection assignment, such as 2.4.1A1-M1, is a valid ID too.
+    for (const prompt of ['2.4.1A1', '2.4.1A11', '1.10G', '2.4-F1', '2.4.1A1-M1']) expect(() => validateAcceptance(record(prompt), identity)).not.toThrow();
+    for (const prompt of ['2.4.1A111', '2.4.1a1', '2.4.1A1 ', 'A1', '2.4.1-A', '2.4.1A1-M', '2.4.1A1-m1', '2.4.1A1-M123', '2.4.1A1-M1-M1']) {
       expect(() => validateAcceptance(record(prompt), identity)).toThrow(/authorized prompt/);
     }
   });

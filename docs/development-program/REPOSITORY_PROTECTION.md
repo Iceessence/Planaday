@@ -3,6 +3,8 @@
 **Introduced:** Prompt 2.4.1A1 (release 5.1.8), owner Section 8 and safeguard 4
 **Related:** [Trust boundary](TRUST_BOUNDARY.md) · [Release procedure](GITHUB_RELEASE_MANAGEMENT.md)
 
+> **Amended by owner policy GOV-2026-12-07 (December 7, 2026).** Independent approval is no longer required before Verified promotion: releases are promoted automatically once AI Verified ([release governance](RELEASE_GOVERNANCE.md)). Owner actions 1–3 below are now an **optional advanced configuration**, needed only if the owner sets `independentApproval` to `required` in `release/policy/governance.json`. Actions 4–7 remain recommended. The sections below keep the 5.1.8 findings as they were recorded.
+
 This record lists the repository's actual protection settings, as read from the GitHub API (read-only queries), what is operational, and exactly what the owner must configure. A protection counts as operational only when GitHub enforces it. Documenting or proposing it does not count.
 
 ## 1. Actual settings (read 2026-12-07)
@@ -34,7 +36,7 @@ Read again with read-only queries on December 7, 2026 at 07:21 PST, before the 5
 | The candidate is judged by the last Verified release's gate, generator and policy | `scripts/policy/policy-gate.mjs` (release controller, CI) | Operational from the release after 5.1.8 is Verified. For 5.1.8 itself it is a **bootstrap**: its own copies, flagged for independent review. |
 | No capability removed; baselines append-only and hash-bound | CI job `capability-gate` (every push), `release:publish`, `release:promote` | Operational, with detection at merge time and enforcement at release |
 | CI evidence for the exact SHA before publication and promotion | `release:publish`, `release:promote` | Operational |
-| Promotion only after an independent approval GitHub records | `promote-verified.yml` jobs `approval-policy` and `independent-approval`; `release:promote` gate | **Fails closed.** The environment does not exist and the developer credential is the owner's administrator account. |
+| Promotion only after an independent approval GitHub records | `promote-verified.yml` jobs `approval-policy` and `independent-approval`; `release:promote` gate | As recorded for 5.1.8: **fails closed.** The environment does not exist and the developer credential is the owner's administrator account. Since GOV-2026-12-07 these jobs run only when the governance record requires approval; the `ai-verified` job and the promote-mode gate replace them. |
 | Protected-path changes reviewed | Listed by the gate for the promotion reviewer; CODEOWNERS | Listed; no reviewer until the owner actions are done |
 
 **Conclusion for 5.1.8:** GitHub cannot establish independent enforcement with the current settings. Following the assignment, the release stops before Verified promotion until the owner completes section 3. Publication of the prerelease follows the established release procedure. It does not change what apps install, because apps update only from the Verified channel.
@@ -42,11 +44,12 @@ Read again with read-only queries on December 7, 2026 at 07:21 PST, before the 5
 ## 3. Owner actions
 
 These are owner-only settings. The AI developer must not make them with the owner's administrator credential, and
-must not create a reviewer identity. Actions 1–3 are required before any Verified promotion; 4–7 are strongly
-recommended. Each action gives the page, the setting, the configuration, why it is needed, plan limits and how it is
+must not create a reviewer identity. Since GOV-2026-12-07, actions 1–3 are optional: they matter only if the owner
+makes independent approval required again (they were required before any Verified promotion from Prompt 2.4.1A1
+until the amendment). Actions 4–7 are strongly recommended. Each action gives the page, the setting, the configuration, why it is needed, plan limits and how it is
 verified. Page names are those of GitHub's web interface in December 2026; GitHub may rename them.
 
-### Action 1 — A separate developer identity (required)
+### Action 1 — A separate developer identity (optional since GOV-2026-12-07)
 
 1. **Page:** your GitHub account → *Settings* → *Sign out* to create a second account, or *Developer settings* →
    *GitHub Apps* → *New GitHub App*; then the repository → *Settings* → *Collaborators* → *Add people*.
@@ -63,7 +66,7 @@ verified. Page names are those of GitHub's web interface in December 2026; GitHu
 6. **Verify:** in the developer environment, `gh api repos/Iceessence/Planaday --jq .permissions.admin` prints
    `false`. The promote gate checks this (`credentialIsAdmin`).
 
-### Action 2 — The promotion environment (required)
+### Action 2 — The promotion environment (optional since GOV-2026-12-07)
 
 1. **Page:** repository → *Settings* → *Environments* → *New environment*.
 2. **Setting:** environment `verified-promotion` with *Deployment protection rules*.
@@ -76,7 +79,7 @@ verified. Page names are those of GitHub's web interface in December 2026; GitHu
    with `prevent_self_review: true` and `can_admins_bypass: false`. The promote gate and the workflow's
    `approval-policy` job both check it.
 
-### Action 3 — The update-signing key in that environment (required)
+### Action 3 — The update-signing key in that environment (optional since GOV-2026-12-07)
 
 1. **Page:** repository → *Settings* → *Environments* → `verified-promotion` → *Environment secrets* → *Add
    environment secret*; and *Settings* → *Secrets and variables* → *Actions* for the repository-level copy.
@@ -158,4 +161,4 @@ gate, and approve. The gate records the approval (reviewer, time, run, commit) i
 node scripts/policy/policy-gate.mjs --mode promote --candidate <release commit>
 ```
 
-The command exits 0 only when the settings hold and the evidence is complete. It exits 2 while an owner action is missing, and lists the actions.
+The command exits 0 when the release is AI Verified and, if the governance record requires independent approval, the settings hold. It exits 1 on any failed check. It exits 2 only while a required approval setting is missing, and then lists the owner actions.

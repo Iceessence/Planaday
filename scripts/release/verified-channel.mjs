@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { verifyVerificationReport } from '../policy/ai-verified.mjs';
 
 export const REPOSITORY = 'Iceessence/Planaday';
 export const RELEASE_PREFIX = `https://github.com/${REPOSITORY}/releases/download/`;
@@ -181,6 +182,13 @@ export function collectReleaseFacts({ tag, files, badging, certificates }) {
   const platform = image.Platform || 'linux/amd64';
   if (!/^linux\/(amd64|arm64)$/.test(platform)) fail('docker-image.txt names an unsupported platform.');
   if (provenance.docker?.digest !== digest) fail('provenance.json names a different image digest.');
+  // The publication run records how many isolated Docker assertions passed. A release never carries a partial pass.
+  let isolatedChecks = null;
+  if (image.IsolatedChecks !== undefined) {
+    const m = /^(\d+)\/(\d+)$/.exec(image.IsolatedChecks);
+    if (!m || Number(m[2]) < 1 || m[1] !== m[2]) fail('docker-image.txt does not record that every isolated Docker check passed.');
+    isolatedChecks = { passed: Number(m[1]), total: Number(m[2]) };
+  }
 
   const nativeRun = runUrl(provenance.android?.workflowRun, 'The Android build run');
   if (runUrl(provenance.windows?.workflowRun, 'The Windows build run') !== nativeRun) fail('Android and Windows come from different runs.');
@@ -193,7 +201,7 @@ export function collectReleaseFacts({ tag, files, badging, certificates }) {
     tag, version, sourceCommit,
     android: { file: apkName, versionCode, minSdk: apkFacts.minSdk, abis: apkFacts.abis, certificateSha256: ANDROID_CERT_SHA256, size: apk.length, sha256: sha256(apk) },
     windows: { file: exeName, size: exe.length, sha256: sha256(exe) },
-    docker: { digest, versionTag: version, platform },
+    docker: { digest, versionTag: version, platform, isolatedChecks },
     provenance: { nativeRun, dockerRun },
   };
 }
@@ -243,6 +251,46 @@ export function readChannelInput(input, version) {
     migration: { schemaChanges: input.migration.schemaChanges, notes: textList(input.migration.notes || [], 12, 'migration notes') },
     backup: { recommended: input.backup?.recommended !== false, notes: textList(input.backup?.notes || [], 8, 'backup notes') },
     limitations: textList(input.limitations || [], 20, 'limitations'),
+    releaseNotes: input.releaseNotes === undefined ? null : readReleaseNotes(input.releaseNotes),
+    verification: input.verification === undefined ? null : input.verification,
+  };
+}
+
+/** Optional release notes grouped the way Software Updates shows them. Plain text only, like every other client text. */
+function readReleaseNotes(notes) {
+  if (!notes || typeof notes !== 'object' || Array.isArray(notes)) fail('The channel input\'s releaseNotes must be an object.');
+  const unknown = Object.keys(notes).filter((k) => !['added', 'improved', 'fixed', 'knownIssues'].includes(k));
+  if (unknown.length) fail(`The channel input's releaseNotes has unknown groups: ${unknown.join(', ')}.`);
+  return {
+    added: textList(notes.added || [], 12, 'added notes'),
+    improved: textList(notes.improved || [], 12, 'improved notes'),
+    fixed: textList(notes.fixed || [], 12, 'fixed notes'),
+    knownIssues: textList(notes.knownIssues || [], 12, 'known issue notes'),
+  };
+}
+
+/**
+ * The AI Verified report (owner policy GOV-2026-12-07) as clients receive it. It must pass the same checks the policy
+ * gate applies, and the facts the release files prove must agree: the native and Docker publication runs and the
+ * isolated Docker assertion count. Old clients ignore this extension; they read only the fields they know.
+ */
+export function verificationForManifest(report, facts) {
+  const problems = verifyVerificationReport(report, { version: facts.version, sourceCommit: facts.sourceCommit });
+  const runId = (url) => /\/actions\/runs\/(\d+)$/.exec(url || '')?.[1];
+  if (report?.runs?.native !== runId(facts.provenance.nativeRun)) problems.push('The verification report names a different native build run than the release.');
+  if (report?.runs?.dockerPublication !== runId(facts.provenance.dockerRun)) problems.push('The verification report names a different Docker publication run than the release.');
+  const checks = facts.docker.isolatedChecks;
+  if (!checks) problems.push('The release does not record its isolated Docker checks, so the report cannot be cross-checked.');
+  else if (report?.metrics?.dockerAssertionsPassed !== checks.passed || report?.metrics?.dockerAssertionsTotal !== checks.total) {
+    problems.push(`The verification report counts different Docker assertions than the release (${checks.passed}/${checks.total}).`);
+  }
+  if (problems.length) fail(`The verification report is not AI Verified: ${problems.join('; ')}.`);
+  const { format, status, version, sourceCommit, verifiedAt, sections, metrics, runs } = report;
+  return {
+    format, status, version, sourceCommit, verifiedAt,
+    sections: sections.map(({ id, title, level, result, facts: lines }) => ({ id, title, level, result, facts: lines })),
+    metrics: { ...metrics },
+    runs: { native: runs.native, dockerCandidate: runs.dockerCandidate, dockerPublication: runs.dockerPublication },
   };
 }
 
@@ -263,7 +311,8 @@ export function buildManifest({ facts, input, sequence, now, publishedAt, prerel
   if (!Number.isFinite(now)) fail('Invalid time.');
   const reviewed = readChannelInput(input, facts.version);
   const base = `${RELEASE_PREFIX}${facts.tag}/`;
-  return {
+  const verification = reviewed.verification === null ? null : verificationForManifest(reviewed.verification, facts);
+  const manifest = {
     schema: 1,
     type: 'planaday-release',
     channel: 'verified',
@@ -289,6 +338,10 @@ export function buildManifest({ facts, input, sequence, now, publishedAt, prerel
       checksumsUrl: `${base}SHA256SUMS.txt`, provenanceUrl: `${base}provenance.json`,
     },
   };
+  // Extensions (GOV-2026-12-07). Present only when the reviewed input carries them, so earlier manifests stay identical.
+  if (reviewed.releaseNotes) manifest.releaseNotes = reviewed.releaseNotes;
+  if (verification) manifest.verification = verification;
+  return manifest;
 }
 
 /** The same release, re-issued so clients keep accepting it (freshness). Only sequence and times change. */
@@ -343,7 +396,7 @@ function args(argv) {
     const key = argv[i];
     if (!key.startsWith('--')) fail(`Unexpected argument ${key}.`);
     const name = key.slice(2);
-    if (name === 'allow-expired') { out[name] = true; continue; }
+    if (name === 'allow-expired' || name === 'require-verification') { out[name] = true; continue; }
     out[name] = argv[i + 1];
     i += 1;
   }
@@ -367,9 +420,12 @@ async function main([command, ...rest]) {
       return;
     }
     case 'build': {
+      const input = JSON.parse(readFileSync(need(a, 'input'), 'utf8'));
+      // GOV-2026-12-07: a promotion always carries its AI Verified report; the workflow passes this flag.
+      if (a['require-verification'] === true && input.verification === undefined) fail('The channel input has no AI Verified verification report.');
       const manifest = buildManifest({
         facts: JSON.parse(readFileSync(need(a, 'facts'), 'utf8')),
-        input: JSON.parse(readFileSync(need(a, 'input'), 'utf8')),
+        input,
         sequence: Number(need(a, 'sequence')),
         now: Date.parse(need(a, 'now')),
         publishedAt: need(a, 'published-at'),

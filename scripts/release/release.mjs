@@ -16,11 +16,12 @@
 //                                                          verified channel: workflow dry run, then the real run
 //   npm run release:checkpoint [-- --version X.Y.Z]        write release/checkpoints/<version>.json for a handoff
 //
-// Owner policy (Prompt 1.12, 2026-12-04, amended by Prompt 2.4.1A1): a published release that passed every mandatory
-// engineering gate (automated, security, packaged application and applicable integration verification, plus the
-// fail-closed Docker gate) is promoted to the existing verified channel. Since 2.4.1A1 the real promotion also needs an
-// independent approval that GitHub records on the verified-promotion environment, and the policy gate
-// (scripts/policy/policy-gate.mjs) judges publication and promotion with the last Verified release's own checks. The owner's physical-device testing follows
+// Owner policy (Prompt 1.12, 2026-12-04, amended by owner amendment GOV-2026-12-07): a published release that passed
+// every mandatory engineering gate (automated, security, packaged application and applicable integration verification,
+// plus the fail-closed Docker gate) and the AI Verified gate is promoted to the existing verified channel automatically.
+// The policy gate (scripts/policy/policy-gate.mjs) judges publication and promotion with the last Verified release's own
+// checks. The independent approval Prompt 2.4.1A1 required is optional now and applies only when
+// release/policy/governance.json requires it (docs/development-program/RELEASE_GOVERNANCE.md). The owner's physical-device testing follows
 // publication and is stated as pending in the release notes and the signed manifest until it has happened. Promotion
 // runs only through the Promote Verified Update Channel workflow, dry run first. A defective release is never moved or
 // replaced: revert the defect and publish a higher, corrective version. Nothing here deploys to a server, moves
@@ -141,11 +142,11 @@ export async function releaseStatus({ version: wanted } = {}) {
   else if (!versionTag && !acceptance) next = `Test native run ${signedNative.id} and applicable integrations, then record acceptance with npm run release:accept -- --native-run ${signedNative.id} --docker-run ${dockerVerified.id} --prompt <n> --checks <file>. Push that record.`;
   else if (!versionTag) next = 'Publish the accepted Docker candidate: npm run release:start -- --publish-image.';
   else if (!releases.length) next = `Assemble and publish the prerelease: npm run release:assemble -- --native-run ${signedNative?.id ?? '<id>'} --docker-run ${dockerPublish?.id ?? '<id>'} --prompt <n> --out <dir>, then release:publish.`;
-  else if (!channelInput) next = `Write release/channel/inputs/${version}.json (tested upgrade paths only, physicalDeviceTesting status), push it, then npm run release:promote -- --tag ${releases[0].tagName}.`;
+  else if (!channelInput) next = `Write release/channel/inputs/${version}.json (tested upgrade paths only, physicalDeviceTesting status, known limitations and the verification report), push it, then npm run release:promote -- --tag ${releases[0].tagName}.`;
   else if (channel.error) next = 'Confirm the current Verified channel before continuing promotion.';
   else if (APP_VERSION.test(channel.version) && compareVersions(channel.version, version) > 0) {
     next = `Historical release. The Verified channel has advanced to ${channel.version}.`;
-  } else if (channel.version !== version) next = `Promote to the verified channel: npm run release:promote -- --tag ${releases[0].tagName} (workflow dry run, then the real run; no separate owner approval under the Prompt 1.12 policy).`;
+  } else if (channel.version !== version) next = `Promote to the verified channel: npm run release:promote -- --tag ${releases[0].tagName} (AI Verified gate, workflow dry run, then the real run; automatic under owner policy GOV-2026-12-07, no human approval unless release/policy/governance.json requires it).`;
   else next = 'Complete: the verified channel names this release. Record the checkpoint: npm run release:checkpoint.';
   return {
     schema: 1, generatedAt: new Date().toISOString(), version, head, originMain: remote, dirty, source, acceptance,
@@ -365,9 +366,10 @@ async function dispatchedRun(after) {
 }
 
 /**
- * Promote a published, verified release to the verified channel (owner policy of Prompt 1.12): the release files must
- * verify anonymously, the reviewed channel input must be on GitHub main and state the physical-device testing status,
- * then the workflow runs as a dry run and, only if that succeeds, for real. Each run is watched once.
+ * Promote a published, verified release to the verified channel (owner policy of Prompt 1.12, amended by GOV-2026-12-07):
+ * the release files must verify anonymously, the reviewed channel input must be on GitHub main and state the
+ * physical-device testing status, the AI Verified gate must pass on the records of GitHub main, then the workflow runs as
+ * a dry run and, only if that succeeds, for real. The workflow runs the same gate again. Each run is watched once.
  */
 export async function promote({ tag, dryRunOnly = false }) {
   const version = TAG_PATTERN.exec(tag ?? '')?.[1] ?? fail('Pass --tag vX.Y.Z-rc.N of a published release.');
@@ -383,9 +385,9 @@ export async function promote({ tag, dryRunOnly = false }) {
   if (!reviewed.physicalDeviceTesting) fail(`${inputPath} must state physicalDeviceTesting.status ("pending" until the owner has tested on devices).`);
   const before = await channelState();
   if (before.version === version) { console.log(`The verified channel already names ${version} (sequence ${before.sequence}). Nothing to do.`); return; }
+  // GOV-2026-12-07: AI Verified, judged on the records GitHub main holds, before anything is dispatched.
+  await policyGate(published.source, 'promote', 'origin/main');
   for (const dry of dryRunOnly ? [true] : [true, false]) {
-    // Prompt 2.4.1A1: no real promotion while GitHub cannot enforce an independent approval of it.
-    if (!dry) await policyGate(published.source, 'promote');
     const at = Date.now();
     sh('gh', ['workflow', 'run', PROMOTE_WORKFLOW, '--repo', REPO, '--ref', 'main', '-f', `tag=${tag}`, '-f', `dry_run=${dry}`]);
     const id = await dispatchedRun(at);
@@ -398,10 +400,11 @@ export async function promote({ tag, dryRunOnly = false }) {
 }
 
 /** Run the trusted policy gate; stop with its failures, blockers and the owner actions they need. */
-async function policyGate(candidate, mode) {
+async function policyGate(candidate, mode, recordsRef = 'HEAD') {
   const { runGate } = await import('../policy/policy-gate.mjs');
-  const report = await runGate({ candidate, mode });
-  for (const item of report.reviewRequired ?? []) console.log(`Independent review required in the promotion run: ${item}`);
+  const report = await runGate({ candidate, mode, recordsRef });
+  for (const item of report.recorded ?? []) console.log(`Recorded for the promotion audit: ${item}`);
+  if (report.aiVerified) console.log(`AI Verified: ${report.aiVerified.result === 'promote' ? 'yes' : report.aiVerified.result}; independent approval ${report.aiVerified.independentApproval ?? 'unknown'}.`);
   const problems = [...report.failures, ...report.blockers];
   if (problems.length) {
     const actions = report.ownerActions.length ? `\nOwner actions:\n - ${report.ownerActions.join('\n - ')}` : '';

@@ -49,8 +49,10 @@ Both envelopes are [DSSE v1](https://github.com/secure-systems-lab/dsse). The de
 | `backup` | recommended, notes |
 | `limitations` | plain-text lines |
 | `provenance` | nativeRun and dockerRun (Actions run URLs), checksumsUrl, provenanceUrl |
+| `releaseNotes` (optional, since GOV-2026-12-07) | added, improved, fixed, knownIssues (plain-text lines, at most 12 each) |
+| `verification` (optional, since GOV-2026-12-07) | The AI Verified report: format, status (`ai-verified`), version, sourceCommit, verifiedAt, sections (id, title, level, result, facts), metrics, runs ([release governance](RELEASE_GOVERNANCE.md#3-ai-verified-requirements)) |
 
-Unknown fields are ignored. An unknown `formatVersion` or major `schema` is refused with "download the update manually", so a future format can never be half-understood. Compatibility statements come from the reviewed per-release input file (`release/channel/inputs/<version>.json`); nothing is inferred.
+Unknown fields are ignored, so `releaseNotes` and `verification` are an extension: apps from before the amendment verify the same signature and read the same release fields, and newer apps show the extension when present. The builder cross-checks the report against the release files (native and Docker publication runs, the isolated Docker assertion count) and refuses a promotion without it (`build --require-verification`). An unknown `formatVersion` or major `schema` is refused with "download the update manually", so a future format can never be half-understood. Compatibility statements come from the reviewed per-release input file (`release/channel/inputs/<version>.json`); nothing is inferred.
 
 ## 3. Cryptography
 
@@ -120,8 +122,9 @@ To add Beta or Experimental later (separately authorized): create a key set vers
 
 ## 9. Promotion workflow and recovery
 
-`.github/workflows/promote-verified.yml`, run with the release tag by `npm run release:promote` as part of every release (a dry run, then the real run; owner policy of Prompt 1.12, no separate approval), by hand (`dry_run` defaults to true), or weekly to refresh. It uses one concurrency group (`planaday-verified-channel`), so two promotions never run at once. In order:
+`.github/workflows/promote-verified.yml`, run with the release tag by `npm run release:promote` as part of every release (the AI Verified gate, a dry run, then the real run; owner policy of Prompt 1.12 as amended by GOV-2026-12-07, no human approval unless the governance record requires it), by hand (`dry_run` defaults to true), or weekly to refresh. It uses one concurrency group (`planaday-verified-channel`), so two promotions never run at once. In order:
 
+0. For a tag, the `ai-verified` job runs the policy gate in promote mode on a full checkout of `main` (records) with history and tags. A failure stops the run before the `promote` job starts. When `release/policy/governance.json` requires independent approval, the `approval-policy` and `independent-approval` jobs run next and the promotion waits for that approval.
 1. Build the production verifier and read the current channel (anonymously) and the current `:verified` digest.
 2. Refuse a draft release, resolve the tag's commit, download every asset anonymously, check `SHA256SUMS.txt`, read the APK's package, version code and signer (aapt2 and apksigner from build-tools 36.0.0, as in the native build; the parser also reads the per-scheme listing of build-tools 37 and refuses any signer line it does not recognize), and confirm the provenance names the same commit.
 3. Confirm the native and Docker workflow runs for that commit succeeded, and read the image's digest, version and source labels anonymously from GHCR.
