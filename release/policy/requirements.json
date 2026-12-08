@@ -1122,15 +1122,17 @@
       "stage": "2.4.1A1-M1",
       "baseline": "Release policy as amended by Prompt 2.4.1A1.",
       "acceptance": "As written in the owner policy correction.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": [
         "src/core/personalVerification.ts",
         "src/core/softwareUpdateManager.ts",
         "src/core/softwareUpdate.ts",
         "tests/dualVerification241A1M1.test.tsx",
-        "docs/development-program/RELEASE_GOVERNANCE.md"
+        "release/acceptance/5.1.9.json",
+        "docs/development-program/RELEASE_GOVERNANCE.md",
+        "docs/development-program/TESTING_AND_VERIFICATION.md"
       ],
-      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). Records per device, platform, build and artifact; trusted input only; revocable; private; offline. Cross-device sync deferred (FUTURE_DEPENDENCIES). Packaged acceptance follows publication of 5.1.9."
+      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). Records per device, platform, build and artifact; trusted input only; revocable; private; offline. Cross-device sync deferred (FUTURE_DEPENDENCIES). The positive path is verified in automated tests. On every packaged 5.1.9 installation (two Android 17 emulators, isolated Windows profiles, the rollback and both live updates) a scripted confirmation was refused and nothing was stored; the personal table survived the upgrade, the rollback to 5.1.8 and the re-upgrade. The AI developer created no record; the first real one is the owner's."
     },
     {
       "id": "GOV-06",
@@ -1139,7 +1141,7 @@
       "stage": "2.4.1A1-M1",
       "baseline": "Release policy as amended by Prompt 2.4.1A1.",
       "acceptance": "As written in the owner policy correction.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": [
         "src/components/Settings/SoftwareUpdatesPanel.tsx",
         "src/components/Settings/SoftwareUpdateBootstrap.tsx",
@@ -1148,9 +1150,11 @@
         "src/data/verifiedReleases.ts",
         "scripts/interaction-audit.mjs",
         "tests/dualVerification241A1M1.test.tsx",
-        "docs/deployment/SOFTWARE_UPDATES.md"
+        "release/acceptance/5.1.9.json",
+        "docs/deployment/SOFTWARE_UPDATES.md",
+        "docs/development-program/TESTING_AND_VERIFICATION.md"
       ],
-      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). The interaction audit probes Settings → Software Updates in every configuration, as it opens and with its preferences, long release history, update history and Personally Verified form open, and checks that a scripted confirmation is refused. Automatic installation (Windows, opt-in) is announced 30 seconds ahead, checked again when the countdown ends, and waits for alarms, unsaved text, timers, stopwatches, music, synchronization, offline music downloads, a backup restore and data-upgrading releases. Packaged acceptance follows publication of 5.1.9."
+      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). The interaction audit probes Settings → Software Updates in every configuration, as it opens and with its preferences, long release history, update history and Personally Verified form open, and checks that a scripted confirmation is refused. Automatic installation (Windows, opt-in) is announced 30 seconds ahead, checked again when the countdown ends, and waits for alarms, unsaved text, timers, stopwatches, music, synchronization, offline music downloads, a backup restore and data-upgrading releases. CI on 7f4f2cf (run 47999863369): 26 configurations, 2,608 view runs, 11,680 checks, 0 findings, the scripted confirmation refused in all 26. The packaged page kept preferences and history across the upgrade and rollback on both platforms. Automatic installation is verified in automated tests only; it was not run on a packaged installation."
     },
     {
       "id": "GOV-07",
@@ -1159,15 +1163,16 @@
       "stage": "2.4.1A1-M1",
       "baseline": "Release policy as amended by Prompt 2.4.1A1.",
       "acceptance": "As written in the owner policy correction.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": [
         "src/core/releaseVerification.ts",
         "scripts/release/verified-channel.mjs",
         "scripts/policy/ai-verified.mjs",
         "tests/dualVerification241A1M1.test.tsx",
+        "release/channel/inputs/5.1.9.json",
         "docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md"
       ],
-      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). The report is read only from the verified manifest and dropped when it overstates; physical-device testing stays pending."
+      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). The report is read only from the verified manifest and dropped when it overstates; physical-device testing stays pending. Sequence 16 carries the 5.1.9 report; the packaged 5.1.9 apps on Android and Windows showed it grouped by automated, CI, emulator, packaged and physical testing, with physical pending."
     },
     {
       "id": "GOV-08",
@@ -1176,13 +1181,13 @@
       "stage": "GOV-2026-12-07",
       "baseline": "Release policy as amended by Prompt 2.4.1A1.",
       "acceptance": "As written in the owner policy correction.",
-      "status": "implemented",
+      "status": "verified",
       "evidence": [
         "docs/development-program/PROMPT_INDEX.md",
         "docs/development-program/phases/02.md",
         "docs/development-program/DEVELOPMENT_HANDOFF.md"
       ],
-      "notes": "2.4.1A1-M1 takes 5.1.9; 2.4.1A2 to 2.7.2 move one patch later (5.1.10 to 5.1.39); 2.8 stays at 5.2.0. Closed when 5.1.9 is published."
+      "notes": "2.4.1A1-M1 takes 5.1.9; 2.4.1A2 to 2.7.2 move one patch later (5.1.10 to 5.1.39); 2.8 stays at 5.2.0. Closed: 5.1.9 was published as v5.1.9-rc.1, and 2.4.1A2 is next at 5.1.10."
     }
   ]
 }

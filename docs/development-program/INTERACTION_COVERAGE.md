@@ -220,6 +220,8 @@ The one finding was in `simple@412x915:bottom @settings-page:updates:sections`: 
 
 The 5.1.8 run had 2,556 view runs. The 52 more are the two Software Updates probes in each of the 26 configurations. The CI run of the release commit, in three shards, is the gate.
 
+**CI gate (release commit `7f4f2cf`, [native run 47999863369](https://github.com/Iceessence/Planaday/actions/runs/47999863369), three shards):** 26 configurations, 2,608 view runs, 11,680 checks and 0 findings. Software Updates was probed in all 26 configurations as it opens (80 checks) and with its sections open (139 checks), with 46 release rows where the option exists and 15 in Simple, and the scripted confirmation was refused in all 26. The 7 fewer checks than the local run follow page heights, which differ between the Linux runner and Windows (fonts); view runs and findings per configuration are equal.
+
 ## Not exercised
 
 - Native Android keyboard, IME composition, predictive Back animation, notification permissions and app lifecycle

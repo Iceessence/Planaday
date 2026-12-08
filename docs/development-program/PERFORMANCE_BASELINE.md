@@ -85,6 +85,15 @@ The causes come from source maps of both builds, taken from a candidate about 1.
 - Core calculations (`scripts/bench-core.ts`) and the 5.1.8 code paths (`scripts/bench-a1.ts`) were not repeated: none of their modules changed.
 - Physical Android and Windows hardware: pending with the owner's physical-device testing.
 
+### Maintenance 2.4.1A1-M1 CI timings (`5.1.9`, 40 baselines / 8 shards, `npm run ci:timings`)
+
+- **Native CI run (`47999863369` on `7f4f2cf`):** **479 s wall**, `45 min` runner, `10` jobs, queue at most 2 s.
+  - Jobs: `preflight` 15 s, `capability-gate` 27 s, `windows-helper-tests` 116 s, `linux-tests` 183 s, `windows-tests` 239 s, signed `android-apk` (`5261`) 249 s, `desktop-windows` 283 s, and `interaction-audit` shards 434, 471 and 478 s.
+  - Against 5.1.8 the wall time is 13 s longer. The interaction audit is still the longest job; it gained the two Software Updates probes in each of the 26 configurations (52 view runs). The test and build jobs took 34–49 s longer (`linux-tests` +34 s, `windows-tests` +42 s, `android-apk` +49 s, `desktop-windows` +40 s) with 55 more tests. These are single runs on shared runners, so part of the difference may be runner variation; no timeout or check was changed.
+- **Docker candidate push (`47999863333` on `7f4f2cf`):** **265 s wall**, `32 min` runner, `12` jobs, 3,278 of 3,278 assertions across 40 baselines. The `5.1.8` upgrade measured **10.28 s**, now its scheduling weight in `release/docker-baselines.json`.
+- **Image publication (`48002470399`, reusing the verified candidate `47999863333`):** **55 s wall**, `4 min` runner, after the re-run of the `publish` job that the registry connection error had stopped.
+- **Promotion:** dry run `48003497632` 74 s, real run `48003731977` 81 s, both approval jobs skipped.
+
 ## Prompt 2.4.1A1 comparison with 5.1.7 (5.1.8)
 
 Measured December 7, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.

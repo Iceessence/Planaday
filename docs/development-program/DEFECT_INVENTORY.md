@@ -1,6 +1,6 @@
 # Defect inventory
 
-This is the durable record of defects found by runtime audits (Prompt 2.4.1A1, OWNER-FIX-08 and OWNER-FIX-09) and of
+This is the durable record of defects found by runtime audits (Prompt 2.4.1A1, OWNER-FIX-08, OWNER-FIX-09 and maintenance 2.4.1A1-M1) and of
 how each one was corrected. Add new audit findings here with the next free identifier. Never reuse or renumber an
 identifier.
 
@@ -56,6 +56,8 @@ is the owner's step after publication. It is listed separately and never claimed
 | D-A1-024 | "Add Review Card" with one side empty did nothing and said nothing | Learning | All | S4 | Fixed |
 | D-A1-025 | View alarm from a closed planner opened the start-up view instead of the alarm | Alarms (pinned notifications, upcoming summary) | Android | S3 | Fixed |
 | D-A1-026 | Scrolled form content showed in a strip under the Save and Cancel bar of a sheet | Every sheet with a footer | Phone-width layouts on Android | S4 | Fixed |
+| D-M1-001 | Automatic installation on Windows did not wait for a ringing alarm or unsaved work | Settings → Software Updates (automatic installation) | Windows | S2 | Fixed |
+| D-M1-002 | Software Updates rendered a third time after opening | Settings → Software Updates | All | S4 | Fixed |
 
 ## Entries
 
@@ -563,4 +565,50 @@ Every entry uses the same fields. Each one reports "None" for security implicati
   diagnosis put the footer at 809–914 px, the buttons' bottom at 866 px and that point inside the footer. Final
   build: see the phase record.
 - **Physical device:** Confirmation on Android 17 is pending (the owner's step).
+- **Status:** Fixed.
+
+### D-M1-001 Automatic installation on Windows did not wait for a ringing alarm or unsaved work
+
+- **Where:** Settings → Software Updates, the new preference "Install verified downloads automatically the next time
+  Planaday starts" (Windows only), during development of 5.1.9. Never in a candidate or a published release.
+- **Reproduction:** Turn on automatic downloads and automatic installation, let a verified update download, and start
+  Planaday while an alarm is ringing, an alarm is due within minutes, text is unsaved, or music or a timer runs.
+- **Actual:** Five seconds after the update manager started, Planaday closed and installed the update. The manual
+  installation's checks (a ringing alarm blocks; an imminent alarm, unsaved text, playing music and running timers
+  are shown first) were skipped, because the automatic path called the installer directly. The countdown was visible
+  only inside Settings → Software Updates.
+- **Expected:** An automatic installation starts only when a manual one would need nothing from the person, apart
+  from the backup and sync reminders, and the person can see it coming and cancel it from anywhere in the app.
+- **Root cause:** The update manager has no access to alarms, editors or music, and the automatic path had no other
+  source for them.
+- **Shared component:** `automaticInstallBlocker()` in `src/core/softwareUpdate.ts` applies the manual installation's
+  checks. `SoftwareUpdateBootstrap.tsx` registers it with the app's live state before the manager starts. Without a
+  registered check, automatic installation never starts. The manager checks again when the countdown ends, records no
+  attempt while waiting, and says why it waits. The countdown is 30 seconds and is announced by an alert notification
+  that names Cancel Automatic Installation. A follow-up review added three more reasons to wait, which the manual
+  confirmation also shows: a synchronization pass in progress (records, attachments or the music library), offline
+  music downloads (they are kept in memory and would not resume) and a backup restore or its undo
+  (`src/core/updateActivities.ts`, `src/core/restoreActivity.ts`).
+- **Severity and impact:** S2 had it shipped: an alarm could have been cut off by a restart.
+- **Data loss:** None. It was found in review before any candidate was built.
+- **Correction:** `7f4f2cf` (maintenance 2.4.1A1-M1), the 5.1.9 release source.
+- **Regression tests:** `tests/dualVerification241A1M1.test.tsx` ("automatic installation waits for alarms, unsaved
+  text and running work, and never starts without that check"; "names what automatic installation waits for"; "knows
+  when a backup restore is running"), which fail without the correction.
+- **Physical device:** The packaged Windows program has no newer AI Verified release to install automatically yet;
+  the first real run follows the next promoted release with the preference turned on.
+- **Status:** Fixed.
+
+### D-M1-002 Software Updates rendered a third time after opening
+
+- **Where:** Settings → Software Updates, during development of 5.1.9. Never in a candidate or a published release.
+- **Reproduction:** Open Settings → Software Updates and record when the page stops changing.
+- **Actual:** About 6–7 ms later than 5.1.8 in Advanced and Computer and about 5 ms in Phone (interleaved benchmark). Mark as Personally Verified appeared in a third render, after an IndexedDB read of the versions that ran on the device.
+- **Expected:** The page settles as quickly as 5.1.8's, with no control appearing after the first paint.
+- **Root cause:** The page read that list from IndexedDB after it rendered, then re-rendered with the result.
+- **Shared component:** The update manager reads the list when it starts and keeps it (`cachedVersionsRunHere()`). The page renders from it at once and re-renders only when it changes.
+- **Severity and impact:** S4: a late-appearing button and a few milliseconds on one Settings page.
+- **Data loss:** None.
+- **Correction:** `7f4f2cf` (maintenance 2.4.1A1-M1), the 5.1.9 release source.
+- **Regression test:** `tests/dualVerification241A1M1.test.tsx` ("renders the Mark control in its first render once the manager has started"), which fails without the correction. The benchmark probe is recorded in the [performance baseline](PERFORMANCE_BASELINE.md).
 - **Status:** Fixed.
