@@ -58,6 +58,8 @@ is the owner's step after publication. It is listed separately and never claimed
 | D-A1-026 | Scrolled form content showed in a strip under the Save and Cancel bar of a sheet | Every sheet with a footer | Phone-width layouts on Android | S4 | Fixed |
 | D-M1-001 | Automatic installation on Windows did not wait for a ringing alarm or unsaved work | Settings → Software Updates (automatic installation) | Windows | S2 | Fixed |
 | D-M1-002 | Software Updates rendered a third time after opening | Settings → Software Updates | All | S4 | Fixed |
+| D-A2-001 | An alarm set inside the hour skipped by a daylight-saving change did not ring in the app that day | Alarms (in-app ringing check) | All | S3 | Fixed |
+| D-A2-002 | The push CI of every records commit after a promotion failed its capability gate | Release policy gate (CI) | Not applicable | S4 | Fixed; takes effect when 5.1.10 is the Verified baseline |
 
 ## Entries
 
@@ -612,3 +614,67 @@ Every entry uses the same fields. Each one reports "None" for security implicati
 - **Correction:** `7f4f2cf` (maintenance 2.4.1A1-M1), the 5.1.9 release source.
 - **Regression test:** `tests/dualVerification241A1M1.test.tsx` ("renders the Mark control in its first render once the manager has started"), which fails without the correction. The benchmark probe is recorded in the [performance baseline](PERFORMANCE_BASELINE.md).
 - **Status:** Fixed.
+
+
+### D-A2-001 An alarm set inside the hour skipped by a daylight-saving change did not ring in the app that day
+
+- **Where:** The in-app alarm check, `doesAlarmMatchMoment` in `src/core/alarmSchedule.ts`. `AppContext` calls it
+  every minute to open the ringing dialog on every platform. Found by the new deterministic time tests
+  (Prompt 2.4.1A2). Present since the check was introduced (`5a7022f`).
+- **Reproduction:** Set the device's time zone to one with daylight saving (`America/Los_Angeles`). Create a
+  repeating alarm for 02:30 on every day. On the spring-forward date (2027-03-14 there), the clock jumps from 01:59 to
+  03:00.
+- **Actual:** The check compares the alarm's time with the clock's hour and minute. 02:30 never appears on that date,
+  so the in-app check matched no minute of the day, and no ringing dialog opened. The next-fire time that native
+  scheduling and the Upcoming list use (`computeNextAlarmTrigger`, `computeUpcomingAlarmOccurrences`) already
+  gave 03:30, the moment the local clock reaches 02:30's place. So the two paths disagreed.
+- **Expected:** An alarm whose time does not exist on a date rings once, at the moment that time maps to (03:30
+  there). A time repeated by the autumn change (01:30) rings once per date, not twice.
+- **Root cause:** The check compared wall-clock text without resolving the time on that date.
+- **Correction:** `localAlarmTimeOn(dateIso, time)` resolves the alarm's time on the date with the platform's own
+  date rules, the same way the next-fire computation does, and the check matches either form. A skipped occurrence
+  keeps its original key (`2027-03-14T02:30`). Negative control: over every minute of 2027-03-14 in Los Angeles, the
+  old check matched the 02:30 alarm 0 times and the corrected one once, at 03:30.
+- **Severity and impact:** S3. One alarm, once a year, only for times inside the skipped hour, only in zones with
+  daylight saving, and only where the in-app check is what rings. The native notification path was already correct;
+  A2 did not exercise it on a device.
+- **Data loss:** None.
+- **Correction commit:** the 5.1.10 release source (Prompt 2.4.1A2).
+- **Regression tests:** `tests/timeDeterminism241A2.test.ts` (spring forward in Los Angeles and in Europe, autumn
+  repeat, a skipped occurrence on the change date), which fail without the correction.
+- **Physical device:** Not tested on a device: it needs the device clock at a daylight-saving change. Owner testing
+  pending.
+- **Status:** Fixed.
+
+### D-A2-002 The push CI of every records commit after a promotion failed its capability gate
+
+- **Where:** `verifyBaselineIndex` in `scripts/policy/capability-gate.mjs`, run by the `capability-gate` job of
+  `build-apps.yml` on every push. Release infrastructure, not the application.
+- **Reproduction:** Promote a release, then push the records commit that records its capability baseline (release
+  procedure step 11). That commit still carries the promoted version.
+- **Actual:** The gate refused it: "a release never records its own baseline". Without the baseline, the gate refused
+  it for having no baseline of the Verified release. It happened at `c7b8c8c` (5.1.8) and `dd2bf9d` (5.1.9).
+- **Expected:** A records commit of the Verified release may record that release's own baseline. A release candidate
+  still never records its own baseline, and every historical baseline stays protected.
+- **Root cause:** The rule could not tell a candidate from the records of a release that had already been published.
+- **Correction:** `isPublishedOwnBaseline` accepts the candidate's own baseline only when all of these hold:
+  - the candidate keeps the version of the Verified release;
+  - the entry names that release's tag and source commit;
+  - its SHA-256 equals the manifest that the policy gate regenerates from the Verified tag itself.
+
+  A later version, another tag, commit or hash, a missing published reference, removed entries and changed hashes of
+  earlier baselines are refused as before. There is no records-only bypass. Because the gate runs its trusted code from
+  the Verified tag, the correction applies from the first records commit after 5.1.10 becomes the Verified release.
+- **Severity and impact:** S4. A false CI failure on records commits; no release was affected.
+- **Data loss:** None.
+- **Correction commit:** the 5.1.10 release source (Prompt 2.4.1A2).
+- **Regression tests:** `tests/policyGate241A1.test.ts`, "post-release records commit (2.4.1A2)" (3 tests: accepted
+  with the published manifest; refused without it or with another version, tag, commit or hash; a later version and
+  the earlier hash and removal checks still refused). A replay of the `dd2bf9d` records against the 5.1.9 manifest
+  regenerated from `v5.1.9-rc.1` (`4f947a04…`): the uncorrected gate refuses it, the corrected gate accepts it, and
+  altered manifest bytes are refused.
+- **Related gate change in the same source:** the new `features` category is required in a candidate whenever the
+  baseline has it, and the generator omits it for a source without the registry, so 5.1.7–5.1.9 still regenerate byte
+  for byte (`baseline.mjs verify --regenerate`). Test: "compares features once a baseline has them, and fails a
+  candidate without its feature registry".
+- **Status:** Fixed. The proof in CI is the push run of the 5.1.10 records commit.

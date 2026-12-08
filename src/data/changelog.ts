@@ -14,6 +14,30 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.10',
+    date: '2026-12-08',
+    title: 'Feature architecture, daylight-saving alarms and a time-independent interaction audit',
+    highlights: [
+      'Every feature now has a permanent identity, an owner, an honest status and a plan for each layout, checked automatically on every build. Nothing changes in how the app looks or works.',
+      'The automated interaction audit cleans up everything it creates, can start at a chosen time, and makes an alarm ring on purpose in each layout to check that Back keeps the ringing dialog open.',
+    ],
+    bugFixes: [
+      'An alarm set inside the hour a spring daylight-saving change skips (for example 02:30 when the clocks jump from 01:59 to 03:00) now rings once, at the moment the clock jumps to. An alarm in the hour repeated in autumn rings once that day.',
+    ],
+    performanceAndSync: [
+      'The feature registry is used only when building and checking the app and is not part of the installed app.',
+    ],
+    mobileAndUx: [],
+    storageAndData: [
+      'No database, sync or storage change: IndexedDB dayplana-v2 v30, the SQLite schemas and sync protocol 2 are unchanged.',
+    ],
+    knownLimitations: [
+      '14 features are registered so far; later updates register the rest.',
+      'If Planaday restarts inside the hour repeated by the autumn clock change, an alarm in that hour can ring a second time.',
+      'Physical-device testing is pending after publication.',
+    ],
+  },
+  {
     version: '5.1.9',
     date: '2026-12-07',
     title: 'AI Verified and Personally Verified in Software Updates',

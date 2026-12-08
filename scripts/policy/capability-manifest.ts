@@ -85,6 +85,8 @@ export async function capabilityManifest(): Promise<Record<string, Json>> {
   const surfaces = await load('src/core/registry/moduleSurfaces.ts');
   const center = await load('src/core/registry/settingsCenterCategories.ts');
   const placement = await load('src/core/layout/settingsPlacement.ts');
+  // Prompt 2.4.1A2: the feature registry (absent before 5.1.10, so earlier baselines have no features).
+  const featureSource = await load('src/core/registry/featureRegistry.ts');
   const nested = await import(pathToFileURL(path.join(root, 'scripts/lib/nestedInventory.mjs')).href).catch(() => null);
 
   type Entry = { id: string; [key: string]: unknown };
@@ -157,6 +159,9 @@ export async function capabilityManifest(): Promise<Record<string, Json>> {
     settings: byId(settingEntries.map(entry => ({ id: entry.id, module: String(entry.module), scope: String(entry.scope ?? ''), revision: revision(entry) }))),
     widgets: byId(widgetEntries.map(entry => ({ id: entry.id, module: String(entry.module), revision: revision(entry) }))),
     surfaces: byId(surfaceEntries.map(entry => ({ id: entry.id, module: String(entry.module), revision: revision(entry) }))),
+    // Emitted only when the source has a feature registry, so regenerating a pre-5.1.10 baseline from its tag stays
+    // byte-identical (baseline.mjs verify --regenerate) and a candidate that drops the registry fails the gate.
+    ...(featureSource ? { features: byId(list(featureSource.FEATURE_REGISTRY).map(entry => ({ id: entry.id, owner: String(entry.owner), status: String(entry.status), revision: revision(entry) }))) } : {}),
     settingsCenterCategories: byId(list(center?.CENTER_CATEGORIES).map(entry => ({ id: entry.id, revision: revision(entry) }))),
     settingsContainers: byId(list(placement?.SETTINGS_CONTAINERS).map(entry => ({ id: entry.id, revision: revision(entry) }))),
     nested: nestedViews.flatMap(entry => entry.pieces.map(piece => ({ id: piece.id, kind: piece.kind }))).sort((a, b) => a.id.localeCompare(b.id)),

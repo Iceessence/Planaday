@@ -439,6 +439,20 @@ export function formatCountdownMs(ms: number): string {
 }
 
 /**
+ * The local wall-clock time (HH:MM) at which an alarm time occurs on a date: the time itself, or, when a daylight-saving
+ * gap skips it, the time the clock shows at the instant `new Date(y, m, d, hh, mm)` resolves to (the same instant
+ * computeNextAlarmTrigger schedules).
+ */
+export function localAlarmTimeOn(dateIso: string, time: string): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  if (![y, m, d, hh, mm].every(Number.isFinite)) return time;
+  const at = new Date(y, m - 1, d, hh, mm, 0, 0);
+  if (at.getHours() === hh && at.getMinutes() === mm) return time;
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
  * Checks whether an alarm should trigger at a specific local date (YYYY-MM-DD),
  * day of week (0=Sun..6=Sat), and HH:MM clock string.
  */
@@ -450,8 +464,10 @@ export function doesAlarmMatchMoment(
 ): boolean {
   const alarm = normalizeAlarmPayload(raw);
   if (!alarm.enabled || alarm.skipNext) return false;
-  if (alarm.time !== hhmm) return false;
-  if (isAlarmOccurrenceSkipped(raw, alarmOccurrenceKey(dateIso, hhmm))) return false;
+  // A daylight-saving gap skips some wall-clock times (02:30 on a spring-forward day). The alarm then rings at the time
+  // the clock shows at that instant (03:30), where computeNextAlarmTrigger and Android schedule it (Prompt 2.4.1A2).
+  if (alarm.time !== hhmm && localAlarmTimeOn(dateIso, alarm.time) !== hhmm) return false;
+  if (isAlarmOccurrenceSkipped(raw, alarmOccurrenceKey(dateIso, alarm.time))) return false;
 
   if (alarm.scheduleType === 'once') {
     if (alarm.scheduleDate) {

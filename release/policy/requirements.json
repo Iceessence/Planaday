@@ -34,55 +34,89 @@
       "title": "Checkpoint B — Universal feature registry",
       "source": "Original 2.4.1A, checkpoint B",
       "stage": "2.4.1A2",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "Registries as of 5.1.9: actions, settings, widgets, module surfaces and the presentation registry; no feature registry, dependency graph or scaffolding.",
+      "acceptance": "As assigned in Prompt 2.4.1A2.",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/featureRegistry.ts",
+        "scripts/features/feature-tools.ts",
+        "tests/featureArchitecture241A2.test.ts",
+        "docs/development-program/FEATURE_ARCHITECTURE.md",
+        "docs/development-program/FEATURE_REGISTRY.md",
+        "scripts/policy/capability-manifest.ts"
+      ],
+      "notes": "14 features with stable IDs, owner, revision, honest status and full metadata; links to actions, settings, widgets and surfaces are by ID and validated. The capability manifest lists features. Adoption of older capabilities is gradual (scripts/features/unregistered-baseline.json, which only shrinks)."
     },
     {
       "id": "CP-C",
       "title": "Checkpoint C — Universal presentation integration contract",
       "source": "Original 2.4.1A, checkpoint C",
       "stage": "2.4.1A2",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "Registries as of 5.1.9: actions, settings, widgets, module surfaces and the presentation registry; no feature registry, dependency graph or scaffolding.",
+      "acceptance": "As assigned in Prompt 2.4.1A2.",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/featureRegistry.ts",
+        "scripts/features/feature-tools.ts",
+        "tests/featureArchitecture241A2.test.ts",
+        "docs/development-program/FEATURE_ARCHITECTURE.md",
+        "scripts/interaction-audit.mjs",
+        "docs/development-program/INTERACTION_COVERAGE.md"
+      ],
+      "notes": "A disposition and evidence for all seven presentations per feature; Minimalist and Custom are future dependencies the validator refuses to activate. Runtime access per feature and mode is read from the interaction audit (npm run features -- access). Two features stay implemented, not verified, because nothing automated opens them inside Game Menu or Computer."
     },
     {
       "id": "CP-D",
       "title": "Checkpoint D — Automatic centralized settings integration",
       "source": "Original 2.4.1A, checkpoint D",
       "stage": "2.4.1A2",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "Registries as of 5.1.9: actions, settings, widgets, module surfaces and the presentation registry; no feature registry, dependency graph or scaffolding.",
+      "acceptance": "As assigned in Prompt 2.4.1A2.",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/featureRegistry.ts",
+        "scripts/features/feature-tools.ts",
+        "tests/featureArchitecture241A2.test.ts",
+        "docs/development-program/FEATURE_ARCHITECTURE.md",
+        "docs/development-program/SETTINGS_REFERENCE.md",
+        "src/core/registry/settingsRegistry.ts",
+        "tests/settingsCoverage241.test.ts"
+      ],
+      "notes": "Generated settings reference (control, validation, default, scope, binding, permission, placements, visibility, dependencies, search terms). One definition and one stored field per setting; inconsistent state bindings refused. Universal behavioral checks per setting are left to 2.4.1A3, per-setting user documentation and links to 2.4.1A9 and 2.4.1A10."
     },
     {
       "id": "CP-E",
       "title": "Checkpoint E — Universal actions, widgets, controls and components",
       "source": "Original 2.4.1A, checkpoint E",
       "stage": "2.4.1A2",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "Registries as of 5.1.9: actions, settings, widgets, module surfaces and the presentation registry; no feature registry, dependency graph or scaffolding.",
+      "acceptance": "As assigned in Prompt 2.4.1A2.",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/featureRegistry.ts",
+        "scripts/features/feature-tools.ts",
+        "tests/featureArchitecture241A2.test.ts",
+        "docs/development-program/FEATURE_ARCHITECTURE.md",
+        "src/core/registry/actionRegistry.ts",
+        "src/core/registry/widgetRegistry.ts"
+      ],
+      "notes": "Every handled action has a handler (refused otherwise); executeAction has no placement input, and a parity test delivers one identical request from every placement. Actions and widgets are listed with their owning feature, placements, confirmation, permission, dimensions and offline behavior."
     },
     {
       "id": "CP-F",
       "title": "Checkpoint F — Feature dependency graph and impact analysis",
       "source": "Original 2.4.1A, checkpoint F",
       "stage": "2.4.1A2",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "Registries as of 5.1.9: actions, settings, widgets, module surfaces and the presentation registry; no feature registry, dependency graph or scaffolding.",
+      "acceptance": "As assigned in Prompt 2.4.1A2.",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/featureRegistry.ts",
+        "scripts/features/feature-tools.ts",
+        "tests/featureArchitecture241A2.test.ts",
+        "docs/development-program/FEATURE_ARCHITECTURE.md"
+      ],
+      "notes": "Explicit dependencies (requires, data, enhances, parent) with cycle and orphan detection; npm run features -- impact lists affected features directly and transitively with modules, presentations, settings, records, permissions, sync, migration, design, tests, audits and documents, and the files it cannot link. It does not claim complete detection."
     },
     {
       "id": "CP-G",
@@ -163,11 +197,16 @@
       "title": "Checkpoint M — Developer feature scaffolding",
       "source": "Original 2.4.1A, checkpoint M",
       "stage": "2.4.1A2",
-      "baseline": "Not started; existing guards and records stay in force.",
-      "acceptance": "As assigned in its stage.",
-      "status": "deferred-to-authorized-stage",
-      "evidence": [],
-      "notes": ""
+      "baseline": "Registries as of 5.1.9: actions, settings, widgets, module surfaces and the presentation registry; no feature registry, dependency graph or scaffolding.",
+      "acceptance": "As assigned in Prompt 2.4.1A2.",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/featureRegistry.ts",
+        "scripts/features/feature-tools.ts",
+        "tests/featureArchitecture241A2.test.ts",
+        "docs/development-program/FEATURE_ARCHITECTURE.md"
+      ],
+      "notes": "npm run features -- new prints a planned entry and writes an 11-step checklist (the permanent workflow), a design plan, migration and documentation sections, registration templates and it.todo tests. SCAFFOLD markers are refused in any delivered status."
     },
     {
       "id": "CP-N",
@@ -750,9 +789,10 @@
         "scripts/interaction-audit.mjs",
         "scripts/lib/workflowProbe.mjs",
         "tests/interactionAuditMatrix241A1.test.ts",
+        "tests/interactionAuditSampleAlarm.test.ts",
         "docs/development-program/INTERACTION_COVERAGE.md"
       ],
-      "notes": "Automated and emulated verification; owner physical-device testing pending."
+      "notes": "Automated and emulated verification; owner physical-device testing pending. December 8, 2026: the workflow's sample alarm is set 12 hours ahead so it cannot ring during a run (a run across 07:00 UTC failed on it), and --timezone reproduces a CI time zone."
     },
     {
       "id": "OWNER-FIX-09",
@@ -1188,6 +1228,127 @@
         "docs/development-program/DEVELOPMENT_HANDOFF.md"
       ],
       "notes": "2.4.1A1-M1 takes 5.1.9; 2.4.1A2 to 2.7.2 move one patch later (5.1.10 to 5.1.39); 2.8 stays at 5.2.0. Closed: 5.1.9 was published as v5.1.9-rc.1, and 2.4.1A2 is next at 5.1.10."
+    },
+    {
+      "id": "A2-S1",
+      "title": "Extend the single registry; record decisions; detect cycles and orphaned references",
+      "source": "Prompt 2.4.1A2, additional mandatory safeguards",
+      "stage": "2.4.1A2",
+      "baseline": "Registries as of 5.1.9: actions, settings, widgets, module surfaces and the presentation registry; no feature registry, dependency graph or scaffolding.",
+      "acceptance": "As assigned in Prompt 2.4.1A2.",
+      "status": "verified",
+      "evidence": [
+        "src/core/registry/featureRegistry.ts",
+        "scripts/features/feature-tools.ts",
+        "docs/development-program/ARCHITECTURE_DECISIONS.md"
+      ],
+      "notes": "ADR-029. No second store: features reference the existing registries by ID. Cycles and orphaned references are refused. Unexpected cross-module imports are not analysed yet."
+    },
+    {
+      "id": "A2-S2",
+      "title": "Stable semantic contracts for time zones and identity",
+      "source": "Prompt 2.4.1A2, additional mandatory safeguards",
+      "stage": "2.4.1A2",
+      "baseline": "Registries as of 5.1.9: actions, settings, widgets, module surfaces and the presentation registry; no feature registry, dependency graph or scaffolding.",
+      "acceptance": "As assigned in Prompt 2.4.1A2.",
+      "status": "verified",
+      "evidence": [
+        "tests/timeDeterminism241A2.test.ts",
+        "src/core/alarmSchedule.ts"
+      ],
+      "notes": "Deterministic time tests across zones and daylight saving found and fixed D-A2-001."
+    },
+    {
+      "id": "A2-S3",
+      "title": "Parity of presentation paths, single setting binding, absent and partial integrations",
+      "source": "Prompt 2.4.1A2, additional mandatory safeguards",
+      "stage": "2.4.1A2",
+      "baseline": "Registries as of 5.1.9: actions, settings, widgets, module surfaces and the presentation registry; no feature registry, dependency graph or scaffolding.",
+      "acceptance": "As assigned in Prompt 2.4.1A2.",
+      "status": "verified",
+      "evidence": [
+        "tests/featureArchitecture241A2.test.ts"
+      ],
+      "notes": "Actions: one request from every placement. Settings: one definition and one stored field. Unavailable, partial and future dispositions are validated."
+    },
+    {
+      "id": "A2-S4",
+      "title": "Deterministic generation and validation with stale-artifact checks; build-only analysis kept out of start-up",
+      "source": "Prompt 2.4.1A2, additional mandatory safeguards",
+      "stage": "2.4.1A2",
+      "baseline": "Registries as of 5.1.9: actions, settings, widgets, module surfaces and the presentation registry; no feature registry, dependency graph or scaffolding.",
+      "acceptance": "As assigned in Prompt 2.4.1A2.",
+      "status": "verified",
+      "evidence": [
+        "scripts/features/feature-tools.ts",
+        ".github/workflows/build-apps.yml",
+        "tests/featureArchitecture241A2.test.ts"
+      ],
+      "notes": "Generated documents are sorted and timestamp-free; CI runs npm run features -- check. No application file imports the feature registry, and the production bundle contains none of it."
+    },
+    {
+      "id": "A2-SUP-1",
+      "title": "Complete the 07:00 correction and record the post-fix crossing",
+      "source": "Owner supplement to Prompt 2.4.1A2 (interaction audit reliability), December 8, 2026",
+      "stage": "2.4.1A2",
+      "baseline": "The interaction audit as of 5.1.9 and the policy gate as of 5.1.9.",
+      "acceptance": "As written in the owner supplement.",
+      "status": "verified",
+      "evidence": [
+        "scripts/lib/workflowProbe.mjs",
+        "scripts/interaction-audit.mjs",
+        "tests/interactionAuditSampleAlarm.test.ts",
+        "docs/development-program/INTERACTION_COVERAGE.md"
+      ],
+      "notes": "Reproduced before the correction; after it, three configurations ran across 07:00 Los Angeles time with 0 findings."
+    },
+    {
+      "id": "A2-SUP-2",
+      "title": "Clean up every temporary audit record and running operation after each workflow and verify it",
+      "source": "Owner supplement to Prompt 2.4.1A2 (interaction audit reliability), December 8, 2026",
+      "stage": "2.4.1A2",
+      "baseline": "The interaction audit as of 5.1.9 and the policy gate as of 5.1.9.",
+      "acceptance": "As written in the owner supplement.",
+      "status": "verified",
+      "evidence": [
+        "scripts/lib/workflowProbe.mjs",
+        "scripts/interaction-audit.mjs",
+        "tests/interactionAuditCleanup241A2.test.ts",
+        "docs/development-program/INTERACTION_COVERAGE.md"
+      ],
+      "notes": "Marked records are removed after success, failure and exceptions, with related outbox, undo and search entries; edited fixture records are restored; the removal is read back after a restart; @cleanup checks the profile at the end."
+    },
+    {
+      "id": "A2-SUP-3",
+      "title": "Deterministic time and deliberate ringing",
+      "source": "Owner supplement to Prompt 2.4.1A2 (interaction audit reliability), December 8, 2026",
+      "stage": "2.4.1A2",
+      "baseline": "The interaction audit as of 5.1.9 and the policy gate as of 5.1.9.",
+      "acceptance": "As written in the owner supplement.",
+      "status": "verified",
+      "evidence": [
+        "tests/timeDeterminism241A2.test.ts",
+        "scripts/interaction-audit.mjs",
+        "scripts/interaction-audit-fixture.ts",
+        "docs/development-program/FUTURE_DEPENDENCIES.md"
+      ],
+      "notes": "--clock controls Date in the pages and fixture; @alarm-ring makes an alarm ring in each live mode and checks the protected dialog. A complete virtual clock is recorded as a future dependency with requirements VC-1 to VC-6."
+    },
+    {
+      "id": "A2-SUP-4",
+      "title": "Correct the post-release capability-gate defect without a records-only bypass",
+      "source": "Owner supplement to Prompt 2.4.1A2 (interaction audit reliability), December 8, 2026",
+      "stage": "2.4.1A2",
+      "baseline": "The interaction audit as of 5.1.9 and the policy gate as of 5.1.9.",
+      "acceptance": "As written in the owner supplement.",
+      "status": "verified",
+      "evidence": [
+        "scripts/policy/capability-gate.mjs",
+        "scripts/policy/policy-gate.mjs",
+        "tests/policyGate241A1.test.ts",
+        "docs/development-program/DEFECT_INVENTORY.md"
+      ],
+      "notes": "D-A2-002: a records commit may record its own published baseline only when it matches the manifest regenerated from the Verified tag. Takes effect once 5.1.10 is the Verified release."
     }
   ]
 }

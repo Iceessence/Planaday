@@ -20,6 +20,7 @@ A release must not lose a capability that an earlier verified release had, unles
 | `modules` | `layoutModules.ts` plus the registries below | Each module with its views and its sub-capabilities: actions, settings, widgets, surfaces and nested workflows |
 | `views` | `phoneModeMatrix.ts` | Each routed view and its Phone presentation |
 | `actions`, `settings`, `widgets`, `surfaces` | The action, settings, widget and module-surface registries | One entry per stable ID, with its owning module |
+| `features` (from 5.1.10) | `featureRegistry.ts` ([feature architecture](FEATURE_ARCHITECTURE.md)) | One entry per feature ID with its owner, status and a revision hash. The generator emits the key only when the source has the registry, so the 5.1.7–5.1.9 baselines still regenerate byte for byte with the 5.1.10 generator (`baseline.mjs verify --regenerate`, December 8, 2026). Once a baseline has features, a candidate must have them too: a candidate without the registry fails, and a removed feature needs an authorized retirement |
 | `settingsCenterCategories`, `settingsContainers` | Settings Center registries | Categories and placement containers |
 | `nested` | `scripts/lib/nestedInventory.mjs` | Every dialog, sheet, confirmation, form, tab and registered action inside each view |
 | `recordTypes` | `src/core/types.ts` | Every stored record type |

@@ -36,12 +36,14 @@ audited.
 `npm run audit:interaction` ([script](../../scripts/interaction-audit.mjs)) serves a production build in headless
 Chrome or Edge. Each configuration runs in its own browser context with disposable synthetic data, so nothing touches
 a real database or server. CI runs it on every push to `main`, as three disjoint parallel shards that together run
-the full set (`interaction-audit` in `build-apps.yml`). It fails on any finding.
+the full set (`interaction-audit` in `build-apps.yml`). It fails on any finding. `--timezone <IANA zone>` runs the pages and
+generates the fixture in that zone instead of the computer's; CI runners use UTC.
 
 ### Synthetic data
 
 `scripts/interaction-audit-fixture.ts` writes the application's own built-in sample records, plus ten alarms (eight
-switched on, two off, set hours away so none rings during a run). Each record is copied twelve times, for 314
+switched on, two off, set hours away so none rings during a run). The sample alarm the workflow saves is set 12 hours
+ahead for the same reason. Each record is copied twelve times, for 314
 records. The copies make every list long enough to scroll. The alarms make the Alarms list long and make the Time
 Suite bar show the next alarm. Modules without sample records show their empty states.
 
@@ -222,7 +224,112 @@ The 5.1.8 run had 2,556 view runs. The 52 more are the two Software Updates prob
 
 **CI gate (release commit `7f4f2cf`, [native run 47999863369](https://github.com/Iceessence/Planaday/actions/runs/47999863369), three shards):** 26 configurations, 2,608 view runs, 11,680 checks and 0 findings. Software Updates was probed in all 26 configurations as it opens (80 checks) and with its sections open (139 checks), with 46 release rows where the option exists and 15 in Simple, and the scripted confirmation was refused in all 26. The 7 fewer checks than the local run follow page heights, which differ between the Linux runner and Windows (fonts); view runs and findings per configuration are equal.
 
-**Time-of-day dependence (found on the records commit `dd2bf9d`, [native run 48006546244](https://github.com/Iceessence/Planaday/actions/runs/48006546244)):** the Alarms workflow saves "Audit sample alarms" at the new-alarm default of 07:00, and alarm creation offers no Undo, so it stays in the configuration's profile. That run crossed 07:00 UTC, the alarm rang, and the two workflows probed at that moment (`simple@412x915:bottom` Quick Glance, `game_menu@1280x800:bottom` Calendar) measured the ringing-alarm dialog, which Back must not close, and reported `back-did-not-close`. Shard 3 also crossed 07:00 with no dialog probe in progress and reported 0 findings. The three shards ran 2,608 view runs and 11,660 checks. The application code was identical to `7f4f2cf`. Until the audit no longer depends on the clock, a run that crosses 07:00 in the runner's time zone can report these findings, and the views it probes after 07:00 in such a configuration run with the alarm dialog open.
+**Time-of-day dependence (found on the records commit `dd2bf9d`, [native run 48006546244](https://github.com/Iceessence/Planaday/actions/runs/48006546244)):** the Alarms workflow saves "Audit sample alarms" at the new-alarm default of 07:00, and alarm creation offers no Undo, so it stays in the configuration's profile. That run crossed 07:00 UTC, the alarm rang, and the two workflows probed at that moment (`simple@412x915:bottom` Quick Glance, `game_menu@1280x800:bottom` Calendar) measured the ringing-alarm dialog, which Back must not close, and reported `back-did-not-close`. Shard 3 also crossed 07:00 with no dialog probe in progress and reported 0 findings. The three shards ran 2,608 view runs and 11,660 checks. The application code was identical to `7f4f2cf`. Until the correction below, a run that crossed 07:00 in the runner's time zone could report these findings, and the views it probed after 07:00 in such a configuration ran with the alarm dialog open.
+
+**Correction (December 8, 2026, owner-approved, test infrastructure only):** `fillAndSave` (`scripts/lib/workflowProbe.mjs`) now sets an editor's "Alarm time" 12 hours from now before saving, as the fixture's alarms are hours away, and reports whether the editor took the value. If it did not, the audit reports `audit-sample-alarm-time`. The Back check and every other check are unchanged. The audit also accepts `--timezone <IANA zone>`: it sets the pages' time zone (`Emulation.setTimezoneOverride`) and generates the fixture in that zone, so a local run can reproduce a CI run's time zone, and the report records the zone (`timeZone`). Verification:
+- **Reproduced before the correction:** the audit with only `--timezone` added, in `America/Phoenix` across 07:00 there (14:00 UTC), three configurations. `game_menu@1280x800:bottom` reported `back-did-not-close` in All-in-One at 14:00:03 UTC, with the overlay "⏰ Audit sample alarms"; every configuration had saved its sample alarm "for 07:00".
+- **After the correction, across 07:00 again:** the same three configurations in `America/Los_Angeles` across 07:00 there (15:00 UTC), from 14:57:30 to 15:04:05 UTC. All three were running at 15:00:00 (they finished at 15:02:01, 15:02:14 and 15:04:04). 384 view runs, 2,278 checks, 0 findings. Each sample alarm took a time 12 hours ahead (18:58, 18:58 and 19:00, `applied: true`), not 07:00.
+- **Full audit with the correction, in UTC:** 26 configurations, 2,608 view runs, 11,710 checks, 0 findings. In all 12 workflow configurations the editor took the sample time, 12 hours ahead.
+- `tests/interactionAuditSampleAlarm.test.ts` (3 tests): the time, a negative control for an editor that keeps its own time, and other editors' time fields left unchanged.
+
+## Cleanup, controlled clock and deliberate ringing (5.1.10, Prompt 2.4.1A2)
+
+### Cleanup
+
+Every record the audit creates carries a marker: "Audit sample" for the interaction workflow, and "Audit ringing
+alarm" for the ringing stage. After every workflow, the audit checks the profile for records and drafts with a marker.
+This runs after a successful workflow, a failed one and an exception. If it finds any, it:
+
+1. leaves the app for a page without it, so no screen holds the database open;
+2. deletes each marked record (`sweepAuditSamples` in `scripts/lib/workflowProbe.mjs`), and puts back the fixture's
+   own copy where a workflow edited a fixture record (the diary entry of the day);
+3. removes the outbox, undo, search and other entries that refer to it;
+4. restarts the app and checks again.
+
+The temporary records the review found are covered: the sample alarm, the 25-minute sample timer (a running timer,
+removed with its record, so it cannot expire during a later workflow), sample tasks, kanban cards, projects with their
+tasks, and trips. Settings and local storage are reported, not changed. Anything left is an `audit-cleanup-incomplete`
+finding. When the configuration is complete, an `@cleanup` result checks the whole profile once more.
+
+The removed state is verified by reading the database again after the restart (`remaining` must be empty). This is
+not an assumption that the deletion worked. `tests/interactionAuditCleanup241A2.test.ts` (19 tests) covers detection,
+the sweep with its related stores, restoring an edited fixture record, and leaving settings alone, against the app's
+store layout in fake IndexedDB.
+
+### Controlled clock
+
+`--clock <ISO instant>` shifts `Date` in every page and in the fixture generator. Without an offset, the time is
+resolved in the `--timezone` zone, with daylight-saving gaps and repeats handled. A run can then start at a chosen
+moment and run at the real rate. For example, `--clock 2026-12-08T06:58:30 --timezone America/Los_Angeles` crosses
+07:00 on purpose. The report records `clock: { offsetMs, startedAt }`.
+
+The shift covers `Date` only (see [known issues](KNOWN_ISSUES.md)). The unit tests in
+`tests/timeDeterminism241A2.test.ts` (11 tests) cover these cases with a pinned time zone and no wall clock:
+
+- the 07:00 boundary;
+- midnight and the weekday change;
+- a time-zone change;
+- daylight-saving spring forward and autumn repeat in America and Europe;
+- timer expiry and auto-repeat;
+- recurring dates across daylight saving and the year end.
+
+### Deliberate ringing (`@alarm-ring`)
+
+The interaction workflow keeps its sample alarm 12 hours away, so it cannot ring by accident. Ringing is tested on
+purpose instead, in one configuration of each live mode:
+
+- `phone@412x915:bottom`
+- `simple@412x915:bottom`
+- `advanced@768x1024:bottom`
+- `game_menu@1280x800:bottom`
+- `computer@1920x1080:topbar`
+
+In each one, the stage:
+
+1. plants "Audit ringing alarm" at the next whole minute, at least 13 seconds ahead;
+2. shifts the page clock so that the minute arrives within the wait, and restarts the app on Tasks;
+3. waits for the ringing dialog;
+4. presses Back and requires the dialog to stay open on the same view, because a ringing alarm is protected from Back;
+5. dismisses the alarm and requires the dialog to close;
+6. removes the alarm and checks that it is gone.
+
+Each step has its own finding:
+
+- `alarm-did-not-ring`
+- `ringing-alarm-closed-by-back`
+- `back-left-view`
+- `ringing-alarm-no-dismiss`
+- `ringing-alarm-not-dismissed`
+- `audit-cleanup-incomplete`
+
+These are not alarms set far in the future. The alarm actually rings, and the protected dialog is checked.
+
+### Verification
+
+On a quick run with the controlled clock at 06:58:30 in Los Angeles, Phone and Simple, the views Alarms, Timers, Diary,
+Kanban, Quick Glance, Tasks, Projects and Travel:
+
+- **Totals:** 99 view runs, 433 checks, 0 findings.
+- **Cleanup:** every workflow's cleanup found and removed its records. This included the sample alarm (with its outbox
+  and undo entries) and the running sample timer. Cleanup restored the edited diary entry, removed the sample project
+  together with its sample task, and left `remaining` empty. `@cleanup` found nothing left.
+- **Ringing:** the planted alarm rang at 07:00 (Simple) and 07:02 (Phone), 222 and 237 ms after the minute began. In
+  both, Back left the dialog open on `#view/tasks`, Dismiss closed it, and the alarm was removed.
+
+**Full local run of the 5.1.10 source** (production build, 26 configurations, concurrency 8, `--timezone UTC`,
+2026-12-08 15:28–15:41 UTC; one run, nothing rerun or merged):
+
+- **Totals:** 26 configurations, 2,625 view runs, 12,489 checks, 0 findings.
+- **Cleanup:** 732 workflow runs in 12 workflow configurations were each followed by a cleanup check. 146 needed one,
+  in 13 views (Alarms, Timers, Quick Glance, Task Calendar, Diary, Learning, Meals, People, Travel, Home Assets,
+  Projects, Kanban, Spaces). They removed 311 records of 23 types with their outbox and undo entries, including all 12
+  sample alarms and all 12 running sample timers, and restored the edited diary entry 12 times. `remaining` was empty
+  after every one, and `@cleanup` found nothing left in all 12 configurations.
+- **Ringing:** `@alarm-ring` passed in all five configurations. Each planted alarm rang 200–473 ms after its minute
+  began, after a wait of about 10.5 s. Back left the dialog open on `#view/tasks`, Dismiss closed it, and the alarm
+  was removed.
+
+The CI run of the release commit is recorded in the [phase record](phases/02.md).
 
 ## Not exercised
 

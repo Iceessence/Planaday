@@ -8,7 +8,9 @@
 // source, bound in release/baselines/index.json to the tag, its source commit, the SHA-256 of the manifest bytes and the
 // SHA-256 of the release's published SHA256SUMS.txt (downloaded without signing in). Entries are append-only: the policy
 // gate (scripts/policy/policy-gate.mjs) compares the index with the copy in the last Verified release and rejects a
-// candidate that edits or removes an earlier entry, or records a baseline for its own version.
+// candidate that edits or removes an earlier entry, or records a baseline for its own version. The one exception is the
+// records commit after a release (Prompt 2.4.1A2): while it still carries the version the Verified channel names, it
+// may record that version's baseline, and only with the manifest generated from the Verified tag's exact source.
 //
 // The tagged source is extracted with `git archive` into a temporary folder (no worktree or second checkout) and the
 // generator runs against it; node_modules is linked from this checkout so the registries can be imported.

@@ -9,6 +9,20 @@
 import 'fake-indexeddb/auto';
 import { writeFileSync } from 'node:fs';
 
+// Prompt 2.4.1A2: the audit's --clock. The record timestamps and the alarm times follow the controlled clock the pages
+// run at (scripts/lib/workflowProbe.mjs, auditClockScript), so a run at a chosen instant sees consistent data.
+const clockOffsetMs = Number(process.env.PLANADAY_AUDIT_CLOCK_OFFSET_MS) || 0;
+if (clockOffsetMs) {
+  const RealDate = Date;
+  const AuditDate = function AuditDate(this: unknown, ...args: unknown[]) {
+    if (!new.target) return new RealDate(RealDate.now() + clockOffsetMs).toString();
+    return args.length ? new (RealDate as unknown as new (...a: unknown[]) => Date)(...args) : new RealDate(RealDate.now() + clockOffsetMs);
+  } as unknown as DateConstructor;
+  Object.assign(AuditDate, { now: () => RealDate.now() + clockOffsetMs, parse: RealDate.parse, UTC: RealDate.UTC });
+  (AuditDate as unknown as { prototype: Date }).prototype = RealDate.prototype;
+  globalThis.Date = AuditDate;
+}
+
 type SampleRecord = {
   id: string;
   type: string;

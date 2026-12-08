@@ -122,7 +122,16 @@ export async function runGate({ candidate = 'HEAD', trustedRef, mode = 'report',
   const parse = bytes => (bytes ? JSON.parse(bytes.toString('utf8')) : null);
   const trustedIndex = parse(fromTrusted('release/baselines/index.json'));
   const candidateIndex = parse(show(sha, 'release/baselines/index.json'));
-  report.failures.push(...gate.verifyBaselineIndex({ trusted: trustedIndex, candidate: candidateIndex, candidateVersion: manifest.release.version, manifestBytes: file => show(sha, file) }));
+  // Prompt 2.4.1A2: a commit that still carries the Verified release's version is that release's records commit. It
+  // must record the Verified baseline (checked below), and may do so only with the manifest the trusted generator
+  // produces from the Verified tag's exact source. A gate from before 2.4.1A2 ignores `published`.
+  let published = null;
+  if (trusted.version && trusted.version === manifest.release.version) {
+    const { bytes } = manifestForSource({ commit: trustedSha, tag: trusted.tag, generator });
+    published = { version: trusted.version, tag: trusted.tag, sourceCommit: trustedSha, manifestSha256: crypto.createHash('sha256').update(bytes).digest('hex') };
+    report.notes.push(`Records of the Verified release: the candidate keeps version ${trusted.version}, so its own baseline is accepted only as the manifest generated from ${trusted.tag} (${published.manifestSha256.slice(0, 12)}).`);
+  }
+  report.failures.push(...gate.verifyBaselineIndex({ trusted: trustedIndex, candidate: candidateIndex, candidateVersion: manifest.release.version, manifestBytes: file => show(sha, file), published }));
   if (!candidateIndex) return report;
 
   // Retirements: the trusted ones, plus new ones that carry a verified approval.

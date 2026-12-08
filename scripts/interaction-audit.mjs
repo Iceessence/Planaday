@@ -13,6 +13,14 @@
 // save a titled item and undo it, and search for something that matches nothing. An uncaught exception in any view is
 // a finding. Each configuration runs in its own browser context, so its storage is isolated.
 //
+// Prompt 2.4.1A2: after every workflow, successful, failed or broken by an exception, the audit removes what it saved
+// and could not undo (the sample alarm, the running sample timer, sample records, drafts, the Diary entry it updated)
+// from the configuration's isolated database and starts the application again, then checks that nothing is left
+// (cleanUpAuditSamples); at the end of a configuration it checks again before the browser context is disposed. In
+// ALARM_RING_CONFIGS, one per presentation mode, an alarm then rings on purpose: the audit plants it for the next
+// minute on its controlled clock, waits for the ringing dialog in an unrelated view, checks that Back keeps the dialog
+// open and that Dismiss closes it, and removes the alarm again (runAlarmRing).
+//
 // It fails (exit code 1) when any probe reports a finding, and writes the full report as JSON. Nothing here touches a
 // real database or a server: the browser profile is temporary and the data is synthetic.
 //
@@ -20,6 +28,12 @@
 //   npm run build:client && npm run audit:interaction -- --out <report.json>   (generates its own fixture)
 //   node scripts/interaction-audit.mjs --dist dist [--fixture <fixture.json>] --out <report.json>
 //        [--configs phone@412x915:bottom,...] [--views a,b] [--settle 700] [--concurrency 3] [--shard <k>/<n>]
+//        [--timezone <IANA zone>] [--clock <ISO instant>]
+// --timezone runs the pages and generates the fixture in that time zone instead of the computer's (CI runners use
+// UTC), so a local run can reproduce what a run elsewhere saw at the same moment.
+// --clock starts the pages' clock (and the fixture's) at that instant, for example 2026-12-08T06:59:30 (read in the
+// --timezone zone, or the computer's), and lets it run at the real rate: a run can cross 07:00, midnight or a
+// daylight-saving change on purpose, at any time of day. It covers Date; see auditClockScript for its limits.
 // --shard runs the k-th of n balanced, disjoint parts of the configurations (CI runs the parts in parallel jobs; together
 // they are exactly the full set).
 // Config syntax: <mode>@<width>[x<height>]:<player>[:<textScale>][:nobar][:mixed], player = bottom | topbar. "bottom"
@@ -37,6 +51,7 @@ import { fileURLToPath } from 'node:url';
 import { probeView } from './lib/interactionProbe.mjs';
 import {
   KEYBOARD_EMULATION, adoptFocusedCreateField, countActiveRecords, fillAndSave, openCreateControl, pressBack, probeKeyboard, probeOpenOverlay, probeSearch, undoLatest,
+  auditClockScript, auditSampleState, dismissRingingAlarm, plantRingingAlarm, ringingAlarmOpen, sweepAuditSamples, waitForRingingAlarm,
 } from './lib/workflowProbe.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, list) => {
@@ -399,6 +414,8 @@ async function runWorkflow({ cdp, config, view, fixture, settleMs }) {
           const save = await cdp.eval(`(${fillAndSave.toString()})({ title: ${JSON.stringify(`Audit sample ${view}`)} })`);
           if (save.submitted) {
             checks += 1;
+            // The sample alarm must not keep the editor's default time, or it can ring during the run (fillAndSave).
+            if (save.alarm && !save.alarm.applied) findings.push({ kind: 'audit-sample-alarm-time', detail: `the alarm editor did not take the sample time ${save.alarm.time}, so the sample alarm could ring during the audit` });
             save.created = (await cdp.eval(count)) - before;
             if (save.created <= 0 && !save.error) {
               findings.push({ kind: save.stillOpen ? 'save-no-effect' : 'save-lost', detail: save.stillOpen
@@ -450,6 +467,7 @@ async function runWorkflow({ cdp, config, view, fixture, settleMs }) {
         const save = await cdp.eval(`(${fillAndSave.toString()})({ title: ${JSON.stringify(`Audit sample ${view}`)}, inline: true })`);
         if (save.submitted) {
           checks += 1;
+          if (save.alarm && !save.alarm.applied) findings.push({ kind: 'audit-sample-alarm-time', detail: `the alarm editor did not take the sample time ${save.alarm.time}, so the sample alarm could ring during the audit` });
           save.created = (await cdp.eval(count)) - before;
           // A form that updates an existing record (Diary's entry for the day) creates none but says so in a notification.
           if (save.created <= 0 && !save.error && !save.notice) findings.push({ kind: 'save-no-effect', detail: `"${save.submitted}" in the page's create form saved no record and showed no message` });
@@ -494,8 +512,129 @@ const textScaleScript = (scale) => `(() => { if (document.getElementById('audit-
   style.textContent = ':root { --dp-font-size: ' + (base * ${scale} / 100) + 'px !important; font-size: ${scale}% !important; }';
   document.head.appendChild(style); })()`;
 
+/**
+ * The --clock instant in epoch ms. An ISO time with Z or an offset is that instant; a wall-clock time without one
+ * (2026-12-08T06:59:30) is read in `timeZone` (the --timezone zone, else the computer's). A wall-clock time that a
+ * daylight-saving gap skips resolves forward, as the application's Date does; one that occurs twice takes the first.
+ */
+export function clockInstant(text, timeZone) {
+  const value = String(text ?? '').trim();
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) {
+    const ms = Date.parse(value);
+    if (!Number.isFinite(ms)) throw new Error(`--clock ${value} is not a valid instant.`);
+    return ms;
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  if (!m) throw new Error(`--clock ${value}: use an ISO time such as 2026-12-08T06:59:30 or 2026-12-08T14:59:30Z.`);
+  const [y, mo, d, h, mi, s] = m.slice(1).map(part => Number(part ?? 0));
+  const wall = Date.UTC(y, mo - 1, d, h, mi, s);
+  if (!Number.isFinite(wall) || new Date(wall).getUTCMonth() !== mo - 1 || new Date(wall).getUTCDate() !== d || h > 23 || mi > 59 || s > 59) throw new Error(`--clock ${value} is not a valid time.`);
+  const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const offsetAt = ms => {
+    const p = Object.fromEntries(parts.formatToParts(new Date(ms)).map(part => [part.type, part.value]));
+    return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) - Math.floor(ms / 1000) * 1000;
+  };
+  // The earlier of the zone's offsets around this wall time: the first occurrence of a repeated hour, and a skipped
+  // time moved forward by the gap.
+  const candidates = [wall - offsetAt(wall - 86_400_000), wall - offsetAt(wall + 86_400_000)];
+  const exact = candidates.filter(ms => ms + offsetAt(ms) === wall).sort((a, b) => a - b);
+  return exact[0] ?? Math.max(...candidates);
+}
+
+/** Text that marks what the audit itself created: the workflow's sample titles and the deliberately ringing alarm. */
+export const AUDIT_MARKERS = ['Audit sample', 'Audit ringing alarm'];
+const RINGING_ALARM = { id: 'audit-ringing-alarm', title: 'Audit ringing alarm' };
+
+/**
+ * Configurations that ring an alarm on purpose, one per presentation mode: the ringing dialog is global, and Back must
+ * keep it open in every mode.
+ */
+export const ALARM_RING_CONFIGS = ['phone@412x915:bottom', 'simple@412x915:bottom', 'advanced@768x1024:bottom', 'game_menu@1280x800:bottom', 'computer@1920x1080:topbar'];
+
+/** Loads the application again at a view, after the audit changed its database from a page where it was not running. */
+async function restartApp({ cdp, appOrigin, config, view, settleMs }) {
+  await cdp.send('Page.navigate', { url: `${appOrigin}/#view/${view}` });
+  await delay(500);
+  if (!await cdp.eval(waitForApp)) throw new Error(`${config.label}: the application did not start again at ${view}.`);
+  await delay(Math.max(1200, settleMs));
+  if (config.textScale !== 100) await cdp.eval(textScaleScript(config.textScale));
+}
+
+/** Opens the same-origin page where the application does not run, so it cannot write its state back over a change. */
+async function leaveApp({ cdp, appOrigin, config }) {
+  await cdp.send('Page.navigate', { url: `${appOrigin}/icons/icon.svg` });
+  await delay(400);
+  if (await cdp.eval("Boolean(document.getElementById('root'))")) throw new Error(`${config.label}: the cleanup page runs the application.`);
+}
+
+/**
+ * Isolated fixture cleanup (Prompt 2.4.1A2). Undo cannot remove everything a workflow saves: alarm creation and timer
+ * start offer no Undo, some editors save without one, and Diary updates the day's entry. Anything left could interfere
+ * with later workflows (a sample alarm ringing, a sample timer finishing, a draft offered back), so whatever happened in
+ * the workflow, the audit removes it from this configuration's own database (never a real one), starts the application
+ * again and checks that nothing is left: no record, draft, setting or stored value carrying a marker, and no marker
+ * text on the screen. Returns what it found and removed; `remaining` lists anything still there.
+ */
+export async function cleanUpAuditSamples({ cdp, appOrigin, fixture, config, view, settleMs, markers = AUDIT_MARKERS }) {
+  const state = await cdp.eval(`(${auditSampleState.toString()})(${JSON.stringify({ markers })})`);
+  const found = [...state.records.map(r => `${r.type}:${r.title}`), ...(state.drafts ? [`${state.drafts} draft(s)`] : []),
+    ...state.settings.map(id => `settings:${id}`), ...state.storage.map(key => `localStorage:${key}`)];
+  if (!state.records.length && !state.drafts) return { needed: false, found, remaining: found };
+  const ids = new Set(state.records.map(r => r.id));
+  const originals = (fixture.records ?? []).filter(r => ids.has(r.id));
+  await leaveApp({ cdp, appOrigin, config });
+  const swept = await cdp.eval(`(${sweepAuditSamples.toString()})(${JSON.stringify({ markers, originals })})`);
+  await restartApp({ cdp, appOrigin, config, view, settleMs });
+  const after = await cdp.eval(`(${auditSampleState.toString()})(${JSON.stringify({ markers, visible: true })})`);
+  const remaining = [...after.records.map(r => `${r.type}:${r.title}`), ...(after.drafts ? [`${after.drafts} draft(s)`] : []),
+    ...after.settings.map(id => `settings:${id}`), ...after.storage.map(key => `localStorage:${key}`), ...(after.visible ? [`on screen: "${after.visible}"`] : [])];
+  return { needed: true, found, removed: swept.removed, restored: swept.restored, related: swept.related, remaining };
+}
+
+/**
+ * A deliberately ringing alarm (Prompt 2.4.1A2): the protected ringing dialog, tested on purpose rather than by luck.
+ * The audit plants an alarm for the next whole minute, moves this tab's controlled clock to 12 s before it, starts the
+ * application in an unrelated view and waits for the ringing dialog. Back must leave it open (ModalDialog backProtected)
+ * without leaving the view; Dismiss must close it. The alarm is then removed like any other audit record.
+ */
+async function runAlarmRing({ cdp, appOrigin, fixture, config, settleMs, clockOffsetMs, clockInstalled }) {
+  const findings = [];
+  let checks = 0;
+  const ring = {};
+  const view = 'tasks';
+  if (!clockInstalled) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: auditClockScript(clockOffsetMs) });
+  try {
+    await leaveApp({ cdp, appOrigin, config });
+    ring.planted = await cdp.eval(`(${plantRingingAlarm.toString()})(${JSON.stringify({ ...RINGING_ALARM, leadMs: 12_000 })})`);
+    await restartApp({ cdp, appOrigin, config, view, settleMs: 0 });
+    ring.seen = await cdp.eval(`(${waitForRingingAlarm.toString()})(${JSON.stringify({ title: RINGING_ALARM.title, timeoutMs: 45_000, target: ring.planted.target })})`);
+    checks += 1;
+    if (!ring.seen.rang) findings.push({ kind: 'alarm-did-not-ring', detail: `the alarm planted for ${ring.planted.time} did not ring within 45 s of the application starting` });
+    else {
+      const back = await cdp.eval(`(${pressBack.toString()})({})`);
+      ring.back = { ...back, stillRinging: await cdp.eval(`(${ringingAlarmOpen.toString()})(${JSON.stringify({ title: RINGING_ALARM.title })})`) };
+      checks += 2;
+      if (!ring.back.stillRinging) findings.push({ kind: 'ringing-alarm-closed-by-back', detail: 'Back closed the ringing alarm dialog, which must stay open until the alarm is dismissed or snoozed' });
+      if (back.hashAfter !== back.hashBefore) findings.push({ kind: 'back-left-view', detail: `Back with the alarm ringing left ${back.hashBefore} for ${back.hashAfter}` });
+      ring.dismiss = await cdp.eval(`(${dismissRingingAlarm.toString()})(${JSON.stringify({ title: RINGING_ALARM.title })})`);
+      checks += 1;
+      if (!ring.dismiss.clicked) findings.push({ kind: 'ringing-alarm-no-dismiss', detail: `the ringing dialog offers no Dismiss button (buttons: ${ring.seen.buttons.join(', ')})` });
+      else if (ring.dismiss.stillOpen) findings.push({ kind: 'ringing-alarm-not-dismissed', detail: `"${ring.dismiss.label}" left the ringing dialog open` });
+    }
+  } finally {
+    // Back to the configuration's own clock, then remove the alarm and check that it is gone.
+    await cdp.eval("sessionStorage.removeItem('planaday-audit-clock-offset')").catch(() => undefined);
+  }
+  ring.cleanup = await cleanUpAuditSamples({ cdp, appOrigin, fixture, config, view, settleMs, markers: [RINGING_ALARM.title] });
+  checks += 1;
+  if (!ring.cleanup.needed) findings.push({ kind: 'audit-cleanup-incomplete', detail: 'the planted alarm was not found for removal' });
+  if (ring.cleanup.remaining.length) findings.push({ kind: 'audit-cleanup-incomplete', detail: `left after the ringing stage: ${ring.cleanup.remaining.join(', ')}` });
+  return { view: '@alarm-ring', stage: null, checks, ring, findings };
+}
+
 /** Runs one configuration in its own browser context, so its storage (data, settings, music queue) is isolated. */
-async function runConfig({ browser, appOrigin, fixture, config, views, settleMs, log }) {
+async function runConfig({ browser, appOrigin, fixture, config, views, settleMs, timezone, clockOffsetMs = null, log }) {
   const control = new Cdp(browser.wsUrl);
   await control.connect();
   const { browserContextId } = await control.send('Target.createBrowserContext', { disposeOnDetach: true });
@@ -505,6 +644,10 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
   try {
     await cdp.connect();
     await cdp.send('Page.enable');
+    if (timezone) await cdp.send('Emulation.setTimezoneOverride', { timezoneId: timezone });
+    // --clock: every page of this configuration, the seeding page included, runs on the controlled clock.
+    const clockInstalled = clockOffsetMs !== null;
+    if (clockInstalled) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: auditClockScript(clockOffsetMs) });
     const errors = watchErrors(cdp);
     await cdp.send('Runtime.enable');
     const workflows = WORKFLOW_CONFIGS.includes(config.label);
@@ -632,11 +775,45 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
         } catch (error) {
           result = { view: `@workflow:${view}`, stage: null, checks: 0, findings: [{ kind: 'probe-error', detail: String(error.message || error) }] };
         }
+        // Whatever happened above, remove what the workflow left behind before the next one starts (Prompt 2.4.1A2).
+        try {
+          result.cleanup = await cleanUpAuditSamples({ cdp, appOrigin, fixture, config, view, settleMs });
+        } catch (error) {
+          result.cleanup = { error: String(error.message || error), remaining: ['unknown'] };
+        }
+        result.checks += 1;
+        if (result.cleanup.error) result.findings.push({ kind: 'audit-cleanup-incomplete', detail: `the cleanup failed: ${result.cleanup.error}` });
+        else if (result.cleanup.remaining.length) result.findings.push({ kind: 'audit-cleanup-incomplete', detail: `left after the workflow: ${result.cleanup.remaining.join(', ')}` });
         const seen = errors.take();
         for (const detail of seen.exceptions) result.findings.push({ kind: 'runtime-exception', detail });
         if (seen.consoleErrors.length) result.consoleErrors = seen.consoleErrors;
         results.push(result);
         if (result.findings.length) log(`  ${config.label} ${result.view}: ${result.findings.map(f => `${f.kind} ${f.detail}`).join(' | ')}`);
+      }
+      // Configuration completion: nothing the audit created may remain when the context is disposed. (Disposal deletes
+      // the context's storage too; this check shows that the per-workflow cleanup left nothing for it to catch.)
+      const end = { view: '@cleanup', stage: null, checks: 1, findings: [] };
+      try {
+        const state = await cdp.eval(`(${auditSampleState.toString()})(${JSON.stringify({ markers: AUDIT_MARKERS })})`);
+        end.left = [...state.records.map(r => `${r.type}:${r.title}`), ...(state.drafts ? [`${state.drafts} draft(s)`] : []), ...state.settings.map(id => `settings:${id}`), ...state.storage.map(key => `localStorage:${key}`)];
+      } catch (error) {
+        end.left = [`unreadable: ${String(error.message || error)}`];
+      }
+      if (end.left.length) end.findings.push({ kind: 'audit-cleanup-incomplete', detail: `left at the end of the configuration: ${end.left.join(', ')}` });
+      results.push(end);
+      if (end.findings.length) log(`  ${config.label} @cleanup: ${end.findings.map(f => f.detail).join(' | ')}`);
+      if (ALARM_RING_CONFIGS.includes(config.label)) {
+        let ring;
+        try {
+          ring = await runAlarmRing({ cdp, appOrigin, fixture, config, settleMs, clockOffsetMs: clockOffsetMs ?? 0, clockInstalled });
+        } catch (error) {
+          ring = { view: '@alarm-ring', stage: null, checks: 0, findings: [{ kind: 'probe-error', detail: String(error.message || error) }] };
+        }
+        const seenRing = errors.take();
+        for (const detail of seenRing.exceptions) ring.findings.push({ kind: 'runtime-exception', detail });
+        if (seenRing.consoleErrors.length) ring.consoleErrors = seenRing.consoleErrors;
+        results.push(ring);
+        if (ring.findings.length) log(`  ${config.label} @alarm-ring: ${ring.findings.map(f => `${f.kind} ${f.detail}`).join(' | ')}`);
       }
     }
   } finally {
@@ -649,18 +826,20 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
   return { ...config, results };
 }
 
-export async function runAudit({ dist, url, fixture, configs, views, settleMs = 700, concurrency = 3, log = console.log }) {
+export async function runAudit({ dist, url, fixture, configs, views, settleMs = 700, concurrency = 3, timezone, clockOffsetMs = null, log = console.log }) {
   const server = url ? null : await serve(path.resolve(dist));
   const appOrigin = url ?? `http://127.0.0.1:${server.address().port}`;
   const browser = await launch(await findBrowser());
   browser.wsUrl = (await (await fetch(`${browser.origin}/json/version`)).json()).webSocketDebuggerUrl;
-  const report = { generatedAt: new Date().toISOString(), configs: [], totals: { views: 0, checks: 0, findings: 0 } };
+  const report = { generatedAt: new Date().toISOString(), timeZone: timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ...(clockOffsetMs !== null ? { clock: { offsetMs: clockOffsetMs, startedAt: new Date(Date.now() + clockOffsetMs).toISOString() } } : {}),
+    configs: [], totals: { views: 0, checks: 0, findings: 0 } };
   try {
     const queue = configs.map((config, index) => ({ config, index }));
     const done = new Array(configs.length);
     const worker = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
-        done[next.index] = await runConfig({ browser, appOrigin, fixture, config: next.config, views, settleMs, log });
+        done[next.index] = await runConfig({ browser, appOrigin, fixture, config: next.config, views, settleMs, timezone, clockOffsetMs, log });
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, configs.length)) }, worker));
@@ -684,16 +863,23 @@ export async function runAudit({ dist, url, fixture, configs, views, settleMs = 
 const isMain = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   if (!args.dist && !args.url) throw new Error('--dist <dir> or --url <origin> is required.');
+  const timezone = args.timezone || undefined;
+  // An unknown zone throws here (RangeError), before anything starts.
+  if (timezone) new Intl.DateTimeFormat('en', { timeZone: timezone });
+  // --clock: the instant the pages' clock starts at. A time without a zone is read in the --timezone zone.
+  const clockOffsetMs = args.clock ? clockInstant(args.clock, timezone) - Date.now() : null;
+  if (clockOffsetMs !== null) console.log(`Controlled clock: the pages start at ${new Date(Date.now() + clockOffsetMs).toISOString()} (offset ${Math.round(clockOffsetMs / 1000)} s).`);
   // Without --fixture, generate the dense synthetic fixture for today's date in a temporary folder.
   let fixturePath = args.fixture ? path.resolve(args.fixture) : null;
   let fixtureDir = null;
   if (!fixturePath) {
     fixtureDir = await mkdtemp(path.join(os.tmpdir(), 'planaday-interaction-fixture-'));
     fixturePath = path.join(fixtureDir, 'fixture.json');
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    // Today and the fixture's alarm times in the pages' time zone (the generator reads TZ), on the pages' clock.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + (clockOffsetMs ?? 0)));
     const tsx = fileURLToPath(new URL('../node_modules/tsx/dist/cli.mjs', import.meta.url));
-    const made = spawnSync(process.execPath, [tsx, fileURLToPath(new URL('./interaction-audit-fixture.ts', import.meta.url)), fixturePath, today], { stdio: 'inherit' });
+    const env = { ...process.env, ...(timezone ? { TZ: timezone } : {}), ...(clockOffsetMs !== null ? { PLANADAY_AUDIT_CLOCK_OFFSET_MS: String(clockOffsetMs) } : {}) };
+    const made = spawnSync(process.execPath, [tsx, fileURLToPath(new URL('./interaction-audit-fixture.ts', import.meta.url)), fixturePath, today], { stdio: 'inherit', env });
     if (made.status !== 0) throw new Error('The interaction-audit fixture could not be generated.');
   }
   const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
@@ -706,7 +892,7 @@ if (isMain) {
     console.log(`Shard ${k}/${n}: ${labels.join(', ')}`);
   }
   const configs = labels.map(parseConfig);
-  const report = await runAudit({ dist: args.dist, url: args.url, fixture, configs, views, settleMs: Number(args.settle || 700), concurrency: Number(args.concurrency || 3) });
+  const report = await runAudit({ dist: args.dist, url: args.url, fixture, configs, views, settleMs: Number(args.settle || 700), concurrency: Number(args.concurrency || 3), timezone, clockOffsetMs });
   if (args.out) await writeFile(path.resolve(args.out), `${JSON.stringify(report, null, 1)}\n`);
   console.log(`Interaction audit: ${report.totals.views} view runs, ${report.totals.checks} checks, ${report.totals.findings} findings.`);
   process.exit(report.totals.findings ? 1 : 0);

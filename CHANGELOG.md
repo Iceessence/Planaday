@@ -4,6 +4,31 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.10] — December 8, 2026 — Feature architecture, daylight-saving alarms and a time-independent interaction audit (Prompt 2.4.1A2)
+
+Prompt 2.4.1A2 gives every feature a permanent identity and a plan for each layout, makes alarms ring correctly on the day the clocks change, and makes the automated interaction audit independent of the time of day.
+
+- **Alarms:**
+  - An alarm set inside the hour that a spring daylight-saving change skips (for example 02:30 on the night the clocks go from 01:59 to 03:00) now rings once, at the moment the clock jumps to. Before, the in-app check never matched that day; the native schedule was already right.
+  - An alarm inside the hour repeated by the autumn change rings once per date.
+  - A skipped occurrence on a change date stays skipped.
+- **Feature architecture (for developers; nothing changes in the app):**
+  - A build-time feature registry gives each feature a stable ID, an owner, an honest status, its dependencies and a plan for all seven layouts. Minimalist and Custom stay reserved.
+  - It references the existing action, setting, widget and layout registries by ID and copies nothing. The app does not load it.
+  - `npm run features` validates the registry and refuses duplicate IDs, missing handlers, invalid placements, inconsistent setting bindings, dependency cycles and a new feature without a plan for every layout. It reports which features, layouts, tests and documents a change affects, generates the feature registry and settings reference documents, and scaffolds new features as visibly incomplete placeholders. CI fails when the generated documents are stale.
+- **Interaction audit:**
+  - After every workflow, the audit removes the sample records it created, including a running 25-minute sample timer, and checks that they are gone.
+  - It can start the pages' clock at a chosen moment (`--clock`).
+  - It makes an alarm ring on purpose in each of the five layouts and checks that Back keeps the ringing dialog open and Dismiss closes it.
+- **Release checks:** the capability gate accepts the records of an already published release, but only when they match the manifest regenerated from that release's own tag. Every historical baseline stays protected.
+- **Platform notes & limits:**
+  - No database, sync or storage change. IndexedDB `dayplana-v2` v30, the SQLite schemas and sync protocol 2 are unchanged.
+  - 14 features are registered so far; later batches register the rest.
+  - The audit's controlled clock moves `Date` only; a complete virtual clock is a recorded future dependency.
+  - Physical-device testing remains pending.
+
+---
+
 ## [5.1.9] — December 7, 2026 — AI Verified and Personally Verified in Software Updates (maintenance 2.4.1A1-M1)
 
 Owner amendment GOV-2026-12-07 replaced the mandatory independent approval added in 5.1.8. A release now reaches the update channel automatically once every mandatory automated gate passes. Software Updates calls that channel **AI Verified**. The owner's own testing can be recorded in the app as **Personally Verified**, which is optional and never blocks anything.

@@ -28,7 +28,14 @@ describe('requirements matrix', () => {
   it('assigns later checkpoints to their own stages instead of claiming them here', () => {
     const own = matrix.requirements.filter((r: { id: string; stage: string }) => r.id.startsWith('CP-') && r.stage === '2.4.1A1').map((r: { id: string }) => r.id);
     expect(own.sort()).toEqual(['CP-A', 'CP-G']);
-    for (const r of matrix.requirements.filter((x: { id: string; stage: string }) => x.id.startsWith('CP-') && x.stage !== '2.4.1A1')) expect(r.status).toBe('deferred-to-authorized-stage');
+    // Prompt 2.4.1A2 completed its own checkpoints; every checkpoint of a later stage stays deferred.
+    const completedStages = ['2.4.1A1', '2.4.1A2'];
+    const a2 = matrix.requirements.filter((r: { id: string; stage: string }) => r.id.startsWith('CP-') && r.stage === '2.4.1A2');
+    expect(a2.map((r: { id: string }) => r.id).sort()).toEqual(['CP-B', 'CP-C', 'CP-D', 'CP-E', 'CP-F', 'CP-M']);
+    for (const r of a2) expect(r.status).toBe('verified');
+    const later = matrix.requirements.filter((x: { id: string; stage: string }) => x.id.startsWith('CP-') && !completedStages.includes(x.stage));
+    expect(later.length).toBeGreaterThan(0);
+    for (const r of later) expect(r.status).toBe('deferred-to-authorized-stage');
   });
 
   it('keeps the Markdown record current', () => {

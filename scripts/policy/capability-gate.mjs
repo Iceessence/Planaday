@@ -14,7 +14,17 @@ export const GATE_FORMAT = 1;
 export const ID_CATEGORIES = [
   'presentations', 'modules', 'views', 'actions', 'settings', 'widgets', 'surfaces', 'settingsCenterCategories',
   'settingsContainers', 'nested', 'recordTypes', 'databaseVersions', 'criticalWorkflows', 'tests', 'workflows',
+  // Prompt 2.4.1A2: a registered feature cannot disappear without an authorized retirement either. Baselines from
+  // before 5.1.10 have no features, so the comparison starts with the first baseline that has them.
+  'features',
 ];
+
+/**
+ * Categories added to the manifest after its first format. A manifest generated from a source that predates one has no
+ * such key (the generator omits it, so historical baselines regenerate byte-identically). A candidate must carry the
+ * category whenever the baseline it is compared with has it, so a candidate that drops the feature registry fails.
+ */
+export const INTRODUCED_CATEGORIES = new Set(['features']);
 
 /** Exceptions that no approval can grant (safeguard 5). */
 export const UNWAIVABLE = ['unknown-regression', 'data-loss', 'secret-exposure', 'unsigned-release'];
@@ -42,7 +52,11 @@ export function compareCapabilities(baseline, candidate, { retired = new Set(), 
   }
   for (const category of ID_CATEGORIES) {
     const before = Array.isArray(baseline[category]) ? baseline[category] : [];
-    if (!Array.isArray(candidate[category])) { failures.push(`${label}: the candidate manifest has no ${category}`); continue; }
+    if (!Array.isArray(candidate[category])) {
+      if (INTRODUCED_CATEGORIES.has(category) && !Array.isArray(baseline[category])) continue;
+      failures.push(`${label}: the candidate manifest has no ${category}`);
+      continue;
+    }
     const after = new Map(candidate[category].map(entry => [idOf(entry), entry]));
     const beforeIds = new Set(before.map(idOf));
     for (const entry of before) {
@@ -127,8 +141,16 @@ export function compareVersions(a, b) {
  * The candidate's baseline index against the trusted copy. Earlier entries are append-only and byte-for-byte
  * unchanged; a candidate may record baselines only for versions before its own; every manifest matches its hash.
  * `manifestBytes(path)` reads a file from the candidate commit (or returns null).
+ *
+ * One exception (Prompt 2.4.1A2): the records commit that follows a release keeps that release's version, so it
+ * would record "its own" baseline, while the gate also requires a baseline for the Verified release. `published` is
+ * the release the signed Verified channel names, as the policy gate resolved it: { version, tag, sourceCommit,
+ * manifestSha256 }, where manifestSha256 is the hash of the manifest the trusted generator produced from that tag's
+ * exact source. Only an entry for that same version, naming that tag and source commit and carrying exactly those
+ * manifest bytes, is accepted. A baseline for an unpublished, unpromoted or later version, or one that differs in any
+ * byte from the published source, still fails.
  */
-export function verifyBaselineIndex({ trusted, candidate, candidateVersion, manifestBytes }) {
+export function verifyBaselineIndex({ trusted, candidate, candidateVersion, manifestBytes, published = null }) {
   const problems = [];
   if (candidate?.format !== 'planaday-capability-baselines' || !Array.isArray(candidate.baselines)) return ['The candidate has no baseline index'];
   const byVersion = new Map(candidate.baselines.map(entry => [entry.version, entry]));
@@ -142,7 +164,9 @@ export function verifyBaselineIndex({ trusted, candidate, candidateVersion, mani
   for (const entry of candidate.baselines) {
     if (previous && compareVersions(previous, entry.version) >= 0) problems.push('The baseline index is not in increasing version order');
     previous = entry.version;
-    if (compareVersions(entry.version, candidateVersion) >= 0) problems.push(`The candidate ${candidateVersion} records a baseline for ${entry.version}; a release never records its own baseline`);
+    if (compareVersions(entry.version, candidateVersion) >= 0 && !isPublishedOwnBaseline(entry, candidateVersion, published)) {
+      problems.push(`The candidate ${candidateVersion} records a baseline for ${entry.version}; a release never records its own baseline`);
+    }
     const bytes = manifestBytes(entry.manifest);
     if (!bytes) { problems.push(`The baseline manifest of ${entry.version} is missing`); continue; }
     if (sha256(bytes) !== entry.manifestSha256) problems.push(`The baseline manifest of ${entry.version} does not match its recorded SHA-256`);
@@ -153,6 +177,17 @@ export function verifyBaselineIndex({ trusted, candidate, candidateVersion, mani
     }
   }
   return problems;
+}
+
+/** The post-release records exception of verifyBaselineIndex: every field must match the Verified release exactly. */
+export function isPublishedOwnBaseline(entry, candidateVersion, published) {
+  if (!published || typeof published !== 'object') return false;
+  const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+  return entry.version === candidateVersion
+    && published.version === candidateVersion
+    && typeof published.tag === 'string' && entry.tag === published.tag
+    && /^[a-f0-9]{40}$/.test(published.sourceCommit ?? '') && entry.sourceCommit === published.sourceCommit
+    && hex(published.manifestSha256) && entry.manifestSha256 === published.manifestSha256;
 }
 
 /**

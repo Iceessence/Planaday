@@ -484,8 +484,10 @@ describe('update preferences', () => {
 });
 
 describe('the release history data', () => {
-  it('names each Verified channel sequence once, in order, ending with 5.1.8 at 15', () => {
-    expect(VERIFIED_CHANNEL_HISTORY.map((e) => e.sequence)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
+  // 5.1.10 (Prompt 2.4.1A2) records the promotion of 5.1.9 at sequence 16.
+  it('names each Verified channel sequence once, in order, ending with 5.1.9 at 16', () => {
+    expect(VERIFIED_CHANNEL_HISTORY.map((e) => e.sequence)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    expect(verifiedSequenceOf('5.1.9')).toBe(16);
     expect(verifiedSequenceOf('5.1.8')).toBe(15);
     expect(verifiedSequenceOf('5.1.7')).toBe(13);
     expect(verifiedSequenceOf('5.0.25')).toBeNull();
@@ -636,8 +638,9 @@ describe('Settings → Software Updates (2.4.1A1-M1)', () => {
     expect(history().querySelector('[data-version="5.0.25"]')?.textContent).toContain('published, not on the AI Verified channel');
     // A release newer than this build's recorded channel history is never called "not on the channel": promotions after
     // the build are unknown to it unless the signed channel names them.
-    expect(history().querySelector('[data-version="5.1.9"]')?.textContent).toContain('AI Verified channel status not recorded in this version');
-    expect(history().querySelector('[data-version="5.1.9"]')?.textContent).not.toContain('not on the AI Verified channel');
+    expect(history().querySelector('[data-version="5.1.9"]')?.textContent).toContain('AI Verified channel, sequence 16');
+    expect(history().querySelector('[data-version="5.1.10"]')?.textContent).toContain('AI Verified channel status not recorded in this version');
+    expect(history().querySelector('[data-version="5.1.10"]')?.textContent).not.toContain('not on the AI Verified channel');
     expect(history().textContent).toContain('Going back to an earlier version safely');
   });
 

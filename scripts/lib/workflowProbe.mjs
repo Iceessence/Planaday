@@ -247,8 +247,13 @@ export async function countActiveRecords() {
 /**
  * Types a title into the open editor's first text field and presses its save button. A button that hands over to another
  * editor (such as "Start a blank recipe", which opens the recipe editor) is followed once, into that editor.
+ *
+ * An editor with an "Alarm time" field gets a time alarmHoursAhead hours from now, as the fixture's alarms do, so the
+ * sample alarm cannot ring while the audit runs. The editor's default is 07:00, alarm creation offers no Undo, and a
+ * ringing alarm opens a dialog that Back must not close: a run that crossed 07:00 measured that dialog in whichever
+ * workflow was open at the time (interaction coverage, "Time-of-day dependence").
  */
-export async function fillAndSave({ title, settleMs = 900, inline = false } = {}) {
+export async function fillAndSave({ title, settleMs = 900, inline = false, alarmHoursAhead = 12 } = {}) {
   const visible = (el) => { const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
   const nameOf = (el) => (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ');
   // Inline: the create form the audit marked in the page (see openCreateControl). It stays in place after saving.
@@ -262,6 +267,7 @@ export async function fillAndSave({ title, settleMs = 900, inline = false } = {}
   };
   let result = { saved: false, reason: 'no editor' };
   const steps = [];
+  let alarm = null;
   const textFields = (root) => [...root.querySelectorAll('input:not([type]), input[type="text"], textarea')]
     .filter(el => visible(el) && !el.disabled && !el.readOnly && !el.closest('[role="combobox"], [role="listbox"]') && el.getAttribute('role') !== 'combobox');
   // A field the form marked invalid and that is still empty after a save (Learning's answer).
@@ -277,7 +283,19 @@ export async function fillAndSave({ title, settleMs = 900, inline = false } = {}
     setter.call(field, title);
     field.dispatchEvent(new Event('input', { bubbles: true }));
     field.dispatchEvent(new Event('change', { bubbles: true }));
+    const alarmField = [...overlay.querySelectorAll('input[type="time"]')]
+      .find(el => visible(el) && !el.disabled && !el.readOnly && /^alarm time$/i.test((el.getAttribute('aria-label') || '').trim()));
+    if (alarmField) {
+      const at = new Date(Date.now() + alarmHoursAhead * 3600_000);
+      const time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(alarmField, time);
+      alarmField.dispatchEvent(new Event('input', { bubbles: true }));
+      alarmField.dispatchEvent(new Event('change', { bubbles: true }));
+      alarm = { time };
+    }
     await new Promise(resolve => setTimeout(resolve, 200));
+    // A controlled field that did not take the value shows its old one again.
+    if (alarm && alarmField) alarm.applied = alarmField.value === alarm.time;
     const buttons = [...overlay.querySelectorAll('button')].filter(el => visible(el) && !el.disabled);
     const submit = buttons.find(el => el.type === 'submit' && !/^(cancel|close|delete|discard)\b/i.test(nameOf(el)))
       || buttons.find(el => /^\+?\s*(save|add|create|schedule|start|done|set|log|capture)\b/i.test(nameOf(el)));
@@ -300,7 +318,7 @@ export async function fillAndSave({ title, settleMs = 900, inline = false } = {}
       .map(el => (el.textContent || el.getAttribute('aria-label') || 'invalid').trim().slice(0, 80)).find(Boolean) || null;
     // A new notification is an effect too: a form that updates an existing record (Diary's entry for the day) says so.
     const notice = toastTexts().find(text => text && !toastsBefore.has(text))?.slice(0, 80) || null;
-    result = { submitted: steps.join(' › '), stillOpen: inlineForm ? false : stillOpen, error, notice, ...(inlineForm ? { inline: true } : {}), ...(step ? { completedField: field.getAttribute('aria-label') || field.name || '' } : {}) };
+    result = { submitted: steps.join(' › '), stillOpen: inlineForm ? false : stillOpen, error, notice, ...(inlineForm ? { inline: true } : {}), ...(step ? { completedField: field.getAttribute('aria-label') || field.name || '' } : {}), ...(alarm ? { alarm } : {}) };
     if (inlineForm) {
       if (!error || step || !emptyInvalid(overlay)) break;
       continue;
@@ -322,4 +340,203 @@ export async function undoLatest({ settleMs = 900 } = {}) {
   button.click();
   await new Promise(resolve => setTimeout(resolve, settleMs));
   return { offered: true, label };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Prompt 2.4.1A2 (interaction audit reliability supplement): fixture cleanup, a controlled clock and a deliberately
+// ringing alarm. The functions below run in the page, like the probes above; the audit passes every value they need.
+
+/** Records, drafts, settings and local storage entries the audit left behind (read-only; the application keeps running). */
+export async function auditSampleState({ markers, visible = false } = {}) {
+  const has = value => { const text = typeof value === 'string' ? value : JSON.stringify(value) ?? ''; return markers.some(marker => text.includes(marker)); };
+  const name = localStorage.getItem('planaday.active-account-database') || 'dayplana-v2';
+  const db = await new Promise((resolve, reject) => {
+    const request = indexedDB.open(name);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const read = store => (db.objectStoreNames.contains(store)
+    ? new Promise((resolve, reject) => { const r = db.transaction([store], 'readonly').objectStore(store).getAll(); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); })
+    : Promise.resolve([]));
+  try {
+    const records = (await read('records')).filter(record => !record.deletedAt && has(record))
+      .map(record => ({ id: record.id, type: record.type, title: String(record.title ?? '').slice(0, 80), status: record.status ?? null }));
+    const drafts = (await read('drafts')).filter(has).length;
+    const settings = (await read('settings')).filter(has).map(row => row.id);
+    const storage = Object.keys(localStorage).filter(key => has(localStorage.getItem(key) ?? ''));
+    // Rendered text in the browser; jsdom (the unit tests) has no innerText, only textContent.
+    const screen = document.body ? (document.body.innerText ?? document.body.textContent ?? '') : '';
+    const text = visible ? markers.find(marker => screen.includes(marker)) ?? null : null;
+    return { records, drafts, settings, storage, visible: text };
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Removes what the audit created from the isolated profile's database, on a same-origin page where the application is
+ * not running (it would write its own state back when it unloads). A record the fixture had (Diary's entry for the day,
+ * which the audit updates) gets its fixture version back; any other record that carries a marker is deleted, with the
+ * drafts, outbox, undo and redo entries, revisions, search entries and time ledger entries that refer to it.
+ */
+export async function sweepAuditSamples({ markers, originals = [] } = {}) {
+  const has = value => { const text = JSON.stringify(value) ?? ''; return markers.some(marker => text.includes(marker)); };
+  const name = localStorage.getItem('planaday.active-account-database') || 'dayplana-v2';
+  const db = await new Promise((resolve, reject) => {
+    const request = indexedDB.open(name);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const byId = new Map(originals.map(record => [record.id, record]));
+  const removed = [];
+  const restored = [];
+  const related = {};
+  const entries = store => new Promise((resolve, reject) => {
+    const out = [];
+    const request = db.transaction([store], 'readonly').objectStore(store).openCursor();
+    request.onsuccess = () => { const cursor = request.result; if (!cursor) { resolve(out); return; } out.push({ key: cursor.primaryKey, value: cursor.value }); cursor.continue(); };
+    request.onerror = () => reject(request.error);
+  });
+  const write = (store, run) => new Promise((resolve, reject) => {
+    const tx = db.transaction([store], 'readwrite');
+    run(tx.objectStore(store));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  try {
+    const ids = new Set();
+    const records = (await entries('records')).filter(entry => has(entry.value));
+    await write('records', store => {
+      for (const { key, value } of records) {
+        const original = byId.get(value.id);
+        if (original) { store.put(original); restored.push(`${value.type}:${String(value.title ?? '').slice(0, 60)}`); }
+        else { store.delete(key); removed.push(`${value.type}:${String(value.title ?? '').slice(0, 60)}`); }
+        ids.add(value.id);
+      }
+    });
+    for (const storeName of [...db.objectStoreNames]) {
+      if (storeName === 'records' || storeName === 'settings' || storeName === 'blobs') continue;
+      const stale = (await entries(storeName)).filter(({ value }) => has(value)
+        || [value?.recordId, value?.linkedRecordId].some(id => typeof id === 'string' && ids.has(id)));
+      if (!stale.length) continue;
+      await write(storeName, store => { for (const { key } of stale) store.delete(key); });
+      related[storeName] = stale.length;
+    }
+  } finally {
+    db.close();
+  }
+  return { removed, restored, related };
+}
+
+/**
+ * The audit's controlled clock: Date reads the real clock plus an offset, so time still runs at its real rate from a
+ * chosen instant. The offset is `baseOffsetMs` (the audit's --clock) unless the tab's session storage holds another one
+ * (the ringing stage moves the clock to just before a chosen minute). performance.now() and timers are unchanged.
+ * It covers Date only: Intl formatting without a date, workers and the service worker keep the real clock.
+ */
+export const auditClockScript = (baseOffsetMs) => `(() => {
+  if (Date.__auditClock) return;
+  const RealDate = Date;
+  const base = ${Number(baseOffsetMs) || 0};
+  let stored = null;
+  try { stored = sessionStorage.getItem('planaday-audit-clock-offset'); } catch {}
+  const offset = stored !== null && Number.isFinite(Number(stored)) ? Number(stored) : base;
+  function AuditDate(...args) {
+    if (!new.target) return new RealDate(RealDate.now() + offset).toString();
+    return args.length ? new RealDate(...args) : new RealDate(RealDate.now() + offset);
+  }
+  AuditDate.prototype = RealDate.prototype;
+  AuditDate.now = () => RealDate.now() + offset;
+  AuditDate.parse = RealDate.parse;
+  AuditDate.UTC = RealDate.UTC;
+  Object.defineProperty(AuditDate, '__auditClock', { value: { offset, base } });
+  globalThis.Date = AuditDate;
+})()`;
+
+/**
+ * Plants an alarm that rings at the next whole minute at least `leadMs` ahead on the controlled clock, and moves the
+ * clock to `leadMs` before it for the next page load. Runs on the same-origin page where the application is not running.
+ * The alarm copies a fixture alarm's record shape, with its own ID, title and time, no challenge and no volume ramp.
+ */
+export async function plantRingingAlarm({ id, title, leadMs = 12_000 } = {}) {
+  const current = Date.__auditClock?.offset ?? 0;
+  const realNow = Date.now() - current;
+  const pageNow = Date.now();
+  const target = Math.ceil((pageNow + leadMs + 1000) / 60_000) * 60_000;
+  const offset = current + (target - leadMs - pageNow);
+  const at = new Date(target);
+  const time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  const name = localStorage.getItem('planaday.active-account-database') || 'dayplana-v2';
+  const db = await new Promise((resolve, reject) => {
+    const request = indexedDB.open(name);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    const alarms = await new Promise((resolve, reject) => {
+      const request = db.transaction(['records'], 'readonly').objectStore('records').getAll();
+      request.onsuccess = () => resolve(request.result.filter(record => record.type === 'alarm' && !record.deletedAt));
+      request.onerror = () => reject(request.error);
+    });
+    const template = alarms[0];
+    if (!template) throw new Error('the fixture has no alarm to copy');
+    const nowIso = new Date(realNow + offset).toISOString();
+    const record = {
+      ...template, id, title, status: 'active', deletedAt: null, createdAt: nowIso, updatedAt: nowIso, rev: 1,
+      payload: { ...template.payload, time, enabled: true, scheduleType: 'recurring', repeatDays: [0, 1, 2, 3, 4, 5, 6], scheduleDate: null,
+        challenge: 'none', volumeRampSec: 0, skipNext: false, skippedOccurrences: [], unskippedOccurrences: [], notes: '' },
+    };
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['records'], 'readwrite');
+      tx.objectStore('records').put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+  sessionStorage.setItem('planaday-audit-clock-offset', String(offset));
+  return { time, target, offset, jumpMs: offset - current };
+}
+
+/** Waits for the ringing dialog of the alarm titled `title` and describes it. */
+export async function waitForRingingAlarm({ title, timeoutMs = 30_000, target } = {}) {
+  const visible = (el) => { const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; };
+  const started = performance.now();
+  const find = () => [...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]')]
+    .filter(visible).find(el => (el.textContent || '').includes(title));
+  let dialog = find();
+  while (!dialog && performance.now() - started < timeoutMs) {
+    await new Promise(resolve => setTimeout(resolve, 250));
+    dialog = find();
+  }
+  if (!dialog) return { rang: false, waitedMs: Math.round(performance.now() - started), clock: Date.now() };
+  const heading = dialog.querySelector('h1, h2, h3, [id$="title"], .dp-modal-title');
+  return {
+    rang: true,
+    waitedMs: Math.round(performance.now() - started),
+    lateMs: typeof target === 'number' ? Date.now() - target : null,
+    heading: (heading?.textContent || '').trim().slice(0, 80),
+    role: dialog.getAttribute('role') || dialog.tagName.toLowerCase(),
+    buttons: [...dialog.querySelectorAll('button')].filter(visible).map(el => (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 40)),
+  };
+}
+
+/** Whether the ringing dialog of `title` is still open. */
+export function ringingAlarmOpen({ title } = {}) {
+  const visible = (el) => { const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; };
+  return [...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]')].filter(visible).some(el => (el.textContent || '').includes(title));
+}
+
+/** Presses the ringing dialog's Dismiss button, as the person would. */
+export async function dismissRingingAlarm({ title, settleMs = 800 } = {}) {
+  const visible = (el) => { const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; };
+  const dialog = [...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]')].filter(visible).find(el => (el.textContent || '').includes(title));
+  const button = dialog && [...dialog.querySelectorAll('button')].find(el => visible(el) && !el.disabled && /^\W*dismiss\b/i.test((el.textContent || '').trim()));
+  if (!button) return { clicked: false };
+  const label = (button.textContent || '').trim().slice(0, 40);
+  button.click();
+  await new Promise(resolve => setTimeout(resolve, settleMs));
+  const still = [...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]')].filter(visible).some(el => (el.textContent || '').includes(title));
+  return { clicked: true, label, stillOpen: still, hash: location.hash };
 }

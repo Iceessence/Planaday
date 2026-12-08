@@ -53,6 +53,42 @@ describe('negative control: tampered baseline', () => {
     expect(gate.verifyBaselineIndex({ trusted: index, candidate: own, candidateVersion: nextCandidate, manifestBytes: read }).join('\n')).toMatch(/never records its own baseline/);
   });
 
+  // Prompt 2.4.1A2: the records commit after 5.1.9 kept version 5.1.9 and recorded the 5.1.9 baseline, which the
+  // 5.1.9 gate rejected ("never records its own baseline") while also requiring a baseline for the Verified release.
+  describe('post-release records commit (2.4.1A2)', () => {
+    const entry919 = index.baselines.find((e: { version: string }) => e.version === '5.1.9');
+    const trusted919 = { ...index, baselines: index.baselines.filter((e: { version: string }) => gate.compareVersions(e.version, '5.1.9') < 0) };
+    const records919 = { ...index, baselines: index.baselines.filter((e: { version: string }) => gate.compareVersions(e.version, '5.1.9') <= 0) };
+    const published = { version: '5.1.9', tag: 'v5.1.9-rc.1', sourceCommit: '7f4f2cf22b9b17ca7ac0bbe86d55579d40f20fc6', manifestSha256: sha256(read('release/baselines/manifests/5.1.9.json')) };
+    const check = (over: Record<string, unknown> = {}, candidate = records919, candidateVersion = '5.1.9') =>
+      gate.verifyBaselineIndex({ trusted: trusted919, candidate, candidateVersion, manifestBytes: read, published: { ...published, ...over } }).join('\n');
+
+    it('accepts the Verified release recording its own baseline from its exact tagged source', () => {
+      expect(entry919).toMatchObject({ tag: published.tag, sourceCommit: published.sourceCommit, manifestSha256: published.manifestSha256 });
+      expect(check()).toBe('');
+    });
+
+    it('still rejects the same index without the published release, or for another version, tag, commit or manifest', () => {
+      expect(gate.verifyBaselineIndex({ trusted: trusted919, candidate: records919, candidateVersion: '5.1.9', manifestBytes: read }).join('\n')).toMatch(/never records its own baseline/);
+      expect(check({ version: '5.1.8' })).toMatch(/never records its own baseline/);
+      expect(check({ tag: 'v5.1.9-rc.2' })).toMatch(/never records its own baseline/);
+      expect(check({ sourceCommit: 'a'.repeat(40) })).toMatch(/never records its own baseline/);
+      expect(check({ manifestSha256: 'b'.repeat(64) })).toMatch(/never records its own baseline/);
+      expect(check({ manifestSha256: undefined })).toMatch(/never records its own baseline/);
+    });
+
+    it('never lets a published release record a later version, and keeps the hash and append-only checks', () => {
+      const later = clone(records919);
+      later.baselines.push({ ...entry919, version: '5.1.10', tag: 'v5.1.10-rc.1' });
+      expect(check({}, later)).toMatch(/records a baseline for 5\.1\.10; a release never records its own baseline/);
+      const edited = clone(records919);
+      edited.baselines.at(-1).manifestSha256 = published.manifestSha256.replace(/^./, c => (c === '0' ? '1' : '0'));
+      expect(check({ manifestSha256: edited.baselines.at(-1).manifestSha256 }, edited)).toMatch(/does not match its recorded SHA-256/);
+      const dropped = { ...records919, baselines: records919.baselines.filter((e: { version: string }) => e.version !== '5.1.8') };
+      expect(check({}, dropped)).toMatch(/The baseline of 5\.1\.8 was removed/);
+    });
+  });
+
   it('fails a candidate that removed a capability, and accepts one only with an authorized retirement', () => {
     const removedId = baseline.actions[0].id;
     const candidate = candidateFrom(m => { m.actions = m.actions.slice(1); });
@@ -90,6 +126,22 @@ describe('negative control: tampered baseline', () => {
     older.widgets = [...older.widgets, { id: 'legacy.widget', module: 'today', revision: 'x' }];
     const cumulative = gate.cumulativeInventory([older, baseline]);
     expect(gate.compareCapabilities(cumulative, candidateFrom()).failures.join('\n')).toMatch(/widgets legacy\.widget was removed/);
+  });
+
+  // Prompt 2.4.1A2: features are compared from the first baseline that has them; a candidate cannot drop them.
+  it('compares features once a baseline has them, and fails a candidate without its feature registry', () => {
+    const feature = { id: 'alarms.dstSkippedTime', owner: 'alarms', status: 'implemented_verified', revision: 'r1' };
+    expect(baseline.features).toBeUndefined();
+    expect(gate.compareCapabilities(baseline, candidateFrom()).failures).toEqual([]);
+    const first = gate.compareCapabilities(baseline, candidateFrom(m => { m.features = [feature]; }));
+    expect(first.failures).toEqual([]);
+    expect(first.added).toContainEqual({ category: 'features', id: feature.id });
+    const withFeatures = candidateFrom(m => { m.features = [feature]; });
+    expect(gate.compareCapabilities(withFeatures, candidateFrom(), { label: 'against 5.1.7' }).failures).toEqual(['against 5.1.7: the candidate manifest has no features']);
+    expect(gate.compareCapabilities(withFeatures, candidateFrom(m => { m.features = []; }), { label: 'against 5.1.7' }).failures)
+      .toEqual([`against 5.1.7: features ${feature.id} was removed without an authorized retirement`]);
+    expect(gate.compareCapabilities(gate.cumulativeInventory([withFeatures, baseline]), candidateFrom(m => { m.features = []; })).failures.join('\n'))
+      .toMatch(/features alarms\.dstSkippedTime was removed/);
   });
 });
 

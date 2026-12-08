@@ -90,6 +90,11 @@ jobs:
           npm run typecheck
           npm test
 
+      # Prompt 2.4.1A2 (safeguards): the feature registry validates, its generated documents are not stale, and no new
+      # action, setting or widget arrives without a registered feature (scripts/features/feature-tools.ts).
+      - name: Check the feature registry and its generated documents
+        run: npm run features -- check
+
   # Prompt 2.4.1A1 (OWNER-FIX-11): scrolls every routed view in every presentation mode with dense synthetic data and
   # checks pinned headers, overlays and bottom clearance by hit testing in headless Chrome. Fails on any finding.
   # OWNER-FIX-08 widened it (26 configurations, Settings pages and an interaction workflow per view), so it runs as three

@@ -14,6 +14,7 @@
 - [`tests/settingsRecovery241.test.tsx`](../../tests/settingsRecovery241.test.tsx)
 - [`tests/redesignCoverage241.test.ts`](../../tests/redesignCoverage241.test.ts)
 - [`tests/designSystem241.test.tsx`](../../tests/designSystem241.test.tsx)
+- [`tests/featureArchitecture241A2.test.ts`](../../tests/featureArchitecture241A2.test.ts) and `npm run features -- check` (5.1.10)
 
 **Related:** [Presentation architecture](PRESENTATION_ARCHITECTURE.md) · [UI/UX redesign ledger](UI_REDESIGN_LEDGER.md) · [Layout comparison](LAYOUT_COMPARISON.md) · [Design system](DESIGN_SYSTEM.md) · [Redesign acceptance](REDESIGN_ACCEPTANCE.md)
 
@@ -38,6 +39,7 @@ Counts updated for the `5.1.8` source. Prompt 2.4.1A1 added the action `time.pin
 | Design contracts (5.1.7) | `layout/designContract.ts` | 5 layout contracts and 13 composition contracts (list and detail, master and detail, agenda, dashboard, full-screen editor, canvas, hierarchy, music player, media library, time display, device control, context menu, focused record); six are built as shared components in `src/components/Common/compose/` | Each layout's input, density, touch, focus and overlay rules and how each shared arrangement lays out per layout ([design system](DESIGN_SYSTEM.md)) |
 | Module surfaces | `registry/moduleSurfaces.ts` | 44 elements in 6 modules | A section, statistic or action of a module screen that a user can show, hide, move or reorder |
 | Presentation comparison | `registry/presentationRegistry.ts` | 7 mode profiles, 16 aspects, 11 comparison groups, 59 modules | The facts the Layout Explorer and [LAYOUT_COMPARISON.md](LAYOUT_COMPARISON.md) show |
+| Features (5.1.10) | `registry/featureRegistry.ts` | **14** features: 4 implemented and verified, 8 implemented, 1 platform-specific, 1 planned. Not yet claimed by a feature: 46 actions, 105 settings, 17 widgets ([adoption baseline](../../scripts/features/unregistered-baseline.json)) | Something a person can do or rely on, with its owner, status, dependencies, a plan for all seven presentations and evidence. It references the other registries by ID and copies nothing. Build-time only; the application does not import it. [Feature architecture](FEATURE_ARCHITECTURE.md), generated [feature registry](FEATURE_REGISTRY.md) and [settings reference](SETTINGS_REFERENCE.md) |
 
 ## 2. Actions
 
