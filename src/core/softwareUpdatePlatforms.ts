@@ -248,7 +248,7 @@ export function createUpdateNotifier(platform: UpdatePlatform): UpdateNotifier |
         if (permission && permission.display !== 'granted') return false;
         androidChannelReady ??= Promise.resolve(notifications.createChannel?.({
           id: SOFTWARE_UPDATE_NOTIFICATION_CHANNEL, name: 'Software updates',
-          description: 'New verified Planaday versions. Silent and separate from alarms and timers.',
+          description: 'New AI Verified Planaday versions. Silent and separate from alarms and timers.',
           importance: 2, visibility: 1, vibration: false, lights: false,
         })).catch(() => undefined);
         await androidChannelReady;
@@ -256,7 +256,7 @@ export function createUpdateNotifier(platform: UpdatePlatform): UpdateNotifier |
           notifications: [{
             id: SOFTWARE_UPDATE_NOTIFICATION_ID,
             title: `Planaday ${version} is available`,
-            body: [`${channel === 'verified' ? 'Verified' : channel} release${sizeBytes ? `, ${formatBytes(sizeBytes)}` : ''}.`, ...summary.slice(0, 2)].join(' '),
+            body: [`${channel === 'verified' ? 'AI Verified' : channel} release${sizeBytes ? `, ${formatBytes(sizeBytes)}` : ''}.`, ...summary.slice(0, 2)].join(' '),
             channelId: SOFTWARE_UPDATE_NOTIFICATION_CHANNEL,
             silent: true,
             autoCancel: true,
@@ -273,7 +273,7 @@ export function createUpdateNotifier(platform: UpdatePlatform): UpdateNotifier |
       // Never ask for permission just for updates; only use it when the user already granted it.
       if (Notification.permission !== 'granted') return false;
       const note = new Notification(`Planaday ${version} is available`, {
-        body: [`${channel === 'verified' ? 'Verified' : channel} release${sizeBytes ? `, ${formatBytes(sizeBytes)}` : ''}.`, ...summary.slice(0, 2)].join(' '),
+        body: [`${channel === 'verified' ? 'AI Verified' : channel} release${sizeBytes ? `, ${formatBytes(sizeBytes)}` : ''}.`, ...summary.slice(0, 2)].join(' '),
         tag: 'planaday-software-update',
         silent: true,
       });

@@ -1,5 +1,30 @@
 # Database migrations
 
+## Maintenance 2.4.1A1-M1 Personally Verified records (5.1.9)
+
+Planaday `5.1.9` changes one device-local database. `planaday-software-updates` moves from Dexie version 1 (IndexedDB v10) to
+version 2 (IndexedDB v20). `dayplana-v2` stays at Dexie v3 (IndexedDB v30), and `planaday-offline-music-meta-v1` (v70),
+`planaday-connection-diagnostics` (v10), the Android alarm ledger (Format 4), the server SQLite schema and sync protocol
+`2` are unchanged from `5.1.8`.
+
+- **New table `personal`** (primary key `id`; indexes `version`, `platform`, `verifiedAt`): Personally Verified records with
+  version, platform, Android build, artifact SHA-256, source commit, release tag, device label, optional notes (at most
+  2,000 characters), the time and, once revoked, the revocation time and note. At most 200 are read. Each row is read
+  through `normalizePersonalRecord()`, so a malformed row is skipped. The `kv` and `history` tables keep their schema.
+- **Additive values in `kv`:** preferences gain `automaticInstall`, `notifyDownloadReady`, `preferPersonallyVerified`,
+  `showPrereleases` and `showReportBeforeInstall`, read through `normalizePreferences()` with their defaults when missing.
+  The update state gains `autoInstallAttempt` and `readyNotifiedVersion`. A pending or last installation may carry the
+  staged file's SHA-256.
+- **Device-local:** the database stays out of synchronization, backups, restore and diagnostics, as since 5.0.23. Clearing
+  the update history clears only `history`.
+- **Rollback:** Dexie 4 opens a database whose installed version is higher than the one it declares, at the installed
+  version. So 5.1.8 reads and writes `kv` and `history` in the upgraded database and leaves `personal` alone, and
+  returning to 5.1.9 finds the records again (`tests/dualVerification241A1M1.test.tsx`, the 5.1.8 open of a version 2
+  database). The Windows helper's automatic restore of the previous program therefore stays enabled: the channel input
+  declares `migration.schemaChanges: false` and explains the change in its migration notes.
+- **Upgrade from 5.1.8** (`tests/dualVerification241A1M1.test.tsx`): preferences, the sequence and key-set floors, the
+  last installation and the history written by 5.1.8 are kept, and the new preferences take their defaults.
+
 ## Prompt 2.4.1A1 alarm pins, scoped undo and Format 4 native ledger (5.1.8)
 
 Planaday `5.1.8` makes **no database schema change**: `dayplana-v2` stays at Dexie v3 (IndexedDB v30), and

@@ -2,13 +2,24 @@
 
 How Planaday finds, checks and installs updates on Android, Windows and your Docker server. The technical design (keys, signatures, promotion) is in [UPDATE_SYSTEM_ARCHITECTURE.md](../development-program/UPDATE_SYSTEM_ARCHITECTURE.md).
 
-## What "Verified" means
+## What "AI Verified" means
 
-Planaday follows one release channel, **Verified**. A release reaches it only after the Android app, the Windows program and the Docker image were built from the same commit, passed every automated test and security gate, were published as a GitHub prerelease, and had their downloads, checksums and image digest checked again by the promotion workflow. The release information is then signed.
+Planaday follows one release channel. The app calls it **AI Verified**; its technical name stays `verified`, so `ghcr.io/iceessence/planaday:verified` and every earlier app keep working. A release reaches it only after the Android app, the Windows program and the Docker image were built from the same commit, passed every mandatory automated test and security gate, were published as a GitHub prerelease, and had their downloads, checksums and image digest checked again by the promotion workflow. The release information is then signed. Since owner amendment GOV-2026-12-07 this happens automatically, without a human approval; a release that fails any mandatory gate is never promoted ([release governance](../development-program/RELEASE_GOVERNANCE.md)).
 
-During the current development phase, Verified means *engineering-verified*. The owner tests each release on physical devices after it is published. Until that has happened, the release notes and the details in Settings → Software Updates say that physical-device testing is pending. If a release turns out to be defective, a newer corrective release follows; Planaday never offers an older version as an update, and every earlier release stays downloadable on GitHub.
+AI Verified is engineering verification. The owner tests each release on physical devices after it is published. Until that has happened, the release notes and the verification report in Settings → Software Updates say that physical-device testing is pending. If a release turns out to be defective, a newer corrective release follows; Planaday never offers an older version as an update, and every earlier release stays downloadable on GitHub.
 
-Verified is not the same as a commercially stable release. Phase 01 versions are prereleases (`vX.Y.Z-rc.N`). Beta, Experimental and Stable channels are not offered yet; when they are, Verified stays the default and nobody is moved to another channel without choosing it.
+AI Verified is not the same as a commercially stable release. Phase 01 versions are prereleases (`vX.Y.Z-rc.N`). Beta, Experimental and Stable channels are not offered yet; when they are, AI Verified stays the default and nobody is moved to another channel without choosing it.
+
+## Personally Verified
+
+From 5.1.9, **Mark as Personally Verified** in Settings → Software Updates (and in **Release History**) records that you tested a release yourself on that device. The record keeps the version, Android build, platform, the SHA-256 of the installed file where Planaday knows it, the time and optional private notes. **Revoke Personally Verified** withdraws it; the revoked record stays in the list with its reason.
+
+- It is optional. It never blocks checking, downloading, installing or publishing anything.
+- Only your own press of the button creates or revokes a record. Planaday refuses scripted clicks, and no release, AI developer or sync can create one.
+- It applies to the device and platform where you made it: a record made on Android says nothing about Windows. Only versions that ran on that device can be marked.
+- It works offline. Records stay in that device's update database. They are not uploaded, synchronized between devices, included in backups or diagnostics, or published. Clearing the update history keeps them; clearing the app's data or uninstalling the app removes them.
+- It means you were satisfied with what you tried, not that every feature was tested.
+- **Prefer my own verification** in the update preferences stops automatic downloads and installations, so each release waits until you install it yourself.
 
 ## Getting the updater the first time
 
@@ -22,22 +33,31 @@ Verified is not the same as a commercially stable release. Phase 01 versions are
 
 Open **Settings → Software Updates**, or tap the version label at the top of Settings. The page shows:
 
-- The installed version (and Android build number), platform, connected server version and channel.
+- The installed version (and Android build number), platform, connected server version and channel (AI Verified).
+- The newest AI Verified release with its channel sequence, and the release you last marked Personally Verified on this device.
 - The last successful check, the last attempt and the next automatic check.
-- The latest verified release, what changed, known limitations, whether it upgrades stored data, and whether a backup is recommended.
-- **Check for Updates**, **Download Update**, **Install Update** (Android) or **Update & Restart** (Windows), **Cancel Download**, **Retry Download**, **View Release Notes**, **Remind Me Later**, **Skip This Version**, **Open Manual Download**, **Manage Update Preferences** and **View Update History**.
+- The offered release: what was added, improved and fixed, known issues, an evidence summary, whether it upgrades stored data, whether a backup is recommended, its size, Android build, source commit and the SHA-256 of the file.
+- **View Verification Report**: how the release was tested, grouped as automated, CI, simulated, emulator, packaged build and physical device, from the signed release information. Physical-device testing shows as pending until the owner tests. Simple mode shows the sections; Advanced also shows the counts and links to the GitHub runs. A release promoted before the report existed (5.1.7 and earlier) has none.
+- **Check for Updates**, **Download Update**, **Install Update** (Android) or **Update & Restart** (Windows), **Cancel Download**, **Retry Download**, **View Verification Report**, **View Release Notes**, **Remind Me Later**, **Skip This Version**, **Offer This Version Again**, **Delete Download**, **Open Manual Download**, **Mark as Personally Verified**, **Report a Problem**, **Release History**, **Manage Update Preferences** and **View Update History**.
+- **Release History**: every release with whether it reached the AI Verified channel and at which sequence, whether it ran on this device and its Personally Verified status, and a guide to going back to an earlier version safely.
+- **Report a Problem** opens a new GitHub issue with only the version, build, platform and channel filled in; nothing else from the device is sent.
 
 Preferences (kept across updates):
 
 | Setting | Default |
 | --- | --- |
-| Check for updates automatically | On, once a day |
+| Receive AI Verified updates automatically (check for new versions) | On, once a day |
 | Check when Planaday opens | On |
 | Check every | 6 hours, 12 hours, a day, 3 days or a week |
-| Notify me about new versions | On (silent, once per version, never on the alarm channel) |
-| Download new versions automatically | Off. When on: Wi-Fi or Ethernet only, no metered connections, and not below 30% battery, unless you change those. Installation always waits for you. |
+| Notify me about a new AI Verified release | On (silent, once per version, never on the alarm channel) |
+| Show the verification report before installing | Off |
+| Prefer my own verification | Off. When on, nothing downloads or installs automatically. |
+| Download new versions automatically | Off. When on: Wi-Fi or Ethernet only, no metered connections, and not below 30% battery, unless you change those. |
+| Notify me when a download is verified and ready to install | On (for automatic downloads) |
+| Install verified downloads automatically the next time Planaday starts (Windows only) | Off. See below. |
+| Show releases that never reached the AI Verified channel (Advanced) | Off |
 
-Planaday never installs an update by itself. If GitHub is unreachable, rate-limited, or you are offline, Planaday keeps working normally and shows why the check failed.
+Planaday installs an update only when you choose to. On Android you always confirm in Android's own installation screen; automatic installation is not offered there. On Windows, the automatic installation preference (it needs automatic downloads) installs a downloaded, verified update when Planaday starts: it announces it 30 seconds ahead, with **Cancel Automatic Installation** in Settings → Software Updates; it waits while an alarm rings or is due within 15 minutes, while text is unsaved, while a timer, stopwatch or music runs, while Planaday is synchronizing, downloading music for offline listening or applying a backup restore, and for releases that upgrade stored data; it checks all of this again when the 30 seconds end; and it tries each version at most once. When it waits, it tries again the next time Planaday starts, and **Update & Restart** stays available. If GitHub is unreachable, rate-limited, or you are offline, Planaday keeps working normally and shows why the check failed.
 
 Before installing, Planaday lists what needs attention: a ringing alarm (which must be dismissed first), an alarm due in the next 15 minutes, no Full ZIP backup in the last seven days, unsaved text, changes not yet synchronized, a database upgrade, playing music, and running timers (which continue afterwards). It offers **Create Full ZIP Backup** there. Low free storage and a server that is too old for the release are shown on the page before you download.
 

@@ -1,5 +1,90 @@
 # Performance baseline
 
+## Maintenance 2.4.1A1-M1 comparison with 5.1.8 (5.1.9)
+
+Measured December 7, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.
+
+- **Builds:** the published 5.1.8 source built with the same toolchain, against the 5.1.9 source.
+- **Data:** the same synthetic fixture as for 5.1.8 (16 records, `scripts/presentation-fixture.ts`).
+- **Tool:** [`scripts/bench-presentation.mjs`](../../scripts/bench-presentation.mjs) in 6-block interleaved ABBAAB runs (5.1.8, 5.1.9, 5.1.9, 5.1.8, 5.1.8, 5.1.9), 5 cold loads per block, so 15 start-up samples per build and mode. Every other figure is the median of the three block values per build.
+- **Two runs:** a first run on a candidate before the last changes (the Software Updates fix below, the ongoing-activity checks and wording, about 1.6 kB of start-up code) and a final run on the 5.1.9 source.
+- **Host load:** three disposable Android emulators for the packaged acceptance ran during both runs. In the final run, 8 of the 90 cold loads took 372–391 ms, in both builds (Phone: 2 of 5.1.8's and 4 of 5.1.9's; Advanced: 2 of 5.1.8's). Medians and rank tests are used because of them; the means are not comparable.
+
+### Start-up
+
+| First usable screen | Phone 5.1.8 | Phone 5.1.9 | Advanced 5.1.8 | Advanced 5.1.9 | Computer 5.1.8 | Computer 5.1.9 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First run: pooled median (`n = 15`) | 74.9 ms | 76.3 ms | 85.7 ms | 80.7 ms | 91.6 ms | 92.2 ms |
+| First run: median, first load of each block dropped (`n = 12`) | 73.8 ms | 73.4 ms | 82.5 ms | 80.3 ms | 90.7 ms | 87.3 ms |
+| First run: Mann-Whitney `p`, pooled / first load dropped | 0.84 / 0.84 | | 0.22 / 0.13 | | 0.82 / 0.82 | |
+| Final run: pooled median (`n = 15`) | 90.1 ms | 92.7 ms | 93.5 ms | 96.1 ms | 105.4 ms | 105.5 ms |
+| Final run: median, first load dropped (`n = 12`) | 85.4 ms | 87.4 ms | 93.3 ms | 91.5 ms | 103.0 ms | 104.1 ms |
+| Final run: Mann-Whitney `p`, pooled / first load dropped | 0.18 / 0.14 | | 0.41 / 0.47 | | 0.29 / 0.20 | |
+| DOMContentLoaded, block medians: first run | 41.7 ms | 43.3 ms | 42.1 ms | 40.9 ms | 40.5 ms | 40.5 ms |
+| DOMContentLoaded, block medians: final run | 46.3 ms | 51.1 ms | 46.8 ms | 49.6 ms | 45.8 ms | 50.3 ms |
+
+- **No start-up difference was measured.** Neither run shows a difference in either direction that a rank test supports (`p` 0.13–0.84), and the signs change between runs. A `p` value above 0.05 is not evidence that the builds are equal.
+- **DOMContentLoaded** was 2.8–4.8 ms later in the final run and between 1.2 ms earlier and 1.6 ms later in the first. Each figure is the median of three block values, and the block values overlap in every mode (barely on Phone: 46.2–48.9 against 48.7–51.6 ms). The start-up files are 39,469 B (`+1.02 %`) larger (see the bundle below), which is consistent with a small parse-time cost, but this run does not establish one.
+- The final run's absolute times are 8–16 ms higher than the first run's in both builds; the host was busier.
+- There is no established browser start-up budget: Prompt 06 owns regression budgets. The only start-up budget, offline start-up under 1,000 ms, is met.
+
+### Other measures (final run, median of three block values)
+
+| Measure | Phone 5.1.8 | Phone 5.1.9 | Advanced 5.1.8 | Advanced 5.1.9 | Computer 5.1.8 | Computer 5.1.9 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Module navigation median (ms) | 13.8 | 13.8 | 22.2 | 22.5 | 23.0 | 21.6 |
+| Typing p95, 50 keystrokes (ms) | 11.8 | 11.7 | 11.9 | 11.5 | 11.0 | 11.8 |
+| Typing p95 at the end of 60,000 characters (ms) | 12.4 | 12.5 | 11.9 | 12.4 | 12.6 | 12.6 |
+| Scrolling frame p95 (ms) | 4.6 | 4.5 | 4.9 | 4.3 | 4.7 | 4.7 |
+| Settings Center open (ms) | 16.5 | 13.5 | 25.1 | 22.4 | 22.2 | 22.4 |
+| Settings search, one query (ms) | 7.4 | 6.8 | 6.0 | 8.4 | 6.4 | 6.8 |
+| Settings page median (ms) | 13.0 | 11.2 | 16.8 | 16.0 | 18.2 | 15.5 |
+| Layout Explorer first open (ms) | 18.4 | 16.3 | 22.4 | 24.0 | 20.0 | 21.9 |
+| App-wide layout switch forward (ms) | 33.0 | 33.8 | 58.5 | 61.1 | 35.3 | 33.7 |
+| App-wide layout switch back (ms) | 20.9 | 20.8 | 30.4 | 33.3 | 33.3 | 33.9 |
+| Module layout change (ms) | 16.5 | 16.6 | 16.6 | 16.8 | 16.7 | 16.6 |
+| JS heap after navigation (MB) | 13.4 | 13.5 | 14.5 | 14.6 | 15.1 | 15.1 |
+| DOM nodes | 1,190 | 1,190 | 1,796 | 1,786 | 2,024 | 2,024 |
+| Event listeners | 362 | 362 | 378 | 378 | 401 | 401 |
+| Idle main-thread task time per 10 s (ms) | 3.1 | 6.0 | 10.8 | 9.1 | 0.6 | 0.5 |
+| IndexedDB writes: start-up | 1 | 1 | 1 | 1 | 1 | 1 |
+
+- Typing, scrolling, navigation, module layout changes, memory, DOM size, listeners and write counts match within run-to-run variation.
+- **Settings search** in Advanced (6.0 → 8.4 ms) is one query per block; its block values overlap (5.5–7.1 and 5.3–8.9 ms), the search code is unchanged, the search code and its registry are unchanged, and it stays under one 60 Hz frame.
+- **Layout switch back** in Advanced (30.4 → 33.3 ms) has overlapping block values (29.3–32.3 and 29.2–38.2 ms). The layout code is unchanged since 5.1.8.
+- **Idle task time** on Phone (3.1 → 6.0 ms per 10 s) has overlapping block values (0.5–9.1 and 0.5–10.3 ms).
+- Lower 5.1.9 figures (Settings Center open, Settings pages, Phone Layout Explorer) are not claimed as improvements: they are within run-to-run variation, and Software Updates has more to render than in 5.1.8.
+
+### Settings navigation investigated
+
+The first comparison, on a candidate before the fix below, showed a higher Settings page median: Computer 13.6 → 18.0 ms and Advanced 13.3 → 15.8 ms.
+
+- **Where:** per page, only Settings → Software Updates (`#settings/updates`) changed. The seven other pages were unchanged in every mode: appearance, notifications, accounts, connections, security, diagnostics and backups. Software Updates is not loaded or rendered on unrelated Settings pages: its code ships in the `settings` chunk, which is already preloaded at start-up, and it renders only on its own page. Before the fix, its own page settled about 6–7 ms later than 5.1.8's in Advanced and Computer and about 5 ms later on Phone.
+- **Cause** (a stage probe in a scratch copy of the benchmark, 6 opens per build, Computer): the first render took as long as 5.1.8's (first change after 6.5 ms in both). 5.1.9 then rendered a third time. Mark as Personally Verified appeared only after an IndexedDB read of the versions that ran on the device, which finished after the first paint ([D-M1-002](DEFECT_INVENTORY.md#d-m1-002-software-updates-rendered-a-third-time-after-opening)).
+- **Fix:** the update manager reads that list when it starts (8 seconds after Planaday opens) and keeps it. The page renders it in its first render and re-renders only when it changes. `tests/dualVerification241A1M1.test.tsx` checks that the button is in the first render and fails without the fix.
+- **After the fix** (same probe, two runs of 6 opens per build): Software Updates settles in 10.9–14.1 ms against 5.1.8's 10.7–15.1 ms, with two renders in both. It has 327 elements against 284; the 43 extra elements are the AI Verified status and the Personally Verified card. In the final run, the Settings page median is no higher than 5.1.8's in any mode.
+- **Lazy loading:** the verification report, release history (its changelog data is a dynamic import), preferences and update history already render only when opened. Profiling showed no unnecessary work on other pages, so no further splitting was done.
+- There is no established budget for a single Settings page.
+
+### Bundle (`5.1.8` → `5.1.9`)
+
+All shipped JavaScript grew by 41,028 B (`+0.72 %`). CSS is unchanged, and there are still 41 JS chunks. The start-up files grew from 3,874,823 to 3,914,292 B (`+1.02 %`).
+
+The causes come from source maps of both builds, taken from a candidate about 1.6 kB smaller than the final one. The difference is the ongoing-activity checks (`updateActivities.ts`, `restoreActivity.ts`), the cached "ran on this device" list and longer preference wording.
+
+| Chunk | Change | Cause |
+| --- | ---: | --- |
+| `studioShared` (start-up) | +20,708 B | Update manager changes (`softwareUpdateManager.ts` +6.9 kB): Personally Verified, automatic installation and its guard, report extensions. Report parsing (`releaseVerification.ts`, new, 4.6 kB). The 5.1.9 changelog entry (+2.6 kB). Personally Verified records (`personalVerification.ts`, new, 2.4 kB). Preferences, the readiness check and the version 2 store (`softwareUpdate.ts` +1.6 kB). The channel history (`verifiedReleases.ts`, new, 1.0 kB). The ongoing-activity checks and restore flag (about 1.4 kB). |
+| `settings` (start-up) | +18,752 B | Software Updates page (`SoftwareUpdatesPanel.tsx`): status, report, Personally Verified, release history and preferences |
+| `SoftwareUpdateBootstrap` (on demand, after start-up) | +1,559 B | The automatic-installation guard and its notice |
+| `appCore` (start-up) | +9 B | Version string |
+
+### Not measured
+
+- Large-data runs (about 4,687 records) were not repeated: no code that loads or lists records changed (the backup-restore change only marks a restore as running).
+- Core calculations (`scripts/bench-core.ts`) and the 5.1.8 code paths (`scripts/bench-a1.ts`) were not repeated: none of their modules changed.
+- Physical Android and Windows hardware: pending with the owner's physical-device testing.
+
 ## Prompt 2.4.1A1 comparison with 5.1.7 (5.1.8)
 
 Measured December 7, 2026 on Windows 11 x64. These are host-side measurements in isolated headless Chrome profiles over loopback HTTP, not physical Android or Windows hardware.

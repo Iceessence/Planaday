@@ -48,6 +48,7 @@ import { extractReferencedBlobHashes } from './sync';
 import type { persistedTimeState } from './stopwatchService';
 import type { AppSettings, BlobRecord, LifeRecord, OutboxOp, RecordType, RevisionRecord, SyncConflict, TimeLedgerEntry } from './types';
 import type { MusicBackupPreview, MusicRestoreResult, ValidatedMusicBackup } from './musicBackup';
+import { beginBackupRestore } from './restoreActivity';
 
 export type { RestoreCategory } from './restorePolicy';
 export type RestoreMergeMode = 'merge' | 'skip-existing' | 'replace';
@@ -1331,6 +1332,15 @@ function safeRestoredConnectionPreferences(staged: Partial<AppSettings>, current
  * connection, integration or notification settings.
  */
 export async function applyBackupRestore(prepared: PreparedRestore, selection: RestoreSelection = {}): Promise<RestoreReport> {
+  const end = beginBackupRestore();
+  try {
+    return await applyPreparedRestore(prepared, selection);
+  } finally {
+    end();
+  }
+}
+
+async function applyPreparedRestore(prepared: PreparedRestore, selection: RestoreSelection): Promise<RestoreReport> {
   const startedAt = new Date().toISOString();
   const mode: RestoreMergeMode = selection.mode ?? 'merge';
   if (!['merge', 'skip-existing', 'replace'].includes(mode)) throw new RestoreError('Unknown restore mode.', 'INVALID_MODE');
@@ -2064,6 +2074,15 @@ export async function getRestoreCheckpointSummary(): Promise<{ createdAt: string
  * Records changed after the restore are left alone. Added records go to Trash (recoverable), never hard-deleted.
  */
 export async function undoLastRestore(): Promise<{ recordsReverted: number; recordsTrashed: number; settingsReverted: string[]; skippedChangedSince: number }> {
+  const end = beginBackupRestore();
+  try {
+    return await undoRestoreCheckpoint();
+  } finally {
+    end();
+  }
+}
+
+async function undoRestoreCheckpoint(): Promise<{ recordsReverted: number; recordsTrashed: number; settingsReverted: string[]; skippedChangedSince: number }> {
   const checkpoint = await db.settings.get(RESTORE_CHECKPOINT_ID) as unknown as RestoreCheckpoint | undefined;
   if (!checkpoint) throw new RestoreError('There is no restore to undo on this device.', 'NO_CHECKPOINT');
   const { updateRecord } = await import('./repository');

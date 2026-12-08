@@ -1122,9 +1122,15 @@
       "stage": "2.4.1A1-M1",
       "baseline": "Release policy as amended by Prompt 2.4.1A1.",
       "acceptance": "As written in the owner policy correction.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9)."
+      "status": "implemented",
+      "evidence": [
+        "src/core/personalVerification.ts",
+        "src/core/softwareUpdateManager.ts",
+        "src/core/softwareUpdate.ts",
+        "tests/dualVerification241A1M1.test.tsx",
+        "docs/development-program/RELEASE_GOVERNANCE.md"
+      ],
+      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). Records per device, platform, build and artifact; trusted input only; revocable; private; offline. Cross-device sync deferred (FUTURE_DEPENDENCIES). Packaged acceptance follows publication of 5.1.9."
     },
     {
       "id": "GOV-06",
@@ -1133,9 +1139,18 @@
       "stage": "2.4.1A1-M1",
       "baseline": "Release policy as amended by Prompt 2.4.1A1.",
       "acceptance": "As written in the owner policy correction.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9)."
+      "status": "implemented",
+      "evidence": [
+        "src/components/Settings/SoftwareUpdatesPanel.tsx",
+        "src/components/Settings/SoftwareUpdateBootstrap.tsx",
+        "src/core/updateActivities.ts",
+        "src/core/restoreActivity.ts",
+        "src/data/verifiedReleases.ts",
+        "scripts/interaction-audit.mjs",
+        "tests/dualVerification241A1M1.test.tsx",
+        "docs/deployment/SOFTWARE_UPDATES.md"
+      ],
+      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). The interaction audit probes Settings → Software Updates in every configuration, as it opens and with its preferences, long release history, update history and Personally Verified form open, and checks that a scripted confirmation is refused. Automatic installation (Windows, opt-in) is announced 30 seconds ahead, checked again when the countdown ends, and waits for alarms, unsaved text, timers, stopwatches, music, synchronization, offline music downloads, a backup restore and data-upgrading releases. Packaged acceptance follows publication of 5.1.9."
     },
     {
       "id": "GOV-07",
@@ -1144,9 +1159,15 @@
       "stage": "2.4.1A1-M1",
       "baseline": "Release policy as amended by Prompt 2.4.1A1.",
       "acceptance": "As written in the owner policy correction.",
-      "status": "requested",
-      "evidence": [],
-      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9)."
+      "status": "implemented",
+      "evidence": [
+        "src/core/releaseVerification.ts",
+        "scripts/release/verified-channel.mjs",
+        "scripts/policy/ai-verified.mjs",
+        "tests/dualVerification241A1M1.test.tsx",
+        "docs/development-program/UPDATE_SYSTEM_ARCHITECTURE.md"
+      ],
+      "notes": "Maintenance assignment 2.4.1A1-M1 (5.1.9). The report is read only from the verified manifest and dropped when it overstates; physical-device testing stays pending."
     },
     {
       "id": "GOV-08",

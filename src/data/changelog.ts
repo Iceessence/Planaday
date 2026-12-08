@@ -14,6 +14,35 @@ export interface ChangelogRelease {
 
 export const PLANADAY_CHANGELOG: ChangelogRelease[] = [
   {
+    version: '5.1.9',
+    date: '2026-12-07',
+    title: 'AI Verified and Personally Verified in Software Updates',
+    highlights: [
+      'Releases reach the update channel automatically once every mandatory automated gate passes (owner amendment GOV-2026-12-07). Software Updates calls it AI Verified; earlier versions keep finding updates.',
+      'Software Updates shows each release’s verification report from the signed manifest, grouped by how it was tested: automated, CI, simulated, emulator, packaged build and physical device. Physical-device testing shows as pending until you test.',
+      'Mark as Personally Verified records that you tested a release yourself on this device, with optional private notes. Only your own press of the button creates or revokes a record, and it never blocks anything.',
+      'Release history lists each release with its AI Verified sequence, whether it ran on this device and its Personally Verified status, with guidance on going back to an earlier version safely.',
+    ],
+    bugFixes: [
+      'The update notification and channel description say AI Verified instead of verified.',
+    ],
+    performanceAndSync: [
+      'On the same sample data, two interleaved benchmark runs measured no start-up difference from 5.1.8 on Phone, Advanced or Computer. Typing, scrolling, navigation, Settings and memory are unchanged within run-to-run variation. Software Updates now settles as quickly as 5.1.8’s page after a fix the benchmark found. The start-up files are 39 kB (1 %) larger.',
+    ],
+    mobileAndUx: [
+      'On Windows, verified downloads can install automatically the next time Planaday starts: off by default, at most once per version, announced 30 seconds ahead so you can cancel it, and never while an alarm rings or is due within 15 minutes, text is unsaved, a timer, stopwatch or music runs, or Planaday is synchronizing, downloading music or applying a backup restore. Android always asks you to confirm an installation.',
+      'New preferences: notify when a download is ready, prefer my own verification (nothing downloads or installs automatically), show the report before installing, and show releases that never reached the channel (advanced).',
+      'Report a Problem opens a new GitHub issue with only the version, build, platform and channel filled in.',
+    ],
+    storageAndData: [
+      'The device-local update database moves to version 2 with a table for Personally Verified records; preferences, update state and history are kept, and 5.1.8 still opens it. Personally Verified records stay on the device: never uploaded, synchronized, backed up or included in diagnostics.',
+    ],
+    knownLimitations: [
+      'Personally Verified records do not sync between devices: a synced record type would reach 5.1.8 and older clients, which do not know it.',
+      'Owner physical-device testing remains pending after publication.',
+    ],
+  },
+  {
     version: '5.1.8',
     date: '2026-12-07',
     title: 'Pinned headers, keyboard-aware suggestions, exact Undo, alarm pins and the Time Suite bar',

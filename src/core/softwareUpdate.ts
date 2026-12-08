@@ -10,6 +10,9 @@
  * State lives in its own IndexedDB database (`planaday-software-updates`), never in synced settings or backups, so an
  * update check can never touch planner data. Nothing here sends Planaday credentials anywhere: requests use
  * `credentials: 'omit'`, no custom headers and no referrer.
+ *
+ * Since owner policy amendment GOV-2026-12-07 (2.4.1A1-M1) the channel is shown as AI Verified, and the same database
+ * keeps the owner's optional Personally Verified records (personalVerification.ts), which never leave this device.
  */
 import Dexie, { type Table } from 'dexie';
 import { redactSensitiveConnectionText } from './connectionManager';
@@ -18,6 +21,7 @@ import {
   type ReleaseManifest, type UpdateChannelId,
 } from './updateSecurity';
 import { UPDATE_TRUST, type UpdateTrustConfig } from './updateTrust';
+import { normalizePersonalRecord, sortPersonalRecords, type PersonalVerificationRecord } from './personalVerification';
 
 export type UpdatePlatform = 'android' | 'windows' | 'web';
 
@@ -240,6 +244,16 @@ export interface UpdatePreferences {
   minBatteryPercent: number;
   skippedVersion: string | null;
   remindAfter: string | null;
+  /** Windows only: install a verified download the next time Planaday starts. Android always asks the user. */
+  automaticInstall: boolean;
+  /** Notify once when an automatic download is verified and ready to install. */
+  notifyDownloadReady: boolean;
+  /** Wait for the owner: no automatic download or installation; updates are offered and installed by hand. */
+  preferPersonallyVerified: boolean;
+  /** Advanced: list published releases that never reached the AI Verified channel in the release history. */
+  showPrereleases: boolean;
+  /** Show the verification report in the confirmation before installing. */
+  showReportBeforeInstall: boolean;
 }
 
 export const DEFAULT_UPDATE_PREFERENCES: Readonly<UpdatePreferences> = Object.freeze({
@@ -254,6 +268,11 @@ export const DEFAULT_UPDATE_PREFERENCES: Readonly<UpdatePreferences> = Object.fr
   minBatteryPercent: 30,
   skippedVersion: null,
   remindAfter: null,
+  automaticInstall: false,
+  notifyDownloadReady: true,
+  preferPersonallyVerified: false,
+  showPrereleases: false,
+  showReportBeforeInstall: false,
 });
 
 export function normalizePreferences(input: unknown): UpdatePreferences {
@@ -276,6 +295,12 @@ export function normalizePreferences(input: unknown): UpdatePreferences {
     minBatteryPercent: battery,
     skippedVersion: typeof raw.skippedVersion === 'string' && /^\d+\.\d+\.\d+$/.test(raw.skippedVersion) ? raw.skippedVersion : null,
     remindAfter: typeof raw.remindAfter === 'string' && Number.isFinite(Date.parse(raw.remindAfter)) ? raw.remindAfter : null,
+    // Added in 5.1.9; preferences saved by earlier versions get these defaults and keep everything else.
+    automaticInstall: bool(raw.automaticInstall, d.automaticInstall),
+    notifyDownloadReady: bool(raw.notifyDownloadReady, d.notifyDownloadReady),
+    preferPersonallyVerified: bool(raw.preferPersonallyVerified, d.preferPersonallyVerified),
+    showPrereleases: bool(raw.showPrereleases, d.showPrereleases),
+    showReportBeforeInstall: bool(raw.showReportBeforeInstall, d.showReportBeforeInstall),
   };
 }
 
@@ -380,6 +405,7 @@ export function storageShortfall(env: PlatformEnvironment | null, artifactBytes:
 /** Why an automatic download should wait, or null when it may start. Manual downloads only enforce storage. */
 export function automaticDownloadBlocker(prefs: UpdatePreferences, env: PlatformEnvironment | null, artifactBytes: number | null): string | null {
   if (!prefs.automaticDownloads) return 'Automatic downloads are off.';
+  if (prefs.preferPersonallyVerified) return 'You chose to install updates yourself after your own testing.';
   if (!env) return 'Waiting for device status.';
   if (env.network === 'none') return 'Offline.';
   if (prefs.wifiOnly && env.network !== 'wifi' && env.network !== 'ethernet') return 'Waiting for Wi-Fi.';
@@ -406,6 +432,12 @@ export interface PreInstallContext {
   alarmRinging: boolean;
   musicPlaying: boolean;
   manifest: ReleaseManifest;
+  /** A synchronization pass (records, attachments or the music library) is running right now. */
+  syncInProgress?: boolean;
+  /** Music downloads for offline listening that are queued or running. They are not resumed after a restart. */
+  offlineDownloadsActive?: number;
+  /** A backup restore, or its undo, is being applied. */
+  restoreInProgress?: boolean;
 }
 
 export interface PreInstallWarning { id: string; level: 'info' | 'warning' | 'block'; message: string }
@@ -416,6 +448,7 @@ export const IMMINENT_ALARM_MS = 15 * 60 * 1000;
 export function preInstallWarnings(ctx: PreInstallContext): PreInstallWarning[] {
   const out: PreInstallWarning[] = [];
   const restartWord = ctx.platform === 'android' ? 'Android replaces Planaday and closes it' : 'Planaday closes and restarts';
+  if (ctx.restoreInProgress) out.push({ id: 'restore', level: 'block', message: 'A backup restore is being applied. Wait until it finishes before updating.' });
   if (ctx.alarmRinging) out.push({ id: 'alarm-ringing', level: 'block', message: 'An alarm is ringing. Dismiss or snooze it before updating.' });
   if (ctx.nextAlarmAtMs !== null && ctx.nextAlarmAtMs - ctx.now <= IMMINENT_ALARM_MS && ctx.nextAlarmAtMs >= ctx.now) {
     const at = new Date(ctx.nextAlarmAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -443,7 +476,38 @@ export function preInstallWarnings(ctx: PreInstallContext): PreInstallWarning[] 
     out.push({ id: 'timers', level: 'info', message: 'Running timers and stopwatches are saved by their start time and continue after the update.' });
   }
   if (ctx.musicPlaying) out.push({ id: 'music', level: 'warning', message: `Music playback stops while ${restartWord}. Your queue and downloads are kept.` });
+  const downloads = ctx.offlineDownloadsActive ?? 0;
+  if (downloads > 0) {
+    out.push({ id: 'downloads', level: 'warning', message: `${downloads} music download${downloads === 1 ? ' is' : 's are'} still running. Finished downloads are kept; unfinished ones stop and must be started again.` });
+  }
+  if (ctx.syncInProgress) {
+    out.push({ id: 'sync-active', level: 'info', message: 'Planaday is synchronizing right now. Changes the server has not confirmed stay on this device and sync after the update.' });
+  }
   return out;
+}
+
+/**
+ * Automatic installation (Windows, opt-in) starts only when a manual installation would show nothing that needs the
+ * person, apart from the backup and sync reminders: never while an alarm rings or is due within 15 minutes, while text
+ * is unsaved, while a timer, stopwatch or music runs, while a synchronization pass, a music download or a backup
+ * restore is under way, or for a release that upgrades stored data. Returns why it waits.
+ */
+const AUTO_INSTALL_REASONS: Record<string, string> = {
+  'alarm-ringing': 'an alarm is ringing',
+  'alarm-imminent': 'an alarm is due within 15 minutes',
+  unsaved: 'a text field has unsaved changes',
+  migration: 'this release upgrades stored data, so you install it yourself',
+  timers: 'a timer or stopwatch is running',
+  music: 'music is playing',
+  downloads: 'music is downloading for offline listening',
+  'sync-active': 'Planaday is synchronizing',
+  restore: 'a backup restore is being applied',
+};
+const AUTO_INSTALL_ALLOWED = new Set(['backup', 'pending-sync']);
+
+export function automaticInstallBlocker(ctx: PreInstallContext): string | null {
+  const item = preInstallWarnings(ctx).find((w) => !AUTO_INSTALL_ALLOWED.has(w.id));
+  return item ? (AUTO_INSTALL_REASONS[item.id] ?? item.message) : null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -619,7 +683,7 @@ export function shouldCheckOnOpen(prefs: UpdatePreferences, book: CheckBookkeepi
 // ---------------------------------------------------------------------------------------------------------------------
 // Device-local persistence: preferences, anti-rollback floors, last verified document and bounded history.
 
-export interface PendingInstall { version: string; versionCode: number | null; tag: string; startedAt: string }
+export interface PendingInstall { version: string; versionCode: number | null; tag: string; startedAt: string; sha256?: string | null }
 
 export interface PersistedUpdateState extends CheckBookkeeping {
   lastErrorKind: UpdateErrorKind | null;
@@ -632,8 +696,12 @@ export interface PersistedUpdateState extends CheckBookkeeping {
   lastDocument: string | null;
   notifiedVersion: string | null;
   pendingInstall: PendingInstall | null;
-  lastInstalled: { version: string; versionCode: number | null; at: string } | null;
+  /** sha256: the verified file this device installed, when Planaday installed it (5.1.9 and later). */
+  lastInstalled: { version: string; versionCode: number | null; at: string; sha256?: string | null } | null;
   lastDecisionKey: string | null;
+  /** Loop guard for automatic installation: one automatic attempt per version. */
+  autoInstallAttempt: { version: string; at: string } | null;
+  readyNotifiedVersion: string | null;
 }
 
 export const EMPTY_UPDATE_STATE: Readonly<PersistedUpdateState> = Object.freeze({
@@ -651,12 +719,15 @@ export const EMPTY_UPDATE_STATE: Readonly<PersistedUpdateState> = Object.freeze(
   pendingInstall: null,
   lastInstalled: null,
   lastDecisionKey: null,
+  autoInstallAttempt: null,
+  readyNotifiedVersion: null,
 });
 
 export interface UpdateHistoryEntry {
   id?: number;
   at: string;
-  event: 'check' | 'download' | 'verify' | 'install' | 'installed' | 'skip' | 'remind' | 'cancel' | 'rollback';
+  event: 'check' | 'download' | 'verify' | 'install' | 'installed' | 'skip' | 'remind' | 'cancel' | 'rollback'
+    | 'personal-verified' | 'personal-revoked' | 'auto-install';
   outcome: 'ok' | 'failed' | 'info';
   platform: UpdatePlatform;
   channel: UpdateChannelId;
@@ -680,6 +751,9 @@ export interface UpdateStore {
   appendHistory(entry: UpdateHistoryEntry): Promise<void>;
   listHistory(limit?: number): Promise<UpdateHistoryEntry[]>;
   clearHistory(): Promise<void>;
+  /** Personally Verified records of this device (5.1.9 and later). Clearing the history never removes them. */
+  listPersonal?(): Promise<PersonalVerificationRecord[]>;
+  savePersonal?(record: PersonalVerificationRecord): Promise<void>;
 }
 
 function sanitizeEntry(entry: UpdateHistoryEntry): UpdateHistoryEntry {
@@ -695,6 +769,7 @@ export function createMemoryUpdateStore(): UpdateStore {
   let prefs: UpdatePreferences = { ...DEFAULT_UPDATE_PREFERENCES };
   let state: PersistedUpdateState = { ...EMPTY_UPDATE_STATE };
   let history: UpdateHistoryEntry[] = [];
+  let personal: PersonalVerificationRecord[] = [];
   let nextId = 1;
   return {
     loadPreferences: async () => ({ ...prefs }),
@@ -707,15 +782,24 @@ export function createMemoryUpdateStore(): UpdateStore {
     },
     listHistory: async (limit = MAX_UPDATE_HISTORY) => history.slice(-limit).reverse(),
     clearHistory: async () => { history = []; },
+    listPersonal: async () => sortPersonalRecords(personal),
+    savePersonal: async (record) => {
+      const clean = normalizePersonalRecord(record);
+      if (!clean) throw new Error('Invalid verification record.');
+      personal = sortPersonalRecords([...personal.filter((r) => r.id !== clean.id), clean]);
+    },
   };
 }
 
 class SoftwareUpdateDb extends Dexie {
   kv!: Table<{ id: string; value: unknown }, string>;
   history!: Table<UpdateHistoryEntry, number>;
+  personal!: Table<PersonalVerificationRecord, string>;
   constructor(name: string) {
     super(name);
     this.version(1).stores({ kv: 'id', history: '++id, at' });
+    // 5.1.9: Personally Verified records. Adding a table keeps every preference, state and history entry of version 1.
+    this.version(2).stores({ kv: 'id', history: '++id, at', personal: 'id, version, platform, verifiedAt' });
   }
 }
 
@@ -762,6 +846,19 @@ export function createIndexedDbUpdateStore(name = 'planaday-software-updates'): 
     },
     clearHistory: async () => {
       try { await dbOrNull()?.history.clear(); } catch { /* ignore */ }
+    },
+    listPersonal: async () => {
+      try {
+        const rows = (await dbOrNull()?.personal.toArray()) ?? [];
+        return sortPersonalRecords(rows.map(normalizePersonalRecord).filter((r): r is PersonalVerificationRecord => r !== null));
+      } catch { return []; }
+    },
+    // Unlike diagnostics, a failure here is reported: the person must know if their record was not saved.
+    savePersonal: async (record) => {
+      const clean = normalizePersonalRecord(record);
+      const db = dbOrNull();
+      if (!clean || !db) throw new Error('The verification record could not be saved on this device.');
+      await db.personal.put(clean);
     },
   };
 }

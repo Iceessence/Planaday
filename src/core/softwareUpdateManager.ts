@@ -1,6 +1,10 @@
 /**
  * Software update state machine (Prompt 1.10C). One instance per running Planaday window; see softwareUpdate.ts for the
  * pure rules it applies and softwareUpdatePlatforms.ts for the Android and Windows adapters.
+ *
+ * 2.4.1A1-M1 (owner policy amendment GOV-2026-12-07): the AI Verified report and grouped notes from the signed manifest
+ * (releaseVerification.ts), the owner's optional Personally Verified records (personalVerification.ts), which only a
+ * trusted user action can create, and automatic installation on Windows at start-up when the owner turns it on.
  */
 import { PLANADAY_RELEASE } from './releaseInfo';
 import {
@@ -15,6 +19,11 @@ import {
 } from './softwareUpdate';
 import { compareReleaseVersions, verifyChannelDocument, type ReleaseManifest } from './updateSecurity';
 import { UPDATE_TRUST, type UpdateTrustConfig } from './updateTrust';
+import { extensionsFromVerifiedDocument, NO_EXTENSIONS, type ManifestExtensions } from './releaseVerification';
+import {
+  createPersonalRecord, isTrustedUserAction, revokePersonalRecord,
+  type PersonalIdentity, type PersonalVerificationRecord,
+} from './personalVerification';
 
 /** A stored download counts only if it is exactly the artifact the current signed manifest names (version and SHA-256). */
 function stagedMatches(staged: StagedUpdate | null | undefined, decision: UpdateDecision | null | undefined): staged is StagedUpdate {
@@ -54,7 +63,20 @@ export interface UpdateSnapshot {
   lastInstalled: PersistedUpdateState['lastInstalled'];
   pendingInstall: PendingInstall | null;
   backgroundChecks: string;
+  /** Verification report and grouped notes of the release in `manifest`, when its signed manifest carries them. */
+  extensions: ManifestExtensions;
+  /** This device's Personally Verified records, newest first, revoked ones included. */
+  personal: PersonalVerificationRecord[];
+  /** When an automatic Windows installation will start, while it can still be cancelled. */
+  autoInstallAt: string | null;
 }
+
+export interface PersonalActionResult { ok: boolean; message: string }
+
+const PLATFORM_NAMES: Record<UpdatePlatform, string> = { android: 'Android', windows: 'Windows', web: 'browser' };
+
+/** Time to cancel an automatic Windows installation after start-up. */
+export const AUTO_INSTALL_DELAY_MS = 30_000;
 
 export interface SoftwareUpdateManagerOptions {
   installed: InstalledApp;
@@ -66,7 +88,18 @@ export interface SoftwareUpdateManagerOptions {
   now?: () => number;
   /** Called before installation so open editors can save. */
   beforeInstall?: () => Promise<void>;
+  /** Decides whether an event is a person's own action. Tests may replace it; the app never does. */
+  isTrustedAction?: (event: unknown) => boolean;
+  /** Pause before an automatic Windows installation starts at start-up, so it can be cancelled. */
+  autoInstallDelayMs?: number;
+  /**
+   * Says why an automatic installation must wait (an alarm, unsaved text, music...), or null when nothing needs the
+   * person. Without a guard, automatic installation never starts. The app registers one with its live state.
+   */
+  autoInstallGuard?: AutoInstallGuard;
 }
+
+export type AutoInstallGuard = (manifest: ReleaseManifest) => string | null;
 
 /** The running web bundle, before a platform adapter reports anything better. */
 export function webInstalledApp(version: string = PLANADAY_RELEASE.version): InstalledApp {
@@ -95,6 +128,11 @@ export class SoftwareUpdateManager {
   private readonly notifier: UpdateNotifier | null;
   private readonly now: () => number;
   private readonly beforeInstall: (() => Promise<void>) | undefined;
+  private readonly isTrustedAction: (event: unknown) => boolean;
+  private readonly autoInstallDelayMs: number;
+  private autoInstallTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoInstallGuard: AutoInstallGuard | null = null;
+  private ranHereCache: string[] | null = null;
   private prefs: UpdatePreferences = { ...DEFAULT_UPDATE_PREFERENCES };
   private state: PersistedUpdateState = { ...EMPTY_UPDATE_STATE };
   private snapshot: UpdateSnapshot;
@@ -116,6 +154,9 @@ export class SoftwareUpdateManager {
     this.notifier = options.notifier ?? null;
     this.now = options.now ?? Date.now;
     this.beforeInstall = options.beforeInstall;
+    this.isTrustedAction = options.isTrustedAction ?? isTrustedUserAction;
+    this.autoInstallDelayMs = Math.max(0, options.autoInstallDelayMs ?? AUTO_INSTALL_DELAY_MS);
+    this.autoInstallGuard = options.autoInstallGuard ?? null;
     this.snapshot = {
       started: false,
       phase: 'idle',
@@ -142,6 +183,9 @@ export class SoftwareUpdateManager {
       lastInstalled: null,
       pendingInstall: null,
       backgroundChecks: BACKGROUND_NOTE[options.installed.platform],
+      extensions: { ...NO_EXTENSIONS },
+      personal: [],
+      autoInstallAt: null,
     };
   }
 
@@ -214,9 +258,12 @@ export class SoftwareUpdateManager {
       this.unsubscribeInstall = this.adapter.onInstallEvent?.((event) => { void this.onInstallEvent(event); }) ?? null;
     }
     this.set({ started: true });
+    await this.loadPersonal();
+    await this.versionsRunHere();
     await this.reconcileInstall();
     await this.restoreCachedDocument();
     await this.refreshStaged();
+    this.maybeScheduleAutoInstall();
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
     if (shouldCheckOnOpen(this.prefs, this.state, this.now())) void this.check({ manual: false });
     else this.schedule();
@@ -225,6 +272,8 @@ export class SoftwareUpdateManager {
   stop() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.autoInstallTimer) clearTimeout(this.autoInstallTimer);
+    this.autoInstallTimer = null;
     this.unsubscribeInstall?.();
     this.unsubscribeInstall = null;
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibility);
@@ -282,7 +331,9 @@ export class SoftwareUpdateManager {
       ? pending.versionCode !== null && installed.versionCode !== null && installed.versionCode >= pending.versionCode
       : compareReleaseVersions(installed.version, pending.version) >= 0;
     if (reached) {
-      this.state.lastInstalled = { version: installed.version, versionCode: installed.versionCode, at: new Date(this.now()).toISOString() };
+      this.state.lastInstalled = {
+        version: installed.version, versionCode: installed.versionCode, at: new Date(this.now()).toISOString(), sha256: pending.sha256 ?? null,
+      };
       this.state.pendingInstall = null;
       this.history({
         event: 'installed', outcome: 'ok', availableVersion: pending.version, releaseTag: pending.tag, sourceCommit: null, decision: 'up_to_date', errorKind: null,
@@ -310,7 +361,7 @@ export class SoftwareUpdateManager {
     if (!this.state.lastDocument) return;
     try {
       const verified = await verifyChannelDocument(JSON.parse(this.state.lastDocument), this.verifyOptions());
-      this.applyManifest(verified.manifest, false);
+      this.applyManifest(verified.manifest, false, extensionsFromVerifiedDocument(this.state.lastDocument, verified.manifest.release));
     } catch (error) {
       // Never use an expired or no-longer-trusted copy. The next check fetches a fresh one.
       const { kind } = classifyUpdateError(error);
@@ -354,14 +405,14 @@ export class SoftwareUpdateManager {
     return 'available';
   }
 
-  private applyManifest(manifest: ReleaseManifest, fromCheck: boolean): UpdateDecision {
+  private applyManifest(manifest: ReleaseManifest, fromCheck: boolean, extensions: ManifestExtensions = NO_EXTENSIONS): UpdateDecision {
     const decision = decideUpdate(manifest, this.snapshot.installed);
     const serverAdvice = adviseServer(manifest, this.snapshot.serverVersion, this.snapshot.platform);
     const current = this.snapshot.phase;
     const keep = OPERATION_PHASES.has(current) || current === 'permission_required'
       || (!fromCheck && ['installed', 'failed', 'cancelled'].includes(current))
       || (current === 'installed' && decision.kind === 'up_to_date');
-    this.set({ manifest, decision, serverAdvice, phase: keep ? current : this.phaseFor(decision) });
+    this.set({ manifest, decision, serverAdvice, extensions: { ...extensions }, phase: keep ? current : this.phaseFor(decision) });
     return decision;
   }
 
@@ -429,7 +480,7 @@ export class SoftwareUpdateManager {
       this.state.retryNotBefore = null;
       this.state.lastErrorKind = null;
       this.state.lastErrorMessage = null;
-      const decision = this.applyManifest(verified.manifest, true);
+      const decision = this.applyManifest(verified.manifest, true, extensionsFromVerifiedDocument(text, verified.manifest.release));
       await this.refreshStaged();
       const decisionKey = `${decision.kind}:${decision.version}`;
       if (manual || decisionKey !== this.state.lastDecisionKey) {
@@ -480,7 +531,82 @@ export class SoftwareUpdateManager {
       this.set({ notice: `Automatic download waiting: ${blocker}` });
       return;
     }
-    await this.download({ automatic: true });
+    if (!(await this.download({ automatic: true }))) return;
+    const ready = this.snapshot.decision;
+    if (ready?.kind !== 'available') return;
+    if (this.snapshot.platform === 'windows' && this.prefs.automaticInstall) {
+      this.set({ notice: `Downloaded and verified. Planaday installs ${ready.version} automatically the next time it starts.` });
+    }
+    if (this.notifier && this.prefs.notifyDownloadReady && this.state.readyNotifiedVersion !== ready.version) {
+      const shown = await this.notifier.notify({
+        version: ready.version, channel: this.prefs.channel, sizeBytes: ready.sizeBytes, platform: this.snapshot.platform,
+        summary: [this.snapshot.platform === 'windows' && this.prefs.automaticInstall
+          ? 'Downloaded and verified. It installs the next time Planaday starts.'
+          : 'Downloaded and verified. Ready to install from Settings, Software Updates.'],
+      }).catch(() => false);
+      if (shown) {
+        this.state.readyNotifiedVersion = ready.version;
+        await this.persist();
+      }
+    }
+  }
+
+  // -- automatic installation (Windows only; Android always asks the user) ----------------------------------------------
+  private maybeScheduleAutoInstall() {
+    const decision = this.snapshot.decision;
+    if (this.snapshot.platform !== 'windows' || !this.adapter || this.autoInstallTimer) return;
+    if (!this.prefs.automaticInstall || this.prefs.preferPersonallyVerified) return;
+    if (decision?.kind !== 'available' || this.snapshot.phase !== 'downloaded' || !stagedMatches(this.snapshot.staged, decision)) return;
+    if (this.prefs.skippedVersion === decision.version || ms(this.prefs.remindAfter) > this.now()) return;
+    // One automatic attempt per version: a failed or rolled-back installation is never retried automatically.
+    if (this.state.autoInstallAttempt?.version === decision.version) return;
+    if (!this.autoInstallWaits(decision.version)) return;
+    const at = this.now() + this.autoInstallDelayMs;
+    this.set({
+      autoInstallAt: new Date(at).toISOString(),
+      notice: `Installing the verified update ${decision.version} automatically. Planaday closes and reopens once.`,
+    });
+    this.autoInstallTimer = setTimeout(() => { void this.runAutoInstall(decision.version); }, this.autoInstallDelayMs);
+  }
+
+  private async runAutoInstall(version: string) {
+    this.autoInstallTimer = null;
+    this.set({ autoInstallAt: null });
+    const decision = this.snapshot.decision;
+    if (decision?.kind !== 'available' || decision.version !== version || !this.prefs.automaticInstall || this.prefs.preferPersonallyVerified) return;
+    // Checked again: an alarm may have started, or text been typed, during the countdown.
+    if (!this.autoInstallWaits(version)) return;
+    this.state.autoInstallAttempt = { version, at: new Date(this.now()).toISOString() };
+    await this.persist();
+    this.history({
+      event: 'auto-install', outcome: 'info', availableVersion: version, releaseTag: decision.tag, sourceCommit: null, decision: 'available', errorKind: null,
+      message: 'Automatic installation started (Install automatically on Windows is on).',
+    });
+    await this.install();
+  }
+
+  /** Registers what automatic installation must wait for. The app calls this with its live state before start(). */
+  setAutoInstallGuard(guard: AutoInstallGuard | null) {
+    this.autoInstallGuard = guard;
+  }
+
+  /** True when automatic installation may proceed now; otherwise says why it waits (nothing is recorded). */
+  private autoInstallWaits(version: string): boolean {
+    const manifest = this.snapshot.manifest;
+    if (!this.autoInstallGuard || !manifest || manifest.release.version !== version) return false;
+    let reason: string | null;
+    try { reason = this.autoInstallGuard(manifest); } catch { reason = 'Planaday could not check alarms and unsaved work'; }
+    if (reason === null) return true;
+    this.set({ notice: `Automatic installation of ${version} waits because ${reason}. It tries again the next time Planaday starts, or install it here when you are ready.` });
+    return false;
+  }
+
+  /** Stops a pending automatic installation for this start. The verified download is kept. */
+  cancelAutoInstall() {
+    if (!this.autoInstallTimer) return;
+    clearTimeout(this.autoInstallTimer);
+    this.autoInstallTimer = null;
+    this.set({ autoInstallAt: null, notice: 'Automatic installation cancelled. The verified download is kept; install it when you are ready.' });
   }
 
   /** Download and verify the platform artifact. Resolves true once verified; errors are recorded in the snapshot. */
@@ -559,7 +685,9 @@ export class SoftwareUpdateManager {
     this.operation = 'install';
     try {
       await this.beforeInstall?.().catch(() => undefined);
-      this.state.pendingInstall = { version: staged.version, versionCode: staged.versionCode, tag: staged.tag, startedAt: new Date(this.now()).toISOString() };
+      this.state.pendingInstall = {
+        version: staged.version, versionCode: staged.versionCode, tag: staged.tag, startedAt: new Date(this.now()).toISOString(), sha256: staged.sha256.toLowerCase(),
+      };
       await this.persist();
       this.set({ phase: this.snapshot.platform === 'windows' ? 'restarting' : 'installing', error: null, notice: null });
       const outcome = await this.adapter.install(staged);
@@ -664,5 +792,106 @@ export class SoftwareUpdateManager {
     await this.adapter?.discardStaged().catch(() => undefined);
     const decision = this.snapshot.decision;
     this.set({ staged: null, phase: decision?.kind === 'available' ? 'available' : this.snapshot.phase });
+  }
+
+  // -- Personally Verified (the owner's own record; never created without a person's action) --------------------------
+  private async loadPersonal() {
+    const personal = (await this.store.listPersonal?.().catch(() => [])) ?? [];
+    this.set({ personal });
+  }
+
+  /** Versions that ran on this device: the installed one and those the update history recorded. */
+  async versionsRunHere(): Promise<string[]> {
+    const versions = new Set<string>([this.snapshot.installed.version]);
+    if (this.state.lastInstalled) versions.add(this.state.lastInstalled.version);
+    for (const entry of await this.store.listHistory().catch(() => [])) {
+      versions.add(entry.installedVersion);
+      if (entry.event === 'installed' && entry.outcome === 'ok' && entry.availableVersion) versions.add(entry.availableVersion);
+    }
+    const list = [...versions].filter((v) => /^\d+\.\d+\.\d+$/.test(v));
+    this.ranHereCache = list;
+    return list;
+  }
+
+  /** The list versionsRunHere() last produced (filled when the manager starts), so the page can show it at once. */
+  cachedVersionsRunHere(): string[] | null {
+    return this.ranHereCache;
+  }
+
+  /** What a record for `version` would state about this device: only what Planaday knows, never more. */
+  personalIdentity(version: string): PersonalIdentity {
+    const installed = this.snapshot.installed;
+    const manifest = this.snapshot.manifest;
+    const sameAsChannel = manifest?.release.version === version;
+    const current = version === installed.version;
+    let artifactSha256: string | null = null;
+    if (current && this.state.lastInstalled?.version === version && this.state.lastInstalled.sha256) {
+      artifactSha256 = this.state.lastInstalled.sha256;
+    } else if (current && sameAsChannel && installed.platform === 'android' && manifest?.android
+      && installed.versionCode !== null && manifest.android.versionCode === installed.versionCode) {
+      // Published Android builds have unique version codes, so this build is the package the signed release names.
+      artifactSha256 = manifest.android.sha256.toLowerCase();
+    }
+    const revision = typeof PLANADAY_RELEASE.revision === 'string' && /^[0-9a-f]{7,40}$/.test(PLANADAY_RELEASE.revision) ? PLANADAY_RELEASE.revision : null;
+    const device = [PLATFORM_NAMES[installed.platform][0].toUpperCase() + PLATFORM_NAMES[installed.platform].slice(1)];
+    if (installed.platform === 'android' && installed.sdkInt) device.push(`API ${installed.sdkInt}`);
+    if (installed.arch) device.push(installed.arch);
+    return {
+      version,
+      platform: installed.platform,
+      versionCode: current ? installed.versionCode : null,
+      artifactSha256,
+      sourceCommit: current && revision ? revision : sameAsChannel && manifest ? manifest.release.sourceCommit : null,
+      releaseTag: sameAsChannel && manifest ? manifest.release.tag : null,
+      deviceLabel: device.join(' · '),
+    };
+  }
+
+  /**
+   * Records that the owner tested `version` on this device. `userEvent` must be the click (or key press) that confirmed
+   * it; anything a script produced is refused. Works offline and never affects updates.
+   */
+  async markPersonallyVerified(input: { version: string; notes?: string }, userEvent: unknown): Promise<PersonalActionResult> {
+    if (!this.isTrustedAction(userEvent)) {
+      return { ok: false, message: 'Only you can mark a release as Personally Verified, by pressing the button yourself.' };
+    }
+    if (!this.store.savePersonal) return { ok: false, message: 'Personally Verified records are not available here.' };
+    const platformName = PLATFORM_NAMES[this.snapshot.installed.platform];
+    if (!(await this.versionsRunHere()).includes(input.version)) {
+      return { ok: false, message: `${input.version} has not run on this ${platformName} device, so it cannot be personally verified here.` };
+    }
+    const identity = this.personalIdentity(input.version);
+    try {
+      await this.store.savePersonal(createPersonalRecord(identity, input.notes, this.now()));
+    } catch {
+      return { ok: false, message: 'The record could not be saved on this device. Nothing was changed.' };
+    }
+    this.history({
+      event: 'personal-verified', outcome: 'ok', availableVersion: input.version, releaseTag: identity.releaseTag, sourceCommit: identity.sourceCommit,
+      decision: null, errorKind: null, message: `Marked ${input.version} as Personally Verified on this ${platformName} device.`,
+    });
+    await this.loadPersonal();
+    return { ok: true, message: `${input.version} is Personally Verified on this ${platformName} device.` };
+  }
+
+  /** Revokes a record and keeps it, with the revocation, in this device's history. */
+  async revokePersonalVerification(id: string, note: string, userEvent: unknown): Promise<PersonalActionResult> {
+    if (!this.isTrustedAction(userEvent)) {
+      return { ok: false, message: 'Only you can revoke a Personally Verified record, by pressing the button yourself.' };
+    }
+    const record = this.snapshot.personal.find((r) => r.id === id);
+    if (!record || !this.store.savePersonal) return { ok: false, message: 'That record was not found on this device.' };
+    if (record.revokedAt) return { ok: true, message: 'That record was already revoked.' };
+    try {
+      await this.store.savePersonal(revokePersonalRecord(record, note, this.now()));
+    } catch {
+      return { ok: false, message: 'The change could not be saved on this device. Nothing was changed.' };
+    }
+    this.history({
+      event: 'personal-revoked', outcome: 'info', availableVersion: record.version, releaseTag: record.releaseTag, sourceCommit: record.sourceCommit,
+      decision: null, errorKind: null, message: `Revoked Personally Verified for ${record.version} on this ${PLATFORM_NAMES[record.platform]} device.`,
+    });
+    await this.loadPersonal();
+    return { ok: true, message: `Personally Verified for ${record.version} was revoked. The record stays in the history.` };
   }
 }

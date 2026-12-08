@@ -4,6 +4,33 @@ All notable releases of **Planaday** (formerly Dayplana) are recorded permanentl
 
 ---
 
+## [5.1.9] — December 7, 2026 — AI Verified and Personally Verified in Software Updates (maintenance 2.4.1A1-M1)
+
+Owner amendment GOV-2026-12-07 replaced the mandatory independent approval added in 5.1.8. A release now reaches the update channel automatically once every mandatory automated gate passes. Software Updates calls that channel **AI Verified**. The owner's own testing can be recorded in the app as **Personally Verified**, which is optional and never blocks anything.
+
+- **AI Verified:**
+  - The update channel is named AI Verified everywhere in the app. Its address and signed manifest are unchanged, so every earlier version keeps finding updates. 5.1.8 reached it at sequence 15 without a human approval.
+  - For a release that carries one, Software Updates shows its verification report from the signed manifest. The report is grouped by how each part was tested: automated, CI, simulated, emulator, packaged build and physical device.
+  - Physical-device testing shows as pending until the owner tests. A report that claims more than the release records is not shown.
+  - What was added, improved and fixed, and the known issues, show separately. So do an evidence summary, the size, the Android build, the source commit and the SHA-256 of the offered file.
+- **Personally Verified (optional):**
+  - Mark as Personally Verified, in Software Updates and in Release history, records that you tested a release yourself on this device: version, build, platform, the file's SHA-256 where known, the time and optional private notes.
+  - Only your own press of the button creates or revokes a record; a script cannot. A revoked record stays in the list.
+  - A record applies only to the device and platform where you made it; Android never counts as Windows. It never blocks a check, download or installation, and it works offline.
+  - Records stay on this device. They are never uploaded, synchronized, backed up, included in diagnostics or put in a release.
+- **Release history:** every release with whether it reached the AI Verified channel and at which sequence, whether it ran on this device, and its Personally Verified status. Releases that never reached the channel show when you ask for them. Guidance on going back to an earlier version safely, with Create Full ZIP Backup.
+- **Update preferences:**
+  - On Windows, install verified downloads automatically the next time Planaday starts. It is off by default and runs at most once per version. It announces itself 30 seconds ahead so you can cancel it, and it waits while an alarm rings or is due within 15 minutes, while text is unsaved, while a timer, stopwatch or music runs, while Planaday is synchronizing, downloading music or applying a backup restore, and for releases that upgrade stored data. Android always asks you to confirm an installation.
+  - Notify me when a download is ready; prefer my own verification (nothing downloads or installs automatically); show the verification report before installing; show releases that never reached the channel (advanced).
+  - Report a Problem opens a new GitHub issue with only the version, build, platform and channel filled in.
+- **Platform notes & limits:**
+  - The device-local update database (`planaday-software-updates`) moves to version 2 with a table for Personally Verified records. Preferences, the update state and the update history are kept. 5.1.8 still opens the upgraded database.
+  - Personally Verified records do not sync between devices. A synced record type would reach 5.1.8 and older clients, which do not know it.
+  - On the same sample data, two interleaved benchmark runs measured no start-up difference from 5.1.8 on Phone, Advanced or Computer. Typing, scrolling, navigation, Settings and memory are unchanged within run-to-run variation. Software Updates now settles as quickly as 5.1.8's page after a fix the benchmark found. The start-up files are 39 kB (1 %) larger.
+  - Physical-device testing remains pending.
+
+---
+
 ## [5.1.8] — December 7, 2026 — Pinned headers, keyboard-aware suggestions, exact Undo, alarm pins, the Time Suite bar and release protection (Prompt 2.4.1A1)
 
 - **Pinned headers and scrolling:**

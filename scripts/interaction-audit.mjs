@@ -255,6 +255,82 @@ const SHELL_SURFACES = [
 export const SETTINGS_PAGE_CONFIGS = ['phone@412x915:bottom', 'phone@360x740:bottom', 'advanced@1280x800:bottom', 'computer@1280x800:bottom'];
 
 /**
+ * Settings Center pages probed in every configuration, so in every presentation mode (2.4.1A1-M1): Software Updates,
+ * with the AI Verified report and Personally Verified, must be usable in the Phone, Simple, Advanced, Game Menu and
+ * Computer layouts.
+ */
+export const SETTINGS_CENTER_PAGES = [{
+  id: 'updates',
+  hash: '#settings/updates',
+  // Probed a second time with these open: the preferences (the option that lists every release turned on, so the
+  // release history is long), the release history, the update history and the Personally Verified form with its notes.
+  sections: {
+    open: ['Manage Update Preferences', 'Release History', 'View Update History', 'Mark as Personally Verified'],
+    // Advanced-only by design (labelled "(advanced)", hidden in the Simple layout): required in every presentation except Simple.
+    tick: { label: 'Show releases that never reached the AI Verified channel', exceptModes: ['simple'] },
+    // Negative control: a scripted press of the confirmation must be refused and create no record.
+    refuse: { button: 'I Tested This Release Myself', message: 'Only you can mark a release as Personally Verified', unchanged: 'not personally verified' },
+  },
+}];
+
+/**
+ * Waits (up to 10 s) until nothing in the stage reports aria-busy, so a page is probed as it settles rather than while
+ * a check it started is still changing it (Software Updates checks the channel when it first opens). Returns the
+ * milliseconds waited, or null when it was still busy and is probed as it is.
+ */
+export async function waitUntilNotBusy(cdp, timeoutMs = 10_000) {
+  return cdp.eval(`(async () => {
+    const start = performance.now();
+    while (document.querySelector('.dp-module-stage [aria-busy="true"]')) {
+      if (performance.now() - start > ${timeoutMs}) return null;
+      await new Promise(r => setTimeout(r, 50));
+    }
+    await new Promise(r => setTimeout(r, 200));
+    return Math.round(performance.now() - start);
+  })()`);
+}
+
+/**
+ * Opens a page's secondary sections by pressing their buttons. Returns the labels it could not find and whether the
+ * option to tick was found and ticked; a missing option counts as missing only where the presentation must show it.
+ */
+export async function openSections(cdp, sections, mode) {
+  const tickRequired = !!sections.tick && !(sections.tick.exceptModes ?? []).includes(mode);
+  return cdp.eval(`(async (spec) => {
+    const stage = () => document.querySelector('.dp-module-stage') || document.body;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const missing = [];
+    let ticked = false;
+    for (const label of spec.open) {
+      const button = [...stage().querySelectorAll('button')].find(b => b.textContent.trim() === label);
+      if (!button) { missing.push(label); continue; }
+      if (button.getAttribute('aria-expanded') !== 'true') button.click();
+      await wait(200);
+      if (label === spec.open[0] && spec.tick) {
+        const box = [...stage().querySelectorAll('label')].find(l => l.textContent.includes(spec.tick.label))?.querySelector('input[type="checkbox"]');
+        if (box) { if (!box.checked) { box.click(); await wait(200); } ticked = true; } else if (spec.tickRequired) missing.push(spec.tick.label);
+      }
+    }
+    return { missing, ticked };
+  })(${JSON.stringify({ ...sections, tickRequired })})`);
+}
+
+/** The negative control: presses the confirmation from a script and reports whether it was refused with no record. */
+export async function scriptedConfirmationRefused(cdp, refuse) {
+  return cdp.eval(`(async (spec) => {
+    const stage = document.querySelector('.dp-module-stage') || document.body;
+    const button = [...stage.querySelectorAll('button')].find(b => b.textContent.trim() === spec.button);
+    if (!button) return 'confirmation button missing';
+    button.click();
+    await new Promise(r => setTimeout(r, 500));
+    const text = stage.textContent || '';
+    if (!text.includes(spec.message)) return 'the scripted confirmation was not refused';
+    if (!text.includes(spec.unchanged)) return 'the scripted confirmation changed the status';
+    return 'refused';
+  })(${JSON.stringify(refuse)})`);
+}
+
+/**
  * Configurations in which every routed view also runs the interaction workflow (OWNER-FIX-08). Phone first, because
  * the owner found the reported defects in real phone use: both persistent bars, the narrowest widths, 150 % text, the
  * Time Suite bar absent and phone landscape. Then Simple, a tablet, Advanced, Game Menu and Computer.
@@ -490,6 +566,45 @@ async function runConfig({ browser, appOrigin, fixture, config, views, settleMs,
       }
       results.push({ view: surface.id, stage: null, ...result });
       if (result.findings.length) log(`  ${config.label} ${surface.id}: ${result.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
+    }
+    for (const page of SETTINGS_CENTER_PAGES) {
+      await cdp.eval(`(() => { location.hash = '${page.hash}'; })()`);
+      await delay(settleMs);
+      let result;
+      try {
+        const waited = await waitUntilNotBusy(cdp);
+        result = await cdp.eval(`(${probeView.toString()})({ settleMs: 60 })`);
+        result.busyWaitMs = waited;
+      } catch (error) {
+        result = { findings: [{ kind: 'probe-error', detail: String(error.message || error) }], checks: 0 };
+      }
+      const id = `@settings-page:${page.id}`;
+      const seen = errors.take();
+      for (const detail of seen.exceptions) result.findings.push({ kind: 'runtime-exception', detail });
+      results.push({ view: id, stage: null, ...result, ...(seen.consoleErrors.length ? { consoleErrors: seen.consoleErrors } : {}) });
+      if (result.findings.length) log(`  ${config.label} ${id}: ${result.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
+      if (!page.sections) continue;
+      const sectionsId = `${id}:sections`;
+      let opened;
+      try {
+        const { missing, ticked } = await openSections(cdp, page.sections, config.mode);
+        await delay(settleMs);
+        await waitUntilNotBusy(cdp);
+        if (config.textScale !== 100) await cdp.eval(textScaleScript(config.textScale));
+        opened = await cdp.eval(`(${probeView.toString()})({ settleMs: 60 })`);
+        for (const label of missing) opened.findings.push({ kind: 'missing-control', detail: `${label} was not found` });
+        opened.allReleases = ticked;
+        opened.releaseRows = await cdp.eval(`document.querySelectorAll('.dp-module-stage [aria-label="Release history"] [data-version]').length`);
+        const refusal = await scriptedConfirmationRefused(cdp, page.sections.refuse);
+        opened.checks = (opened.checks ?? 0) + 1;
+        if (refusal !== 'refused') opened.findings.push({ kind: 'personal-verification-negative-control', detail: refusal });
+      } catch (error) {
+        opened = { findings: [{ kind: 'probe-error', detail: String(error.message || error) }], checks: 0 };
+      }
+      const seenOpen = errors.take();
+      for (const detail of seenOpen.exceptions) opened.findings.push({ kind: 'runtime-exception', detail });
+      results.push({ view: sectionsId, stage: null, ...opened, ...(seenOpen.consoleErrors.length ? { consoleErrors: seenOpen.consoleErrors } : {}) });
+      if (opened.findings.length) log(`  ${config.label} ${sectionsId}: ${opened.findings.map(f => `${f.kind} ${f.header ?? ''} ${f.detail}`).join(' | ')}`);
     }
     if (SETTINGS_PAGE_CONFIGS.includes(config.label)) {
       for (const module of fixture.settingsModules ?? []) {

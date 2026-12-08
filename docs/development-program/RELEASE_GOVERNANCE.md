@@ -15,7 +15,17 @@ This record defines how a release reaches the apps, what verification means at e
 
 The update channel keeps its internal name `verified` (`channels/verified.json`, `ghcr.io/iceessence/planaday:verified`). Apps show it as **AI Verified**. Older apps keep working because nothing in the channel was renamed.
 
-**Personally Verified is never fabricated.** Only a direct action by the user in the app's Software Updates page creates or revokes a record. AI developers never create, import, seed or synchronize one on the owner's behalf, never put one in a release, manifest, repository or test fixture that reaches a real profile, and never describe a release as personally verified. Personal records and their notes stay on the owner's devices and their own sync server. They never appear in GitHub, release notes or the public channel. The app's implementation arrives in 5.1.9 (maintenance assignment 2.4.1A1-M1).
+**Personally Verified is never fabricated.** Only a direct action by the user in the app's Software Updates page creates or revokes a record. AI developers never create, import, seed or synchronize one on the owner's behalf, never put one in a release, manifest, repository or test fixture that reaches a real profile, and never describe a release as personally verified. Personal records and their notes stay on the device where they were made. They never appear in GitHub, release notes, backups, diagnostics or the public channel.
+
+**In the app (5.1.9, maintenance assignment 2.4.1A1-M1).** Settings → Software Updates and its Release History offer **Mark as Personally Verified** and **Revoke Personally Verified** ([user guide](../deployment/SOFTWARE_UPDATES.md#personally-verified)).
+
+- **A person's action only:** the confirmation accepts only a browser-trusted event from a real input device (`isTrustedUserAction` in `src/core/personalVerification.ts`). A scripted `click()`, a synthetic event or an imitation object is refused. Nothing in a manifest, sync or restore creates a record. Input injected below the page, such as operating-system or accessibility automation or the DevTools `Input` domain, reaches the browser as a person's input, so this check cannot stop it. AI developers never drive the Personally Verified controls that way.
+- **Bound to what ran:** a record names the version, build, platform and device that ran it, and the installed file's SHA-256 where the updater knows it. Versions that never ran on the device cannot be marked, and a record on one platform never counts for another.
+- **Stored and kept:** records stay in the device-local `planaday-software-updates` database (version 2, table `personal`). They work offline, survive app updates and clearing the update history, and are revocable with the revoked record kept.
+- **Not synchronized:** a new synced record type would reach 5.1.8 and older clients, whose restore and search do not know it, so cross-device sync is deferred to a release that can version it safely.
+- **Never blocking:** nothing checks for a record before checking, downloading, installing, publishing or promoting.
+
+AI developers verify the refusal of scripted actions in packaged builds and the positive path in automated tests only. They never create a record in a packaged app, because that would be a fabricated Personally Verified record.
 
 ## 2. What the amendment changed, and why
 

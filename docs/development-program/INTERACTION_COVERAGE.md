@@ -196,6 +196,30 @@ exercised.
 | V-A1-08 | The search step took a suggestion combobox (such as "Search or create a room") for the view's search. | Comboboxes and fields of the create form are excluded. |
 | V-A1-09 | In 16 views (and 3 more in some configurations) the create control only put the focus in a field in the page, or was itself a field, so nothing was saved, undone or tested with the keyboard. | Such a field and its form are used as the create form. That exposed D-A1-024. A form that asks for another empty field gets it filled and is saved again, so Learning's two-sided card is saved. |
 
+## Software Updates in every configuration (5.1.9, maintenance 2.4.1A1-M1)
+
+From 5.1.9 the audit also opens Settings → Software Updates (`#settings/updates`) in all 26 configurations: the Phone, Simple, Advanced, Game Menu, Computer and mixed-presentation shells, from 320 px phones to 3840 px desktops, at normal text size and at 150 % and 200 %, with touch emulation in configurations narrower than 700 px or lower than 500 px. It probes the page twice (`SETTINGS_CENTER_PAGES` in `scripts/interaction-audit.mjs`):
+
+- `@settings-page:updates`: the page as it opens, with its status, the Personally Verified card and its buttons.
+- `@settings-page:updates:sections`: the same page with its secondary sections open. These are update preferences (with "Show releases that never reached the AI Verified channel" turned on, so the release history lists every release, 46 at 5.1.9), the release history, the update history and the Mark as Personally Verified form with its notes field. A section that cannot be found is a `missing-control` finding. The audit then presses I Tested This Release Myself from a script. That press must be refused with "Only you can mark a release as Personally Verified", and the status must still read "not personally verified". Anything else is a `personal-verification-negative-control` finding.
+
+Both probes apply the same checks as every other view: reachability of the lowest content and control, nothing hidden under the shell or mini player, pinned headers, horizontal overflow and touch-target rules. Before probing, the audit waits up to 10 s until nothing in the stage reports `aria-busy`. From 5.1.9 the Software Updates page reports itself busy while it checks, downloads or installs, so the audit judges the settled page. A page still busy after 10 s is probed as it is.
+
+Why the wait was added: the first two-configuration trial run reported `bottom-unreachable` on `@settings-page:updates` in both configurations. Each configuration starts with an empty profile, so the page runs its first channel check when it opens, and the status card grew about 380 px when the signed channel arrived. That growth came after the probe had measured the scroll range. In the browser the page scrolls to its end once the check has finished. The finding came from measuring a page that was still changing, not from a layout fault, and the same layout with the check finished passed in the same run (`:sections`). The probe's checks are unchanged.
+
+What the audit does not cover:
+- The audit runs the browser build against the live signed channel. It shows the real 5.1.8 AI Verified report and notes when GitHub answers. Without network access the check fails and the page shows why, and that state is probed instead.
+- The report of an offered update and the before-installing confirmation need a newer release than the build, which only the packaged in-app update tests reach.
+- A person's real press of I Tested This Release Myself is never automated: the AI developer never creates a Personally Verified record.
+
+These parts are covered by `tests/dualVerification241A1M1.test.tsx` (simple and advanced layouts, the report, trusted marking and revoking, the busy state) and by packaged acceptance.
+
+**Results (5.1.9 source, local production build, 2026-12-07, concurrency 8, 11.4 minutes):** 26 configurations, 2,608 view runs, 11,687 checks and 1 finding. The 732 workflow runs in 12 configurations and 288 Settings page runs include `@settings-page:updates` in all 26 configurations (80 checks) and `:sections` in all 26 (139 checks).
+
+The one finding was in `simple@412x915:bottom @settings-page:updates:sections`: `missing-control`, the option "Show releases that never reached the AI Verified channel" was not found. That option is Advanced-only by design: the page labels it "(advanced)" and does not show it in the Simple layout, where details stay hidden. The probe specification had required it everywhere. It now requires it in every presentation except Simple. In Simple the release history is probed with the AI Verified releases only (15 rows). The other checks are unchanged. Re-run of `simple@412x915:bottom` with the corrected specification: 124 view runs, 418 checks, 0 findings. A two-configuration run (`computer@1280x800:bottom`, `phone@320x640:bottom`) confirmed that the long history is exercised: the option ticked, all 46 releases listed, 0 findings. Every scripted confirmation was refused, with no record created, in all 26 configurations.
+
+The 5.1.8 run had 2,556 view runs. The 52 more are the two Software Updates probes in each of the 26 configurations. The CI run of the release commit, in three shards, is the gate.
+
 ## Not exercised
 
 - Native Android keyboard, IME composition, predictive Back animation, notification permissions and app lifecycle
